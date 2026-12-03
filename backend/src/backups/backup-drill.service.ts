@@ -24,7 +24,12 @@ import {
 } from './backup-config';
 import { takeBackupTurn } from './backup-lock';
 import { runTool } from './backup-process';
-import { DUMP_FILE, vnStamp, type BackupActor } from './backup-runner.service';
+import {
+  DUMP_FILE,
+  UPLOADS_FILE,
+  vnStamp,
+  type BackupActor,
+} from './backup-runner.service';
 
 /** Every drill database carries this prefix and nothing else does: the only names the drill ever creates or drops. */
 export const DRILL_PREFIX = 'pc02_drill_';
@@ -61,19 +66,27 @@ export class BackupDrillService implements OnModuleInit {
   /** A process that died mid-drill leaves a RUNNING row and maybe its database: both cleaned at the next start. */
   async onModuleInit(): Promise<void> {
     try {
-      const stale = await this.db.backupDrill.findMany({
-        where: { status: 'RUNNING' },
-      });
-      for (const drill of stale)
-        await this.dropDrillDatabase(this.config(), drill.databaseName);
-      await this.db.backupDrill.updateMany({
-        where: { status: 'RUNNING' },
-        data: {
-          status: 'FAILED',
-          finishedAt: new Date(),
-          errorCode: BACKUP_FAILURES.INTERRUPTED,
-        },
-      });
+      const config = this.config();
+      // Only while holding the turn: a drill that holds it is alive and its database is in use.
+      const turn = await takeBackupTurn(config.databaseUrl);
+      if (!turn) return;
+      try {
+        const leftovers = await turn.client.query<{ datname: string }>(
+          "SELECT datname FROM pg_database WHERE datname LIKE 'pc02_drill_%'", // each name is re-checked by DRILL_NAME
+        );
+        for (const { datname } of leftovers.rows)
+          await this.dropDrillDatabase(config, datname);
+        await this.db.backupDrill.updateMany({
+          where: { status: 'RUNNING' },
+          data: {
+            status: 'FAILED',
+            finishedAt: new Date(),
+            errorCode: BACKUP_FAILURES.INTERRUPTED,
+          },
+        });
+      } finally {
+        await turn.release();
+      }
     } catch (error) {
       this.logger.warn(`Could not close interrupted drills: ${String(error)}`);
     }
@@ -115,7 +128,7 @@ export class BackupDrillService implements OnModuleInit {
     const expected = run.tableCounts as Record<string, number>;
     const done = this.execute(
       drill,
-      join(config.dir, run.folder, DUMP_FILE),
+      join(config.dir, run.folder),
       expected,
       config,
       actor,
@@ -125,7 +138,7 @@ export class BackupDrillService implements OnModuleInit {
 
   private async execute(
     drill: BackupDrill,
-    dumpPath: string,
+    folder: string,
     expected: Record<string, number>,
     config: BackupConfig,
     actor?: BackupActor,
@@ -134,10 +147,19 @@ export class BackupDrillService implements OnModuleInit {
     let detail: string | null = null;
     let mismatches: Mismatch[] = [];
     let checked = 0;
+    const dumpPath = join(folder, DUMP_FILE);
+    const uploadsPath = join(folder, UPLOADS_FILE);
     try {
-      if (!(await stat(dumpPath).catch(() => null))) {
+      const missing: string[] = [];
+      for (const path of [dumpPath, uploadsPath])
+        if (!(await stat(path).catch(() => null))) missing.push(path);
+      if (missing.length > 0) {
         code = BACKUP_FAILURES.FILES_MISSING;
-        detail = dumpPath;
+        detail = missing.join(', ');
+      } else if ((await runTool('tar', ['-tzf', uploadsPath])).code !== 0) {
+        // The uploads archive must read back whole: a truncated or corrupt one fails here, not on the day it is needed.
+        code = BACKUP_FAILURES.UPLOADS_UNREADABLE;
+        detail = uploadsPath;
       } else {
         await this.createDrillDatabase(config, drill.databaseName);
         const target = pgTargetOf(config.databaseUrl, drill.databaseName);
@@ -173,7 +195,14 @@ export class BackupDrillService implements OnModuleInit {
       code = BACKUP_FAILURES.UNEXPECTED;
       detail = error instanceof Error ? error.message : String(error);
     } finally {
-      await this.dropDrillDatabase(config, drill.databaseName);
+      // A database left behind is a full copy of production on the disk: a drill that cannot drop it did not pass.
+      if (
+        !(await this.dropDrillDatabase(config, drill.databaseName)) &&
+        code === null
+      ) {
+        code = BACKUP_FAILURES.CLEANUP_FAILED;
+        detail = drill.databaseName;
+      }
     }
     const passed = code === null;
     const ended = await this.db.backupDrill.update({
@@ -187,13 +216,17 @@ export class BackupDrillService implements OnModuleInit {
         errorDetail: detail?.slice(0, 2000) ?? null,
       },
     });
-    await this.audit.log({
-      userId: actor?.id,
-      action: passed ? BACKUP_AUDIT.DRILL_PASSED : BACKUP_AUDIT.DRILL_FAILED,
-      subject: 'BackupDrill',
-      subjectId: drill.id,
-      metadata: { run: drill.backupRunId, tablesChecked: checked, code },
-    });
+    await this.audit
+      .log({
+        userId: actor?.id,
+        action: passed ? BACKUP_AUDIT.DRILL_PASSED : BACKUP_AUDIT.DRILL_FAILED,
+        subject: 'BackupDrill',
+        subjectId: drill.id,
+        metadata: { run: drill.backupRunId, tablesChecked: checked, code },
+      })
+      .catch((error) =>
+        this.logger.warn(`Drill not audited: ${String(error)}`),
+      );
     if (!passed)
       this.logger.error(
         `Restore drill ${drill.id} failed: ${code} ${detail ?? ''}`,
@@ -268,20 +301,22 @@ export class BackupDrillService implements OnModuleInit {
     );
   }
 
-  /** Drops a drill database. Only a name of the drill's own shape is ever dropped. */
+  /** Drops a drill database; answers whether it is gone. Only a name of the drill's own shape is ever dropped. */
   private async dropDrillDatabase(
     config: BackupConfig,
     name: string,
-  ): Promise<void> {
-    if (!DRILL_NAME.test(name)) return;
+  ): Promise<boolean> {
+    if (!DRILL_NAME.test(name)) return false;
     try {
       await this.withAdminClient(config, (c) =>
         c.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
       );
+      return true;
     } catch (error) {
       this.logger.error(
         `Could not drop drill database ${name}: ${String(error)}`,
       );
+      return false;
     }
   }
 }

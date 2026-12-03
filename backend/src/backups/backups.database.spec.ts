@@ -133,6 +133,71 @@ run('backups (PostgreSQL)', () => {
     await first.done;
   });
 
+  it('a cancelled run ends CANCELLED and leaves no files, whatever step it was in', async () => {
+    const { run: started, done } = await runner.start(
+      'MANUAL',
+      { id: 'spec-admin' },
+      'to cancel',
+    );
+    createdRuns.push(started.id);
+    await runner.cancel(started.id, { id: 'spec-admin' });
+    const ended = await done;
+    expect(ended.status).toBe('CANCELLED');
+    expect(ended.errorCode).toBe(BACKUP_FAILURES.CANCELLED);
+    await expect(stat(join(config.dir, ended.folder))).rejects.toThrow();
+  });
+
+  it('deleting a manual run waits for its turn: refused with BACKUP_BUSY while a run is going', async () => {
+    const manual = await backup('MANUAL');
+    const other = await runner.start('MANUAL', { id: 'spec-admin' }, 'busy');
+    createdRuns.push(other.run.id);
+    await expect(
+      runner.deleteManual(manual.id, manual.folder, { id: 'spec-admin' }),
+    ).rejects.toMatchObject({ response: { code: BACKUP_ERRORS.BUSY } });
+    await other.done;
+    await runner.deleteManual(manual.id, manual.folder, { id: 'spec-admin' });
+  });
+
+  it('a run whose uploads folder cannot be read fails, instead of a database-only success', async () => {
+    const uploads = config.uploadsDir;
+    config.uploadsDir = join(root, 'no-such-uploads');
+    try {
+      const done = await backup();
+      expect(done.status).toBe('FAILED');
+      expect(done.errorCode).toBe(BACKUP_FAILURES.UPLOADS_FAILED);
+      await expect(stat(join(config.dir, done.folder))).rejects.toThrow();
+    } finally {
+      config.uploadsDir = uploads;
+    }
+  });
+
+  it('a drill reads the uploads archive back: a corrupt one fails as UPLOADS_UNREADABLE', async () => {
+    const done = await backup();
+    await writeFile(
+      join(config.dir, done.folder, UPLOADS_FILE),
+      'not a gzip archive',
+    );
+    const ended = await (await drills.start(done.id)).done;
+    expect(ended.status).toBe('FAILED');
+    expect(ended.errorCode).toBe(BACKUP_FAILURES.UPLOADS_UNREADABLE);
+  });
+
+  it('at start-up, a drill database left by a dead process is dropped, but never while another holds the turn', async () => {
+    const leftover = 'pc02_drill_20000101_000000_abc123';
+    await scratch.pg.query(`CREATE DATABASE "${leftover}"`);
+    const busy = await runner.start(
+      'MANUAL',
+      { id: 'spec-admin' },
+      'holds the turn',
+    );
+    createdRuns.push(busy.run.id);
+    await drills.onModuleInit();
+    expect(await drillDatabases()).toContain(leftover);
+    await busy.done;
+    await drills.onModuleInit();
+    expect(await drillDatabases()).not.toContain(leftover);
+  });
+
   it('a restore drill restores the dump into a throwaway database, finds every count equal, and drops it', async () => {
     const done = await backup();
     const { drill, done: drilled } = await drills.start(done.id, {
@@ -209,6 +274,68 @@ run('backups (PostgreSQL)', () => {
     ).rejects.toMatchObject({
       response: { code: BACKUP_ERRORS.NOT_DELETABLE },
     });
+  });
+
+  it('a notice nobody received is told again at the next check', async () => {
+    let fail = true;
+    const told: string[] = [];
+    const notifications = {
+      deliverInApp: (n: { toUserId: string }) => {
+        if (fail) return Promise.reject(new Error('bell down'));
+        told.push(n.toUserId);
+        return Promise.resolve(true);
+      },
+      ringBell: () => undefined,
+    } as unknown as NotificationEventService;
+    const health = new BackupHealthService(
+      scratch.db as unknown as PrismaService,
+      notifications,
+    );
+    const previous = await scratch.db.backupAlertState.findUnique({
+      where: { id: 'main' },
+    });
+    const adminRole = await scratch.db.role.findFirstOrThrow({
+      where: { name: 'ADMIN' },
+    });
+    const ownAdmin = await scratch.db.user.create({
+      data: {
+        username: `spec_backup_r${Date.now()}`,
+        passwordHash: 'x',
+        roleId: adminRole.id,
+        isActive: true,
+      },
+    });
+    try {
+      await scratch.db.backupAlertState.upsert({
+        where: { id: 'main' },
+        create: { id: 'main', codes: [] },
+        update: { codes: [], lastNotifiedAt: null },
+      });
+      const future = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+      await health.check(future);
+      expect(
+        (
+          await scratch.db.backupAlertState.findUnique({
+            where: { id: 'main' },
+          })
+        )?.codes,
+      ).toEqual([]);
+      fail = false;
+      await health.check(new Date(future.getTime() + 60 * 1000));
+      expect(told).toContain(ownAdmin.id);
+    } finally {
+      await scratch.db.user.delete({ where: { id: ownAdmin.id } });
+      if (previous)
+        await scratch.db.backupAlertState.update({
+          where: { id: 'main' },
+          data: {
+            codes: previous.codes,
+            lastNotifiedAt: previous.lastNotifiedAt,
+          },
+        });
+      else
+        await scratch.db.backupAlertState.deleteMany({ where: { id: 'main' } });
+    }
   });
 
   it('the health check rings every active administrator once for a new problem, not again an hour later', async () => {

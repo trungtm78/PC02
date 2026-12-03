@@ -118,12 +118,17 @@ export class BackupHealthService {
         state?.lastNotifiedAt ?? null,
         now,
       );
-      if (notice) await this.tell(notice.kind === 'RECOVERED' ? null : codes);
-      await this.db.backupAlertState.upsert({
-        where: { id: STATE_ID },
-        create: { id: STATE_ID, codes, lastNotifiedAt: notice ? now : null },
-        update: { codes, ...(notice ? { lastNotifiedAt: now } : {}) },
-      });
+      // A notice nobody received is not told: the state stays as it was, and the next check tries again.
+      const told = notice
+        ? await this.tell(notice.kind === 'RECOVERED' ? null : codes)
+        : false;
+      if (!notice || told) {
+        await this.db.backupAlertState.upsert({
+          where: { id: STATE_ID },
+          create: { id: STATE_ID, codes, lastNotifiedAt: notice ? now : null },
+          update: { codes, ...(notice ? { lastNotifiedAt: now } : {}) },
+        });
+      }
       return codes;
     } catch (error) {
       this.logger.error('Backup health check failed', error);
@@ -131,7 +136,8 @@ export class BackupHealthService {
     }
   }
 
-  private async tell(codes: BackupAlertCode[] | null): Promise<void> {
+  /** Rings every active administrator; answers whether at least one of them received it. */
+  private async tell(codes: BackupAlertCode[] | null): Promise<boolean> {
     const admins = await this.db.user.findMany({
       where: { isActive: true, role: { name: ROLE_NAMES.ADMIN } },
       select: { id: true },
@@ -142,23 +148,29 @@ export class BackupHealthService {
     const message = codes
       ? `Hệ thống sao lưu: ${codes.map((c) => CODE_TEXT[c]).join('; ')}.`
       : 'Các cảnh báo sao lưu trước đó đã hết.';
+    let delivered = 0;
     for (const admin of admins) {
       try {
-        if (
-          await this.notifications.deliverInApp({
-            toUserId: admin.id,
-            type: NotificationType.SYSTEM,
-            title,
-            message,
-            link: BACKUP_SCREEN_LINK,
-            metadata: { codes: codes ?? [] },
-          })
-        ) {
+        const written = await this.notifications.deliverInApp({
+          toUserId: admin.id,
+          type: NotificationType.SYSTEM,
+          title,
+          message,
+          link: BACKUP_SCREEN_LINK,
+          metadata: { codes: codes ?? [] },
+        });
+        if (written) {
+          delivered += 1;
           this.notifications.ringBell(admin.id);
         }
       } catch (error) {
         this.logger.error(`Backup alert to ${admin.id} failed`, error);
       }
     }
+    if (delivered === 0)
+      this.logger.error(
+        `Backup alert reached nobody (${admins.length} administrators)`,
+      );
+    return delivered > 0;
   }
 }

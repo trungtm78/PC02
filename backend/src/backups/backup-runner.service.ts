@@ -88,17 +88,26 @@ export class BackupRunner implements OnModuleInit {
     return readBackupConfig();
   }
 
-  /** A process that died mid-run leaves rows RUNNING: they are failures, said so at the next start. */
+  /**
+   * A process that died mid-run leaves rows RUNNING: they are failures, said so at the next start. Only while holding
+   * the turn: a run that holds it is alive (another instance, or an overlapping restart) and is left alone.
+   */
   async onModuleInit(): Promise<void> {
     try {
-      await this.db.backupRun.updateMany({
-        where: { status: 'RUNNING' },
-        data: {
-          status: 'FAILED',
-          finishedAt: new Date(),
-          errorCode: BACKUP_FAILURES.INTERRUPTED,
-        },
-      });
+      const turn = await takeBackupTurn(this.config().databaseUrl);
+      if (!turn) return;
+      try {
+        await this.db.backupRun.updateMany({
+          where: { status: 'RUNNING' },
+          data: {
+            status: 'FAILED',
+            finishedAt: new Date(),
+            errorCode: BACKUP_FAILURES.INTERRUPTED,
+          },
+        });
+      } finally {
+        await turn.release();
+      }
     } catch (error) {
       this.logger.warn(
         `Could not close interrupted backup runs: ${String(error)}`,
@@ -135,20 +144,26 @@ export class BackupRunner implements OnModuleInit {
       await turn.release();
       throw error;
     }
-    await this.audit.log({
-      userId: actor?.id,
-      action: BACKUP_AUDIT.RUN_STARTED,
-      subject: 'BackupRun',
-      subjectId: run.id,
-      metadata: { kind, reason: run.reason },
-      ipAddress: actor?.ip,
-      userAgent: actor?.userAgent,
-    });
+    // From here the run owns the turn: whatever fails, `execute` ends the row and `finally` releases the turn.
     this.running.set(run.id, { cancelled: false });
-    const done = this.execute(run, config, turn, actor).finally(() => {
-      this.running.delete(run.id);
-      return turn.release();
-    });
+    const done = this.audit
+      .log({
+        userId: actor?.id,
+        action: BACKUP_AUDIT.RUN_STARTED,
+        subject: 'BackupRun',
+        subjectId: run.id,
+        metadata: { kind, reason: run.reason },
+        ipAddress: actor?.ip,
+        userAgent: actor?.userAgent,
+      })
+      .catch((error) =>
+        this.logger.warn(`Backup start not audited: ${String(error)}`),
+      )
+      .then(() => this.execute(run, config, turn, actor))
+      .finally(() => {
+        this.running.delete(run.id);
+        return turn.release();
+      });
     return { run, done };
   }
 
@@ -187,6 +202,7 @@ export class BackupRunner implements OnModuleInit {
           'cancelled by an administrator',
         );
     };
+    let outcome: { files: BackupFile[]; tableCounts: Record<string, number> };
     try {
       await mkdir(folder, { recursive: true, mode: 0o700 });
       const tableCounts = await this.dumpDatabase(
@@ -209,58 +225,89 @@ export class BackupRunner implements OnModuleInit {
             sha256: await sha256OfFile(path),
           });
       }
-      const totalBytes = files.reduce((sum, f) => sum + f.bytes, 0);
-      const done = await this.db.backupRun.update({
-        where: { id: run.id },
-        data: {
-          status: 'SUCCEEDED',
-          finishedAt: new Date(),
-          files: files as never,
-          tableCounts,
-          totalBytes: BigInt(totalBytes),
-        },
-      });
-      await this.audit.log({
+      if (!files.some((f) => f.name === UPLOADS_FILE)) {
+        throw new BackupFailure(
+          BACKUP_FAILURES.UPLOADS_FAILED,
+          'no uploads archive was written',
+        );
+      }
+      outcome = { files, tableCounts };
+    } catch (error) {
+      return this.fail(run, folder, state, error, actor);
+    }
+    // The files are complete and checked: from here nothing deletes them. A failed audit is logged, never fatal.
+    const totalBytes = outcome.files.reduce((sum, f) => sum + f.bytes, 0);
+    const done = await this.db.backupRun.update({
+      where: { id: run.id },
+      data: {
+        status: 'SUCCEEDED',
+        finishedAt: new Date(),
+        files: outcome.files as never,
+        tableCounts: outcome.tableCounts,
+        totalBytes: BigInt(totalBytes),
+      },
+    });
+    await this.audit
+      .log({
         userId: actor?.id,
         action: BACKUP_AUDIT.RUN_SUCCEEDED,
         subject: 'BackupRun',
         subjectId: run.id,
-        metadata: { totalBytes, tables: Object.keys(tableCounts).length },
-      });
-      return done;
-    } catch (error) {
-      await rm(folder, { recursive: true, force: true }).catch(() => undefined);
-      const failure =
-        error instanceof BackupFailure
-          ? error
-          : new BackupFailure(
-              BACKUP_FAILURES.UNEXPECTED,
-              String(error instanceof Error ? error.message : error),
-            );
-      const cancelled = failure.code === BACKUP_FAILURES.CANCELLED;
-      this.logger.error(
-        `Backup run ${run.id} ${cancelled ? 'cancelled' : 'failed'}: ${failure.code} ${failure.message}`,
-      );
-      const ended = await this.db.backupRun.update({
-        where: { id: run.id },
-        data: {
-          status: cancelled ? 'CANCELLED' : 'FAILED',
-          finishedAt: new Date(),
-          errorCode: failure.code,
-          errorDetail: failure.message.slice(0, 2000),
+        metadata: {
+          totalBytes,
+          tables: Object.keys(outcome.tableCounts).length,
         },
-      });
-      if (!cancelled) {
-        await this.audit.log({
+      })
+      .catch((error) =>
+        this.logger.warn(`Backup success not audited: ${String(error)}`),
+      );
+    return done;
+  }
+
+  private async fail(
+    run: BackupRun,
+    folder: string,
+    state: { cancelled: boolean },
+    error: unknown,
+    actor?: BackupActor,
+  ): Promise<BackupRun> {
+    await rm(folder, { recursive: true, force: true }).catch(() => undefined);
+    const failure =
+      error instanceof BackupFailure
+        ? error
+        : new BackupFailure(
+            BACKUP_FAILURES.UNEXPECTED,
+            String(error instanceof Error ? error.message : error),
+          );
+    // A cancel kills pg_dump or tar, which then fail on their own: the run was still cancelled.
+    const cancelled =
+      state.cancelled || failure.code === BACKUP_FAILURES.CANCELLED;
+    this.logger.error(
+      `Backup run ${run.id} ${cancelled ? 'cancelled' : 'failed'}: ${failure.code} ${failure.message}`,
+    );
+    const ended = await this.db.backupRun.update({
+      where: { id: run.id },
+      data: {
+        status: cancelled ? 'CANCELLED' : 'FAILED',
+        finishedAt: new Date(),
+        errorCode: cancelled ? BACKUP_FAILURES.CANCELLED : failure.code,
+        errorDetail: failure.message.slice(0, 2000),
+      },
+    });
+    if (!cancelled) {
+      await this.audit
+        .log({
           userId: actor?.id,
           action: BACKUP_AUDIT.RUN_FAILED,
           subject: 'BackupRun',
           subjectId: run.id,
           metadata: { code: failure.code },
-        });
-      }
-      return ended;
+        })
+        .catch((e) =>
+          this.logger.warn(`Backup failure not audited: ${String(e)}`),
+        );
     }
+    return ended;
   }
 
   /**
@@ -352,11 +399,13 @@ export class BackupRunner implements OnModuleInit {
     state: { child?: ChildProcess },
   ): Promise<void> {
     const source = await realpath(config.uploadsDir).catch(() => null);
+    // A backup without the uploaded files is not a backup of the system: a broken link or a permission error fails the
+    // run (and the alert says so) instead of a database-only "success" retention could keep as the only copy.
     if (!source) {
-      this.logger.warn(
-        `Uploads folder ${config.uploadsDir} not found: the run has no uploads archive`,
+      throw new BackupFailure(
+        BACKUP_FAILURES.UPLOADS_FAILED,
+        `uploads folder ${config.uploadsDir} cannot be read`,
       );
-      return;
     }
     const result = await runTool(
       'tar',
@@ -374,6 +423,24 @@ export class BackupRunner implements OnModuleInit {
   /** Applies the retention rule (`backup-retention.ts`): the files go, the row stays as history. */
   async prune(now: Date = new Date()): Promise<string[]> {
     const config = this.config();
+    const turn = await takeBackupTurn(config.databaseUrl);
+    if (!turn) {
+      this.logger.warn(
+        'Retention skipped: the backup system is busy; the next daily run prunes',
+      );
+      return [];
+    }
+    try {
+      return await this.pruneHoldingTurn(config, now);
+    } finally {
+      await turn.release();
+    }
+  }
+
+  private async pruneHoldingTurn(
+    config: BackupConfig,
+    now: Date,
+  ): Promise<string[]> {
     const runs = await this.db.backupRun.findMany({
       where: { status: 'SUCCEEDED', localPrunedAt: null },
       select: {
@@ -415,6 +482,23 @@ export class BackupRunner implements OnModuleInit {
       throw new ConflictException({ code: BACKUP_ERRORS.NOT_DELETABLE });
     if (confirm.trim() !== run.folder)
       throw new ConflictException({ code: BACKUP_ERRORS.CONFIRM_MISMATCH });
+    const turn = await takeBackupTurn(this.config().databaseUrl);
+    if (!turn) throw new ConflictException({ code: BACKUP_ERRORS.BUSY });
+    try {
+      await this.deleteHoldingTurn(run, actor);
+    } finally {
+      await turn.release();
+    }
+  }
+
+  private async deleteHoldingTurn(
+    seen: BackupRun,
+    actor: BackupActor,
+  ): Promise<void> {
+    // Read again under the turn: what was checked before waiting may have changed.
+    const runId = seen.id;
+    const run = await this.db.backupRun.findUnique({ where: { id: runId } });
+    if (!run) throw new NotFoundException({ code: BACKUP_ERRORS.NOT_FOUND });
     await rm(join(this.config().dir, run.folder), {
       recursive: true,
       force: true,
