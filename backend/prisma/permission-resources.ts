@@ -222,6 +222,13 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
     sensitive: ['write:LlmConfig'],
   },
   {
+    key: 'backups',
+    group: 'admin',
+    basic: { view: 'read:Backup' },
+    extras: { manageBackups: 'manage:Backup' },
+    sensitive: ['manage:Backup'],
+  },
+  {
     key: 'ocrImport',
     group: 'admin',
     basic: {},

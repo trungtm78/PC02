@@ -69,6 +69,7 @@ export const permissions = {
     teams: 'Tổ & đơn vị',
     settings: 'Cài đặt hệ thống',
     llmConfig: 'Cấu hình LLM',
+    backups: 'Sao lưu dữ liệu',
     ocrImport: 'Nhập từ ảnh scan',
     ocrQuality: 'Chất lượng OCR',
     editWindow: 'Yêu cầu mở khoá sửa',
@@ -116,6 +117,7 @@ export const permissions = {
     reviewAssignment: 'Thẩm định, duyệt và trả về hồ sơ phân công',
     matchSubjects: 'Xem đối tượng trùng ở đơn vị khác',
     intakeDesk: 'Bàn nhập chung tại PC02 (trình xong không còn thấy)',
+    manageBackups: 'Sao lưu ngay, thử khôi phục, xoá bản thủ công',
   } as Record<string, string>,
   reaches: {
     OWN: 'Chỉ của mình',
