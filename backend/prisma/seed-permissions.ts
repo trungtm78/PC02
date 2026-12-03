@@ -132,6 +132,9 @@ export const SEED_PERMISSIONS: readonly SeedPermission[] = [
 
   // ── LLM provider configuration for scan-image intake (admin only: ADMIN receives every subject but CaseGovernance) ──
   { action: 'read', subject: 'LlmConfig', description: 'Xem cấu hình nhà cung cấp LLM (không bao giờ trả khoá API)' },
+  // ── Backups (Quản trị → Sao lưu, admin only) ──
+  { action: 'read', subject: 'Backup', description: 'Xem tình trạng sao lưu, danh sách lượt sao lưu và thử khôi phục' },
+  { action: 'manage', subject: 'Backup', description: 'Sao lưu ngay, huỷ lượt đang chạy, thử khôi phục, xoá bản sao lưu thủ công' },
   { action: 'write', subject: 'LlmConfig', description: 'Thêm, sửa, kiểm thử, lưu trữ nhà cung cấp LLM và hồ sơ đánh giá chuyển dữ liệu ra nước ngoài' },
 
   // ── Scan-image intake. ADMIN receives these automatically; other roles are granted by the role screen. ──

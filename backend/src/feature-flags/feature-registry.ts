@@ -35,6 +35,7 @@ import { MASTER_CLASS_MANIFEST } from '../master-class/feature.manifest';
 import { TEAMS_MANIFEST } from '../teams/feature.manifest';
 import { SETTINGS_MANIFEST } from '../settings/feature.manifest';
 import { OCR_IMPORT_MANIFEST } from '../llm/feature.manifest';
+import { BACKUPS_MANIFEST } from '../backups/feature.manifest';
 import { WORKFLOW_MANIFEST } from '../workflow/feature.manifest';
 import { CLASSIFICATION_MANIFEST } from '../classification/feature.manifest';
 import { FEATURE_FLAGS_MANIFEST } from './feature.manifest';
@@ -104,6 +105,8 @@ export const FEATURE_REGISTRY: readonly FeatureManifest[] = [
   PROCESSING_FLOW_REMINDERS_MANIFEST, // reminders and escalations by step (later change)
   // Ward assignment requests: inserted OFF by its migration.
   WARD_ASSIGNMENTS_MANIFEST,
+  // Backups: ON by default (production had no working daily backup, 03/12/2026).
+  BACKUPS_MANIFEST,
 ] as const;
 
 export function getManifest(key: string): FeatureManifest | undefined {
