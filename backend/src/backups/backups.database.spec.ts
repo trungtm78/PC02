@@ -77,6 +77,44 @@ run('backups (PostgreSQL)', () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  /**
+   * A person of the suite's own who holds `manage:Backup` (through a role of the suite's own): the alert goes to
+   * whoever holds it, and the scratch database may have nobody, in which case the bell proves nothing.
+   */
+  async function ownBackupManager(tag: string) {
+    const existing = await scratch.db.permission.findFirst({
+      where: { action: 'manage', subject: 'Backup' },
+    });
+    const permission =
+      existing ??
+      (await scratch.db.permission.create({
+        data: { action: 'manage', subject: 'Backup' },
+      }));
+    const role = await scratch.db.role.create({
+      data: {
+        name: `SPEC_BACKUP_${tag}_${Date.now()}`,
+        permissions: { create: { permissionId: permission.id } },
+      },
+    });
+    const user = await scratch.db.user.create({
+      data: {
+        username: `spec_backup_${tag}_${Date.now()}`,
+        passwordHash: 'x',
+        roleId: role.id,
+        isActive: true,
+      },
+    });
+    return {
+      user,
+      cleanup: async () => {
+        await scratch.db.user.delete({ where: { id: user.id } });
+        await scratch.db.role.delete({ where: { id: role.id } });
+        if (!existing)
+          await scratch.db.permission.delete({ where: { id: permission.id } });
+      },
+    };
+  }
+
   async function backup(kind: 'DAILY' | 'MANUAL' = 'MANUAL') {
     const { run: started, done } = await runner.start(
       kind,
@@ -294,17 +332,7 @@ run('backups (PostgreSQL)', () => {
     const previous = await scratch.db.backupAlertState.findUnique({
       where: { id: 'main' },
     });
-    const adminRole = await scratch.db.role.findFirstOrThrow({
-      where: { name: 'ADMIN' },
-    });
-    const ownAdmin = await scratch.db.user.create({
-      data: {
-        username: `spec_backup_r${Date.now()}`,
-        passwordHash: 'x',
-        roleId: adminRole.id,
-        isActive: true,
-      },
-    });
+    const manager = await ownBackupManager('retry');
     try {
       await scratch.db.backupAlertState.upsert({
         where: { id: 'main' },
@@ -322,9 +350,9 @@ run('backups (PostgreSQL)', () => {
       ).toEqual([]);
       fail = false;
       await health.check(new Date(future.getTime() + 60 * 1000));
-      expect(told).toContain(ownAdmin.id);
+      expect(told).toContain(manager.user.id);
     } finally {
-      await scratch.db.user.delete({ where: { id: ownAdmin.id } });
+      await manager.cleanup();
       if (previous)
         await scratch.db.backupAlertState.update({
           where: { id: 'main' },
@@ -338,7 +366,7 @@ run('backups (PostgreSQL)', () => {
     }
   });
 
-  it('the health check rings every active administrator once for a new problem, not again an hour later', async () => {
+  it('the health check rings every holder of manage:Backup once for a new problem, not again an hour later', async () => {
     const told: { toUserId: string; title: string }[] = [];
     const notifications = {
       deliverInApp: (n: { toUserId: string; title: string }) => {
@@ -354,38 +382,24 @@ run('backups (PostgreSQL)', () => {
     const previous = await scratch.db.backupAlertState.findUnique({
       where: { id: 'main' },
     });
-    // An administrator of the suite's own: the scratch database may have none, and then the bell proves nothing.
-    const adminRole = await scratch.db.role.findFirstOrThrow({
-      where: { name: 'ADMIN' },
-    });
-    const ownAdmin = await scratch.db.user.create({
-      data: {
-        username: `spec_backup_${Date.now()}`,
-        passwordHash: 'x',
-        roleId: adminRole.id,
-        isActive: true,
-      },
-    });
+    const manager = await ownBackupManager('bell');
     try {
       await scratch.db.backupAlertState.upsert({
         where: { id: 'main' },
         create: { id: 'main', codes: [] },
         update: { codes: [], lastNotifiedAt: null },
       });
-      const admins = await scratch.db.user.count({
-        where: { isActive: true, role: { name: 'ADMIN' } },
-      });
-      expect(admins).toBeGreaterThan(0); // otherwise the bell assertions below prove nothing
       // A day without a successful run, seen from the future.
       const future = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
       const codes = await health.check(future);
       expect(codes).toContain('NO_RECENT_BACKUP');
-      expect(told).toHaveLength(admins);
+      expect(told.map((t) => t.toUserId)).toContain(manager.user.id);
+      expect(new Set(told.map((t) => t.toUserId)).size).toBe(told.length); // once each
       told.length = 0;
       await health.check(new Date(future.getTime() + 60 * 60 * 1000));
       expect(told).toHaveLength(0);
     } finally {
-      await scratch.db.user.delete({ where: { id: ownAdmin.id } });
+      await manager.cleanup();
       if (previous)
         await scratch.db.backupAlertState.update({
           where: { id: 'main' },

@@ -3,7 +3,7 @@ import { statfs } from 'node:fs/promises';
 import { NotificationType, type PrismaClient } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationEventService } from '../notifications/notification-event.service';
-import { ROLE_NAMES } from '../common/constants/role.constants';
+import { userHoldingPermission } from '../authz/enforcement';
 import {
   decideNotice,
   evaluateBackupHealth,
@@ -136,10 +136,11 @@ export class BackupHealthService {
     }
   }
 
-  /** Rings every active administrator; answers whether at least one of them received it. */
+  /** Rings everybody active who holds `manage:Backup`; answers whether at least one of them received it. */
   private async tell(codes: BackupAlertCode[] | null): Promise<boolean> {
+    // Whoever may act on backups (`manage:Backup`, administrators), as permissions by team say when enforced.
     const admins = await this.db.user.findMany({
-      where: { isActive: true, role: { name: ROLE_NAMES.ADMIN } },
+      where: { isActive: true, ...userHoldingPermission('manage', 'Backup') },
       select: { id: true },
     });
     const title = codes
