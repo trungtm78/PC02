@@ -25,10 +25,10 @@ import type {
  *
  *  - the package reads the status HISTORY and, for a record with none (C10, I11: the way the old-system loader leaves
  *    a suspended record), falls back to the status column when the record was last touched before the cutoff;
- *  - unlike the TĐC report it counts TDC_HET_THOI_HIEU and TDC_HTH_KHONG_KT as suspension (I6) and takes the FIRST
+ *  - unlike the TĐC report it counts TDC_HET_THOI_HIEU as suspension (I6; its other TDC_ status is not seeded) and takes the FIRST
  *    reason of a record as "the" reason, raising PRIMARY_REASON_REQUIRED when a record does not have exactly one;
  *  - the PL08 reason list has no entry for YEU_CAU_TAI_LIEU_CHUA_CO (the PL07 list has it), so such a reason in a
- *    case would fall on the last bucket (not exercised by the fixture: C4 has that reason but is not in the cohort);
+ *    case falls on the last bucket, the one numbered 8 (C11 carries it; see the test labelled with Task 98);
  *  - a report for a past period with a team filter always carries HISTORICAL_TEAM_SCOPE_UNKNOWN on every appendix,
  *    because the package uses the CURRENT team of a record.
  *
@@ -97,10 +97,10 @@ const PL07_REASON: Metrics = {
 // others none; the deleted suspect of C1 and the witness of C2 are not counted) ──────────────────────────────────
 //  1    suspended at the start: C1, C4, C5, C10                                                               = 4 cases, 2 suspects
 //  1.1  high-tech: C1; 1.2 past expiry at the start: C1, C4                                                  = 1 / 2 cases
-//  2    suspended in the period: C2, C3, C6                                                                  = 3 cases, 1 suspect (C2)
+//  2    suspended in the period: C2, C3, C6, C11                                                             = 4 cases, 1 suspect (C2)
 //  3    restored in the period: C3, C4 (3.3 the same; 3.3.1 C3 KET_LUAN_DE_NGHI_TRUY_TO; 3.3.2 C4 DINH_CHI_DIEU_TRA)
 //  4    discontinued with expiry before the decision: C5 (expiry 20/03, decision 25/03)                        = 1
-//  5    suspended at the end: C1, C2, C6, C10                                                                = 4 cases, 3 suspects
+//  5    suspended at the end: C1, C2, C6, C10, C11                                                           = 5 cases, 3 suspects
 //  5.1 high-tech C1; 5.2 past expiry C1; 5.3 reviewed C1; 5.4 meeting in the period C1; 5.5 remedy DAM_BAO C1 = 1 case, 2 suspects each
 const PL08_NON_REASON: Metrics = {
   '1.case': 4,
@@ -109,14 +109,14 @@ const PL08_NON_REASON: Metrics = {
   '1.1.subject': 2,
   '1.2.case': 2,
   '1.2.subject': 2,
-  '2.case': 3,
+  '2.case': 4,
   '2.subject': 1,
   '3.case': 2,
   '3.3.case': 2,
   '3.3.1.case': 1,
   '3.3.2.case': 1,
   '4.case': 1,
-  '5.case': 4,
+  '5.case': 5,
   '5.subject': 3,
   '5.1.case': 1,
   '5.1.subject': 2,
@@ -131,20 +131,23 @@ const PL08_NON_REASON: Metrics = {
 };
 // By reason, FIRST reason of the record, list: CHUA_XAC_DINH_BI_CAN 1, KHONG_BIET 2, BENH_TAM_THAN 3, GIAM_DINH 4,
 // DINH_GIA 5, TUONG_TRO 6, BAT_KHA_KHANG 7, KHAC 8 (no YEU_CAU_TAI_LIEU_CHUA_CO).
-//  2.3 C3; 2.4 C2 (first of its two reasons, 1 suspect); 2.7 C6;   5.6 the 4 at the end (3 suspects)
-//  5.6.1 C1 (2 suspects); 5.6.4 C2 (1 suspect); 5.6.7 C6;   C10 has no reason: no bucket
+//  2.3 C3; 2.4 C2 (first of its two reasons, 1 suspect); 2.7 C6; 2.8 C11 (YEU_CAU_TAI_LIEU_CHUA_CO: not in the list, so
+//  the last bucket);   5.6 the 5 at the end (3 suspects)
+//  5.6.1 C1 (2 suspects); 5.6.4 C2 (1 suspect); 5.6.7 C6; 5.6.8 C11;   C10 has no reason: no bucket
 const PL08_REASON: Metrics = {
   '2.3.case': 1,
   '2.4.case': 1,
   '2.4.subject': 1,
   '2.7.case': 1,
-  '5.6.case': 4,
+  '2.8.case': 1,
+  '5.6.case': 5,
   '5.6.subject': 3,
   '5.6.1.case': 1,
   '5.6.1.subject': 2,
   '5.6.4.case': 1,
   '5.6.4.subject': 1,
   '5.6.7.case': 1,
+  '5.6.8.case': 1,
 };
 const isReasonMetric = (code: string, key: string) =>
   code === 'PL07'
@@ -157,7 +160,11 @@ run('Monthly report package baseline, on PostgreSQL', () => {
   let fx: TdacBaseline;
   let access: CaseGraphAccessService;
   let appendices: MonthlyAppendixSnapshot[];
-  let contributions: { appendix: string; metricKey: string }[];
+  let contributions: {
+    appendix: string;
+    metricKey: string;
+    entityId: string;
+  }[];
 
   const build = (teamIds: string[]) =>
     access.run(fx.actorId, () =>
@@ -247,10 +254,15 @@ run('Monthly report package baseline, on PostgreSQL', () => {
       expect(Object.keys(rowsOf('PL03')).sort()).toEqual(['I11', 'I2', 'I7']);
     });
 
-    it('lists the cases: PL04 C3, C4, C8; PL05 C1; PL06 C2, C6, C10 (C7 deleted, C9 in team C, C5 discontinued)', () => {
+    it('lists the cases: PL04 C3, C4, C8; PL05 C1; PL06 C2, C6, C10, C11 (C7 deleted, C9 in team C, C5 discontinued)', () => {
       expect(Object.keys(rowsOf('PL04')).sort()).toEqual(['C3', 'C4', 'C8']);
       expect(Object.keys(rowsOf('PL05')).sort()).toEqual(['C1']);
-      expect(Object.keys(rowsOf('PL06')).sort()).toEqual(['C10', 'C2', 'C6']);
+      expect(Object.keys(rowsOf('PL06')).sort()).toEqual([
+        'C10',
+        'C11',
+        'C2',
+        'C6',
+      ]);
     });
 
     it('flags a record changed after the period (I2) and a suspended record with no expiry date (I7, C6), nothing else', () => {
@@ -267,6 +279,7 @@ run('Monthly report package baseline, on PostgreSQL', () => {
         C2: [],
         C6: ['STATUTORY_EXPIRY_REQUIRED:C6'],
         C10: [],
+        C11: [],
       });
     });
 
@@ -341,6 +354,12 @@ run('Monthly report package baseline, on PostgreSQL', () => {
         suspensionDecision: '20/1/2026',
         expiryDate: '31/12/2099',
       });
+      expect(
+        cells('PL06', 'C11', ['suspensionDecision', 'expiryDate']),
+      ).toEqual({
+        suspensionDecision: '22/3/2026',
+        expiryDate: '31/12/2099',
+      });
     });
   });
 
@@ -374,7 +393,7 @@ run('Monthly report package baseline, on PostgreSQL', () => {
           (item) => item.appendix === code && item.metricKey === key,
         ).length;
       expect(behind('PL07', '5')).toBe(5);
-      expect(behind('PL08', '5.case')).toBe(4);
+      expect(behind('PL08', '5.case')).toBe(5);
       expect(behind('PL08', '5.subject')).toBe(3);
     });
 
@@ -413,6 +432,28 @@ run('Monthly report package baseline, on PostgreSQL', () => {
           'PRIMARY_REASON_REQUIRED:C2:5.6',
         ],
       });
+    });
+
+    // ONLY GROUP ALLOWED TO CHANGE IN TASK 98: PL08 has no bucket for YEU_CAU_TAI_LIEU_CHUA_CO (the PL07 list has one,
+    // as 2.4 / 5.7.4: see I2). C11 is a case with that single reason; today it is counted under the LAST bucket, 8, the
+    // one that is named for no reason of the cases enum, both when it is suspended in the period (2.8) and at the end
+    // (5.6.8). It raises no PRIMARY_REASON_REQUIRED (it has exactly one reason).
+    it('ONLY GROUP ALLOWED TO CHANGE IN TASK 98: a case whose reason PL08 does not list (C11) is counted in the last bucket', () => {
+      const keysFor = (metricKey: string) =>
+        contributions
+          .filter(
+            (item) => item.appendix === 'PL08' && item.metricKey === metricKey,
+          )
+          .map((item) => fx.keyOf(item.entityId))
+          .sort();
+      expect(keysFor('2.8.case')).toEqual(['C11']);
+      expect(keysFor('5.6.8.case')).toEqual(['C11']);
+      expect(nonZero('PL08')['2.8.subject']).toBeUndefined();
+      expect(issuesByMetric('PL08', true)['2.8.case']).toBeUndefined();
+      expect(issuesByMetric('PL08', true)['5.6.8.case']).toBeUndefined();
+      // The same reason on an incident has its own bucket: I2 is counted at 2.4 and 5.7.4 of PL07.
+      expect(nonZero('PL07')['2.4']).toBe(1);
+      expect(nonZero('PL07')['5.7.4']).toBe(1);
     });
 
     it('marks every appendix of a past period built for a team filter as using the current team of a record', () => {

@@ -7,6 +7,7 @@ import type {
 } from '@prisma/client';
 import {
   ensurePermissions,
+  type EnsuredPermissions,
   type ScratchDatabase,
 } from '../../../common/testing/scratch-database';
 
@@ -27,7 +28,7 @@ import {
  * | key | team | story                                                   | hist (date: to)                          | reasons                         |
  * | --- | ---- | ------------------------------------------------------- | ---------------------------------------- | ------------------------------- |
  * | C1  | A    | suspended before the period, still suspended, expired   | 01-02 DANG_DIEU_TRA, 01-15 TAM_DINH_CHI  | [CHUA_XAC_DINH_BI_CAN]          |
- * | C2  | A    | suspended in the period, expiry still valid             | 01-02 DANG_DIEU_TRA, 03-05 TAM_DINH_CHI  | [GIAM_DINH, BAT_KHA_KHANG]      |
+ * | C2  | A    | suspended in the period, expiry still valid             | 01-02 DANG_DIEU_TRA, 03-05 TAM_DINH_CHI  | [CHUA_CO_KET_QUA_GIAM_DINH, BAT_KHA_KHANG] |
  * | C3  | A    | suspended AND restored in the period                    | 03-03 TAM_DINH_CHI, 03-20 DANG_DIEU_TRA  | [BI_CAN_BENH_TAM_THAN]          |
  * | C4  | B    | suspended before the period, restored in the period     | 02-10 TAM_DINH_CHI, 03-12 DANG_DIEU_TRA  | [YEU_CAU_TAI_LIEU_CHUA_CO]      |
  * | C5  | B    | suspended before, discontinued in the period, 2 extends | 01-10 TAM_DINH_CHI, 03-25 DINH_CHI       | [KHONG_BIET_BI_CAN_O_DAU]       |
@@ -36,21 +37,22 @@ import {
  * | C8  | A    | ordinary open case, created in February                 | 02-15 DANG_DIEU_TRA                      | []                              |
  * | C9  | C    | suspended in the period, in a team nobody asked about   | 03-06 TAM_DINH_CHI                       | [CHUA_XAC_DINH_BI_CAN]          |
  * | C10 | A    | suspended case with NO history (loaded from old system) | none                                     | []                              |
+ * | C11 | A    | suspended in the period, the reason the monthly PL08 list lacks | 01-02 DANG_DIEU_TRA, 03-22 TAM_DINH_CHI | [YEU_CAU_TAI_LIEU_CHUA_CO]      |
  *
  * Incidents (Vụ việc) mirror it; their history is `incident_status_history.createdAt`.
  *
  * | key | team | story                                                   | hist (date: to)                                      | reasons                          |
  * | --- | ---- | ------------------------------------------------------- | ---------------------------------------------------- | -------------------------------- |
- * | I1  | A    | suspended before, still suspended, expired              | 01-02 DANG_XAC_MINH, 01-20 TAM_DINH_CHI              | [GIAM_DINH]                      |
- * | I2  | A    | suspended in the period; edited AFTER the period        | 01-02 DANG_XAC_MINH, 03-05 TAM_DINH_CHI              | [TAI_LIEU, CAN_CU_KHAC]          |
+ * | I1  | A    | suspended before, still suspended, expired              | 01-02 DANG_XAC_MINH, 01-20 TAM_DINH_CHI              | [CHUA_CO_KET_QUA_GIAM_DINH]      |
+ * | I2  | A    | suspended in the period; edited AFTER the period        | 01-02 DANG_XAC_MINH, 03-05 TAM_DINH_CHI              | [YEU_CAU_TAI_LIEU_CHUA_CO, CAN_CU_KHAC] |
  * | I3  | A    | suspended AND restored in the period                    | 03-03 TAM_DINH_CHI, 03-20 PHUC_HOI_NGUON_TIN         | [BAT_KHA_KHANG]                  |
- * | I4  | B    | suspended before, restored in the period                | 02-10 TAM_DINH_CHI, 03-12 PHUC_HOI_NGUON_TIN         | [DINH_GIA]                       |
- * | I5  | B    | suspended before, discontinued in the period, 2 extends | 01-10 TAM_DINH_CHI, 03-25 DINH_CHI                   | [TUONG_TRO]                      |
+ * | I4  | B    | suspended before, restored in the period                | 02-10 TAM_DINH_CHI, 03-12 PHUC_HOI_NGUON_TIN         | [CHUA_CO_KET_QUA_DINH_GIA]       |
+ * | I5  | B    | suspended before, discontinued in the period, 2 extends | 01-10 TAM_DINH_CHI, 03-25 DINH_CHI                   | [CHUA_CO_KET_QUA_TUONG_TRO]      |
  * | I6  | A    | suspended before, became TDC_HET_THOI_HIEU in period    | 01-05 TAM_DINH_CHI, 03-08 TDC_HET_THOI_HIEU          | [BAT_KHA_KHANG]                  |
  * | I7  | B    | suspended in the period, NO expiry date, deadline past  | 01-02 DANG_XAC_MINH, 03-18 TAM_DINH_CHI              | [CAN_CU_KHAC]                    |
- * | I8  | A    | suspended before, soft-deleted                          | 01-20 TAM_DINH_CHI                                   | [GIAM_DINH]                      |
+ * | I8  | A    | suspended before, soft-deleted                          | 01-20 TAM_DINH_CHI                                   | [CHUA_CO_KET_QUA_GIAM_DINH]      |
  * | I9  | A    | ordinary open incident, created in February             | 02-15 DANG_XAC_MINH                                  | []                               |
- * | I10 | C    | suspended in the period, in a team nobody asked about   | 03-06 TAM_DINH_CHI                                   | [GIAM_DINH]                      |
+ * | I10 | C    | suspended in the period, in a team nobody asked about   | 03-06 TAM_DINH_CHI                                   | [CHUA_CO_KET_QUA_GIAM_DINH]      |
  * | I11 | A    | suspended incident with NO history (old system)         | none                                                 | []                               |
  *
  * Every row of the fixture carries `unit` / `unitId` = the suite's unit tag, which is how Phụ lục 1-6 (that have no
@@ -77,6 +79,7 @@ export const CASE_KEYS = [
   'C8',
   'C9',
   'C10',
+  'C11',
 ] as const;
 export const INCIDENT_KEYS = [
   'I1',
@@ -118,38 +121,108 @@ const CREATED = d('01-01');
 
 type Hist = [date: string, to: string];
 
-/** Seeds the fixture in `scratch.db` and returns what the specs need. Call `drop` in `afterAll`. */
+/** What a seeding run has made so far: enough for `removeMade` to take back a run that stopped halfway. */
+interface Made {
+  permissions?: EnsuredPermissions;
+  roleId?: string;
+  userIds: string[];
+  teamIds: string[];
+  caseIds: Partial<Record<CaseKey, string>>;
+  incidentIds: Partial<Record<IncidentKey, string>>;
+}
+
+/** Removes everything a (possibly partial) seeding run made, and only that. */
+async function removeMade(
+  scratch: ScratchDatabase,
+  unit: string,
+  made: Made,
+): Promise<void> {
+  const db: PrismaClient = scratch.db;
+  const caseWhere = { caseId: { in: Object.values(made.caseIds) } };
+  const incidentWhere = {
+    incidentId: { in: Object.values(made.incidentIds) },
+  };
+  await db.vksMeetingRecord.deleteMany({
+    where: { OR: [caseWhere, incidentWhere] },
+  });
+  await db.suspensionActionPlan.deleteMany({
+    where: { OR: [caseWhere, incidentWhere] },
+  });
+  await db.subject.deleteMany({ where: caseWhere });
+  await db.caseStatusHistory.deleteMany({ where: caseWhere });
+  await db.incidentStatusHistory.deleteMany({ where: incidentWhere });
+  await db.case.deleteMany({ where: { unit } });
+  await db.incident.deleteMany({ where: { unitId: unit } });
+  await db.userTeam.deleteMany({ where: { teamId: { in: made.teamIds } } });
+  await db.team.deleteMany({ where: { id: { in: made.teamIds } } });
+  await db.user.deleteMany({ where: { id: { in: made.userIds } } });
+  if (made.roleId) {
+    await db.rolePermission.deleteMany({ where: { roleId: made.roleId } });
+    await db.role.delete({ where: { id: made.roleId } });
+  }
+  await made.permissions?.dropCreated();
+}
+
+/**
+ * Seeds the fixture in `scratch.db` and returns what the specs need. Call `drop` in `afterAll`. A run that fails
+ * halfway removes what it had made before it rethrows, so a failed seeding leaves no tagged row behind.
+ */
 export async function seedTdacBaseline(
   scratch: ScratchDatabase,
   tag = `tdb-${randomUUID().slice(0, 8)}`,
+): Promise<TdacBaseline> {
+  const made: Made = {
+    userIds: [],
+    teamIds: [],
+    caseIds: {},
+    incidentIds: {},
+  };
+  try {
+    return await seed(scratch, tag, made);
+  } catch (error) {
+    await removeMade(scratch, `${tag}-unit`, made);
+    throw error;
+  }
+}
+
+async function seed(
+  scratch: ScratchDatabase,
+  tag: string,
+  made: Made,
 ): Promise<TdacBaseline> {
   const db: PrismaClient = scratch.db;
   const unit = `${tag}-unit`;
 
   const permissions = await ensurePermissions(scratch, ['read:Case']);
+  made.permissions = permissions;
   const role = await db.role.create({ data: { name: `${tag}-reader` } });
+  made.roleId = role.id;
   await db.rolePermission.create({
     data: { roleId: role.id, permissionId: permissions.ids['read:Case'] },
   });
   const officer = await db.user.create({
     data: { username: `${tag}-officer`, passwordHash: 'x', roleId: role.id },
   });
+  made.userIds.push(officer.id);
   const actor = await db.user.create({
     data: { username: `${tag}-actor`, passwordHash: 'x', roleId: role.id },
   });
-  const team = async (suffix: 'A' | 'B' | 'C') =>
-    (
-      await db.team.create({
-        data: { code: `${tag}-${suffix}`, name: `${tag} Tổ ${suffix}` },
-      })
-    ).id;
+  made.userIds.push(actor.id);
+  const team = async (suffix: 'A' | 'B' | 'C') => {
+    const { id } = await db.team.create({
+      data: { code: `${tag}-${suffix}`, name: `${tag} Tổ ${suffix}` },
+    });
+    made.teamIds.push(id);
+    return id;
+  };
   const teams = { a: await team('A'), b: await team('B'), c: await team('C') };
   await db.userTeam.createMany({
     data: Object.values(teams).map((teamId) => ({ userId: actor.id, teamId })),
   });
 
-  const caseIds = {} as Record<CaseKey, string>;
-  const incidentIds = {} as Record<IncidentKey, string>;
+  // Filled as the records are made; complete when `seed` returns.
+  const caseIds = made.caseIds as Record<CaseKey, string>;
+  const incidentIds = made.incidentIds as Record<IncidentKey, string>;
 
   const makeCase = async (
     key: CaseKey,
@@ -390,6 +463,22 @@ export async function seedTdacBaseline(
     updatedAt: d('01-25'),
   });
 
+  // C11: the one reason the monthly PL08 list has no bucket for (see the monthly spec).
+  await makeCase(
+    'C11',
+    'TAM_DINH_CHI',
+    teams.a,
+    [
+      ['01-02', 'DANG_DIEU_TRA'],
+      ['03-22', 'TAM_DINH_CHI'],
+    ],
+    {
+      lyDoTamDinhChiVuAn: ['YEU_CAU_TAI_LIEU_CHUA_CO'],
+      ngayTamDinhChi: d('03-22'),
+      ngayHetThoiHieu: VALID,
+    },
+  );
+
   // ── Incidents ────────────────────────────────────────────────────────────
   await makeIncident(
     'I1',
@@ -576,30 +665,6 @@ export async function seedTdacBaseline(
     cases: caseIds,
     incidents: incidentIds,
     keyOf: (id) => byId.get(id),
-    drop: async () => {
-      const caseWhere = { caseId: { in: Object.values(caseIds) } };
-      const incidentWhere = { incidentId: { in: Object.values(incidentIds) } };
-      await db.vksMeetingRecord.deleteMany({
-        where: { OR: [caseWhere, incidentWhere] },
-      });
-      await db.suspensionActionPlan.deleteMany({
-        where: { OR: [caseWhere, incidentWhere] },
-      });
-      await db.subject.deleteMany({ where: caseWhere });
-      await db.caseStatusHistory.deleteMany({ where: caseWhere });
-      await db.incidentStatusHistory.deleteMany({ where: incidentWhere });
-      await db.case.deleteMany({ where: { unit } });
-      await db.incident.deleteMany({ where: { unitId: unit } });
-      await db.userTeam.deleteMany({
-        where: { teamId: { in: Object.values(teams) } },
-      });
-      await db.team.deleteMany({ where: { id: { in: Object.values(teams) } } });
-      await db.user.deleteMany({
-        where: { id: { in: [actor.id, officer.id] } },
-      });
-      await db.rolePermission.deleteMany({ where: { roleId: role.id } });
-      await db.role.delete({ where: { id: role.id } });
-      await permissions.dropCreated();
-    },
+    drop: () => removeMade(scratch, unit, made),
   };
 }

@@ -49,19 +49,19 @@ type Table = Record<string, [label: string, a: number, b: number]>;
 // Worked out from the fixture (period 01/03 - 31/03/2026, teams A and B):
 //  1  stock at start   : latest history <= 01/03 is TAM_DINH_CHI: C1 (A), C4 (B), C5 (B). C10 has no history; C7 is
 //                        deleted.                                                          => A 1, B 2
-//  2  suspended in period: a TAM_DINH_CHI history row inside the period: C2 (03-05), C3 (03-03) in A; C6 (03-18) in B
-//                        => A 2, B 1
+//  2  suspended in period: a TAM_DINH_CHI history row inside the period: C2 (03-05), C3 (03-03), C11 (03-22) in A; C6 (03-18)
+//                        in B                                                                => A 3, B 1
 //  3  restored in period: ngayPhucHoi inside the period: C3 (A), C4 (B)                      => A 1, B 1
 //  3.1 suspended in the period AND restored in it: ngayTamDinhChi >= from: C3 only            => A 1, B 0
 //  3.2 = row 3 - row 3.1 per team                                                             => A 0, B 1
 //  3.3 repeats row 3; 3.3.1 KET_LUAN_DE_NGHI_TRUY_TO = C3 (A); 3.3.2 DINH_CHI_DIEU_TRA = C4 (B)
 //  4  discontinued with soLanGiaHan >= 2 in the period: C5 (B)                                => A 0, B 1
-//  5  stock at end: latest history <= 31/03 is TAM_DINH_CHI: C1, C2 (A), C6 (B)               => A 2, B 1
+//  5  stock at end: latest history <= 31/03 is TAM_DINH_CHI: C1, C2, C11 (A), C6 (B)           => A 3, B 1
 //  5.1 high-tech C1; 5.2 extended twice C1; 5.3 reviewed C1; 5.4 meeting in period C1 (C6's is in February);
 //  5.5 remedy plan DAM_BAO C1 (C2's is DANG_THUC_HIEN, C3's case is no longer suspended)      => A 1 each
 const VU_AN_NON_REASON: Table = {
   '1': ['Tồn đầu kỳ', 1, 2],
-  '2': ['Số ra QĐ TĐC trong kỳ', 2, 1],
+  '2': ['Số ra QĐ TĐC trong kỳ', 3, 1],
   '3': ['Số ra QĐ phục hồi', 1, 1],
   '3.1': ['TĐC trong kỳ, phục hồi trong kỳ', 1, 0],
   '3.2': ['TĐC trước kỳ, phục hồi trong kỳ', 0, 1],
@@ -72,7 +72,7 @@ const VU_AN_NON_REASON: Table = {
   '3.3.4': ['Đang điều tra, xác minh', 0, 0],
   '3.3.5': ['Chuyển cơ quan điều tra khác', 0, 0],
   '4': ['Số vụ đình chỉ (soLanGiaHan ≥ 2, trong kỳ)', 0, 1],
-  '5': ['Tồn cuối kỳ', 2, 1],
+  '5': ['Tồn cuối kỳ', 3, 1],
   '5.1': ['Trong đó: Liên quan công nghệ cao', 1, 0],
   '5.2': ['Trong đó: Số lần gia hạn ≥ 2', 1, 0],
   '5.3': ['Trong đó: Đã ra soát', 1, 0],
@@ -236,7 +236,7 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
     // (`lyDoTamDinhChiVuAn[]`) and the query groups on `"lyDoTamDinhChiVuAn"::text`, which for an array is
     // `{A}` or `{A,B}` (braces included), never a bare reason code, so no group matches the list of reason codes the
     // service looks for (tdac.service.ts ~193 and ~580). By the hand reading of the fixture the rows should not be 0:
-    // C1, C3, C6 each have one reason and C2 has two. Task 98 groups per reason and these rows change; no other row
+    // C1, C3, C6 and C11 each have one reason and C2 has two (C11 carries YEU_CAU_TAI_LIEU_CHUA_CO: its row would be 2.7 / 5.6.7). Task 98 groups per reason and these rows change; no other row
     // of this report may.
     it('ONLY GROUP ALLOWED TO CHANGE IN TASK 98: the by-reason rows are all 0 today, because the array column is grouped as text', async () => {
       const report = await asReader(() =>
@@ -367,10 +367,10 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
       expect(keysOf(result.data)).toEqual(['C1', 'C6']);
     });
 
-    it('PL6 lists suspended cases still within their expiry: C2, C9 (team C), C10 (no history)', async () => {
+    it('PL6 lists suspended cases still within their expiry: C2, C9 (team C), C10 (no history), C11', async () => {
       const result = await list(6);
-      expect(result.total).toBe(3);
-      expect(keysOf(result.data)).toEqual(['C10', 'C2', 'C9']);
+      expect(result.total).toBe(4);
+      expect(keysOf(result.data)).toEqual(['C10', 'C11', 'C2', 'C9']);
     });
 
     it('lists the live suspect of a case and not a deleted one or a witness (C1: two, C2: one)', async () => {
@@ -590,7 +590,7 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
       ]);
     });
 
-    it('PL6 sheet: C2 lists its suspect (not its witness), C9 and C10 have none', async () => {
+    it('PL6 sheet: C2 lists its suspect (not its witness), C9, C10 and C11 have none', async () => {
       const sheet = await exported(6);
       expect(sheet.name).toBe('PL6 — VA-TĐC còn thời hiệu');
       expect(
@@ -603,6 +603,16 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
           .sort(),
       ).toEqual([
         ['C10', '', 'TAM_DINH_CHI', '', '[]', '', '20/01/2026', '31/12/2099'],
+        [
+          'C11',
+          '',
+          'TAM_DINH_CHI',
+          '',
+          '["YEU_CAU_TAI_LIEU_CHUA_CO"]',
+          '',
+          '22/03/2026',
+          '31/12/2099',
+        ],
         [
           'C2',
           'C2 suspect one',
