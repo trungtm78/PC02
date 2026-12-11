@@ -16,7 +16,7 @@ const both = (read: PreciseScope, write: PreciseScope = read) => ({ read, write 
 type Subjects = PreciseScopes['subjects'];
 const precise = (ward: Subjects['WardAssignment'], extra: Partial<DataScope> = {}): DataScope => ({
   teamIds: ['W', 'V'], userIds: [ME, 'wardy', 'stranger'], writableTeamIds: ['W', 'V'], writableUserIds: [ME, 'wardy', 'stranger'],
-  precise: { userId: ME, subjects: { Case: both(ALL), Incident: both(ALL), Petition: both(ALL), WardAssignment: ward } },
+  precise: { userId: ME, subjects: { Case: both(ALL), Incident: both(ALL), Petition: both(ALL), WardAssignment: ward, SuspensionEntry: both(NOTHING), DiscontinuationEntry: both(NOTHING) } },
   ...extra,
 });
 const legacy = (over: Partial<DataScope> = {}): DataScope => ({
@@ -68,7 +68,7 @@ describe('WardAssignment: a record subject of its own', () => {
   it('a scope that reaches only ward requests is not an empty scope', () => {
     const wardOnly: DataScope = {
       ...precise(both(TREE_W)),
-      precise: { userId: ME, subjects: { Case: both(NOTHING), Incident: both(NOTHING), Petition: both(NOTHING), WardAssignment: both(TREE_W) } },
+      precise: { userId: ME, subjects: { Case: both(NOTHING), Incident: both(NOTHING), Petition: both(NOTHING), WardAssignment: both(TREE_W), SuspensionEntry: both(NOTHING), DiscontinuationEntry: both(NOTHING) } },
     };
     expect(scopeIsEmpty(wardOnly)).toBe(false);
     expect(scopeIsEmpty({ ...wardOnly, precise: { ...wardOnly.precise!, subjects: { ...wardOnly.precise!.subjects, WardAssignment: both(NOTHING) } } })).toBe(true);

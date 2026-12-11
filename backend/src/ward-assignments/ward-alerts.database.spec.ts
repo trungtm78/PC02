@@ -62,6 +62,8 @@ run('ward assignment requests, lane D: matching, alerts, notices, statistics (Po
         Incident: { read: NOTHING, write: NOTHING },
         Petition: { read: s.petition ?? NOTHING, write: NOTHING },
         WardAssignment: { read: s.ward.read, write: s.ward.write ?? NOTHING, actions: { review: s.ward.review ?? NOTHING, matchSubjects: s.ward.match ?? NOTHING } },
+        SuspensionEntry: { read: NOTHING, write: NOTHING },
+        DiscontinuationEntry: { read: NOTHING, write: NOTHING },
       },
     },
   });

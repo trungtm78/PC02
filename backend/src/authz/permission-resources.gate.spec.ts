@@ -92,9 +92,6 @@ function everyRoutePair(): { pairs: Set<string>; classes: number } {
   return { pairs, classes };
 }
 
-/** Record subjects the catalogue declares that `RECORD_SUBJECTS` does not list yet. Emptied when the scope engine adopts them. */
-const REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE: readonly string[] = ['SuspensionEntry', 'DiscontinuationEntry'];
-
 const seeded = SEED_PERMISSIONS.map((p) => `${p.action}:${p.subject}`);
 const catalogued = PERMISSION_RESOURCES.flatMap((r) => pairsOf(r).map((pair) => ({ pair, resource: r.key })));
 
@@ -201,18 +198,8 @@ describe('the catalogue is well formed', () => {
 
   it('GATE: every record subject of the scope filters is one resource of the catalogue, with the same owner field', () => {
     const own = PERMISSION_RESOURCES.flatMap((r) => (r.recordScope?.kind === 'own' ? [r.recordScope] : []));
-    // The register subjects are declared in the catalogue before the scope engine knows them (the engine adopts them in
-    // a later task). They are the only catalogue subjects allowed to be missing from `RECORD_SUBJECTS`, and only while
-    // the list below says so.
-    const known = own.filter((s) => !REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE.includes(s.subject));
-    expect(known.map((s) => s.subject).sort()).toEqual([...RECORD_SUBJECTS].sort());
-    for (const s of known) expect(s.ownerField).toBe(ownerFieldOf(s.subject as RecordSubject));
-  });
-
-  it('GATE: a register subject leaves the awaiting list as soon as the scope engine knows it', () => {
-    expect(REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE.filter((s) => (RECORD_SUBJECTS as readonly string[]).includes(s))).toEqual([]);
-    const own = PERMISSION_RESOURCES.flatMap((r) => (r.recordScope?.kind === 'own' ? [r.recordScope.subject] : []));
-    expect(REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE.filter((s) => !own.includes(s))).toEqual([]);
+    expect([...own.map((s) => s.subject)].sort()).toEqual([...RECORD_SUBJECTS].sort());
+    for (const s of own) expect(s.ownerField).toBe(ownerFieldOf(s.subject as RecordSubject));
   });
 
   it('the stay registers: two business resources, four basic pairs and five extras each, owned by the custody officer', () => {

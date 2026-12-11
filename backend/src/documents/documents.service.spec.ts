@@ -285,6 +285,8 @@ describe('DocumentsService', () => {
             Incident: { read: nothing, write: nothing },
             Petition: { read: nothing, write: nothing },
             WardAssignment: { read: nothing, write: nothing },
+            SuspensionEntry: { read: nothing, write: nothing },
+            DiscontinuationEntry: { read: nothing, write: nothing },
           },
         },
       };

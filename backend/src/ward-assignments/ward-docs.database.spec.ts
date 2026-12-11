@@ -79,6 +79,8 @@ run('ward assignment requests: result files and request slips, on PostgreSQL', (
         Incident: { read: NOTHING, write: NOTHING },
         Petition: { read: NOTHING, write: NOTHING },
         WardAssignment: { read: ward.read, write: ward.write, actions: { review: ward.review ?? NOTHING, matchSubjects: NOTHING } },
+        SuspensionEntry: { read: NOTHING, write: NOTHING },
+        DiscontinuationEntry: { read: NOTHING, write: NOTHING },
       },
     },
   });

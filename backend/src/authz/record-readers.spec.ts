@@ -110,6 +110,69 @@ describe('readersOf: a ward assignment is told only to those who may open it', (
   });
 });
 
+describe('readersOf: an entry of a stay register is told only to those who may open it', () => {
+  afterEach(() => setEnforcement(null));
+
+  const registerScope = (userId: string, suspension: PreciseScope, discontinuation: PreciseScope = NONE): DataScope =>
+    ({
+      ...scopeFor(userId, NONE),
+      precise: {
+        userId,
+        subjects: {
+          Case: { read: NONE, write: NONE },
+          Incident: { read: NONE, write: NONE },
+          Petition: { read: NONE, write: NONE },
+          WardAssignment: { read: NONE, write: NONE },
+          SuspensionEntry: { read: suspension, write: NONE },
+          DiscontinuationEntry: { read: discontinuation, write: NONE },
+        },
+      },
+    }) as unknown as DataScope;
+  const TREE_A = { ...NONE, tree: { teamIds: ['A', 'A1'], userIds: ['lead', 'officer', 'mate'], includeUnassigned: true } };
+  const reads = (userId: string, suspension: PreciseScope) => ({ keys: ['read:SuspensionEntry'], scope: registerScope(userId, suspension) });
+
+  it('nothing enforced: nobody is told (there is no earlier rule for a register)', () => {
+    const entry = { assignedTeamId: 'A', ownerId: 'officer' };
+    expect(readersOf(['officer', 'lead'], 'SuspensionEntry', entry)).toEqual([]);
+    expect(readersOf(['officer', 'lead'], 'DiscontinuationEntry', entry)).toEqual([]);
+    expect(mayBeToldAbout('officer', 'SuspensionEntry')).toBe(false);
+  });
+
+  it('enforced: the custody officer (OWN), the custody team and the teams above it (TEAM_TREE); not a team member elsewhere', () => {
+    enforce({
+      officer: reads('officer', { ...NONE, own: true }),
+      lead: reads('lead', TREE_A),
+      exact: reads('exact', { ...NONE, exactTeamIds: ['A'] }),
+      mate: reads('mate', { ...NONE, exactTeamIds: ['B'] }),
+      everything: reads('everything', { ...NONE, all: true }),
+      // Reaches the register on paper but holds only the other register's permission.
+      otherRegister: { keys: ['read:DiscontinuationEntry'], scope: registerScope('otherRegister', { ...NONE, all: true }, { ...NONE, all: true }) },
+    });
+    const people = ['officer', 'lead', 'exact', 'mate', 'everything', 'otherRegister'];
+    expect(readersOf(people, 'SuspensionEntry', { assignedTeamId: 'A1', ownerId: 'officer' })).toEqual(['officer', 'lead', 'everything']);
+    expect(readersOf(people, 'SuspensionEntry', { assignedTeamId: 'A', ownerId: 'mate' })).toEqual(['lead', 'exact', 'everything']);
+  });
+
+  it('enforced: an entry without a custody team is told to those who see everything, not to its officer nor to a team', () => {
+    enforce({
+      officer: reads('officer', { ...NONE, own: true }),
+      lead: reads('lead', TREE_A),
+      everything: reads('everything', { ...NONE, all: true }),
+    });
+    expect(readersOf(['officer', 'lead', 'everything'], 'SuspensionEntry', { assignedTeamId: null, ownerId: 'officer' })).toEqual(['everything']);
+  });
+
+  it('enforced: the registers are apart', () => {
+    enforce({
+      suspensionReader: reads('suspensionReader', { ...NONE, all: true }),
+      discontinuationReader: { keys: ['read:DiscontinuationEntry'], scope: registerScope('discontinuationReader', NONE, { ...NONE, all: true }) },
+    });
+    const entry = { assignedTeamId: 'A', ownerId: 'x' };
+    expect(readersOf(['suspensionReader', 'discontinuationReader'], 'SuspensionEntry', entry)).toEqual(['suspensionReader']);
+    expect(readersOf(['suspensionReader', 'discontinuationReader'], 'DiscontinuationEntry', entry)).toEqual(['discontinuationReader']);
+  });
+});
+
 describe('mayBeToldAbout: a notice that a record of some kind was assigned to somebody', () => {
   afterEach(() => setEnforcement(null));
 

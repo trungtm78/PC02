@@ -40,7 +40,8 @@ const teamsOf = (scope: PreciseScope): string[] => [...new Set([...scope.exactTe
  *
  * Reaching records for changing follows the "edit" permission of the subject: deleting, restoring and assigning
  * reach as far as editing does (each can still be switched off on its own by its permission). A scoped action of a
- * subject (`SCOPED_ACTIONS`: reviewing a ward unit's request) reaches as far as its OWN permission does: it is
+ * subject (`SCOPED_ACTIONS`: reviewing a ward unit's request, restoring the record of a stay register entry...) reaches
+ * as far as its OWN permission does: it is
  * measured like a change (data access grants count only when they allow changing), and never borrowed from `edit`.
  */
 @Injectable()

@@ -46,6 +46,8 @@ run('ward assignment requests: PC02 review, on PostgreSQL', () => {
       subjects: {
         Case: { read: NOTHING, write: NOTHING }, Incident: { read: NOTHING, write: NOTHING }, Petition: { read: NOTHING, write: NOTHING },
         WardAssignment: { read: ward.read, write: ward.write, actions: { review: ward.review ?? NOTHING, matchSubjects: NOTHING } },
+        SuspensionEntry: { read: NOTHING, write: NOTHING },
+        DiscontinuationEntry: { read: NOTHING, write: NOTHING },
       },
     },
   });

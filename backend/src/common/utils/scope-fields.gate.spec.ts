@@ -69,6 +69,13 @@ const OTHER_OBJECTS = [
   'dynamic-reports/views/report-view.ts::return view.teamIds;',
   // `ApplyTeamsDto` of the permission screen: the teams a configuration is applied to.
   'authz/admin/authz-admin.controller.ts::const teamIds = [...new Set(body.teamIds)];',
+  // `Made` of the TDAC baseline fixture (test data): the users and teams it created, removed again when it cleans up.
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.userTeam.deleteMany({ where: { teamId: { in: made.teamIds } } });',
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.team.deleteMany({ where: { id: { in: made.teamIds } } });',
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.user.deleteMany({ where: { id: { in: made.userIds } } });',
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::made.userIds.push(officer.id);',
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::made.userIds.push(actor.id);',
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::made.teamIds.push(id);',
 ];
 
 interface Read {

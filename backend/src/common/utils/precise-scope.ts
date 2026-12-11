@@ -21,9 +21,11 @@ export interface PreciseScope {
 /**
  * The kinds of record that carry a team and an owner of their own. `WardAssignment` is a ward or commune police unit's
  * request for an investigator to be assigned, decided by PC02: its team is the ward unit's, its owner the person who
- * entered it. Each subject is one resource of the permission catalogue (gate: `permission-resources.gate.spec.ts`).
+ * entered it. `SuspensionEntry` and `DiscontinuationEntry` are the entries of the two stay registers (one table,
+ * `stay_entries`, told apart by its `register` column): their team is the custody team, their owner the custody officer.
+ * Each subject is one resource of the permission catalogue (gate: `permission-resources.gate.spec.ts`).
  */
-export const RECORD_SUBJECTS = ['Case', 'Incident', 'Petition', 'WardAssignment'] as const;
+export const RECORD_SUBJECTS = ['Case', 'Incident', 'Petition', 'WardAssignment', 'SuspensionEntry', 'DiscontinuationEntry'] as const;
 export type RecordSubject = (typeof RECORD_SUBJECTS)[number];
 
 /**
@@ -31,18 +33,34 @@ export type RecordSubject = (typeof RECORD_SUBJECTS)[number];
  * far as editing does. Reviewing a ward unit's request is a decision of PC02 over records it does not edit: a reviewer
  * holds `review` over every ward unit and no `edit` at all, and a ward officer holds `edit` over its own unit's
  * requests and no `review`. Deriving the reach of a review from `edit` would give the first nothing and the second the
- * power to decide on their own request.
+ * power to decide on their own request. The actions of the stay registers (restoring the record, recording a review,
+ * adjusting the limitation period, importing, exporting in full) are granted on their own in the same way.
  */
-export const SCOPED_ACTIONS = { WardAssignment: ['review', 'matchSubjects'] } as const satisfies Partial<Record<RecordSubject, readonly string[]>>;
+const REGISTER_ACTIONS = ['restore', 'recordReview', 'adjustLimitation', 'import', 'exportFull'] as const;
+export const SCOPED_ACTIONS = {
+  WardAssignment: ['review', 'matchSubjects'],
+  SuspensionEntry: REGISTER_ACTIONS,
+  DiscontinuationEntry: REGISTER_ACTIONS,
+} as const satisfies Partial<Record<RecordSubject, readonly string[]>>;
 export type ScopedAction = (typeof SCOPED_ACTIONS)[keyof typeof SCOPED_ACTIONS][number];
 
 /**
  * Subjects whose records are reached by their TEAM, never by who entered them: being a member of a team does not
  * carry into it the records that member entered for another unit. A ward unit's request belongs to the ward unit;
  * somebody who sits in wards W and V and enters a request for V must not hand it to everybody of W ("as today" of the
- * other subjects reaches the records of the team's people). "Own records only" (OWN) remains a grant of its own.
+ * other subjects reaches the records of the team's people). An entry of a stay register belongs to its custody team
+ * the same way (SPEC BR-18: the team of an entry is its custody team). "Own records only" (OWN) remains a grant of its
+ * own.
  */
-export const TEAM_BOUND_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['WardAssignment']);
+export const TEAM_BOUND_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['WardAssignment', 'SuspensionEntry', 'DiscontinuationEntry']);
+
+/**
+ * Subjects whose records WITHOUT a team are reached by the reach ALL alone (SPEC BR-28, G-07): an entry of a stay
+ * register loaded from a record that had no team waits under "no custody team" for somebody who sees everything. The
+ * "unassigned records" of the old subjects (a TEAM_TREE reach brings them) and the person's own records (OWN) do not
+ * bring such an entry: its custody officer reaches it once it has a custody team.
+ */
+export const TEAM_REQUIRED_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['SuspensionEntry', 'DiscontinuationEntry']);
 
 /** A precise scope with its reach through people removed: what a team-bound subject is reached by. */
 export function teamBound(scope: PreciseScope): PreciseScope {
