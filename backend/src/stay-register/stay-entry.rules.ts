@@ -1,0 +1,515 @@
+import {
+  IncidentStatus,
+  StayEntryStatus,
+  StayRecordKind,
+  StayRegisterKind,
+  StaySource,
+} from '@prisma/client';
+import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import { STAY_ERROR } from './stay-register.codes';
+import { StayRuleError } from './stay-errors';
+
+/**
+ * The rules of an entry of the Sổ Tạm đình chỉ / Sổ Đình chỉ as pure functions: no database, no clock of their own
+ * (every date question takes `today`). The services ask these and write; a rule broken is a `StayRuleError`, one code
+ * per rule, raised in one place.
+ *
+ * Dates are compared as CALENDAR DAYS IN VIỆT NAM (`ngayVN`), never as instants: a `@db.Date` value is midnight UTC,
+ * which is seven in the morning of the same day there, and "today" turns at midnight there, not in UTC.
+ */
+
+// ── Lifecycle (SPEC 7.2) ────────────────────────────────────────────────────────────────────────────────────────
+
+/** An entry is ended in every status but ACTIVE (BR-29). */
+export function isEnded(status: StayEntryStatus): boolean {
+  return status !== StayEntryStatus.ACTIVE;
+}
+
+/** What is done to an entry that changes its status (the rows of table 7.2; opening an entry is not a transition). */
+export type StayAction =
+  | 'RESTORE' // Phục hồi
+  | 'RECORD_EXPIRY' // Ghi nhận hết thời hiệu, Vụ việc
+  | 'CONFIRM_EXPIRY' // REVIEW_EXPIRY on a case: stays ACTIVE with the label "Đã xác nhận hết thời hiệu"
+  | 'MOVE_TO_DISCONTINUATION' // DISCONTINUE_EXPIRED / DISCONTINUE_SUSPENDED, or the expiry of a case not under legal actions
+  | 'MERGE' // Gộp vào bản ghi khác
+  | 'UNMERGE' // Bỏ gộp
+  | 'RECONCILE' // Đóng do đối soát (ADMIN)
+  | 'UNDO_ENDING'; // Huỷ phục hồi / Huỷ ghi nhận hết thời hiệu
+
+/** What the lifecycle needs to know of an entry. `linked` = it is attached to a record now. */
+export interface StayEntryFacts {
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  status: StayEntryStatus;
+  linked: boolean;
+}
+
+interface TransitionRule {
+  from: readonly StayEntryStatus[];
+  to: StayEntryStatus;
+  /** Besides the status: for which entries the step exists at all. */
+  when?: (entry: StayEntryFacts) => boolean;
+}
+
+const {
+  ACTIVE,
+  RESTORED,
+  EXPIRED,
+  MOVED_TO_DISCONTINUATION,
+  MERGED,
+  RECONCILED,
+} = StayEntryStatus;
+const suspensionOf = (kind: StayRecordKind) => (e: StayEntryFacts) =>
+  e.register === StayRegisterKind.SUSPENSION && e.recordKind === kind;
+
+const TRANSITIONS: Record<StayAction, TransitionRule> = {
+  RESTORE: { from: [ACTIVE], to: RESTORED },
+  RECORD_EXPIRY: {
+    from: [ACTIVE],
+    to: EXPIRED,
+    when: suspensionOf(StayRecordKind.INCIDENT),
+  },
+  CONFIRM_EXPIRY: {
+    from: [ACTIVE],
+    to: ACTIVE,
+    when: suspensionOf(StayRecordKind.CASE),
+  },
+  MOVE_TO_DISCONTINUATION: {
+    from: [ACTIVE],
+    to: MOVED_TO_DISCONTINUATION,
+    when: suspensionOf(StayRecordKind.CASE),
+  },
+  // The entry merged is the one not attached yet: a record has at most one ACTIVE entry per register (BR-02).
+  MERGE: { from: [ACTIVE], to: MERGED, when: (e) => !e.linked },
+  UNMERGE: { from: [MERGED], to: ACTIVE },
+  RECONCILE: { from: [ACTIVE], to: RECONCILED },
+  // BR-35: an incident or an unattached entry; a case under legal actions is undone by a new action instead.
+  UNDO_ENDING: {
+    from: [RESTORED, EXPIRED],
+    to: ACTIVE,
+    when: (e) => e.recordKind === StayRecordKind.INCIDENT || !e.linked,
+  },
+};
+
+/**
+ * The status an entry has after `action`, or `TRANSITION_NOT_ALLOWED` naming what was tried. It decides legality by the
+ * entry alone; what depends on the world around it (the deadline of the undo, whether the record has changed since,
+ * whether the limitation period has run out) is for the service that has the world.
+ */
+export function transitionTarget(
+  entry: StayEntryFacts,
+  action: StayAction,
+): StayEntryStatus {
+  const rule = TRANSITIONS[action];
+  if (!rule.from.includes(entry.status) || (rule.when && !rule.when(entry))) {
+    throw new StayRuleError(STAY_ERROR.TRANSITION_NOT_ALLOWED, {
+      status: entry.status,
+      action,
+      register: entry.register,
+      recordKind: entry.recordKind,
+    });
+  }
+  return rule.to;
+}
+
+/** BR-01: the discontinuation register takes cases only, whatever the way in (form, API, Excel). */
+export function assertRegisterAcceptsRecord(
+  register: StayRegisterKind,
+  recordKind: StayRecordKind,
+): void {
+  if (
+    register === StayRegisterKind.DISCONTINUATION &&
+    recordKind !== StayRecordKind.CASE
+  ) {
+    throw new StayRuleError(STAY_ERROR.REGISTER_RECORD_KIND_INVALID, {
+      register,
+      recordKind,
+    });
+  }
+}
+
+/** Archiving: an ended entry that is not archived (L11, BR-19). */
+export function assertCanArchive(entry: {
+  status: StayEntryStatus;
+  archived: boolean;
+}): void {
+  if (!isEnded(entry.status))
+    throw new StayRuleError(STAY_ERROR.ARCHIVE_NOT_ENDED, {
+      status: entry.status,
+    });
+  if (entry.archived) throw new StayRuleError(STAY_ERROR.ALREADY_ARCHIVED);
+}
+
+export function assertCanUnarchive(entry: { archived: boolean }): void {
+  if (!entry.archived) throw new StayRuleError(STAY_ERROR.NOT_ARCHIVED);
+}
+
+/** `PLAIN` is the delete of a person with the delete right; `WITH_DATA` is the administrator's (BR-19). */
+export type DeleteMode = 'PLAIN' | 'WITH_DATA';
+
+const HAND_ENTERED: readonly StaySource[] = [
+  StaySource.MANUAL,
+  StaySource.EXCEL,
+];
+
+/**
+ * BR-19: nothing that was ever linked is deleted. A plain delete is further for an ACTIVE entry typed by hand or
+ * imported from Excel; the administrator's delete with data reaches an unlinked entry in any status, of any source.
+ * The administrator's right itself, and the typing back of the code, are the service's.
+ */
+export function assertCanDelete(
+  entry: { source: StaySource; status: StayEntryStatus; everLinked: boolean },
+  mode: DeleteMode,
+): void {
+  if (entry.everLinked) throw new StayRuleError(STAY_ERROR.DELETE_EVER_LINKED);
+  if (mode === 'WITH_DATA') return;
+  if (!HAND_ENTERED.includes(entry.source))
+    throw new StayRuleError(STAY_ERROR.DELETE_SOURCE_NOT_HAND_ENTERED, {
+      source: entry.source,
+    });
+  if (entry.status !== ACTIVE)
+    throw new StayRuleError(STAY_ERROR.DELETE_NOT_ACTIVE, {
+      status: entry.status,
+    });
+}
+
+// ── Where a restored incident goes back to (BR-05) ──────────────────────────────────────────────────────────────
+
+type RestoredIncidentStatus =
+  | typeof IncidentStatus.DANG_XAC_MINH
+  | typeof IncidentStatus.DA_PHAN_CONG;
+
+/**
+ * The status an incident returns to when restored.
+ * - It was Đang xác minh or Đã phân công: back to it.
+ * - It was Quá hạn or Phục hồi nguồn tin (old data): Đã phân công when it has an investigator, Đang xác minh when not.
+ * - Anything else, or nothing recorded (a legacy load, AC-38): the person chooses, Đang xác minh, or Đã phân công only
+ *   with an investigator. A status outside the two that BR-05 maps is treated as unknown rather than guessed at:
+ *   restoring a source of information to "Đã giải quyết" would close what is being reopened.
+ * A case's target is fixed (Đang điều tra) and does not come through here.
+ */
+export function incidentRestoreTarget(input: {
+  previousStatus: string | null;
+  hasInvestigator: boolean;
+  chosen?: string | null;
+}): RestoredIncidentStatus {
+  const { previousStatus, hasInvestigator, chosen } = input;
+  if (
+    previousStatus === IncidentStatus.DANG_XAC_MINH ||
+    previousStatus === IncidentStatus.DA_PHAN_CONG
+  )
+    return previousStatus;
+  if (
+    previousStatus === IncidentStatus.QUA_HAN ||
+    previousStatus === IncidentStatus.PHUC_HOI_NGUON_TIN
+  ) {
+    return hasInvestigator
+      ? IncidentStatus.DA_PHAN_CONG
+      : IncidentStatus.DANG_XAC_MINH;
+  }
+  if (chosen === undefined || chosen === null)
+    throw new StayRuleError(STAY_ERROR.RESTORE_TARGET_REQUIRED);
+  if (chosen === IncidentStatus.DANG_XAC_MINH)
+    return IncidentStatus.DANG_XAC_MINH;
+  if (chosen === IncidentStatus.DA_PHAN_CONG && hasInvestigator)
+    return IncidentStatus.DA_PHAN_CONG;
+  throw new StayRuleError(STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED, { chosen });
+}
+
+// ── What is filled in (BR-27) ───────────────────────────────────────────────────────────────────────────────────
+
+/** The cells marked * on the form (AC-13). */
+export const STAY_REQUIRED_FIELDS = [
+  'recordKind',
+  'crimeId',
+  'content',
+  'decisionNumber',
+  'decisionDate',
+  'assignedTeamId',
+] as const;
+export type StayRequiredField = (typeof STAY_REQUIRED_FIELDS)[number];
+
+/** Nothing, an empty string, or a string of white space. A date, a zero and `false` are values. */
+export function isBlank(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === 'string' && value.trim() === '')
+  );
+}
+
+/**
+ * The cells a save from this source is held to: all six for an entry typed by hand; an Excel row may miss the decision
+ * number (it gets the "Thiếu QĐ" flag, and the officer is not among the six); an entry opened from a record, from the
+ * old API or loaded from legacy data is saved however incomplete and carries "Thiếu thông tin".
+ */
+export function requiredFieldsFor(
+  source: StaySource,
+): readonly StayRequiredField[] {
+  if (source === StaySource.MANUAL) return STAY_REQUIRED_FIELDS;
+  if (source === StaySource.EXCEL)
+    return STAY_REQUIRED_FIELDS.filter((field) => field !== 'decisionNumber');
+  return [];
+}
+
+/** `REQUIRED_FIELD_MISSING` naming every blank among `fields` (the one place this code is raised). */
+export function assertFieldsFilled(
+  values: Readonly<Record<string, unknown>>,
+  fields: readonly string[],
+): void {
+  const missing = fields.filter((field) => isBlank(values[field]));
+  if (missing.length > 0)
+    throw new StayRuleError(
+      STAY_ERROR.REQUIRED_FIELD_MISSING,
+      ...missing.map((field) => ({ field })),
+    );
+}
+
+/**
+ * The required-cell check of a save. `flagged` = the entry carries "Thiếu thông tin" or "Thiếu QĐ": editing it forces
+ * only the cells just changed (`changed`), so a record that was saved incomplete can still be corrected cell by cell.
+ * An entry without the flag is held to every cell the source requires.
+ */
+export function assertRequiredOnSave(input: {
+  source: StaySource;
+  values: Readonly<Partial<Record<StayRequiredField, unknown>>>;
+  flagged?: boolean;
+  changed?: readonly StayRequiredField[];
+}): void {
+  const required = requiredFieldsFor(input.source);
+  const enforced = input.flagged
+    ? required.filter((field) => input.changed?.includes(field))
+    : required;
+  assertFieldsFilled(input.values, enforced);
+}
+
+/** The flags an entry is saved with: "Thiếu thông tin" (only where saving incomplete is allowed) and "Thiếu QĐ". */
+export function entryFlags(
+  source: StaySource,
+  values: Readonly<Partial<Record<StayRequiredField, unknown>>>,
+): { missingInfo: boolean; missingDecision: boolean } {
+  const lenient =
+    source === StaySource.FROM_INCIDENT ||
+    source === StaySource.FROM_CASE ||
+    source === StaySource.LEGACY;
+  return {
+    missingInfo:
+      lenient && STAY_REQUIRED_FIELDS.some((field) => isBlank(values[field])),
+    missingDecision: isBlank(values.decisionNumber),
+  };
+}
+
+// ── Data that makes no sense (BR-27, AC-79) ─────────────────────────────────────────────────────────────────────
+
+export const DECISION_NUMBER_MAX_LENGTH = 50;
+/** The earliest birth year a person named in an entry can have. */
+export const BIRTH_YEAR_MIN = 1900;
+
+/** The calendar day in Việt Nam of a date, or `DATE_INVALID` naming the field when it is not a date (the one place). */
+function civilDay(field: string, value: Date): string {
+  const text = ngayVN(value);
+  if (text === '') throw new StayRuleError(STAY_ERROR.DATE_INVALID, { field });
+  return text;
+}
+
+/** A decision date is not after today (day in Việt Nam). `field` names the cell: the decision or the restoration one. */
+export function assertDecisionDateNotFuture(
+  field: string,
+  value: Date | null | undefined,
+  today: Date,
+): void {
+  if (value === null || value === undefined) return;
+  if (civilDay(field, value) > civilDay('today', today))
+    throw new StayRuleError(STAY_ERROR.DECISION_DATE_IN_FUTURE, { field });
+}
+
+/** A cell of the form that the sanity checks look at. */
+export type StaySanityField =
+  | 'decisionNumber'
+  | 'decisionDate'
+  | 'receivedOn'
+  | 'occurredOn'
+  | 'accused';
+
+export interface StaySanityInput {
+  decisionNumber?: string | null;
+  decisionDate?: Date | null;
+  receivedOn?: Date | null;
+  occurredOn?: Date | null;
+  accusedBirthYears?: readonly (number | null | undefined)[];
+}
+
+/** Characters as a person counts them: code points of the NFC form, not UTF-16 units. */
+const lengthOf = (text: string): number =>
+  Array.from(text.normalize('NFC')).length;
+
+/**
+ * Refuses what cannot be true; the first thing wrong, in the order of the form, is the one reported:
+ * the decision number over 50 characters (spaces around it do not count), a date that is not a date, a decision date
+ * after today, before the receipt date, an offence dated after the receipt date, a birth year outside 1900 to this year.
+ * The same day is allowed in every comparison.
+ *
+ * `changed` limits the checks to those a changed cell is in, so an entry saved incomplete or old (legacy data) is not
+ * refused for what the person did not touch; omitted, everything is checked.
+ */
+export function assertSanity(
+  input: StaySanityInput,
+  options: { today?: Date; changed?: readonly StaySanityField[] } = {},
+): void {
+  const today = options.today ?? new Date();
+  const { changed } = options;
+  const asked = (...fields: StaySanityField[]) =>
+    changed === undefined || fields.some((field) => changed.includes(field));
+
+  if (
+    asked('decisionNumber') &&
+    !isBlank(input.decisionNumber) &&
+    lengthOf((input.decisionNumber as string).trim()) >
+      DECISION_NUMBER_MAX_LENGTH
+  ) {
+    throw new StayRuleError(STAY_ERROR.DECISION_NUMBER_TOO_LONG, {
+      field: 'decisionNumber',
+    });
+  }
+
+  // Every date asked about must be a date before any is compared.
+  const days: Partial<
+    Record<'decisionDate' | 'receivedOn' | 'occurredOn', string>
+  > = {};
+  for (const field of ['decisionDate', 'receivedOn', 'occurredOn'] as const) {
+    const value = input[field];
+    if (asked(field) && value !== null && value !== undefined)
+      days[field] = civilDay(field, value);
+  }
+  /** A day known for a comparison: read now when the check needs a date that was not itself asked about. */
+  const dayOf = (
+    field: 'decisionDate' | 'receivedOn' | 'occurredOn',
+  ): string | undefined => {
+    const value = input[field];
+    if (days[field] === undefined && value !== null && value !== undefined)
+      days[field] = civilDay(field, value);
+    return days[field];
+  };
+
+  if (asked('decisionDate'))
+    assertDecisionDateNotFuture('decisionDate', input.decisionDate, today);
+  if (asked('decisionDate', 'receivedOn')) {
+    const decision = dayOf('decisionDate');
+    const received = dayOf('receivedOn');
+    if (
+      decision !== undefined &&
+      received !== undefined &&
+      decision < received
+    ) {
+      throw new StayRuleError(STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT, {
+        field: 'decisionDate',
+      });
+    }
+  }
+  if (asked('occurredOn', 'receivedOn')) {
+    const occurred = dayOf('occurredOn');
+    const received = dayOf('receivedOn');
+    if (
+      occurred !== undefined &&
+      received !== undefined &&
+      occurred > received
+    ) {
+      throw new StayRuleError(STAY_ERROR.OCCURRED_AFTER_RECEIPT, {
+        field: 'occurredOn',
+      });
+    }
+  }
+  if (asked('accused')) {
+    const thisYear = Number(civilDay('today', today).slice(0, 4));
+    (input.accusedBirthYears ?? []).forEach((year, index) => {
+      if (year === null || year === undefined) return;
+      if (!Number.isInteger(year) || year < BIRTH_YEAR_MIN || year > thisYear) {
+        throw new StayRuleError(STAY_ERROR.BIRTH_YEAR_OUT_OF_RANGE, {
+          field: 'birthYear',
+          position: index + 1,
+        });
+      }
+    });
+  }
+}
+
+/** A directory cell must name an entry that exists: `known` is the set of ids the service found. Empty is not asked. */
+export function assertKnownDirectoryEntry(
+  field: string,
+  value: string | null | undefined,
+  known: ReadonlySet<string> | readonly string[],
+): void {
+  if (value === null || value === undefined) return;
+  const found = Array.isArray(known)
+    ? known.includes(value)
+    : (known as ReadonlySet<string>).has(value);
+  if (!found)
+    throw new StayRuleError(STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN, { field });
+}
+
+// ── Duplicates (BR-15) ──────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A decision number as duplicates are compared: all white space removed, case ignored. Letters are NOT folded to
+ * their unmarked form (`QĐ` and `QD` are two numbers), but the same letter written composed or decomposed is one.
+ */
+export function decisionNumberKey(number: string): string {
+  return number.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+}
+
+/**
+ * The key two entries are duplicates by: same register, same kind of record, same decision number, same decision date
+ * and same custody unit. A row without a decision number has no key (`null`) and is never a duplicate; a missing date
+ * or unit is part of the key as nothing. The key is a JSON array so no value can pass for two.
+ */
+export function duplicateKey(parts: {
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  decisionNumber: string | null | undefined;
+  decisionDate: Date | null | undefined;
+  assignedTeamId: string | null | undefined;
+}): string | null {
+  if (isBlank(parts.decisionNumber)) return null;
+  return JSON.stringify([
+    parts.register,
+    parts.recordKind,
+    decisionNumberKey(parts.decisionNumber as string),
+    parts.decisionDate ? civilDay('decisionDate', parts.decisionDate) : null,
+    parts.assignedTeamId ?? null,
+  ]);
+}
+
+// ── "Lần thứ" (BR-07) ───────────────────────────────────────────────────────────────────────────────────────────
+
+/** A count read from the database or the record: a whole number from zero up, or nothing (= 0). */
+function count(value: number | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  if (!Number.isInteger(value) || value < 0)
+    throw new RangeError(
+      `a count must be a whole number from zero up, got ${value}`,
+    );
+  return value;
+}
+
+/** The "Lần thứ" of a new suspension: one more than the greater of the record's column and the entries it has. */
+export function nextSequenceNo(input: {
+  recordCounter: number | null | undefined;
+  existingEntries: number;
+}): number {
+  return Math.max(count(input.recordCounter), count(input.existingEntries)) + 1;
+}
+
+/** An entry loaded from legacy data takes the column as it is on the record, 1 at least. */
+export function legacySequenceNo(
+  recordCounter: number | null | undefined,
+): number {
+  return Math.max(1, count(recordCounter));
+}
+
+/** The column on the record after an entry with `sequenceNo` is opened: it never goes down. */
+export function counterAfterOpening(
+  recordCounter: number | null | undefined,
+  sequenceNo: number,
+): number {
+  return Math.max(count(recordCounter), count(sequenceNo));
+}

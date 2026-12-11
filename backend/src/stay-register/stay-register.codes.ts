@@ -1,0 +1,71 @@
+/**
+ * Error codes of the Sổ Tạm đình chỉ / Sổ Đình chỉ. WIRE FORMAT: the server sends the code and the screen translates it
+ * (`frontend/src/locales/stayRegister.vi.ts`); never rename a code without changing the screen in the same change.
+ *
+ * One code, one place that raises it (`stay-errors.spec.ts` keeps it so): a later task adds its codes here together
+ * with the one place that throws each, never a code on its own.
+ */
+export const STAY_ERROR = {
+  // ── Lifecycle (SPEC 7.2) ──
+  /** The step is not one the entry's status, register or kind of record allows. */
+  TRANSITION_NOT_ALLOWED: 'STAY_TRANSITION_NOT_ALLOWED',
+  /** The discontinuation register takes cases only (BR-01). */
+  REGISTER_RECORD_KIND_INVALID: 'STAY_REGISTER_RECORD_KIND_INVALID',
+  /** Only an ended entry can be archived: an ACTIVE one is still a legal deadline to follow (BR-19). */
+  ARCHIVE_NOT_ENDED: 'STAY_ARCHIVE_NOT_ENDED',
+  ALREADY_ARCHIVED: 'STAY_ALREADY_ARCHIVED',
+  NOT_ARCHIVED: 'STAY_NOT_ARCHIVED',
+  /** An entry that was ever linked to a record is never deleted: archive it instead (BR-19). */
+  DELETE_EVER_LINKED: 'STAY_DELETE_EVER_LINKED',
+  /** A plain delete is for an entry typed by hand or imported from Excel. */
+  DELETE_SOURCE_NOT_HAND_ENTERED: 'STAY_DELETE_SOURCE_NOT_HAND_ENTERED',
+  /** A plain delete is for an entry still ACTIVE. */
+  DELETE_NOT_ACTIVE: 'STAY_DELETE_NOT_ACTIVE',
+
+  // ── Restoring an incident (BR-05, AC-38) ──
+  /** The status before is unknown and the person has not chosen where the incident goes back to. */
+  RESTORE_TARGET_REQUIRED: 'STAY_RESTORE_TARGET_REQUIRED',
+  /** The chosen status is not one an incident goes back to, or "Đã phân công" with nobody assigned. */
+  RESTORE_TARGET_NOT_ALLOWED: 'STAY_RESTORE_TARGET_NOT_ALLOWED',
+
+  // ── What is filled in (BR-27, AC-79) ──
+  /** A required cell is empty (details: one `{ field }` per cell). */
+  REQUIRED_FIELD_MISSING: 'STAY_REQUIRED_FIELD_MISSING',
+  /** A date that is not a date (details: `{ field }`). */
+  DATE_INVALID: 'STAY_DATE_INVALID',
+  DECISION_DATE_IN_FUTURE: 'STAY_DECISION_DATE_IN_FUTURE',
+  DECISION_DATE_BEFORE_RECEIPT: 'STAY_DECISION_DATE_BEFORE_RECEIPT',
+  OCCURRED_AFTER_RECEIPT: 'STAY_OCCURRED_AFTER_RECEIPT',
+  /** A birth year outside 1900 to this year (details: `{ field, position }`, the position counted from 1). */
+  BIRTH_YEAR_OUT_OF_RANGE: 'STAY_BIRTH_YEAR_OUT_OF_RANGE',
+  DECISION_NUMBER_TOO_LONG: 'STAY_DECISION_NUMBER_TOO_LONG',
+  /** A directory entry that does not exist (details: `{ field }`). */
+  DIRECTORY_ENTRY_UNKNOWN: 'STAY_DIRECTORY_ENTRY_UNKNOWN',
+} as const;
+
+export type StayErrorCode = (typeof STAY_ERROR)[keyof typeof STAY_ERROR];
+
+/**
+ * The HTTP status each code travels with: 400 for an input that is wrong, 409 for a state the request cannot be done in.
+ * Kept here, not at the throw sites, so a code means one thing whoever raises it.
+ */
+export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 409> = {
+  [STAY_ERROR.TRANSITION_NOT_ALLOWED]: 409,
+  [STAY_ERROR.REGISTER_RECORD_KIND_INVALID]: 400,
+  [STAY_ERROR.ARCHIVE_NOT_ENDED]: 409,
+  [STAY_ERROR.ALREADY_ARCHIVED]: 409,
+  [STAY_ERROR.NOT_ARCHIVED]: 409,
+  [STAY_ERROR.DELETE_EVER_LINKED]: 409,
+  [STAY_ERROR.DELETE_SOURCE_NOT_HAND_ENTERED]: 409,
+  [STAY_ERROR.DELETE_NOT_ACTIVE]: 409,
+  [STAY_ERROR.RESTORE_TARGET_REQUIRED]: 400,
+  [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
+  [STAY_ERROR.REQUIRED_FIELD_MISSING]: 400,
+  [STAY_ERROR.DATE_INVALID]: 400,
+  [STAY_ERROR.DECISION_DATE_IN_FUTURE]: 400,
+  [STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT]: 400,
+  [STAY_ERROR.OCCURRED_AFTER_RECEIPT]: 400,
+  [STAY_ERROR.BIRTH_YEAR_OUT_OF_RANGE]: 400,
+  [STAY_ERROR.DECISION_NUMBER_TOO_LONG]: 400,
+  [STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN]: 400,
+};
