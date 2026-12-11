@@ -92,6 +92,9 @@ function everyRoutePair(): { pairs: Set<string>; classes: number } {
   return { pairs, classes };
 }
 
+/** Record subjects the catalogue declares that `RECORD_SUBJECTS` does not list yet. Emptied when the scope engine adopts them. */
+const REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE: readonly string[] = ['SuspensionEntry', 'DiscontinuationEntry'];
+
 const seeded = SEED_PERMISSIONS.map((p) => `${p.action}:${p.subject}`);
 const catalogued = PERMISSION_RESOURCES.flatMap((r) => pairsOf(r).map((pair) => ({ pair, resource: r.key })));
 
@@ -198,8 +201,40 @@ describe('the catalogue is well formed', () => {
 
   it('GATE: every record subject of the scope filters is one resource of the catalogue, with the same owner field', () => {
     const own = PERMISSION_RESOURCES.flatMap((r) => (r.recordScope?.kind === 'own' ? [r.recordScope] : []));
-    expect([...own.map((s) => s.subject)].sort()).toEqual([...RECORD_SUBJECTS].sort());
-    for (const s of own) expect(s.ownerField).toBe(ownerFieldOf(s.subject as RecordSubject));
+    // The register subjects are declared in the catalogue before the scope engine knows them (the engine adopts them in
+    // a later task). They are the only catalogue subjects allowed to be missing from `RECORD_SUBJECTS`, and only while
+    // the list below says so.
+    const known = own.filter((s) => !REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE.includes(s.subject));
+    expect(known.map((s) => s.subject).sort()).toEqual([...RECORD_SUBJECTS].sort());
+    for (const s of known) expect(s.ownerField).toBe(ownerFieldOf(s.subject as RecordSubject));
+  });
+
+  it('GATE: a register subject leaves the awaiting list as soon as the scope engine knows it', () => {
+    expect(REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE.filter((s) => (RECORD_SUBJECTS as readonly string[]).includes(s))).toEqual([]);
+    const own = PERMISSION_RESOURCES.flatMap((r) => (r.recordScope?.kind === 'own' ? [r.recordScope.subject] : []));
+    expect(REGISTER_SUBJECTS_AWAITING_SCOPE_ENGINE.filter((s) => !own.includes(s))).toEqual([]);
+  });
+
+  it('the stay registers: two business resources, four basic pairs and five extras each, owned by the custody officer', () => {
+    const extraActions = {
+      importEntries: 'import',
+      restoreEntry: 'restore',
+      recordReview: 'recordReview',
+      adjustLimitation: 'adjustLimitation',
+      exportFull: 'exportFull',
+    };
+    for (const [key, subject] of [
+      ['suspensionEntries', 'SuspensionEntry'],
+      ['discontinuationEntries', 'DiscontinuationEntry'],
+    ] as const) {
+      const resource = resourceByKey(key) as PermissionResource;
+      expect(resource.group).toBe('business');
+      expect(resource.basic).toEqual({ view: `read:${subject}`, create: `write:${subject}`, edit: `edit:${subject}`, delete: `delete:${subject}` });
+      expect(resource.extras).toEqual(Object.fromEntries(Object.entries(extraActions).map(([k, action]) => [k, `${action}:${subject}`])));
+      expect(resource.recordScope).toEqual({ kind: 'own', subject, ownerField: 'custodyOfficerId' });
+      expect(pairsOf(resource)).toHaveLength(9);
+      for (const pair of pairsOf(resource)) expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
+    }
   });
 
   it('GATE: every scoped action of a subject is a pair of the catalogue that can be limited to records', () => {

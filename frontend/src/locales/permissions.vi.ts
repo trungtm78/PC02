@@ -49,6 +49,8 @@ export const permissions = {
   resources: {
     petitions: 'Đơn thư',
     wardAssignments: 'Hồ sơ phân công phường/xã',
+    suspensionEntries: 'Sổ Tạm đình chỉ',
+    discontinuationEntries: 'Sổ Đình chỉ',
     incidents: 'Vụ việc',
     cases: 'Vụ án',
     subjects: 'Đối tượng',
@@ -116,6 +118,10 @@ export const permissions = {
     reviewAssignment: 'Thẩm định, duyệt và trả về hồ sơ phân công',
     matchSubjects: 'Xem đối tượng trùng ở đơn vị khác',
     intakeDesk: 'Bàn nhập chung tại PC02 (trình xong không còn thấy)',
+    importEntries: 'Nhập từ tệp Excel, xem lịch sử nhập',
+    restoreEntry: 'Phục hồi hồ sơ, ghi nhận hết thời hiệu',
+    recordReview: 'Ghi nhận rà soát',
+    adjustLimitation: 'Sửa tay thời hiệu, đánh dấu không áp dụng',
   } as Record<string, string>,
   reaches: {
     OWN: 'Chỉ của mình',
