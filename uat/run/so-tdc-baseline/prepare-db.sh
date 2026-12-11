@@ -4,7 +4,7 @@
 set -euo pipefail
 DB=pc02_uat_so_tdc
 PGBIN="/c/Program Files/PostgreSQL/18/bin"
-export PGPASSWORD="${PGPASSWORD:-postgres}"
+export PGPASSWORD="${PGPASSWORD:?set PGPASSWORD to the local PostgreSQL superuser password}"
 export DATABASE_URL="postgresql://postgres:${PGPASSWORD}@127.0.0.1:5433/${DB}"
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 
