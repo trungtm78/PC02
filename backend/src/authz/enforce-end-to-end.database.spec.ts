@@ -30,6 +30,7 @@ import {
   scopeConditions,
 } from '../common/utils/scope-filter.util';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
+import { wardReadConditions } from '../ward-assignments/ward-locks';
 import { AuthzService, MAX_SNAPSHOT_AGE_MS } from './authz.service';
 import { AuthzScopeService } from './authz-scope.service';
 import { enforcement, holdsPermission, setEnforcement, userHoldingPermission } from './enforcement';
@@ -565,7 +566,11 @@ run(
     ): Record<string, unknown> | null => {
       if (subject === 'Petition') return buildPetitionScopeFilter(scope, op);
       if (subject === 'WardAssignment') {
-        const conditions = scopeConditions(scope, op, 'WardAssignment');
+        // Reading: the real ward read rule. Changing has no list of its own: the conditions of the write reach.
+        const conditions =
+          op === 'read'
+            ? wardReadConditions(scope)
+            : scopeConditions(scope, op, 'WardAssignment');
         return conditions === null ? null : { OR: conditions };
       }
       return buildScopeFilter(scope, op, subject);
@@ -807,9 +812,21 @@ run(
       await db.$disconnect();
     });
 
+    /** Added to the title of a case that pins a defect, so that it shows when the case goes red. */
+    const NOTE =
+      ' [OBSERVED DEFECT pinned, not a requirement: unassigned condition on a required column; fixing it must update this case on purpose]';
+
     const CASES = REACHES.flatMap((reach) =>
       SUBJECTS.flatMap((subject) =>
-        (['read', 'write'] as const).map((op) => [reach, subject, op] as const),
+        (['read', 'write'] as const).map(
+          (op) =>
+            [
+              reach,
+              subject,
+              op,
+              subject === 'WardAssignment' && reach === 'TEAM_TREE' ? NOTE : '',
+            ] as const,
+        ),
       ),
     );
 
@@ -818,7 +835,7 @@ run(
     });
 
     it.each(CASES)(
-      '%s over %s (%s): the condition generated and the records the database returns',
+      '%s over %s (%s): the condition generated and the records the database returns%s',
       async (reach, subject, op) => {
         const holder = HOLDER[reach];
         const scope = await scopeOf(holder);
@@ -834,7 +851,8 @@ run(
 
         const expected = expectedLabels(reach, holder, subject).sort();
         if (subject === 'WardAssignment' && reach === 'TEAM_TREE') {
-          // OBSERVED DEFECT, pinned as it is today (not a requirement): the conditions of a person who reaches teams "as
+          // OBSERVED DEFECT, pinned as it is today (not a requirement; fixing it must update this case, and the two
+          // WardAssignment TEAM_TREE cases of scope-golden.spec.ts, on purpose): the conditions of a person who reaches teams "as
           // today" and sits in no ward unit include "unassigned" (assignedTeamId is null), and a ward request's team is a
           // required column, so Prisma refuses the query instead of the branch matching nothing. The branch is the only
           // thing wrong: without it the list is exactly the teams' requests.

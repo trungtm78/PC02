@@ -3,6 +3,7 @@ import { AuthzScopeService } from '../../authz/authz-scope.service';
 import { AuthzService, type AuthzSnapshot } from '../../authz/authz.service';
 import { setEnforcement } from '../../authz/enforcement';
 import type { OrgTeam, Reach, TeamConfigInput, UserInput } from '../../authz/engine/types';
+import { wardReadConditions } from '../../ward-assignments/ward-locks';
 import { NOTHING, RECORD_SUBJECTS, type PreciseScope, type PreciseScopes } from './precise-scope';
 import {
   assertCreatorInScope,
@@ -439,8 +440,11 @@ function expectedConditions(
     case 'TEAM_OWN':
       return [{ [owner]: holder }, { assignedTeamId: { in: ['T'] } }];
     case 'TEAM_TREE':
-      // The people of T and T1 in the order the organisation lists them. A team-bound subject drops the people (its
-      // "unassigned" condition stays, and matches nothing because a request always has a team).
+      // The people of T and T1 in the order the organisation lists them. A team-bound subject drops the people but
+      // keeps the "unassigned" condition. OBSERVED DEFECT, pinned as it is today (not a requirement): a ward request's
+      // team is a required column, so the database layer REJECTS `{ assignedTeamId: null }` (see the database spec)
+      // instead of the branch matching nothing. Fixing it changes the two WardAssignment TEAM_TREE cases here and the
+      // two in enforce-end-to-end.database.spec.ts: update all four on purpose.
       return [
         ...(isTeamBound(subject)
           ? []
@@ -461,15 +465,31 @@ function listFilter(
 ): Record<string, unknown> | null {
   if (subject === 'Petition') return buildPetitionScopeFilter(scope, op);
   if (subject === 'WardAssignment') {
-    const conditions = scopeConditions(scope, op, 'WardAssignment');
+    // Reading: the real ward read rule. Changing has no list of its own: the conditions of the write reach.
+    const conditions =
+      op === 'read'
+        ? wardReadConditions(scope)
+        : scopeConditions(scope, op, 'WardAssignment');
     return conditions === null ? null : { OR: conditions };
   }
   return buildScopeFilter(scope, op, subject);
 }
 
+/** Added to the title of a case that pins a defect, so that it shows when the case goes red. */
+const NOTE =
+  ' [OBSERVED DEFECT pinned, not a requirement: unassigned condition on a required column; fixing it must update this case on purpose]';
+
 const MATRIX_CASES = REACHES.flatMap((reach) =>
   MATRIX_SUBJECTS.flatMap((subject) =>
-    (['read', 'write'] as const).map((op) => [reach, subject, op] as const),
+    (['read', 'write'] as const).map(
+      (op) =>
+        [
+          reach,
+          subject,
+          op,
+          subject === 'WardAssignment' && reach === 'TEAM_TREE' ? NOTE : '',
+        ] as const,
+    ),
   ),
 );
 
@@ -479,7 +499,7 @@ describe('REGRESSION CONTRACT: every reach, for each of the four record subjects
   });
 
   it.each(MATRIX_CASES)(
-    '%s over %s (%s): the conditions generated and the records let through',
+    '%s over %s (%s): the conditions generated and the records let through%s',
     (reach, subject, op) => {
       const holder = HOLDER[reach];
       const scope = matrixScope(holder);
