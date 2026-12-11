@@ -68,7 +68,22 @@ const STRATEGY: Record<string, Strategy> = {
   // (checkWardCompatibility). A ward has ONE charge (UNIQUE ward), so the target can never already hold the same ward:
   // there is no duplicate to drop. A created-by stays as it was; undo puts the manager back like any repointed row.
   'team_ward_charges.managerTeamId': 'repoint',
+  // The unit that keeps a register entry (suspension register, discontinuation register). The entries of the merged-away
+  // unit go with it to the target (AC-110), in both registers, active or ended, archived or not: the unit is where the
+  // entry is seen and scoped, not a record of what happened. Undo puts back only the entries still on the target
+  // (REPOINT like any other), and lists the ones that were handed to another unit since.
+  'stay_entries.assignedTeamId': 'repoint',
 };
+
+/**
+ * Tables whose rows carry a version stamp that means something: a write must renew it, so a form opened before the
+ * write is refused (optimistic lock) and unmerging a register entry (BR-16) sees that the entry changed. A merge keeps
+ * `updatedAt` of the other tables as it was (history is not "touched"); a register entry is live data, and its schema
+ * says every write to one sets `updatedAt`.
+ */
+const STAMPED_TABLES: ReadonlySet<string> = new Set(['stay_entries']);
+/** `updatedAt` is a timestamp WITHOUT time zone that Prisma writes in UTC: so must the stamp be, whatever the session zone. */
+const stampOf = (table: string) => (STAMPED_TABLES.has(table) ? `, "updatedAt" = (now() AT TIME ZONE 'UTC')` : '');
 const keyOf = (ref: TeamReference) => `${ref.table}.${ref.column}`;
 
 /**
@@ -358,7 +373,7 @@ export class TeamMergeService {
     const only = strategy === 'report-targets' ? ` AND x."validTo" IS NULL AND ${NO_OPEN_TARGET_ON_T}` : '';
     const moved = await int(
       tx,
-      `WITH moved AS (UPDATE ${t} x SET ${c} = $2 WHERE x.${c} = $1${only} RETURNING x.id),
+      `WITH moved AS (UPDATE ${t} x SET ${c} = $2${stampOf(ref.table)} WHERE x.${c} = $1${only} RETURNING x.id),
        ins AS (${MANIFEST_INSERT(`'REPOINT'`, `$4::text`, `jsonb_build_object('id', id)`, `jsonb_build_object($5::text, $1::text)`, `jsonb_build_object($5::text, $2::text)`, 'moved')} RETURNING 1)
        SELECT count(*)::int AS n FROM ins`,
       S, T, op, ref.table, ref.column,
@@ -427,7 +442,7 @@ export class TeamMergeService {
               )
             : await int(
                 tx,
-                `WITH r AS (UPDATE ${t} x SET ${c} = $3
+                `WITH r AS (UPDATE ${t} x SET ${c} = $3${stampOf(g.table_name)}
                    FROM team_merge_items i
                   WHERE i."operationId" = $1 AND i."tableName" = $4 AND i.kind = 'REPOINT' AND jsonb_exists(i.before, $5)
                     AND x.id = i."recordKey"->>'id' AND x.${c} = $2${undoGuard(g.table_name)}

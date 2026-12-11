@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type StayEntry } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
@@ -67,6 +67,7 @@ run('Team merge on PostgreSQL', () => {
     await db.dynReportVersion.deleteMany({ where: { report: { code: { startsWith: tag } } } });
     await db.dynReport.deleteMany({ where: { code: { startsWith: tag } } });
     await db.dataAccessGrant.deleteMany({ where: { teamId: { in: ids } } });
+    await db.stayEntry.deleteMany({ where: { code: { startsWith: tag } } });
     await db.petition.deleteMany({ where: { senderName: { startsWith: tag } } });
     await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
     await db.case.deleteMany({ where: { name: { startsWith: tag } } });
@@ -621,6 +622,115 @@ run('Team merge on PostgreSQL', () => {
       expect(undone.skipped).toBe(2);
       expect(undone.skippedItems).toEqual(expect.arrayContaining([{ table: 'incidents', count: 1 }, { table: 'cases', count: 1 }]));
       expect(undone.skippedItems).toHaveLength(2);
+    });
+  });
+
+  /**
+   * The suspension register (Sổ Tạm đình chỉ) and the discontinuation register (Sổ Đình chỉ) hold their entries with
+   * `stay_entries.assignedTeamId` ("Đơn vị lưu giữ"). An entry belongs to a register for as long as the register
+   * exists, active or ended: merging the unit moves ALL of them (AC-110), and undoing the merge puts exactly those back.
+   */
+  describe('a source team that holds register entries (AC-110)', () => {
+    type EntryKind = { register: 'SUSPENSION' | 'DISCONTINUATION'; recordKind: 'INCIDENT' | 'CASE'; status: 'ACTIVE' | 'RESTORED' | 'EXPIRED'; archived?: boolean };
+    const entry = (assignedTeamId: string | null, kind: EntryKind) => {
+      n += 1;
+      return db.stayEntry.create({
+        data: {
+          code: `${tag}-e${n}`,
+          register: kind.register,
+          recordKind: kind.recordKind,
+          source: 'MANUAL',
+          status: kind.status,
+          assignedTeamId,
+          content: `${tag} content ${n}`,
+          ...(kind.status === 'ACTIVE' ? {} : { endedAt: new Date('2026-04-01T00:00:00.000Z') }),
+          ...(kind.archived ? { archivedAt: new Date('2026-05-01T00:00:00.000Z') } : {}),
+        },
+      });
+    };
+    const entriesOf = (ids: string[]) => db.stayEntry.findMany({ where: { id: { in: ids } }, orderBy: { code: 'asc' } });
+    const withoutStamp = (rows: StayEntry[]) => rows.map((row) => ({ ...row, updatedAt: undefined }));
+    const movedCount = (summary: { moved: { table: string; column: string; count: number }[] }) =>
+      summary.moved.find((m) => m.table === 'stay_entries' && m.column === 'assignedTeamId')?.count;
+
+    /** S holds 6 entries of every kind and status; T holds one of its own; one entry has no unit at all. */
+    async function registerScenario() {
+      const S = await team({ name: `${tag}-S${++n}` });
+      const T = await team({ name: `${tag}-T${++n}` });
+      const mine = [
+        await entry(S.id, { register: 'SUSPENSION', recordKind: 'INCIDENT', status: 'ACTIVE' }),
+        await entry(S.id, { register: 'SUSPENSION', recordKind: 'CASE', status: 'ACTIVE' }),
+        await entry(S.id, { register: 'SUSPENSION', recordKind: 'CASE', status: 'RESTORED' }),
+        await entry(S.id, { register: 'DISCONTINUATION', recordKind: 'CASE', status: 'ACTIVE' }),
+        await entry(S.id, { register: 'DISCONTINUATION', recordKind: 'CASE', status: 'EXPIRED' }),
+        await entry(S.id, { register: 'SUSPENSION', recordKind: 'INCIDENT', status: 'RESTORED', archived: true }),
+      ];
+      const theirs = await entry(T.id, { register: 'SUSPENSION', recordKind: 'CASE', status: 'ACTIVE' });
+      const unassigned = await entry(null, { register: 'SUSPENSION', recordKind: 'INCIDENT', status: 'ACTIVE' });
+      return { S, T, mine, ids: mine.map((e) => e.id), theirs, unassigned };
+    }
+
+    it('moves every entry of the source to the target, in both registers, active or ended, and the preview reports the same number', async () => {
+      const s = await registerScenario();
+      const before = await entriesOf(s.ids);
+      const theirsBefore = await db.stayEntry.findUniqueOrThrow({ where: { id: s.theirs.id } });
+      const unassignedBefore = await db.stayEntry.findUniqueOrThrow({ where: { id: s.unassigned.id } });
+
+      const preview = await service.preview(s.S.id, s.T.id);
+      const result = await service.merge(s.S.id, s.T.id, 'actor');
+
+      expect(movedCount(result.summary)).toBe(6);
+      expect(preview.summary).toEqual(result.summary);
+      const after = await entriesOf(s.ids);
+      expect(after.map((e) => e.assignedTeamId)).toEqual(Array(6).fill(s.T.id));
+      // only the unit changes: both registers, every status, the archived mark and the content stay as they were
+      expect(withoutStamp(after)).toEqual(withoutStamp(before).map((row) => ({ ...row, assignedTeamId: s.T.id })));
+      expect(after.filter((e) => e.register === 'DISCONTINUATION')).toHaveLength(2);
+      expect(after.filter((e) => e.status !== 'ACTIVE')).toHaveLength(3);
+      expect(after.filter((e) => e.archivedAt !== null)).toHaveLength(1);
+      // the version stamp moves with the unit, so a form opened before the merge is refused instead of writing the old unit back
+      for (const row of after) {
+        const old = before.find((b) => b.id === row.id)!;
+        expect(row.updatedAt.getTime()).toBeGreaterThan(old.updatedAt.getTime());
+      }
+      // the target's own entry and an entry that never had a unit are untouched
+      expect(await db.stayEntry.findUniqueOrThrow({ where: { id: s.theirs.id } })).toEqual(theirsBefore);
+      expect(await db.stayEntry.findUniqueOrThrow({ where: { id: s.unassigned.id } })).toEqual(unassignedBefore);
+      expect(await db.stayEntry.count({ where: { assignedTeamId: s.S.id } })).toBe(0);
+      // the audit trail holds no figure of the entries
+      expect(JSON.stringify(audit.log.mock.calls.at(-1))).not.toContain(`${tag} content`);
+    });
+
+    it('undo gives back exactly the entries that were moved, with nothing skipped', async () => {
+      const s = await registerScenario();
+      const before = await entriesOf(s.ids);
+      const { operationId } = await service.merge(s.S.id, s.T.id, 'actor');
+
+      const undone = await service.undo(operationId, 'actor2');
+
+      expect(undone.skipped).toBe(0);
+      expect(undone.skippedItems).toEqual([]);
+      expect(undone.restored).toBe(6);
+      const after = await entriesOf(s.ids);
+      expect(withoutStamp(after)).toEqual(withoutStamp(before));
+      expect(after.map((e) => e.assignedTeamId)).toEqual(Array(6).fill(s.S.id));
+      expect((await db.stayEntry.findUniqueOrThrow({ where: { id: s.theirs.id } })).assignedTeamId).toBe(s.T.id);
+      expect((await db.stayEntry.findUniqueOrThrow({ where: { id: s.unassigned.id } })).assignedTeamId).toBeNull();
+    });
+
+    it('undo leaves an entry whose unit was changed by hand after the merge where it is, and reports it by table', async () => {
+      const s = await registerScenario();
+      const other = await team();
+      const { operationId } = await service.merge(s.S.id, s.T.id, 'actor');
+      await db.stayEntry.update({ where: { id: s.ids[1] }, data: { assignedTeamId: other.id } });
+
+      const undone = await service.undo(operationId, 'actor2');
+
+      expect((await db.stayEntry.findUniqueOrThrow({ where: { id: s.ids[1] } })).assignedTeamId).toBe(other.id);
+      const rest = await entriesOf(s.ids.filter((id) => id !== s.ids[1]));
+      expect(rest.map((e) => e.assignedTeamId)).toEqual(Array(5).fill(s.S.id));
+      expect(undone.skipped).toBe(1);
+      expect(undone.skippedItems).toEqual([{ table: 'stay_entries', count: 1 }]);
     });
   });
 

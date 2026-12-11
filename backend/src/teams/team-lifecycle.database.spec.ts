@@ -53,6 +53,7 @@ run('Team status on PostgreSQL', () => {
   });
 
   afterAll(async () => {
+    await db.stayEntry.deleteMany({ where: { code: { startsWith: tag } } });
     await db.userTeam.deleteMany({ where: { team: { code: { startsWith: tag } } } });
     await db.team.deleteMany({ where: { code: { startsWith: tag } } });
     await db.user.deleteMany({ where: { username: { startsWith: tag } } });
@@ -202,6 +203,21 @@ run('Team status on PostgreSQL', () => {
 
       expect(await db.team.findUnique({ where: { id } })).not.toBeNull();
       expect(await db.userTeam.count({ where: { teamId: id } })).toBe(1);
+    });
+
+    it('refuses a team that keeps a register entry: an entry of the suspension register is data, not a setting', async () => {
+      const { id } = await create();
+      n += 1;
+      await db.stayEntry.create({
+        data: { code: `${tag}-e${n}`, register: 'SUSPENSION', recordKind: 'INCIDENT', source: 'MANUAL', assignedTeamId: id },
+      });
+
+      await expect(service.deleteIfEmpty(id, 'actor')).rejects.toMatchObject({
+        response: { code: 'TEAM_HAS_DATA', details: [{ table: 'stay_entries', column: 'assignedTeamId', count: 1 }] },
+      });
+
+      expect(await db.team.findUnique({ where: { id } })).not.toBeNull();
+      expect(await db.stayEntry.count({ where: { assignedTeamId: id } })).toBe(1);
     });
 
     it('refuses a team that has a child team', async () => {
