@@ -105,6 +105,7 @@ run(
     let permissions: EnsuredPermissions;
     let ruleId: string;
     let flagCreated = false;
+    let previousFlag: boolean | undefined;
     const tag = `lsb-${randomUUID().slice(0, 8)}`;
     const id: Record<string, string> = {};
     const uploadRoot = join(process.cwd(), 'uploads', 'documents');
@@ -281,8 +282,29 @@ run(
     const history = (caseId: string) =>
       scratch.db.caseStatusHistory.findMany({
         where: { caseId },
-        orderBy: { changedAt: 'asc' },
+        orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],
       });
+    /**
+     * The status changes of a case in the order they happened, as "from -> to" steps. The steps of one workflow share
+     * the effective day of their decision, so the stored dates tie and say nothing about the order: the order is
+     * recovered from the chain itself (each step starts where the one before it ended).
+     */
+    const statusChain = async (caseId: string, startedAs: string) => {
+      const remaining = (await history(caseId)).map(
+        (h) => [h.fromStatus, h.toStatus] as const,
+      );
+      const ordered: (readonly [string | null, string])[] = [];
+      let at = startedAs;
+      // A broken chain (a gap, a step that starts elsewhere) ends the walk early and so shows up as a shorter list.
+      for (;;) {
+        const index = remaining.findIndex(([from]) => from === at);
+        if (index < 0) break;
+        const [step] = remaining.splice(index, 1);
+        ordered.push(step);
+        at = step[1];
+      }
+      return ordered.concat(remaining);
+    };
     const decisions = (caseId: string) =>
       scratch.db.caseDecision.findMany({ where: { caseId } });
     const requestOf = (requestId: string) =>
@@ -346,14 +368,16 @@ run(
         'review:CaseGovernance',
         'publish:CaseGovernance',
       ]);
-      // The workflow refuses to run while the governance switch is off. A scratch database may not have the row:
-      // this suite then adds it for its own run and takes it back.
-      if (!(await db.featureFlag.findUnique({ where: { key: FLAG } }))) {
+      // The workflow refuses to run while the governance switch is off. A scratch database may not have the row: this
+      // suite then adds it for its own run and takes it back; if the row is there, its value is put back as it was.
+      const flag = await db.featureFlag.findUnique({ where: { key: FLAG } });
+      if (!flag) {
         await db.featureFlag.create({
           data: { key: FLAG, label: `${tag} case governance`, enabled: true },
         });
         flagCreated = true;
       } else {
+        previousFlag = flag.enabled;
         await db.featureFlag.update({
           where: { key: FLAG },
           data: { enabled: true },
@@ -483,6 +507,8 @@ run(
     });
 
     afterAll(async () => {
+      // A failed beforeAll may not have opened the database: say nothing, so the original error stays the one shown.
+      if (!scratch) return;
       const { db } = scratch;
       const mine = (
         await db.case.findMany({
@@ -496,7 +522,7 @@ run(
         id.publisher,
         id.investigator,
         id.dual,
-      ];
+      ].filter((userId): userId is string => !!userId);
       // Every relation of a case is Restrict: children first, the case last.
       await db.caseGovernanceOutbox.deleteMany({
         where: { caseId: { in: mine } },
@@ -520,12 +546,18 @@ run(
       });
       await db.case.deleteMany({ where: { id: { in: mine } } });
       await db.caseRuleVersion.deleteMany({ where: { code: tag } });
-      await db.userTeam.deleteMany({ where: { teamId: id.team } });
+      // An undefined team id would match every row: only delete when the team was made.
+      if (id.team) await db.userTeam.deleteMany({ where: { teamId: id.team } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
       await db.role.deleteMany({ where: { name: { startsWith: tag } } });
       await db.team.deleteMany({ where: { code: tag } });
       if (flagCreated)
         await db.featureFlag.deleteMany({ where: { key: FLAG } });
+      else if (previousFlag !== undefined)
+        await db.featureFlag.update({
+          where: { key: FLAG },
+          data: { enabled: previousFlag },
+        });
       await permissions?.dropCreated();
       await Promise.all(
         files.map((f) => rm(join(uploadRoot, f), { force: true })),
@@ -817,9 +849,7 @@ run(
           'DANG_DIEU_TRA',
           'RESTORED',
         ]);
-        expect(
-          (await history(caseId)).map((h) => [h.fromStatus, h.toStatus]),
-        ).toEqual([
+        expect(await statusChain(caseId, 'DANG_DIEU_TRA')).toEqual([
           ['DANG_DIEU_TRA', 'TAM_DINH_CHI'],
           ['TAM_DINH_CHI', 'DANG_DIEU_TRA'],
         ]);
@@ -844,9 +874,7 @@ run(
           'DINH_CHI',
           null,
         ]);
-        expect(
-          (await history(caseId)).map((h) => [h.fromStatus, h.toStatus]),
-        ).toEqual([
+        expect(await statusChain(caseId, 'DANG_DIEU_TRA')).toEqual([
           ['DANG_DIEU_TRA', 'TAM_DINH_CHI'],
           ['TAM_DINH_CHI', 'DINH_CHI'],
         ]);
