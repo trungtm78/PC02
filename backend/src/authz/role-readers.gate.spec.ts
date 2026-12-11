@@ -79,6 +79,11 @@ const NOT_A_DECISION_ABOUT_A_PERSON = [
   // Test support compiled with the source: fills in a `rolePermission` delegate on a fake transaction.
   'admin/test-authority-fixture.ts::rolePermission: db.rolePermission?.findMany ? db.rolePermission : { ...db.rolePermission, findMany: jest.fn().mockResolvedValue([]) },',
 
+  // Test support of the TDAC baseline: builds a throw-away role holding `read:Case` for the reader it creates and
+  // removes it afterwards. It writes the role's permissions as test setup; no person is judged from it.
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.rolePermission.deleteMany({ where: { roleId: made.roleId } });',
+  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.rolePermission.create({',
+
   // `userHoldingPermission`: the role side of "a user who holds this permission" for filters over many people; it is
   // used only when nothing is enforced (the enforced side lists the holders by id).
   'authz/enforcement.ts::return { role: { permissions: { some: { permission: { action, subject } } } } };',
