@@ -103,6 +103,13 @@ describe('a broken rule of the stay registers at the HTTP boundary', () => {
  *
  * A code nobody throws is dead weight the screen would still have to translate, so zero sites is an offence too: a later
  * task adds its codes to the table together with the one place that raises each.
+ *
+ * What cannot hide: every `new StayRuleError(...)` must be given `STAY_ERROR.<KEY>` as its first argument, so a string
+ * literal ('STAY_NOT_ARCHIVED') or a variable (both type-check, the code type being a literal union) is an offence, and
+ * so is using the class other than by `new` (a subclass, a reference handed on).
+ *
+ * SCOPE: this gate reads `backend/src/stay-register/**` only. A later task that throws `StayRuleError` from another
+ * folder must either put that code under `stay-register` or extend this gate to its folder in the same change.
  */
 const SELF_DIR = __dirname;
 const CODES_FILE = path.join(SELF_DIR, 'stay-register.codes.ts');
@@ -154,10 +161,33 @@ export function scanSource(fileName: string, text: string): Scan {
         errorNames.add(element.name.text);
     }
   }
-  if (tableNames.size === 0) return scan;
+  if (tableNames.size === 0 && errorNames.size === 0) return scan;
 
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) return;
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      errorNames.has(node.expression.text)
+    ) {
+      const first = node.arguments?.[0];
+      const named =
+        first !== undefined &&
+        ts.isPropertyAccessExpression(first) &&
+        ts.isIdentifier(first.expression) &&
+        tableNames.has(first.expression.text);
+      if (!named)
+        scan.offences.push(
+          `line ${lineOf(node)}: new StayRuleError(...) must be given STAY_ERROR.<KEY> as its first argument`,
+        );
+    }
+    if (ts.isIdentifier(node) && errorNames.has(node.text)) {
+      const parent = node.parent;
+      if (!(ts.isNewExpression(parent) && parent.expression === node))
+        scan.offences.push(
+          `line ${lineOf(node)}: StayRuleError is used other than by new`,
+        );
+    }
     if (ts.isIdentifier(node) && tableNames.has(node.text)) {
       const access = node.parent;
       const isKeyAccess =
@@ -260,6 +290,43 @@ describe('GATE: every error code of the stay registers has exactly one throw sit
       'export function pass(f: (t: unknown) => void) { f(STAY_ERROR); }',
     ]) {
       expect(scanSource('x.ts', `${header}\n${body}`).offences).toHaveLength(1);
+    }
+  });
+
+  it('seeded fault: a string literal for the code is an offence (it type-checks, so only the gate can stop it)', () => {
+    const text = `${header}\nexport function a() { throw new StayRuleError('STAY_NOT_ARCHIVED'); }`;
+    const { sites, offences } = scanSource('x.ts', text);
+    expect(sites).toEqual([]);
+    expect(offences).toHaveLength(1);
+  });
+
+  it('seeded fault: a variable for the code, a spread, or no argument is an offence', () => {
+    for (const body of [
+      `export function a(code: 'STAY_NOT_ARCHIVED') { throw new StayRuleError(code); }`,
+      `export const c = 'STAY_NOT_ARCHIVED' as const;\nexport function a() { throw new StayRuleError(c); }`,
+      `export function a(...args: [never]) { throw new StayRuleError(...args); }`,
+      `export function a() { throw new StayRuleError(); }`,
+      `export function a() { throw new StayRuleError(other.NOT_ARCHIVED); }`,
+    ]) {
+      const { sites, offences } = scanSource('x.ts', `${header}\n${body}`);
+      expect(sites).toEqual([]);
+      expect(offences.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('seeded fault: a file that imports only the error class cannot throw without naming the table', () => {
+    const text = `import { StayRuleError } from './stay-errors';\nexport function a() { throw new StayRuleError('STAY_X' as never); }`;
+    expect(scanSource('x.ts', text).offences).toHaveLength(1);
+  });
+
+  it('seeded fault: the error class used other than by new (subclassed, handed on) is an offence', () => {
+    for (const body of [
+      'export class Mine extends StayRuleError {}',
+      'export const make = StayRuleError;',
+    ]) {
+      expect(
+        scanSource('x.ts', `${header}\n${body}`).offences.length,
+      ).toBeGreaterThan(0);
     }
   });
 

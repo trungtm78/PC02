@@ -27,3 +27,7 @@
 ## Bổ sung khi thực thi
 | Mã AC bổ sung | Mô tả | Kịch bản UAT |
 | --- | --- | --- |
+
+## Sổ tạm đình chỉ — quyết định kỹ thuật
+
+- 11/12/2026 — Phục hồi Vụ việc mà trạng thái trước KHÔNG thuộc {Đang xác minh, Đã phân công, Quá hạn, Phục hồi nguồn tin} (không có, hoặc giá trị lạ như Tiếp nhận, Đã giải quyết) được coi là không rõ: hộp thoại bắt người dùng chọn Đang xác minh, hoặc Đã phân công chỉ khi có ĐTV (AC-38). Lý do: đoán một trạng thái kết thúc rồi phục hồi về đó sẽ đóng đúng hồ sơ đang mở lại. Cài ở `incidentRestoreTarget` (`backend/src/stay-register/stay-entry.rules.ts`).

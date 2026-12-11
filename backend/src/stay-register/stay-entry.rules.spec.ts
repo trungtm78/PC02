@@ -105,7 +105,10 @@ describe('lifecycle of an entry (SPEC 7.2)', () => {
 
   it('confirming the expiry of a case keeps the entry ACTIVE (REVIEW_EXPIRY); moving it on ends it as MOVED_TO_DISCONTINUATION', () => {
     expect(
-      transitionTarget(entry({ recordKind: CASE }), 'CONFIRM_EXPIRY'),
+      transitionTarget(
+        entry({ recordKind: CASE, linked: true }),
+        'CONFIRM_EXPIRY',
+      ),
     ).toBe(ACTIVE);
     expect(
       transitionTarget(entry({ recordKind: CASE }), 'MOVE_TO_DISCONTINUATION'),
@@ -150,6 +153,19 @@ describe('lifecycle of an entry (SPEC 7.2)', () => {
     ).toBe(ACTIVE);
   });
 
+  it('undoing the recorded expiry of an unlinked case entry, which closed as MOVED_TO_DISCONTINUATION, is allowed (L6.5, L6.7)', () => {
+    expect(
+      transitionTarget(
+        entry({
+          status: MOVED_TO_DISCONTINUATION,
+          recordKind: CASE,
+          linked: false,
+        }),
+        'UNDO_ENDING',
+      ),
+    ).toBe(ACTIVE);
+  });
+
   const illegal: [string, StayEntryFacts, StayAction][] = [
     [
       'restoring an entry already ended',
@@ -179,6 +195,11 @@ describe('lifecycle of an entry (SPEC 7.2)', () => {
     [
       'confirming the expiry of an incident entry',
       entry({ recordKind: INCIDENT }),
+      'CONFIRM_EXPIRY',
+    ],
+    [
+      'confirming the expiry of a case entry not linked to a case (it goes straight to the discontinuation register, L6.5)',
+      entry({ recordKind: CASE, linked: false }),
       'CONFIRM_EXPIRY',
     ],
     [
@@ -226,6 +247,24 @@ describe('lifecycle of an entry (SPEC 7.2)', () => {
     [
       'undoing a merge through the undo of a restoration',
       entry({ status: MERGED }),
+      'UNDO_ENDING',
+    ],
+    [
+      'undoing a move to the discontinuation register of a case entry linked to its record',
+      entry({
+        status: MOVED_TO_DISCONTINUATION,
+        recordKind: CASE,
+        linked: true,
+      }),
+      'UNDO_ENDING',
+    ],
+    [
+      'undoing a move to the discontinuation register of an incident entry (it cannot have happened)',
+      entry({
+        status: MOVED_TO_DISCONTINUATION,
+        recordKind: INCIDENT,
+        linked: false,
+      }),
       'UNDO_ENDING',
     ],
     [
@@ -437,19 +476,34 @@ describe('required fields by source (BR-27, AC-13)', () => {
     ]);
   });
 
-  it('a hand entry needs all six; an Excel row may miss the decision number; the rest are saved however incomplete', () => {
-    expect(requiredFieldsFor(StaySource.MANUAL)).toEqual([
+  const LENIENT = [
+    StaySource.FROM_INCIDENT,
+    StaySource.FROM_CASE,
+    StaySource.LEGACY,
+  ];
+
+  it('creating: a hand entry needs all six; an Excel row may miss the decision number; the rest are saved however incomplete', () => {
+    expect(requiredFieldsFor(StaySource.MANUAL, 'CREATE')).toEqual([
       ...STAY_REQUIRED_FIELDS,
     ]);
-    expect(requiredFieldsFor(StaySource.EXCEL)).toEqual(
+    expect(requiredFieldsFor(StaySource.EXCEL, 'CREATE')).toEqual(
       STAY_REQUIRED_FIELDS.filter((f) => f !== 'decisionNumber'),
     );
-    for (const source of [
-      StaySource.FROM_INCIDENT,
-      StaySource.FROM_CASE,
-      StaySource.LEGACY,
-    ])
-      expect(requiredFieldsFor(source)).toEqual([]);
+    for (const source of LENIENT)
+      expect(requiredFieldsFor(source, 'CREATE')).toEqual([]);
+  });
+
+  it('editing: the same, except that an entry of a lenient source has all six cells again', () => {
+    expect(requiredFieldsFor(StaySource.MANUAL, 'EDIT')).toEqual([
+      ...STAY_REQUIRED_FIELDS,
+    ]);
+    expect(requiredFieldsFor(StaySource.EXCEL, 'EDIT')).toEqual(
+      STAY_REQUIRED_FIELDS.filter((f) => f !== 'decisionNumber'),
+    );
+    for (const source of LENIENT)
+      expect(requiredFieldsFor(source, 'EDIT')).toEqual([
+        ...STAY_REQUIRED_FIELDS,
+      ]);
   });
 
   it('blank is nothing, an empty string, a string of spaces or tabs; a date, zero or false are values', () => {
@@ -465,7 +519,11 @@ describe('required fields by source (BR-27, AC-13)', () => {
 
   it('a complete hand entry passes', () => {
     expect(() =>
-      assertRequiredOnSave({ source: StaySource.MANUAL, values: full }),
+      assertRequiredOnSave({
+        source: StaySource.MANUAL,
+        operation: 'CREATE',
+        values: full,
+      }),
     ).not.toThrow();
   });
 
@@ -474,6 +532,7 @@ describe('required fields by source (BR-27, AC-13)', () => {
       thrown(() =>
         assertRequiredOnSave({
           source: StaySource.MANUAL,
+          operation: 'CREATE',
           values: without('content', 'assignedTeamId'),
         }),
       ),
@@ -485,13 +544,18 @@ describe('required fields by source (BR-27, AC-13)', () => {
       thrown(() =>
         assertRequiredOnSave({
           source: StaySource.MANUAL,
+          operation: 'CREATE',
           values: { ...full, decisionNumber: '   ' },
         }),
       ).details,
     ).toEqual([{ field: 'decisionNumber' }]);
     expect(
       thrown(() =>
-        assertRequiredOnSave({ source: StaySource.MANUAL, values: {} }),
+        assertRequiredOnSave({
+          source: StaySource.MANUAL,
+          operation: 'CREATE',
+          values: {},
+        }),
       ).details,
     ).toHaveLength(6);
   });
@@ -500,6 +564,7 @@ describe('required fields by source (BR-27, AC-13)', () => {
     expect(() =>
       assertRequiredOnSave({
         source: StaySource.EXCEL,
+        operation: 'CREATE',
         values: without('decisionNumber'),
       }),
     ).not.toThrow();
@@ -507,74 +572,123 @@ describe('required fields by source (BR-27, AC-13)', () => {
       thrown(() =>
         assertRequiredOnSave({
           source: StaySource.EXCEL,
+          operation: 'CREATE',
           values: without('decisionDate'),
         }),
       ).details,
     ).toEqual([{ field: 'decisionDate' }]);
   });
 
-  it('an entry from a record or a legacy load is saved with nothing filled', () => {
-    for (const source of [
-      StaySource.FROM_INCIDENT,
-      StaySource.FROM_CASE,
-      StaySource.LEGACY,
-    ]) {
-      expect(() => assertRequiredOnSave({ source, values: {} })).not.toThrow();
+  it('an entry from a record or a legacy load is created with nothing filled', () => {
+    for (const source of LENIENT) {
+      expect(() =>
+        assertRequiredOnSave({ source, operation: 'CREATE', values: {} }),
+      ).not.toThrow();
     }
   });
 
-  describe('editing an entry that carries the missing-information flag forces only the cells just changed', () => {
-    const flaggedInput = (
-      changed: StayRequiredField[],
+  describe('editing an entry of a lenient source forces only the cells just changed (BR-27, AC-13)', () => {
+    const edit = (
+      source: StaySource,
       values: Partial<Record<StayRequiredField, unknown>>,
-    ) => ({
-      source: StaySource.MANUAL,
-      values,
-      flagged: true,
-      changed,
+      changed: StayRequiredField[] | undefined,
+      missingInfo: boolean,
+    ) =>
+      assertRequiredOnSave({
+        source,
+        operation: 'EDIT',
+        values,
+        missingInfo,
+        changed,
+      });
+
+    it.each(LENIENT)(
+      'a flagged %s entry is saved when only another cell changes, however much is missing',
+      (source) => {
+        const values = without('content', 'decisionDate');
+        expect(() => edit(source, values, [], true)).not.toThrow();
+        expect(() => edit(source, values, undefined, true)).not.toThrow();
+        expect(() => edit(source, values, ['crimeId'], true)).not.toThrow();
+      },
+    );
+
+    it.each(LENIENT)(
+      'a flagged %s entry refuses a cell just changed to blank, naming it',
+      (source) => {
+        const values = without('content', 'decisionDate');
+        expect(thrown(() => edit(source, values, ['content'], true))).toEqual({
+          code: STAY_ERROR.REQUIRED_FIELD_MISSING,
+          details: [{ field: 'content' }],
+        });
+        expect(
+          thrown(() => edit(source, values, ['content', 'decisionDate'], true))
+            .details,
+        ).toEqual([{ field: 'content' }, { field: 'decisionDate' }]);
+      },
+    );
+
+    it.each(LENIENT)(
+      'a complete unflagged %s entry cannot be emptied cell by cell',
+      (source) => {
+        for (const field of STAY_REQUIRED_FIELDS) {
+          expect(
+            thrown(() => edit(source, without(field), [field], false)).details,
+          ).toEqual([{ field }]);
+        }
+        expect(() => edit(source, full, ['content'], false)).not.toThrow();
+      },
+    );
+
+    it('a changed cell that is filled is accepted', () => {
+      expect(() =>
+        edit(StaySource.FROM_CASE, without('content'), ['crimeId'], true),
+      ).not.toThrow();
     });
 
-    it('leaves the cells that were already missing alone', () => {
+    it('a flagged hand entry is also held only to what it changed', () => {
       expect(() =>
-        assertRequiredOnSave(
-          flaggedInput([], without('content', 'decisionDate')),
-        ),
+        edit(StaySource.MANUAL, without('content'), ['crimeId'], true),
       ).not.toThrow();
-      expect(() =>
-        assertRequiredOnSave(flaggedInput(['crimeId'], without('content'))),
-      ).not.toThrow();
-    });
-
-    it('refuses a cell just changed to blank', () => {
       expect(
         thrown(() =>
-          assertRequiredOnSave(
-            flaggedInput(['content'], without('content', 'decisionDate')),
+          edit(StaySource.MANUAL, without('content'), ['content'], true),
+        ).details,
+      ).toEqual([{ field: 'content' }]);
+    });
+
+    it('an unflagged hand entry is held to every cell whatever was changed', () => {
+      expect(
+        thrown(() =>
+          edit(StaySource.MANUAL, without('content'), ['crimeId'], false),
+        ).details,
+      ).toEqual([{ field: 'content' }]);
+    });
+
+    it('an Excel row missing only its decision number keeps the normal rules: "Thiếu QĐ" is no leniency', () => {
+      // not flagged "Thiếu thông tin": every cell the source requires is asked, whatever was changed
+      expect(
+        thrown(() =>
+          edit(
+            StaySource.EXCEL,
+            without('decisionNumber', 'content'),
+            ['crimeId'],
+            false,
           ),
         ).details,
       ).toEqual([{ field: 'content' }]);
-    });
-
-    it('an unflagged entry is held to every cell whatever was changed', () => {
-      expect(
-        thrown(() =>
-          assertRequiredOnSave({
-            source: StaySource.MANUAL,
-            values: without('content'),
-            changed: ['crimeId'],
-          }),
-        ).details,
-      ).toEqual([{ field: 'content' }]);
-    });
-
-    it('a cell that the source does not require is not forced even when just changed', () => {
       expect(() =>
-        assertRequiredOnSave({
-          source: StaySource.EXCEL,
-          values: without('decisionNumber'),
-          flagged: true,
-          changed: ['decisionNumber'],
-        }),
+        edit(StaySource.EXCEL, without('decisionNumber'), ['content'], false),
+      ).not.toThrow();
+    });
+
+    it('a cell the source does not require is not forced even when just changed', () => {
+      expect(() =>
+        edit(
+          StaySource.EXCEL,
+          without('decisionNumber'),
+          ['decisionNumber'],
+          true,
+        ),
       ).not.toThrow();
     });
   });
@@ -904,15 +1018,6 @@ describe('data that makes no sense (BR-27, AC-79)', () => {
           { today: TODAY },
         ),
       ).code,
-    ).toBe(STAY_ERROR.DECISION_DATE_IN_FUTURE);
-  });
-
-  it('today is the moment now when none is given', () => {
-    expect(() =>
-      assertSanity({ decisionDate: day('2000-01-01') }),
-    ).not.toThrow();
-    expect(
-      thrown(() => assertSanity({ decisionDate: day('2999-01-01') })).code,
     ).toBe(STAY_ERROR.DECISION_DATE_IN_FUTURE);
   });
 

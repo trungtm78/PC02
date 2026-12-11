@@ -62,6 +62,12 @@ const {
 const suspensionOf = (kind: StayRecordKind) => (e: StayEntryFacts) =>
   e.register === StayRegisterKind.SUSPENSION && e.recordKind === kind;
 
+/** An incident entry is undone from RESTORED or EXPIRED; an unattached case entry from any of the three. */
+const undoable = (e: StayEntryFacts): boolean =>
+  e.recordKind === StayRecordKind.INCIDENT
+    ? e.status !== MOVED_TO_DISCONTINUATION
+    : !e.linked;
+
 const TRANSITIONS: Record<StayAction, TransitionRule> = {
   RESTORE: { from: [ACTIVE], to: RESTORED },
   RECORD_EXPIRY: {
@@ -69,10 +75,12 @@ const TRANSITIONS: Record<StayAction, TransitionRule> = {
     to: EXPIRED,
     when: suspensionOf(StayRecordKind.INCIDENT),
   },
+  // Under legal actions, so attached to its case: an unattached case entry goes straight to the discontinuation
+  // register (L6.5), it has no REVIEW_EXPIRY step.
   CONFIRM_EXPIRY: {
     from: [ACTIVE],
     to: ACTIVE,
-    when: suspensionOf(StayRecordKind.CASE),
+    when: (e) => suspensionOf(StayRecordKind.CASE)(e) && e.linked,
   },
   MOVE_TO_DISCONTINUATION: {
     from: [ACTIVE],
@@ -83,11 +91,14 @@ const TRANSITIONS: Record<StayAction, TransitionRule> = {
   MERGE: { from: [ACTIVE], to: MERGED, when: (e) => !e.linked },
   UNMERGE: { from: [MERGED], to: ACTIVE },
   RECONCILE: { from: [ACTIVE], to: RECONCILED },
-  // BR-35: an incident or an unattached entry; a case under legal actions is undone by a new action instead.
+  // BR-35, L6.7: an incident or an unattached entry; a case under legal actions is undone by a new action instead.
+  // An unattached case entry is also undone from MOVED_TO_DISCONTINUATION (L6.5 closes it that way when its expiry is
+  // recorded); the service that undoes it also removes the discontinuation entry that step created. This rule only
+  // allows the transition of THIS entry.
   UNDO_ENDING: {
-    from: [RESTORED, EXPIRED],
+    from: [RESTORED, EXPIRED, MOVED_TO_DISCONTINUATION],
     to: ACTIVE,
-    when: (e) => e.recordKind === StayRecordKind.INCIDENT || !e.linked,
+    when: undoable,
   },
 };
 
@@ -238,18 +249,34 @@ export function isBlank(value: unknown): boolean {
   );
 }
 
+/** A source whose entries are saved however incomplete (BR-27): opened from a record, the old API, or legacy data. */
+function isLenient(source: StaySource): boolean {
+  return (
+    source === StaySource.FROM_INCIDENT ||
+    source === StaySource.FROM_CASE ||
+    source === StaySource.LEGACY
+  );
+}
+
+/** Creating an entry, or editing one that exists. */
+export type SaveOperation = 'CREATE' | 'EDIT';
+
 /**
- * The cells a save from this source is held to: all six for an entry typed by hand; an Excel row may miss the decision
- * number (it gets the "Thiếu QĐ" flag, and the officer is not among the six); an entry opened from a record, from the
- * old API or loaded from legacy data is saved however incomplete and carries "Thiếu thông tin".
+ * The cells a save is held to (BR-27):
+ * - CREATE: all six for an entry typed by hand; an Excel row may miss the decision number (it gets the "Thiếu QĐ" flag,
+ *   and the officer is not among the six); an entry opened from a record, from the old API or loaded from legacy data
+ *   is saved however incomplete and carries "Thiếu thông tin", so nothing is required.
+ * - EDIT: the same, except that a lenient entry has all six cells again, because what the person changes must be
+ *   filled (see `assertRequiredOnSave` for which of them are asked).
  */
 export function requiredFieldsFor(
   source: StaySource,
+  operation: SaveOperation,
 ): readonly StayRequiredField[] {
   if (source === StaySource.MANUAL) return STAY_REQUIRED_FIELDS;
   if (source === StaySource.EXCEL)
     return STAY_REQUIRED_FIELDS.filter((field) => field !== 'decisionNumber');
-  return [];
+  return operation === 'EDIT' ? STAY_REQUIRED_FIELDS : [];
 }
 
 /** `REQUIRED_FIELD_MISSING` naming every blank among `fields` (the one place this code is raised). */
@@ -266,18 +293,25 @@ export function assertFieldsFilled(
 }
 
 /**
- * The required-cell check of a save. `flagged` = the entry carries "Thiếu thông tin" or "Thiếu QĐ": editing it forces
- * only the cells just changed (`changed`), so a record that was saved incomplete can still be corrected cell by cell.
- * An entry without the flag is held to every cell the source requires.
+ * The required-cell check of a save.
+ * - CREATE: every cell `requiredFieldsFor` lists.
+ * - EDIT: an entry flagged "Thiếu thông tin" (`missingInfo`), and any entry of a lenient source, is held only to the
+ *   cells just changed (`changed`, none when omitted): it can be corrected cell by cell, and changing a cell to blank
+ *   is still refused (AC-13). Every other entry is held to every cell its source requires. The flag "Thiếu QĐ" alone
+ *   (an Excel row without a decision number) is no reason for leniency.
  */
 export function assertRequiredOnSave(input: {
   source: StaySource;
+  operation: SaveOperation;
   values: Readonly<Partial<Record<StayRequiredField, unknown>>>;
-  flagged?: boolean;
+  missingInfo?: boolean;
   changed?: readonly StayRequiredField[];
 }): void {
-  const required = requiredFieldsFor(input.source);
-  const enforced = input.flagged
+  const required = requiredFieldsFor(input.source, input.operation);
+  const onlyChanged =
+    input.operation === 'EDIT' &&
+    (input.missingInfo === true || isLenient(input.source));
+  const enforced = onlyChanged
     ? required.filter((field) => input.changed?.includes(field))
     : required;
   assertFieldsFilled(input.values, enforced);
@@ -288,13 +322,10 @@ export function entryFlags(
   source: StaySource,
   values: Readonly<Partial<Record<StayRequiredField, unknown>>>,
 ): { missingInfo: boolean; missingDecision: boolean } {
-  const lenient =
-    source === StaySource.FROM_INCIDENT ||
-    source === StaySource.FROM_CASE ||
-    source === StaySource.LEGACY;
   return {
     missingInfo:
-      lenient && STAY_REQUIRED_FIELDS.some((field) => isBlank(values[field])),
+      isLenient(source) &&
+      STAY_REQUIRED_FIELDS.some((field) => isBlank(values[field])),
     missingDecision: isBlank(values.decisionNumber),
   };
 }
@@ -354,9 +385,9 @@ const lengthOf = (text: string): number =>
  */
 export function assertSanity(
   input: StaySanityInput,
-  options: { today?: Date; changed?: readonly StaySanityField[] } = {},
+  options: { today: Date; changed?: readonly StaySanityField[] },
 ): void {
-  const today = options.today ?? new Date();
+  const { today } = options;
   const { changed } = options;
   const asked = (...fields: StaySanityField[]) =>
     changed === undefined || fields.some((field) => changed.includes(field));
@@ -491,7 +522,11 @@ function count(value: number | null | undefined): number {
   return value;
 }
 
-/** The "Lần thứ" of a new suspension: one more than the greater of the record's column and the entries it has. */
+/**
+ * The "Lần thứ" of a new suspension: one more than the greater of the record's column and the entries it has.
+ * `existingEntries` counts EVERY entry of that record in that register, whatever its status: ended ones, archived
+ * ones and merged ones included (a merged entry is still a suspension that happened).
+ */
 export function nextSequenceNo(input: {
   recordCounter: number | null | undefined;
   existingEntries: number;
