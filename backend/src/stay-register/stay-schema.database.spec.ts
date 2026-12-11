@@ -57,7 +57,10 @@ const STAY_TABLES = [
   'stay_alert_sent',
 ];
 
-/** Postgres error code of a failing statement, or null when it succeeds. */
+/**
+ * How a statement failed: the Postgres error code followed by the name of the constraint that refused it
+ * (`23505 stay_entries_one_active_case`), the code alone when no constraint is named, or null when it succeeds.
+ */
 async function failureCode(
   statement: Promise<unknown>,
 ): Promise<string | null> {
@@ -65,8 +68,47 @@ async function failureCode(
     await statement;
     return null;
   } catch (error) {
-    return (error as { code?: string }).code ?? 'unknown';
+    const { code, constraint } = error as {
+      code?: string;
+      constraint?: string;
+    };
+    return constraint
+      ? `${code ?? 'unknown'} ${constraint}`
+      : (code ?? 'unknown');
   }
+}
+
+/**
+ * The top-level statements of a script as psql sends them: `--` comments removed, split on `;` outside `$$` bodies
+ * and quotes. Enough for the scripts of this module (no nested dollar tags).
+ */
+function topLevelStatements(script: string): string[] {
+  const text = script
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('--'))
+    .join('\n');
+  const statements: string[] = [];
+  let current = '';
+  let inDollar = false;
+  let inQuote = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!inQuote && text.startsWith('$$', i)) {
+      inDollar = !inDollar;
+      current += '$$';
+      i++;
+      continue;
+    }
+    if (!inDollar && ch === "'") inQuote = !inQuote;
+    if (!inDollar && !inQuote && ch === ';') {
+      if (current.trim()) statements.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
 }
 
 run('stay register schema on PostgreSQL', () => {
@@ -198,7 +240,7 @@ run('stay register schema on PostgreSQL', () => {
     it('rejects a second ACTIVE entry of the suspension register for the same incident', async () => {
       await insertEntry({ incidentId: id.incident1 });
       expect(await failureCode(insertEntry({ incidentId: id.incident1 }))).toBe(
-        '23505',
+        '23505 stay_entries_one_active_incident',
       );
     });
 
@@ -208,7 +250,7 @@ run('stay register schema on PostgreSQL', () => {
         await failureCode(
           insertEntry({ recordKind: 'CASE', caseId: id.case1 }),
         ),
-      ).toBe('23505');
+      ).toBe('23505 stay_entries_one_active_case');
       await insertEntry({
         register: 'DISCONTINUATION',
         recordKind: 'CASE',
@@ -222,7 +264,7 @@ run('stay register schema on PostgreSQL', () => {
             caseId: id.case1,
           }),
         ),
-      ).toBe('23505');
+      ).toBe('23505 stay_entries_one_active_case');
     });
 
     it('lets a record have one ACTIVE entry in each register and any number of ended ones', async () => {
@@ -268,12 +310,12 @@ run('stay register schema on PostgreSQL', () => {
             incidentId: id.incident1,
           }),
         ),
-      ).toBe('23514');
+      ).toBe('23514 stay_entries_discontinuation_takes_cases');
       expect(
         await failureCode(
           insertEntry({ register: 'DISCONTINUATION', recordKind: 'INCIDENT' }),
         ),
-      ).toBe('23514');
+      ).toBe('23514 stay_entries_discontinuation_takes_cases');
     });
 
     it('rejects an incident entry that carries a case key, and a case entry that carries an incident key', async () => {
@@ -281,12 +323,12 @@ run('stay register schema on PostgreSQL', () => {
         await failureCode(
           insertEntry({ recordKind: 'INCIDENT', caseId: id.case1 }),
         ),
-      ).toBe('23514');
+      ).toBe('23514 stay_entries_record_kind_matches_key');
       expect(
         await failureCode(
           insertEntry({ recordKind: 'CASE', incidentId: id.incident1 }),
         ),
-      ).toBe('23514');
+      ).toBe('23514 stay_entries_record_kind_matches_key');
     });
 
     it('rejects an entry that carries both record keys', async () => {
@@ -298,7 +340,10 @@ run('stay register schema on PostgreSQL', () => {
             caseId: id.case1,
           }),
         ),
-      ).toBe('23514');
+        // Both CHECKs refuse it (the kind check implies the other); either may be the one PostgreSQL names.
+      ).toMatch(
+        /^23514 stay_entries_(at_most_one_record|record_kind_matches_key)$/,
+      );
     });
   });
 
@@ -306,7 +351,9 @@ run('stay register schema on PostgreSQL', () => {
     it('rejects a second create carrying the same request key, and allows many entries without one', async () => {
       const requestKey = `${tag}-request`;
       await insertEntry({ requestKey });
-      expect(await failureCode(insertEntry({ requestKey }))).toBe('23505');
+      expect(await failureCode(insertEntry({ requestKey }))).toBe(
+        '23505 stay_entries_requestKey_key',
+      );
       expect(await failureCode(insertEntry({ requestKey: null }))).toBeNull();
     });
 
@@ -318,7 +365,9 @@ run('stay register schema on PostgreSQL', () => {
           [randomUUID(), register, year],
         );
       await counter('SUSPENSION', 9001);
-      expect(await failureCode(counter('SUSPENSION', 9001))).toBe('23505');
+      expect(await failureCode(counter('SUSPENSION', 9001))).toBe(
+        '23505 stay_code_counters_register_year_key',
+      );
       expect(await failureCode(counter('DISCONTINUATION', 9001))).toBeNull();
       expect(await failureCode(counter('SUSPENSION', 9002))).toBeNull();
     });
@@ -332,7 +381,9 @@ run('stay register schema on PostgreSQL', () => {
           [randomUUID(), entryId, generation, id.user, repeat],
         );
       await mark(1, 0);
-      expect(await failureCode(mark(1, 0))).toBe('23505');
+      expect(await failureCode(mark(1, 0))).toBe(
+        '23505 stay_alert_sent_entryId_levelGeneration_recipientId_repeatS_key',
+      );
       expect(await failureCode(mark(1, 1))).toBeNull();
       expect(await failureCode(mark(2, 0))).toBeNull();
     });
@@ -346,7 +397,7 @@ run('stay register schema on PostgreSQL', () => {
         await failureCode(
           pg.query(`DELETE FROM incidents WHERE id = $1`, [id.incident1]),
         ),
-      ).toBe('23001');
+      ).toBe('23001 stay_entries_incidentId_fkey');
     });
 
     it('deleting an entry takes its children with it', async () => {
@@ -377,6 +428,10 @@ run('stay register schema on PostgreSQL', () => {
         // Rows other suites may have left are hidden from this transaction only.
         await pg.query(`DELETE FROM stay_entries`);
         await pg.query(`DELETE FROM stay_import_batches`);
+        await pg.query(
+          `UPDATE incidents SET "capDoToiPham" = NULL, "ngayXayRa" = NULL
+            WHERE "capDoToiPham" IS NOT NULL OR "ngayXayRa" IS NOT NULL`,
+        );
         await body();
       } finally {
         await pg.query('ROLLBACK');
@@ -420,10 +475,59 @@ run('stay register schema on PostgreSQL', () => {
         );
         const failure = await rollbackFailure();
         expect(failure?.code).toBe('P0001');
+        expect(failure?.message).toContain('STAY_REGISTER_IN_USE');
       });
     });
 
-    it('runs when only derived entries exist, keeps the enum values, and the migration applies again', async () => {
+    it.each([
+      ['a crime gravity', `"capDoToiPham" = 'NGHIEM_TRONG'`],
+      ['an offence day', `"ngayXayRa" = TIMESTAMP '2020-05-01 00:00:00'`],
+    ])(
+      'refuses while an incident holds %s typed on the incident form (the column would be dropped)',
+      async (_what, assignment) => {
+        await inRolledBackTransaction(async () => {
+          await pg.query(`UPDATE incidents SET ${assignment} WHERE id = $1`, [
+            id.incident1,
+          ]);
+          const failure = await rollbackFailure();
+          expect(failure?.code).toBe('P0001');
+          expect(failure?.message).toContain('STAY_REGISTER_IN_USE');
+        });
+      },
+    );
+
+    it('a crime default severity does not stop it: catalogue data that can be set again', async () => {
+      await inRolledBackTransaction(async () => {
+        await pg.query(
+          `INSERT INTO crimes (id, code, name, "articleNo", chapter, "defaultSeverity", "updatedAt")
+           VALUES ($1, $1, $1, 999, 'XVI', 'NGHIEM_TRONG', now())`,
+          [`${tag}-crime`],
+        );
+        expect(await rollbackFailure()).toBeNull();
+      });
+    });
+
+    it('refuses BY ITSELF when run statement by statement in autocommit, as plain `psql -f` does', async () => {
+      // psql without --single-transaction and ON_ERROR_STOP sends each top-level statement on its own and goes on
+      // after an error. The script must leave nothing that could run after the refusal: one statement only.
+      const statements = topLevelStatements(rollbackSql);
+      expect(statements).toHaveLength(1);
+      const entryId = await insertEntry({ source: 'MANUAL' });
+      for (const statement of statements) {
+        expect(await failureCode(pg.query(statement))).toBe('P0001');
+      }
+      const tables = await pg.query<{ name: string | null }>(
+        `SELECT to_regclass('public.' || t)::text AS name FROM unnest($1::text[]) AS t`,
+        [STAY_TABLES],
+      );
+      expect(tables.rows.map((r) => r.name)).toEqual(STAY_TABLES);
+      const kept = await pg.query(`SELECT 1 FROM stay_entries WHERE id = $1`, [
+        entryId,
+      ]);
+      expect(kept.rowCount).toBe(1);
+    });
+
+    it('runs when only derived entries exist and the incident columns are empty, keeps the enum values, and the migration applies again', async () => {
       await inRolledBackTransaction(async () => {
         await insertEntry({
           source: 'FROM_INCIDENT',
@@ -475,11 +579,11 @@ run('stay register schema on PostgreSQL', () => {
         await pg.query('SAVEPOINT second_active');
         expect(
           await failureCode(insertEntry({ incidentId: id.incident2 })),
-        ).toBe('23505');
+        ).toBe('23505 stay_entries_one_active_incident');
         await pg.query('ROLLBACK TO SAVEPOINT second_active');
         expect(
           await failureCode(insertEntry({ register: 'DISCONTINUATION' })),
-        ).toBe('23514');
+        ).toBe('23514 stay_entries_discontinuation_takes_cases');
       });
     });
   });

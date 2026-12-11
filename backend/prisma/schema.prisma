@@ -6286,6 +6286,8 @@ model WardAssignmentReminder {
 //   - `stay_entries_not_merged_into_self`, `stay_entries_not_continuing_self`: an entry never points at itself.
 // Every relation is RESTRICT except the children of an entry (accused, reviews, changes, batch rows, alert marks),
 // which go with it. Rollback: `scripts/rollback/stay-register-down.sql` (refuses once people typed data in, F13).
+// The version stamp a merge records for its target (`mergeSnapshot`, "Bỏ gộp" BR-16) is the target's `updatedAt`:
+// every write to an entry must go through Prisma (which sets `@updatedAt`) or set `updatedAt` explicitly in raw SQL.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// "Sổ": which register an entry belongs to. Two permission resources split on it (SuspensionEntry,
