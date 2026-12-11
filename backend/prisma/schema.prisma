@@ -270,6 +270,16 @@ model User {
   wardReopenings                    WardAssignmentReopening[]
   wardInvestigatorsCreated          WardInvestigator[]
   wardChargesCreated                TeamWardCharge[]             @relation("TeamWardChargeCreatedBy")
+  // Suspension and discontinuation registers (Sổ Tạm đình chỉ / Sổ Đình chỉ)
+  stayEntriesInCustody              StayEntry[]                  @relation("StayEntryCustodyOfficer")
+  stayEntriesArchived               StayEntry[]                  @relation("StayEntryArchivedBy")
+  stayEntriesCreated                StayEntry[]                  @relation("StayEntryCreatedBy")
+  stayReviewsWritten                StayEntryReview[]
+  stayChangesMade                   StayEntryChange[]
+  stayImportBatchesCreated          StayImportBatch[]            @relation("StayImportBatchCreatedBy")
+  stayImportBatchesUndone           StayImportBatch[]            @relation("StayImportBatchUndoneBy")
+  stayImportPreviews                StayImportPreview[]
+  stayAlertsReceived                StayAlertSent[]
 
   @@map("users")
 }
@@ -354,6 +364,10 @@ model Directory {
   wardCharge TeamWardCharge? @relation("TeamWardChargeWard")
   /// Processing flows bound to this entry (only entries of type LOAI_THONG_TIN are ever bound).
   procFlowBindings ProcFlowBinding[]
+  /// Register entries that name this entry as their file condition or their result; reviews that name it as conclusion.
+  stayEntriesFileStatus StayEntry[]       @relation("StayEntryFileStatus")
+  stayEntriesResolution StayEntry[]       @relation("StayEntryResolutionResult")
+  stayReviewConclusions StayEntryReview[]
 
   // v0.34.0.0: snapshot pattern metadata (WARD/PROVINCE only — NULL cho type khác)
   officialCode  String? // mã chính danh Bộ Nội vụ (vd "26506" cho Phường 1 TPHCM)
@@ -387,6 +401,8 @@ model Crime {
   chapter      String // chương La Mã (XIII..XXVI)
   pc02Relevant Boolean  @default(false) // phạm vi PC02 (tội phạm trật tự xã hội)
   legacyValue  Int? // value gốc hệ thống cũ pc02hcm.com — map khi di trú
+  /// The usual gravity of this crime ("mức mặc định"): suggested on an incident when the crime is chosen (BR-22).
+  defaultSeverity CapDoToiPham?
   order        Int      @default(0)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -402,6 +418,7 @@ model Crime {
   incidentsChinh Incident[] @relation("IncidentCrimeChinh") // vụ việc gắn tội danh chính
   casesKhoiTo    Case[]     @relation("CaseCrimeKhoiTo") // vụ án gắn tội danh chính khi khởi tố
   wardAssignments WardAssignment[] // ward units' requests for an assignment, by crime
+  stayEntries     StayEntry[] // suspension/discontinuation register entries, by crime
 
   @@index([pc02Relevant])
   @@index([chapter])
@@ -638,6 +655,8 @@ model Case {
   caseActionRequest_case       CaseActionRequest[]       @relation("CaseActionRequest_case")
   caseDecision_case            CaseDecision[]            @relation("CaseDecision_case")
   caseRelation_sourceCase      CaseRelation[]            @relation("CaseRelation_sourceCase")
+  /// Register entries of this case (at most one ACTIVE per register: partial unique index in the migration).
+  stayEntries                  StayEntry[]
   caseRelation_targetCase      CaseRelation[]            @relation("CaseRelation_targetCase")
   caseGovernanceEvent_case     CaseGovernanceEvent[]     @relation("CaseGovernanceEvent_case")
   caseGovernanceTask_case      CaseGovernanceTask[]      @relation("CaseGovernanceTask_case")
@@ -1076,6 +1095,7 @@ model Subject {
   case    Case     @relation(fields: [caseId], references: [id])
   crime   Crime?   @relation(fields: [crimeId], references: [id]) // FK thật → master Crime (optional)
   lawyers Lawyer[] // Lawyers assigned to this subject
+  stayAccused StayEntryAccused[] // the accused of register entries that name this subject
 
   @@index([caseId])
   @@index([crimeId])
@@ -1727,6 +1747,13 @@ model Incident {
   importLog        XlsxImportLog?      @relation("XlsxImportLogIncidents", fields: [importLogId], references: [id], onDelete: SetNull)
   renderLogs       DocumentRenderLog[]
 
+  /// Gravity of the crime ("Phân loại tội phạm", BLHS 2015 art. 9): the base of the limitation period (BR-08, BR-22).
+  capDoToiPham CapDoToiPham?
+  /// Day the offence happened ("Ngày xảy ra"): the start of the limitation period (BR-08).
+  ngayXayRa    DateTime?
+  /// Suspension register entries of this incident (at most one ACTIVE: partial unique index in the migration).
+  stayEntries  StayEntry[]
+
   @@unique([legacySourceId]) // Codex P1#2: unique để upsert thật theo khóa gốc
   @@unique([createdById, createRequestKey])
   @@index([status])
@@ -2298,6 +2325,9 @@ enum NotificationType {
   WARD_ASSIGNMENT_APPROVED
   WARD_ASSIGNMENT_DEADLINE_NEAR
   WARD_ASSIGNMENT_OVERDUE
+  // Suspension register: an entry reached a heavier alert level; several at once for one recipient (BR-11, BR-38)
+  STAY_ALERT_LEVEL
+  STAY_ALERT_DIGEST
 }
 
 model Notification {
@@ -2421,6 +2451,7 @@ model Team {
   wardDecisionsFollowed    WardAssignmentDecision[]   @relation("WardDecisionFollowUpTeam")
   wardInvestigators        WardInvestigator[] // investigators of this ward unit
   wardCharges              TeamWardCharge[]           @relation("TeamWardChargeManager") // wards this PC02 team is in charge of
+  stayEntries              StayEntry[] // register entries this team keeps ("Đơn vị lưu giữ")
 
   @@index([parentId])
   @@index([level])
@@ -6236,4 +6267,399 @@ model WardAssignmentReminder {
 
   @@index([assignmentId])
   @@map("ward_assignment_reminders")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Suspension register (Sổ Tạm đình chỉ) and discontinuation register (Sổ Đình chỉ) — SPEC section 7.1
+//
+// One table of entries for both registers and both kinds of record (K-01). An entry is one suspension or one
+// discontinuation of one incident or one case (BR-01). Every entry is opened and closed by StayRegisterService, in the
+// transaction that changes the status of the record (BR-03).
+//
+// Rules Prisma cannot express live in the migration `20261211100000_stay_register` (section "Rules Prisma cannot
+// express") and are proven on PostgreSQL by `src/stay-register/stay-schema.database.spec.ts`:
+//   - `stay_entries_one_active_incident` / `stay_entries_one_active_case`: partial unique indexes, at most one ACTIVE
+//     entry per (register, incident) and per (register, case) (BR-02);
+//   - `stay_entries_record_kind_matches_key`: an INCIDENT entry has no case key and a CASE entry no incident key;
+//   - `stay_entries_at_most_one_record`: one of the two record keys, or neither (an entry entered by hand);
+//   - `stay_entries_discontinuation_takes_cases`: the DISCONTINUATION register takes cases only (BR-01);
+//   - `stay_entries_not_merged_into_self`, `stay_entries_not_continuing_self`: an entry never points at itself.
+// Every relation is RESTRICT except the children of an entry (accused, reviews, changes, batch rows, alert marks),
+// which go with it. Rollback: `scripts/rollback/stay-register-down.sql` (refuses once people typed data in, F13).
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/// "Sổ": which register an entry belongs to. Two permission resources split on it (SuspensionEntry,
+/// DiscontinuationEntry).
+enum StayRegisterKind {
+  SUSPENSION // Sổ Tạm đình chỉ
+  DISCONTINUATION // Sổ Đình chỉ (cases only)
+}
+
+/// "Loại hồ sơ": the kind of record the entry is about.
+enum StayRecordKind {
+  INCIDENT // Vụ việc
+  CASE // Vụ án
+}
+
+/// "Nguồn": how the entry came into the register.
+enum StaySource {
+  MANUAL // entered by hand
+  EXCEL // imported from a workbook
+  FROM_INCIDENT // opened by the status change of an incident
+  FROM_CASE // opened by the status change (or executed legal action) of a case
+  LEGACY // loaded from records that were already suspended or discontinued (CLI, BR-28)
+}
+
+/// "Trạng thái bản ghi" (SPEC 7.2). Archiving is a separate mark (`archivedAt`), not a status.
+enum StayEntryStatus {
+  ACTIVE // Đang hiệu lực
+  RESTORED // Đã phục hồi (ended)
+  EXPIRED // Hết thời hiệu (ended)
+  MOVED_TO_DISCONTINUATION // Chuyển đình chỉ (ended; an entry of the discontinuation register continues it)
+  MERGED // Đã gộp (ended; merged into another entry)
+  RECONCILED // Đóng do đối soát (ended by an administrator)
+}
+
+/// "Cách tính" of the limitation end date (BR-08, BR-09).
+enum StayLimitationMode {
+  BY_OCCURRENCE // from the day the offence happened
+  PROVISIONAL // from the day the information was received ("tạm tính")
+  MANUAL // set by hand, with a reason; not recomputed until asked
+  NOT_APPLICABLE // "Không áp dụng thời hiệu"
+}
+
+/// "Kỳ" of a periodic review.
+enum StayReviewPeriod {
+  MONTH
+  HALF_YEAR
+  YEAR
+}
+
+/// Alert level of an ACTIVE suspension entry (BR-10). Computed when read; the entry keeps only the last level told.
+enum StayAlertLevel {
+  NONE
+  GREEN
+  YELLOW
+  RED
+  EXPIRED
+}
+
+/// "Loại" of an import batch: a workbook import, or a load of the records already suspended or discontinued.
+enum StayImportKind {
+  EXCEL
+  LEGACY
+}
+
+/// What an import batch did to an entry.
+enum StayImportRowAction {
+  ADDED
+  UPDATED
+  SKIPPED
+}
+
+model StayEntry {
+  id                         String                  @id @default(cuid())
+  /// "Mã": TDC-<year>-<5 digits> or DC-<year>-<5 digits>, from StayCodeCounter (BR-25). Never re-used.
+  code                       String                  @unique
+  register                   StayRegisterKind
+  recordKind                 StayRecordKind
+  /// The record this entry is about, if linked: an incident for INCIDENT, a case for CASE (CHECKs in the migration).
+  incidentId                 String?
+  incident                   Incident?               @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  caseId                     String?
+  case                       Case?                   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  source                     StaySource
+  /// The batch that created the entry (EXCEL or LEGACY); every batch that touched it is in StayImportBatchRow.
+  importBatchId              String?
+  importBatch                StayImportBatch?        @relation("StayImportBatchCreatedEntries", fields: [importBatchId], references: [id], onDelete: Restrict)
+  /// "Lần thứ" (BR-07).
+  sequenceNo                 Int                     @default(1)
+  status                     StayEntryStatus         @default(ACTIVE)
+  /// Status of the record before it entered the register: an IncidentStatus or a CaseStatus value (BR-04).
+  previousStatus             String?
+  /// Investigation phase of the case before it entered the register (BR-04; display only, BR-05).
+  previousInvestigationPhase CaseInvestigationPhase?
+
+  // ── Content ──
+  /// "Điều luật".
+  crimeId                   String?
+  crime                     Crime?        @relation(fields: [crimeId], references: [id], onDelete: Restrict)
+  /// "Tội danh viết tắt", as written in the register.
+  crimeAbbreviation         String?
+  /// "Nội dung".
+  content                   String?
+  receivedOn                DateTime?     @db.Date // "Ngày tiếp nhận"
+  occurredOn                DateTime?     @db.Date // "Ngày xảy ra"
+  /// "Phân loại tội phạm".
+  severity                  CapDoToiPham?
+  /// "QĐ phân công" (incidents).
+  assignmentDecisionNumber  String?
+  assignmentDecisionDate    DateTime?     @db.Date
+  /// "QĐ khởi tố vụ án" (cases).
+  prosecutionDecisionNumber String?
+  prosecutionDecisionDate   DateTime?     @db.Date
+  /// "QĐ TĐC" or "QĐ ĐC": the decision that opened this entry. Its date gives the year of the code (BR-25).
+  decisionNumber            String?
+  decisionDate              DateTime?     @db.Date
+  /// "Lý do": codes of the reason catalogue, several allowed.
+  reasonCodes               String[]
+  /// "Căn cứ": the clause (điểm, khoản, điều) and its content.
+  legalBasisClause          String?
+  legalBasisContent         String?
+
+  // ── Limitation period (BR-08, BR-09) ──
+  /// The last day the limitation period still runs.
+  limitationEndsOn       DateTime?          @db.Date
+  limitationMode         StayLimitationMode @default(BY_OCCURRENCE)
+  limitationAdjustReason String?
+
+  // ── Custody ──
+  /// "Tình trạng hồ sơ" (directory entry).
+  fileStatusId       String?
+  fileStatus         Directory? @relation("StayEntryFileStatus", fields: [fileStatusId], references: [id], onDelete: Restrict)
+  /// "Kết quả giải quyết" (directory entry).
+  resolutionResultId String?
+  resolutionResult   Directory? @relation("StayEntryResolutionResult", fields: [resolutionResultId], references: [id], onDelete: Restrict)
+  /// "Đơn vị lưu giữ": the team the entry belongs to for permissions (the scope engine reads this name). Empty only for
+  /// an entry loaded from a record that had no team (BR-28).
+  assignedTeamId     String?
+  assignedTeam       Team?      @relation(fields: [assignedTeamId], references: [id], onDelete: Restrict)
+  /// "Cán bộ quản lý hồ sơ": the owner of the entry for permissions.
+  custodyOfficerId   String?
+  custodyOfficer     User?      @relation("StayEntryCustodyOfficer", fields: [custodyOfficerId], references: [id], onDelete: Restrict)
+  /// The officer's name as written when it matches no account (BR-37).
+  custodyOfficerName String?
+
+  // ── Flags ──
+  missingInfo        Boolean @default(false) // "Thiếu thông tin"
+  missingDecision    Boolean @default(false) // "Thiếu QĐ"
+  officerUnassigned  Boolean @default(false) // "Chưa gán cán bộ"
+  divergesFromRecord Boolean @default(false) // "Lệch với hồ sơ gốc"
+  /// "Đã từng gắn hồ sơ": stays true once a record was linked; such an entry can never be hard-deleted (BR-19).
+  everLinked         Boolean @default(false)
+  /// "Đã xác nhận hết thời hiệu": REVIEW_EXPIRY was executed on the case (BR-12).
+  expiryConfirmed    Boolean @default(false)
+  note               String? // "Ghi chú"
+
+  // ── Restoration (BR-05) ──
+  restoreDecisionNumber String?
+  restoreDecisionDate   DateTime? @db.Date
+  restoreBasis          String?
+  restoreResult         String?
+
+  // ── Recorded expiry (BR-12) ──
+  expiryDecisionNumber String?
+  expiryDecisionDate   DateTime? @db.Date
+  expiryResult         String?
+  expiryReason         String?
+
+  // ── End and snapshots (F9) ──
+  /// When the entry ended (any ended status).
+  endedAt        DateTime?
+  /// Values of the entry as they were when it ended; an ended entry no longer follows the record (BR-34).
+  endSnapshot    Json?
+  /// The record before restoration or recorded expiry: status, deadline, the legacy columns written, and the ids of
+  /// the status history rows that step created. Undoing within the window puts exactly this back (BR-35).
+  recordSnapshot Json?
+  /// The merge: values of the target entry before and after, the accused copied, the version stamp of the target.
+  /// "Bỏ gộp" works only while the target still carries that stamp (BR-16).
+  mergeSnapshot  Json?
+
+  // ── Links between entries ──
+  /// A discontinuation entry names the suspension entry it continues (TĐC → ĐC, BR-33).
+  previousEntryId String?     @unique
+  previousEntry   StayEntry?  @relation("StayEntryContinuation", fields: [previousEntryId], references: [id], onDelete: Restrict)
+  continuedBy     StayEntry?  @relation("StayEntryContinuation")
+  /// A MERGED entry names the entry it was merged into (BR-16).
+  mergedIntoId    String?
+  mergedInto      StayEntry?  @relation("StayEntryMerge", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  mergedFrom      StayEntry[] @relation("StayEntryMerge")
+
+  // ── Alerts (BR-11) ──
+  /// "Thế hệ mức": goes up each time the level changes.
+  alertGeneration Int            @default(0)
+  /// The level last told to the recipients.
+  alertedLevel    StayAlertLevel @default(NONE)
+
+  /// Request key against a create sent twice: unique (a second create with the same key is refused).
+  requestKey   String?   @unique
+  archivedAt   DateTime?
+  archivedById String?
+  archivedBy   User?     @relation("StayEntryArchivedBy", fields: [archivedById], references: [id], onDelete: Restrict)
+  createdById  String?
+  createdBy    User?     @relation("StayEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  accused    StayEntryAccused[]
+  reviews    StayEntryReview[]
+  changes    StayEntryChange[]
+  batchRows  StayImportBatchRow[]
+  alertsSent StayAlertSent[]
+
+  @@index([register, status])
+  @@index([assignedTeamId, register])
+  @@index([custodyOfficerId])
+  @@index([incidentId])
+  @@index([caseId])
+  @@index([importBatchId])
+  @@index([mergedIntoId])
+  @@index([crimeId])
+  @@index([limitationEndsOn])
+  @@index([decisionDate])
+  @@map("stay_entries")
+}
+
+/// "Bị can" of an entry, in order.
+model StayEntryAccused {
+  id                        String    @id @default(cuid())
+  entryId                   String
+  entry                     StayEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  fullName                  String
+  birthYear                 Int?
+  prosecutionDecisionNumber String? // "QĐ khởi tố bị can"
+  prosecutionDecisionDate   DateTime? @db.Date
+  stayDecisionNumber        String? // "QĐ TĐC bị can"
+  stayDecisionDate          DateTime? @db.Date
+  /// The subject of the case this person is, when known.
+  subjectId                 String?
+  subject                   Subject?  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  position                  Int
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@index([entryId, position])
+  @@index([subjectId])
+  @@map("stay_entry_accused")
+}
+
+/// "Rà soát": add-only. A wrong row is corrected by a new row that names it (BR-13).
+model StayEntryReview {
+  id               String            @id @default(cuid())
+  entryId          String
+  entry            StayEntry         @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  reviewedOn       DateTime          @db.Date
+  period           StayReviewPeriod
+  /// "Kết luận" (directory entry).
+  conclusionId     String?
+  conclusion       Directory?        @relation(fields: [conclusionId], references: [id], onDelete: Restrict)
+  content          String?
+  /// The row this one corrects ("Đính chính"). NO ACTION so that the rows of a deleted entry go together.
+  correctsReviewId String?
+  correctsReview   StayEntryReview?  @relation("StayReviewCorrection", fields: [correctsReviewId], references: [id], onDelete: NoAction)
+  correctedBy      StayEntryReview[] @relation("StayReviewCorrection")
+  createdById      String
+  createdBy        User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime          @default(now())
+
+  @@index([entryId, reviewedOn])
+  @@index([correctsReviewId])
+  @@map("stay_entry_reviews")
+}
+
+/// "Lịch sử" of an entry: add-only, one row per change.
+model StayEntryChange {
+  id          String    @id @default(cuid())
+  entryId     String
+  entry       StayEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  /// What happened (CREATE, UPDATE, RESTORE, …): a code of the module, not shown as is.
+  kind        String
+  /// The field changed, for a field change.
+  field       String?
+  oldValue    Json?
+  newValue    Json?
+  reason      String?
+  changedById String
+  changedBy   User      @relation(fields: [changedById], references: [id], onDelete: Restrict)
+  changedAt   DateTime  @default(now())
+
+  @@index([entryId, changedAt])
+  @@map("stay_entry_changes")
+}
+
+/// "Lượt nhập": a workbook import (EXCEL) or a load of existing records (LEGACY). Undone by its id.
+model StayImportBatch {
+  id           String            @id @default(cuid())
+  kind         StayImportKind
+  register     StayRegisterKind?
+  fileName     String?
+  /// sha256 of the workbook.
+  fileHash     String?
+  sheetName    String?
+  addedCount   Int               @default(0)
+  updatedCount Int               @default(0)
+  skippedCount Int               @default(0)
+  createdById  String
+  createdBy    User              @relation("StayImportBatchCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now())
+  undoneAt     DateTime?
+  undoneById   String?
+  undoneBy     User?             @relation("StayImportBatchUndoneBy", fields: [undoneById], references: [id], onDelete: Restrict)
+
+  rows           StayImportBatchRow[]
+  createdEntries StayEntry[]          @relation("StayImportBatchCreatedEntries")
+
+  @@index([createdById, createdAt])
+  @@map("stay_import_batches")
+}
+
+/// An entry a batch touched, and what it did. An entry may belong to many batches.
+model StayImportBatchRow {
+  id        String              @id @default(cuid())
+  batchId   String
+  batch     StayImportBatch     @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  entryId   String
+  entry     StayEntry           @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  action    StayImportRowAction
+  createdAt DateTime            @default(now())
+
+  @@unique([batchId, entryId])
+  @@index([entryId])
+  @@map("stay_import_batch_rows")
+}
+
+/// The read workbook between preview and confirm: survives a restart, expires after 30 minutes, claimed once
+/// atomically by its creator only (BR-14).
+model StayImportPreview {
+  id          String    @id @default(cuid())
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  payload     Json
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([createdById, expiresAt])
+  @@map("stay_import_previews")
+}
+
+/// The code counter of a register, per year (BR-25): incremented in the transaction that creates the entry.
+model StayCodeCounter {
+  id         String           @id @default(cuid())
+  register   StayRegisterKind
+  year       Int
+  /// The last number given.
+  lastNumber Int              @default(0)
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([register, year])
+  @@map("stay_code_counters")
+}
+
+/// The mark "this recipient was told this level", written in ONE transaction with the notification: the unique key
+/// makes a second run add nothing (BR-11). `repeatSequence` counts the 7-day repeats of the EXPIRED level.
+model StayAlertSent {
+  id              String         @id @default(cuid())
+  entryId         String
+  entry           StayEntry      @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  levelGeneration Int
+  level           StayAlertLevel
+  recipientId     String
+  recipient       User           @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  repeatSequence  Int            @default(0)
+  sentAt          DateTime       @default(now())
+
+  @@unique([entryId, levelGeneration, recipientId, repeatSequence])
+  @@index([recipientId])
+  @@map("stay_alert_sent")
 }
