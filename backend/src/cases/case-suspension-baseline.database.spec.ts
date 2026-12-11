@@ -1,0 +1,1026 @@
+import { randomUUID } from 'node:crypto';
+import {
+  CaseStatus,
+  IncidentStatus,
+  type Case,
+  type Prisma,
+} from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import {
+  ensurePermissions,
+  openScratchDatabase,
+  type EnsuredPermissions,
+  type ScratchDatabase,
+} from '../common/testing/scratch-database';
+import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import { IncidentsService } from '../incidents/incidents.service';
+import { CasesService } from './cases.service';
+
+/**
+ * REGRESSION CONTRACT: what the direct edit of a case (Vụ án), `CasesService.update` (PUT /cases/:id), does TODAY
+ * when a case goes into and out of suspension (Tạm đình chỉ) or discontinuance (Đình chỉ), for a case that has not
+ * adopted the governed workflow and for one that has, with the governance switch `CASE_GOVERNANCE_V1` off and on;
+ * and the counts on the "Tạm đình chỉ" and "Đình chỉ" cards of the case list and the "tam-dinh-chi" card of the
+ * incident list. Pinned on a real PostgreSQL BEFORE the suspension register changes the service, so that the change
+ * can show what it kept and what it altered (SPEC AC-R04, AC-R05; as-is H2, H5).
+ *
+ * These tests state what the code does, including what looks odd (an unadopted case may be edited into suspension
+ * with no decision number and no legal basis; the counter only ever goes up; with the switch on even an unadopted
+ * case is refused a status change); they do not say it is right. Where the as-is document and the observed
+ * behaviour differ, the observed behaviour is pinned.
+ *
+ * The services are the real ones, with the real audit log and the real governance checks; only collaborators the
+ * edit never touches are stand-ins. Every record is made by this suite (the names carry a tag) and is removed
+ * afterwards; the governance switch is put back as it was found.
+ */
+const url = process.env.DYN_REPORTS_DATABASE_URL;
+const run = url ? describe : describe.skip;
+
+// In CI a missing database is a failure, not a suite silently skipped.
+if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
+  it('the database gate has a database to run against', () => {
+    expect(url).toBeTruthy();
+  });
+}
+
+const FLAG = 'CASE_GOVERNANCE_V1';
+const C = CaseStatus;
+const I = IncidentStatus;
+const DAY = '2026-03-10';
+const DAY_ISO = '2026-03-10T00:00:00.000Z';
+const LATER_DAY = '2026-04-20';
+const LATER_DAY_ISO = '2026-04-20T00:00:00.000Z';
+const START_DEADLINE = '2026-05-01T00:00:00.000Z';
+const SUSPENSION = {
+  ngayTamDinhChi: DAY,
+  lyDoTamDinhChiVuAn: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+};
+const REFUSED_STATUS =
+  'Use a governed legal action; recovery mode preserves adopted Case state';
+const REFUSED_COLUMN =
+  'Use a governed legal action to change adopted legal dates, reasons or deadlines';
+const REFUSED_BY_SWITCH =
+  'Governed Case changes require versioned legal commands';
+
+/** How a case came to be adopted by the governed workflow: any one of the three marks is enough. */
+type Adoption = 'revision' | 'rule' | 'fields';
+
+run('the direct edit of a case around suspension, on PostgreSQL', () => {
+  jest.setTimeout(120_000);
+  let scratch: ScratchDatabase;
+  let cases: CasesService;
+  let incidents: IncidentsService;
+  let permissions: EnsuredPermissions;
+  let flagCreated = false;
+  let flagWas: boolean | null = null;
+  const tag = `csb-${randomUUID().slice(0, 8)}`;
+  const id: Record<string, string> = {};
+  let n = 0;
+
+  const setSwitch = (enabled: boolean) =>
+    scratch.db.featureFlag.update({ where: { key: FLAG }, data: { enabled } });
+
+  /** A case of this suite in the given state; `over` sets any column. Not adopted unless `over` says so. */
+  const make = async (
+    status: CaseStatus,
+    over: Partial<Prisma.CaseUncheckedCreateInput> = {},
+  ) => {
+    n += 1;
+    const row = await scratch.db.case.create({
+      data: {
+        name: `${tag} case ${n}`,
+        assignedTeamId: id.team,
+        createdById: id.officer,
+        investigatorId: id.investigator,
+        caseProvenance: 'DIRECT_DISCOVERY',
+        status,
+        ngayKhoiTo: new Date('2026-01-01'),
+        deadline: new Date(START_DEADLINE),
+        ...over,
+      },
+    });
+    return row.id;
+  };
+  /** A case the governed workflow has taken over, in the way named. */
+  const makeAdopted = (
+    status: CaseStatus,
+    by: Adoption,
+    over: Partial<Prisma.CaseUncheckedCreateInput> = {},
+  ) =>
+    make(status, {
+      ...(by === 'revision' && { governanceRevision: 1 }),
+      ...(by === 'rule' && { governanceRuleVersionId: id.rule }),
+      ...(by === 'fields' && { fieldDefinitionVersionId: id.fields }),
+      ...over,
+    });
+  const stored = (caseId: string) =>
+    scratch.db.case.findUniqueOrThrow({ where: { id: caseId } });
+  const history = (caseId: string) =>
+    scratch.db.caseStatusHistory.findMany({
+      where: { caseId },
+      orderBy: { changedAt: 'asc' },
+    });
+  const audits = (caseId: string) =>
+    scratch.db.auditLog.findMany({
+      where: { subjectId: caseId },
+      orderBy: { createdAt: 'asc' },
+    });
+  const edit = (caseId: string, dto: Record<string, unknown>) =>
+    cases.update(caseId, dto as never, id.officer, {
+      ipAddress: '10.0.0.7',
+      userAgent: 'jest',
+    });
+  /** The version stamp of a case, as the form sends it back (the switch demands it). */
+  const stamp = async (caseId: string) => ({
+    expectedUpdatedAt: (await stored(caseId)).updatedAt.toISOString(),
+  });
+
+  /** Names of the columns whose value differs between two reads of the same case, sorted. */
+  const changedColumns = (before: Case, after: Case): string[] =>
+    (Object.keys(before) as (keyof Case)[])
+      .filter(
+        (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+      )
+      .sort();
+  const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+  /** Runs an edit that must succeed and returns the case before and after, with its history and audit rows. */
+  const apply = async (caseId: string, dto: Record<string, unknown>) => {
+    const before = await stored(caseId);
+    const result = await edit(caseId, dto);
+    const after = await stored(caseId);
+    return {
+      result,
+      before,
+      after,
+      columns: changedColumns(before, after),
+      history: await history(caseId),
+      audits: await audits(caseId),
+    };
+  };
+
+  /** Runs an edit that must be refused and shows that nothing was written at all. */
+  const refuse = async (caseId: string, dto: Record<string, unknown>) => {
+    const before = await stored(caseId);
+    const error = await edit(caseId, dto).then(
+      () => {
+        throw new Error('expected the edit to be refused');
+      },
+      (e: unknown) =>
+        e as { getStatus(): number; getResponse(): unknown; message: string },
+    );
+    expect(await stored(caseId)).toEqual(before);
+    expect(await history(caseId)).toHaveLength(0);
+    expect(await audits(caseId)).toHaveLength(0);
+    return error;
+  };
+
+  beforeAll(async () => {
+    scratch = await openScratchDatabase(url!);
+    const { db } = scratch;
+    // The case services ask the database what the actor may do: the role holds the case permissions.
+    // Permission rows are the whole database's: the ones this suite has to create are taken back at the end.
+    permissions = await ensurePermissions(scratch, [
+      'read:Case',
+      'create:Case',
+      'edit:Case',
+      'write:Case',
+    ]);
+    const role = await db.role.create({
+      data: {
+        name: `${tag}-officer`,
+        permissions: {
+          create: Object.values(permissions.ids).map((permissionId) => ({
+            permissionId,
+          })),
+        },
+      },
+    });
+    id.officer = (
+      await db.user.create({
+        data: {
+          username: `${tag}-officer`,
+          passwordHash: 'x',
+          roleId: role.id,
+        },
+      })
+    ).id;
+    id.investigator = (
+      await db.user.create({
+        data: {
+          username: `${tag}-investigator`,
+          passwordHash: 'x',
+          roleId: role.id,
+        },
+      })
+    ).id;
+    // Only used to scope the card counts to the records of this suite.
+    id.statsInvestigator = (
+      await db.user.create({
+        data: {
+          username: `${tag}-stats`,
+          passwordHash: 'x',
+          roleId: role.id,
+        },
+      })
+    ).id;
+    id.team = (
+      await db.team.create({ data: { code: `${tag}-T`, name: `${tag} Tổ` } })
+    ).id;
+    await db.userTeam.createMany({
+      data: [id.officer, id.investigator, id.statsInvestigator].map(
+        (userId) => ({ userId, teamId: id.team }),
+      ),
+    });
+    // The two marks of adoption that are rows of their own: any row will do, the edit reads only the reference.
+    id.rule = (
+      await db.caseRuleVersion.create({
+        data: {
+          code: tag,
+          definition: {},
+          contentHash: tag,
+          authorId: id.officer,
+          legalSources: [],
+        },
+      })
+    ).id;
+    id.fields = (
+      await db.caseFieldDefinitionVersion.create({
+        data: {
+          code: tag,
+          definition: {},
+          contentHash: tag,
+          authorId: id.officer,
+        },
+      })
+    ).id;
+    // The governance switch is the database's, not the suite's: its state is kept and put back at the end.
+    const flag = await db.featureFlag.findUnique({ where: { key: FLAG } });
+    if (flag) flagWas = flag.enabled;
+    else {
+      await db.featureFlag.create({
+        data: { key: FLAG, label: `${tag} case governance`, enabled: false },
+      });
+      flagCreated = true;
+    }
+    const audit = new AuditService(db as never);
+    const settings = {
+      // The whole of time: the cards then count every record of the suite, with no date in the way.
+      getKyThongKe: () =>
+        Promise.resolve({
+          ky: 'TAT_CA',
+          truong: 'NGAY_TIEP_NHAN',
+          tuNgay: null,
+          denNgay: null,
+        }),
+    };
+    cases = new CasesService(
+      db as never,
+      audit,
+      settings as never,
+      {} as never,
+      { emit: () => false } as never,
+    );
+    incidents = new IncidentsService(
+      db as never,
+      audit,
+      settings as never,
+      new DeadlineRulesService(db as never, audit, {} as never),
+      {} as never,
+      { emit: () => false } as never,
+      {} as never,
+      {} as never,
+    );
+  });
+
+  afterAll(async () => {
+    const { db } = scratch;
+    const mine = (
+      await db.case.findMany({
+        where: { name: { startsWith: tag } },
+        select: { id: true },
+      })
+    ).map((row) => row.id);
+    const users = [id.officer, id.investigator, id.statsInvestigator];
+    await db.auditLog.deleteMany({
+      where: { OR: [{ userId: { in: users } }, { subjectId: { in: mine } }] },
+    });
+    await db.caseStatusHistory.deleteMany({ where: { caseId: { in: mine } } });
+    await db.case.deleteMany({ where: { id: { in: mine } } });
+    await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
+    await db.caseRuleVersion.deleteMany({ where: { code: tag } });
+    await db.caseFieldDefinitionVersion.deleteMany({ where: { code: tag } });
+    await db.userTeam.deleteMany({ where: { teamId: id.team } });
+    await db.user.deleteMany({ where: { username: { startsWith: tag } } });
+    await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+    await db.team.deleteMany({ where: { code: { startsWith: tag } } });
+    if (flagCreated) await db.featureFlag.deleteMany({ where: { key: FLAG } });
+    else if (flagWas !== null) await setSwitch(flagWas);
+    await permissions?.dropCreated();
+    await scratch.close();
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  describe('a case the governed workflow has not taken over, switch off', () => {
+    beforeAll(() => setSwitch(false));
+
+    it('goes into suspension with a real decision date and a reason: the counter rises and the columns are stored', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const {
+        before,
+        after,
+        columns,
+        history: rows,
+        audits: logs,
+        result,
+      } = await apply(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+
+      expect(result).toMatchObject({
+        success: true,
+        message: 'Cập nhật vụ án thành công',
+      });
+      expect(after.status).toBe(C.TAM_DINH_CHI);
+      expect(after.ngayGiaiQuyet).toBeNull();
+      expect(before.soLanTamDinhChi).toBe(0);
+      expect(after.soLanTamDinhChi).toBe(1);
+      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
+      expect(after.lyDoTamDinhChiVuAn).toEqual(['CHUA_CO_KET_QUA_GIAM_DINH']);
+      // The whole write: nothing but the state, the three columns of the suspension, the counter and the stamp.
+      expect(columns).toEqual([
+        'lyDoTamDinhChiVuAn',
+        'metadata',
+        'ngayTamDinhChi',
+        'soLanTamDinhChi',
+        'status',
+        'updatedAt',
+      ]);
+      // The edit writes no decision number, no legal basis and no restoration column of its own accord.
+      expect(after.soQuyetDinhTamDinhChi).toBeNull();
+      expect(after.canCuTamDinhChiVuAn).toBeNull();
+      expect(after.ngayPhucHoi).toBeNull();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        caseId,
+        fromStatus: C.DANG_DIEU_TRA,
+        toStatus: C.TAM_DINH_CHI,
+        changedById: id.officer,
+      });
+      expect(logs.map((l) => l.action)).toEqual([
+        'CASE_UPDATED',
+        'CASE_STATUS_CHANGED',
+      ]);
+      expect(logs[1].metadata).toMatchObject({
+        fromStatus: C.DANG_DIEU_TRA,
+        toStatus: C.TAM_DINH_CHI,
+      });
+    });
+
+    it('takes the decision number, the legal basis and the free-text reason when they are sent, and nothing else of its own', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const { after, columns } = await apply(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+        canCuTamDinhChiVuAn: 'Điều 229 khoản 1',
+        lyDoTamDinhChiText: 'waiting for the expert opinion',
+      });
+      expect(after.soQuyetDinhTamDinhChi).toBe('12/QĐ-TĐC');
+      expect(after.canCuTamDinhChiVuAn).toBe('Điều 229 khoản 1');
+      expect(after.lyDoTamDinhChiText).toBe('waiting for the expert opinion');
+      expect(columns).toEqual([
+        'canCuTamDinhChiVuAn',
+        'lyDoTamDinhChiText',
+        'lyDoTamDinhChiVuAn',
+        'metadata',
+        'ngayTamDinhChi',
+        'soLanTamDinhChi',
+        'soQuyetDinhTamDinhChi',
+        'status',
+        'updatedAt',
+      ]);
+    });
+
+    it.each([
+      C.TIEP_NHAN,
+      C.DANG_XAC_MINH,
+      C.DA_XAC_MINH,
+      C.DANG_DIEU_TRA,
+      C.DA_KET_LUAN,
+    ])(
+      'goes into suspension from %s: there is no transition table',
+      async (from) => {
+        const caseId = await make(from);
+        const { after } = await apply(caseId, {
+          status: C.TAM_DINH_CHI,
+          ...SUSPENSION,
+        });
+        expect(after.status).toBe(C.TAM_DINH_CHI);
+        expect(after.soLanTamDinhChi).toBe(1);
+      },
+    );
+
+    it('is refused a suspension with no reason, or with an empty list of reasons: nothing is written', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      for (const dto of [
+        { status: C.TAM_DINH_CHI, ngayTamDinhChi: DAY },
+        {
+          status: C.TAM_DINH_CHI,
+          ngayTamDinhChi: DAY,
+          lyDoTamDinhChiVuAn: [],
+        },
+      ]) {
+        const error = await refuse(caseId, dto);
+        expect(error.getStatus()).toBe(400);
+        expect(error.message).toBe('Suspension reason required');
+      }
+    });
+
+    it.each([
+      ['no decision date', {}, 'Complete YYYY-MM-DD date required'],
+      [
+        'an empty decision date',
+        { ngayTamDinhChi: '' },
+        'Complete YYYY-MM-DD date required',
+      ],
+      [
+        'a date with a time on it',
+        { ngayTamDinhChi: `${DAY}T00:00:00.000Z` },
+        'Complete YYYY-MM-DD date required',
+      ],
+      [
+        'a day that does not exist',
+        { ngayTamDinhChi: '2026-02-30' },
+        'Invalid civil date',
+      ],
+    ])(
+      'is refused a suspension with %s: nothing is written',
+      async (_label, extra, message) => {
+        const caseId = await make(C.DANG_DIEU_TRA);
+        const error = await refuse(caseId, {
+          status: C.TAM_DINH_CHI,
+          lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn,
+          ...extra,
+        });
+        expect(error.getStatus()).toBe(400);
+        expect(error.message).toBe(message);
+      },
+    );
+
+    it('counts one more suspension each time it goes in: the counter is never lowered', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      await edit(caseId, { status: C.DANG_DIEU_TRA });
+      expect((await stored(caseId)).soLanTamDinhChi).toBe(1);
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: LATER_DAY,
+        lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn,
+      });
+      const after = await stored(caseId);
+      expect(after.soLanTamDinhChi).toBe(2);
+      expect(iso(after.ngayTamDinhChi)).toBe(LATER_DAY_ISO);
+      expect(
+        (await history(caseId)).map((h) => `${h.fromStatus}>${h.toStatus}`),
+      ).toEqual([
+        'DANG_DIEU_TRA>TAM_DINH_CHI',
+        'TAM_DINH_CHI>DANG_DIEU_TRA',
+        'DANG_DIEU_TRA>TAM_DINH_CHI',
+      ]);
+    });
+
+    it('sent the status it already has, it writes no history, no counter and asks for no reason', async () => {
+      const caseId = await make(C.TAM_DINH_CHI, {
+        soLanTamDinhChi: 1,
+        ngayTamDinhChi: new Date(DAY_ISO),
+      });
+      const {
+        before,
+        after,
+        columns,
+        history: rows,
+        audits: logs,
+      } = await apply(caseId, { status: C.TAM_DINH_CHI, ghiChuKhac: 'note' });
+      expect(after.soLanTamDinhChi).toBe(before.soLanTamDinhChi);
+      expect(columns).toEqual(['ghiChuKhac', 'metadata', 'updatedAt']);
+      expect(rows).toHaveLength(0);
+      expect(logs.map((l) => l.action)).toEqual(['CASE_UPDATED']);
+    });
+
+    it('goes into discontinuance with the status alone: no date, no reason, no number is asked for', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const {
+        after,
+        columns,
+        history: rows,
+        audits: logs,
+      } = await apply(caseId, { status: C.DINH_CHI });
+      expect(after.status).toBe(C.DINH_CHI);
+      expect(after.soLanTamDinhChi).toBe(0);
+      expect(after.soQDDinhChiVuAn).toBeNull();
+      expect(after.ngayDinhChiVuAn).toBeNull();
+      // Discontinuance is an end state: the milestone of resolution is stamped with the status. Suspension is not.
+      expect(after.ngayGiaiQuyet).not.toBeNull();
+      expect(columns).toEqual([
+        'metadata',
+        'ngayGiaiQuyet',
+        'status',
+        'updatedAt',
+      ]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        fromStatus: C.DANG_DIEU_TRA,
+        toStatus: C.DINH_CHI,
+      });
+      expect(logs.map((l) => l.action)).toEqual([
+        'CASE_UPDATED',
+        'CASE_STATUS_CHANGED',
+      ]);
+    });
+
+    it('takes the discontinuance decision number and date when they are sent', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const { after, columns } = await apply(caseId, {
+        status: C.DINH_CHI,
+        soQDDinhChiVuAn: '33/QĐ-ĐC',
+        ngayDinhChiVuAn: DAY,
+      });
+      expect(after.soQDDinhChiVuAn).toBe('33/QĐ-ĐC');
+      expect(iso(after.ngayDinhChiVuAn)).toBe(DAY_ISO);
+      expect(columns).toEqual([
+        'metadata',
+        'ngayDinhChiVuAn',
+        'ngayGiaiQuyet',
+        'soQDDinhChiVuAn',
+        'status',
+        'updatedAt',
+      ]);
+    });
+
+    it('goes from suspension to discontinuance with the status alone, and the counter stays', async () => {
+      const caseId = await make(C.TAM_DINH_CHI, {
+        soLanTamDinhChi: 1,
+        ngayTamDinhChi: new Date(DAY_ISO),
+        lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+      });
+      const { before, after, columns } = await apply(caseId, {
+        status: C.DINH_CHI,
+      });
+      expect(after.status).toBe(C.DINH_CHI);
+      expect(after.soLanTamDinhChi).toBe(1);
+      expect(iso(after.ngayTamDinhChi)).toBe(iso(before.ngayTamDinhChi));
+      expect(before.ngayGiaiQuyet).toBeNull();
+      expect(after.ngayGiaiQuyet).not.toBeNull();
+      expect(columns).toEqual([
+        'metadata',
+        'ngayGiaiQuyet',
+        'status',
+        'updatedAt',
+      ]);
+    });
+
+    it('comes back from suspension to investigating with the status alone: the suspension columns stay as they were', async () => {
+      const caseId = await make(C.TAM_DINH_CHI, {
+        soLanTamDinhChi: 1,
+        ngayTamDinhChi: new Date(DAY_ISO),
+        lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+        soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+      });
+      const {
+        before,
+        after,
+        columns,
+        history: rows,
+      } = await apply(caseId, {
+        status: C.DANG_DIEU_TRA,
+      });
+      expect(after.status).toBe(C.DANG_DIEU_TRA);
+      expect(after.soLanTamDinhChi).toBe(1);
+      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
+      expect(after.lyDoTamDinhChiVuAn).toEqual(['BAT_KHA_KHANG']);
+      expect(after.soQuyetDinhTamDinhChi).toBe('12/QĐ-TĐC');
+      // No restoration date, number or outcome is invented: the edit records only the new state.
+      expect(after.ngayPhucHoi).toBeNull();
+      expect(after.soQuyetDinhPhucHoi).toBeNull();
+      expect(after.ketQuaPhucHoiVuAn).toBeNull();
+      expect(columns).toEqual(['metadata', 'status', 'updatedAt']);
+      expect(before.deadline).toEqual(after.deadline);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        fromStatus: C.TAM_DINH_CHI,
+        toStatus: C.DANG_DIEU_TRA,
+      });
+    });
+
+    it('comes back from discontinuance to investigating with the status alone: the resolution milestone is cleared', async () => {
+      const caseId = await make(C.DINH_CHI, {
+        ngayGiaiQuyet: new Date(DAY_ISO),
+        soQDDinhChiVuAn: '33/QĐ-ĐC',
+        ngayDinhChiVuAn: new Date(DAY_ISO),
+      });
+      const {
+        after,
+        columns,
+        history: rows,
+      } = await apply(caseId, {
+        status: C.DANG_DIEU_TRA,
+      });
+      expect(after.status).toBe(C.DANG_DIEU_TRA);
+      expect(after.ngayGiaiQuyet).toBeNull();
+      // The discontinuance decision stays on the record.
+      expect(after.soQDDinhChiVuAn).toBe('33/QĐ-ĐC');
+      expect(iso(after.ngayDinhChiVuAn)).toBe(DAY_ISO);
+      expect(columns).toEqual([
+        'metadata',
+        'ngayGiaiQuyet',
+        'status',
+        'updatedAt',
+      ]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        fromStatus: C.DINH_CHI,
+        toStatus: C.DANG_DIEU_TRA,
+      });
+    });
+
+    it('ignores a suspension counter sent by the caller: the counter is moved only by going into suspension', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, { soLanTamDinhChi: 2 });
+      const { after, columns } = await apply(caseId, {
+        soLanTamDinhChi: 9,
+        ghiChuKhac: 'note',
+      });
+      expect(after.soLanTamDinhChi).toBe(2);
+      expect(columns).toEqual(['ghiChuKhac', 'metadata', 'updatedAt']);
+    });
+
+    it('takes the restoration columns when they are sent', async () => {
+      const caseId = await make(C.TAM_DINH_CHI, { soLanTamDinhChi: 1 });
+      const { after } = await apply(caseId, {
+        status: C.DANG_DIEU_TRA,
+        ngayPhucHoi: LATER_DAY,
+        soQuyetDinhPhucHoi: '5/QĐ-PH',
+        canCuPhucHoiVuAn: 'Điều 229',
+        ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH',
+      });
+      expect(iso(after.ngayPhucHoi)).toBe(LATER_DAY_ISO);
+      expect(after.soQuyetDinhPhucHoi).toBe('5/QĐ-PH');
+      expect(after.canCuPhucHoiVuAn).toBe('Điều 229');
+      expect(after.ketQuaPhucHoiVuAn).toBe('DANG_DIEU_TRA_XAC_MINH');
+      expect(after.status).toBe(C.DANG_DIEU_TRA);
+      expect(after.soLanTamDinhChi).toBe(1);
+    });
+
+    it('may change the deadline and the suspension columns of a case that is not suspended, without a status', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const { after, history: rows } = await apply(caseId, {
+        ...SUSPENSION,
+        deadline: LATER_DAY,
+      });
+      expect(after.status).toBe(C.DANG_DIEU_TRA);
+      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
+      expect(iso(after.deadline)).toBe(LATER_DAY_ISO);
+      expect(after.soLanTamDinhChi).toBe(0);
+      expect(rows).toHaveLength(0);
+    });
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  describe('a case the governed workflow has not taken over, switch on', () => {
+    beforeAll(() => setSwitch(true));
+    afterAll(() => setSwitch(false));
+
+    // as-is H2 says such a case "can still be edited directly even when the switch is on". That holds for every
+    // column but the status: the switch refuses a status change whatever the case, and refuses any edit that does
+    // not carry the version stamp of the form.
+    it('is refused a status change into suspension even with the stamp: nothing is written', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const error = await refuse(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        ...(await stamp(caseId)),
+      });
+      expect(error.getStatus()).toBe(400);
+      expect(error.message).toBe(REFUSED_BY_SWITCH);
+    });
+
+    it('is refused a status change into discontinuance, and one back to investigating, even with the stamp', async () => {
+      const toDiscontinued = await make(C.DANG_DIEU_TRA);
+      const error1 = await refuse(toDiscontinued, {
+        status: C.DINH_CHI,
+        ...(await stamp(toDiscontinued)),
+      });
+      expect(error1.message).toBe(REFUSED_BY_SWITCH);
+      const fromSuspended = await make(C.TAM_DINH_CHI, { soLanTamDinhChi: 1 });
+      const error2 = await refuse(fromSuspended, {
+        status: C.DANG_DIEU_TRA,
+        ...(await stamp(fromSuspended)),
+      });
+      expect(error2.getStatus()).toBe(400);
+      expect(error2.message).toBe(REFUSED_BY_SWITCH);
+    });
+
+    it('is refused any edit that does not carry the stamp, even one that does not touch the status', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const error = await refuse(caseId, { ghiChuKhac: 'note' });
+      expect(error.message).toBe(REFUSED_BY_SWITCH);
+    });
+
+    it('may still be edited directly in the columns of suspension, as long as the status stays', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const {
+        after,
+        columns,
+        history: rows,
+      } = await apply(caseId, {
+        ...SUSPENSION,
+        ...(await stamp(caseId)),
+      });
+      expect(after.status).toBe(C.DANG_DIEU_TRA);
+      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
+      expect(after.lyDoTamDinhChiVuAn).toEqual(['CHUA_CO_KET_QUA_GIAM_DINH']);
+      expect(after.soLanTamDinhChi).toBe(0);
+      expect(columns).toEqual([
+        'lyDoTamDinhChiVuAn',
+        'metadata',
+        'ngayTamDinhChi',
+        'updatedAt',
+      ]);
+      expect(rows).toHaveLength(0);
+    });
+
+    it('is refused the status change by the reason check first when the reason is missing', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const error = await refuse(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: DAY,
+        ...(await stamp(caseId)),
+      });
+      expect(error.message).toBe('Suspension reason required');
+    });
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The lock is the case's own (as-is H2): the same answers with the switch off and on.
+  describe.each([
+    ['off', false],
+    ['on', true],
+  ])(
+    'a case the governed workflow has taken over, switch %s',
+    (_name, enabled) => {
+      beforeAll(() => setSwitch(enabled));
+      afterAll(() => setSwitch(false));
+
+      describe.each<[string, Adoption]>([
+        ['by its revision', 'revision'],
+        ['by its rule version', 'rule'],
+        ['by its field definition version', 'fields'],
+      ])('adopted %s', (_how, by) => {
+        it.each([
+          [C.DANG_DIEU_TRA, C.TAM_DINH_CHI],
+          [C.DANG_DIEU_TRA, C.DINH_CHI],
+          [C.TAM_DINH_CHI, C.DANG_DIEU_TRA],
+          [C.TAM_DINH_CHI, C.DINH_CHI],
+          [C.DANG_DIEU_TRA, C.DA_KET_LUAN],
+        ])(
+          'is refused a status change from %s to %s: nothing is written',
+          async (from, to) => {
+            const caseId = await makeAdopted(from, by);
+            const error = await refuse(caseId, {
+              status: to,
+              ...(to === C.TAM_DINH_CHI ? SUSPENSION : {}),
+              ...(await stamp(caseId)),
+            });
+            expect(error.getStatus()).toBe(400);
+            expect(error.message).toBe(REFUSED_STATUS);
+          },
+        );
+
+        it('lets the status it already has go by and edits the other columns', async () => {
+          const caseId = await makeAdopted(C.TAM_DINH_CHI, by, {
+            soLanTamDinhChi: 1,
+          });
+          const { after, rows } = await (async () => {
+            const result = await apply(caseId, {
+              status: C.TAM_DINH_CHI,
+              ghiChuKhac: 'note',
+              ...(await stamp(caseId)),
+            });
+            return { after: result.after, rows: result.history };
+          })();
+          expect(after.status).toBe(C.TAM_DINH_CHI);
+          expect(after.ghiChuKhac).toBe('note');
+          expect(after.soLanTamDinhChi).toBe(1);
+          expect(rows).toHaveLength(0);
+        });
+
+        it.each([
+          ['deadline', { deadline: LATER_DAY }],
+          ['ngayKhoiTo', { ngayKhoiTo: LATER_DAY }],
+          ['ngayTamDinhChi', { ngayTamDinhChi: LATER_DAY }],
+          ['ngayPhucHoi', { ngayPhucHoi: LATER_DAY }],
+          ['ngayDinhChiVuAn', { ngayDinhChiVuAn: LATER_DAY }],
+          ['lyDoTamDinhChiVuAn', { lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'] }],
+          ['lyDoTamDinhChiText', { lyDoTamDinhChiText: 'a reason' }],
+          ['canCuTamDinhChiVuAn', { canCuTamDinhChiVuAn: 'a basis' }],
+          ['canCuPhucHoiVuAn', { canCuPhucHoiVuAn: 'a basis' }],
+          [
+            'ketQuaPhucHoiVuAn',
+            { ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH' },
+          ],
+          ['soQuyetDinhTamDinhChi', { soQuyetDinhTamDinhChi: '12/QĐ-TĐC' }],
+          ['soQuyetDinhPhucHoi', { soQuyetDinhPhucHoi: '5/QĐ-PH' }],
+          ['soQDDinhChiVuAn', { soQDDinhChiVuAn: '33/QĐ-ĐC' }],
+        ])(
+          'is refused a change of the legal column %s: nothing is written',
+          async (_column, dto) => {
+            const caseId = await makeAdopted(C.DANG_DIEU_TRA, by);
+            const error = await refuse(caseId, {
+              ...dto,
+              ...(await stamp(caseId)),
+            });
+            expect(error.getStatus()).toBe(400);
+            expect(error.message).toBe(REFUSED_COLUMN);
+          },
+        );
+
+        it('lets a suspension counter sent by the caller go by: it is never written, so there is nothing to refuse', async () => {
+          const caseId = await makeAdopted(C.DANG_DIEU_TRA, by, {
+            soLanTamDinhChi: 2,
+          });
+          const { after } = await apply(caseId, {
+            soLanTamDinhChi: 9,
+            ghiChuKhac: 'note',
+            ...(await stamp(caseId)),
+          });
+          expect(after.soLanTamDinhChi).toBe(2);
+          expect(after.ghiChuKhac).toBe('note');
+        });
+
+        it('lets a legal column go by when the value sent is the one stored, and edits the others', async () => {
+          const caseId = await makeAdopted(C.TAM_DINH_CHI, by, {
+            soLanTamDinhChi: 1,
+            ngayTamDinhChi: new Date(DAY_ISO),
+            lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+            soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+          });
+          const { after, columns } = await apply(caseId, {
+            ngayTamDinhChi: DAY,
+            lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+            soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+            soLanTamDinhChi: 1,
+            deadline: START_DEADLINE,
+            ghiChuKhac: 'note',
+            ...(await stamp(caseId)),
+          });
+          expect(after.ghiChuKhac).toBe('note');
+          expect(after.status).toBe(C.TAM_DINH_CHI);
+          // The legal columns sent with their stored values are not writes: only the note and the stamp change.
+          expect(columns).toEqual(['ghiChuKhac', 'metadata', 'updatedAt']);
+        });
+      });
+
+      it('is refused the status change by the case first, before the switch has its say', async () => {
+        const caseId = await makeAdopted(C.DANG_DIEU_TRA, 'revision');
+        // No stamp: with the switch on, the stamp check would refuse too; the case's own refusal comes first.
+        const error = await refuse(caseId, { status: C.DINH_CHI });
+        expect(error.message).toBe(REFUSED_STATUS);
+      });
+
+      it('is refused a change of the legal column by the case first, before the switch has its say', async () => {
+        const caseId = await makeAdopted(C.DANG_DIEU_TRA, 'revision');
+        const error = await refuse(caseId, { ngayTamDinhChi: LATER_DAY });
+        expect(error.message).toBe(REFUSED_COLUMN);
+      });
+    },
+  );
+
+  // ---------------------------------------------------------------------------------------------------------------
+  describe('the counts on the cards of the lists', () => {
+    beforeAll(() => setSwitch(false));
+    const caseCards = async () => {
+      const stats = await cases.getStats(
+        { investigatorId: id.statsInvestigator } as never,
+        null,
+        id.officer,
+      );
+      return {
+        total: stats.total,
+        suspended: stats.byGroup['tam-dinh-chi'],
+        discontinued: stats.byGroup['dinh-chi'],
+        byGroup: stats.byGroup,
+        byStatus: stats.byStatus,
+      };
+    };
+
+    it('the case cards count the status alone: suspended and discontinued cases, not the columns of suspension', async () => {
+      const own = { investigatorId: id.statsInvestigator };
+      await make(C.TAM_DINH_CHI, own);
+      await make(C.TAM_DINH_CHI, own);
+      await make(C.TAM_DINH_CHI, own);
+      await make(C.DINH_CHI, own);
+      await make(C.DINH_CHI, own);
+      await make(C.DANG_DIEU_TRA, own);
+      await make(C.DA_KET_LUAN, own);
+      // Columns of suspension and discontinuance on a case that is in neither state: the cards do not see them.
+      await make(C.DANG_DIEU_TRA, {
+        ...own,
+        soLanTamDinhChi: 2,
+        ngayTamDinhChi: new Date(DAY_ISO),
+        lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+        soQDDinhChiVuAn: '33/QĐ-ĐC',
+        ngayDinhChiVuAn: new Date(DAY_ISO),
+      });
+
+      const cards = await caseCards();
+      expect(cards.total).toBe(8);
+      expect(cards.suspended).toBe(3);
+      expect(cards.discontinued).toBe(2);
+      expect(cards.byGroup).toEqual({
+        'dang-dieu-tra': 2,
+        'da-ket-luan': 1,
+        'dinh-chi': 2,
+        'tam-dinh-chi': 3,
+      });
+      expect(cards.byStatus).toMatchObject({
+        TAM_DINH_CHI: 3,
+        DINH_CHI: 2,
+        DANG_DIEU_TRA: 2,
+        DA_KET_LUAN: 1,
+      });
+    });
+
+    it('a case edited into suspension, into discontinuance and out of them moves between the cards by one', async () => {
+      const own = { investigatorId: id.statsInvestigator };
+      const before = await caseCards();
+      const caseId = await make(C.DANG_DIEU_TRA, own);
+      await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      let cards = await caseCards();
+      expect(cards.suspended).toBe(before.suspended + 1);
+      expect(cards.discontinued).toBe(before.discontinued);
+      expect(cards.total).toBe(before.total + 1);
+
+      await edit(caseId, { status: C.DINH_CHI });
+      cards = await caseCards();
+      expect(cards.suspended).toBe(before.suspended);
+      expect(cards.discontinued).toBe(before.discontinued + 1);
+
+      await edit(caseId, { status: C.DANG_DIEU_TRA });
+      cards = await caseCards();
+      expect(cards.suspended).toBe(before.suspended);
+      expect(cards.discontinued).toBe(before.discontinued);
+      expect(cards.total).toBe(before.total + 1);
+    });
+
+    it('the incident card "tam-dinh-chi" counts the four states of the suspension phase, and the status alone', async () => {
+      const own = {
+        investigatorId: id.statsInvestigator,
+        assignedTeamId: id.team,
+        deadline: new Date('2026-05-01T00:00:00.000Z'),
+      };
+      const incident = async (
+        status: IncidentStatus,
+        over: Partial<Prisma.IncidentUncheckedCreateInput> = {},
+      ) => {
+        n += 1;
+        await scratch.db.incident.create({
+          data: {
+            code: `${tag}-i${n}`,
+            name: `${tag} incident ${n}`,
+            status,
+            ...own,
+            ...over,
+          },
+        });
+      };
+      await incident(I.TAM_DINH_CHI);
+      await incident(I.TAM_DINH_CHI);
+      await incident(I.PHUC_HOI_NGUON_TIN);
+      await incident(I.TDC_HET_THOI_HIEU);
+      await incident(I.TDC_HTH_KHONG_KT);
+      await incident(I.DANG_XAC_MINH);
+      await incident(I.DA_GIAI_QUYET);
+      // Columns of suspension on an incident that is in none of the four states: the card does not see them.
+      await incident(I.DANG_XAC_MINH, {
+        ngayTamDinhChiVV: new Date(DAY_ISO),
+        lyDoTamDinhChiVuViec: ['BAT_KHA_KHANG'],
+      });
+
+      const stats = await incidents.getStats(
+        { investigatorId: id.statsInvestigator } as never,
+        null,
+      );
+      expect(stats.total).toBe(8);
+      expect(stats.byGroup).toEqual({
+        'tiep-nhan': 0,
+        'xac-minh': 2,
+        'ket-qua': 1,
+        'tam-dinh-chi': 5,
+      });
+      expect(stats.byStatus).toMatchObject({
+        TAM_DINH_CHI: 2,
+        PHUC_HOI_NGUON_TIN: 1,
+        TDC_HET_THOI_HIEU: 1,
+        TDC_HTH_KHONG_KT: 1,
+      });
+    });
+  });
+});
