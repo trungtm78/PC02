@@ -1,0 +1,28 @@
+# Nhật ký quyết định
+
+## Kỹ thuật
+| Ngày | Quyết định | Lý do |
+| --- | --- | --- |
+| 2026-12-11 | Sổ TĐC/ĐC: một bảng bản ghi sổ cho cả hai sổ, hai tài nguyên quyền (SPEC K-01) | Một bộ lọc, nhập, cảnh báo; TĐC → ĐC nối trong cùng bảng |
+| 2026-12-11 | Sổ là nơi ghi; cột TĐC cũ trên hồ sơ gốc được ghi lại trong cùng giao dịch (K-02) | Báo cáo TĐC, Phụ lục giữ nguyên cách đọc; lùi được |
+| 2026-12-11 | Vụ án đã nhận quản trị: sổ mở/đóng trong bước thực thi hành động pháp lý (K-03) | Giữ luật hai người duyệt |
+| 2026-12-11 | Thêm hai loại bản ghi vào bộ máy quyền theo tổ thay vì lọc riêng (K-05) | Một bộ máy quyền, Tra cứu quyền giải thích được |
+| 2026-12-11 | Mã bản ghi sổ dùng bộ đếm riêng theo (sổ, năm QĐ), không dùng dịch vụ số văn bản (review F7) | Dịch vụ số văn bản luôn lấy kỳ theo ngày hiện tại |
+| 2026-12-11 | Bản xem trước nhập Excel lưu trong CSDL, nhận-dùng nguyên tử một lần (F14) | Sống qua khởi động lại; không phụ thuộc bộ nhớ một tiến trình |
+| 2026-12-11 | Mức cảnh báo tính lúc truy vấn; chống gửi trùng bằng "thế hệ mức", bỏ hàng chờ riêng (F15, F16) | Ít thành phần hơn với cùng chức năng ở quy mô 5.000 bản ghi |
+| 2026-12-11 | Cổng "một cửa ghi trạng thái" là danh sách cho phép kèm số đếm ghim, làm hai giai đoạn (F4, F17) | Bắt cả đường ra khỏi TĐC và chỗ ghi `status` động |
+| 2026-12-11 | Cổng kiểm tra nhanh `npm run check:quick` (tools/check-quick): lint + test liên quan của tệp đổi so với nhãn quy trình gần nhất, chưa có nhãn thì so với merge-base `origin/main` | Chạy nhanh và đạt ngay; nhãn phiên bản cũ quá xa nên không dùng làm mốc |
+| 2026-12-11 | Lượt đặc tả Sổ TĐC/ĐC làm trên nhánh riêng `feat/suspension-register` từ `main`, không trên nhánh sao lưu đang dở | Không trộn hai việc không liên quan vào một PR |
+
+## Ảnh hưởng hành vi người dùng thấy
+| Ngày | Quyết định | Lý do | Phương án đã loại |
+| --- | --- | --- | --- |
+| 2026-12-11 | Phục hồi Vụ việc đưa về trạng thái trước khi TĐC; lịch sử ghi mốc Phục hồi trước 1 ms (K-04, F8) | Chủ dự án chốt B3 | Dừng ở "Phục hồi nguồn tin" |
+| 2026-12-11 | Phân công ĐTV cho Vụ việc đang TĐC chỉ đổi ĐTV, không đổi trạng thái (F4a) | Không để một thao tác phụ đưa hồ sơ ra khỏi TĐC mà không có QĐ phục hồi | Giữ hành vi cũ (tự sang Đang xác minh) |
+| 2026-12-11 | Thêm hành động pháp lý `RESTORE_DISCONTINUED` và `DISCONTINUE_SUSPENDED`; dùng được sau khi phát hành phiên bản quy tắc mới (F2, F3) | Yêu cầu phục hồi từ ĐC và đình chỉ Vụ án đang TĐC không làm được với danh mục hiện có | Chỉ hỗ trợ Vụ án chưa nhận quản trị |
+| 2026-12-11 | Bỏ thao tác "Gỡ hồ sơ gốc"; Bỏ gộp chỉ khi bản ghi đích chưa đổi (F10) | Giữ bất biến hồ sơ TĐC luôn có đúng một bản ghi hiệu lực | Cho gỡ tự do |
+| 2026-12-11 | Hạn sau phục hồi lấy từ quy tắc hạn có phiên bản `THOI_HAN_PHUC_HOI` (30 ngày) (F6) | Đã có quy tắc được duyệt; không tạo nguồn thứ hai | Thêm ô cài đặt theo tháng |
+
+## Bổ sung khi thực thi
+| Mã AC bổ sung | Mô tả | Kịch bản UAT |
+| --- | --- | --- |

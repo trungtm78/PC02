@@ -1,4 +1,24 @@
-# PROGRESS
+STATUS: PLANNING
+Module: (dự án không chia module)
+
+# Lượt chạy hiện tại: Sổ Tạm đình chỉ và Sổ Đình chỉ (bắt đầu 11/12/2026)
+Nhánh `feat/suspension-register`. Tệp bước: `.claude/skills/sdlc/steps/spec.md` (nhánh B). Tài liệu: `docs/spec/` (spec-run.md, intake.md, research.md, as-is.md, SPEC.md).
+
+## Tiến độ lượt chạy đặc tả
+- [x] 1. Research + hiện trạng (`research.md`, `as-is.md`; lệnh trong `CLAUDE.md`; build hai phía đạt 11/12)
+- [x] 2. SPEC.md: 42 quy tắc, 136 AC (124 mới + 12 hồi quy), 12 màn mới + 8 màn sửa
+- [x] 3. Review nghiệp vụ: 16 phát hiện chặn đã sửa; 10 điểm hỏi thành giả định cần duyệt
+- [x] 4. PLAN.md: 13 milestone, 118 task
+- [x] 5. UAT viết trước + đường cơ sở: 230 kịch bản; `docs/spec/baseline.md`
+- [x] 6. Review kỹ thuật: subagent 10/10 (vòng 2); Codex vòng 1 đủ, vòng 2 dừng do hết hạn mức tài khoản
+- [x] 7. `docs/spec/review-summary.md` — CHỜ CHỦ DỰ ÁN DUYỆT (`/sdlc approve`)
+
+## Việc khác đang mở (không thuộc lượt chạy này)
+- Sao lưu: PR #710 đã lên production 11/12 (`b3291e1a`), kiểm thật: sao lưu 277 MB, thử khôi phục 172 bảng đạt; thư mục sao lưu đặt tạm ở `shared/keys/backup-runs` vì hộp cát systemd (cần chủ dự án thêm ReadWritePaths); nhánh `feat/backups-offsite` (mã hoá + đẩy Viettel) còn dở, commit `fc0acc58`; màn Quản trị → Sao lưu chưa làm.
+
+---
+
+# LƯU TRỮ — các lượt trước
 
 # ACTIVE EPIC (16/11/2026): ward assignment requests ("Hồ sơ phân công Công an cấp phường/xã")
 Cập nhật: 2026-11-17 00:15 | Milestone: M2–M5 in ONE integrated PR (deadline 05:00) | Task: integration branch `feat/ward-assignments-integration`

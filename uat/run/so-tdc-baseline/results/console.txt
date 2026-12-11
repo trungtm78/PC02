@@ -1,0 +1,207 @@
+[rtk] /!\ No hook installed — run `rtk init -g` for automatic token savings
+run af09e3f9 · server 0.74.0.0 · database pc02_uat_so_tdc · 2026-12-11T05:55:45.909Z
+
+═══ PART 1 — regression (must pass today) ═══
+
+-- SDC-11-12 Bộ nhắc hạn không nhắc hồ sơ đang tạm đình chỉ
+    ok   chuẩn bị: M ở Đang xác minh, N ở Tạm đình chỉ, cùng hạn 12/12/2026, ĐTV cb1
+(node:31504) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+    ok   cb1 nhận nhắc hạn cho M (đang xác minh, hạn 12/12/2026)
+    ok   cb1 KHÔNG nhận nhắc hạn nào cho N (đang tạm đình chỉ)
+PASS    SDC-11-12 Bộ nhắc hạn không nhắc hồ sơ đang tạm đình chỉ
+
+-- SDC-11-03 Đổi trạng thái Vụ việc không liên quan TĐC hoạt động như trước
+    ok   (1) Tiếp nhận → Đã phân công: thành công, trạng thái sau Đã phân công, thêm đúng một dòng lịch sử
+    note ô bắt buộc được đòi ở (1): thân không có số/ngày QĐ → 400 BAD_REQUEST Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này []
+    ok   (2) Đã phân công → Đã giải quyết: thành công, thêm đúng một dòng lịch sử
+    ok   (3) Đang xác minh → Không khởi tố: thành công, thêm đúng một dòng lịch sử
+    note ô bắt buộc được đòi ở (3): không có lý do → 400 BAD_REQUEST Bắt buộc cung cấp lý do không khởi tố (lyDoKhongKhoiTo) theo Điều 157 BLTTHS 2015 []
+    FAIL (4) Đang xác minh → Đã chuyển vụ án bằng PATCH /incidents/:id/status: được phép (kịch bản ghi allowed: true; H1: theo bảng chuyển)
+         -> {"observed":"400 BUSINESS_ACTION_REQUIRED Trạng thái này phải được thực hiện qua chức năng nghiệp vụ chuyên biệt (khởi tố, nhập vụ việc hoặc chuyển đơn vị). []","statusAfter":"DANG_XAC_MINH","historyAdded":0}
+    note (4b) cùng đích qua POST /incidents/:id/prosecute: 201   [], trạng thái sau DA_CHUYEN_VU_AN, lịch sử DANG_XAC_MINH→DA_CHUYEN_VU_AN
+    note bước 1 của kịch bản (làm lại bốn chuỗi trên giao diện) không chạy ở lượt API này; bước 4 (mở Sổ) chỉ có sau triển khai
+FAIL    SDC-11-03 Đổi trạng thái Vụ việc không liên quan TĐC hoạt động như trước
+
+-- SDC-11-04 PATCH /incidents/:id/status sang Tạm đình chỉ với thân cũ vẫn thành công và vẫn đòi đủ ô
+    ok   thân đủ: thành công, Vụ việc ở Tạm đình chỉ
+    ok   số QĐ "170/QĐ-TĐC" và ngày 10/12/2026 nằm ở các ô TĐC của Vụ việc
+    ok   lịch sử có dòng Đang xác minh → Tạm đình chỉ
+    ok   thân thiếu số QĐ: bị từ chối, có lời nêu lý do, Vụ việc vẫn ở Đang xác minh
+    ok   thân thiếu ngày QĐ: bị từ chối, có lời nêu lý do, Vụ việc vẫn ở Đang xác minh
+    ok   thân không có lý do nào: bị từ chối, có lời nêu lý do, Vụ việc vẫn ở Đang xác minh
+    FAIL thân thiếu căn cứ: bị từ chối, có lời nêu lý do, Vụ việc vẫn ở Đang xác minh
+         -> ["200   []","TAM_DINH_CHI"]
+FAIL    SDC-11-04 PATCH /incidents/:id/status sang Tạm đình chỉ với thân cũ vẫn thành công và vẫn đòi đủ ô
+
+-- SDC-11-05 Từ Tạm đình chỉ: sang "Phục hồi nguồn tin" với thân cũ thành công; đích ngoài ba đích bị từ chối
+    ok   chuẩn bị: hai Vụ việc đang Tạm đình chỉ (vào từ Đang xác minh qua API)
+    ok   thân thiếu số và ngày QĐ: bị từ chối, Vụ việc vẫn Tạm đình chỉ
+    ok   thân đủ (số "06/QĐ-PH", ngày 10/12/2026): lệnh thành công
+    ok   lịch sử trạng thái có dòng Tạm đình chỉ → Phục hồi nguồn tin
+    ok   đích Đã giải quyết từ Tạm đình chỉ: bị từ chối, Vụ việc thứ hai vẫn Tạm đình chỉ
+    note trạng thái cuối sau lệnh phục hồi (để đối chứng, kiểm ở SDC-11-06): PHUC_HOI_NGUON_TIN
+PASS    SDC-11-05 Từ Tạm đình chỉ: sang "Phục hồi nguồn tin" với thân cũ thành công; đích ngoài ba đích bị từ chối
+
+-- SDC-11-13 Hồ sơ tạm đình chỉ không bị tính là đã kết thúc ở các màn đếm hồ sơ
+    ok   chuẩn bị: tạm đình chỉ W thành công
+    ok   thẻ "Tạm đình chỉ" của danh sách Vụ việc tăng 1
+    ok   danh sách Vụ việc: nhóm "Kết quả" và số "Đã giải quyết" không tăng
+    ok   danh sách Vụ án: không thẻ nào đổi
+    ok   bảng điều khiển trang chủ: số hồ sơ đã xử lý không tăng
+    ok   /kpi: tử số "tỷ lệ giải quyết" (chỉ tiêu 2) không tăng
+PASS    SDC-11-13 Hồ sơ tạm đình chỉ không bị tính là đã kết thúc ở các màn đếm hồ sơ
+
+-- SDC-11-08 Thẻ "Tạm đình chỉ" (Vụ việc) và "Tạm đình chỉ", "Đình chỉ" (Vụ án) không đổi số
+    ok   qt: số trên thẻ "Tạm đình chỉ" (Vụ việc) bằng dòng tổng khi bấm thẻ, và lớn hơn 0
+    ok   qt: số trên thẻ "Tạm đình chỉ" (Vụ án) bằng dòng tổng khi bấm thẻ, và lớn hơn 0
+    ok   qt: số trên thẻ "Đình chỉ" (Vụ án) bằng dòng tổng khi bấm thẻ, và lớn hơn 0
+    ok   tt1: số trên thẻ "Tạm đình chỉ" (Vụ việc) bằng dòng tổng khi bấm thẻ, và lớn hơn 0
+    ok   tt1: số trên thẻ "Tạm đình chỉ" (Vụ án) bằng dòng tổng khi bấm thẻ, và lớn hơn 0
+    ok   tt1: số trên thẻ "Đình chỉ" (Vụ án) bằng dòng tổng khi bấm thẻ, và lớn hơn 0
+    note bản chụp đối chứng (thẻ / dòng tổng): {"qt":{"cards":{"incTdc":7,"caseTdc":1,"caseDc":1},"lists":{"incTdc":7,"caseTdc":1,"caseDc":1}},"tt1":{"cards":{"incTdc":7,"caseTdc":1,"caseDc":1},"lists":{"incTdc":7,"caseTdc":1,"caseDc":1}}}
+    note ba con số production 504 / 29 / 0 (đo 11/12/2026) KHÔNG được kiểm: lượt này chạy trên CSDL thử, không có bản sao production
+PASS    SDC-11-08 Thẻ "Tạm đình chỉ" (Vụ việc) và "Tạm đình chỉ", "Đình chỉ" (Vụ án) không đổi số
+
+-- SDC-11-01 Báo cáo TĐC và Phụ lục 1–6: bản chụp đối chứng trước triển khai
+    ok   tdac-vu-an mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   tdac-vu-viec mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   phu-luc-1 mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   phu-luc-2 mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   phu-luc-3 mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   phu-luc-4 mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   phu-luc-5 mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    ok   phu-luc-6 mở được, không lỗi (kỳ 01/01/2026 – 30/11/2026)
+    note bản chụp mọi con số nằm ở results/snapshot.json; "Số ra QĐ TĐC trong kỳ" (Vụ việc, cả năm 2026) = 7
+    note so sánh trước/sau (bước 2–4) thuộc lượt chạy sau triển khai; lượt này dùng CSDL thử, không phải bản sao production (504 Vụ việc, 29 Vụ án)
+PASS    SDC-11-01 Báo cáo TĐC và Phụ lục 1–6: bản chụp đối chứng trước triển khai
+
+-- SDC-11-14 Chuyển Vụ việc → Vụ án, Đơn thư → Vụ án, Đơn thư → Vụ việc; gửi trùng không tạo hai hồ sơ
+    ok   chuẩn bị: một Vụ việc Đang xác minh và hai Đơn thư của T1 tạo được
+    ok   lệnh khởi tố lần một thành công
+    ok   hai lần gọi cùng requestKey chỉ tạo một Vụ án
+    ok   Vụ việc nguồn liên kết với đúng Vụ án đó
+    ok   Đơn thư thứ nhất chuyển thành Vụ án: thành công
+    ok   Đơn thư thứ hai chuyển thành Vụ việc: thành công
+    ok   tổng số Vụ án tăng 2, tổng số Vụ việc tăng 1 (đếm trong CSDL và trên dòng tổng của danh sách, kỳ tháng này tính theo ngày tạo)
+    note trạng thái hồ sơ nguồn sau chuyển (bản chụp đối chứng): Vụ việc DA_CHUYEN_VU_AN; Đơn thư 1 DA_CHUYEN_VU_AN; Đơn thư 2 DA_CHUYEN_VU_VIEC; lần gọi khởi tố thứ hai trả 201
+    note dòng tổng của danh sách ở kỳ MẶC ĐỊNH (tháng này, tính theo ngày tiếp nhận): Vụ án 3 → 4, Vụ việc 15 → 15
+    note bước 2 trên giao diện Đơn thư được thay bằng hai lệnh API tương ứng; bước 4 (mở hai sổ) chỉ có sau triển khai
+PASS    SDC-11-14 Chuyển Vụ việc → Vụ án, Đơn thư → Vụ án, Đơn thư → Vụ việc; gửi trùng không tạo hai hồ sơ
+
+-- SDC-11-15 Nhập Excel phường/xã phụ trách của Tổ
+    ok   tệp mẫu tải được (.xlsx)
+    ok   tệp có lỗi: xem trước báo lỗi theo dòng (đúng một dòng có lỗi, ba dòng còn lại không)
+    ok   tệp có lỗi: không ghi gì
+    ok   tệp sạch: xem trước không lỗi, cho xác nhận
+    ok   xác nhận ghi 3 dòng, có kết quả trả về
+    ok   gửi lại cùng mã xem trước bị từ chối (mã dùng một lần), không ghi trùng
+    ok   danh sách phường/xã phụ trách của ba tổ: mỗi tổ có đúng một phường/xã vừa nhập
+    note bản chụp đối chứng: tệp lỗi {"rows":4,"wards":4,"errors":2,"warnings":0}; xác nhận {"added":3,"moved":0,"removed":0}; gửi lại 404 TEAM_WARD_IMPORT_TOKEN_INVALID Not Found Exception []
+PASS    SDC-11-15 Nhập Excel phường/xã phụ trách của Tổ
+
+-- SDC-11-07 Hành động pháp lý Vụ án ngoài nhóm TĐC/ĐC/phục hồi: trình, duyệt, thực thi, từ chối
+    ok   Vụ án 1: tạo và trình hành động thành công (cb1)
+    ok   Vụ án 1: tt1 duyệt thành công
+    ok   Vụ án 1: thực thi thành công, sinh đúng một quyết định và một dòng lịch sử trạng thái
+    ok   Vụ án 2: tạo và trình thành công, tt1 từ chối với lý do thành công
+    ok   hành động bị từ chối không đổi gì trên Vụ án 2 (trạng thái, giai đoạn, không quyết định, không lịch sử)
+    note bản chụp đối chứng: Vụ án 1 ["DANG_DIEU_TRA","INITIAL"] → ["DA_KET_LUAN",null], hành động SUBMITTED → APPROVED → EXECUTED; Vụ án 2 hành động SUBMITTED → REJECTED
+    note ý "form của hành động không có nhóm ô của sổ" là ý trên màn hình, không kiểm ở lượt API; "hai sổ không có bản ghi" chỉ có sau triển khai
+PASS    SDC-11-07 Hành động pháp lý Vụ án ngoài nhóm TĐC/ĐC/phục hồi: trình, duyệt, thực thi, từ chối
+
+-- SDC-11-11 Hồ sơ tạm đình chỉ dừng đồng hồ quy trình; phục hồi thì hạn bước dời đúng thời gian dừng
+    ok   trong lúc tạm đình chỉ, đồng hồ quy trình ở trạng thái dừng (trong 120 giây sau lệnh)
+    ok   bước không bị tính quá hạn trong lúc dừng
+    ok   sau phục hồi, hạn bước dời đúng bằng thời gian đã dừng (đo bằng đồng hồ thật: từ mốc dừng máy chủ báo tới lúc đồng hồ chạy lại)
+    n/r  con số của kịch bản: TĐC 01/12/2026, phục hồi 11/12/2026, hạn bước 20/12/2026 → 30/12/2026 (dời 10 ngày)
+         -> NOT RUN: máy chủ không có đường đặt đồng hồ giả qua HTTP; lượt này chỉ đo được tính chất "dời đúng thời gian dừng" ở thang giây
+NOT RUN SDC-11-11 Hồ sơ tạm đình chỉ dừng đồng hồ quy trình; phục hồi thì hạn bước dời đúng thời gian dừng  (some parts ran and passed, one part was not run)
+
+-- SDC-11-16 Phạm vi dữ liệu Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công: bản chụp đối chứng
+    ok   chuẩn bị: hồ sơ của T1, T2 và một Vụ việc của T10 tạo được
+    ok   chế độ ENFORCE (như production): 8 tài khoản × 4 danh sách = 32 con số đều đọc được (200 hoặc bị từ chối 403, không lỗi máy chủ)
+    note QUAN SÁT ở chế độ OFF (không phải chế độ của production): 7/32 lượt đọc danh sách trả lỗi máy chủ, xem dòng "OFF — 32 dòng tổng"
+    ok   tài khoản kq (không có quyền của sổ) thấy Vụ việc của tổ mình (T10): trong danh sách và mở được
+    note ENFORCE — 32 dòng tổng: {"cb1":{"Đơn thư":3,"Vụ việc":17,"Vụ án":7,"Hồ sơ phân công":"HTTP 403"},"cb2":{"Đơn thư":1,"Vụ việc":1,"Vụ án":1,"Hồ sơ phân công":"HTTP 403"},"tt1":{"Đơn thư":3,"Vụ việc":17,"Vụ án":7,"Hồ sơ phân công":"HTTP 403"},"tt2":{"Đơn thư":1,"Vụ việc":1,"Vụ án":1,"Hồ sơ phân công":"HTTP 403"},"ld":{"Đơn thư":4,"Vụ việc":19,"Vụ án":8,"Hồ sơ phân công":0},"qt":{"Đơn thư":4,"Vụ việc":19,"Vụ án":8,"Hồ sơ phân công":0},"kq":{"Đơn thư":0,"Vụ việc":1,"Vụ án":0,"Hồ sơ phân công":"HTTP 403"},"ht":{"Đơn thư":4,"Vụ việc":18,"Vụ án":8,"Hồ sơ phân công":"HTTP 403"}}
+    note ENFORCE — mở thẳng hồ sơ của tổ khác (mã HTTP): {"cb1":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"cb2":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"tt1":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"tt2":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"ld":{"Vụ việc":200,"Vụ án":200,"Đơn thư":200},"qt":{"Vụ việc":200,"Vụ án":200,"Đơn thư":200},"kq":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"ht":{"Vụ việc":200,"Vụ án":200,"Đơn thư":200}}
+    note OFF — 32 dòng tổng: {"cb1":{"Đơn thư":3,"Vụ việc":17,"Vụ án":7,"Hồ sơ phân công":"HTTP 500"},"cb2":{"Đơn thư":1,"Vụ việc":1,"Vụ án":1,"Hồ sơ phân công":"HTTP 500"},"tt1":{"Đơn thư":3,"Vụ việc":17,"Vụ án":7,"Hồ sơ phân công":"HTTP 500"},"tt2":{"Đơn thư":1,"Vụ việc":1,"Vụ án":1,"Hồ sơ phân công":"HTTP 500"},"ld":{"Đơn thư":0,"Vụ việc":0,"Vụ án":0,"Hồ sơ phân công":"HTTP 500"},"qt":{"Đơn thư":4,"Vụ việc":19,"Vụ án":8,"Hồ sơ phân công":0},"kq":{"Đơn thư":0,"Vụ việc":1,"Vụ án":0,"Hồ sơ phân công":"HTTP 500"},"ht":{"Đơn thư":4,"Vụ việc":18,"Vụ án":8,"Hồ sơ phân công":"HTTP 500"}}
+    note OFF — mở thẳng hồ sơ của tổ khác (mã HTTP): {"cb1":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"cb2":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"tt1":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"tt2":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"ld":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"qt":{"Vụ việc":200,"Vụ án":200,"Đơn thư":200},"kq":{"Vụ việc":403,"Vụ án":403,"Đơn thư":403},"ht":{"Vụ việc":200,"Vụ án":200,"Đơn thư":200}}
+    note CSDL thử chưa có Hồ sơ phân công nào: phần mở thẳng Hồ sơ phân công không có dữ liệu để thử
+    note chế độ quyền trả về OFF: 200 OFF
+PASS    SDC-11-16 Phạm vi dữ liệu Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công: bản chụp đối chứng
+
+═══ PART 2 — new feature sample (expected to fail today) ═══
+
+-- SDC-01-01 [mới] Menu và danh sách Sổ tạm đình chỉ, Sổ đình chỉ mở được
+    FAIL lệnh lấy danh sách của hai sổ trả lời 200 (route theo PLAN.md: /stay-register)
+         -> ["404 NOT_FOUND Cannot GET /api/v1/stay-register?register=SUSPENSION []","404 NOT_FOUND Cannot GET /api/v1/stay-register?register=DISCONTINUATION []"]
+FAIL    SDC-01-01 [mới] Menu và danh sách Sổ tạm đình chỉ, Sổ đình chỉ mở được
+
+-- SDC-02-08 [mới] Lưu bản ghi nhập tay: có mã TDC-2026-NNNNN
+    FAIL tạo bản ghi nhập tay thành công và trả mã "TDC-2026-" + 5 chữ số
+         -> 404 NOT_FOUND Cannot POST /api/v1/stay-register []
+FAIL    SDC-02-08 [mới] Lưu bản ghi nhập tay: có mã TDC-2026-NNNNN
+
+-- SDC-03-01 [mới] Tạm đình chỉ một Vụ việc đang xác minh: sổ có đúng một bản ghi
+    FAIL sau khi Vụ việc sang Tạm đình chỉ, sổ có đúng một bản ghi "Đang hiệu lực" gắn Vụ việc đó, thông báo có mã sổ TDC-2026-…
+         -> {"suspend":200,"registerList":"404 NOT_FOUND Cannot GET /api/v1/stay-register?register=SUSPENSION&recordId=cmxikquvy004328m7ijw2d46e []","registerTablesInDatabase":[],"codeInAnswer":false}
+FAIL    SDC-03-01 [mới] Tạm đình chỉ một Vụ việc đang xác minh: sổ có đúng một bản ghi
+
+-- SDC-03-10 [mới] Vụ việc có ô Phân loại tội phạm: lưu và hiện lại
+    FAIL lưu "Đặc biệt nghiêm trọng" vào Phân loại tội phạm của Vụ việc rồi mở lại thấy đúng giá trị
+         -> {"put":"400 BAD_REQUEST Validation failed [\"property capDoToiPham should not exist\"]","fieldInRecord":false,"value":null}
+FAIL    SDC-03-10 [mới] Vụ việc có ô Phân loại tội phạm: lưu và hiện lại
+
+-- SDC-04-01 [mới] Phục hồi bản ghi sổ gắn Vụ việc
+    FAIL có danh sách bản ghi sổ "Đang hiệu lực" để phục hồi và lệnh phục hồi của sổ tồn tại
+         -> ["404 NOT_FOUND Cannot GET /api/v1/stay-register?register=SUSPENSION&status=ACTIVE []","404 NOT_FOUND Cannot POST /api/v1/stay-register/sdc-af09e3f9-khong-co/restore []"]
+FAIL    SDC-04-01 [mới] Phục hồi bản ghi sổ gắn Vụ việc
+
+-- SDC-06-01 [mới] "Tải tệp mẫu" của sổ trả tệp ba sheet
+    FAIL tệp mẫu .xlsx của sổ tải được
+         -> [404,"application/json; charset=utf-8"]
+FAIL    SDC-06-01 [mới] "Tải tệp mẫu" của sổ trả tệp ba sheet
+
+-- SDC-06-13 [mới] Xem trước nhập Excel của sổ: mã xem trước dùng một lần
+    FAIL lệnh xem trước nhập của sổ tồn tại (trả lời khác 404)
+         -> 404 NOT_FOUND Cannot POST /api/v1/stay-register/import/preview []
+FAIL    SDC-06-13 [mới] Xem trước nhập Excel của sổ: mã xem trước dùng một lần
+
+-- SDC-08-08 [mới] Hai tài nguyên quyền và ba mẫu quyền dựng sẵn của sổ
+    FAIL danh sách quyền có hai tài nguyên của sổ (SuspensionEntry, DiscontinuationEntry)
+         -> ["AuditLog","Calendar","Case","CaseGovernance","DeadlineRuleVersion","Directory","Document","DynamicReport","EditWindowResetRequest","Incident","Lawyer","LlmConfig","OcrImport","OcrQuality","Petition","ProcessingCalendar","ProcessingFlow","ProcessingStep","Report","Role","Setting","Subject","Team","User","WardAssignment"]
+    FAIL các mẫu quyền dựng sẵn có "Sổ: cán bộ" và "Sổ: tổ trưởng"
+         -> ["Cán bộ (như hiện nay)","Cán bộ: chỉ tổ mình","Chỉ hồ sơ của mình","Chỉ xem","Lãnh đạo: xem toàn bộ, không sửa","PC02: bàn nhập hồ sơ phường/xã","PC02: thẩm định phân công","Phường/xã: trình phân công"]
+FAIL    SDC-08-08 [mới] Hai tài nguyên quyền và ba mẫu quyền dựng sẵn của sổ
+
+-- SDC-08-14 [mới] Công tắc `stay-register` của sổ
+    FAIL công tắc `stay-register` có trong danh sách công tắc
+         -> {"total":45,"alike":[]}
+FAIL    SDC-08-14 [mới] Công tắc `stay-register` của sổ
+
+-- SDC-09-01 [mới] Chạy thử công cụ nạp dữ liệu cũ vào sổ
+    FAIL công cụ nạp (PLAN.md: backend/src/stay-register/cli/nap-so-tu-ho-so.ts) có để chạy thử
+         -> {"cliFileExists":false,"npmScripts":[]}
+FAIL    SDC-09-01 [mới] Chạy thử công cụ nạp dữ liệu cũ vào sổ
+
+-- SDC-11-06 [mới] API cũ sang Phục hồi nguồn tin đưa Vụ việc về trạng thái trước (Đã phân công)
+    FAIL sau lệnh phục hồi, Vụ việc ở "Đã phân công"; lịch sử có hai dòng → Phục hồi nguồn tin → Đã phân công
+         -> {"suspend":200,"restore":200,"statusAfter":"PHUC_HOI_NGUON_TIN","history":["TAM_DINH_CHI→PHUC_HOI_NGUON_TIN","DA_PHAN_CONG→TAM_DINH_CHI","TIEP_NHAN→DA_PHAN_CONG"]}
+FAIL    SDC-11-06 [mới] API cũ sang Phục hồi nguồn tin đưa Vụ việc về trạng thái trước (Đã phân công)
+
+-- CANARY-1 [chứng âm] một Vụ việc mới tiếp nhận đã ở Tạm đình chỉ (mệnh đề sai)
+    FAIL trạng thái là TAM_DINH_CHI
+         -> as it should: red
+FAIL    CANARY-1 [chứng âm] một Vụ việc mới tiếp nhận đã ở Tạm đình chỉ (mệnh đề sai)
+
+-- CANARY-2 [chứng âm] route không tồn tại trả 200 (mệnh đề sai)
+    FAIL GET /khong-co-route trả 200
+         -> as it should: red
+FAIL    CANARY-2 [chứng âm] route không tồn tại trả 200 (mệnh đề sai)
+
+CANARIES OK: CANARY-1=FAIL, CANARY-2=FAIL
+
+REGRESSION (12 run by this script; SDC-11-09 is checked on screen, see web/): PASS 9 · FAIL 2 · NOT RUN 1
+NEW FEATURE SAMPLE (11): PASS 0 · FAIL 11 · NOT RUN 0
+NEGATIVE CONTROLS: all red (the ruler can fail)

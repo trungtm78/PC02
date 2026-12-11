@@ -1,0 +1,429 @@
+{
+  "feature": "so-tam-dinh-chi-dinh-chi/10-phi-chuc-nang",
+  "title": "Phi chức năng",
+  "generated_at": "2026-12-11",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 9,
+  "test_cases": [
+    {
+      "tc_id": "SDC-10-01",
+      "title": "Danh sách và thẻ thống kê với 5.000 bản ghi: lần chậm thứ ba trong 50 lần gọi không quá 1.000 ms",
+      "type": "BOUNDARY",
+      "platform": "api",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-85",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-85; NF-01; G-14",
+      "catches_bug": "Tìm \"mọi cột\" quét toàn bảng nên danh sách chậm dần theo số bản ghi.",
+      "coverage_ids": [
+        "AC-85"
+      ],
+      "ac": [
+        "AC-85"
+      ],
+      "quality_rules": [
+        "QR-25"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "PostgreSQL tại máy thử có 5.000 bản ghi sổ (nhân bộ mẫu lên, đủ trạng thái và mức cảnh báo), tt1 thấy ít nhất 2.000 bản ghi. Máy chủ chạy bản dựng nghiệm thu, không có tải khác.",
+      "test_data": "Lệnh danh sách: trang 20 dòng, lọc Phân loại = Nghiêm trọng, tìm \"trom cap\", sắp theo ngày hết thời hiệu. Lệnh thẻ thống kê với cùng bộ lọc. Mỗi lệnh 3 lần làm nóng rồi 50 lần đo.",
+      "steps": "1. Bằng phiên tt1, gọi lệnh danh sách 3 lần làm nóng rồi 50 lần, ghi thời gian từng lần.\n2. Làm tương tự với lệnh thẻ thống kê.\n3. Xếp 50 thời gian của mỗi loại giảm dần, lấy giá trị thứ ba.\n4. Kiểm mọi lần gọi đều thành công và trả đúng 20 dòng.",
+      "expected": "- Lệnh danh sách: giá trị chậm thứ ba ≤ 1.000 ms.\n- Lệnh thẻ thống kê: giá trị chậm thứ ba ≤ 1.000 ms.\n- 100 lần gọi đo đều thành công, không lần nào lỗi hoặc hết giờ.\n- Báo cáo ghi rõ cấu hình máy, số bản ghi thực có và cả 100 số đo.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-25.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy",
+      "deep_block_pending": "perf_budget — route danh sách và route thẻ thống kê là route mới; ngân sách p95 = 1000 ms do AC-85 đặt, mẫu 50 lần mỗi loại"
+    },
+    {
+      "tc_id": "SDC-10-02",
+      "title": "Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây",
+      "type": "BOUNDARY",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-05",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-86",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-86; NF-02",
+      "catches_bug": "Bước xác nhận ghi từng dòng với từng lần cấp mã riêng nên vượt giờ ở tệp lớn.",
+      "coverage_ids": [
+        "AC-86"
+      ],
+      "ac": [
+        "AC-86"
+      ],
+      "quality_rules": [
+        "QR-03",
+        "QR-25",
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "F-2000 (2.000 dòng sạch của T1). Sổ đang có 5.000 bản ghi. Ghi lại tổng số bản ghi.",
+      "test_data": "F-2000.",
+      "steps": "1. Đăng nhập tt1, chọn F-2000, bấm xem trước; bấm đồng hồ từ lúc bấm tới lúc bảng xem trước hiện đủ.\n2. Bấm \"Xác nhận nhập\"; bấm đồng hồ tới lúc có thông báo kết quả.\n3. Đếm tổng số bản ghi.",
+      "expected": "- Xem trước xong trong ≤ 20 giây; trong lúc chờ có dấu đang chạy.\n- Xác nhận xong trong ≤ 30 giây; nút bị vô hiệu trong lúc ghi.\n- Kết quả \"Đã thêm 2.000, cập nhật 0, bỏ qua 0\"; tổng số bản ghi tăng đúng 2.000.\n- Trình duyệt không treo khi bảng xem trước 2.000 dòng hiện ra.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-03, QR-25, QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-05",
+      "status": "chưa chạy",
+      "deep_block_pending": "perf_budget — lệnh xem trước và xác nhận là route mới; ngân sách 20 s và 30 s do AC-86 đặt"
+    },
+    {
+      "tc_id": "SDC-10-03",
+      "title": "Bộ tính cảnh báo 5.000 bản ghi chạy xong trong 60 giây",
+      "type": "BOUNDARY",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "L9",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-87",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-87; NF-03",
+      "catches_bug": "Bộ tính xử lý từng bản ghi một giao dịch nên không kịp trong cửa sổ 07:00.",
+      "coverage_ids": [
+        "AC-87"
+      ],
+      "ac": [
+        "AC-87"
+      ],
+      "quality_rules": [
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "5.000 bản ghi Sổ TĐC đang hiệu lực có ngày hết thời hiệu; chưa bản ghi nào được tính mức (lượt đầu).",
+      "test_data": "Một lượt chạy bộ tính cảnh báo.",
+      "steps": "1. Khởi chạy bộ tính, đo thời gian tới khi nó báo xong.\n2. Đăng nhập ld, cộng số trên các thẻ mức; xuất \"Danh sách\" và đếm số bản ghi có mức.",
+      "expected": "- Lượt tính xong trong ≤ 60 giây.\n- Sau lượt tính, mọi bản ghi trong 5.000 bản ghi có mức đúng theo ngày hết thời hiệu của nó (lấy mẫu 50 bản ghi so tay theo BR-10).\n- Số trên thẻ khớp tệp xuất.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L9",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-10-04",
+      "title": "Hai tiến trình tính cảnh báo chạy song song không gửi trùng chuông",
+      "type": "RED",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "L9",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-87",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-87; NF-03; BR-11",
+      "catches_bug": "Hai máy chủ cùng chạy lịch 07:00 làm mỗi người nhận chuông đôi.",
+      "coverage_ids": [
+        "AC-87"
+      ],
+      "ac": [
+        "AC-87"
+      ],
+      "quality_rules": [
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "4 bản ghi của T1 (cán bộ quản lý cb1) cùng chạm mốc Đỏ trong lượt này; dùng 4 bản ghi (không quá 5) để mỗi người nhận chuông riêng từng bản ghi. Ghi lại số chuông của cb1, tt1.",
+      "test_data": "4 bản ghi cùng sang Đỏ; hai tiến trình tính khởi động cùng lúc.",
+      "steps": "1. Khởi chạy hai tiến trình tính cảnh báo cùng một thời điểm.\n2. Chờ cả hai xong.\n3. Đăng nhập cb1 và tt1, đếm chuông mới theo từng bản ghi.",
+      "expected": "- Cả hai tiến trình kết thúc không lỗi.\n- cb1 có đúng 4 chuông mới, mỗi bản ghi đúng một; tt1 cũng vậy.\n- Không bản ghi nào có hai chuông cùng mức cho cùng một người.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L9",
+      "status": "chưa chạy",
+      "deep_block_pending": "idempotency — đếm chuông theo người nhận và bản ghi cần truy vấn tới bảng mới; khai khi có"
+    },
+    {
+      "tc_id": "SDC-10-05",
+      "title": "Migration chỉ thêm và chạy trên bản sao production không lỗi",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "vận hành",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-88",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-88; NF-05; K-02",
+      "catches_bug": "Migration đổi kiểu một cột đang dùng làm deploy hỏng trên dữ liệu thật.",
+      "coverage_ids": [
+        "AC-88"
+      ],
+      "ac": [
+        "AC-88"
+      ],
+      "quality_rules": [
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Một bản sao production ở phiên bản trước khi triển khai. Chụp đối chứng trước khi chạy: số Vụ việc, Vụ án, Đơn thư; số trên thẻ \"Tạm đình chỉ\", \"Đình chỉ\"; kết quả Báo cáo TĐC (`/reports/tdac`).",
+      "test_data": "Lệnh migrate deploy của quy trình triển khai.",
+      "steps": "1. Chạy lệnh migrate trên bản sao.\n2. Đọc kết quả lệnh.\n3. Đọc nội dung các tệp migration của đợt này.\n4. Khởi động máy chủ, gọi `GET /api/v1/health`; chụp lại bộ số đối chứng.",
+      "expected": "- Lệnh migrate kết thúc không lỗi.\n- Các tệp migration chỉ có lệnh thêm bảng, thêm cột, thêm giá trị enum; không có lệnh xoá cột, xoá bảng, đổi kiểu cột đang có.\n- Máy chủ khởi động, kiểm tra sức khoẻ trả `{\"status\":\"ok\"}`.\n- Bộ số đối chứng sau migrate bằng trước migrate.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "vận hành",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-10-06",
+      "title": "Sổ chưa có bản ghi nhập tay, Excel, rà soát: kịch bản lùi gỡ được bảng và cột mới, hệ thống cũ chạy lại bình thường",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "vận hành",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-88",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-88; NF-05; K-02; G-33",
+      "catches_bug": "Lùi phiên bản làm mất các lần tạm đình chỉ đã ghi sau khi triển khai.",
+      "coverage_ids": [
+        "AC-88"
+      ],
+      "ac": [
+        "AC-88"
+      ],
+      "quality_rules": [
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Tiếp theo SDC-10-05 trên cùng bản sao; trên bản sao đã tạm đình chỉ thêm 1 Vụ việc bằng bản mới (để có dữ liệu ở cả bảng mới lẫn cột cũ). Sổ chưa có bản ghi nhập tay, bản ghi nhập Excel hay dòng rà soát nào: chỉ có bản ghi sinh từ hồ sơ.",
+      "test_data": "Kịch bản lùi của đợt này; bản dựng của phiên bản trước.",
+      "steps": "1. Chạy kịch bản lùi trên bản sao.\n2. Khởi động bản dựng của phiên bản trước, gọi `GET /api/v1/health`.\n3. Mở danh sách Vụ việc, Vụ án và Báo cáo TĐC; mở Vụ việc vừa tạm đình chỉ ở điều kiện đầu.",
+      "expected": "- Kịch bản lùi chạy không lỗi; bảng mới và cột mới không còn.\n- Bản dựng cũ khởi động và trả `{\"status\":\"ok\"}`.\n- Vụ việc vừa tạm đình chỉ vẫn ở Tạm đình chỉ với đủ số, ngày QĐ ở các ô TĐC cũ (không mất dữ liệu vì cột cũ vẫn được ghi).\n- Báo cáo TĐC có dòng của Vụ việc đó.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "vận hành",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-10-07",
+      "title": "Ở bề rộng 1366 px với dữ liệu dài: không cuộn ngang ngoài bảng, không ô nào đè nhau, tiêu đề cột còn thấy",
+      "type": "UX",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-01, S-02, S-03, S-05, S-09",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-89",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-89; NF-04",
+      "catches_bug": "Bảng nhiều cột đẩy cả trang cuộn ngang, nút Lưu của hộp thoại nằm ngoài màn hình.",
+      "coverage_ids": [
+        "AC-89"
+      ],
+      "ac": [
+        "AC-89"
+      ],
+      "quality_rules": [
+        "QR-25",
+        "QR-31",
+        "QR-33"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu (300 dòng Vụ việc TĐC của T1, R-DAI có nội dung 1.500 ký tự và bị can họ tên 60 ký tự, tên tổ dài, số QĐ \"1949A/QĐ-ĐTTH\"). Cửa sổ trình duyệt 1366 × 768, thu phóng 100%.",
+      "test_data": "R-DAI; danh sách 300 dòng.",
+      "steps": "1. Đăng nhập tt1, mở Sổ tạm đình chỉ ở 1366 × 768; đo bề rộng nội dung trang so với bề rộng cửa sổ.\n2. Cuộn bảng xuống cuối trang và sang phải; đặt mật độ gọn và mật độ rộng.\n3. Tìm R-DAI, đọc ô Nội dung và ô Số bị can; mở form của nó, xem cả năm tab.\n4. Đi qua 15 trang của danh sách liên tục.\n5. Mở hộp thoại Nhập từ Excel với F-300, hộp thoại so sánh khi gộp, và Sổ đình chỉ.",
+      "expected": "- Trang không có thanh cuộn ngang; chỉ vùng bảng cuộn ngang được.\n- Tiêu đề cột và cột Thao tác còn thấy khi cuộn dọc và ngang.\n- Nội dung 1.500 ký tự được cắt gọn có dấu hiệu còn nữa và xem đủ được; không đè sang ô bên cạnh, không làm dòng cao bất thường che dòng khác.\n- Họ tên 60 ký tự, tên tổ dài, số QĐ dài hiện đủ hoặc xuống dòng trong ô của nó; không chữ nào tràn ra ngoài ô, nút hay hộp thoại.\n- Chuyển 15 trang liên tục trình duyệt không treo.\n- Các hộp thoại nằm trọn trong cửa sổ 1366 × 768, nút xác nhận bấm tới được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-25, QR-31, QR-33.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01, S-02, S-03, S-05, S-09",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-10-08",
+      "title": "Sổ đã có bản ghi nhập tay, Excel hoặc rà soát: kịch bản lùi từ chối chạy; đường lùi là xuất Excel đầy đủ rồi tắt công tắc, dữ liệu giữ nguyên",
+      "type": "RED",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "vận hành; S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-88",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-88; NF-05; G-33; F13",
+      "catches_bug": "Lùi phiên bản bằng gỡ bảng xoá sạch các bản ghi nhập tay, nhập Excel và rà soát chỉ có ở bảng mới.",
+      "coverage_ids": [
+        "AC-88"
+      ],
+      "ac": [
+        "AC-88"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bản sao production đã migrate (SDC-10-05). Ba lượt riêng trên bản sao, mỗi lượt bắt đầu từ sổ chỉ có bản ghi sinh từ hồ sơ: (a) tt1 thêm một bản ghi nhập tay (QĐ \"412/QĐ\" ngày 09/12/2026); (b) tt1 nhập một tệp Excel 2 dòng; (c) cb1 ghi nhận một lần rà soát cho một bản ghi sinh từ Vụ việc. Ghi lại tổng số bản ghi và số dòng rà soát của sổ ở mỗi lượt.",
+      "test_data": "Kịch bản lùi của đợt này; công tắc `stay-register`.",
+      "steps": "1. Ở mỗi lượt (a), (b), (c): chạy kịch bản lùi; đọc kết quả; đếm lại bản ghi và dòng rà soát của sổ.\n2. Ở lượt (a): đăng nhập qt, xuất \"Đầy đủ\" hai sổ; tắt công tắc `stay-register`.\n3. Đăng nhập tt1: xem menu, dán địa chỉ sổ; mở danh sách Vụ việc và Báo cáo TĐC (`/reports/tdac`).\n4. qt bật lại công tắc; tt1 mở sổ, tìm bản ghi \"412/QĐ\".",
+      "expected": "- Ở cả ba lượt, kịch bản lùi từ chối chạy và nêu lý do bằng lời (sổ đã có bản ghi nhập tay / nhập Excel / rà soát); không bảng, cột, bản ghi hay dòng rà soát nào bị gỡ.\n- Tệp \"Đầy đủ\" tải được và có bản ghi \"412/QĐ\" với đủ các trường.\n- Khi công tắc tắt: menu và địa chỉ sổ không dùng được; danh sách Vụ việc và Báo cáo TĐC chạy bình thường.\n- Bật lại công tắc: bản ghi \"412/QĐ\" còn nguyên với mã cũ; tổng số bản ghi bằng số đã ghi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "vận hành; S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-10-09",
+      "title": "Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi",
+      "type": "RED",
+      "platform": "api",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "L3; S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-118",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-118; BR-25; K-07; F7",
+      "catches_bug": "Hai lệnh tạo cùng lúc nhận cùng một mã, hoặc bộ đếm của sổ ăn vào dãy số của loại văn bản khác.",
+      "coverage_ids": [
+        "AC-118"
+      ],
+      "ac": [
+        "AC-118"
+      ],
+      "quality_rules": [
+        "QR-03",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Ghi lại mã lớn nhất đang có của Sổ TĐC năm 2025 (TDC-2025-…). Ghi lại số kế tiếp sẽ cấp của mọi loại văn bản khác mà màn cấu hình số văn bản liệt kê, và mã của Đơn thư mới nhất.",
+      "test_data": "20 thân lệnh thêm bản ghi nhập tay Sổ TĐC hợp lệ của T1, số QĐ \"501/QĐ\" tới \"520/QĐ\", cùng ngày QĐ 15/05/2025. Một thân cho Sổ ĐC ngày QĐ 15/05/2025. Một thân Sổ TĐC ngày QĐ 15/05/2024. Một thân Sổ TĐC ngày QĐ 20/05/2025.",
+      "steps": "1. Bằng phiên tt1, gửi đồng thời 20 lệnh thêm bản ghi Sổ TĐC (20 kết nối).\n2. Chép 20 mã trả về; lọc sổ theo ngày QĐ 15/05/2025.\n3. Gửi lệnh thêm cho Sổ ĐC (năm 2025) và cho Sổ TĐC năm 2024.\n4. Xoá bản ghi mang mã lớn nhất trong 20 mã (bản ghi nhập tay chưa gắn); gửi lệnh thêm bản ghi ngày QĐ 20/05/2025.\n5. Đọc lại số kế tiếp của các loại văn bản khác; tạo một Đơn thư mới và đọc mã của nó.",
+      "expected": "- Cả 20 lệnh thành công, không lệnh nào lỗi vì xung đột bộ đếm; 20 mã dạng TDC-2025-NNNNN đôi một khác nhau và đều lớn hơn mã lớn nhất đã ghi.\n- Bản ghi Sổ ĐC nhận mã DC-2025-… theo dãy riêng của Sổ ĐC; bản ghi ngày QĐ 15/05/2024 nhận mã TDC-2024-… theo dãy riêng của năm 2024.\n- Sau khi xoá, bản ghi tạo thêm nhận mã lớn hơn mã vừa xoá; mã đã xoá không xuất hiện lại ở bản ghi nào.\n- Số kế tiếp của mọi loại văn bản khác bằng số đã ghi; Đơn thư mới nhận đúng số kế tiếp của dãy Đơn thư.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-03, QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L3; S-01",
+      "status": "chưa chạy",
+      "deep_block_pending": "idempotency — lệnh thêm bản ghi là route mới, chưa có địa chỉ"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7.3",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7.3; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo SDC-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}
