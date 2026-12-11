@@ -6237,3 +6237,81 @@ model WardAssignmentReminder {
   @@index([assignmentId])
   @@map("ward_assignment_reminders")
 }
+
+// ── Backups (Quản trị → Sao lưu, 03/12/2026) ────────────────────────────────────────────────────────────────────
+// One row per backup run of the database and the uploaded files; the files themselves sit in BACKUP_DIR on the VM.
+// `triggeredById` is a plain id, not a relation: a run is history and must outlive any user row.
+
+enum BackupRunKind {
+  DAILY
+  MANUAL
+}
+
+enum BackupRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum BackupDrillStatus {
+  RUNNING
+  PASSED
+  FAILED
+}
+
+model BackupRun {
+  id            String          @id @default(cuid())
+  kind          BackupRunKind
+  status        BackupRunStatus @default(RUNNING)
+  triggeredById String?
+  reason        String?
+  startedAt     DateTime        @default(now())
+  finishedAt    DateTime?
+  /// Folder of the run under BACKUP_DIR.
+  folder        String
+  /// [{ name, bytes, sha256 }] of every file the run wrote.
+  files         Json            @default("[]")
+  /// { table: exact row count } read in the same snapshot pg_dump used.
+  tableCounts   Json            @default("{}")
+  totalBytes    BigInt          @default(0)
+  errorCode     String?
+  errorDetail   String?
+  /// When the retention rule removed the local files (the row stays as history).
+  localPrunedAt DateTime?
+  drills        BackupDrill[]
+
+  @@index([status, startedAt])
+  @@index([kind, startedAt])
+  @@map("backup_runs")
+}
+
+model BackupDrill {
+  id            String            @id @default(cuid())
+  backupRunId   String
+  backupRun     BackupRun         @relation(fields: [backupRunId], references: [id], onDelete: Cascade)
+  status        BackupDrillStatus @default(RUNNING)
+  triggeredById String?
+  startedAt     DateTime          @default(now())
+  finishedAt    DateTime?
+  /// Name of the throwaway database the dump was restored into (dropped afterwards).
+  databaseName  String
+  tablesChecked Int               @default(0)
+  /// [{ table, expected, actual }] of every table whose row count differs.
+  mismatches    Json              @default("[]")
+  errorCode     String?
+  errorDetail   String?
+
+  @@index([startedAt])
+  @@map("backup_drills")
+}
+
+/// The alert state of the backup system, a single row (`id = 'main'`): which problems were last told to the admins.
+model BackupAlertState {
+  id             String   @id
+  codes          String[] @default([])
+  lastNotifiedAt DateTime?
+  updatedAt      DateTime @updatedAt
+
+  @@map("backup_alert_state")
+}
