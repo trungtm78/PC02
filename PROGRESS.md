@@ -1,20 +1,49 @@
-STATUS: PLANNING
-Module: (dự án không chia module)
+STATUS: READY
 
-# Lượt chạy hiện tại: Sổ Tạm đình chỉ và Sổ Đình chỉ (bắt đầu 11/12/2026)
-Nhánh `feat/suspension-register`. Tệp bước: `.claude/skills/sdlc/steps/spec.md` (nhánh B). Tài liệu: `docs/spec/` (spec-run.md, intake.md, research.md, as-is.md, SPEC.md).
+# PROGRESS
+Cập nhật: 2026-12-11T14:30+07:00 | Milestone: M1/13 | Task: 0/118
+Quyết định thay blocker chờ duyệt: 0 | Giả định nghiệp vụ chờ duyệt: 0
 
-## Tiến độ lượt chạy đặc tả
-- [x] 1. Research + hiện trạng (`research.md`, `as-is.md`; lệnh trong `CLAUDE.md`; build hai phía đạt 11/12)
-- [x] 2. SPEC.md: 42 quy tắc, 136 AC (124 mới + 12 hồi quy), 12 màn mới + 8 màn sửa
-- [x] 3. Review nghiệp vụ: 16 phát hiện chặn đã sửa; 10 điểm hỏi thành giả định cần duyệt
-- [x] 4. PLAN.md: 13 milestone, 118 task
-- [x] 5. UAT viết trước + đường cơ sở: 230 kịch bản; `docs/spec/baseline.md`
-- [x] 6. Review kỹ thuật: subagent 10/10 (vòng 2); Codex vòng 1 đủ, vòng 2 dừng do hết hạn mức tài khoản
-- [x] 7. `docs/spec/review-summary.md` — CHỜ CHỦ DỰ ÁN DUYỆT (`/sdlc approve`)
+Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
 
-## Việc khác đang mở (không thuộc lượt chạy này)
-- Sao lưu: PR #710 đã lên production 11/12 (`b3291e1a`), kiểm thật: sao lưu 277 MB, thử khôi phục 172 bảng đạt; thư mục sao lưu đặt tạm ở `shared/keys/backup-runs` vì hộp cát systemd (cần chủ dự án thêm ReadWritePaths); nhánh `feat/backups-offsite` (mã hoá + đẩy Viettel) còn dở, commit `fc0acc58`; màn Quản trị → Sao lưu chưa làm.
+## Đã hoàn thành
+- [x] Lượt đặc tả (`/sdlc spec`): SPEC 136 AC, PLAN 118 task / 13 milestone, 230 kịch bản UAT, đường cơ sở `docs/spec/baseline.md` — commit 98572abb
+- [x] Duyệt (`/sdlc approve all`): 33 giả định thành "đã duyệt", giữ T1..T13
+
+## Đang làm dở
+Task: chưa bắt đầu
+Đã làm: không
+BƯỚC TIẾP THEO: Task 1 (M1) — "Ghim hành vi đổi trạng thái Vụ việc vào và ra Tạm đình chỉ" theo `PLAN.md`; viết ca kiểm ghim trên mã CHƯA sửa, chạy trên PostgreSQL 18 tại máy (`DYN_REPORTS_DATABASE_URL`).
+File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts`, `backend/src/incidents/incidents.constants.ts`
+
+## Hàng đợi task kế tiếp
+1. Task 1 → các task ghim hành vi còn lại của Milestone 1 theo thứ tự xuất hiện trong `PLAN.md` (Task 108 đứng trước Task 15).
+2. Lược đồ + migration (Task 7), quyền (Task 9, 10), cửa ghi Vụ việc, danh sách và form nhập tay.
+
+## Giả định nghiệp vụ chờ duyệt
+| Điểm mơ hồ | Diễn giải đã chọn | Căn cứ trong SPEC.md hoặc research | Ảnh hưởng nếu sai |
+| --- | --- | --- | --- |
+
+## Backlog đề xuất
+| Nội dung tăng scope | Lý do | Số task ước lượng |
+| --- | --- | --- |
+
+## Nghi sai trong tài liệu đã duyệt
+| Tệp, mục | Vấn đề | Đề xuất |
+| --- | --- | --- |
+| UAT SDC-03-27, SDC-03-28 | Hai chi tiết kịch bản tự suy (lượt 4; tài khoản duyệt thứ hai) | Đối chiếu khi chạy |
+
+## Quyết định thay blocker
+| Mã (QĐ-n) | Vướng mắc (kèm log) | Phương án đã thử | Quyết định theo decision-rules | AC hoặc task bị ảnh hưởng | Ảnh hưởng nếu sai | Cách đảo lại |
+| --- | --- | --- | --- | --- | --- | --- |
+
+## Trạng thái test
+Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend đạt sau sửa) | Patch coverage: — | Test fail: không | Kiểm tra nhanh: `npm run check:quick` đạt 11/12/2026
+
+## Nợ kỹ thuật / rủi ro
+- Codex review vòng 2 của đặc tả dừng do hết hạn mức tài khoản; chạy lại một lượt khi implement Milestone 1.
+- Toàn văn TTLT 01/2026, số điều BLTTHS sau Luật 99/2025 chưa đối chiếu.
+- Việc khác đang mở (không thuộc lượt này): sao lưu — PR #710 trên production 11/12 (`b3291e1a`), thư mục sao lưu tạm ở `shared/keys/backup-runs` chờ chủ dự án thêm `ReadWritePaths`; nhánh `feat/backups-offsite` (commit `fc0acc58`) còn dở.
 
 ---
 

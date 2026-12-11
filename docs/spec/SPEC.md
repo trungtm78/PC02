@@ -614,42 +614,42 @@ Bám kiến trúc hiện có: một module backend, một thư mục tính năng
 ## 12. Bảng giả định
 | Mã | Giả định | Lý do | Ảnh hưởng nếu sai | Trạng thái |
 | --- | --- | --- | --- | --- |
-| G-01 | Cột "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" trong Excel được nhập vào **Ngày xảy ra**; Ngày tiếp nhận để trống | Tệp gộp hai ý vào một cột; chủ dự án chốt thời hiệu tính từ ngày xảy ra | cao | cần duyệt |
-| G-02 | Hạn giải quyết Vụ việc sau phục hồi = ngày QĐ phục hồi + 30 ngày, lấy từ quy tắc hạn có phiên bản `THOI_HAN_PHUC_HOI` sẵn có; sổ không có ô cài đặt riêng | BLTTHS Đ.149; chưa đối chiếu bản hợp nhất 2025 | cao | cần duyệt |
-| G-03 | Bản ghi gắn Vụ án chỉ hiện với người đọc được Vụ án đó (ngoài quyền của sổ) | Không để sổ làm lộ Vụ án hạn chế | cao | cần duyệt |
-| G-04 | Vụ án đã nhận quản trị: TĐC/ĐC/phục hồi từ sổ vẫn phải qua trình → duyệt → thực thi | Mọi Vụ án trên production đã nhận quản trị; giữ luật hai người | cao | cần duyệt |
-| G-05 | Thêm hành động pháp lý "Phục hồi từ Đình chỉ" (`RESTORE_DISCONTINUED`) | Yêu cầu 2 đòi phục hồi từ ĐC; danh mục hành động hiện chưa có | cao | cần duyệt |
-| G-06 | **Khác với D4 đã chốt:** cán bộ quản lý trong tệp Excel không khớp tài khoản nào thì không báo lỗi mà lưu tên dạng chữ, cờ "Chưa gán cán bộ"; tên tổ không khớp vẫn là lỗi | Sổ giấy cũ có cán bộ đã nghỉ, không có tài khoản; chặn cả tệp thì không nhập được sổ cũ | cao | cần duyệt |
-| G-07 | Đơn vị lưu giữ bắt buộc với nhập tay và Excel; bản ghi nạp từ hồ sơ không có tổ thì chỉ người có phạm vi Toàn bộ thấy | Phạm vi theo tổ cần tổ | vừa | cần duyệt |
-| G-08 | Ngưỡng 12/6/3 tháng, nhắc lại "đã hết" mỗi 7 ngày, kỳ rà soát 1 tháng | Vòng hỏi C4, C5; TTLT 01/2020 | vừa | cần duyệt |
+| G-01 | Cột "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" trong Excel được nhập vào **Ngày xảy ra**; Ngày tiếp nhận để trống | Tệp gộp hai ý vào một cột; chủ dự án chốt thời hiệu tính từ ngày xảy ra | cao | đã duyệt |
+| G-02 | Hạn giải quyết Vụ việc sau phục hồi = ngày QĐ phục hồi + 30 ngày, lấy từ quy tắc hạn có phiên bản `THOI_HAN_PHUC_HOI` sẵn có; sổ không có ô cài đặt riêng | BLTTHS Đ.149; chưa đối chiếu bản hợp nhất 2025 | cao | đã duyệt |
+| G-03 | Bản ghi gắn Vụ án chỉ hiện với người đọc được Vụ án đó (ngoài quyền của sổ) | Không để sổ làm lộ Vụ án hạn chế | cao | đã duyệt |
+| G-04 | Vụ án đã nhận quản trị: TĐC/ĐC/phục hồi từ sổ vẫn phải qua trình → duyệt → thực thi | Mọi Vụ án trên production đã nhận quản trị; giữ luật hai người | cao | đã duyệt |
+| G-05 | Thêm hành động pháp lý "Phục hồi từ Đình chỉ" (`RESTORE_DISCONTINUED`) | Yêu cầu 2 đòi phục hồi từ ĐC; danh mục hành động hiện chưa có | cao | đã duyệt |
+| G-06 | **Khác với D4 đã chốt:** cán bộ quản lý trong tệp Excel không khớp tài khoản nào thì không báo lỗi mà lưu tên dạng chữ, cờ "Chưa gán cán bộ"; tên tổ không khớp vẫn là lỗi | Sổ giấy cũ có cán bộ đã nghỉ, không có tài khoản; chặn cả tệp thì không nhập được sổ cũ | cao | đã duyệt |
+| G-07 | Đơn vị lưu giữ bắt buộc với nhập tay và Excel; bản ghi nạp từ hồ sơ không có tổ thì chỉ người có phạm vi Toàn bộ thấy | Phạm vi theo tổ cần tổ | vừa | đã duyệt |
+| G-08 | Ngưỡng 12/6/3 tháng, nhắc lại "đã hết" mỗi 7 ngày, kỳ rà soát 1 tháng | Vòng hỏi C4, C5; TTLT 01/2020 | vừa | đã duyệt |
 | G-09 | Số năm thời hiệu 5/10/15/20 theo sheet Ghi chú; ngoại lệ pháp luật xử lý bằng sửa tay có lý do | Vòng hỏi C3 | vừa | đã chốt |
-| G-10 | Mã bản ghi `TDC-<năm>-<5 số>`, `DC-<năm>-<5 số>` theo năm QĐ | Chưa ai nêu; cần mã để gõ lại khi xoá | thấp | cần duyệt |
-| G-11 | Mẫu Excel Sổ ĐC = sheet Vụ án TĐC, đổi "QĐ TĐC" thành "QĐ đình chỉ", bỏ cột QĐ TĐC bị can | Chưa có tệp mẫu ĐC | vừa | cần duyệt |
-| G-12 | Mức mặc định theo điều luật ban đầu để trống cho mọi điều luật; quản trị điền dần | Một điều luật có nhiều khoản với mức khác nhau | thấp | cần duyệt |
-| G-13 | Nạp dữ liệu cũ tạo 504 + 29 bản ghi; 386 Vụ việc không có số/ngày QĐ sẽ có ô đó trống và cờ "Thiếu QĐ" | Số đo production 11/12 | vừa | cần duyệt |
+| G-10 | Mã bản ghi `TDC-<năm>-<5 số>`, `DC-<năm>-<5 số>` theo năm QĐ | Chưa ai nêu; cần mã để gõ lại khi xoá | thấp | đã duyệt |
+| G-11 | Mẫu Excel Sổ ĐC = sheet Vụ án TĐC, đổi "QĐ TĐC" thành "QĐ đình chỉ", bỏ cột QĐ TĐC bị can | Chưa có tệp mẫu ĐC | vừa | đã duyệt |
+| G-12 | Mức mặc định theo điều luật ban đầu để trống cho mọi điều luật; quản trị điền dần | Một điều luật có nhiều khoản với mức khác nhau | thấp | đã duyệt |
+| G-13 | Nạp dữ liệu cũ tạo 504 + 29 bản ghi; 386 Vụ việc không có số/ngày QĐ sẽ có ô đó trống và cờ "Thiếu QĐ" | Số đo production 11/12 | vừa | đã duyệt |
 | G-14 | Quy mô: dưới 5.000 bản ghi trong 3 năm | Vòng hỏi E6 | thấp | đã chốt |
-| G-15 | Số điều luật tố tụng không viết cứng trên màn hình; căn cứ là ô chọn danh mục + chữ | TTLT 01/2026 và Luật 99/2025 chưa đối chiếu toàn văn | vừa | cần duyệt |
+| G-15 | Số điều luật tố tụng không viết cứng trên màn hình; căn cứ là ô chọn danh mục + chữ | TTLT 01/2026 và Luật 99/2025 chưa đối chiếu toàn văn | vừa | đã duyệt |
 | G-16 | Vụ việc ở "Phục hồi nguồn tin" do dữ liệu cũ vẫn TĐC lại được như hiện nay | Giữ hành vi H1 | thấp | đã chốt |
-| G-17 | Không phục hồi bản ghi đã hết thời hiệu, trừ khi người có quyền sửa thời hiệu kèm lý do | BLTTHS Đ.235 theo hiểu biết sẵn có (chưa đối chiếu toàn văn) | cao | cần duyệt |
-| G-18 | Ngày hết thời hiệu D là ngày cuối còn thời hiệu; "Đã hết" từ ngày D + 1 | Cần định nghĩa để chấm mức cảnh báo | vừa | cần duyệt |
-| G-19 | Sổ ĐC không có cảnh báo và chuông; chỉ hiện còn hay hết thời hiệu | Sổ ĐC không có việc phải làm khi hết thời hiệu | vừa | cần duyệt |
-| G-20 | Huỷ phục hồi, huỷ ghi nhận hết thời hiệu chỉ cho Vụ việc, trong 7 ngày | Cần đường sửa sai; Vụ án đã nhận quản trị sửa bằng hành động mới | vừa | cần duyệt |
-| G-21 | Vụ việc chưa tính được thời hiệu vẫn ghi nhận hết thời hiệu được, kèm lý do | Production: 0/504 Vụ việc TĐC có phân loại | vừa | cần duyệt |
-| G-22 | Đổi ngưỡng có hiệu lực ngay; đổi số năm thời hiệu thì cập nhật ngay ngày hết thời hiệu của mọi bản ghi tự tính | Một quy tắc cho cả sổ | vừa | cần duyệt |
-| G-23 | Đường cũ sang "Phục hồi nguồn tin" được nhận như lệnh phục hồi và đi tiếp về trạng thái trước | Không để đường cũ làm lệch sổ | vừa | cần duyệt |
-| G-24 | Tổ trưởng nhận chuông là thành viên được đánh dấu tổ trưởng của tổ lưu giữ | Hệ thống đã có dấu tổ trưởng trên thành viên tổ | thấp | cần duyệt |
-| G-25 | Xoá mềm vẫn chỉ cho hồ sơ ở Tiếp nhận; hồ sơ có bản ghi sổ hiệu lực bị từ chối với lời báo dẫn tới bản ghi | Tránh bản ghi mồ côi còn hạn pháp lý | vừa | cần duyệt |
-| G-26 | Rà soát ghi kỳ Tháng / 6 tháng / Năm nhưng cờ quá kỳ chỉ tính theo một kỳ cấu hình | TTLT 01/2020 nêu ba kỳ; cảnh báo riêng từng kỳ để sau | thấp | cần duyệt |
-| G-27 | Lưu trữ chỉ cho bản ghi đã kết thúc | Bản ghi đang hiệu lực còn hạn pháp lý, không được ẩn | vừa | cần duyệt |
-| G-28 | Thêm hành động pháp lý `DISCONTINUE_SUSPENDED` (Tạm đình chỉ → Đình chỉ, căn cứ khác thời hiệu) | Danh mục hành động không có đường đình chỉ Vụ án đang TĐC ngoài lý do thời hiệu | cao | cần duyệt |
-| G-29 | Trước khi phiên bản quy tắc chứa `RESTORE_DISCONTINUED` và `DISCONTINUE_SUSPENDED` được phát hành (soạn → duyệt hai người → phát hành), hai hành động chưa dùng được trên production; màn hình nêu rõ lý do | Hành động pháp lý chỉ chạy theo phiên bản quy tắc đã phát hành | cao | cần duyệt |
-| G-30 | Phân công ĐTV (đơn, hàng loạt) cho Vụ việc đang TĐC chỉ đổi ĐTV, không đưa Vụ việc ra khỏi TĐC (trước đây đổi sang Đang xác minh) | Ra khỏi TĐC phải có QĐ phục hồi và đi qua sổ | cao | cần duyệt |
-| G-31 | Vụ việc do quy trình xử lý giữ hạn: sau phục hồi sổ không ghi hạn giải quyết, quy trình dời hạn bước | Một hồ sơ chỉ có một nơi giữ hạn | vừa | cần duyệt |
-| G-32 | Không có thao tác gỡ liên kết hồ sơ khỏi bản ghi; gắn sai thì ADMIN "Đóng do đối soát" rồi chạy đối soát. Bỏ gộp chỉ khi bản ghi đích chưa đổi kể từ lúc gộp | Gỡ liên kết để lại hồ sơ đang TĐC không có bản ghi (trái BR-03); Bỏ gộp muộn xoá việc đã làm sau đó | cao | cần duyệt |
-| G-33 | Lùi bằng gỡ bảng chỉ cho phép khi sổ chưa có bản ghi nhập tay/Excel/rà soát; sau khi đã dùng, lùi = tắt công tắc và xuất Excel đầy đủ trước khi gỡ | Dữ liệu nhập tay, Excel, rà soát chỉ nằm ở bảng mới | cao | cần duyệt |
-| G-34 | Huỷ phục hồi, huỷ ghi nhận gỡ các dòng lịch sử trạng thái do lần đó sinh ra; báo cáo đếm như chưa từng phục hồi | Dòng đảo chiều làm báo cáo đếm thêm một lần TĐC | vừa | cần duyệt |
-| G-35 | Người dùng không tắt được chuông của sổ | Chuông gắn với hạn pháp lý | vừa | cần duyệt |
-| G-36 | Bản ghi đã kết thúc giữ giá trị lúc kết thúc; lần TĐC sau không kế thừa thời hiệu sửa tay của lần trước, chỉ hiện gợi ý | Bản ghi lịch sử phải bất biến | vừa | cần duyệt |
+| G-17 | Không phục hồi bản ghi đã hết thời hiệu, trừ khi người có quyền sửa thời hiệu kèm lý do | BLTTHS Đ.235 theo hiểu biết sẵn có (chưa đối chiếu toàn văn) | cao | đã duyệt |
+| G-18 | Ngày hết thời hiệu D là ngày cuối còn thời hiệu; "Đã hết" từ ngày D + 1 | Cần định nghĩa để chấm mức cảnh báo | vừa | đã duyệt |
+| G-19 | Sổ ĐC không có cảnh báo và chuông; chỉ hiện còn hay hết thời hiệu | Sổ ĐC không có việc phải làm khi hết thời hiệu | vừa | đã duyệt |
+| G-20 | Huỷ phục hồi, huỷ ghi nhận hết thời hiệu chỉ cho Vụ việc, trong 7 ngày | Cần đường sửa sai; Vụ án đã nhận quản trị sửa bằng hành động mới | vừa | đã duyệt |
+| G-21 | Vụ việc chưa tính được thời hiệu vẫn ghi nhận hết thời hiệu được, kèm lý do | Production: 0/504 Vụ việc TĐC có phân loại | vừa | đã duyệt |
+| G-22 | Đổi ngưỡng có hiệu lực ngay; đổi số năm thời hiệu thì cập nhật ngay ngày hết thời hiệu của mọi bản ghi tự tính | Một quy tắc cho cả sổ | vừa | đã duyệt |
+| G-23 | Đường cũ sang "Phục hồi nguồn tin" được nhận như lệnh phục hồi và đi tiếp về trạng thái trước | Không để đường cũ làm lệch sổ | vừa | đã duyệt |
+| G-24 | Tổ trưởng nhận chuông là thành viên được đánh dấu tổ trưởng của tổ lưu giữ | Hệ thống đã có dấu tổ trưởng trên thành viên tổ | thấp | đã duyệt |
+| G-25 | Xoá mềm vẫn chỉ cho hồ sơ ở Tiếp nhận; hồ sơ có bản ghi sổ hiệu lực bị từ chối với lời báo dẫn tới bản ghi | Tránh bản ghi mồ côi còn hạn pháp lý | vừa | đã duyệt |
+| G-26 | Rà soát ghi kỳ Tháng / 6 tháng / Năm nhưng cờ quá kỳ chỉ tính theo một kỳ cấu hình | TTLT 01/2020 nêu ba kỳ; cảnh báo riêng từng kỳ để sau | thấp | đã duyệt |
+| G-27 | Lưu trữ chỉ cho bản ghi đã kết thúc | Bản ghi đang hiệu lực còn hạn pháp lý, không được ẩn | vừa | đã duyệt |
+| G-28 | Thêm hành động pháp lý `DISCONTINUE_SUSPENDED` (Tạm đình chỉ → Đình chỉ, căn cứ khác thời hiệu) | Danh mục hành động không có đường đình chỉ Vụ án đang TĐC ngoài lý do thời hiệu | cao | đã duyệt |
+| G-29 | Trước khi phiên bản quy tắc chứa `RESTORE_DISCONTINUED` và `DISCONTINUE_SUSPENDED` được phát hành (soạn → duyệt hai người → phát hành), hai hành động chưa dùng được trên production; màn hình nêu rõ lý do | Hành động pháp lý chỉ chạy theo phiên bản quy tắc đã phát hành | cao | đã duyệt |
+| G-30 | Phân công ĐTV (đơn, hàng loạt) cho Vụ việc đang TĐC chỉ đổi ĐTV, không đưa Vụ việc ra khỏi TĐC (trước đây đổi sang Đang xác minh) | Ra khỏi TĐC phải có QĐ phục hồi và đi qua sổ | cao | đã duyệt |
+| G-31 | Vụ việc do quy trình xử lý giữ hạn: sau phục hồi sổ không ghi hạn giải quyết, quy trình dời hạn bước | Một hồ sơ chỉ có một nơi giữ hạn | vừa | đã duyệt |
+| G-32 | Không có thao tác gỡ liên kết hồ sơ khỏi bản ghi; gắn sai thì ADMIN "Đóng do đối soát" rồi chạy đối soát. Bỏ gộp chỉ khi bản ghi đích chưa đổi kể từ lúc gộp | Gỡ liên kết để lại hồ sơ đang TĐC không có bản ghi (trái BR-03); Bỏ gộp muộn xoá việc đã làm sau đó | cao | đã duyệt |
+| G-33 | Lùi bằng gỡ bảng chỉ cho phép khi sổ chưa có bản ghi nhập tay/Excel/rà soát; sau khi đã dùng, lùi = tắt công tắc và xuất Excel đầy đủ trước khi gỡ | Dữ liệu nhập tay, Excel, rà soát chỉ nằm ở bảng mới | cao | đã duyệt |
+| G-34 | Huỷ phục hồi, huỷ ghi nhận gỡ các dòng lịch sử trạng thái do lần đó sinh ra; báo cáo đếm như chưa từng phục hồi | Dòng đảo chiều làm báo cáo đếm thêm một lần TĐC | vừa | đã duyệt |
+| G-35 | Người dùng không tắt được chuông của sổ | Chuông gắn với hạn pháp lý | vừa | đã duyệt |
+| G-36 | Bản ghi đã kết thúc giữ giá trị lúc kết thúc; lần TĐC sau không kế thừa thời hiệu sửa tay của lần trước, chỉ hiện gợi ý | Bản ghi lịch sử phải bất biến | vừa | đã duyệt |
 
 ## 13. Phần tăng scope
 | Mã | Nội dung | Lý do | Nguồn | Số task |

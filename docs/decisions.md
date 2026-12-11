@@ -17,6 +17,7 @@
 ## Ảnh hưởng hành vi người dùng thấy
 | Ngày | Quyết định | Lý do | Phương án đã loại |
 | --- | --- | --- | --- |
+| 2026-12-11 | Chủ dự án duyệt toàn bộ bản tóm tắt Sổ TĐC/ĐC (`/sdlc approve all`): 33 giả định G-01..G-36 (trừ G-09, G-14, G-16 đã chốt) thành "đã duyệt"; giữ toàn bộ phần tăng scope T1..T13 | Duyệt tất cả | Không có |
 | 2026-12-11 | Phục hồi Vụ việc đưa về trạng thái trước khi TĐC; lịch sử ghi mốc Phục hồi trước 1 ms (K-04, F8) | Chủ dự án chốt B3 | Dừng ở "Phục hồi nguồn tin" |
 | 2026-12-11 | Phân công ĐTV cho Vụ việc đang TĐC chỉ đổi ĐTV, không đổi trạng thái (F4a) | Không để một thao tác phụ đưa hồ sơ ra khỏi TĐC mà không có QĐ phục hồi | Giữ hành vi cũ (tự sang Đang xác minh) |
 | 2026-12-11 | Thêm hành động pháp lý `RESTORE_DISCONTINUED` và `DISCONTINUE_SUSPENDED`; dùng được sau khi phát hành phiên bản quy tắc mới (F2, F3) | Yêu cầu phục hồi từ ĐC và đình chỉ Vụ án đang TĐC không làm được với danh mục hiện có | Chỉ hỗ trợ Vụ án chưa nhận quản trị |
