@@ -524,4 +524,108 @@ run('the daily deadline reminder, on PostgreSQL', () => {
       });
     });
   });
+
+  /**
+   * SPEC AC-R08 (reminders), as-is H8: the reminder of TODAY does not remind a record in Tam dinh chi (TAM_DINH_CHI) of
+   * a Vu viec or a Vu an, for the wrong reason: the scheduler lists the status among the statuses it treats as FINISHED
+   * (`TERMINAL_CASE_STATUSES`, `TERMINAL_INCIDENT_STATUSES`), next to the resolved and the terminated ones. Nothing in
+   * it says "paused". A petition in TAM_DINH_CHI is NOT in the scheduler's list and is reminded like a working one.
+   *
+   * Pinned in three ways: by what a run tells (overdue and near, to the same people as for a working record), by what
+   * the scheduler asks the database (the status exclusion is one list, with the finished statuses in it), and by what
+   * happens when the record is worked again (it is reminded at once, to the same people).
+   */
+  describe('a record in TAM_DINH_CHI', () => {
+    const record: Record<string, { id: string }> = {};
+    const link = (kind: 'incidents' | 'cases' | 'petitions', key: string) => `/${kind}/${record[key].id}`;
+    const asked: { model: 'case' | 'incident' | 'petition'; where: { status?: { notIn: string[] } } }[] = [];
+    let recording: DeadlineScheduler;
+
+    /** The scheduler's own queries, written down on their way to the database (before this suite narrows them). */
+    const recordingClient = (client: PrismaClient): PrismaClient =>
+      new Proxy(client, {
+        get(target, property, receiver) {
+          if (property !== 'case' && property !== 'incident' && property !== 'petition') return Reflect.get(target, property, receiver) as unknown;
+          const model = Reflect.get(target, property, receiver) as unknown as { findMany: (args: { where: { status?: { notIn: string[] } } }) => Promise<unknown> };
+          return new Proxy(model, {
+            get(inner, method, innerReceiver) {
+              if (method !== 'findMany') return Reflect.get(inner, method, innerReceiver) as unknown;
+              return (args: { where: { status?: { notIn: string[] } } }) => {
+                asked.push({ model: property, where: args.where });
+                return inner.findMany(args);
+              };
+            },
+          });
+        },
+      });
+
+    beforeAll(async () => {
+      const now = new Date();
+      const open = { investigatorId: id.u_investigator, assignedTeamId: id.team };
+      const noonIn = (days: number) => new Date(addDays(startOfDay(now), days).getTime() + 12 * 3_600_000);
+      const entered = { enteredById: id.u_enteredBy, assignedToId: id.u_assignee, assignedTeamId: id.team };
+
+      record.incidentOverdue = await incident('tdc vụ việc quá hạn', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.incidentNear = await incident('tdc vụ việc còn ba ngày', { ...open, status: 'TAM_DINH_CHI', deadline: noonIn(3) });
+      record.incidentResolved = await incident('tdc đối chứng đã giải quyết', { ...open, status: 'DA_GIAI_QUYET', deadline: subDays(now, 2) });
+      record.incidentWorking = await incident('tdc đối chứng đang xác minh', { ...open, status: 'DANG_XAC_MINH', deadline: subDays(now, 2) });
+      record.incidentResumed = await incident('tdc vụ việc được phục hồi', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.caseOverdue = await aCase('tdc vụ án quá hạn', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.caseNear = await aCase('tdc vụ án còn ba ngày', { ...open, status: 'TAM_DINH_CHI', deadline: noonIn(3) });
+      record.caseResolved = await aCase('tdc đối chứng đã kết luận', { ...open, status: 'DA_KET_LUAN', deadline: subDays(now, 2) });
+      record.caseResumed = await aCase('tdc vụ án được phục hồi', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.petitionOverdue = await petition('tdc đơn quá hạn', { ...entered, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.petitionNear = await petition('tdc đơn còn ba ngày', { ...entered, status: 'TAM_DINH_CHI', deadline: noonIn(3) });
+
+      recording = new DeadlineScheduler(recordingClient(onlyOwnRecords(scratch.db)) as never, new PushService(scratch.db as never));
+      await recording.checkDeadlines();
+    });
+
+    it('a suspended incident, overdue or near its deadline, is not reminded: it is told to nobody, as a resolved one is', async () => {
+      expect(await noticesFor(link('incidents', 'incidentOverdue'))).toEqual([]);
+      expect(await noticesFor(link('incidents', 'incidentNear'))).toEqual([]);
+      expect(await noticesFor(link('incidents', 'incidentResolved'))).toEqual([]);
+      // The same arrangement with a working record is reminded, so the silence is the status and nothing else.
+      expect(await noticesFor(link('incidents', 'incidentWorking'))).toEqual(['INCIDENT_OVERDUE grantee', 'INCIDENT_OVERDUE investigator', 'INCIDENT_OVERDUE member']);
+    });
+
+    it('a suspended case, overdue or near its deadline, is not reminded: it is told to nobody, as a concluded one is', async () => {
+      expect(await noticesFor(link('cases', 'caseOverdue'))).toEqual([]);
+      expect(await noticesFor(link('cases', 'caseNear'))).toEqual([]);
+      expect(await noticesFor(link('cases', 'caseResolved'))).toEqual([]);
+    });
+
+    it('a suspended petition IS reminded, overdue and near, like a working one: the scheduler does not list it', async () => {
+      expect(await noticesFor(link('petitions', 'petitionOverdue'))).toEqual(['PETITION_OVERDUE enteredBy', 'PETITION_OVERDUE grantee', 'PETITION_OVERDUE member']);
+      expect(await noticesFor(link('petitions', 'petitionNear'))).toEqual(['PETITION_DEADLINE_NEAR enteredBy', 'PETITION_DEADLINE_NEAR grantee', 'PETITION_DEADLINE_NEAR member']);
+    });
+
+    it('records no "told" mark for a suspended incident or case, so nothing is held back once it is worked again', async () => {
+      const ids = [record.incidentOverdue.id, record.incidentNear.id, record.caseOverdue.id, record.caseNear.id];
+      expect(await scratch.db.overdueNotification.count({ where: { resourceId: { in: ids } } })).toBe(0);
+    });
+
+    it('the reason: the exclusion is one list of statuses the scheduler treats as FINISHED, and TAM_DINH_CHI is in it with the resolved ones', () => {
+      const of = (model: 'case' | 'incident' | 'petition') => asked.filter((a) => a.model === model);
+      // Each kind is looked at twice (overdue, near), with the same exclusion.
+      expect(of('case').map((a) => a.where.status?.notIn)).toEqual([SILENT.case, SILENT.case]);
+      expect(of('incident').map((a) => a.where.status?.notIn)).toEqual([SILENT.incident, SILENT.incident]);
+      expect(SILENT.case).toEqual(expect.arrayContaining(['TAM_DINH_CHI', 'DA_KET_LUAN', 'DINH_CHI']));
+      expect(SILENT.incident).toEqual(expect.arrayContaining(['TAM_DINH_CHI', 'DA_GIAI_QUYET', 'KHONG_KHOI_TO']));
+      // The petition list has no suspended status in it.
+      expect(of('petition').map((a) => a.where.status?.notIn)).toEqual([SILENT.petition, SILENT.petition]);
+      expect(SILENT.petition).not.toContain('TAM_DINH_CHI');
+    });
+
+    it('once the record is worked again it is reminded at the next run, to the same people', async () => {
+      await scratch.db.incident.update({ where: { id: record.incidentResumed.id }, data: { status: 'DANG_XAC_MINH' } });
+      await scratch.db.case.update({ where: { id: record.caseResumed.id }, data: { status: 'DANG_DIEU_TRA' } });
+      expect(await noticesFor(link('incidents', 'incidentResumed'))).toEqual([]);
+
+      await recording.checkDeadlines();
+
+      expect(await noticesFor(link('incidents', 'incidentResumed'))).toEqual(['INCIDENT_OVERDUE grantee', 'INCIDENT_OVERDUE investigator', 'INCIDENT_OVERDUE member']);
+      expect(await noticesFor(link('cases', 'caseResumed'))).toEqual(['CASE_OVERDUE grantee', 'CASE_OVERDUE investigator', 'CASE_OVERDUE member']);
+    });
+  });
 });

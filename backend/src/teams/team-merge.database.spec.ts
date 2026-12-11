@@ -68,6 +68,8 @@ run('Team merge on PostgreSQL', () => {
     await db.dynReport.deleteMany({ where: { code: { startsWith: tag } } });
     await db.dataAccessGrant.deleteMany({ where: { teamId: { in: ids } } });
     await db.petition.deleteMany({ where: { senderName: { startsWith: tag } } });
+    await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
+    await db.case.deleteMany({ where: { name: { startsWith: tag } } });
     const wards = await db.wardAssignment.findMany({ where: { summary: { startsWith: tag } }, select: { id: true } });
     const wardIds = wards.map((w) => w.id);
     await db.wardAssignmentDecision.deleteMany({ where: { round: { assignmentId: { in: wardIds } } } });
@@ -504,6 +506,121 @@ run('Team merge on PostgreSQL', () => {
 
       await expect(service.undo(operationId, 'actor')).rejects.toMatchObject({ response: { code: 'TEAM_MERGE_NOT_UNDOABLE' } });
       await expect(service.undo('missing', 'actor')).rejects.toMatchObject({ status: 404 });
+    });
+  });
+
+  /**
+   * REGRESSION CONTRACT (SPEC AC-R07, as-is H7): what a merge and its undo do TODAY with the Vụ việc (incidents) and
+   * Vụ án (cases) of the source team that are in Tạm đình chỉ. Suspension is not a reason to hold a record back: a
+   * suspended record moves with the unit like any other, keeps every column except the unit, and undo puts it back.
+   * The suspension register changes how these records are listed; it must not change which unit holds them.
+   */
+  describe('a source team that holds suspended incidents and cases', () => {
+    const SUSPENDED_INCIDENT = 'TAM_DINH_CHI' as const;
+    const SUSPENDED_CASE = 'TAM_DINH_CHI' as const;
+
+    const incident = (assignedTeamId: string, status: 'TAM_DINH_CHI' | 'DANG_XAC_MINH', label: string) => {
+      n += 1;
+      return db.incident.create({
+        data: {
+          code: `${tag}-i${n}`,
+          name: `${tag} ${label}`,
+          status,
+          deadline: new Date('2026-05-01T00:00:00.000Z'),
+          assignedTeamId,
+          ...(status === 'TAM_DINH_CHI'
+            ? { soQuyetDinhTamDinhChiVV: '12/QD-TDC', ngayTamDinhChiVV: new Date('2026-03-10T00:00:00.000Z') }
+            : {}),
+        },
+      });
+    };
+    const lawCase = (assignedTeamId: string, status: 'TAM_DINH_CHI' | 'DANG_DIEU_TRA', label: string) => {
+      n += 1;
+      return db.case.create({
+        data: { name: `${tag} ${label}`, caseProvenance: 'DIRECT_DISCOVERY', status, assignedTeamId, deadline: new Date('2026-06-01T00:00:00.000Z') },
+      });
+    };
+
+    /** S holds 2 suspended + 1 working incident and 2 suspended + 1 working case; T holds one suspended of each kind. */
+    async function suspendedScenario() {
+      const S = await team({ name: `${tag}-S${++n}` });
+      const T = await team({ name: `${tag}-T${++n}` });
+      const sIncidents = [
+        await incident(S.id, SUSPENDED_INCIDENT, 's-inc-1'),
+        await incident(S.id, SUSPENDED_INCIDENT, 's-inc-2'),
+        await incident(S.id, 'DANG_XAC_MINH', 's-inc-work'),
+      ];
+      const sCases = [
+        await lawCase(S.id, SUSPENDED_CASE, 's-case-1'),
+        await lawCase(S.id, SUSPENDED_CASE, 's-case-2'),
+        await lawCase(S.id, 'DANG_DIEU_TRA', 's-case-work'),
+      ];
+      const tIncident = await incident(T.id, SUSPENDED_INCIDENT, 't-inc');
+      const tCase = await lawCase(T.id, SUSPENDED_CASE, 't-case');
+      return { S, T, sIncidents, sCases, tIncident, tCase };
+    }
+    const moved = (summary: { moved: { table: string; column: string; count: number }[] }, table: string) =>
+      summary.moved.find((m) => m.table === table && m.column === 'assignedTeamId')?.count;
+
+    it('moves every incident and case of the source, suspended or not, and the preview reports the same numbers', async () => {
+      const s = await suspendedScenario();
+      const incidentsBefore = await db.incident.findMany({ where: { id: { in: s.sIncidents.map((i) => i.id) } }, orderBy: { code: 'asc' } });
+      const casesBefore = await db.case.findMany({ where: { id: { in: s.sCases.map((c) => c.id) } }, orderBy: { name: 'asc' } });
+      const targetIncidentBefore = await db.incident.findUniqueOrThrow({ where: { id: s.tIncident.id } });
+      const targetCaseBefore = await db.case.findUniqueOrThrow({ where: { id: s.tCase.id } });
+
+      const preview = await service.preview(s.S.id, s.T.id);
+      const result = await service.merge(s.S.id, s.T.id, 'actor');
+
+      // the numbers: 3 incidents and 3 cases moved (2 suspended + 1 working of each); the target's own do not count
+      expect(moved(result.summary, 'incidents')).toBe(3);
+      expect(moved(result.summary, 'cases')).toBe(3);
+      expect(preview.summary).toEqual(result.summary);
+      // every moved record now sits in the target and is otherwise exactly as it was: status, decision columns, dates
+      const incidentsAfter = await db.incident.findMany({ where: { id: { in: s.sIncidents.map((i) => i.id) } }, orderBy: { code: 'asc' } });
+      const casesAfter = await db.case.findMany({ where: { id: { in: s.sCases.map((c) => c.id) } }, orderBy: { name: 'asc' } });
+      expect(incidentsAfter).toEqual(incidentsBefore.map((row) => ({ ...row, assignedTeamId: s.T.id })));
+      expect(casesAfter).toEqual(casesBefore.map((row) => ({ ...row, assignedTeamId: s.T.id })));
+      expect(incidentsAfter.filter((i) => i.status === 'TAM_DINH_CHI')).toHaveLength(2);
+      expect(casesAfter.filter((c) => c.status === 'TAM_DINH_CHI')).toHaveLength(2);
+      // the target's own records are untouched
+      expect(await db.incident.findUniqueOrThrow({ where: { id: s.tIncident.id } })).toEqual(targetIncidentBefore);
+      expect(await db.case.findUniqueOrThrow({ where: { id: s.tCase.id } })).toEqual(targetCaseBefore);
+    });
+
+    it('undo gives back exactly the records that were moved, suspended ones included, with nothing skipped', async () => {
+      const s = await suspendedScenario();
+      const incidentsBefore = await db.incident.findMany({ where: { id: { in: s.sIncidents.map((i) => i.id) } }, orderBy: { code: 'asc' } });
+      const casesBefore = await db.case.findMany({ where: { id: { in: s.sCases.map((c) => c.id) } }, orderBy: { name: 'asc' } });
+      const { operationId } = await service.merge(s.S.id, s.T.id, 'actor');
+
+      const undone = await service.undo(operationId, 'actor2');
+
+      expect(undone.skipped).toBe(0);
+      expect(undone.skippedItems).toEqual([]);
+      expect(await db.incident.findMany({ where: { id: { in: s.sIncidents.map((i) => i.id) } }, orderBy: { code: 'asc' } })).toEqual(incidentsBefore);
+      expect(await db.case.findMany({ where: { id: { in: s.sCases.map((c) => c.id) } }, orderBy: { name: 'asc' } })).toEqual(casesBefore);
+      // the target's own suspended records never left the target
+      expect((await db.incident.findUniqueOrThrow({ where: { id: s.tIncident.id } })).assignedTeamId).toBe(s.T.id);
+      expect((await db.case.findUniqueOrThrow({ where: { id: s.tCase.id } })).assignedTeamId).toBe(s.T.id);
+    });
+
+    it('undo leaves a suspended record that was handed to a third unit since the merge where it is, and reports it by table', async () => {
+      const s = await suspendedScenario();
+      const other = await team();
+      const { operationId } = await service.merge(s.S.id, s.T.id, 'actor');
+      await db.incident.update({ where: { id: s.sIncidents[0].id }, data: { assignedTeamId: other.id } });
+      await db.case.update({ where: { id: s.sCases[0].id }, data: { assignedTeamId: other.id } });
+
+      const undone = await service.undo(operationId, 'actor2');
+
+      expect((await db.incident.findUniqueOrThrow({ where: { id: s.sIncidents[0].id } })).assignedTeamId).toBe(other.id);
+      expect((await db.case.findUniqueOrThrow({ where: { id: s.sCases[0].id } })).assignedTeamId).toBe(other.id);
+      expect((await db.incident.findUniqueOrThrow({ where: { id: s.sIncidents[1].id } })).assignedTeamId).toBe(s.S.id);
+      expect((await db.case.findUniqueOrThrow({ where: { id: s.sCases[1].id } })).assignedTeamId).toBe(s.S.id);
+      expect(undone.skipped).toBe(2);
+      expect(undone.skippedItems).toEqual(expect.arrayContaining([{ table: 'incidents', count: 1 }, { table: 'cases', count: 1 }]));
+      expect(undone.skippedItems).toHaveLength(2);
     });
   });
 
