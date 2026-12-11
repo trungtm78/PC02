@@ -23,7 +23,12 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { AuthService } from '../auth/auth.service';
 import { UnitScopeService } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
-import { buildPetitionScopeFilter } from '../common/utils/scope-filter.util';
+import {
+  buildPetitionScopeFilter,
+  buildScopeFilter,
+  recordInScope,
+  scopeConditions,
+} from '../common/utils/scope-filter.util';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { AuthzService, MAX_SNAPSHOT_AGE_MS } from './authz.service';
 import { AuthzScopeService } from './authz-scope.service';
@@ -358,3 +363,511 @@ run('permissions by team enforced, end to end on PostgreSQL', () => {
     });
   });
 });
+
+/**
+ * REGRESSION CONTRACT (owner's order 16/11/2026, SPEC AC-R11, BR-18): the data scope of petitions, incidents, cases and
+ * ward assignments does not change when record subjects are added to the permission engine.
+ *
+ * Every reach (OWN, TEAM, TEAM_OWN, TEAM_TREE, ALL) is held, for reading and for changing, over each of the four
+ * subjects, by one person; the real configuration tables, `AuthzService` and `AuthzScopeService` turn it into a scope,
+ * and the list query of each subject runs on the real database. What is pinned is the condition the filter generates
+ * and the records that come back. The expected values come from the specification of each reach, not from running the
+ * code:
+ *   OWN        records the person owns, in any team and unassigned ones too;
+ *   TEAM       records assigned to exactly the team that gives the reach: not the team under it, not unassigned ones;
+ *   TEAM_OWN   exactly OWN and TEAM together;
+ *   TEAM_TREE  the team and the teams under it, records of the people of those teams wherever they sit, and unassigned
+ *              records ("as today");
+ *   ALL        every record.
+ * A ward assignment is reached by its team alone: its TEAM_TREE is the teams, never their people, and a request always
+ * has a team (so it has no unassigned records).
+ *
+ * Do not edit these expectations to make a test pass. A change meant to alter one of them needs the owner's decision
+ * first.
+ */
+run(
+  'the scope of every reach over the four record subjects, on PostgreSQL',
+  () => {
+    jest.setTimeout(120_000);
+    type Reach = 'OWN' | 'TEAM' | 'TEAM_OWN' | 'TEAM_TREE' | 'ALL';
+    const REACHES: readonly Reach[] = [
+      'OWN',
+      'TEAM',
+      'TEAM_OWN',
+      'TEAM_TREE',
+      'ALL',
+    ];
+    const SUBJECTS = [
+      'Case',
+      'Incident',
+      'Petition',
+      'WardAssignment',
+    ] as const;
+    type Subject = (typeof SUBJECTS)[number];
+    /** The person who holds each reach; all five sit in team T. */
+    const HOLDER: Record<Reach, string> = {
+      OWN: 'own',
+      TEAM: 'team',
+      TEAM_OWN: 'teamOwn',
+      TEAM_TREE: 'tree',
+      ALL: 'all',
+    };
+    const HOLDERS = REACHES.map((r) => HOLDER[r]);
+    const OWNER_COLUMN: Record<Subject, 'investigatorId' | 'enteredById'> = {
+      Case: 'investigatorId',
+      Incident: 'investigatorId',
+      Petition: 'enteredById',
+      WardAssignment: 'enteredById',
+    };
+    const isTeamBound = (subject: Subject): boolean =>
+      subject === 'WardAssignment';
+
+    let db: PrismaClient;
+    let pg: Client;
+    let authz: AuthzService;
+    let scopes: AuthzScopeService;
+    const tag = `rm-${randomUUID().slice(0, 8)}`;
+    const id: Record<string, string> = {};
+
+    /** The real client, except that the mode row says ENFORCE (the scratch database is shared; it is not written). */
+    const enforced = (client: PrismaClient): PrismaClient =>
+      new Proxy(client, {
+        get(target, property, receiver) {
+          if (property !== 'systemSetting')
+            return Reflect.get(target, property, receiver) as unknown;
+          return new Proxy(target.systemSetting, {
+            get(setting, method, settingReceiver) {
+              if (method !== 'findUnique')
+                return Reflect.get(setting, method, settingReceiver) as unknown;
+              return (args: { where: { key: string } }) =>
+                args.where.key === SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO
+                  ? Promise.resolve({ key: args.where.key, value: 'ENFORCE' })
+                  : setting.findUnique(args as never);
+            },
+          });
+        },
+      });
+
+    interface GridRecord {
+      label: string;
+      team: 'T' | 'T1' | 'U' | null;
+      owner: string;
+    }
+    const gridRecord = (
+      team: GridRecord['team'],
+      owner: string,
+    ): GridRecord => ({ label: `${team ?? 'none'}-by-${owner}`, team, owner });
+    /** Records that have a team: the grid of a ward assignment (a request always belongs to a ward unit). */
+    const ASSIGNED_GRID: GridRecord[] = [
+      gridRecord('T', 'mate'),
+      gridRecord('T1', 'kid'),
+      gridRecord('U', 'stranger'),
+      gridRecord('U', 'mate'),
+      ...HOLDERS.map((h) => gridRecord('U', h)),
+    ];
+    /** Plus the unassigned records the other three subjects can have. */
+    const UNASSIGNED_GRID: GridRecord[] = [
+      ...HOLDERS.map((h) => gridRecord(null, h)),
+      gridRecord(null, 'mate'),
+      gridRecord(null, 'stranger'),
+    ];
+    const gridOf = (subject: Subject): GridRecord[] =>
+      isTeamBound(subject)
+        ? ASSIGNED_GRID
+        : [...ASSIGNED_GRID, ...UNASSIGNED_GRID];
+
+    /** The labels a person holding `reach` gets, from the specification of the reach (see the header above). */
+    function expectedLabels(
+      reach: Reach,
+      holder: string,
+      subject: Subject,
+    ): string[] {
+      const bound = isTeamBound(subject);
+      const mine = [`U-by-${holder}`, ...(bound ? [] : [`none-by-${holder}`])];
+      switch (reach) {
+        case 'OWN':
+          return mine;
+        case 'TEAM':
+          return ['T-by-mate'];
+        case 'TEAM_OWN':
+          return ['T-by-mate', ...mine];
+        case 'TEAM_TREE':
+          return bound
+            ? ['T-by-mate', 'T1-by-kid']
+            : [
+                'T-by-mate',
+                'T1-by-kid',
+                'U-by-mate',
+                ...HOLDERS.map((h) => `U-by-${h}`),
+                ...HOLDERS.map((h) => `none-by-${h}`),
+                'none-by-mate',
+                'none-by-stranger',
+              ];
+        case 'ALL':
+          return gridOf(subject).map((r) => r.label);
+      }
+    }
+
+    /** The conditions (to be OR-ed) the filter must hold for `reach`; `null` = no condition at all. */
+    function expectedConditions(
+      reach: Reach,
+      holder: string,
+      subject: Subject,
+    ): Record<string, unknown>[] | null {
+      const owner = OWNER_COLUMN[subject];
+      switch (reach) {
+        case 'OWN':
+          return [{ [owner]: id[holder] }];
+        case 'TEAM':
+          return [{ assignedTeamId: { in: [id.T] } }];
+        case 'TEAM_OWN':
+          return [{ [owner]: id[holder] }, { assignedTeamId: { in: [id.T] } }];
+        case 'TEAM_TREE':
+          return [
+            ...(isTeamBound(subject)
+              ? []
+              : [
+                  {
+                    [owner]: {
+                      in: [...HOLDERS, 'mate', 'kid'].map((p) => id[p]),
+                    },
+                  },
+                ]),
+            { assignedTeamId: { in: [id.T, id.T1] } },
+            { assignedTeamId: null },
+          ];
+        case 'ALL':
+          return null;
+      }
+    }
+
+    /** Lists inside a condition do not promise an order: compare them sorted. */
+    const canonical = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(canonical);
+      if (value && typeof value === 'object') {
+        return Object.fromEntries(
+          Object.entries(value).map(([key, inner]) => [
+            key,
+            key === 'in' && Array.isArray(inner)
+              ? [...(inner as string[])].sort()
+              : canonical(inner),
+          ]),
+        );
+      }
+      return value;
+    };
+
+    /** The filter the list of each subject runs, from the helper its module uses. */
+    const listFilter = (
+      subject: Subject,
+      scope: Awaited<ReturnType<typeof scopeOf>>,
+      op: 'read' | 'write',
+    ): Record<string, unknown> | null => {
+      if (subject === 'Petition') return buildPetitionScopeFilter(scope, op);
+      if (subject === 'WardAssignment') {
+        const conditions = scopeConditions(scope, op, 'WardAssignment');
+        return conditions === null ? null : { OR: conditions };
+      }
+      return buildScopeFilter(scope, op, subject);
+    };
+
+    /** The records of this suite, of one subject, that the filter lets through, by label. */
+    async function listed(
+      subject: Subject,
+      filter: Record<string, unknown> | null,
+    ): Promise<string[]> {
+      const and = (own: Record<string, unknown>) => ({
+        AND: [own, ...(filter ? [filter] : [])],
+      });
+      const strip = (name: string) => name.slice(tag.length + 1);
+      switch (subject) {
+        case 'Case':
+          return (
+            await db.case.findMany({
+              where: and({ name: { startsWith: `${tag}:` } }) as never,
+              select: { name: true },
+            })
+          )
+            .map((r) => strip(r.name))
+            .sort();
+        case 'Incident':
+          return (
+            await db.incident.findMany({
+              where: and({ code: { startsWith: `${tag}:` } }) as never,
+              select: { code: true },
+            })
+          )
+            .map((r) => strip(r.code))
+            .sort();
+        case 'Petition':
+          return (
+            await db.petition.findMany({
+              where: and({ stt: { startsWith: `${tag}:` } }) as never,
+              select: { stt: true },
+            })
+          )
+            .map((r) => strip(r.stt))
+            .sort();
+        case 'WardAssignment':
+          return (
+            await db.wardAssignment.findMany({
+              where: and({ summary: { startsWith: `${tag}:` } }) as never,
+              select: { summary: true },
+            })
+          )
+            .map((r) => strip(r.summary))
+            .sort();
+      }
+    }
+
+    const scopeOf = (who: string) =>
+      new UnitScopeService(
+        db as never,
+        new Proxy(
+          {},
+          {
+            get: () => () =>
+              Promise.reject(new Error('the role path was taken')),
+          },
+        ) as never,
+      ).resolveScope(id[who], `${tag}-officer`, false);
+
+    beforeAll(async () => {
+      const u = new URL(url!);
+      if (
+        u.hostname !== '127.0.0.1' ||
+        ![
+          '/pc02_dynamic_reports_test',
+          '/pc02_goiy_scope_test',
+          '/pc02_unit_chart_test',
+        ].includes(u.pathname)
+      ) {
+        throw new Error(
+          'Refused: DYN_REPORTS_DATABASE_URL must point at a local scratch database',
+        );
+      }
+      db = new PrismaClient({
+        adapter: new PrismaPg({ connectionString: url! }),
+      });
+      pg = new Client({ connectionString: url! });
+      await pg.connect();
+      await installTriggerSection(
+        pg,
+        '20261114100000_authz_foundation',
+        'authz_bump',
+      );
+
+      const perm: Record<string, string> = {};
+      for (const subject of SUBJECTS) {
+        for (const action of ['read', 'edit']) {
+          perm[`${action}:${subject}`] = (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id;
+        }
+      }
+      // The role holds nothing and no team is configured: what a person has is exactly the personal grants below.
+      id.role = (await db.role.create({ data: { name: `${tag}-officer` } })).id;
+      for (const name of [...HOLDERS, 'mate', 'kid', 'stranger']) {
+        id[name] = (
+          await db.user.create({
+            data: {
+              username: `${tag}-${name}`,
+              passwordHash: 'x',
+              roleId: id.role,
+              isActive: true,
+            },
+          })
+        ).id;
+      }
+      // T has T1 under it; U is another team.
+      id.T = (
+        await db.team.create({ data: { code: `${tag}-T`, name: `${tag} T` } })
+      ).id;
+      id.T1 = (
+        await db.team.create({
+          data: { code: `${tag}-T1`, name: `${tag} T1`, parentId: id.T },
+        })
+      ).id;
+      id.U = (
+        await db.team.create({ data: { code: `${tag}-U`, name: `${tag} U` } })
+      ).id;
+      await db.userTeam.createMany({
+        data: [...HOLDERS, 'mate']
+          .map((name) => ({ userId: id[name], teamId: id.T }))
+          .concat([
+            { userId: id.kid, teamId: id.T1 },
+            { userId: id.stranger, teamId: id.U },
+          ]),
+      });
+      // One person per reach, the reach given for reading and for changing every subject.
+      await db.userPermissionOverride.createMany({
+        data: REACHES.flatMap((reach) =>
+          Object.values(perm).map((permissionId) => ({
+            userId: id[HOLDER[reach]],
+            permissionId,
+            effect: 'GRANT' as const,
+            reach,
+            reason: `${tag} reach matrix`,
+          })),
+        ),
+      });
+
+      const teamOf = (team: GridRecord['team']): string | null =>
+        team === null ? null : id[team];
+      for (const subject of SUBJECTS) {
+        for (const r of gridOf(subject)) {
+          const owner = id[r.owner];
+          const assignedTeamId = teamOf(r.team);
+          const key = `${tag}:${r.label}`;
+          if (subject === 'Case')
+            await db.case.create({
+              data: {
+                name: key,
+                caseProvenance: 'DIRECT_DISCOVERY',
+                investigatorId: owner,
+                assignedTeamId,
+              } as never,
+            });
+          if (subject === 'Incident')
+            await db.incident.create({
+              data: {
+                code: key,
+                name: key,
+                investigatorId: owner,
+                assignedTeamId,
+              } as never,
+            });
+          if (subject === 'Petition') {
+            await db.petition.create({
+              data: {
+                stt: key,
+                receivedDate: new Date('2026-01-05T00:00:00Z'),
+                senderName: key,
+                enteredById: owner,
+                assignedTeamId,
+              } as never,
+            });
+          }
+          if (subject === 'WardAssignment') {
+            await db.wardAssignment.create({
+              data: {
+                status: 'SUBMITTED',
+                assignedTeamId: assignedTeamId!,
+                enteredById: owner,
+                caseType: 'CASE',
+                summary: key,
+                content: 'c',
+                entryOfficerName: 'x',
+                submissionCount: 1,
+              },
+            });
+          }
+        }
+      }
+
+      AuthzService.enforceAvailable = true;
+      authz = new AuthzService(enforced(db) as never);
+      scopes = new AuthzScopeService(authz);
+      await authz.refresh();
+      scopes.onApplicationBootstrap();
+    });
+
+    afterAll(async () => {
+      scopes?.onModuleDestroy();
+      setEnforcement(null);
+      AuthzService.enforceAvailable = false;
+      authz?.onModuleDestroy();
+      await db.wardAssignment.deleteMany({
+        where: { summary: { startsWith: `${tag}:` } },
+      });
+      await db.petition.deleteMany({
+        where: { stt: { startsWith: `${tag}:` } },
+      });
+      await db.incident.deleteMany({
+        where: { code: { startsWith: `${tag}:` } },
+      });
+      await db.case.deleteMany({ where: { name: { startsWith: `${tag}:` } } });
+      await db.userPermissionOverride.deleteMany({
+        where: { user: { username: { startsWith: tag } } },
+      });
+      await db.userTeam.deleteMany({
+        where: { team: { code: { startsWith: tag } } },
+      });
+      await db.team.deleteMany({
+        where: { code: { startsWith: tag }, parentId: { not: null } },
+      });
+      await db.team.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.user.deleteMany({ where: { username: { startsWith: tag } } });
+      await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+      await pg.end();
+      await db.$disconnect();
+    });
+
+    const CASES = REACHES.flatMap((reach) =>
+      SUBJECTS.flatMap((subject) =>
+        (['read', 'write'] as const).map((op) => [reach, subject, op] as const),
+      ),
+    );
+
+    it('covers five reaches, four subjects and two operations', () => {
+      expect(CASES).toHaveLength(40);
+    });
+
+    it.each(CASES)(
+      '%s over %s (%s): the condition generated and the records the database returns',
+      async (reach, subject, op) => {
+        const holder = HOLDER[reach];
+        const scope = await scopeOf(holder);
+        const conditions = expectedConditions(reach, holder, subject);
+
+        expect(canonical(scopeConditions(scope, op, subject))).toEqual(
+          canonical(conditions),
+        );
+        const filter = listFilter(subject, scope, op);
+        expect(canonical(filter)).toEqual(
+          canonical(conditions === null ? null : { OR: conditions }),
+        );
+
+        const expected = expectedLabels(reach, holder, subject).sort();
+        if (subject === 'WardAssignment' && reach === 'TEAM_TREE') {
+          // OBSERVED DEFECT, pinned as it is today (not a requirement): the conditions of a person who reaches teams "as
+          // today" and sits in no ward unit include "unassigned" (assignedTeamId is null), and a ward request's team is a
+          // required column, so Prisma refuses the query instead of the branch matching nothing. The branch is the only
+          // thing wrong: without it the list is exactly the teams' requests.
+          await expect(listed(subject, filter)).rejects.toMatchObject({
+            name: 'PrismaClientValidationError',
+          });
+          const withoutUnassigned = {
+            OR: (filter!.OR as Record<string, unknown>[]).filter(
+              (c) => c.assignedTeamId !== null,
+            ),
+          };
+          expect(await listed(subject, withoutUnassigned)).toEqual(expected);
+        } else {
+          expect(await listed(subject, filter)).toEqual(expected);
+        }
+
+        // The check of one record in hand agrees with the list on every record of the grid.
+        const agreeing = gridOf(subject)
+          .filter((r) =>
+            recordInScope(
+              {
+                assignedTeamId: r.team === null ? null : id[r.team],
+                ownerId: id[r.owner],
+              },
+              scope,
+              op,
+              subject,
+            ),
+          )
+          .map((r) => r.label)
+          .sort();
+        expect(agreeing).toEqual(expected);
+      },
+    );
+  },
+);

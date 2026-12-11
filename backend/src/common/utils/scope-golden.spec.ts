@@ -248,3 +248,291 @@ describe('REGRESSION CONTRACT: the precise scope of the three old subjects is th
     }).toMatchSnapshot();
   });
 });
+
+// ── Every reach, for the four record subjects that exist today: Case, Incident, Petition, WardAssignment ─────────────
+//
+// The tests above pin what the helpers answer for a given scope. These pin where the scope COMES FROM and what it does
+// to each record subject, one reach at a time: a person is given exactly one reach (OWN, TEAM, TEAM_OWN, TEAM_TREE or
+// ALL) over reading AND changing every one of the four subjects; the real engine turns that into a scope; the
+// conditions the scope generates and the records of a fixed grid it lets through are compared with values written down
+// from the specification of the reach, never from the code's output.
+//
+//   OWN        records the person owns, wherever they are, unassigned ones included;
+//   TEAM       records assigned to exactly the team that gives the reach (not the team under it, not unassigned ones);
+//   TEAM_OWN   exactly OWN and TEAM together;
+//   TEAM_TREE  the team and the teams under it, the records of the people of those teams, and unassigned records
+//              ("as today");
+//   ALL        every record, no condition at all.
+// A WardAssignment is team-bound: it is reached by its team, never through the people of the team, and a request is
+// never unassigned. Its TEAM_TREE therefore reaches the teams and nothing else.
+//
+// A subject added to the permission engine later changes nothing here: this block asks about the four subjects by name
+// and never about the list of subjects.
+
+const REACHES: readonly Reach[] = [
+  'OWN',
+  'TEAM',
+  'TEAM_OWN',
+  'TEAM_TREE',
+  'ALL',
+];
+const MATRIX_SUBJECTS = [
+  'Case',
+  'Incident',
+  'Petition',
+  'WardAssignment',
+] as const;
+type MatrixSubject = (typeof MATRIX_SUBJECTS)[number];
+/** The person who holds each reach: all of them sit in team T. */
+const HOLDER: Record<Reach, string> = {
+  OWN: 'own',
+  TEAM: 'team',
+  TEAM_OWN: 'teamOwn',
+  TEAM_TREE: 'tree',
+  ALL: 'all',
+};
+const HOLDERS = REACHES.map((r) => HOLDER[r]);
+/** The column that says who owns a record of each subject. */
+const OWNER_COLUMN: Record<MatrixSubject, 'investigatorId' | 'enteredById'> = {
+  Case: 'investigatorId',
+  Incident: 'investigatorId',
+  Petition: 'enteredById',
+  WardAssignment: 'enteredById',
+};
+const isTeamBound = (subject: MatrixSubject): boolean =>
+  subject === 'WardAssignment';
+
+/** Teams: T has T1 under it; U is another team. People: the five holders and `mate` sit in T, `kid` in T1, `stranger` in U. */
+function matrixSnapshot(): AuthzSnapshot {
+  const teams: OrgTeam[] = [
+    { id: 'T', parentId: null, active: true, wardId: null },
+    { id: 'T1', parentId: 'T', active: true, wardId: null },
+    { id: 'U', parentId: null, active: true, wardId: null },
+  ];
+  // The role holds nothing and no team is configured: what a person has is exactly the personal grants below.
+  const bare = (
+    id: string,
+    team: string,
+    overrides: UserInput['overrides'] = [],
+  ) => person(id, [team], { rolePermissions: [], overrides });
+  const grantsOf = (reach: Reach): UserInput['overrides'] =>
+    MATRIX_SUBJECTS.flatMap((subject) =>
+      (['read', 'edit'] as const).map((action) => ({
+        permission: `${action}:${subject}`,
+        effect: 'GRANT' as const,
+        reach,
+        expiresAt: null,
+      })),
+    );
+  const users = [
+    ...REACHES.map((r) => bare(HOLDER[r], 'T', grantsOf(r))),
+    bare('mate', 'T'),
+    bare('kid', 'T1'),
+    bare('stranger', 'U'),
+  ];
+  return {
+    revision: 'matrix',
+    mode: 'ENFORCE',
+    org: {
+      teams: new Map(teams.map((t) => [t.id, t])),
+      children: new Map([['T', ['T1']]]),
+      members: new Map([
+        ['T', [...HOLDERS, 'mate']],
+        ['T1', ['kid']],
+        ['U', ['stranger']],
+      ]),
+    },
+    config: { teamConfigs: new Map(), templates: new Map() },
+    users: new Map(users.map((u) => [u.id, u])),
+    teamNames: new Map(),
+    templateNames: new Map(),
+  };
+}
+
+function matrixScope(holder: string): DataScope {
+  const authz = new AuthzService({} as never);
+  jest.spyOn(authz, 'cached').mockReturnValue(matrixSnapshot());
+  jest.spyOn(authz, 'state').mockReturnValue('ENFORCE');
+  const scope = new AuthzScopeService(authz).scopeOf(
+    holder,
+    new Date('2026-12-11T03:00:00Z'),
+  );
+  if (!scope) throw new Error(`no scope for ${holder}`);
+  return scope;
+}
+
+interface GridRecord {
+  label: string;
+  assignedTeamId: string | null;
+  ownerId: string;
+}
+const gridRecord = (
+  assignedTeamId: string | null,
+  ownerId: string,
+): GridRecord => ({
+  label: `${assignedTeamId ?? 'none'}-by-${ownerId}`,
+  assignedTeamId,
+  ownerId,
+});
+/** Records that have a team: the grid of a WardAssignment (a request always belongs to a ward unit). */
+const ASSIGNED_GRID: GridRecord[] = [
+  gridRecord('T', 'mate'),
+  gridRecord('T1', 'kid'),
+  gridRecord('U', 'stranger'),
+  gridRecord('U', 'mate'),
+  ...HOLDERS.map((h) => gridRecord('U', h)),
+];
+/** Plus the unassigned records the other three subjects can have. */
+const UNASSIGNED_GRID: GridRecord[] = [
+  ...HOLDERS.map((h) => gridRecord(null, h)),
+  gridRecord(null, 'mate'),
+  gridRecord(null, 'stranger'),
+];
+const gridOf = (subject: MatrixSubject): GridRecord[] =>
+  isTeamBound(subject) ? ASSIGNED_GRID : [...ASSIGNED_GRID, ...UNASSIGNED_GRID];
+
+/** The labels of the grid a person holding `reach` sees, from the specification of the reach (see the header above). */
+function expectedLabels(
+  reach: Reach,
+  holder: string,
+  subject: MatrixSubject,
+): string[] {
+  const bound = isTeamBound(subject);
+  const mine = [`U-by-${holder}`, ...(bound ? [] : [`none-by-${holder}`])];
+  switch (reach) {
+    case 'OWN':
+      return mine;
+    case 'TEAM':
+      return ['T-by-mate'];
+    case 'TEAM_OWN':
+      return ['T-by-mate', ...mine];
+    case 'TEAM_TREE':
+      // Team-bound: the teams T and T1 only. Otherwise also what any person of T or T1 owns, and everything unassigned.
+      return bound
+        ? ['T-by-mate', 'T1-by-kid']
+        : [
+            'T-by-mate',
+            'T1-by-kid',
+            'U-by-mate',
+            ...HOLDERS.map((h) => `U-by-${h}`),
+            ...HOLDERS.map((h) => `none-by-${h}`),
+            'none-by-mate',
+            'none-by-stranger',
+          ];
+    case 'ALL':
+      return gridOf(subject).map((r) => r.label);
+  }
+}
+
+/** The conditions (to be OR-ed) a person holding `reach` is given for `subject`; `null` = no restriction. */
+function expectedConditions(
+  reach: Reach,
+  holder: string,
+  subject: MatrixSubject,
+): Record<string, unknown>[] | null {
+  const owner = OWNER_COLUMN[subject];
+  switch (reach) {
+    case 'OWN':
+      return [{ [owner]: holder }];
+    case 'TEAM':
+      return [{ assignedTeamId: { in: ['T'] } }];
+    case 'TEAM_OWN':
+      return [{ [owner]: holder }, { assignedTeamId: { in: ['T'] } }];
+    case 'TEAM_TREE':
+      // The people of T and T1 in the order the organisation lists them. A team-bound subject drops the people (its
+      // "unassigned" condition stays, and matches nothing because a request always has a team).
+      return [
+        ...(isTeamBound(subject)
+          ? []
+          : [{ [owner]: { in: [...HOLDERS, 'mate', 'kid'] } }]),
+        { assignedTeamId: { in: ['T', 'T1'] } },
+        { assignedTeamId: null },
+      ];
+    case 'ALL':
+      return null;
+  }
+}
+
+/** The filter each module runs to list the records of a subject, from the helper that module uses. */
+function listFilter(
+  subject: MatrixSubject,
+  scope: DataScope,
+  op: 'read' | 'write',
+): Record<string, unknown> | null {
+  if (subject === 'Petition') return buildPetitionScopeFilter(scope, op);
+  if (subject === 'WardAssignment') {
+    const conditions = scopeConditions(scope, op, 'WardAssignment');
+    return conditions === null ? null : { OR: conditions };
+  }
+  return buildScopeFilter(scope, op, subject);
+}
+
+const MATRIX_CASES = REACHES.flatMap((reach) =>
+  MATRIX_SUBJECTS.flatMap((subject) =>
+    (['read', 'write'] as const).map((op) => [reach, subject, op] as const),
+  ),
+);
+
+describe('REGRESSION CONTRACT: every reach, for each of the four record subjects, reading and changing', () => {
+  it('covers five reaches, four subjects and two operations', () => {
+    expect(MATRIX_CASES).toHaveLength(40);
+  });
+
+  it.each(MATRIX_CASES)(
+    '%s over %s (%s): the conditions generated and the records let through',
+    (reach, subject, op) => {
+      const holder = HOLDER[reach];
+      const scope = matrixScope(holder);
+      const conditions = expectedConditions(reach, holder, subject);
+
+      expect(scopeConditions(scope, op, subject)).toEqual(conditions);
+      expect(listFilter(subject, scope, op)).toEqual(
+        conditions === null ? null : { OR: conditions },
+      );
+
+      const seen = gridOf(subject)
+        .filter((r) =>
+          recordInScope(
+            { assignedTeamId: r.assignedTeamId, ownerId: r.ownerId },
+            scope,
+            op,
+            subject,
+          ),
+        )
+        .map((r) => r.label);
+      expect(seen.sort()).toEqual(
+        expectedLabels(reach, holder, subject).sort(),
+      );
+
+      if (op === 'read') {
+        // The detail route of every kind opens exactly the records the list shows.
+        const opened = gridOf(subject)
+          .filter((r) =>
+            recordReadable(
+              subject,
+              {
+                assignedTeamId: r.assignedTeamId,
+                investigatorId: r.ownerId,
+                enteredById: r.ownerId,
+              },
+              scope,
+            ),
+          )
+          .map((r) => r.label);
+        expect(opened.sort()).toEqual(seen.sort());
+      }
+    },
+  );
+
+  it('a person with no reach over a subject is given no condition that matches, whatever else they hold', () => {
+    for (const subject of MATRIX_SUBJECTS) {
+      for (const op of ['read', 'write'] as const) {
+        const scope = matrixScope('stranger');
+        expect(scopeConditions(scope, op, subject)).toEqual([]);
+        // The list of ward requests says "nothing" itself when there is no condition (`reach.length === 0`).
+        if (subject !== 'WardAssignment')
+          expect(isNoAccessFilter(listFilter(subject, scope, op))).toBe(true);
+      }
+    }
+  });
+});
