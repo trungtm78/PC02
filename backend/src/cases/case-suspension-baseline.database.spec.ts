@@ -294,30 +294,52 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
   });
 
   afterAll(async () => {
+    // A failed beforeAll may have left nothing to clean; the original error is the one to show.
+    if (!scratch) return;
     const { db } = scratch;
-    const mine = (
-      await db.case.findMany({
-        where: { name: { startsWith: tag } },
-        select: { id: true },
-      })
-    ).map((row) => row.id);
-    const users = [id.officer, id.investigator, id.statsInvestigator];
-    await db.auditLog.deleteMany({
-      where: { OR: [{ userId: { in: users } }, { subjectId: { in: mine } }] },
-    });
-    await db.caseStatusHistory.deleteMany({ where: { caseId: { in: mine } } });
-    await db.case.deleteMany({ where: { id: { in: mine } } });
-    await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
-    await db.caseRuleVersion.deleteMany({ where: { code: tag } });
-    await db.caseFieldDefinitionVersion.deleteMany({ where: { code: tag } });
-    await db.userTeam.deleteMany({ where: { teamId: id.team } });
-    await db.user.deleteMany({ where: { username: { startsWith: tag } } });
-    await db.role.deleteMany({ where: { name: { startsWith: tag } } });
-    await db.team.deleteMany({ where: { code: { startsWith: tag } } });
-    if (flagCreated) await db.featureFlag.deleteMany({ where: { key: FLAG } });
-    else if (flagWas !== null) await setSwitch(flagWas);
-    await permissions?.dropCreated();
-    await scratch.close();
+    try {
+      // Every delete is scoped by the tag of this suite, never by an id that may not exist.
+      const mine = (
+        await db.case.findMany({
+          where: { name: { startsWith: tag } },
+          select: { id: true },
+        })
+      ).map((row) => row.id);
+      const users = [id.officer, id.investigator, id.statsInvestigator].filter(
+        Boolean,
+      );
+      await db.auditLog.deleteMany({
+        where: {
+          OR: [{ userId: { in: users } }, { subjectId: { in: mine } }],
+        },
+      });
+      await db.caseStatusHistory.deleteMany({
+        where: { caseId: { in: mine } },
+      });
+      await db.case.deleteMany({ where: { id: { in: mine } } });
+      await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.caseRuleVersion.deleteMany({ where: { code: tag } });
+      await db.caseFieldDefinitionVersion.deleteMany({ where: { code: tag } });
+      await db.userTeam.deleteMany({
+        where: { team: { code: { startsWith: tag } } },
+      });
+      await db.user.deleteMany({ where: { username: { startsWith: tag } } });
+      await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+      await db.team.deleteMany({ where: { code: { startsWith: tag } } });
+    } finally {
+      // The governance switch is the database's: it is put back whatever happened above.
+      try {
+        if (flagCreated)
+          await db.featureFlag.deleteMany({ where: { key: FLAG } });
+        else if (flagWas !== null) await setSwitch(flagWas);
+      } finally {
+        try {
+          await permissions?.dropCreated();
+        } finally {
+          await scratch.close();
+        }
+      }
+    }
   });
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -506,6 +528,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(logs.map((l) => l.action)).toEqual(['CASE_UPDATED']);
     });
 
+    // observed behaviour; as-is.md differs (see PROGRESS)
     it('goes into discontinuance with the status alone: no date, no reason, no number is asked for', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       const {
@@ -537,6 +560,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       ]);
     });
 
+    // observed behaviour; as-is.md differs (see PROGRESS)
     it('takes the discontinuance decision number and date when they are sent', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       const { after, columns } = await apply(caseId, {
@@ -556,6 +580,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       ]);
     });
 
+    // observed behaviour; as-is.md differs (see PROGRESS)
     it('goes from suspension to discontinuance with the status alone, and the counter stays', async () => {
       const caseId = await make(C.TAM_DINH_CHI, {
         soLanTamDinhChi: 1,
@@ -611,6 +636,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       });
     });
 
+    // observed behaviour; as-is.md differs (see PROGRESS)
     it('comes back from discontinuance to investigating with the status alone: the resolution milestone is cleared', async () => {
       const caseId = await make(C.DINH_CHI, {
         ngayGiaiQuyet: new Date(DAY_ISO),
@@ -642,6 +668,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       });
     });
 
+    // observed behaviour; as-is.md differs (see PROGRESS)
     it('ignores a suspension counter sent by the caller: the counter is moved only by going into suspension', async () => {
       const caseId = await make(C.DANG_DIEU_TRA, { soLanTamDinhChi: 2 });
       const { after, columns } = await apply(caseId, {
@@ -842,6 +869,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           },
         );
 
+        // observed behaviour; as-is.md differs (see PROGRESS)
         it('lets a suspension counter sent by the caller go by: it is never written, so there is nothing to refuse', async () => {
           const caseId = await makeAdopted(C.DANG_DIEU_TRA, by, {
             soLanTamDinhChi: 2,
