@@ -41,15 +41,27 @@ export const STAY_ERROR = {
   DECISION_NUMBER_TOO_LONG: 'STAY_DECISION_NUMBER_TOO_LONG',
   /** A directory entry that does not exist (details: `{ field }`). */
   DIRECTORY_ENTRY_UNKNOWN: 'STAY_DIRECTORY_ENTRY_UNKNOWN',
+
+  // ── The record an entry is opened from (L1, BR-02, BR-20) ──
+  /** The incident or case does not exist, or is deleted (details: `{ recordKind }`). */
+  RECORD_NOT_FOUND: 'STAY_RECORD_NOT_FOUND',
+  /** The record changed since the person read it (details: `{ updatedAt }`, the stamp stored now). */
+  RECORD_CHANGED: 'STAY_RECORD_CHANGED',
+  /** The record already has an ACTIVE entry in that register (details: `{ entryId, code }`, to lead the person there). */
+  RECORD_ALREADY_IN_REGISTER: 'STAY_RECORD_ALREADY_IN_REGISTER',
+  /** The record's status does not allow the step (details: `{ status, target }`). */
+  RECORD_STATUS_NOT_ALLOWED: 'STAY_RECORD_STATUS_NOT_ALLOWED',
+  /** The request key was already used by a command on another record. */
+  REQUEST_KEY_REUSED: 'STAY_REQUEST_KEY_REUSED',
 } as const;
 
 export type StayErrorCode = (typeof STAY_ERROR)[keyof typeof STAY_ERROR];
 
 /**
- * The HTTP status each code travels with: 400 for an input that is wrong, 409 for a state the request cannot be done in.
- * Kept here, not at the throw sites, so a code means one thing whoever raises it.
+ * The HTTP status each code travels with: 400 for an input that is wrong, 404 for a record that is not there, 409 for a
+ * state the request cannot be done in. Kept here, not at the throw sites, so a code means one thing whoever raises it.
  */
-export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 409> = {
+export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.TRANSITION_NOT_ALLOWED]: 409,
   [STAY_ERROR.REGISTER_RECORD_KIND_INVALID]: 400,
   [STAY_ERROR.ARCHIVE_NOT_ENDED]: 409,
@@ -68,4 +80,19 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 409> = {
   [STAY_ERROR.BIRTH_YEAR_OUT_OF_RANGE]: 400,
   [STAY_ERROR.DECISION_NUMBER_TOO_LONG]: 400,
   [STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN]: 400,
+  [STAY_ERROR.RECORD_NOT_FOUND]: 404,
+  [STAY_ERROR.RECORD_CHANGED]: 409,
+  [STAY_ERROR.RECORD_ALREADY_IN_REGISTER]: 409,
+  [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
+  [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
 };
+
+/** Audit actions of the registers. WIRE FORMAT: the audit log is filtered by these. */
+export const STAY_AUDIT = {
+  ENTRY_CREATED: 'STAY_ENTRY_CREATED',
+} as const;
+
+/** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
+export const STAY_CHANGE_KIND = {
+  CREATE: 'CREATE',
+} as const;

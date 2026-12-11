@@ -1,8 +1,14 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit/audit.module';
+import { StayRegisterService } from './stay-register.service';
 
 /**
- * The stay registers ("Sổ Tạm đình chỉ", "Sổ Đình chỉ"). Providers and controllers join here as their tasks land; the
- * module is registered in `AppModule` from the start so the feature has one place to grow.
+ * The stay registers ("Sổ Tạm đình chỉ", "Sổ Đình chỉ"). `StayRegisterService` is the one door that opens and closes
+ * entries with the status of their records; it is exported for the modules whose status doors call it.
  */
-@Module({})
+@Module({
+  imports: [AuditModule],
+  providers: [StayRegisterService],
+  exports: [StayRegisterService],
+})
 export class StayRegisterModule {}

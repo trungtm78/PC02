@@ -1,0 +1,1085 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { randomUUID } from 'node:crypto';
+import {
+  IncidentStatus,
+  type Incident,
+  type Prisma,
+  type StayEntry,
+} from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import {
+  openScratchDatabase,
+  type ScratchDatabase,
+} from '../common/testing/scratch-database';
+import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import type { UpdateStatusDto } from '../incidents/dto/update-status.dto';
+import { IncidentsService } from '../incidents/incidents.service';
+import { STAY_ERROR } from './stay-register.codes';
+import {
+  StayRegisterService,
+  type SuspendIncidentInput,
+} from './stay-register.service';
+
+/**
+ * Suspending an incident (Vụ việc) through the one door of the register (SPEC L1, BR-02, BR-03, BR-04, BR-07, BR-20,
+ * BR-21, BR-24, BR-27; AC-22, AC-25, AC-30, AC-31), ON REAL POSTGRESQL.
+ *
+ * Expected values come from the SPEC and from the pinned legacy path (`incident-suspension-baseline.database.spec.ts`),
+ * not from running the code:
+ *   one ACTIVE entry of source FROM_INCIDENT in the suspension register, with the status before, in the transaction of
+ *   the status change; a failure while the entry is written leaves the incident as it was;
+ *   "Lần thứ" = max(the record's counter, the record's entries in the register) + 1, and the counter column never goes
+ *   down; the legacy suspension columns hold the values of the entry;
+ *   a record that already has an ACTIVE entry is refused with the code of that entry; a record changed since it was
+ *   read is refused (409); two commands at once: one wins;
+ *   the same request key twice gives the same entry, never a second one;
+ *   custody unit = the team holding the incident, managing officer = its investigator, unless chosen.
+ *
+ * The suite owns the counter of the year 2096 of the suspension register (every decision date here is in 2096, and the
+ * clock is the last day of that year) and the records it makes (tagged); it removes just those.
+ */
+const url = process.env.DYN_REPORTS_DATABASE_URL;
+const run = url ? describe : describe.skip;
+
+// In CI a missing database is a failure, not a suite silently skipped.
+if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
+  it('the database gate has a database to run against', () => {
+    expect(url).toBeTruthy();
+  });
+}
+
+const MIGRATION = path.join(
+  __dirname,
+  '../../prisma/migrations/20261211100000_stay_register/migration.sql',
+);
+const CONSTRAINT_MARKER = '-- Rules Prisma cannot express';
+
+const S = IncidentStatus;
+const OWN_YEAR = 2096;
+/** The clock of every command: 10:00 on 31 Dec 2096 in Việt Nam. */
+const NOW = new Date('2096-12-31T03:00:00.000Z');
+const DAY_ISO = '2096-03-10T00:00:00.000Z';
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const CODE_PATTERN = new RegExp(`^TDC-${OWN_YEAR}-\\d{5}$`);
+
+interface Refusal {
+  status: number;
+  code: string;
+  details: Record<string, unknown>[];
+}
+
+/** What a refused command was refused with: the HTTP status, the code and the details. */
+async function refusal(promise: Promise<unknown>): Promise<Refusal> {
+  const error = await promise.then(
+    () => {
+      throw new Error('expected the command to be refused');
+    },
+    (e: unknown) => e,
+  );
+  const http = error as {
+    getStatus?: () => number;
+    getResponse?: () => unknown;
+  };
+  if (!http.getStatus || !http.getResponse) throw error;
+  const body = http.getResponse() as {
+    code: string;
+    details: Record<string, unknown>[];
+  };
+  return { status: http.getStatus(), code: body.code, details: body.details };
+}
+
+run('StayRegisterService.suspendIncident on PostgreSQL', () => {
+  jest.setTimeout(120_000);
+  let scratch: ScratchDatabase;
+  let service: StayRegisterService;
+  let incidents: IncidentsService;
+  const tag = `sid-${randomUUID().slice(0, 8)}`;
+  const id: Record<string, string> = {};
+  let n = 0;
+
+  const actor = () => ({
+    id: id.officer,
+    ipAddress: '10.0.0.7',
+    userAgent: 'jest',
+  });
+
+  /** An incident of this suite in Đã phân công, held by the suite's team, with an investigator, a crime and a content. */
+  const make = async (
+    over: Partial<Prisma.IncidentUncheckedCreateInput> = {},
+  ) => {
+    n += 1;
+    const row = await scratch.db.incident.create({
+      data: {
+        code: `${tag}-${n}`,
+        name: `${tag} incident ${n}`,
+        description: `${tag} what happened ${n}`,
+        status: S.DA_PHAN_CONG,
+        deadline: new Date('2096-05-01T00:00:00.000Z'),
+        investigatorId: id.investigator,
+        assignedTeamId: id.team,
+        crimeChinhId: id.crime,
+        ngayTiepNhanNguonTin: new Date('2096-02-01T00:00:00.000Z'),
+        ...over,
+      },
+    });
+    return row.id;
+  };
+
+  const FULL = {
+    decisionNumber: '  12/QĐ-TĐC  ',
+    decisionDate: day('2096-03-10'),
+    reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH', 'BAT_KHA_KHANG'],
+    legalBasisClause: 'Điểm a khoản 1 Điều 148',
+    legalBasisContent: 'Chưa có kết quả giám định',
+    note: 'suspend it',
+  } satisfies Partial<SuspendIncidentInput>;
+
+  const suspend = (
+    input: SuspendIncidentInput,
+    client: {
+      $transaction: ScratchDatabase['db']['$transaction'];
+    } = scratch.db,
+  ) =>
+    client.$transaction((tx: Prisma.TransactionClient) =>
+      service.suspendIncident(tx, input, actor(), NOW),
+    );
+
+  const stored = (incidentId: string) =>
+    scratch.db.incident.findUniqueOrThrow({ where: { id: incidentId } });
+  const entriesOf = (incidentId: string) =>
+    scratch.db.stayEntry.findMany({
+      where: { incidentId },
+      orderBy: { createdAt: 'asc' },
+    });
+  const historyOf = (incidentId: string) =>
+    scratch.db.incidentStatusHistory.findMany({
+      where: { incidentId },
+      orderBy: { createdAt: 'asc' },
+    });
+  const auditsOf = (subjectIds: string[]) =>
+    scratch.db.auditLog.findMany({
+      where: { subjectId: { in: subjectIds } },
+      orderBy: { createdAt: 'asc' },
+    });
+  const changesOf = (entryId: string) =>
+    scratch.db.stayEntryChange.findMany({ where: { entryId } });
+  const counterOfOwnYear = async () => {
+    const { rows } = await scratch.pg.query<{ lastNumber: number }>(
+      `SELECT "lastNumber" FROM stay_code_counters WHERE register = 'SUSPENSION' AND year = $1`,
+      [OWN_YEAR],
+    );
+    return rows.length ? Number(rows[0].lastNumber) : 0;
+  };
+
+  /** Everything a suspension of `incidentId` could write, to show that a refused or failed one wrote nothing. */
+  const footprint = async (incidentId: string) => ({
+    incident: await stored(incidentId),
+    entries: await entriesOf(incidentId),
+    history: await historyOf(incidentId),
+    audits: await auditsOf([incidentId]),
+    entryAudits: await scratch.db.auditLog.count({
+      where: { userId: id.officer, subject: 'SuspensionEntry' },
+    }),
+    counter: await counterOfOwnYear(),
+  });
+
+  /** Names of the columns whose value differs between two reads of the same incident, sorted. */
+  const changedColumns = (before: Incident, after: Incident): string[] =>
+    (Object.keys(before) as (keyof Incident)[])
+      .filter(
+        (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+      )
+      .sort();
+
+  beforeAll(async () => {
+    scratch = await openScratchDatabase(url!);
+    const { db, pg } = scratch;
+    // `prisma db push` cannot create the partial unique indexes and CHECKs: the real migration's section adds them.
+    const migrationSql = fs.readFileSync(MIGRATION, 'utf-8');
+    expect(migrationSql).toContain(CONSTRAINT_MARKER);
+    await pg.query(migrationSql.slice(migrationSql.indexOf(CONSTRAINT_MARKER)));
+
+    const role = await db.role.create({ data: { name: `${tag}-officer` } });
+    for (const who of ['officer', 'investigator', 'otherOfficer']) {
+      id[who] = (
+        await db.user.create({
+          data: {
+            username: `${tag}-${who}`,
+            passwordHash: 'x',
+            roleId: role.id,
+          },
+        })
+      ).id;
+    }
+    id.team = (
+      await db.team.create({ data: { code: `${tag}-T`, name: `${tag} Tổ` } })
+    ).id;
+    id.otherTeam = (
+      await db.team.create({ data: { code: `${tag}-U`, name: `${tag} Tổ 2` } })
+    ).id;
+    id.crime = (
+      await db.crime.create({
+        data: {
+          code: `${tag}-C`,
+          name: `${tag} crime`,
+          articleNo: 999,
+          chapter: 'XIV',
+        },
+      })
+    ).id;
+    const audit = new AuditService(db as never);
+    service = new StayRegisterService(audit);
+    incidents = new IncidentsService(
+      db as never,
+      audit,
+      {} as never,
+      new DeadlineRulesService(db as never, audit, {} as never),
+      {} as never,
+      { emit: () => false } as never,
+      {} as never,
+      {} as never,
+    );
+  });
+
+  afterAll(async () => {
+    const { db, pg } = scratch;
+    try {
+      const mine = (
+        await db.incident.findMany({
+          where: { code: { startsWith: tag } },
+          select: { id: true },
+        })
+      ).map((m) => m.id);
+      const entries = (
+        await db.stayEntry.findMany({
+          where: {
+            OR: [{ incidentId: { in: mine } }, { code: { startsWith: tag } }],
+          },
+          select: { id: true },
+        })
+      ).map((e) => e.id);
+      await db.auditLog.deleteMany({
+        where: {
+          OR: [
+            { userId: { in: [id.officer, id.investigator, id.otherOfficer] } },
+            { subjectId: { in: [...mine, ...entries] } },
+          ],
+        },
+      });
+      // Changes go with their entry (cascade).
+      await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
+      await db.incidentStatusHistory.deleteMany({
+        where: { incidentId: { in: mine } },
+      });
+      await db.incident.deleteMany({ where: { id: { in: mine } } });
+      await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.team.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.user.deleteMany({ where: { username: { startsWith: tag } } });
+      await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+      await pg.query(
+        `DELETE FROM stay_code_counters WHERE register = 'SUSPENSION' AND year = $1`,
+        [OWN_YEAR],
+      );
+    } finally {
+      await scratch.close();
+    }
+  });
+
+  describe('opening the entry (L1, AC-22)', () => {
+    it('opens exactly one ACTIVE entry of source FROM_INCIDENT with the status before, "Lần thứ" 1 and a TDC code of the decision year', async () => {
+      const incidentId = await make();
+      const result = await suspend({
+        incidentId,
+        ...FULL,
+        requestKey: `${tag}-k1`,
+      });
+      expect(result.created).toBe(true);
+      const entries = await entriesOf(incidentId);
+      expect(entries).toHaveLength(1);
+      const [entry] = entries;
+      expect(entry.id).toBe(result.entry.id);
+      expect(entry.code).toMatch(CODE_PATTERN);
+      expect(entry).toMatchObject({
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        incidentId,
+        caseId: null,
+        source: 'FROM_INCIDENT',
+        status: 'ACTIVE',
+        previousStatus: S.DA_PHAN_CONG,
+        sequenceNo: 1,
+        decisionNumber: '12/QĐ-TĐC', // trimmed
+        reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH', 'BAT_KHA_KHANG'],
+        legalBasisClause: 'Điểm a khoản 1 Điều 148',
+        legalBasisContent: 'Chưa có kết quả giám định',
+        crimeId: id.crime,
+        content: `${tag} what happened ${n}`,
+        everLinked: true,
+        missingInfo: false,
+        missingDecision: false,
+        officerUnassigned: false,
+        requestKey: `${tag}-k1`,
+        createdById: id.officer,
+      });
+      expect(entry.decisionDate?.toISOString()).toBe(DAY_ISO);
+      expect(entry.receivedOn?.toISOString()).toBe('2096-02-01T00:00:00.000Z');
+      expect((await stored(incidentId)).status).toBe(S.TAM_DINH_CHI);
+    });
+
+    it('keeps the custody unit and the managing officer of the incident by default: its team and its investigator', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend({ incidentId, ...FULL });
+      expect(entry.assignedTeamId).toBe(id.team);
+      expect(entry.custodyOfficerId).toBe(id.investigator);
+    });
+
+    it('takes the custody unit and the managing officer chosen in the dialog', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend({
+        incidentId,
+        ...FULL,
+        assignedTeamId: id.otherTeam,
+        custodyOfficerId: id.otherOfficer,
+      });
+      expect(entry.assignedTeamId).toBe(id.otherTeam);
+      expect(entry.custodyOfficerId).toBe(id.otherOfficer);
+      // The incident itself keeps its team and investigator.
+      expect(await stored(incidentId)).toMatchObject({
+        assignedTeamId: id.team,
+        investigatorId: id.investigator,
+      });
+    });
+
+    it('refuses a chosen custody unit or officer that does not exist, and writes nothing', async () => {
+      for (const chosen of [
+        { assignedTeamId: `${tag}-no-team` },
+        { custodyOfficerId: `${tag}-no-user` },
+      ]) {
+        const incidentId = await make();
+        const before = await footprint(incidentId);
+        const refused = await refusal(
+          suspend({ incidentId, ...FULL, ...chosen }),
+        );
+        expect(refused).toMatchObject({
+          status: 400,
+          code: STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+          details: [{ field: Object.keys(chosen)[0] }],
+        });
+        expect(await footprint(incidentId)).toEqual(before);
+      }
+    });
+
+    it('an incident without team or investigator gives an entry without them, flagged "Thiếu thông tin" and "Chưa gán cán bộ"', async () => {
+      const incidentId = await make({
+        assignedTeamId: null,
+        investigatorId: null,
+      });
+      const { entry } = await suspend({ incidentId, ...FULL });
+      expect(entry).toMatchObject({
+        assignedTeamId: null,
+        custodyOfficerId: null,
+        missingInfo: true,
+        officerUnassigned: true,
+      });
+    });
+
+    it("runs inside the caller's transaction: when the caller rolls back, nothing of the suspension stays", async () => {
+      const incidentId = await make();
+      const before = await footprint(incidentId);
+      await expect(
+        scratch.db.$transaction(async (tx) => {
+          await service.suspendIncident(
+            tx,
+            { incidentId, ...FULL },
+            actor(),
+            NOW,
+          );
+          throw new Error('the caller fails after the door');
+        }),
+      ).rejects.toThrow('the caller fails after the door');
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+  });
+
+  describe('the legacy columns, the history and the audit (BR-21, AC-30, BR-24)', () => {
+    it('writes the legacy suspension columns with the values of the entry, and the status', async () => {
+      const incidentId = await make();
+      const before = await stored(incidentId);
+      const { entry } = await suspend({ incidentId, ...FULL });
+      const after = await stored(incidentId);
+      expect(after).toMatchObject({
+        status: S.TAM_DINH_CHI,
+        soQuyetDinhTamDinhChiVV: entry.decisionNumber,
+        lyDoTamDinhChiVuViec: entry.reasonCodes,
+        canCuTamDinhChi: 'Điểm a khoản 1 Điều 148: Chưa có kết quả giám định',
+        soLanTamDinhChiVV: entry.sequenceNo,
+      });
+      expect(after.ngayTamDinhChiVV?.toISOString()).toBe(
+        entry.decisionDate?.toISOString(),
+      );
+      // Exactly the columns the legacy path writes, plus the counter it never wrote (as-is L4).
+      expect(changedColumns(before, after)).toEqual(
+        [
+          'canCuTamDinhChi',
+          'lyDoTamDinhChiVuViec',
+          'ngayTamDinhChiVV',
+          'soLanTamDinhChiVV',
+          'soQuyetDinhTamDinhChiVV',
+          'status',
+          'updatedAt',
+        ].sort(),
+      );
+    });
+
+    it('a basis of the clause alone is written alone to the legacy column', async () => {
+      const incidentId = await make();
+      await suspend({
+        incidentId,
+        ...FULL,
+        legalBasisClause: 'Điều 148 khoản 1',
+        legalBasisContent: undefined,
+      });
+      expect((await stored(incidentId)).canCuTamDinhChi).toBe(
+        'Điều 148 khoản 1',
+      );
+    });
+
+    it('writes one status history row, one audit row of the incident shaped like the legacy one, one of the entry, and one change row', async () => {
+      const incidentId = await make({
+        soQuyetDinhTamDinhChiVV: '1/QĐ-OLD',
+        ngayTamDinhChiVV: new Date('2096-01-05T00:00:00.000Z'),
+      });
+      const { entry } = await suspend({ incidentId, ...FULL });
+
+      const history = await historyOf(incidentId);
+      expect(history).toHaveLength(1);
+      expect(history[0]).toMatchObject({
+        fromStatus: S.DA_PHAN_CONG,
+        toStatus: S.TAM_DINH_CHI,
+        changedById: id.officer,
+        note: 'suspend it',
+      });
+
+      const incidentAudits = await auditsOf([incidentId]);
+      expect(incidentAudits).toHaveLength(1);
+      expect(incidentAudits[0]).toMatchObject({
+        userId: id.officer,
+        action: 'INCIDENT_STATUS_CHANGED',
+        subject: 'Incident',
+        ipAddress: '10.0.0.7',
+        userAgent: 'jest',
+      });
+      expect(incidentAudits[0].metadata).toEqual({
+        from: S.DA_PHAN_CONG,
+        to: S.TAM_DINH_CHI,
+        note: 'suspend it',
+        decision: { number: '12/QĐ-TĐC', date: DAY_ISO },
+        beforeDecision: {
+          number: '1/QĐ-OLD',
+          date: '2096-01-05T00:00:00.000Z',
+        },
+      });
+
+      const entryAudits = await auditsOf([entry.id]);
+      expect(entryAudits).toHaveLength(1);
+      expect(entryAudits[0]).toMatchObject({
+        userId: id.officer,
+        action: 'STAY_ENTRY_CREATED',
+        subject: 'SuspensionEntry',
+        ipAddress: '10.0.0.7',
+        userAgent: 'jest',
+      });
+      // Metadata only (BR-24): no content, no decision text of the case.
+      expect(entryAudits[0].metadata).toEqual({
+        code: entry.code,
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        source: 'FROM_INCIDENT',
+        incidentId,
+        sequenceNo: 1,
+        previousStatus: S.DA_PHAN_CONG,
+      });
+
+      const changes = await changesOf(entry.id);
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        kind: 'CREATE',
+        changedById: id.officer,
+        field: null,
+      });
+    });
+
+    it('PARITY with the legacy status door: the same request writes the same columns, history and incident audit (plus the counter)', async () => {
+      const viaLegacy = await make();
+      const viaDoor = await make();
+      const legacyBefore = await stored(viaLegacy);
+      const doorBefore = await stored(viaDoor);
+
+      await incidents.updateStatus(
+        viaLegacy,
+        {
+          status: S.TAM_DINH_CHI,
+          decisionNumber: '  12/QĐ-TĐC  ',
+          decisionDate: '2096-03-10',
+          lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH', 'BAT_KHA_KHANG'],
+          canCu: 'Điều 148 khoản 1',
+          note: 'suspend it',
+        } as UpdateStatusDto,
+        id.officer,
+        { ipAddress: '10.0.0.7', userAgent: 'jest' },
+      );
+      await suspend({
+        incidentId: viaDoor,
+        decisionNumber: '  12/QĐ-TĐC  ',
+        decisionDate: day('2096-03-10'),
+        reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH', 'BAT_KHA_KHANG'],
+        legalBasisClause: 'Điều 148 khoản 1',
+        note: 'suspend it',
+      });
+
+      const legacyAfter = await stored(viaLegacy);
+      const doorAfter = await stored(viaDoor);
+      expect(changedColumns(doorBefore, doorAfter)).toEqual(
+        [
+          ...changedColumns(legacyBefore, legacyAfter),
+          'soLanTamDinhChiVV',
+        ].sort(),
+      );
+      const legacyColumns = (row: Incident) => ({
+        status: row.status,
+        soQuyetDinhTamDinhChiVV: row.soQuyetDinhTamDinhChiVV,
+        ngayTamDinhChiVV: row.ngayTamDinhChiVV?.toISOString(),
+        lyDoTamDinhChiVuViec: row.lyDoTamDinhChiVuViec,
+        canCuTamDinhChi: row.canCuTamDinhChi,
+        deadline: row.deadline?.toISOString(),
+        ngayGiaiQuyet: row.ngayGiaiQuyet,
+      });
+      expect(legacyColumns(doorAfter)).toEqual(legacyColumns(legacyAfter));
+
+      const shape = (
+        rows: {
+          fromStatus: string;
+          toStatus: string;
+          changedById: string;
+          note: string | null;
+        }[],
+      ) =>
+        rows.map(({ fromStatus, toStatus, changedById, note }) => ({
+          fromStatus,
+          toStatus,
+          changedById,
+          note,
+        }));
+      expect(shape(await historyOf(viaDoor))).toEqual(
+        shape(await historyOf(viaLegacy)),
+      );
+      const auditShape = async (incidentId: string) =>
+        (await auditsOf([incidentId])).map(
+          ({ userId, action, subject, metadata, ipAddress, userAgent }) => ({
+            userId,
+            action,
+            subject,
+            metadata,
+            ipAddress,
+            userAgent,
+          }),
+        );
+      expect(await auditShape(viaDoor)).toEqual(await auditShape(viaLegacy));
+    });
+
+    it('a request without decision number, date, reasons or basis takes the ones stored on the incident, as the legacy path does', async () => {
+      const incidentId = await make({
+        soQuyetDinhTamDinhChiVV: '77/QĐ-OLD',
+        ngayTamDinhChiVV: new Date('2096-02-02T00:00:00.000Z'),
+        lyDoTamDinhChiVuViec: ['BAT_KHA_KHANG'],
+        canCuTamDinhChi: 'basis already on the record',
+      });
+      const { entry } = await suspend({ incidentId });
+      expect(entry).toMatchObject({
+        decisionNumber: '77/QĐ-OLD',
+        reasonCodes: ['BAT_KHA_KHANG'],
+        legalBasisClause: 'basis already on the record',
+        legalBasisContent: null,
+        missingInfo: false,
+      });
+      expect(entry.decisionDate?.toISOString()).toBe(
+        '2096-02-02T00:00:00.000Z',
+      );
+      expect(await stored(incidentId)).toMatchObject({
+        soQuyetDinhTamDinhChiVV: '77/QĐ-OLD',
+        lyDoTamDinhChiVuViec: ['BAT_KHA_KHANG'],
+        canCuTamDinhChi: 'basis already on the record',
+      });
+    });
+  });
+
+  describe('saved however incomplete, with the flags (BR-27)', () => {
+    it('no decision number and no basis: saved, flagged "Thiếu thông tin" and "Thiếu QĐ"; the code takes the year of the clock', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend({
+        incidentId,
+        reasonCodes: ['CAN_CU_KHAC'],
+      });
+      expect(entry).toMatchObject({
+        decisionNumber: null,
+        decisionDate: null,
+        legalBasisClause: null,
+        missingInfo: true,
+        missingDecision: true,
+      });
+      expect(entry.code).toMatch(CODE_PATTERN);
+      expect(await stored(incidentId)).toMatchObject({
+        status: S.TAM_DINH_CHI,
+        soQuyetDinhTamDinhChiVV: null,
+        ngayTamDinhChiVV: null,
+      });
+    });
+
+    it('a decision number but no basis: still "Thiếu thông tin" (the dialog requires the basis), not "Thiếu QĐ"', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend({
+        incidentId,
+        ...FULL,
+        legalBasisClause: null,
+        legalBasisContent: null,
+      });
+      expect(entry).toMatchObject({
+        missingInfo: true,
+        missingDecision: false,
+      });
+    });
+
+    it('a blank decision number counts as none', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend({
+        incidentId,
+        ...FULL,
+        decisionNumber: '   ',
+      });
+      expect(entry).toMatchObject({
+        decisionNumber: null,
+        missingDecision: true,
+      });
+    });
+  });
+
+  describe('data that makes no sense is refused, nothing written (BR-27)', () => {
+    it.each([
+      [
+        'a decision date after today',
+        { decisionDate: day('2097-01-01') },
+        STAY_ERROR.DECISION_DATE_IN_FUTURE,
+      ],
+      [
+        'a decision date before the receipt date',
+        { decisionDate: day('2096-01-31') },
+        STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT,
+      ],
+      [
+        'a decision number over 50 characters',
+        { decisionNumber: 'x'.repeat(51) },
+        STAY_ERROR.DECISION_NUMBER_TOO_LONG,
+      ],
+      [
+        'a decision date that is not a date',
+        { decisionDate: new Date('not a date') },
+        STAY_ERROR.DATE_INVALID,
+      ],
+    ])('%s', async (_what, wrong, code) => {
+      const incidentId = await make();
+      const before = await footprint(incidentId);
+      const refused = await refusal(suspend({ incidentId, ...FULL, ...wrong }));
+      expect(refused).toMatchObject({ status: 400, code });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+  });
+
+  describe('refusals of the record (L1, AC-25, BR-02, BR-20)', () => {
+    it('an incident that already has an ACTIVE entry is refused with the code of that entry, nothing written', async () => {
+      // Data out of step (the entry is ACTIVE while the incident is not suspended): the entry still blocks a second.
+      const incidentId = await make({ status: S.DANG_XAC_MINH });
+      const existing = await scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-active`,
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          incidentId,
+          source: 'LEGACY',
+          everLinked: true,
+        },
+      });
+      const before = await footprint(incidentId);
+      const refused = await refusal(suspend({ incidentId, ...FULL }));
+      expect(refused).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
+        details: [{ entryId: existing.id, code: `${tag}-active` }],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('an ended entry of the incident does not block a new suspension (BR-02 counts ACTIVE entries only)', async () => {
+      const incidentId = await make();
+      await scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-ended`,
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          incidentId,
+          source: 'LEGACY',
+          status: 'RESTORED',
+          everLinked: true,
+        },
+      });
+      const { created } = await suspend({ incidentId, ...FULL });
+      expect(created).toBe(true);
+    });
+
+    it.each([
+      S.TIEP_NHAN,
+      S.DA_GIAI_QUYET,
+      S.KHONG_KHOI_TO,
+      S.TAM_DINH_CHI,
+      S.TDC_HET_THOI_HIEU,
+      S.DINH_CHI,
+    ])(
+      'from %s the transition map does not allow it: refused with the status, nothing written',
+      async (from) => {
+        const incidentId = await make({ status: from });
+        const before = await footprint(incidentId);
+        const refused = await refusal(suspend({ incidentId, ...FULL }));
+        expect(refused).toEqual({
+          status: 409,
+          code: STAY_ERROR.RECORD_STATUS_NOT_ALLOWED,
+          details: [{ status: from, target: S.TAM_DINH_CHI }],
+        });
+        expect(await footprint(incidentId)).toEqual(before);
+      },
+    );
+
+    it.each([S.DANG_XAC_MINH, S.DA_PHAN_CONG, S.QUA_HAN, S.PHUC_HOI_NGUON_TIN])(
+      'from %s it is allowed and the status before is recorded',
+      async (from) => {
+        const incidentId = await make({ status: from });
+        const { entry } = await suspend({ incidentId, ...FULL });
+        expect(entry.previousStatus).toBe(from);
+      },
+    );
+
+    it('a stale expectedUpdatedAt is refused (409) with the stored stamp, nothing written; the current one goes through', async () => {
+      const incidentId = await make();
+      const before = await footprint(incidentId);
+      const refused = await refusal(
+        suspend({
+          incidentId,
+          ...FULL,
+          expectedUpdatedAt: '2020-01-01T00:00:00.000Z',
+        }),
+      );
+      expect(refused).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_CHANGED,
+        details: [{ updatedAt: before.incident.updatedAt.toISOString() }],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+
+      const { created } = await suspend({
+        incidentId,
+        ...FULL,
+        expectedUpdatedAt: before.incident.updatedAt,
+      });
+      expect(created).toBe(true);
+    });
+
+    it('an incident that does not exist, or is deleted, is not found (404)', async () => {
+      const deleted = await make({ deletedAt: new Date() });
+      for (const incidentId of [`${tag}-nothing`, deleted]) {
+        expect(await refusal(suspend({ incidentId, ...FULL }))).toEqual({
+          status: 404,
+          code: STAY_ERROR.RECORD_NOT_FOUND,
+          details: [{ recordKind: 'INCIDENT' }],
+        });
+      }
+      expect(await entriesOf(deleted)).toHaveLength(0);
+    });
+  });
+
+  describe('one transaction (AC-22)', () => {
+    /** The caller's transaction client, except that one model method fails. */
+    const failingAt =
+      (
+        model: 'stayEntry' | 'stayEntryChange' | 'incidentStatusHistory',
+        method: string,
+      ) =>
+      (tx: Prisma.TransactionClient): Prisma.TransactionClient =>
+        new Proxy(tx, {
+          get(target, property, receiver) {
+            const value = Reflect.get(target, property, receiver) as unknown;
+            if (property !== model) return value;
+            return new Proxy(value as object, {
+              get(delegate, name, delegateReceiver) {
+                if (name === method)
+                  return () =>
+                    Promise.reject(
+                      new Error(`forced failure at ${model}.${method}`),
+                    );
+                return Reflect.get(delegate, name, delegateReceiver) as unknown;
+              },
+            });
+          },
+        });
+
+    it.each([
+      ['stayEntry', 'create'],
+      ['stayEntryChange', 'create'],
+      ['incidentStatusHistory', 'create'],
+    ] as const)(
+      'a failure at %s.%s leaves the incident, its history, the audit and the code counter as they were',
+      async (model, method) => {
+        const incidentId = await make();
+        const before = await footprint(incidentId);
+        await expect(
+          scratch.db.$transaction((tx) =>
+            service.suspendIncident(
+              failingAt(model, method)(tx),
+              { incidentId, ...FULL },
+              actor(),
+              NOW,
+            ),
+          ),
+        ).rejects.toThrow(`forced failure at ${model}.${method}`);
+        const after = await footprint(incidentId);
+        expect(after).toEqual(before);
+        expect(after.incident.status).toBe(S.DA_PHAN_CONG);
+      },
+    );
+  });
+
+  describe('two commands at once (AC-25, E-08)', () => {
+    it("two suspensions of one incident at the same time: one wins, the other is refused with the winner's code", async () => {
+      const incidentId = await make();
+      const outcomes = await Promise.allSettled([
+        suspend({ incidentId, ...FULL }),
+        suspend({ incidentId, ...FULL }),
+      ]);
+      const won = outcomes.filter((o) => o.status === 'fulfilled');
+      const lost = outcomes.filter((o) => o.status === 'rejected');
+      expect(won).toHaveLength(1);
+      expect(lost).toHaveLength(1);
+      const entries = await entriesOf(incidentId);
+      expect(entries).toHaveLength(1);
+      const reason = lost[0].reason as {
+        getResponse(): { code: string; details: unknown[] };
+      };
+      expect(reason.getResponse()).toEqual({
+        code: STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
+        details: [{ entryId: entries[0].id, code: entries[0].code }],
+      });
+      expect(await historyOf(incidentId)).toHaveLength(1);
+    });
+
+    it("the second command waits on the row lock: it reads the first one's entry, even when it started before that entry was written", async () => {
+      const incidentId = await make();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let firstReachedTheEntry!: () => void;
+      const reached = new Promise<void>(
+        (resolve) => (firstReachedTheEntry = resolve),
+      );
+      /** The first command stops just before it writes its entry, holding whatever it holds. */
+      const paused = (tx: Prisma.TransactionClient): Prisma.TransactionClient =>
+        new Proxy(tx, {
+          get(target, property, receiver) {
+            const value = Reflect.get(target, property, receiver) as unknown;
+            if (property !== 'stayEntry') return value;
+            return new Proxy(value as object, {
+              get(delegate, name, delegateReceiver) {
+                const method = Reflect.get(
+                  delegate,
+                  name,
+                  delegateReceiver,
+                ) as unknown;
+                if (name !== 'create') return method;
+                return async (args: unknown) => {
+                  firstReachedTheEntry();
+                  await gate;
+                  return (
+                    delegate as { create(a: unknown): Promise<unknown> }
+                  ).create(args);
+                };
+              },
+            });
+          },
+        });
+
+      const first = scratch.db.$transaction(
+        (tx) =>
+          service.suspendIncident(
+            paused(tx),
+            { incidentId, ...FULL },
+            actor(),
+            NOW,
+          ),
+        { timeout: 60_000 },
+      );
+      await reached;
+      const second = suspend({ incidentId, ...FULL }).then(
+        () => 'second won' as const,
+        (e: Error & { getResponse?: () => { code: string } }) =>
+          e.getResponse?.().code ?? e.message,
+      );
+      // The second command is now either waiting on the lock, or (without one) running on.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      release();
+      await expect(first).resolves.toMatchObject({ created: true });
+      expect(await second).toBe(STAY_ERROR.RECORD_ALREADY_IN_REGISTER);
+      expect(await entriesOf(incidentId)).toHaveLength(1);
+    });
+
+    it('two commands that both read the same stamp: the loser is refused as changed (409), not given a second entry', async () => {
+      const incidentId = await make();
+      const seen = (await stored(incidentId)).updatedAt.toISOString();
+      const outcomes = await Promise.allSettled([
+        suspend({ incidentId, ...FULL, expectedUpdatedAt: seen }),
+        suspend({ incidentId, ...FULL, expectedUpdatedAt: seen }),
+      ]);
+      const lost = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === 'rejected',
+      );
+      expect(lost).toHaveLength(1);
+      expect(
+        (lost[0].reason as { getResponse(): { code: string } }).getResponse()
+          .code,
+      ).toBe(STAY_ERROR.RECORD_CHANGED);
+      expect(await entriesOf(incidentId)).toHaveLength(1);
+    });
+  });
+
+  describe('"Lần thứ" and the counter column (BR-07, AC-31)', () => {
+    /** What the restoration of Task 14 will do, done by hand: the entry ends, the incident leaves the suspension. */
+    const restoreByHand = async (incidentId: string, entry: StayEntry) => {
+      await scratch.db.stayEntry.update({
+        where: { id: entry.id },
+        data: { status: 'RESTORED', endedAt: new Date() },
+      });
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { status: S.DANG_XAC_MINH },
+      });
+    };
+
+    it('a second suspension after a restoration is "Lần thứ 2", the counter column is 2, the first entry is unchanged', async () => {
+      const incidentId = await make();
+      const first = await suspend({ incidentId, ...FULL });
+      expect(first.entry.sequenceNo).toBe(1);
+      expect((await stored(incidentId)).soLanTamDinhChiVV).toBe(1);
+      await restoreByHand(incidentId, first.entry);
+      const firstEnded = await scratch.db.stayEntry.findUniqueOrThrow({
+        where: { id: first.entry.id },
+      });
+
+      const second = await suspend({
+        incidentId,
+        decisionNumber: '20/QĐ-TĐC',
+        decisionDate: day('2096-07-01'),
+        reasonCodes: ['CAN_CU_KHAC'],
+        legalBasisClause: 'Điều 148',
+      });
+      expect(second.entry.id).not.toBe(first.entry.id);
+      expect(second.entry).toMatchObject({
+        sequenceNo: 2,
+        status: 'ACTIVE',
+        previousStatus: S.DANG_XAC_MINH,
+        decisionNumber: '20/QĐ-TĐC',
+      });
+      expect(second.entry.code).not.toBe(first.entry.code);
+      expect(await stored(incidentId)).toMatchObject({
+        status: S.TAM_DINH_CHI,
+        soLanTamDinhChiVV: 2,
+        soQuyetDinhTamDinhChiVV: '20/QĐ-TĐC',
+      });
+      expect(
+        await scratch.db.stayEntry.findUniqueOrThrow({
+          where: { id: first.entry.id },
+        }),
+      ).toEqual(firstEnded);
+    });
+
+    it('the counter column of the record wins when it is ahead of the entries: 5 on the record gives "Lần thứ 6"', async () => {
+      const incidentId = await make({ soLanTamDinhChiVV: 5 });
+      const { entry } = await suspend({ incidentId, ...FULL });
+      expect(entry.sequenceNo).toBe(6);
+      expect((await stored(incidentId)).soLanTamDinhChiVV).toBe(6);
+    });
+
+    it('the entries win when they are ahead of the column, ended and merged ones included; the column never goes down', async () => {
+      const incidentId = await make({
+        status: S.DANG_XAC_MINH,
+        soLanTamDinhChiVV: 0,
+      });
+      for (const status of ['RESTORED', 'MERGED', 'RECONCILED'] as const) {
+        await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-${status}-${incidentId}`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            incidentId,
+            source: 'LEGACY',
+            status,
+            everLinked: true,
+          },
+        });
+      }
+      const { entry } = await suspend({ incidentId, ...FULL });
+      expect(entry.sequenceNo).toBe(4);
+      expect((await stored(incidentId)).soLanTamDinhChiVV).toBe(4);
+    });
+  });
+
+  describe('the request key (AC-16, E-16)', () => {
+    it('the same request key sent twice gives the same entry and writes nothing the second time', async () => {
+      const incidentId = await make();
+      const key = `${tag}-again`;
+      const first = await suspend({ incidentId, ...FULL, requestKey: key });
+      const afterFirst = await footprint(incidentId);
+      const second = await suspend({
+        incidentId,
+        ...FULL,
+        requestKey: key,
+        // The form the person resent still carries the stamp read before the first send.
+        expectedUpdatedAt: '2020-01-01T00:00:00.000Z',
+      });
+      expect(second).toEqual({ entry: first.entry, created: false });
+      expect(await footprint(incidentId)).toEqual(afterFirst);
+      expect(await changesOf(first.entry.id)).toHaveLength(1);
+    });
+
+    it('the same request key sent twice at the same time gives one entry to both', async () => {
+      const incidentId = await make();
+      const key = `${tag}-twin`;
+      const [a, b] = await Promise.all([
+        suspend({ incidentId, ...FULL, requestKey: key }),
+        suspend({ incidentId, ...FULL, requestKey: key }),
+      ]);
+      expect(a.entry.id).toBe(b.entry.id);
+      expect([a.created, b.created].sort()).toEqual([false, true]);
+      expect(await entriesOf(incidentId)).toHaveLength(1);
+    });
+
+    it('a request key already used for another incident is refused, nothing written', async () => {
+      const key = `${tag}-other`;
+      await suspend({ incidentId: await make(), ...FULL, requestKey: key });
+      const incidentId = await make();
+      const before = await footprint(incidentId);
+      expect(
+        await refusal(suspend({ incidentId, ...FULL, requestKey: key })),
+      ).toEqual({
+        status: 409,
+        code: STAY_ERROR.REQUEST_KEY_REUSED,
+        details: [],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+  });
+});
