@@ -21,6 +21,10 @@ function codesOf(file: string, constant: string): string[] {
 
 const RULE_CODES = codesOf('stay-register.codes.ts', 'STAY_ERROR');
 const CELL_CODES = codesOf('stay-import/cell-parsers.ts', 'CELL_PARSE_ERROR');
+const IMPORT_CODES = [
+  ...codesOf('stay-import/stay-import.codes.ts', 'STAY_IMPORT_ERROR'),
+  ...codesOf('stay-import/stay-import.codes.ts', 'STAY_IMPORT_ISSUE'),
+];
 const withoutWords = (codes: string[]) => codes.filter((code) => !stayCodeMessage(code));
 
 describe('words for every code of the registers', () => {
@@ -29,15 +33,23 @@ describe('words for every code of the registers', () => {
     expect(RULE_CODES).toContain('STAY_ENTRY_CHANGED');
     expect(CELL_CODES.length).toBeGreaterThanOrEqual(6);
     expect(CELL_CODES).toContain('STAY_IMPORT_DATE_UNREADABLE');
+    expect(IMPORT_CODES.length).toBeGreaterThanOrEqual(23);
+    expect(IMPORT_CODES).toEqual(
+      expect.arrayContaining(['STAY_IMPORT_FILE_NOT_XLSX', 'STAY_IMPORT_OFFICER_UNMATCHED']),
+    );
   });
 
   it('has a sentence for every code', () => {
-    expect(withoutWords([...RULE_CODES, ...CELL_CODES])).toEqual([]);
+    expect(withoutWords([...RULE_CODES, ...CELL_CODES, ...IMPORT_CODES])).toEqual([]);
   });
 
   it('keeps no sentence for a code the server no longer has', () => {
-    const known = new Set([...RULE_CODES, ...CELL_CODES]);
-    const stale = [...Object.keys(L.errors), ...Object.keys(L.importCellErrors)].filter((code) => !known.has(code));
+    const known = new Set([...RULE_CODES, ...CELL_CODES, ...IMPORT_CODES]);
+    const stale = [
+      ...Object.keys(L.errors),
+      ...Object.keys(L.importCellErrors),
+      ...Object.keys(L.importErrors),
+    ].filter((code) => !known.has(code));
     expect(stale).toEqual([]);
   });
 

@@ -106,6 +106,12 @@ export interface LayoutColumn {
   /** Column width in Excel characters, the owner's. */
   width: number;
   value: ColumnValue;
+  /**
+   * The cell must be filled for the row to be imported (BR-27 as it holds for an Excel row, AC-59): the crime article,
+   * the content, the decision date and the custody unit. The decision number may be missing (the row is flagged "Thiếu
+   * QĐ"), and so may the officer; the kind of record is the sheet's. No "number ↵ date" cell is required.
+   */
+  required?: true;
 }
 
 export type HeaderBlock =
@@ -204,6 +210,7 @@ function custodyBlocks(
           target: entry('assignedTeamId'),
           lookup: 'TEAM',
         },
+        required: true,
       },
     },
     single({
@@ -257,6 +264,7 @@ const INCIDENT_SUSPENSION: SheetLayout = {
         target: entry('crimeId'),
         lookup: 'CRIME_ARTICLE',
       },
+      required: true,
     }),
     single({
       key: 'crimeAbbreviation',
@@ -269,6 +277,7 @@ const INCIDENT_SUSPENSION: SheetLayout = {
       header: 'Nội dung nguồn tin ',
       width: 25.15,
       value: { kind: 'TEXT', target: entry('content') },
+      required: true,
     }),
     single({
       key: 'occurredOn',
@@ -321,6 +330,7 @@ const INCIDENT_SUSPENSION: SheetLayout = {
           header: 'Ngày',
           width: 14.69,
           value: { kind: 'DATE', target: entry('decisionDate') },
+          required: true,
         },
       ],
     },
@@ -384,12 +394,14 @@ const CASE_SUSPENSION: SheetLayout = {
         target: entry('crimeId'),
         lookup: 'CRIME_ARTICLE',
       },
+      required: true,
     }),
     single({
       key: 'content',
       header: 'Tóm tắt nội dung vụ án',
       width: 26.84,
       value: { kind: 'TEXT', target: entry('content') },
+      required: true,
     }),
     single({
       key: 'occurredOn',
@@ -439,6 +451,7 @@ const CASE_SUSPENSION: SheetLayout = {
           header: 'ngày/tháng/năm',
           width: 19,
           value: { kind: 'DATE', target: entry('decisionDate') },
+          required: true,
         },
       ],
     },

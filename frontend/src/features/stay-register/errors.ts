@@ -17,9 +17,9 @@ export interface StayExplainedError {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The sentence of a code of the registers (a rule, or an unreadable cell of the import). */
+/** The sentence of a code of the registers (a rule, an unreadable cell of the import, a refused file or row). */
 export function stayCodeMessage(code: string): string | undefined {
-  return L.errors[code] ?? L.importCellErrors[code];
+  return L.errors[code] ?? L.importCellErrors[code] ?? L.importErrors[code];
 }
 
 /** For a refusal with no code of ours: said by its status, never with the text of the server. */

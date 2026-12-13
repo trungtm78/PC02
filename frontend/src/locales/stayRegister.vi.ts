@@ -255,6 +255,37 @@ export const stayRegister = {
     STAY_IMPORT_CELL_NUMBER_CONTAINS_DATE:
       'Số và ngày đang viết chung một dòng. Xuống dòng giữa số và ngày.',
   } as Record<string, string>,
+
+  /** By code of the Excel import (`stay-import/stay-import.codes.ts`): a refused file, a finding about a row. */
+  importErrors: {
+    STAY_IMPORT_FILE_NOT_XLSX: 'Tệp phải là bảng tính Excel .xlsx. Mở tệp bằng Excel, lưu lại dạng .xlsx rồi chọn lại.',
+    STAY_IMPORT_FILE_TOO_LARGE: 'Tệp lớn hơn 5 MB. Tách tệp thành nhiều tệp nhỏ hơn rồi nhập lần lượt.',
+    STAY_IMPORT_FILE_HAS_MACRO: 'Tệp có macro nên không được nhận. Chép dữ liệu sang tệp mẫu tải về rồi nhập tệp đó.',
+    STAY_IMPORT_FILE_HAS_EXTERNAL_LINK:
+      'Tệp có công thức hoặc kết nối trỏ ra tệp khác nên không được nhận. Chép dữ liệu dạng giá trị sang tệp mẫu rồi nhập.',
+    STAY_IMPORT_FILE_UNREADABLE: 'Tệp bị hỏng hoặc không đọc được. Mở tệp bằng Excel, lưu lại rồi chọn lại.',
+    STAY_IMPORT_SHEET_NOT_FOUND: 'Tệp không có sheet của tệp mẫu. Tên sheet phải là một trong: Vụ việc TĐC, Vụ án TĐC, Vụ án ĐC.',
+    STAY_IMPORT_SHEET_NOT_PERMITTED: 'Bạn không có quyền nhập vào sổ của sheet này. Chọn sheet khác.',
+    STAY_IMPORT_HEADER_MISMATCH: 'Tiêu đề cột không đúng tệp mẫu. Sửa các ô tiêu đề cho đúng tệp mẫu, hoặc chép dữ liệu sang tệp mẫu.',
+    STAY_IMPORT_TOO_MANY_ROWS: 'Tệp có hơn 5.000 dòng dữ liệu. Tách tệp rồi nhập lần lượt.',
+    STAY_IMPORT_NO_ROWS: 'Sheet đã chọn không có dòng dữ liệu nào.',
+
+    STAY_IMPORT_REQUIRED_CELL_EMPTY: 'Ô bắt buộc đang trống. Điền ô này rồi nhập lại.',
+    STAY_IMPORT_SEVERITY_UNKNOWN:
+      'Phân loại tội phạm không hợp lệ. Ghi một trong: INT, NT, RNT, ĐBNT (hoặc Ít nghiêm trọng, Nghiêm trọng, Rất nghiêm trọng, Đặc biệt nghiêm trọng).',
+    STAY_IMPORT_CRIME_UNKNOWN: 'Điều luật không có trong danh mục tội danh. Ghi số điều, ví dụ 173.',
+    STAY_IMPORT_TEAM_UNKNOWN: 'Tên đơn vị lưu giữ không khớp tổ nào đang hoạt động. Ghi đúng tên tổ.',
+    STAY_IMPORT_TEAM_OUT_OF_REACH: 'Đơn vị lưu giữ nằm ngoài phạm vi bạn được nhập. Chọn tổ trong phạm vi của bạn.',
+    STAY_IMPORT_OFFICER_AMBIGUOUS: 'Tên cán bộ trùng với nhiều tài khoản. Ghi rõ hơn để chỉ một người, hoặc để trống rồi gán sau.',
+    STAY_IMPORT_YEAR_UNREADABLE: 'Năm sinh phải là số, ví dụ 1980.',
+    STAY_IMPORT_DECISION_NUMBER_MISSING: 'Thiếu số quyết định: bản ghi sẽ mang cờ "Thiếu QĐ".',
+    STAY_IMPORT_OFFICER_UNMATCHED:
+      'Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ "Chưa gán cán bộ".',
+    STAY_IMPORT_LIMITATION_DIFFERS: 'Ngày hết thời hiệu trong tệp khác ngày hệ thống tự tính; hệ thống dùng ngày tự tính.',
+    STAY_IMPORT_LIMITATION_UNREADABLE: 'Không đọc được ngày hết thời hiệu trong tệp; hệ thống dùng ngày tự tính.',
+    STAY_IMPORT_TWO_DIGIT_YEAR: 'Năm chỉ có hai chữ số; kiểm tra năm hệ thống đã hiểu.',
+    STAY_IMPORT_DIRECTORY_VALUE_UNMATCHED: 'Giá trị không có trong danh mục nên ô này được để trống.',
+  } as Record<string, string>,
   /** S-10: "Tạm đình chỉ" of an incident, opened from the incident list or form (L1, AC-23 to AC-25). */
   suspendIncident: {
     title: 'Tạm đình chỉ Vụ việc',

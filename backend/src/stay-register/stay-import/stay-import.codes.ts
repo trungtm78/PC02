@@ -1,0 +1,94 @@
+/**
+ * Codes of the Excel import of the stay registers (SPEC L4, AC-57 to AC-59, AC-64). WIRE FORMAT: the server sends the
+ * code and the import dialog translates it (`frontend/src/locales/stayRegister.vi.ts`, `importErrors`); never rename a
+ * code without the screen. The codes of an unreadable cell are `CELL_PARSE_ERROR` of `cell-parsers.ts`, and a row that
+ * breaks a rule of the register carries the `STAY_ERROR` code of that rule: neither is repeated here.
+ */
+
+/** Why a whole file is refused (thrown, before any row is read): the person picks another file. */
+export const STAY_IMPORT_ERROR = {
+  /** Not an .xlsx workbook: another extension (.xls, .csv, .xlsm), or bytes that are not one (a renamed .csv). */
+  FILE_NOT_XLSX: 'STAY_IMPORT_FILE_NOT_XLSX',
+  /** Larger than the import takes (details: `{ maxBytes }`). */
+  FILE_TOO_LARGE: 'STAY_IMPORT_FILE_TOO_LARGE',
+  /** The workbook holds macros (VBA or Excel 4 macro sheets). */
+  FILE_HAS_MACRO: 'STAY_IMPORT_FILE_HAS_MACRO',
+  /** The workbook links outside itself: a formula on another workbook, or an external data connection. */
+  FILE_HAS_EXTERNAL_LINK: 'STAY_IMPORT_FILE_HAS_EXTERNAL_LINK',
+  /** The bytes are a damaged workbook, or one the reader could not open in time. */
+  FILE_UNREADABLE: 'STAY_IMPORT_FILE_UNREADABLE',
+  /** No sheet of the template, or not the one chosen (details: `{ expected }`, the names of the template's sheets). */
+  SHEET_NOT_FOUND: 'STAY_IMPORT_SHEET_NOT_FOUND',
+  /** The sheet is of a register the person may not import into (details: `{ register }`). */
+  SHEET_NOT_PERMITTED: 'STAY_IMPORT_SHEET_NOT_PERMITTED',
+  /** Header cells that are not the template's (details: one `{ address, expected, found }` per cell). */
+  HEADER_MISMATCH: 'STAY_IMPORT_HEADER_MISMATCH',
+  /** More data rows than one import takes (details: `{ maxRows, rows }`). */
+  TOO_MANY_ROWS: 'STAY_IMPORT_TOO_MANY_ROWS',
+  /** The sheet has its headers and no data row. */
+  NO_ROWS: 'STAY_IMPORT_NO_ROWS',
+} as const;
+
+export type StayImportErrorCode =
+  (typeof STAY_IMPORT_ERROR)[keyof typeof STAY_IMPORT_ERROR];
+
+/** The HTTP status each file refusal travels with. */
+export const STAY_IMPORT_ERROR_STATUS: Record<StayImportErrorCode, 400 | 403> =
+  {
+    [STAY_IMPORT_ERROR.FILE_NOT_XLSX]: 400,
+    [STAY_IMPORT_ERROR.FILE_TOO_LARGE]: 400,
+    [STAY_IMPORT_ERROR.FILE_HAS_MACRO]: 400,
+    [STAY_IMPORT_ERROR.FILE_HAS_EXTERNAL_LINK]: 400,
+    [STAY_IMPORT_ERROR.FILE_UNREADABLE]: 400,
+    [STAY_IMPORT_ERROR.SHEET_NOT_FOUND]: 400,
+    [STAY_IMPORT_ERROR.SHEET_NOT_PERMITTED]: 403,
+    [STAY_IMPORT_ERROR.HEADER_MISMATCH]: 400,
+    [STAY_IMPORT_ERROR.TOO_MANY_ROWS]: 400,
+    [STAY_IMPORT_ERROR.NO_ROWS]: 400,
+  };
+
+/**
+ * What the preview says about one row (returned, never thrown). Each finding names the column and the cell, so the
+ * screen can say where and what to do. Blocking findings keep the whole file from being confirmed (AC-59, AC-60);
+ * warnings do not.
+ */
+export const STAY_IMPORT_ISSUE = {
+  // ── Blocking ──
+  /** A required cell is empty. */
+  REQUIRED_CELL_EMPTY: 'STAY_IMPORT_REQUIRED_CELL_EMPTY',
+  /** "Phân loại" is none of the four levels, abbreviated or written out (details: `received`). */
+  SEVERITY_UNKNOWN: 'STAY_IMPORT_SEVERITY_UNKNOWN',
+  /** The article is not one of the crime catalogue (details: `received`). */
+  CRIME_UNKNOWN: 'STAY_IMPORT_CRIME_UNKNOWN',
+  /** The custody unit names no active team (details: `received`). */
+  TEAM_UNKNOWN: 'STAY_IMPORT_TEAM_UNKNOWN',
+  /** The custody unit is a team outside the person's reach of writing (BR-37; details: `received`, `teamName`). */
+  TEAM_OUT_OF_REACH: 'STAY_IMPORT_TEAM_OUT_OF_REACH',
+  /** The officer's name is the name of several accounts (E-03; details: `accounts`). */
+  OFFICER_AMBIGUOUS: 'STAY_IMPORT_OFFICER_AMBIGUOUS',
+  /** The year of birth is not a whole number (details: `received`). */
+  YEAR_UNREADABLE: 'STAY_IMPORT_YEAR_UNREADABLE',
+
+  // ── Warnings ──
+  /** No decision number: the entry is flagged "Thiếu QĐ" (BR-15, BR-27). */
+  DECISION_NUMBER_MISSING: 'STAY_IMPORT_DECISION_NUMBER_MISSING',
+  /** The officer's name matches no account: kept as text, the entry is flagged "Chưa gán cán bộ" (BR-37, G-06). */
+  OFFICER_UNMATCHED: 'STAY_IMPORT_OFFICER_UNMATCHED',
+  /** The limitation date of the file is not the one the register computes (AC-58; details: `inFile`, `computed`). */
+  LIMITATION_DIFFERS: 'STAY_IMPORT_LIMITATION_DIFFERS',
+  /** The limitation cell of the file could not be read: it is not used (details: `received`). */
+  LIMITATION_UNREADABLE: 'STAY_IMPORT_LIMITATION_UNREADABLE',
+  /** A date written with a two-digit year: the century was chosen (details: `received`, `readAs`). */
+  TWO_DIGIT_YEAR: 'STAY_IMPORT_TWO_DIGIT_YEAR',
+  /** A "Tình trạng hồ sơ" or "Kết quả giải quyết" that is not in its catalogue: the cell is left empty. */
+  DIRECTORY_VALUE_UNMATCHED: 'STAY_IMPORT_DIRECTORY_VALUE_UNMATCHED',
+} as const;
+
+export type StayImportIssueCode =
+  (typeof STAY_IMPORT_ISSUE)[keyof typeof STAY_IMPORT_ISSUE];
+
+/** SPEC NF-02, AC-64: the largest file and the most data rows one import takes. */
+export const STAY_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+export const STAY_IMPORT_MAX_ROWS = 5000;
+/** BR-14: how long a preview waits for its confirmation. */
+export const STAY_IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;

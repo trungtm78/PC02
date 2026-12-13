@@ -1,6 +1,13 @@
 import 'reflect-metadata';
 import * as ExcelJS from 'exceljs';
-import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { RequestMethod } from '@nestjs/common';
+import {
+  GUARDS_METADATA,
+  HTTP_CODE_METADATA,
+  METHOD_METADATA,
+  PATH_METADATA,
+} from '@nestjs/common/constants';
+import { CaseGovernanceService } from '../../cases/governance/case-governance.service';
 import {
   ANY_PERMISSIONS_KEY,
   PERMISSIONS_KEY,
@@ -54,7 +61,9 @@ describe('the import template route', () => {
 
   it('sends the template workbook as an .xlsx attachment', async () => {
     const res = { setHeader: jest.fn(), send: jest.fn<void, [Buffer]>() };
-    await new StayImportController().template(res as never);
+    await new StayImportController({} as never, {} as never).template(
+      res as never,
+    );
 
     expect(res.setHeader).toHaveBeenCalledWith(
       'Content-Type',
@@ -72,5 +81,98 @@ describe('the import template route', () => {
       'Vụ án TĐC',
       'Vụ án ĐC',
     ]);
+  });
+});
+
+/**
+ * POST /stay-register/import/preview (AC-57 to AC-59, AC-64): open to whoever may import into either register; the
+ * service is told which registers the person may import, and the person's scope.
+ */
+describe('the import preview route', () => {
+  const handler = Object.getOwnPropertyDescriptor(
+    StayImportController.prototype,
+    'preview',
+  )!.value as object;
+
+  /** A controller whose permission check answers from `held`, and whose service records what it was given. */
+  function controller(held: string[]) {
+    const preview = jest.fn().mockResolvedValue({ previewId: 'p1' });
+    const subject = new StayImportController({ preview } as never, {} as never);
+    const permissionOf = jest
+      .spyOn(
+        (subject as unknown as { governance: CaseGovernanceService })
+          .governance,
+        'hasEntityPermission',
+      )
+      .mockImplementation((_tx, _actor, subjectName, action) =>
+        Promise.resolve(held.includes(`${action}:${subjectName}`)),
+      );
+    return { subject, preview, permissionOf };
+  }
+
+  const file = {
+    buffer: Buffer.from('PK'),
+    // As the multipart parser hands over a UTF-8 name: read as latin1.
+    originalname: Buffer.from('Sổ TĐC.xlsx', 'utf8').toString('latin1'),
+  } as Express.Multer.File;
+  const scope = {
+    teamIds: ['t1'],
+    userIds: [],
+    writableTeamIds: ['t1'],
+    writableUserIds: [],
+  };
+
+  it('sits at stay-register/import/preview, answers 200, asks for the import permission of either register', () => {
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('preview');
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(
+      RequestMethod.POST,
+    );
+    expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(200);
+    const any = (Reflect.getMetadata(ANY_PERMISSIONS_KEY, handler) as Rule[])
+      .map((r) => `${r.action}:${r.subject}`)
+      .sort();
+    expect(any).toEqual([
+      'import:DiscontinuationEntry',
+      'import:SuspensionEntry',
+    ]);
+  });
+
+  it('hands the service the file, its name as typed, the sheet chosen, the scope and the registers the person imports', async () => {
+    const { subject, preview } = controller(['import:SuspensionEntry']);
+    await expect(
+      subject.preview(file, 'Vụ án TĐC', { id: 'u1' }, {
+        dataScope: scope,
+      } as never),
+    ).resolves.toEqual({ previewId: 'p1' });
+    expect(preview).toHaveBeenCalledWith(
+      { buffer: file.buffer, fileName: 'Sổ TĐC.xlsx', sheet: 'Vụ án TĐC' },
+      { actorId: 'u1', scope, importable: ['SUSPENSION'] },
+    );
+  });
+
+  it('an upload without a file reaches the service as an empty one without a name, to be refused there with a code', async () => {
+    const { subject, preview } = controller([
+      'import:SuspensionEntry',
+      'import:DiscontinuationEntry',
+    ]);
+    await subject.preview(undefined, 42, { id: 'u1' }, {
+      dataScope: null,
+    } as never);
+    expect(preview).toHaveBeenCalledWith(
+      { buffer: Buffer.alloc(0), fileName: '', sheet: null },
+      {
+        actorId: 'u1',
+        scope: null,
+        importable: ['SUSPENSION', 'DISCONTINUATION'],
+      },
+    );
+  });
+
+  it('refuses a request that reached it without a resolved scope', async () => {
+    const { subject, preview } = controller(['import:SuspensionEntry']);
+    await expect(
+      subject.preview(file, null, { id: 'u1' }, {} as never),
+    ).rejects.toThrow('Insufficient permissions');
+    expect(preview).not.toHaveBeenCalled();
   });
 });

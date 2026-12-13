@@ -552,14 +552,17 @@ describe('gate: the template and the reader use the one declaration', () => {
     });
   });
 
-  it('the template source holds no header text of its own: every header comes from the declaration', () => {
-    const source = fs.readFileSync(path.join(__dirname, 'template.ts'), 'utf8');
-    for (const name of SHEET_NAMES) {
-      expect(source).not.toContain(name);
-      for (const [, text] of ORACLE[name].cells)
-        expect(source).not.toContain(text.trim().split('\n')[0].trim());
-    }
-  });
+  it.each(['template.ts', 'stay-import.preview.ts'])(
+    'the source of %s holds no sheet name or header text of its own: every one comes from the declaration',
+    (file) => {
+      const source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+      for (const name of SHEET_NAMES) {
+        expect(source).not.toContain(name);
+        for (const [, text] of ORACLE[name].cells)
+          expect(source).not.toContain(text.trim().split('\n')[0].trim());
+      }
+    },
+  );
 });
 
 // ── Local cross-check against the owner's file ────────────────────────────────────────────────────────────────────
