@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { StayRegisterService } from './stay-register.service';
+import { StayImportController } from './stay-import/stay-import.controller';
 
 /**
  * The stay registers ("Sổ Tạm đình chỉ", "Sổ Đình chỉ"). `StayRegisterService` is the one door that opens and closes
@@ -8,6 +9,7 @@ import { StayRegisterService } from './stay-register.service';
  */
 @Module({
   imports: [AuditModule],
+  controllers: [StayImportController],
   providers: [StayRegisterService],
   exports: [StayRegisterService],
 })
