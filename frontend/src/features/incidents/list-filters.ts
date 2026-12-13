@@ -1,5 +1,6 @@
 import { createListFilterRegistry } from "@/features/_shared/list-filters/registry";
 import { alertBandFilterField } from "@/features/processing-flow/alerts/listAlert";
+import { CAP_DO_TOI_PHAM_OPTIONS } from "@/shared/enums/status-labels";
 
 /**
  * v0.64 PR2 — Incidents advanced filter fields registration.
@@ -26,6 +27,8 @@ export interface IncidentFilterValue {
   intakeStage?: string;
   keyword?: string;
   loaiDonVu?: string;
+  /** "Phân loại tội phạm" — một trong bốn mức BLHS Điều 9 (AC-26). */
+  capDoToiPham?: string;
   reporter?: string;
   canBoNhapId?: string;
   fromDateRange?: string;
@@ -110,6 +113,15 @@ incidents.registerMany([
       { value: "TIN_BAO", label: "Tin báo" },
       { value: "KIEN_NGHI_KHOI_TO", label: "Kiến nghị khởi tố" },
     ],
+  },
+  // "Phân loại tội phạm" (AC-26): ô gõ-để-tìm bốn mức, không phải danh sách thả thường (BR-23).
+  {
+    key: "capDoToiPham",
+    label: "Phân loại tội phạm",
+    type: "fkSelect",
+    urlKey: "cap_do_toi_pham",
+    testid: "filter-cap-do-toi-pham",
+    options: CAP_DO_TOI_PHAM_OPTIONS,
   },
   {
     key: "reporter",

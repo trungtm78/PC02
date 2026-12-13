@@ -244,6 +244,8 @@ describe("incidentsListFilters", () => {
       "emptyField",
       "historyStatus",
       "loaiDonVu",
+      // "Phân loại tội phạm" (AC-26): ô gõ-để-tìm bốn mức.
+      "capDoToiPham",
       "reporter",
       "fromDateRange",
       "toDateRange",
@@ -274,6 +276,17 @@ describe("incidentsListFilters", () => {
     ).toBeUndefined();
   });
 
+  it("capDoToiPham is a type-to-search box (FKSelect) with the four levels, light to heavy (AC-26, BR-23)", () => {
+    const f = incidentsListFilters.all().find((x) => x.key === "capDoToiPham")!;
+    expect(f.type).toBe("fkSelect");
+    expect(f.options).toEqual([
+      { value: "IT_NGHIEM_TRONG", label: "Ít nghiêm trọng" },
+      { value: "NGHIEM_TRONG", label: "Nghiêm trọng" },
+      { value: "RAT_NGHIEM_TRONG", label: "Rất nghiêm trọng" },
+      { value: "DAC_BIET_NGHIEM_TRONG", label: "Đặc biệt nghiêm trọng" },
+    ]);
+  });
+
   it("loaiDonVu is enumSelect with 3 options", () => {
     const f = incidentsListFilters.all().find((x) => x.key === "loaiDonVu")!;
     expect(f.type).toBe("enumSelect");
@@ -293,6 +306,7 @@ describe("incidentsListFilters", () => {
       "filter-empty-field",
       "filter-history-status",
       "filter-loai-don-vu",
+      "filter-cap-do-toi-pham",
       "filter-reporter",
       "filter-from-date",
       "filter-to-date",

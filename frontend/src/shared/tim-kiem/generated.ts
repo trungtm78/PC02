@@ -76,6 +76,8 @@ export const TIM_KIEM_VU_VIEC = [
   { key: 'ngayVietDon', nhan: 'Ngày viết đơn', kieu: 'ngay' },
   { key: 'ngayPhieuChuyen', nhan: 'Ngày phiếu chuyển', kieu: 'ngay' },
   { key: 'ngayCapCCCD', nhan: 'Ngày cấp CCCD', kieu: 'ngay' },
+  { key: 'ngayXayRa', nhan: 'Ngày xảy ra', kieu: 'ngay' },
+  { key: 'capDoToiPham', nhan: 'Phân loại tội phạm', kieu: 'chon' },
   { key: 'toiDanhChinh', nhan: 'Tội danh chính', kieu: 'quan-he' },
   { key: 'tenVuViec', nhan: 'Tên vụ việc', kieu: 'chu' },
 ] as const;

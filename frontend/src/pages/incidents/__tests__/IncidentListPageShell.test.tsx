@@ -19,6 +19,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation, Routes, Route } from 'react-router-dom';
 import { api } from '@/lib/api';
+import { formatVNDate } from '@/lib/dates';
 import { IncidentListPageShell } from '../IncidentListPageShell';
 import { IncidentStatus } from '@/shared/enums/generated';
 import { CompositeModalProvider } from '@/features/_shared/modals/CompositeModalProvider';
@@ -624,6 +625,81 @@ describe('IncidentListPageShell — bố cục theo hệ cũ', () => {
       expect(params.tk).toEqual(['stt~26-9706', 'sttCu~679']);
       expect(params.canBoNhapId).toBe('u1');
     });
+  });
+});
+
+/**
+ * AC-26: the list filters by "Phân loại tội phạm", and the class and the offence date are columns a person can turn on.
+ */
+describe('IncidentListPageShell: Phân loại tội phạm (AC-26)', () => {
+  const mockGet = () => api.get as unknown as ReturnType<typeof vi.fn>;
+  const listParams = () => {
+    const calls = mockGet().mock.calls.filter((c) => c[0] === '/incidents');
+    return (calls[calls.length - 1]?.[1]?.params ?? {}) as Record<string, unknown>;
+  };
+  const classified = {
+    ...sampleRow,
+    capDoToiPham: 'DAC_BIET_NGHIEM_TRONG',
+    ngayXayRa: '2018-03-08T00:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGet().mockImplementation((url: string) => {
+      if (url === '/incidents') return Promise.resolve({ data: { data: [classified], total: 1 } });
+      if (url === '/incidents/stats') return Promise.resolve({ data: sampleStats });
+      return Promise.reject(new Error('Unknown URL: ' + url));
+    });
+  });
+
+  it('the filter box is a type-to-search box, not a drop-down, and offers the four levels', async () => {
+    renderWithRouter();
+    await screen.findByText('VV-2026-00001');
+
+    expect(screen.getByRole('combobox', { name: 'Phân loại tội phạm' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('filter-cap-do-toi-pham-trigger'));
+    expect(screen.getAllByTestId(/^filter-cap-do-toi-pham-option-/)).toHaveLength(4);
+  });
+
+  it('picking a level and applying sends it to the list AND to the cards, and writes it to the address', async () => {
+    const { getLocation } = renderWithRouter();
+    await screen.findByText('VV-2026-00001');
+
+    fireEvent.click(screen.getByTestId('filter-cap-do-toi-pham-trigger'));
+    fireEvent.change(screen.getByTestId('filter-cap-do-toi-pham-search'), { target: { value: 'dac biet' } });
+    fireEvent.click(screen.getByTestId('filter-cap-do-toi-pham-option-DAC_BIET_NGHIEM_TRONG'));
+    fireEvent.click(screen.getByTestId('btn-apply-filters'));
+
+    await waitFor(() => expect(listParams().capDoToiPham).toBe('DAC_BIET_NGHIEM_TRONG'));
+    const statsCalls = mockGet().mock.calls.filter((c) => c[0] === '/incidents/stats');
+    expect(statsCalls[statsCalls.length - 1][1].params.capDoToiPham).toBe('DAC_BIET_NGHIEM_TRONG');
+    expect(getLocation()).toContain('incidents_cap_do_toi_pham=DAC_BIET_NGHIEM_TRONG');
+  });
+
+  it('opening the page from an address that carries the level filters at once', async () => {
+    renderWithRouter(['/incidents?incidents_cap_do_toi_pham=NGHIEM_TRONG']);
+    await waitFor(() => expect(listParams().capDoToiPham).toBe('NGHIEM_TRONG'));
+    expect(screen.getByTestId('filter-cap-do-toi-pham-trigger')).toHaveTextContent('Nghiêm trọng');
+  });
+
+  it('sends no level when the filter is empty', async () => {
+    renderWithRouter();
+    await screen.findByText('VV-2026-00001');
+    expect(listParams()).not.toHaveProperty('capDoToiPham');
+  });
+
+  it.each([
+    ['Phân loại tội phạm', () => 'Đặc biệt nghiêm trọng'],
+    ['Ngày xảy ra', () => formatVNDate(classified.ngayXayRa)],
+  ])('the column "%s" is hidden until turned on, then shows the row value', async (column, shown) => {
+    renderWithRouter();
+    await screen.findByText('VV-2026-00001');
+    expect(screen.queryByText(shown())).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-column-picker'));
+    fireEvent.click(within(screen.getByTestId('column-picker-menu')).getByText(column));
+
+    expect(await screen.findByText(shown())).toBeInTheDocument();
   });
 });
 

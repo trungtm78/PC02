@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FKSelect } from '@/components/FKSelect';
 import {
   FILTER_PANEL,
   FILTER_GRID,
@@ -114,6 +115,22 @@ interface FieldInputProps<TValue> {
 }
 
 function FieldInput<TValue>({ field, value, onChange, options }: FieldInputProps<TValue>) {
+  // Type-to-search box (BR-23): a closed set of values the person picks one of, not a plain drop-down. The empty value
+  // is the box's own "clear" cross, so no "Tất cả" row is added.
+  if (field.type === 'fkSelect') {
+    return (
+      <FKSelect
+        label={field.label}
+        value={value}
+        onChange={onChange}
+        options={options}
+        directoryType={options ? undefined : field.directoryType}
+        placeholder={field.placeholder ?? '— Tất cả —'}
+        canCreate={false}
+        testId={field.testid}
+      />
+    );
+  }
   if (field.type === 'enumSelect') {
     return (
       <div>

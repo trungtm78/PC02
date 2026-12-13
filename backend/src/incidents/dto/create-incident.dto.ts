@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import { IsEdtfNgayThat } from '../../common/validators/is-edtf-ngay-that.validator';
 import {
+  CapDoToiPham,
   LoaiNguonTin,
   LyDoKhongKhoiTo,
   LyDoTamDinhChiVuViec,
@@ -208,6 +209,19 @@ export class CreateIncidentDto {
   @IsOptional()
   @IsString()
   diaChiXayRa?: string;
+
+  // Gravity of the crime (BLHS 2015 art. 9) and the day it happened: the base and the start of the limitation period
+  // (BR-08, BR-22). Both optional; an empty cell arrives as null.
+  @IsOptional()
+  @IsCatalogValue('CAP_DO_TOI_PHAM', {
+    message:
+      'capDoToiPham phải là IT_NGHIEM_TRONG, NGHIEM_TRONG, RAT_NGHIEM_TRONG hoặc DAC_BIET_NGHIEM_TRONG',
+  })
+  capDoToiPham?: CapDoToiPham;
+
+  @IsOptional()
+  @IsNgayThat({ message: 'Ngày xảy ra không đúng định dạng' })
+  ngayXayRa?: string;
 
   @IsOptional()
   @IsString()

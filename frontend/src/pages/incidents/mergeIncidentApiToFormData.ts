@@ -30,6 +30,8 @@ export function mergeIncidentApiToFormData(d: Record<string, unknown>): Incident
     diaChiNguoiToGiac: (d.diaChiNguoiToGiac as string) ?? "",
     cmndNguoiToGiac: (d.cmndNguoiToGiac as string) ?? "",
     diaChiXayRa: (d.diaChiXayRa as string) ?? "",
+    capDoToiPham: (d.capDoToiPham as string) ?? "",
+    ngayXayRa: toDateInput(d.ngayXayRa as string | null | undefined),
     canBoNhapId: (d.canBoNhapId as string) ?? "",
     investigatorId: (d.investigatorId as string) ?? "",
     ketQuaXuLy: (d.ketQuaXuLy as string) ?? "",

@@ -55,6 +55,7 @@ import {
 import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
 import { tinhThoiHan, tinhHanSauGiaHan } from './tinh-thoi-han';
 import { laNgayThat } from '../common/validators/is-ngay-that.validator';
+import { assertSanity } from '../stay-register/stay-entry.rules';
 import {
   canProsecuteIncidentStatus,
   incidentSourceToCase,
@@ -223,6 +224,9 @@ const CHON_DONG_DANH_SACH_VU_VIEC = {
   ngayVietDonChu: true,
   ngayPhieuChuyen: true,
   ngayCapCccd: true,
+  // Gravity class and offence date (AC-26): hidden columns of the list, and what the gravity filter is read against.
+  capDoToiPham: true,
+  ngayXayRa: true,
 } satisfies Prisma.IncidentSelect;
 
 /** Một dòng danh sách Vụ việc như `getList` trả. */
@@ -499,6 +503,7 @@ export class IncidentsService {
       loaiDonVu,
       benVu,
       reporter,
+      capDoToiPham,
       tinhTrangHoSo,
       tinhTrangThoiHieu,
       canBoNhapId,
@@ -577,6 +582,7 @@ export class IncidentsService {
     if (unitId) where.unitId = unitId;
     if (loaiDonVu) where.loaiDonVu = loaiDonVu;
     if (benVu) where.benVu = benVu;
+    if (capDoToiPham) where.capDoToiPham = capDoToiPham;
     // Người tố giác: schema KHÔNG có cột TÊN, chỉ CCCD/SĐT → tra theo hai cột đó.
     if (reporter) {
       // AND lồng OR, KHÔNG gộp vào `where.OR` sẵn có: `search` cũng dùng OR, gộp chung sẽ
@@ -1076,6 +1082,11 @@ export class IncidentsService {
       }
     }
 
+    this.assertOffenceDateSane(
+      dto.ngayXayRa ? new Date(dto.ngayXayRa) : null,
+      dto.ngayTiepNhanNguonTin ? new Date(dto.ngayTiepNhanNguonTin) : null,
+    );
+
     if (dto.investigatorId) {
       const user = await this.prisma.user.findUnique({
         where: { id: dto.investigatorId },
@@ -1164,6 +1175,8 @@ export class IncidentsService {
               lyDoTamDinhChiVuViec: dto.lyDoTamDinhChiVuViec, // PR-8 multi
               lyDoTamDinhChiText: dto.lyDoTamDinhChiText ?? dto.lyDoTamDinhChi,
               diaChiXayRa: dto.diaChiXayRa,
+              capDoToiPham: dto.capDoToiPham,
+              ngayXayRa: dto.ngayXayRa ? new Date(dto.ngayXayRa) : undefined,
               sdtNguoiToGiac: dto.sdtNguoiToGiac,
               diaChiNguoiToGiac: dto.diaChiNguoiToGiac,
               cmndNguoiToGiac: dto.cmndNguoiToGiac,
@@ -1379,6 +1392,20 @@ export class IncidentsService {
       }
     }
 
+    // Judged only when the save touches one of the two dates, so a record saved with an old, already
+    // inconsistent pair is not refused for what the person did not change.
+    if (dto.ngayXayRa !== undefined || dto.ngayTiepNhanNguonTin !== undefined) {
+      const dayAfterSave = (
+        incoming: string | null | undefined,
+        stored: Date | null,
+      ) =>
+        incoming === undefined ? stored : incoming ? new Date(incoming) : null;
+      this.assertOffenceDateSane(
+        dayAfterSave(dto.ngayXayRa, existing.ngayXayRa),
+        dayAfterSave(dto.ngayTiepNhanNguonTin, existing.ngayTiepNhanNguonTin),
+      );
+    }
+
     const updateData: Record<string, unknown> = {};
     const fields = [
       'name',
@@ -1405,6 +1432,7 @@ export class IncidentsService {
       'lyDoKhongKhoiTo',
       'lyDoTamDinhChiText',
       'diaChiXayRa',
+      'capDoToiPham',
       'sdtNguoiToGiac',
       'diaChiNguoiToGiac',
       'cmndNguoiToGiac',
@@ -1470,6 +1498,7 @@ export class IncidentsService {
       'ngayPhucHoiVV',
       'ngayHetThoiHieuVV',
       'ngayQDKhongKhoiTo',
+      'ngayXayRa',
       // Field-parity đầy đủ — mốc ngày intake hệ cũ
       'ngayTiepNhanNguonTin',
       'ngayVietDon',
@@ -1591,6 +1620,18 @@ export class IncidentsService {
       data: record,
       message: 'Cập nhật vụ việc thành công',
     };
+  }
+
+  /**
+   * The offence did not happen after the incident was received, and, with no receipt date yet, not after today.
+   * The register's own rule (AC-79): the same function judges the same pair there.
+   */
+  private assertOffenceDateSane(
+    occurredOn: Date | null,
+    receivedOn: Date | null,
+  ): void {
+    const today = new Date();
+    assertSanity({ occurredOn, receivedOn: receivedOn ?? today }, { today });
   }
 
   async updateResult(

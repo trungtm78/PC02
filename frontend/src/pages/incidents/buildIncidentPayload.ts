@@ -98,6 +98,8 @@ export function buildIncidentPayload(
     diaChiNguoiToGiac: oHeCu(formData.diaChiNguoiToGiac),
     cmndNguoiToGiac: oHeCu(formData.cmndNguoiToGiac),
     diaChiXayRa: oHeCu(formData.diaChiXayRa),
+    capDoToiPham: oHeCu(formData.capDoToiPham),
+    ngayXayRa: oHeCu(formData.ngayXayRa),
     soQuyetDinh: oHeCu(formData.soQuyetDinh),
     ngayQuyetDinh: oHeCu(formData.ngayQuyetDinh),
     soQDPhanCongNguonTin: oHeCu(formData.soQDPhanCongNguonTin),

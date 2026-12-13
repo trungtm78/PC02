@@ -126,7 +126,19 @@ describe('IncidentsService.xuatDanhSach', () => {
       'ngayVietDon',
       'ngayPhieuChuyen',
       'ngayCapCccd',
+      // AC-26: offence date and gravity class.
+      'ngayXayRa',
+      'capDoToiPham',
     ]);
+  });
+
+  it('writes the gravity class as the label the list shows, and the offence date as a Vietnamese day (AC-26)', () => {
+    const doc = (key: string, row: Record<string, unknown>) =>
+      KHAI_COT_XUAT_VU_VIEC.find((c) => c.key === key)!.doc(row as never);
+    expect(doc('capDoToiPham', { capDoToiPham: 'DAC_BIET_NGHIEM_TRONG' })).toBe('Đặc biệt nghiêm trọng');
+    expect(doc('capDoToiPham', { capDoToiPham: null })).toBe('');
+    expect(doc('ngayXayRa', { ngayXayRa: new Date('2018-03-08') })).toBe('8/3/2018');
+    expect(doc('ngayXayRa', { ngayXayRa: null })).toBe('');
   });
 
   it('xuất đúng cột đang hiện, đúng thứ tự dòng, cùng điều kiện lọc với danh sách, ghi nhật ký', async () => {

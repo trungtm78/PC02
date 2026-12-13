@@ -1,7 +1,10 @@
 import type { KhaiCotXuat } from '../common/xuat-danh-sach/xuat-danh-sach';
 import { ngayVietDonHienThi } from '../common/utils/ngay-viet-don.util';
 import { hoTenCanBo, ngayVN } from '../common/xuat-danh-sach/dinh-dang';
-import { INCIDENT_STATUS_LABEL } from '../common/constants/status-labels.constants';
+import {
+  CAP_DO_TOI_PHAM_LABEL,
+  INCIDENT_STATUS_LABEL,
+} from '../common/constants/status-labels.constants';
 import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import type { DongDanhSachVuViec } from './incidents.service';
 
@@ -130,6 +133,19 @@ export const KHAI_COT_XUAT_VU_VIEC: readonly KhaiCotXuat<DongDanhSachVuViec>[] =
       tieuDe: 'Ngày cấp CCCD',
       rong: 13,
       doc: (d) => ngayVN(d.ngayCapCccd),
+    },
+    // AC-26: what the gravity filter filters on and the date the limitation period counts from.
+    {
+      key: 'ngayXayRa',
+      tieuDe: 'Ngày xảy ra',
+      rong: 13,
+      doc: (d) => ngayVN(d.ngayXayRa),
+    },
+    {
+      key: 'capDoToiPham',
+      tieuDe: 'Phân loại tội phạm',
+      rong: 20,
+      doc: (d) => (d.capDoToiPham ? CAP_DO_TOI_PHAM_LABEL[d.capDoToiPham] : ''),
     },
   ];
 

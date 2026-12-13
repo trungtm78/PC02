@@ -3,7 +3,7 @@
  * Source of truth: Prisma schema (via generated.ts).
  * Used by: ComprehensiveListPage, and any future aggregate or detail view.
  */
-import { CaseStatus, IncidentStatus, PetitionStatus, LoaiNguonTin, NguonPhatTin, PhuongThucTiepNhan, DeadlineRuleStatus, LoaiDon, CaseType, LoaiUyThac, DynReportStatus, DynReportPeriodType, DynReportSubmissionState, DynReportVersionStatus, DynReportRuleOperator, DynReportRuleSeverity } from './generated';
+import { CapDoToiPham, CaseStatus, IncidentStatus, PetitionStatus, LoaiNguonTin, NguonPhatTin, PhuongThucTiepNhan, DeadlineRuleStatus, LoaiDon, CaseType, LoaiUyThac, DynReportStatus, DynReportPeriodType, DynReportSubmissionState, DynReportVersionStatus, DynReportRuleOperator, DynReportRuleSeverity } from './generated';
 import { CATALOG_LEGAL, CATALOG_META } from '@/shared/catalog/catalog.generated';
 import { STATUS_PENDING_RESPONSE } from '@/constants/styles';
 
@@ -322,6 +322,24 @@ export const PHUONG_THUC_TIEP_NHAN_OPTIONS = _PHUONG_THUC_TIEP_NHAN_CAT.map((o) 
   value: o.code,
   label: o.label,
 }));
+
+// ── CapDoToiPham (BLHS 2015 Điều 9 — "Phân loại tội phạm", bốn mức) ─────────────────
+
+/** Nhãn ngắn của bốn mức, đúng chữ cán bộ gọi. Mirror ở `backend/src/common/constants/status-labels.constants.ts`. */
+export const CAP_DO_TOI_PHAM_LABEL: Record<CapDoToiPham, string> = {
+  [CapDoToiPham.IT_NGHIEM_TRONG]: 'Ít nghiêm trọng',
+  [CapDoToiPham.NGHIEM_TRONG]: 'Nghiêm trọng',
+  [CapDoToiPham.RAT_NGHIEM_TRONG]: 'Rất nghiêm trọng',
+  [CapDoToiPham.DAC_BIET_NGHIEM_TRONG]: 'Đặc biệt nghiêm trọng',
+};
+
+/** Bốn mức theo thứ tự từ nhẹ đến nặng, cho ô chọn và bộ lọc. */
+export const CAP_DO_TOI_PHAM_OPTIONS: { value: CapDoToiPham; label: string }[] = [
+  CapDoToiPham.IT_NGHIEM_TRONG,
+  CapDoToiPham.NGHIEM_TRONG,
+  CapDoToiPham.RAT_NGHIEM_TRONG,
+  CapDoToiPham.DAC_BIET_NGHIEM_TRONG,
+].map((value) => ({ value, label: CAP_DO_TOI_PHAM_LABEL[value] }));
 
 // ── DeadlineRuleStatus (6 workflow states + migrated-needs-doc virtual state) ──
 

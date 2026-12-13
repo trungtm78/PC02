@@ -1,4 +1,5 @@
 import {
+  CapDoToiPham,
   CaseStatus,
   HuongXuLyDon,
   IncidentStatus,
@@ -76,4 +77,15 @@ export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
   [ProposalStatus.DA_GUI]: 'Đã gửi',
   [ProposalStatus.CO_PHAN_HOI]: 'Đã có phản hồi',
   [ProposalStatus.DA_XU_LY]: 'Đã xử lý',
+};
+
+/**
+ * The four levels of "Phân loại tội phạm" (BLHS 2015 art. 9), as the register and the list show them. Mirror of
+ * `CAP_DO_TOI_PHAM_LABEL` in `frontend/src/shared/enums/status-labels.ts`: keep the two in step.
+ */
+export const CAP_DO_TOI_PHAM_LABEL: Record<CapDoToiPham, string> = {
+  [CapDoToiPham.IT_NGHIEM_TRONG]: 'Ít nghiêm trọng',
+  [CapDoToiPham.NGHIEM_TRONG]: 'Nghiêm trọng',
+  [CapDoToiPham.RAT_NGHIEM_TRONG]: 'Rất nghiêm trọng',
+  [CapDoToiPham.DAC_BIET_NGHIEM_TRONG]: 'Đặc biệt nghiêm trọng',
 };

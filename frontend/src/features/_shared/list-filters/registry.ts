@@ -24,7 +24,7 @@ export interface FilterField<TValue> {
   urlKey: string;
   testid: string;
   placeholder?: string;
-  /** Enum options when type === 'enumSelect'. */
+  /** Options when type === 'enumSelect' or 'fkSelect' (a closed set; without them an `fkSelect` reads `directoryType`). */
   options?: EnumOption[];
   /** Directory type for FKSelect when type === 'fkSelect'. */
   directoryType?: string;

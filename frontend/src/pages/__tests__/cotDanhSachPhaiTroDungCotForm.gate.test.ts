@@ -128,6 +128,10 @@ const NHAN_FORM_CUA_NHAN_DANH_SACH: Readonly<Record<string, string>> = {
   // 03/11/2026: the form caption is a whole sentence; the column header keeps the three words an officer says.
   'Tội phạm công nghệ cao':
     'Bấm chọn nếu xác định đây là tội phạm công nghệ cao',
+  // AC-26: the two columns of the stay register on the incident list. The form keeps the old system's long captions.
+  'Ngày xảy ra': 'Ngày tội phạm xảy ra',
+  'Phân loại tội phạm':
+    'Phân loại tội phạm (Chỉ xác định sau khi có Quyết định khởi tố vụ án)',
 };
 
 /** Cột form ứng với một nhãn trên danh sách. */

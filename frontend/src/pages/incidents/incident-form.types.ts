@@ -23,6 +23,10 @@ export interface IncidentFormData {
   diaChiNguoiToGiac: string;
   cmndNguoiToGiac: string;
   diaChiXayRa: string;
+  /** "Phân loại tội phạm" (bốn mức BLHS Điều 9) — gốc của thời hiệu ở sổ TĐC (AC-26). Rỗng = chưa phân loại. */
+  capDoToiPham: string;
+  /** "Ngày tội phạm xảy ra" — mốc đầu của thời hiệu (AC-26). Khác `fromDate` (khoảng thời gian của sự việc). */
+  ngayXayRa: string;
   canBoNhapId: string;
   investigatorId: string;
   ketQuaXuLy: string;
@@ -115,6 +119,8 @@ export const INITIAL_INCIDENT_FORM: IncidentFormData = {
   diaChiNguoiToGiac: "",
   cmndNguoiToGiac: "",
   diaChiXayRa: "",
+  capDoToiPham: "",
+  ngayXayRa: "",
   canBoNhapId: "",
   investigatorId: "",
   ketQuaXuLy: "",

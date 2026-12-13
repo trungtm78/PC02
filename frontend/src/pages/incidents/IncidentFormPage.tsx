@@ -39,6 +39,7 @@ import { CatalogSelect } from "@/components/CatalogSelect";
 import { CrimeSelect } from "@/components/CrimeSelect";
 import { getPhaseForStatus } from "@/constants/incident-phases";
 import {
+  CAP_DO_TOI_PHAM_OPTIONS,
   LOAI_NGUON_TIN_OPTIONS,
   NGUON_PHAT_TIN_BY_LOAI,
   PHUONG_THUC_TIEP_NHAN_OPTIONS,
@@ -228,6 +229,18 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             onCreated: (name) => update("loaiThongTin", name),
           })
         }
+      />
+    ),
+    // "Phân loại tội phạm" (AC-26): ô gõ-để-tìm bốn mức, được để trống. Thay ô `<select>` trần của bố cục.
+    capDoToiPham: (label) => (
+      <FKSelect
+        label={label}
+        value={formData.capDoToiPham}
+        onChange={(value) => update("capDoToiPham", value)}
+        options={CAP_DO_TOI_PHAM_OPTIONS}
+        placeholder="Gõ để tìm mức phân loại"
+        canCreate={false}
+        testId="field-capDoToiPham"
       />
     ),
     donViGiaiQuyet: (label) => (
