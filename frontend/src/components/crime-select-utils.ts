@@ -1,3 +1,5 @@
+import type { CapDoToiPham } from '@/shared/enums/generated';
+
 // Logic thuần cho CrimeSelect — tách để TDD.
 // Quy tắc: có search → tìm trên TOÀN BỘ (bỏ lọc PC02); không search → showAll ? tất cả : chỉ PC02.
 
@@ -7,6 +9,10 @@ export interface CrimeOption {
   name: string;
   pc02Relevant: boolean;
   articleNo: number;
+  /** The usual gravity of the article, suggested on a record when the article is chosen (BR-22); null = none set. */
+  defaultSeverity?: CapDoToiPham | null;
+  /** The abbreviated crime name the register's "Tội danh (viết tắt)" cell is filled with (AC-14). */
+  abbreviation?: string;
 }
 
 const VN_MAP: Record<string, string> = {

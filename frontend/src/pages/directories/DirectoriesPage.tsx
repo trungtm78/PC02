@@ -25,6 +25,8 @@ import { usePermission } from '@/hooks/usePermission';
 import { OTimKiemThe, DanhSachThe, useTheTimKiem } from '@/components/shared/ListPageShell';
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
 import { TIM_KIEM_DANH_MUC } from '@/shared/tim-kiem/generated';
+import { crimeDefaults } from '@/locales/crimeDefaults.vi';
+import { CrimeDefaultSeverityPanel } from './CrimeDefaultSeverityPanel';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -57,12 +59,25 @@ type FormData = {
 };
 
 // Labels for all known directory types — unknown types fall back to their key
+/**
+ * A pseudo type of the type list: not a `Directory` type but the crime article master (`/crimes`), whose default gravity
+ * is edited here (BR-22). Choosing it shows the crime panel instead of the directory table.
+ */
+const CRIME_ARTICLE_TYPE = 'CRIME_ARTICLE';
+
+/** The type list with the crime article entry right after the `CRIME` directory type (or last when there is none). */
+function withCrimeArticleType(types: string[]): string[] {
+  const at = types.indexOf('CRIME');
+  return at < 0 ? [...types, CRIME_ARTICLE_TYPE] : [...types.slice(0, at + 1), CRIME_ARTICLE_TYPE, ...types.slice(at + 1)];
+}
+
 const DIRECTORY_TYPE_LABELS: Record<string, string> = {
   WARD:               'Phường/Xã',
   PROVINCE:           'Tỉnh/Thành phố',
   DISTRICT:           'Quận/Huyện (cũ)',
   UNIT:               'Đơn vị công an',
   CRIME:              'Tội danh (BLHS)',
+  [CRIME_ARTICLE_TYPE]: crimeDefaults.typeLabel,
   INCIDENT_TYPE:      'Loại vụ việc',
   INCIDENT_LEVEL:     'Mức độ nghiêm trọng',
   CASE_CLASSIFICATION:'Phân loại vụ án',
@@ -177,14 +192,14 @@ export default function DirectoriesPage() {
           ...priority.filter(t => types.includes(t)),
           ...types.filter(t => !priority.includes(t)).sort(),
         ];
-        setAvailableTypes(sorted);
+        setAvailableTypes(withCrimeArticleType(sorted));
         if (sorted.length > 0 && !sorted.includes(activeType)) {
           setActiveType(sorted[0]);
         }
       })
       .catch(() => {
         // Fallback to static list if API unavailable
-        setAvailableTypes(['CRIME', 'ORG', 'LOCATION', 'STATUS']);
+        setAvailableTypes(withCrimeArticleType(['CRIME', 'ORG', 'LOCATION', 'STATUS']));
       })
       .finally(() => setTypesLoading(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -216,6 +231,8 @@ export default function DirectoriesPage() {
   const luotNap = useRef(0);
 
   const loadItems = useCallback(async () => {
+    // The crime article panel loads its own data; there is no directory list to fetch for it.
+    if (activeType === CRIME_ARTICLE_TYPE) return;
     const luot = ++luotNap.current;
     const conMoiNhat = () => luot === luotNap.current;
     setLoading(true);
@@ -396,6 +413,7 @@ export default function DirectoriesPage() {
             >
               Seed dữ liệu mẫu
             </button>
+            {activeType !== CRIME_ARTICLE_TYPE && (
             <button
               onClick={handleOpenAdd}
               data-testid="btn-add-directory"
@@ -404,6 +422,7 @@ export default function DirectoriesPage() {
               <Plus className="w-4 h-4" />
               Thêm danh mục
             </button>
+            )}
           </div>
         </div>
       </div>
@@ -461,7 +480,7 @@ export default function DirectoriesPage() {
                         >
                           {label}
                         </div>
-                        {active && (
+                        {active && typeId !== CRIME_ARTICLE_TYPE && (
                           <div className="text-xs text-slate-500 mt-0.5">{soLieuHienThi(total, !!loadError)} mục</div>
                         )}
                       </div>
@@ -475,6 +494,9 @@ export default function DirectoriesPage() {
 
         {/* Right: Table */}
         <div className="col-span-3">
+          {activeType === CRIME_ARTICLE_TYPE ? (
+            <CrimeDefaultSeverityPanel canEdit={canEditRow} />
+          ) : (
           <div className="bg-white rounded-lg border border-slate-200">
             {/* Breadcrumb when drilling into province wards */}
             {drillParentId && (
@@ -794,6 +816,7 @@ export default function DirectoriesPage() {
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 
