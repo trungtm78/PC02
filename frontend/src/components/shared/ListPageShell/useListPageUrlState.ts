@@ -33,7 +33,8 @@ export interface ListPageUrlState {
   getNumberParam(key: string, defaultValue: number): number;
   setParam(key: string, value: string | null, options?: UrlWriteOptions): void;
   setParams(updates: Record<string, string | null>, options?: UrlWriteOptions): void;
-  clearAll(extraKeys?: readonly string[]): void;
+  /** Removes every key of the prefix (but those of `keep`, named without the prefix) and `extraKeys`. */
+  clearAll(extraKeys?: readonly string[], keep?: readonly string[]): void;
 }
 
 export function useListPageUrlState(prefix: string): ListPageUrlState {
@@ -95,7 +96,7 @@ export function useListPageUrlState(prefix: string): ListPageUrlState {
     [setSearchParams, fullKey],
   );
 
-  const clearAll = useCallback((extraKeys: readonly string[] = []) => {
+  const clearAll = useCallback((extraKeys: readonly string[] = [], keep: readonly string[] = []) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -103,7 +104,8 @@ export function useListPageUrlState(prefix: string): ListPageUrlState {
         // Snapshot keys vì delete iterate destructive trong URLSearchParams.
         const keysToDelete: string[] = [];
         next.forEach((_v, k) => {
-          if (k.startsWith(prefixDot) || extraKeys.includes(k)) keysToDelete.push(k);
+          const ofScreen = k.startsWith(prefixDot) && !keep.includes(k.slice(prefixDot.length));
+          if (ofScreen || extraKeys.includes(k)) keysToDelete.push(k);
         });
         keysToDelete.forEach((k) => next.delete(k));
         return next;

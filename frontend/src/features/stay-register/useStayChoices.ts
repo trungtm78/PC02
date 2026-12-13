@@ -1,10 +1,14 @@
 /**
  * What the cells of an entry are chosen from: the custody units (teams), the register's two directories of the form.
- * The values are ids, as the entry stores them. The custody officers come from `useOfficerOptions`.
+ * The values are ids, as the entry stores them. The custody officers come from `useOfficerOptions`. The filter panel
+ * of the list chooses from the same, plus the articles of law.
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { FKOption } from '@/components/FKSelect';
+import { useCrimeOptions } from '@/hooks/useCrimeOptions';
+import { useOfficerOptions } from '@/hooks/useOfficerOptions';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
 import type { StayRecordKind } from '@/shared/enums/generated';
 
 /** The directory types of the entry's cells (wire format, `backend/src/stay-register/stay-directory-types.ts`). */
@@ -64,4 +68,31 @@ export function useStayDirectory(type: StayFormDirectory, kind: StayRecordKind |
     })
     .map((row) => ({ value: row.id, label: row.name }));
   return { options, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
+}
+
+/**
+ * The choices of the list's filter panel read from the server, keyed as the fields of `STAY_LIST_FILTERS`. The items of
+ * a directory are those of both kinds of record: the panel keeps one choice for the two tabs.
+ */
+export function useStayFilterChoices() {
+  const teams = useStayTeams();
+  const crimes = useCrimeOptions();
+  const officers = useOfficerOptions();
+  const fileStatus = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, '');
+  const results = useStayDirectory(STAY_FORM_DIRECTORY.RESOLUTION_RESULT, '');
+  const reads = [teams, crimes, officers, fileStatus, results];
+  return {
+    options: {
+      crimeId: (crimes.data ?? []).map((c) => ({ value: c.id, label: L.list.crime(c.articleNo, c.name) })),
+      assignedTeamId: teams.data ?? [],
+      custodyOfficerId: officers.data ?? [],
+      fileStatusId: fileStatus.options,
+      resolutionResultId: results.options,
+    },
+    /** A list that failed to load is not a list with nothing in it. */
+    failed: reads.some((read) => read.isError),
+    retry: () => {
+      for (const read of reads) if (read.isError) void read.refetch();
+    },
+  };
 }

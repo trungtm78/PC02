@@ -3,17 +3,20 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { stayRegisterApi } from '@/features/stay-register/api';
-import { STAY_SAVED_ROW_CLASS } from '@/features/stay-register/formModel';
+import { STAY_SAVED_ROW_CLASS, listSearchFor, stayListSearchKey } from '@/features/stay-register/formModel';
+import { api } from '@/lib/api';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import SuspensionRegisterListPage from '../SuspensionRegisterListPage';
 
+// The choices of the filter panel (teams, directories, articles, officers) are read through `api`.
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 vi.mock('@/features/stay-register/api', async (orig) => {
   const real = await orig<typeof import('@/features/stay-register/api')>();
   return { ...real, stayRegisterApi: { list: vi.fn() } };
@@ -21,7 +24,12 @@ vi.mock('@/features/stay-register/api', async (orig) => {
 const held = vi.hoisted(() => ({ value: null as string[] | null }));
 vi.mock('@/hooks/usePermission', () => ({ usePermission: () => ({ permissions: held.value }) }));
 
+// The page draws 20 rows of 19 cells and a panel of 20 boxes: in jsdom, with many files in parallel, one render takes
+// longer than the 1 s an async query waits by default (see `testTimeout` in vite.config.ts). No case here times anything.
+configure({ asyncUtilTimeout: 5000 });
+
 const list = vi.mocked(stayRegisterApi.list);
+const get = vi.mocked(api.get);
 const { INCIDENT, CASE } = StayRecordKind;
 
 /** The columns of AC-02, written from the SPEC: one tab per kind of record. */
@@ -114,6 +122,20 @@ function answer(q: StayListQuery) {
   return Promise.resolve({ items: all.slice((page - 1) * 20, page * 20), total: all.length, page, pageSize: 20 });
 }
 
+/** The choices of the filter panel, as their routes answer them. */
+function choices(url: string, config?: { params?: { type?: string } }) {
+  if (url === '/teams/options') return Promise.resolve({ data: [{ id: 't1', name: 'Đội 2' }] });
+  if (url === '/directories') {
+    const name = config?.params?.type === 'STAY_FILE_STATUS' ? 'Kiểm diện' : 'Chuyển Viện kiểm sát';
+    return Promise.resolve({ data: { data: [{ id: `d-${config?.params?.type}`, name }] } });
+  }
+  if (url.startsWith('/crimes'))
+    return Promise.resolve({ data: { data: [{ id: 'cr1', code: '173', name: 'Tội trộm cắp tài sản', articleNo: 173 }] } });
+  if (url === '/admin/users')
+    return Promise.resolve({ data: { data: [{ id: 'u1', firstName: 'An', lastName: 'Nguyễn Văn' }], total: 1 } });
+  return Promise.resolve({ data: [] });
+}
+
 function refusal(status: number) {
   const headers = new AxiosHeaders();
   return new AxiosError('refused', 'ERR', undefined, null, {
@@ -128,6 +150,23 @@ function refusal(status: number) {
 function Where() {
   const { pathname, search } = useLocation();
   return <output data-testid="where">{pathname + decodeURIComponent(search)}</output>;
+}
+
+function RecordStub() {
+  const navigate = useNavigate();
+  const back = () =>
+    navigate('/so-tam-dinh-chi' + listSearchFor(sessionStorage.getItem(stayListSearchKey('SUSPENSION')) ?? '', INCIDENT));
+  return (
+    <>
+      <Where />
+      <button type="button" onClick={() => navigate(-1)}>
+        browser back
+      </button>
+      <button type="button" onClick={back}>
+        form back
+      </button>
+    </>
+  );
 }
 
 function open(entry: string | { pathname: string; search?: string; state: unknown } = '/so-tam-dinh-chi') {
@@ -145,7 +184,8 @@ function open(entry: string | { pathname: string; search?: string; state: unknow
             }
           />
           <Route path="/so-tam-dinh-chi/new" element={<Where />} />
-          <Route path="/so-tam-dinh-chi/:id" element={<Where />} />
+          <Route path="/so-tam-dinh-chi/:id" element={<RecordStub />} />
+          <Route path="/dashboard" element={<Where />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -155,6 +195,7 @@ function open(entry: string | { pathname: string; search?: string; state: unknow
 const row = (id: string) => screen.findByTestId(`stay-row-${id}`);
 const headers = () => screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
 const tab = (kind: StayRecordKind) => screen.getByTestId(`tab-${kind}`);
+const tagBox = () => screen.getByTestId('o-tim-kiem-the');
 const where = () => screen.getByTestId('where').textContent ?? '';
 
 beforeEach(() => {
@@ -175,6 +216,8 @@ beforeEach(() => {
   };
   list.mockReset();
   list.mockImplementation(answer);
+  get.mockReset();
+  get.mockImplementation(choices);
 });
 
 describe('the list of the suspension register', () => {
@@ -255,7 +298,8 @@ describe('the list of the suspension register', () => {
     rows.INCIDENT = Array.from({ length: 21 }, (_, n) => item({ id: `p${n}`, code: `TDC-2026-${n}` }));
     const view = open();
     await row('p0');
-    fireEvent.click(screen.getByRole('button', { name: /Sau/ }));
+    // Asked inside the pagination: a query by role over 20 rows and the panel takes seconds in jsdom.
+    fireEvent.click(within(screen.getByTestId('list-page-shell-pagination')).getByRole('button', { name: /Sau/ }));
     await row('p20');
     expect(where()).toContain('stdc_page=2');
     expect(tab(INCIDENT)).toHaveTextContent('Vụ việc (21)');
@@ -292,20 +336,20 @@ describe('the three empty states of the list are three different answers (AC-09,
     open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_tk=noiDung~zzqq');
     const state = await screen.findByTestId('list-page-shell-table-empty-filtered');
     expect(state).toHaveTextContent('Không có kết quả phù hợp bộ lọc');
-    expect(screen.getByTestId('stay-list-tags')).toHaveTextContent('zzqq');
+    expect(tagBox()).toHaveTextContent('zzqq');
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ recordKind: CASE, tk: ['noiDung~zzqq'] }));
     // The numbers of the tabs are those of the filtered list.
     await waitFor(() => expect(tab(INCIDENT)).toHaveTextContent('Vụ việc (0)'));
     fireEvent.click(within(state).getByRole('button', { name: 'Xóa bộ lọc' }));
     await row('c1');
-    expect(screen.queryByTestId('stay-list-tags')).not.toBeInTheDocument();
+    expect(tagBox()).not.toHaveTextContent('zzqq');
     expect(where()).toContain('stdc_loai=CASE');
   });
 
   it('one tag can be taken away on its own', async () => {
     open('/so-tam-dinh-chi?stdc_tk=noiDung~zzqq');
-    const tags = await screen.findByTestId('stay-list-tags');
-    fireEvent.click(within(tags).getByRole('button'));
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    fireEvent.click(within(tagBox()).getByRole('button', { name: /Bỏ thẻ/ }));
     await row('e1');
     expect(where()).not.toContain('stdc_tk');
   });
@@ -329,7 +373,7 @@ describe('the three empty states of the list are three different answers (AC-09,
     list.mockRejectedValue(refusal(403));
     open();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(L.forbidden);
+    expect(alert).toHaveTextContent(L.list.forbidden);
     expect(within(alert).queryByRole('button')).not.toBeInTheDocument();
   });
 });
@@ -416,5 +460,361 @@ describe('the words of the status', () => {
     );
     expect(Object.keys(server).length).toBeGreaterThanOrEqual(6);
     expect(L.status).toEqual(server);
+  });
+});
+
+const searchInput = () => within(tagBox()).getByRole('combobox');
+const press = (key: string, code: string, extra: Record<string, boolean> = { altKey: true }) =>
+  fireEvent.keyDown(document.body, { key, code, ...extra });
+/** The query of the last page asked for one kind of record. */
+const lastQuery = (kind: StayRecordKind = INCIDENT) =>
+  list.mock.calls.map(([q]) => q).filter((q) => q.recordKind === kind).at(-1);
+const choose = (testId: string, value: string) => {
+  fireEvent.click(screen.getByTestId(`${testId}-trigger`));
+  fireEvent.click(screen.getByTestId(`${testId}-option-${value}`));
+};
+const apply = () => fireEvent.click(screen.getByTestId('btn-apply-filters'));
+
+describe('the shortcuts of the list (AC-03)', () => {
+  it('shows their chips: a new entry, reading again, the search box', async () => {
+    open();
+    await row('e1');
+    expect(within(screen.getByTestId('stay-create')).getByText('Alt+N')).toBeInTheDocument();
+    expect(within(screen.getByTestId('stay-refresh')).getByText('Alt+R')).toBeInTheDocument();
+    expect(within(screen.getByTestId('stay-search')).getByText('Ctrl+K')).toBeInTheDocument();
+  });
+
+  it('Alt+N opens the form of a new entry', async () => {
+    open();
+    await row('e1');
+    press('n', 'KeyN');
+    expect(await screen.findByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/new');
+  });
+
+  it('Alt+N does nothing for a person who may only read', async () => {
+    held.value = ['read:SuspensionEntry'];
+    open();
+    await row('e1');
+    press('n', 'KeyN');
+    expect(where()).toBe('/so-tam-dinh-chi');
+  });
+
+  it('Alt+R and its button read the list again, with the filters in force', async () => {
+    open('/so-tam-dinh-chi?stdc_tk=noiDung~zzqq&stdc_phan_loai=NGHIEM_TRONG');
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    for (const read of [() => press('r', 'KeyR'), () => fireEvent.click(screen.getByTestId('stay-refresh'))]) {
+      list.mockClear();
+      read();
+      await waitFor(() => expect(list).toHaveBeenCalled());
+      expect(lastQuery()).toMatchObject({ tk: ['noiDung~zzqq'], severity: ['NGHIEM_TRONG'] });
+      expect(where()).toContain('stdc_phan_loai=NGHIEM_TRONG');
+    }
+  });
+
+  it('Ctrl+K puts the cursor in the search box', async () => {
+    open();
+    await row('e1');
+    expect(searchInput()).not.toHaveFocus();
+    press('k', 'KeyK', { ctrlKey: true });
+    expect(searchInput()).toHaveFocus();
+  });
+});
+
+describe('the tag search (AC-03)', () => {
+  it('a text typed and chosen is written on the address, sent, and counted as a filter', async () => {
+    open('/so-tam-dinh-chi?stdc_page=2');
+    await row('e1');
+    fireEvent.change(searchInput(), { target: { value: 'tran van cu' } });
+    fireEvent.keyDown(searchInput(), { key: 'Enter' });
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    expect(where()).toContain('stdc_tk=*~tran+van+cu');
+    expect(where()).not.toContain('stdc_page');
+    expect(lastQuery()).toMatchObject({ tk: ['*~tran van cu'] });
+    expect(screen.getByTestId('list-page-shell-filter-count')).toHaveTextContent('1');
+  });
+
+  it('suggests the columns of the tab: the assignment decision for incidents, the prosecution one for cases', async () => {
+    open();
+    await row('e1');
+    const suggested = () => {
+      fireEvent.change(searchInput(), { target: { value: 'PC' } });
+      // The columns of the tab come first; the others are under their own heading.
+      return within(tagBox()).getByRole('listbox').textContent!.split('Cột khác (đang ẩn trên bảng)')[0];
+    };
+    expect(suggested()).toContain('Tìm Số QĐ phân công');
+    expect(suggested()).not.toContain('Tìm Số QĐ khởi tố vụ án');
+    fireEvent.click(tab(CASE));
+    await row('c1');
+    expect(suggested()).toContain('Tìm Số QĐ khởi tố vụ án');
+    expect(suggested()).not.toContain('Tìm Số QĐ phân công');
+  });
+
+  it('a tag the server would refuse is not sent, and an empty register under it is not "filtered" (theHopLe)', async () => {
+    rows = { INCIDENT: [], CASE: [] };
+    open('/so-tam-dinh-chi?stdc_tk=phanLoai~BOGUS');
+    await screen.findByTestId('list-page-shell-table-empty');
+    expect(lastQuery()).not.toHaveProperty('tk');
+    expect(screen.queryByTestId('list-page-shell-filter-count')).not.toBeInTheDocument();
+  });
+});
+
+describe('the filter panel (AC-06)', () => {
+  it('offers every choice as a type-to-search box, never a native one (AC-80)', async () => {
+    const { container } = open();
+    await row('e1');
+    for (const id of [
+      'filter-status',
+      'filter-canh-bao',
+      'filter-phan-loai',
+      'filter-dieu-luat',
+      'filter-don-vi',
+      'filter-can-bo',
+      'filter-tinh-trang',
+      'filter-ket-qua',
+      'filter-nguon',
+    ]) {
+      expect(screen.getByTestId(`${id}-trigger`)).toBeInTheDocument();
+    }
+    for (const id of ['filter-gan-ho-so', 'filter-chua-tinh', 'filter-thieu-qd', 'filter-thieu-tt', 'filter-thieu-can-bo', 'filter-chua-co-don-vi']) {
+      expect(screen.getByTestId(`${id}-trigger`)).toBeInTheDocument();
+    }
+    expect(container.querySelector('select, datalist')).toBeNull();
+    // No list of import batches yet: the box appears only when the address already names one.
+    expect(screen.queryByTestId('filter-luot-nhap-trigger')).not.toBeInTheDocument();
+  });
+
+  it('names the choices as their routes give them', async () => {
+    open();
+    await row('e1');
+    for (const [box, value, label] of [
+      ['filter-don-vi', 't1', 'Đội 2'],
+      ['filter-dieu-luat', 'cr1', 'Điều 173 · Tội trộm cắp tài sản'],
+      ['filter-can-bo', 'u1', 'Nguyễn Văn An'],
+      ['filter-tinh-trang', 'd-STAY_FILE_STATUS', 'Kiểm diện'],
+      ['filter-ket-qua', 'd-STAY_RESOLUTION_RESULT', 'Chuyển Viện kiểm sát'],
+    ]) {
+      fireEvent.click(screen.getByTestId(`${box}-trigger`));
+      expect(await screen.findByTestId(`${box}-option-${value}`)).toHaveTextContent(label);
+      fireEvent.click(screen.getByTestId(`${box}-trigger`));
+    }
+  });
+
+  it('applying writes the address, asks the server, goes to page 1 and counts the criteria', async () => {
+    rows.INCIDENT = Array.from({ length: 21 }, (_, n) => item({ id: `p${n}`, code: `TDC-2026-${n}` }));
+    open('/so-tam-dinh-chi?stdc_page=2');
+    await row('p20');
+    choose('filter-status', 'ACTIVE');
+    fireEvent.click(screen.getByTestId('filter-status-option-RESTORED'));
+    choose('filter-thieu-qd', 'true');
+    fireEvent.change(screen.getByTestId('filter-qd-tu'), { target: { value: '2026-01-01' } });
+    expect(where()).not.toContain('stdc_status');
+    apply();
+    await row('p0');
+    expect(where()).toContain('stdc_status=ACTIVE&stdc_status=RESTORED');
+    expect(where()).toContain('stdc_qd_tu=2026-01-01');
+    expect(where()).toContain('stdc_thieu_qd=true');
+    expect(where()).not.toContain('stdc_page');
+    const asked = { status: ['ACTIVE', 'RESTORED'], missingDecision: true, decisionDateFrom: '2026-01-01' };
+    expect(lastQuery(INCIDENT)).toEqual({ register: 'SUSPENSION', recordKind: INCIDENT, ...asked });
+    // The other tab counts under the same filters.
+    expect(lastQuery(CASE)).toEqual({ register: 'SUSPENSION', recordKind: CASE, ...asked });
+    expect(screen.getByTestId('list-page-shell-filter-count')).toHaveTextContent('3');
+  });
+
+  it('nothing for the filters: "no result", not an empty register, and its button clears them all', async () => {
+    list.mockImplementation((q) => (q.severity ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }) : answer(q)));
+    open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_phan_loai=NGHIEM_TRONG&stdc_tk=noiDung~x&stdc_page=3&stdc_sort=code&stdc_dir=asc');
+    const state = await screen.findByTestId('list-page-shell-table-empty-filtered');
+    fireEvent.click(within(state).getByRole('button', { name: 'Xóa bộ lọc' }));
+    await row('c1');
+    expect(where()).toBe('/so-tam-dinh-chi?stdc_loai=CASE');
+    expect(lastQuery(CASE)).toEqual({ register: 'SUSPENSION', recordKind: CASE });
+  });
+
+  it('"Xóa lọc" of the toolbar takes back filters, tags, order and page, and keeps the tab', async () => {
+    open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_don_vi=t1&stdc_don_vi=t2&stdc_tk=noiDung~x&stdc_page=2&stdc_sort=code');
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    fireEvent.click(screen.getByTestId('list-page-shell-reset-filters'));
+    await row('c1');
+    expect(where()).toBe('/so-tam-dinh-chi?stdc_loai=CASE');
+    expect(screen.queryByTestId('filter-don-vi-chip-t1')).not.toBeInTheDocument();
+  });
+
+  it('"Xóa lọc" of the panel takes back the panel and the page, and keeps the tags', async () => {
+    open('/so-tam-dinh-chi?stdc_don_vi=t1&stdc_tk=noiDung~x&stdc_page=2');
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    fireEvent.click(screen.getByTestId('btn-clear-filters'));
+    await waitFor(() => expect(where()).toBe('/so-tam-dinh-chi?stdc_tk=noiDung~x'));
+  });
+
+  it('a range that ends before it starts is said at the boxes and cannot be applied (QR-19)', async () => {
+    open();
+    await row('e1');
+    fireEvent.change(screen.getByTestId('filter-het-han-tu'), { target: { value: '2027-02-14' } });
+    fireEvent.change(screen.getByTestId('filter-het-han-den'), { target: { value: '2027-01-20' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(L.list.filters.reversed.limitationEnds);
+    expect(screen.getByTestId('btn-apply-filters')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('filter-het-han-den'), { target: { value: '2027-02-14' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('btn-apply-filters')).toBeEnabled();
+  });
+
+  it('a reversed range typed into the address is not sent, and is said', async () => {
+    open('/so-tam-dinh-chi?stdc_qd_tu=2026-03-02&stdc_qd_den=2026-03-01');
+    await row('e1');
+    expect(lastQuery()).toEqual({ register: 'SUSPENSION', recordKind: INCIDENT });
+    expect(screen.getByRole('alert')).toHaveTextContent(L.list.filters.reversed.decisionDate);
+  });
+
+  it('an import batch named in the address is sent, shown and can be taken away', async () => {
+    open('/so-tam-dinh-chi?stdc_luot_nhap=batch-000123');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ importBatchId: ['batch-000123'] }));
+    expect(screen.getByTestId('filter-luot-nhap-chip-batch-000123')).toHaveTextContent(L.list.filters.batch('batch-000123'));
+    fireEvent.click(screen.getByTestId('filter-luot-nhap-chip-remove-batch-000123'));
+    apply();
+    await row('e1');
+    expect(where()).toBe('/so-tam-dinh-chi');
+  });
+
+  it('a list of choices that failed to load is said as such, with a retry', async () => {
+    get.mockImplementation((url) => (url === '/teams/options' ? Promise.reject(new Error('down')) : choices(url)));
+    open();
+    await row('e1');
+    const alert = await screen.findByTestId('stay-filter-options-failed');
+    expect(alert).toHaveTextContent(L.form.optionsFailed);
+    get.mockImplementation(choices);
+    fireEvent.click(within(alert).getByRole('button', { name: L.form.retry }));
+    await waitFor(() => expect(screen.queryByTestId('stay-filter-options-failed')).not.toBeInTheDocument());
+  });
+});
+
+describe('the order of the list (AC-03, AC-07)', () => {
+  const header = (name: string) => screen.getByRole('columnheader', { name: new RegExp(name) });
+
+  it('a click on a column is written on the address and sent; a second turns it, a third takes it back', async () => {
+    open('/so-tam-dinh-chi?stdc_page=2');
+    await row('e1');
+    const click = () => fireEvent.click(within(header('QĐ TĐC')).getByRole('button'));
+    click();
+    await waitFor(() => expect(where()).toContain('stdc_sort=decisionDate&stdc_dir=desc'));
+    expect(where()).not.toContain('stdc_page');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sortBy: 'decisionDate', sortOrder: 'desc' }));
+    await row('e1');
+    expect(header('QĐ TĐC')).toHaveAttribute('aria-sort', 'descending');
+    click();
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sortOrder: 'asc' }));
+    await row('e1');
+    click();
+    await waitFor(() => expect(where()).toBe('/so-tam-dinh-chi'));
+  });
+
+  it('the limitation date starts with the nearest', async () => {
+    open();
+    await row('e1');
+    fireEvent.click(within(header('Thời hiệu')).getByRole('button'));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sortBy: 'limitationEndsOn', sortOrder: 'asc' }));
+  });
+
+  it('an order the columns of the tab do not have is not sent (the server would refuse or ignore it)', async () => {
+    open('/so-tam-dinh-chi?stdc_sort=bogus&stdc_dir=asc');
+    await row('e1');
+    expect(lastQuery()).toEqual({ register: 'SUSPENSION', recordKind: INCIDENT });
+    fireEvent.click(tab(CASE));
+    await row('c1');
+    expect(lastQuery(CASE)).toEqual({ register: 'SUSPENSION', recordKind: CASE });
+  });
+});
+
+describe('a record opened and left again keeps the list as it was (AC-07, QR-24)', () => {
+  const ADDRESS =
+    '/so-tam-dinh-chi?stdc_status=ACTIVE&stdc_status=RESTORED&stdc_tk=noiDung~x&stdc_sort=decisionDate&stdc_dir=desc&stdc_page=2';
+
+  it.each(['browser back', 'form back'])('%s', async (way) => {
+    sessionStorage.clear();
+    list.mockImplementation((q) => answer({ ...q, tk: undefined }));
+    rows.INCIDENT = Array.from({ length: 25 }, (_, n) => item({ id: `p${n}`, code: `TDC-2026-${n}` }));
+    open(ADDRESS);
+    fireEvent.click(within(await row('p20')).getByRole('link', { name: L.list.open('TDC-2026-20') }));
+    fireEvent.click(await screen.findByRole('button', { name: way }));
+    await row('p20');
+    for (const part of ['stdc_status=ACTIVE&stdc_status=RESTORED', 'stdc_tk=noiDung~x', 'stdc_sort=decisionDate', 'stdc_dir=desc', 'stdc_page=2']) {
+      expect(where()).toContain(part);
+    }
+    expect(lastQuery()).toMatchObject({ page: 2, status: ['ACTIVE', 'RESTORED'], sortBy: 'decisionDate', tk: ['noiDung~x'] });
+  });
+});
+
+describe('the rows stay while the next ones are read, never those of the other kind', () => {
+  /** Holds every answer asked from now on until released. */
+  function holdAnswers() {
+    const waiting: (() => void)[] = [];
+    list.mockImplementation((q) => new Promise((done) => waiting.push(() => void answer(q).then(done))));
+    return () => act(async () => waiting.splice(0).forEach((release) => release()));
+  }
+
+  it('keeps the page on screen, marked busy, until the next one is there', async () => {
+    rows.INCIDENT = Array.from({ length: 21 }, (_, n) => item({ id: `p${n}`, code: `TDC-2026-${n}` }));
+    open();
+    await row('p0');
+    const release = holdAnswers();
+    fireEvent.click(screen.getByRole('button', { name: /Sau/ }));
+    expect(screen.getByTestId('stay-row-p0')).toBeInTheDocument();
+    expect(screen.getByTestId('stay-list-table')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByTestId('list-page-shell-table-loading')).not.toBeInTheDocument();
+    await release();
+    await row('p20');
+    expect(screen.getByTestId('stay-list-table')).not.toHaveAttribute('aria-busy');
+  });
+
+  it('a change of tab shows no row of the kind left behind', async () => {
+    // The answers of the cases never come: after the change of tab the list is still waiting for them.
+    list.mockImplementation((q) => (q.recordKind === CASE ? new Promise(() => {}) : answer(q)));
+    open();
+    await row('e1');
+    fireEvent.click(tab(CASE));
+    expect(screen.getByTestId('list-page-shell-table-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('stay-row-e1')).not.toBeInTheDocument();
+  });
+
+  it('an empty result being replaced is "loading", not "the register has nothing"', async () => {
+    list.mockImplementation((q) => (q.severity ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }) : answer(q)));
+    open('/so-tam-dinh-chi?stdc_phan_loai=NGHIEM_TRONG');
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    const release = holdAnswers();
+    fireEvent.click(screen.getByTestId('list-page-shell-reset-filters'));
+    expect(screen.getByTestId('list-page-shell-table-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('list-page-shell-table-empty')).not.toBeInTheDocument();
+    await release();
+  });
+});
+
+describe('a refusal to read the register (403)', () => {
+  beforeEach(() => {
+    list.mockRejectedValue(refusal(403));
+  });
+
+  it('says the person may not read this register, with a way home, and no tools of a list they cannot see', async () => {
+    held.value = ['read:DiscontinuationEntry'];
+    open();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(L.list.forbidden);
+    for (const id of ['o-tim-kiem-the', 'list-page-shell-toolbar', `tab-${INCIDENT}`, 'stay-create', 'stay-refresh']) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    fireEvent.click(within(alert).getByRole('link', { name: L.notFound.home }));
+    expect(await screen.findByTestId('where')).toHaveTextContent('/dashboard');
+  });
+
+  it('keeps the create button for a person who holds the right to add entries', async () => {
+    held.value = ['write:SuspensionEntry'];
+    open();
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('stay-create')).toBeInTheDocument();
+  });
+
+  it('offers no create button while the rights are not known', async () => {
+    open();
+    await screen.findByRole('alert');
+    expect(screen.queryByTestId('stay-create')).not.toBeInTheDocument();
   });
 });

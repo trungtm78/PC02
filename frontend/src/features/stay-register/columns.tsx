@@ -38,19 +38,28 @@ function legalBasis(clause: string | null, content: string | null) {
 
 type Column = ColumnDef<StayListItem>;
 
-const column = (key: keyof typeof L.list.columns, width: string, render: Column['render']): Column => ({
+/** The server's sort key of a column (`STAY_SORT_FIELDS`) and the search tags over it (`TIM_KIEM_SO_TAM_DINH_CHI`). */
+type Behaviour = Pick<Column, 'sortKey' | 'sortFirst' | 'timKiem'>;
+
+const column = (
+  key: keyof typeof L.list.columns,
+  width: string,
+  behaviour: Behaviour,
+  render: Column['render'],
+): Column => ({
   key,
   header: L.list.columns[key],
   width,
   cellClassName: CELL,
   render,
+  ...behaviour,
 });
 
 export function suspensionColumns(recordKind: StayRecordKind): Column[] {
   const ofCases = recordKind === StayRecordKind.CASE;
   const paths = STAY_PATHS[StayRegisterKind.SUSPENSION];
   return [
-    column('code', '10rem', (r) => (
+    column('code', '10rem', { sortKey: 'code', sortFirst: 'asc', timKiem: 'ma' }, (r) => (
       <Link
         to={paths.view(r.id)}
         aria-label={L.list.open(r.code)}
@@ -59,37 +68,37 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
         {r.code}
       </Link>
     )),
-    column('crime', '12rem', (r) => (r.crime ? L.list.crime(r.crime.articleNo, r.crime.name) : NONE)),
-    column('crimeAbbreviation', '8rem', (r) => text(r.crimeAbbreviation)),
-    column('content', '18rem', (r) => <SummaryCell value={r.content} />),
-    column('receivedOn', '8rem', (r) => <DateCell value={r.receivedOn} />),
-    column('occurredOn', '8rem', (r) => <DateCell value={r.occurredOn} />),
-    column('severity', '9rem', (r) => (r.severity ? CAP_DO_TOI_PHAM_LABEL[r.severity] : NONE)),
+    column('crime', '12rem', { timKiem: 'dieuLuat' }, (r) => (r.crime ? L.list.crime(r.crime.articleNo, r.crime.name) : NONE)),
+    column('crimeAbbreviation', '8rem', { timKiem: 'toiDanh' }, (r) => text(r.crimeAbbreviation)),
+    column('content', '18rem', { timKiem: 'noiDung' }, (r) => <SummaryCell value={r.content} />),
+    column('receivedOn', '8rem', { sortKey: 'receivedOn', timKiem: 'ngayTiepNhan' }, (r) => <DateCell value={r.receivedOn} />),
+    column('occurredOn', '8rem', { sortKey: 'occurredOn', timKiem: 'ngayXayRa' }, (r) => <DateCell value={r.occurredOn} />),
+    column('severity', '9rem', { sortKey: 'severity', timKiem: 'phanLoai' }, (r) => (r.severity ? CAP_DO_TOI_PHAM_LABEL[r.severity] : NONE)),
     ...(ofCases
       ? [
-          column('accusedCount', '6rem', (r) => (
+          column('accusedCount', '6rem', { timKiem: 'biCan' }, (r) => (
             <span data-testid="stay-accused-count" className="tabular-nums">
               {r._count.accused}
             </span>
           )),
-          column('prosecutionDecision', '9rem', (r) =>
+          column('prosecutionDecision', '9rem', { sortKey: 'prosecutionDecisionDate', timKiem: ['soQDKhoiTo', 'ngayQDKhoiTo'] }, (r) =>
             decision(r.prosecutionDecisionNumber, r.prosecutionDecisionDate),
           ),
         ]
       : [
-          column('assignmentDecision', '9rem', (r) =>
+          column('assignmentDecision', '9rem', { sortKey: 'assignmentDecisionDate', timKiem: ['soQDPhanCong', 'ngayQDPhanCong'] }, (r) =>
             decision(r.assignmentDecisionNumber, r.assignmentDecisionDate),
           ),
         ]),
-    column('suspensionDecision', '9rem', (r) => decision(r.decisionNumber, r.decisionDate)),
-    column('legalBasis', '16rem', (r) => legalBasis(r.legalBasisClause, r.legalBasisContent)),
-    column('limitationEndsOn', '8rem', (r) => <DateCell value={r.limitationEndsOn} />),
-    column('fileStatus', '10rem', (r) => text(r.fileStatus?.name)),
-    column('resolutionResult', '12rem', (r) => text(r.resolutionResult?.name)),
-    column('custodyTeam', '10rem', (r) => text(r.assignedTeam?.name)),
-    column('custodyOfficer', '11rem', (r) => text(hoTen(r.custodyOfficer, r.custodyOfficerName ?? undefined))),
-    column('lastReview', '8rem', (r) => <DateCell value={r.reviews[0]?.reviewedOn} />),
-    column('status', '9rem', (r) => L.status[r.status]),
-    column('note', '14rem', (r) => <SummaryCell value={r.note} />),
+    column('suspensionDecision', '9rem', { sortKey: 'decisionDate', timKiem: ['soQuyetDinh', 'ngayQuyetDinh'] }, (r) => decision(r.decisionNumber, r.decisionDate)),
+    column('legalBasis', '16rem', { timKiem: ['canCuDieuLuat', 'canCuNoiDung'] }, (r) => legalBasis(r.legalBasisClause, r.legalBasisContent)),
+    column('limitationEndsOn', '8rem', { sortKey: 'limitationEndsOn', sortFirst: 'asc', timKiem: 'thoiHieu' }, (r) => <DateCell value={r.limitationEndsOn} />),
+    column('fileStatus', '10rem', { timKiem: 'tinhTrangHoSo' }, (r) => text(r.fileStatus?.name)),
+    column('resolutionResult', '12rem', { timKiem: 'ketQuaGiaiQuyet' }, (r) => text(r.resolutionResult?.name)),
+    column('custodyTeam', '10rem', { timKiem: 'donViLuuGiu' }, (r) => text(r.assignedTeam?.name)),
+    column('custodyOfficer', '11rem', { timKiem: ['canBoQuanLy', 'canBoGhiTay'] }, (r) => text(hoTen(r.custodyOfficer, r.custodyOfficerName ?? undefined))),
+    column('lastReview', '8rem', {}, (r) => <DateCell value={r.reviews[0]?.reviewedOn} />),
+    column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => L.status[r.status]),
+    column('note', '14rem', { timKiem: 'ghiChu' }, (r) => <SummaryCell value={r.note} />),
   ];
 }

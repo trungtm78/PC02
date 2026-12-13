@@ -141,6 +141,20 @@ describe('useListPageUrlState — write', () => {
     expect(result.current.loc.search).toContain('incidents_status=DA_PHAN_CONG');
     expect(result.current.loc.search).toContain('tab=overview');
   });
+
+  it('clearAll giữ lại các khoá của màn được nêu trong `keep` (thẻ đang mở không phải bộ lọc)', () => {
+    const { result } = renderHook(() => {
+      const url = useListPageUrlState('cases');
+      const loc = useLocation();
+      return { url, loc };
+    }, {
+      wrapper: wrapper('/?cases_tab=a&cases_page=2&cases_status=x&drill=1'),
+    });
+    act(() => {
+      result.current.url.clearAll(['drill'], ['tab']);
+    });
+    expect(result.current.loc.search).toBe('?cases_tab=a');
+  });
 });
 
 describe('useListPageUrlState — XSS / safety', () => {

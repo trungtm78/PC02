@@ -2,7 +2,14 @@
  * Vietnamese texts of the "Sổ Tạm đình chỉ" and "Sổ Đình chỉ" registers. The server answers with CODES
  * (`backend/src/stay-register`); the sentences are here. `errors.test.ts` fails when a code has none.
  */
-import { StayEntryStatus, StayRecordKind, StayRegisterKind, type KetQuaPhucHoiVuViec } from '@/shared/enums/generated';
+import {
+  StayAlertLevel,
+  StayEntryStatus,
+  StayRecordKind,
+  StayRegisterKind,
+  StaySource,
+  type KetQuaPhucHoiVuViec,
+} from '@/shared/enums/generated';
 
 export const stayRegister = {
   menu: {
@@ -71,7 +78,61 @@ export const stayRegister = {
       `Đã lưu bản ghi ${code}. Bản ghi được ghim ở đầu trang này để dễ thấy; theo thứ tự của sổ, bản ghi nằm ở trang khác.`,
     /** The saved entry does not match the search tags in force: it is pinned on top, and the tags are named as the cause. */
     savedPinnedFiltered: (code: string) =>
-      `Đã lưu bản ghi ${code}. Bản ghi không khớp các thẻ tìm kiếm đang áp nên được ghim ở đầu trang này để dễ thấy.`,
+      `Đã lưu bản ghi ${code}. Bản ghi không khớp thẻ tìm kiếm hoặc bộ lọc đang áp nên được ghim ở đầu trang này để dễ thấy.`,
+    /** A refusal to read the register: what is missing and who can give it. */
+    forbidden: 'Bạn không có quyền xem sổ này. Nhờ quản trị hệ thống cấp quyền xem sổ.',
+    refresh: 'Tải lại',
+    searchPlaceholder: 'Tìm trong sổ (gõ rồi chọn cột)…',
+    /** The filter panel (AC-06). */
+    filters: {
+      labels: {
+        status: 'Trạng thái bản ghi',
+        alertLevel: 'Mức cảnh báo',
+        severity: 'Phân loại tội phạm',
+        crimeId: 'Điều luật',
+        assignedTeamId: 'Đơn vị lưu giữ',
+        custodyOfficerId: 'Cán bộ quản lý hồ sơ',
+        fileStatusId: 'Tình trạng hồ sơ',
+        resolutionResultId: 'Kết quả giải quyết',
+        source: 'Nguồn',
+        importBatchId: 'Lượt nhập',
+        decisionDateFrom: 'Ngày quyết định từ',
+        decisionDateTo: 'Ngày quyết định đến',
+        limitationEndsFrom: 'Hết thời hiệu từ ngày',
+        limitationEndsTo: 'Hết thời hiệu đến ngày',
+        linked: 'Hồ sơ gốc',
+        limitationUncomputed: 'Chưa tính được thời hiệu',
+        missingDecision: 'Thiếu quyết định',
+        missingInfo: 'Thiếu thông tin',
+        officerMissing: 'Chưa gán cán bộ hoặc cán bộ đã ngừng',
+        noTeam: 'Chưa có đơn vị lưu giữ',
+      },
+      yes: 'Có',
+      no: 'Không',
+      linkedYes: 'Đã gắn hồ sơ gốc',
+      linkedNo: 'Chưa gắn hồ sơ gốc',
+      /** The alert levels of BR-10. */
+      alertLevels: {
+        [StayAlertLevel.NONE]: 'Chưa đến mức cảnh báo',
+        [StayAlertLevel.GREEN]: 'Xanh',
+        [StayAlertLevel.YELLOW]: 'Vàng',
+        [StayAlertLevel.RED]: 'Đỏ',
+        [StayAlertLevel.EXPIRED]: 'Đã hết thời hiệu',
+      },
+      sources: {
+        [StaySource.MANUAL]: 'Nhập tay',
+        [StaySource.EXCEL]: 'Nhập từ Excel',
+        [StaySource.FROM_INCIDENT]: 'Từ Vụ việc',
+        [StaySource.FROM_CASE]: 'Từ Vụ án',
+        [StaySource.LEGACY]: 'Nạp dữ liệu cũ',
+      },
+      /** A batch has no name to show yet (the import history comes later): the end of its id tells batches apart. */
+      batch: (id: string) => `Lượt ${id.slice(-6)}`,
+      reversed: {
+        decisionDate: 'Ngày quyết định "từ" đang sau ngày "đến". Sửa một trong hai ngày.',
+        limitationEnds: 'Ngày hết thời hiệu "từ" đang sau ngày "đến". Sửa một trong hai ngày.',
+      },
+    },
   },
 
   /** The form of an entry (S-02, S-04): create, read, edit, delete (AC-11, AC-13, AC-16, AC-17, AC-20, AC-70). */

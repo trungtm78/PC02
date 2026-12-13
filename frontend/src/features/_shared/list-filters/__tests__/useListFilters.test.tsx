@@ -107,3 +107,53 @@ describe('useListFilters', () => {
     expect(result.current.draft).toEqual({ unit: 'PC02', fromDate: '2026-01-01' });
   });
 });
+
+describe('useListFilters: a field of several values', () => {
+  interface Several {
+    units?: string[];
+    note?: string;
+  }
+  const several = createListFilterRegistry<Several>();
+  several.registerMany([
+    { key: 'units', label: 'Đơn vị', type: 'multiFkSelect', urlKey: 'don_vi', testid: 't-units' },
+    { key: 'note', label: 'Ghi chú', type: 'text', urlKey: 'note', testid: 't-note' },
+  ]);
+
+  function renderAt(initial: string) {
+    return renderHook(
+      () => ({ filters: useListFilters({ prefix: 'x', registry: several }), address: useSearchParams()[0] }),
+      { wrapper: ({ children }) => wrapper({ children, initial }) },
+    );
+  }
+
+  it('reads every repeated key of the address', () => {
+    const { result } = renderAt('/?x_don_vi=a&x_don_vi=b');
+    expect(result.current.filters.applied).toEqual({ units: ['a', 'b'] });
+    expect(result.current.filters.draft).toEqual({ units: ['a', 'b'] });
+    expect(result.current.filters.hasUnappliedChanges).toBe(false);
+  });
+
+  it('apply() writes one key per value and goes back to page 1', () => {
+    const { result } = renderAt('/?x_don_vi=a&x_page=4&x_tab=1');
+    act(() => result.current.filters.setField('units', ['b', 'c']));
+    expect(result.current.filters.hasUnappliedChanges).toBe(true);
+    act(() => result.current.filters.apply());
+    expect(result.current.address.getAll('x_don_vi')).toEqual(['b', 'c']);
+    expect(result.current.address.get('x_page')).toBeNull();
+    expect(result.current.address.get('x_tab')).toBe('1');
+    expect(result.current.filters.applied).toEqual({ units: ['b', 'c'] });
+  });
+
+  it('emptying the choice removes the key; reset() removes every value', () => {
+    const { result } = renderAt('/?x_don_vi=a&x_don_vi=b');
+    act(() => result.current.filters.setField('units', []));
+    act(() => result.current.filters.apply());
+    expect(result.current.address.has('x_don_vi')).toBe(false);
+    expect(result.current.filters.hasUnappliedChanges).toBe(false);
+
+    const other = renderAt('/?x_don_vi=a&x_don_vi=b');
+    act(() => other.result.current.filters.reset());
+    expect(other.result.current.address.has('x_don_vi')).toBe(false);
+    expect(other.result.current.filters.draft).toEqual({});
+  });
+});

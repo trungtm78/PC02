@@ -337,3 +337,38 @@ describe('Filters — ô gõ-để-tìm (fkSelect)', () => {
     expect(onChange).toHaveBeenCalledWith('cap', '');
   });
 });
+
+describe('<Filters> a field of several values', () => {
+  interface Several {
+    units?: string[];
+  }
+  const registry = createListFilterRegistry<Several>();
+  registry.register({
+    key: 'units',
+    label: 'Đơn vị',
+    type: 'multiFkSelect',
+    urlKey: 'don_vi',
+    testid: 'filter-units',
+  });
+  const options = { units: [{ value: 'a', label: 'Tổ 1' }, { value: 'b', label: 'Tổ 2' }] };
+
+  it('is the type-to-find multi select: the chosen values as chips, a choice added to them', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <Filters<Several>
+        registry={registry}
+        value={{ units: ['a'] }}
+        onChange={onChange}
+        onApply={vi.fn()}
+        onReset={vi.fn()}
+        hasUnappliedChanges={false}
+        dynamicOptions={options}
+      />,
+    );
+    expect(screen.getByTestId('filter-units-chip-a')).toHaveTextContent('Tổ 1');
+    fireEvent.click(screen.getByTestId('filter-units-trigger'));
+    fireEvent.click(screen.getByTestId('filter-units-option-b'));
+    expect(onChange).toHaveBeenCalledWith('units', ['a', 'b']);
+    expect(container.querySelector('select')).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@ import type {
   CapDoToiPham,
   IncidentStatus,
   KetQuaPhucHoiVuViec,
+  StayAlertLevel,
   StayEntryStatus,
   StayLimitationMode,
   StayRecordKind,
@@ -110,7 +111,32 @@ export interface StayEntryNames {
 /** One entry as the form reads it: its accused in order, and the names of its chosen values (shown even when no longer offered). */
 export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames>;
 
-export interface StayListQuery {
+/** The filters of the list (AC-06), as `ListStayEntriesQueryDto` takes them: a list of values, days, yes or no. */
+export interface StayListFilters {
+  status?: StayEntryStatus[];
+  alertLevel?: StayAlertLevel[];
+  severity?: CapDoToiPham[];
+  source?: StaySource[];
+  crimeId?: string[];
+  assignedTeamId?: string[];
+  custodyOfficerId?: string[];
+  fileStatusId?: string[];
+  resolutionResultId?: string[];
+  importBatchId?: string[];
+  /** Calendar days `YYYY-MM-DD`, both bounds included. */
+  decisionDateFrom?: string;
+  decisionDateTo?: string;
+  limitationEndsFrom?: string;
+  limitationEndsTo?: string;
+  linked?: boolean;
+  limitationUncomputed?: boolean;
+  missingDecision?: boolean;
+  missingInfo?: boolean;
+  officerMissing?: boolean;
+  noTeam?: boolean;
+}
+
+export interface StayListQuery extends StayListFilters {
   register: StayRegisterKind;
   recordKind: StayRecordKind;
   page?: number;
@@ -120,6 +146,8 @@ export interface StayListQuery {
   tk?: string[];
   /** The entries of one incident only (the register link on the incident's form, BR-39). */
   incidentId?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
 }
 
 /** A row of the list: the entry, the names behind its ids, its accused count and the last review that counts. */

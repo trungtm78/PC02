@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { FKSelect } from '@/components/FKSelect';
+import { MultiFKSelect } from '@/components/MultiFKSelect';
 import {
   FILTER_PANEL,
   FILTER_GRID,
@@ -9,12 +10,12 @@ import {
   INPUT_BASE,
   LABEL_BASE,
 } from '@/constants/styles';
-import type { ListFilterRegistry, FilterField, EnumOption } from './registry';
+import type { ListFilterRegistry, FilterField, FilterInput, EnumOption } from './registry';
 
 interface FiltersProps<TValue extends object> {
   registry: ListFilterRegistry<TValue>;
   value: TValue;
-  onChange: <K extends keyof TValue & string>(key: K, value: string) => void;
+  onChange: <K extends keyof TValue & string>(key: K, value: FilterInput) => void;
   onApply: () => void;
   onReset: () => void;
   hasUnappliedChanges: boolean;
@@ -63,7 +64,7 @@ export function Filters<TValue extends object>({
   hiddenKeys,
 }: FiltersProps<TValue>) {
   const fields = hiddenKeys?.length ? registry.all().filter((field) => !hiddenKeys.includes(field.key)) : registry.all();
-  const v = value as Record<string, string | undefined>;
+  const v = value as Record<string, FilterInput | undefined>;
   return (
     <div className={FILTER_PANEL}>
       <div className={FILTER_GRID}>
@@ -109,12 +110,26 @@ export function Filters<TValue extends object>({
 
 interface FieldInputProps<TValue> {
   field: FilterField<TValue>;
-  value: string;
-  onChange: (value: string) => void;
+  value: FilterInput;
+  onChange: (value: FilterInput) => void;
   options?: EnumOption[];
 }
 
-function FieldInput<TValue>({ field, value, onChange, options }: FieldInputProps<TValue>) {
+function FieldInput<TValue>({ field, value: held, onChange, options }: FieldInputProps<TValue>) {
+  if (field.type === 'multiFkSelect') {
+    return (
+      <MultiFKSelect
+        label={field.label}
+        values={([] as string[]).concat(held || [])}
+        onChange={onChange}
+        options={options ?? []}
+        placeholder={field.placeholder ?? '— Tất cả —'}
+        testId={field.testid}
+      />
+    );
+  }
+  // Every other type holds one text.
+  const value = held as string;
   // Type-to-search box (BR-23): a closed set of values the person picks one of, not a plain drop-down. The empty value
   // is the box's own "clear" cross, so no "Tất cả" row is added.
   if (field.type === 'fkSelect') {

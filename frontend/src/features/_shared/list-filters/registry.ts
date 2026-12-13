@@ -10,7 +10,10 @@
  * Per Claude eng review #6: reuse useListPageUrlState pattern, do NOT
  * write a parallel URL serializer.
  */
-export type FilterFieldType = 'text' | 'date' | 'enumSelect' | 'fkSelect';
+export type FilterFieldType = 'text' | 'date' | 'enumSelect' | 'fkSelect' | 'multiFkSelect';
+
+/** The value of one field: a text, or the several values of a `multiFkSelect`. */
+export type FilterInput = string | string[];
 
 export interface EnumOption {
   value: string;
@@ -24,7 +27,10 @@ export interface FilterField<TValue> {
   urlKey: string;
   testid: string;
   placeholder?: string;
-  /** Options when type === 'enumSelect' or 'fkSelect' (a closed set; without them an `fkSelect` reads `directoryType`). */
+  /**
+   * Options when type === 'enumSelect', 'fkSelect' or 'multiFkSelect' (a closed set; without them an `fkSelect` reads
+   * `directoryType`).
+   */
   options?: EnumOption[];
   /** Directory type for FKSelect when type === 'fkSelect'. */
   directoryType?: string;

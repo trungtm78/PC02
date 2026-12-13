@@ -317,6 +317,15 @@ export const StayLimitationMode = {
 } as const;
 export type StayLimitationMode = (typeof StayLimitationMode)[keyof typeof StayLimitationMode];
 
+export const StayAlertLevel = {
+  NONE: 'NONE',
+  GREEN: 'GREEN',
+  YELLOW: 'YELLOW',
+  RED: 'RED',
+  EXPIRED: 'EXPIRED',
+} as const;
+export type StayAlertLevel = (typeof StayAlertLevel)[keyof typeof StayAlertLevel];
+
 export const DeadlineRuleStatus = {
   draft: 'draft',
   submitted: 'submitted',

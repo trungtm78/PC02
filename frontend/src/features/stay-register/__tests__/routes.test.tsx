@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes } from 'react-router-dom';
@@ -44,11 +44,20 @@ const SCREENS: [string, string][] = [
   ['/so-dinh-chi/abc/edit', L.titles[DISCONTINUATION].edit],
 ];
 
-// The screens are loaded lazily: the first one of a run also transforms its chunk, which takes over a second on a
-// busy machine.
+// The screens are loaded lazily.
 const heading = (name: string) => screen.findByRole('heading', { name }, { timeout: 10_000 });
 
 describe('stay register routes', () => {
+  // The first load of a lazy screen also transforms its chunk: many seconds when the whole folder runs in parallel.
+  // Paid here once, so that no case waits for it.
+  beforeAll(async () => {
+    await Promise.all([
+      import('@/pages/stay-register/StayRegisterTitlePage'),
+      import('@/pages/stay-register/SuspensionRegisterListPage'),
+      import('@/pages/stay-register/StayEntryFormPage'),
+    ]);
+  }, 90_000);
+
   beforeEach(() => {
     // What a list screen reads once it is open: an empty page.
     vi.mocked(api.get).mockReset().mockResolvedValue({ data: { items: [], total: 0, page: 1, pageSize: 20 } });
