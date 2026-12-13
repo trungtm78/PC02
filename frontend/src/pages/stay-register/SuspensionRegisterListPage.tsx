@@ -6,8 +6,8 @@
  */
 import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { AlertCircle, PauseCircle, Plus } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircle, CheckCircle, PauseCircle, Plus } from 'lucide-react';
 import {
   DanhSachThe,
   ListPageShell,
@@ -19,6 +19,7 @@ import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles'
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { explainStayError } from '@/features/stay-register/errors';
+import { STAY_SAVED_ROW_CLASS, handoffOf } from '@/features/stay-register/formModel';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
 import { usePermission } from '@/hooks/usePermission';
@@ -57,6 +58,8 @@ function useRegisterPage(recordKind: StayRecordKind, page: number, tk: string[])
 
 export default function SuspensionRegisterListPage() {
   const navigate = useNavigate();
+  // Back from the form: the entry just saved is highlighted, the one just deleted named (AC-16, AC-70).
+  const handoff = handoffOf(useLocation().state);
   const url = useListPageUrlState(PREFIX);
   const { setParam, setParams } = url;
   const { permissions } = usePermission();
@@ -116,6 +119,15 @@ export default function SuspensionRegisterListPage() {
         onTabChange={(id) => setParams({ loai: id, page: null }, { history: 'push' })}
       />
 
+      {(handoff.stayEntrySaved || handoff.stayEntryDeleted) && (
+        <div role="status" data-testid="stay-list-notice" className="mx-6 mt-2 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+          <CheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+          {handoff.stayEntrySaved
+            ? L.list.saved(handoff.stayEntrySaved.code)
+            : L.list.deleted(handoff.stayEntryDeleted?.code ?? '')}
+        </div>
+      )}
+
       {search.the.length > 0 && (
         <div data-testid="stay-list-tags" className="flex flex-wrap items-center gap-1.5 px-6 py-2 text-sm">
           <DanhSachThe the={search.the} khai={TIM_KIEM_SO_TAM_DINH_CHI} giaTriChon={TAG_VALUES} onBoThe={search.boThe} />
@@ -156,6 +168,7 @@ export default function SuspensionRegisterListPage() {
           data={items}
           rowKey={(r) => r.id}
           rowTestId={(r) => `stay-row-${r.id}`}
+          getRowClassName={(r) => (r.id === handoff.stayEntrySaved?.id ? STAY_SAVED_ROW_CLASS : '')}
           title={L.titles[REGISTER].list}
           totalCount={total}
           emptyState={{

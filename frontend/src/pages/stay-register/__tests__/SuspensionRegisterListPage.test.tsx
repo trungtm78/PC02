@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { stayRegisterApi } from '@/features/stay-register/api';
+import { STAY_SAVED_ROW_CLASS } from '@/features/stay-register/formModel';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
@@ -127,7 +128,7 @@ function Where() {
   return <output data-testid="where">{pathname + decodeURIComponent(search)}</output>;
 }
 
-function open(entry = '/so-tam-dinh-chi') {
+function open(entry: string | { pathname: string; search?: string; state: unknown } = '/so-tam-dinh-chi') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[entry]}>
@@ -347,6 +348,27 @@ describe('the create button follows the write permission of the register', () =>
     expect(state).toHaveTextContent(L.list.emptyReadOnly);
     expect(screen.queryByTestId('stay-create')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: L.list.create })).not.toBeInTheDocument();
+  });
+});
+
+describe('back from the form (AC-16, AC-70)', () => {
+  it('says the entry was saved and highlights its row', async () => {
+    rows.INCIDENT = [item(), item({ id: 'e2', code: 'TDC-2026-00042' })];
+    open({ pathname: '/so-tam-dinh-chi', search: '?stdc_loai=INCIDENT', state: { stayEntrySaved: { id: 'e2', code: 'TDC-2026-00042' } } });
+    expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.saved('TDC-2026-00042'));
+    expect(await row('e2')).toHaveClass(STAY_SAVED_ROW_CLASS);
+    expect(await row('e1')).not.toHaveClass(STAY_SAVED_ROW_CLASS);
+  });
+
+  it('says the entry was deleted', async () => {
+    open({ pathname: '/so-tam-dinh-chi', state: { stayEntryDeleted: { code: 'TDC-2026-00009' } } });
+    expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.deleted('TDC-2026-00009'));
+  });
+
+  it('opened plainly, says nothing and highlights nothing', async () => {
+    open();
+    expect(await row('e1')).not.toHaveClass(STAY_SAVED_ROW_CLASS);
+    expect(screen.queryByTestId('stay-list-notice')).not.toBeInTheDocument();
   });
 });
 

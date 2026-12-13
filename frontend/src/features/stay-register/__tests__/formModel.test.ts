@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest';
+import { AxiosError, AxiosHeaders } from 'axios';
+import { StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { explainStayError } from '../errors';
+import {
+  STAY_FORM_REQUIRED,
+  changedFields,
+  duplicateOf,
+  emptyStayForm,
+  fieldErrorsOf,
+  formFromEntry,
+  handoffOf,
+  isShown,
+  missingRequired,
+  stayResourceOf,
+  toCreateInput,
+  type StayFormState,
+} from '../formModel';
+import type { StayEntry } from '../types';
+
+const { INCIDENT, CASE } = StayRecordKind;
+const { SUSPENSION, DISCONTINUATION } = StayRegisterKind;
+
+function entry(over: Partial<StayEntry> = {}): StayEntry {
+  return {
+    id: 'e1',
+    code: 'TDC-2026-00007',
+    register: SUSPENSION,
+    recordKind: INCIDENT,
+    incidentId: null,
+    caseId: null,
+    source: StaySource.MANUAL,
+    importBatchId: null,
+    sequenceNo: 1,
+    status: 'ACTIVE',
+    previousStatus: null,
+    previousInvestigationPhase: null,
+    crimeId: 'c173',
+    crimeAbbreviation: 'TCTS',
+    content: 'Mất xe máy',
+    receivedOn: '2026-01-05T00:00:00.000Z',
+    occurredOn: null,
+    severity: 'NGHIEM_TRONG',
+    assignmentDecisionNumber: 'PC-1',
+    assignmentDecisionDate: '2026-01-06T00:00:00.000Z',
+    prosecutionDecisionNumber: null,
+    prosecutionDecisionDate: null,
+    decisionNumber: '22/QĐ',
+    decisionDate: '2026-03-03T00:00:00.000Z',
+    reasonCodes: [],
+    legalBasisClause: null,
+    legalBasisContent: null,
+    limitationEndsOn: null,
+    limitationMode: 'BY_OCCURRENCE',
+    limitationAdjustReason: null,
+    fileStatusId: null,
+    resolutionResultId: null,
+    assignedTeamId: 't1',
+    custodyOfficerId: null,
+    custodyOfficerName: null,
+    missingInfo: false,
+    missingDecision: false,
+    officerUnassigned: false,
+    divergesFromRecord: false,
+    everLinked: false,
+    expiryConfirmed: false,
+    note: null,
+    restoreDecisionNumber: null,
+    restoreDecisionDate: null,
+    restoreBasis: null,
+    restoreResult: null,
+    expiryDecisionNumber: null,
+    expiryDecisionDate: null,
+    expiryResult: null,
+    expiryReason: null,
+    endedAt: null,
+    previousEntryId: null,
+    mergedIntoId: null,
+    archivedAt: null,
+    archivedById: null,
+    createdById: 'u1',
+    createdAt: '2026-03-03T01:00:00.000Z',
+    updatedAt: '2026-03-03T01:00:00.000Z',
+    ...over,
+  } as StayEntry;
+}
+
+function filled(over: Partial<StayFormState> = {}): StayFormState {
+  return {
+    ...emptyStayForm(SUSPENSION, {}),
+    recordKind: INCIDENT,
+    crimeId: 'c173',
+    content: 'Trộm cắp xe máy tại hẻm 12',
+    decisionNumber: '105/QĐ',
+    decisionDate: '2026-06-02',
+    assignedTeamId: 't1',
+    ...over,
+  };
+}
+
+function refusal(status: number, code: string, details: unknown[] = []) {
+  const headers = new AxiosHeaders();
+  return new AxiosError('x', 'ERR', { headers }, null, {
+    status,
+    statusText: '',
+    headers,
+    config: { headers },
+    data: { error: { code, details } },
+  });
+}
+
+describe('the blank form', () => {
+  it('leaves the kind of record to choose in the suspension register', () => {
+    const form = emptyStayForm(SUSPENSION, { assignedTeamId: 't9' });
+    expect(form.recordKind).toBe('');
+    expect(form.assignedTeamId).toBe('t9');
+    expect(form.content).toBe('');
+  });
+
+  it('fixes the kind to a case in the discontinuation register (cases only)', () => {
+    expect(emptyStayForm(DISCONTINUATION, {}).recordKind).toBe(CASE);
+  });
+});
+
+describe('the six required cells (BR-27)', () => {
+  it('are the kind, the article, the content, the decision number and date, the custody unit', () => {
+    expect([...STAY_FORM_REQUIRED]).toEqual([
+      'recordKind',
+      'crimeId',
+      'content',
+      'decisionNumber',
+      'decisionDate',
+      'assignedTeamId',
+    ]);
+  });
+
+  it.each(STAY_FORM_REQUIRED.map((f) => [f]))('a new entry without %s is refused naming it', (field) => {
+    expect(missingRequired(filled({ [field]: '' } as Partial<StayFormState>), null)).toEqual([field]);
+  });
+
+  it('white space is blank', () => {
+    expect(missingRequired(filled({ content: '   ', decisionNumber: ' ' }), null)).toEqual(['content', 'decisionNumber']);
+  });
+
+  it('a complete new entry has nothing missing', () => {
+    expect(missingRequired(filled(), null)).toEqual([]);
+  });
+
+  it('an edit of a complete hand-typed entry holds every required cell but the kind (not editable)', () => {
+    const start = formFromEntry(entry());
+    expect(missingRequired({ ...start, note: 'x', content: '' }, { start, source: StaySource.MANUAL, missingInfo: false })).toEqual([
+      'content',
+    ]);
+  });
+
+  it('an edit of an Excel entry does not ask for the decision number', () => {
+    const start = formFromEntry(entry({ source: StaySource.EXCEL, decisionNumber: null }));
+    expect(missingRequired(start, { start, source: StaySource.EXCEL, missingInfo: false })).toEqual([]);
+  });
+
+  it('an entry flagged "Thiếu thông tin" saves when only other cells change (AC-13)', () => {
+    const start = formFromEntry(entry({ source: StaySource.FROM_INCIDENT, missingInfo: true, content: null, crimeId: null }));
+    const ctx = { start, source: StaySource.FROM_INCIDENT, missingInfo: true };
+    expect(missingRequired({ ...start, note: 'đã đối chiếu sổ giấy' }, ctx)).toEqual([]);
+    // A required cell the person changed to blank is held; the untouched blank article is not.
+    expect(missingRequired({ ...start, content: '' }, ctx)).toEqual([]);
+    expect(missingRequired({ ...start, decisionNumber: '' }, ctx)).toEqual(['decisionNumber']);
+  });
+});
+
+describe('what is sent', () => {
+  it('a new entry: its register, kind, request key and the non-empty cells of its kind', () => {
+    const form = filled({ note: 'sổ giấy quyển 3', prosecutionDecisionNumber: 'KT-1', assignmentDecisionNumber: 'PC-9' });
+    expect(toCreateInput(form, SUSPENSION, { requestKey: 'k1' })).toEqual({
+      register: SUSPENSION,
+      recordKind: INCIDENT,
+      requestKey: 'k1',
+      crimeId: 'c173',
+      content: 'Trộm cắp xe máy tại hẻm 12',
+      decisionNumber: '105/QĐ',
+      decisionDate: '2026-06-02',
+      assignedTeamId: 't1',
+      assignmentDecisionNumber: 'PC-9',
+      note: 'sổ giấy quyển 3',
+    });
+  });
+
+  it('"Vẫn lưu" adds the confirmation', () => {
+    expect(toCreateInput(filled(), SUSPENSION, { requestKey: 'k1', confirmDuplicate: true }).confirmDuplicate).toBe(true);
+  });
+
+  it('a case keeps the prosecution decision and drops the assignment one', () => {
+    const input = toCreateInput(filled({ recordKind: CASE, prosecutionDecisionNumber: 'KT-1', assignmentDecisionNumber: 'PC-9' }), SUSPENSION, {
+      requestKey: 'k',
+    });
+    expect(input.prosecutionDecisionNumber).toBe('KT-1');
+    expect(input).not.toHaveProperty('assignmentDecisionNumber');
+  });
+
+  it('an edit sends only the cells changed, an emptied one as null', () => {
+    const start = formFromEntry(entry({ note: 'cũ' }));
+    expect(changedFields(start, { ...start, note: '', content: 'Mới' })).toEqual({ note: null, content: 'Mới' });
+    expect(changedFields(start, start)).toEqual({});
+  });
+
+  it('an edit never sends the cells of the other kind of record', () => {
+    const start = formFromEntry(entry());
+    expect(changedFields(start, { ...start, prosecutionDecisionNumber: 'KT-1' })).toEqual({});
+  });
+});
+
+describe('reading an entry into the form', () => {
+  it('turns days into YYYY-MM-DD and nulls into empty cells', () => {
+    const form = formFromEntry(entry());
+    expect(form.decisionDate).toBe('2026-03-03');
+    expect(form.receivedOn).toBe('2026-01-05');
+    expect(form.occurredOn).toBe('');
+    expect(form.custodyOfficerId).toBe('');
+    expect(form.severity).toBe('NGHIEM_TRONG');
+  });
+});
+
+describe('cells by kind of record', () => {
+  it('the assignment decision is an incident cell, the prosecution decision a case cell', () => {
+    expect(isShown('assignmentDecisionNumber', INCIDENT)).toBe(true);
+    expect(isShown('assignmentDecisionNumber', CASE)).toBe(false);
+    expect(isShown('prosecutionDecisionDate', CASE)).toBe(true);
+    expect(isShown('prosecutionDecisionDate', INCIDENT)).toBe(false);
+    expect(isShown('content', '')).toBe(true);
+  });
+});
+
+describe('the refusals of the server, next to their cells', () => {
+  it('a missing required cell is said on each cell named', () => {
+    const e = explainStayError(refusal(400, 'STAY_REQUIRED_FIELD_MISSING', [{ field: 'content' }, { field: 'crimeId' }]));
+    expect(fieldErrorsOf(e)).toEqual({ content: L.form.required, crimeId: L.form.required });
+  });
+
+  it('a rule broken on a cell is said on that cell in words', () => {
+    const e = explainStayError(refusal(400, 'STAY_DECISION_DATE_IN_FUTURE', [{ field: 'decisionDate' }]));
+    expect(fieldErrorsOf(e)).toEqual({ decisionDate: L.errors.STAY_DECISION_DATE_IN_FUTURE });
+  });
+
+  it('a field the form does not show is not invented', () => {
+    const e = explainStayError(refusal(400, 'STAY_BIRTH_YEAR_OUT_OF_RANGE', [{ field: 'birthYear', position: 1 }]));
+    expect(fieldErrorsOf(e)).toEqual({});
+  });
+});
+
+describe('the same decision already in the register (AC-17)', () => {
+  it('names the entry the person may open', () => {
+    const e = explainStayError(refusal(409, 'STAY_DUPLICATE_DECISION', [{ entryId: 'e9', code: 'TDC-2026-00001' }]));
+    expect(duplicateOf(e)).toEqual({ entryId: 'e9', code: 'TDC-2026-00001' });
+  });
+
+  it('an entry out of the person\'s sight is not named', () => {
+    const e = explainStayError(refusal(409, 'STAY_DUPLICATE_DECISION', [{ visible: false }]));
+    expect(duplicateOf(e)).toEqual({ entryId: null, code: null });
+  });
+
+  it('another refusal is no duplicate', () => {
+    expect(duplicateOf(explainStayError(refusal(409, 'STAY_ENTRY_CHANGED')))).toBeNull();
+  });
+});
+
+describe('the permission resource of a register', () => {
+  it('one resource per register', () => {
+    expect(stayResourceOf(SUSPENSION)).toBe('SuspensionEntry');
+    expect(stayResourceOf(DISCONTINUATION)).toBe('DiscontinuationEntry');
+  });
+});
+
+describe('the handoff to the list', () => {
+  it('reads what the form left', () => {
+    expect(handoffOf({ stayEntrySaved: { id: 'e1', code: 'TDC-2026-00001' } })).toEqual({
+      stayEntrySaved: { id: 'e1', code: 'TDC-2026-00001' },
+    });
+    expect(handoffOf({ stayEntryDeleted: { code: 'TDC-2026-00002' } })).toEqual({ stayEntryDeleted: { code: 'TDC-2026-00002' } });
+  });
+
+  it('ignores another screen\'s state, or none', () => {
+    expect(handoffOf(null)).toEqual({});
+    expect(handoffOf({ banner: 'x', stayEntrySaved: { id: 1 } })).toEqual({});
+  });
+});

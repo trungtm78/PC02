@@ -8,6 +8,7 @@ import { STAY_PATHS } from './menu';
 
 const StayRegisterTitlePage = lazy(() => import('@/pages/stay-register/StayRegisterTitlePage'));
 const SuspensionRegisterListPage = lazy(() => import('@/pages/stay-register/SuspensionRegisterListPage'));
+const StayEntryFormPage = lazy(() => import('@/pages/stay-register/StayEntryFormPage'));
 
 /**
  * The same four addresses for each register: the list, a new entry, an entry to read and the same entry to edit. The
@@ -35,7 +36,7 @@ function routesOf(register: StayRegisterKind): ReactElement[] {
       element={wrapRoute(
         <StayRegisterGate>
           <DungLaiTheoId>
-            <StayRegisterTitlePage key="new" register={register} screen="create" />
+            <StayEntryFormPage key="new" register={register} mode="create" />
           </DungLaiTheoId>
         </StayRegisterGate>,
       )}
@@ -46,7 +47,7 @@ function routesOf(register: StayRegisterKind): ReactElement[] {
       element={wrapRoute(
         <StayRegisterGate>
           <DungLaiTheoId>
-            <StayRegisterTitlePage key="view" register={register} screen="view" />
+            <StayEntryFormPage key="view" register={register} mode="view" />
           </DungLaiTheoId>
         </StayRegisterGate>,
       )}
@@ -57,7 +58,7 @@ function routesOf(register: StayRegisterKind): ReactElement[] {
       element={wrapRoute(
         <StayRegisterGate>
           <DungLaiTheoId>
-            <StayRegisterTitlePage key="edit" register={register} screen="edit" />
+            <StayEntryFormPage key="edit" register={register} mode="edit" />
           </DungLaiTheoId>
         </StayRegisterGate>,
       )}

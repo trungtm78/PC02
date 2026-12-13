@@ -63,6 +63,73 @@ export const stayRegister = {
     emptyReadOnly: 'Chưa có bản ghi nào trong phạm vi bạn được xem. Bản ghi mới do người có quyền thêm nhập vào.',
     loadFailed: 'Không tải được danh sách. Dữ liệu trong sổ không bị ảnh hưởng.',
     retry: 'Thử lại',
+    /** After a save from the form (S-02 → S-01): the row is highlighted. */
+    saved: (code: string) => `Đã lưu bản ghi ${code}`,
+    deleted: (code: string) => `Đã xoá bản ghi ${code}`,
+  },
+
+  /** The form of an entry (S-02, S-04): create, read, edit, delete (AC-11, AC-13, AC-16, AC-17, AC-20, AC-70). */
+  form: {
+    sections: { general: 'Thông tin chung', decision: 'Quyết định và căn cứ' },
+    fields: {
+      recordKind: 'Loại hồ sơ',
+      crime: 'Điều luật',
+      crimeAbbreviation: 'Tội danh (viết tắt)',
+      content: 'Nội dung',
+      receivedOn: 'Ngày tiếp nhận',
+      occurredOn: 'Ngày xảy ra',
+      severity: 'Phân loại',
+      assignmentDecisionNumber: 'Số QĐ phân công',
+      assignmentDecisionDate: 'Ngày QĐ phân công',
+      prosecutionDecisionNumber: 'Số QĐ khởi tố vụ án',
+      prosecutionDecisionDate: 'Ngày QĐ khởi tố vụ án',
+      decisionNumber: {
+        [StayRegisterKind.SUSPENSION]: 'Số QĐ tạm đình chỉ',
+        [StayRegisterKind.DISCONTINUATION]: 'Số QĐ đình chỉ',
+      },
+      decisionDate: {
+        [StayRegisterKind.SUSPENSION]: 'Ngày QĐ tạm đình chỉ',
+        [StayRegisterKind.DISCONTINUATION]: 'Ngày QĐ đình chỉ',
+      },
+      legalBasisClause: 'Căn cứ (điểm, khoản, điều)',
+      legalBasisContent: 'Căn cứ (nội dung)',
+      fileStatus: 'Tình trạng hồ sơ',
+      resolutionResult: 'Kết quả giải quyết',
+      assignedTeam: 'Đơn vị lưu giữ',
+      custodyOfficer: 'Cán bộ quản lý',
+      note: 'Ghi chú',
+    },
+    subtitle: (code: string) => `Mã bản ghi ${code}`,
+    subtitleNew: 'Mã bản ghi được cấp khi lưu',
+    viewing: 'Đang xem, bấm Sửa để thay đổi',
+    loading: 'Đang tải bản ghi…',
+    backToList: 'Về danh sách',
+    required: 'Bắt buộc nhập ô này.',
+    checkErrors: 'Chưa lưu được. Sửa các ô sau:',
+    save: 'Lưu',
+    saving: 'Đang lưu…',
+    edit: 'Sửa',
+    delete: 'Xoá',
+    cancelConfirm: 'Các thay đổi chưa lưu sẽ mất. Vẫn rời form?',
+    resetConfirm: 'Làm trống mọi ô đã nhập?',
+    changed: { title: 'Bản ghi đã được người khác thay đổi', reload: 'Tải lại' },
+    duplicate: {
+      title: 'Trùng quyết định',
+      message: (code: string) => `Bản ghi ${code} đã có QĐ này. Mở bản ghi đó hay vẫn lưu?`,
+      hidden:
+        'Sổ đã có một bản ghi cùng số, ngày quyết định và đơn vị lưu giữ, nằm ngoài phạm vi bạn được xem. Vẫn lưu?',
+      open: 'Mở bản ghi đã có',
+      saveAnyway: 'Vẫn lưu',
+      back: 'Quay lại sửa',
+    },
+    remove: {
+      title: 'Xoá bản ghi',
+      counting: 'Đang đếm dữ liệu đi kèm…',
+      message: (code: string, accused: number, reviews: number) =>
+        `Xoá bản ghi ${code}? Bản ghi có ${accused} bị can và ${reviews} dòng rà soát; tất cả bị xoá cùng bản ghi và không khôi phục được.`,
+      confirm: 'Xoá bản ghi',
+      cancel: 'Không xoá',
+    },
   },
 
   /** The status of an entry; the server words the same codes (`STAY_ENTRY_STATUS_LABEL`). */
