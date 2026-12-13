@@ -256,6 +256,28 @@ export interface CloseForCaseResult {
 }
 
 /**
+ * The discontinuation of a case in Tạm đình chỉ (BR-33): `DISCONTINUE_EXPIRED` (after `REVIEW_EXPIRY`), or
+ * `DISCONTINUE_SUSPENDED`. The decision and the register group are the discontinuation's; the cells left out carry
+ * over from the suspension entry it ends.
+ */
+export interface MoveToDiscontinuationInput {
+  /** The case as the caller read it, under its lock, BEFORE it changes the status (Tạm đình chỉ: BR-04). */
+  caseRecord: Pick<Case, 'id' | 'status' | 'investigationPhase'>;
+  decision: CaseStayDecision;
+  /** Custody and file status left out: the suspension entry's. */
+  registerFields?: CaseRegisterFields | null;
+  /** None sent (left out or empty): the accused of the suspension entry, without their suspension decision. */
+  accused?: readonly CaseAccusedInput[] | null;
+  /** Against a command sent twice: the same key gives back the same move (unique on the discontinuation entry). */
+  requestKey?: string | null;
+}
+
+export interface MoveToDiscontinuationResult extends OpenForCaseResult {
+  /** The suspension entry the move ended (MOVED_TO_DISCONTINUATION); `entry` names it as `previousEntryId`. */
+  closed: StayEntry;
+}
+
+/**
  * The values of an ACTIVE entry that follow its record (BR-34), and its custody, as they were when it ended
  * (`endSnapshot`): an ended entry no longer follows the record. Days as `YYYY-MM-DD`.
  */
@@ -286,6 +308,8 @@ interface CaseOpeningValues {
   severity: CapDoToiPham | null;
   limitationEndsOn: Date | null;
   limitationMode: StayLimitationMode;
+  /** Only with a limitation set by hand, carried over from the suspension entry a move ends (BR-09). */
+  limitationAdjustReason: string | null;
   assignedTeamId: string | null;
   custodyOfficerId: string | null;
   fileStatusId: string | null;
@@ -1107,12 +1131,182 @@ export class StayRegisterService {
     if (active) refuseSecondActive(active);
 
     const values = await caseOpeningValues(tx, record, input, now);
-    const suspension = input.register === StayRegisterKind.SUSPENSION;
+    return this.writeCaseOpening(tx, {
+      opening,
+      record,
+      caseRecord: input.caseRecord,
+      values,
+      requestKey,
+      previousEntryId: null,
+      actor,
+      now,
+    });
+  }
+
+  /**
+   * Discontinues a case in Tạm đình chỉ (BR-33, AC-43, L6.4, table 7.2), in the caller's transaction: the execution of
+   * `DISCONTINUE_EXPIRED` (after `REVIEW_EXPIRY`) or `DISCONTINUE_SUSPENDED`. The case locked, the request key (the same
+   * key gives back the same move), then its ACTIVE suspension entry locked (`RECORD_NOT_IN_REGISTER` when it has none)
+   * and the lifecycle step asked; what was sent is checked before anything is written. The suspension entry ends
+   * MOVED_TO_DISCONTINUATION with when it ended and its values (`endSnapshot`) BEFORE the discontinuation entry opens:
+   * a case holds one ACTIVE entry across both registers (BR-02, BR-03), which the opening checks again. The
+   * discontinuation entry is opened as `openForCase` opens one, naming the suspension entry (`previousEntryId`; the
+   * suspension entry reads it back as `continuedBy`), with the custody, the file status and the accused of the
+   * suspension entry where none was sent, and its limitation when that was set by hand (BR-09: the rule never computes
+   * over it); the discontinuation columns of the case are written (BR-21). The status of the case is the caller's.
+   *
+   * @param now the clock: "today" of the date checks, the end of the suspension entry and the year of a code without
+   * a decision date.
+   */
+  async moveToDiscontinuation(
+    tx: Tx,
+    input: MoveToDiscontinuationInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<MoveToDiscontinuationResult> {
+    const record = await lockCase(tx, input.caseRecord.id);
+    const opening = caseOpening(StayRegisterKind.DISCONTINUATION, record.id);
+
+    const requestKey = trimmed(input.requestKey);
+    if (requestKey !== null) {
+      const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
+      if (sent) {
+        const replay = replayOf(sent, opening);
+        if (sent.previousEntryId === null) refuseReusedKey();
+        const closed = await tx.stayEntry.findUniqueOrThrow({
+          where: { id: sent.previousEntryId },
+        });
+        return { ...replay, closed };
+      }
+    }
+    const suspension = await lockedEntry(
+      tx,
+      { kind: StayRecordKind.CASE, id: record.id },
+      StayRegisterKind.SUSPENSION,
+      { status: StayEntryStatus.ACTIVE },
+    );
+    const endedStatus = transitionTarget(
+      {
+        register: suspension.register,
+        recordKind: suspension.recordKind,
+        status: suspension.status,
+        linked: true,
+      },
+      'MOVE_TO_DISCONTINUATION',
+    );
+
+    const sent = input.registerFields ?? {};
+    const values = await caseOpeningValues(
+      tx,
+      record,
+      {
+        register: StayRegisterKind.DISCONTINUATION,
+        caseRecord: input.caseRecord,
+        decision: input.decision,
+        registerFields: sent,
+        accused: input.accused,
+      },
+      now,
+    );
+    // What was not sent is the suspension entry's: the file stays where it is kept, with the same people accused.
+    if (trimmed(sent.assignedTeamId) === null)
+      values.assignedTeamId = suspension.assignedTeamId;
+    if (trimmed(sent.custodyOfficerId) === null)
+      values.custodyOfficerId = suspension.custodyOfficerId;
+    if (trimmed(sent.fileStatusId) === null)
+      values.fileStatusId = suspension.fileStatusId;
+    if ((input.accused ?? []).length === 0)
+      values.accused = await carriedAccused(tx, suspension.id);
+    if (HAND_SET_LIMITATION.has(suspension.limitationMode)) {
+      values.limitationEndsOn = suspension.limitationEndsOn;
+      values.limitationMode = suspension.limitationMode;
+      values.limitationAdjustReason = suspension.limitationAdjustReason;
+    }
+
+    // Ended first: the case may then hold its one ACTIVE entry in the other register.
+    const closed = await tx.stayEntry.update({
+      where: { id: suspension.id },
+      data: {
+        status: endedStatus,
+        endedAt: now,
+        endSnapshot: endSnapshotOf(
+          suspension,
+        ) as unknown as Prisma.InputJsonObject,
+      },
+    });
+    const active = await activeHolderOf(tx, opening);
+    if (active) refuseSecondActive(active);
+
+    const opened = await this.writeCaseOpening(tx, {
+      opening,
+      record,
+      caseRecord: input.caseRecord,
+      values,
+      requestKey,
+      previousEntryId: suspension.id,
+      actor,
+      now,
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: suspension.id,
+        kind: STAY_CHANGE_KIND.MOVE_TO_DISCONTINUATION,
+        oldValue: { status: suspension.status },
+        newValue: {
+          status: endedStatus,
+          continuedById: opened.entry.id,
+          continuedByCode: opened.entry.code,
+        },
+        changedById: actor.id,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_MOVED_TO_DISCONTINUATION,
+        subject: entrySubjectOf(suspension.register),
+        subjectId: suspension.id,
+        metadata: {
+          code: suspension.code,
+          caseId: record.id,
+          continuedById: opened.entry.id,
+          continuedByCode: opened.entry.code,
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return { ...opened, closed };
+  }
+
+  /**
+   * Writes the opening of a case's entry, the record locked and the opening checked by the caller: "Lần thứ" (BR-07),
+   * the entry under a savepoint (a replay of the request key is given back), the legacy columns of the case (BR-21,
+   * AC-30) with the shared cells changed (BR-34), the creation row and the audit line.
+   */
+  private async writeCaseOpening(
+    tx: Tx,
+    input: {
+      opening: EntryOpening;
+      record: Case;
+      caseRecord: OpenForCaseInput['caseRecord'];
+      values: CaseOpeningValues;
+      requestKey: string | null;
+      previousEntryId: string | null;
+      actor: StayActor;
+      now: Date;
+    },
+  ): Promise<OpenForCaseResult> {
+    const { opening, record, values, requestKey, previousEntryId, actor } =
+      input;
+    const register = opening.register;
+    const suspension = register === StayRegisterKind.SUSPENSION;
     const sequenceNo = nextSequenceNo({
       // The case counts its suspensions only; its discontinuations are counted by their entries.
       recordCounter: suspension ? record.soLanTamDinhChi : 0,
       existingEntries: await tx.stayEntry.count({
-        where: { caseId: record.id, register: input.register },
+        where: { caseId: record.id, register },
       }),
     });
     const previousStatus = input.caseRecord.status;
@@ -1120,7 +1314,7 @@ export class StayRegisterService {
 
     const opened = await openUnderSavepoint(tx, opening, requestKey, () =>
       this.createCaseEntry(tx, {
-        register: input.register,
+        register,
         caseId: record.id,
         record,
         values,
@@ -1128,12 +1322,14 @@ export class StayRegisterService {
         previousStatus,
         previousInvestigationPhase,
         requestKey,
+        previousEntryId,
         actor,
-        now,
+        now: input.now,
       }),
     );
     if ('created' in opened) return opened;
     const entry = opened;
+    const linked = previousEntryId === null ? {} : { previousEntryId };
 
     const columns = suspension
       ? {
@@ -1170,6 +1366,7 @@ export class StayRegisterService {
           sequenceNo,
           previousStatus,
           previousInvestigationPhase,
+          ...linked,
         },
         changedById: actor.id,
       },
@@ -1178,7 +1375,7 @@ export class StayRegisterService {
       {
         userId: actor.id,
         action: STAY_AUDIT.ENTRY_CREATED,
-        subject: entrySubjectOf(input.register),
+        subject: entrySubjectOf(register),
         subjectId: entry.id,
         metadata: {
           code: entry.code,
@@ -1189,6 +1386,7 @@ export class StayRegisterService {
           sequenceNo,
           previousStatus,
           previousInvestigationPhase,
+          ...linked,
           accusedCount: values.accused.length,
           recordColumns: [
             ...Object.keys(values.caseShared),
@@ -1542,6 +1740,8 @@ export class StayRegisterService {
       previousStatus: CaseStatus;
       previousInvestigationPhase: CaseInvestigationPhase | null;
       requestKey: string | null;
+      /** The suspension entry a discontinuation entry continues (BR-33); `null` for any other opening. */
+      previousEntryId: string | null;
       actor: StayActor;
       now: Date;
     },
@@ -1573,6 +1773,7 @@ export class StayRegisterService {
         severity: values.severity,
         limitationEndsOn: values.limitationEndsOn,
         limitationMode: values.limitationMode,
+        limitationAdjustReason: values.limitationAdjustReason,
         prosecutionDecisionNumber: trimmed(record.soQuyetDinhKhoiTo),
         prosecutionDecisionDate: calendarDay(record.ngayKhoiTo),
         decisionNumber: values.decisionNumber,
@@ -1591,6 +1792,7 @@ export class StayRegisterService {
         missingDecision: flags.missingDecision,
         officerUnassigned: values.custodyOfficerId === null,
         everLinked: true,
+        previousEntryId: opening.previousEntryId,
         requestKey: opening.requestKey,
         createdById: actor.id,
         accused: { createMany: { data: values.accused } },
@@ -1646,6 +1848,36 @@ function endSnapshotOf(entry: StayEntry): EndSnapshot {
     assignedTeamId: entry.assignedTeamId,
     custodyOfficerId: entry.custodyOfficerId,
   };
+}
+
+/** The limitation modes a person set (BR-09): carried over by a move, never computed over. */
+const HAND_SET_LIMITATION: ReadonlySet<StayLimitationMode> = new Set([
+  StayLimitationMode.MANUAL,
+  StayLimitationMode.NOT_APPLICABLE,
+]);
+
+/**
+ * The accused of the suspension entry `entryId`, in order, for the discontinuation entry that continues it: who they
+ * are and their prosecution; the decision that suspended them is not the one that discontinues them.
+ */
+async function carriedAccused(
+  tx: Tx,
+  entryId: string,
+): Promise<Prisma.StayEntryAccusedCreateManyEntryInput[]> {
+  const listed = await tx.stayEntryAccused.findMany({
+    where: { entryId },
+    orderBy: { position: 'asc' },
+  });
+  return listed.map((person) => ({
+    fullName: person.fullName,
+    birthYear: person.birthYear,
+    prosecutionDecisionNumber: person.prosecutionDecisionNumber,
+    prosecutionDecisionDate: person.prosecutionDecisionDate,
+    stayDecisionNumber: null,
+    stayDecisionDate: null,
+    subjectId: person.subjectId,
+    position: person.position,
+  }));
 }
 
 /** A date-only column as `YYYY-MM-DD`; `null` for none. */
@@ -1799,6 +2031,7 @@ async function caseOpeningValues(
     limitationEndsOn: limitation.endsOn,
     // Not computable: no date, and the mode the rule will take once it is (the schema's default).
     limitationMode: limitation.mode ?? StayLimitationMode.BY_OCCURRENCE,
+    limitationAdjustReason: null,
     assignedTeamId: chosenTeamId ?? record.assignedTeamId,
     custodyOfficerId: chosenOfficerId ?? record.investigatorId,
     fileStatusId,

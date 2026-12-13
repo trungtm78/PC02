@@ -56,6 +56,11 @@ import {
  *   case held before, as a suggestion). A draft, a submission, a refusal write no entry. A fault in the register's door
  *   takes back the whole execution. The real register door runs (its audit service, rules and deadline writer).
  *   An action that does not suspend, discontinue or restore answers and writes exactly what it did before.
+ *
+ * WHAT TASK 37 CHANGED (SPEC AC-43, BR-33, L6.4, table 7.2): executing DISCONTINUE_EXPIRED ends the case's ACTIVE
+ *   suspension entry MOVED_TO_DISCONTINUATION and opens a discontinuation entry naming it (`previousEntryId`), with the
+ *   discontinuation columns of the case; the executor is answered with both. A case with no suspension entry (suspended
+ *   before the register) gets a discontinuation entry of its own (BR-03).
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -392,6 +397,13 @@ run(
         where: { caseId },
         orderBy: { createdAt: 'asc' },
       });
+    /** The register's code counters of the year this suite's decisions are dated in (BR-25), both registers. */
+    const counters = () =>
+      scratch.db.stayCodeCounter.findMany({
+        where: { year: Number(DAY.slice(0, 4)) },
+        orderBy: { register: 'asc' },
+        select: { register: true, lastNumber: true },
+      });
     /** The entry the execution answered with, as the executor reads it (AC-98). */
     const answered = (result: unknown) =>
       (result as { data: { stayEntry?: Record<string, unknown> } }).data
@@ -615,7 +627,10 @@ run(
         id.dual,
       ].filter((userId): userId is string => !!userId);
       // Every relation of a case is Restrict: children first, the case last. The entries of the register go first
-      // (their accused and history rows go with them).
+      // (their accused and history rows go with them); an entry that continues another first, its link being Restrict.
+      await db.stayEntry.deleteMany({
+        where: { caseId: { in: mine }, previousEntryId: { not: null } },
+      });
       await db.stayEntry.deleteMany({ where: { caseId: { in: mine } } });
       await db.subject.deleteMany({ where: { caseId: { in: mine } } });
       await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
@@ -885,17 +900,43 @@ run(
         const target = await fixture('TAM_DINH_CHI', null);
         await through(caseId, documentId, 'REVIEW_EXPIRY', target.caseId);
         const before = await stored(caseId);
-        await through(caseId, documentId, 'DISCONTINUE_EXPIRED', target.caseId);
+        const { result } = await through(
+          caseId,
+          documentId,
+          'DISCONTINUE_EXPIRED',
+          target.caseId,
+        );
         const after = await stored(caseId);
 
         expect(after.status).toBe('DINH_CHI');
         expect(after.investigationPhase).toBeNull();
+        // Changed by Task 37 (BR-03, BR-33): a case suspended before the register existed has no suspension entry to
+        // move, and it still enters Đình chỉ through the door: a discontinuation entry is opened, linked to nothing, and
+        // the discontinuation columns hold its values (AC-30). Before, the register was not touched.
         expect(changedColumns(before, after)).toEqual([
           'governanceRevision',
+          'ngayDinhChiVuAn',
           'ngayGiaiQuyet',
+          'soQDDinhChiVuAn',
           'status',
           'updatedAt',
         ]);
+        const entries = await entriesOf(caseId);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          register: 'DISCONTINUATION',
+          status: 'ACTIVE',
+          previousStatus: 'TAM_DINH_CHI',
+          previousEntryId: null,
+          decisionNumber: `SYNTHETIC-${tag}-DISCONTINUE_EXPIRED`,
+        });
+        expect(after.soQDDinhChiVuAn).toBe(entries[0].decisionNumber);
+        expect(answered(result)).toMatchObject({
+          id: entries[0].id,
+          code: entries[0].code,
+          register: 'DISCONTINUATION',
+        });
+        expect(answered(result)).not.toHaveProperty('previousEntry');
         expect(iso(after.ngayGiaiQuyet)).toBe(`${EFFECTIVE_DAY}T00:00:00.000Z`);
         expect(
           (await history(caseId)).map((h) => [
@@ -1073,18 +1114,55 @@ run(
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
         await through(caseId, documentId, 'REVIEW_EXPIRY', target.caseId);
-        await through(caseId, documentId, 'DISCONTINUE_EXPIRED', target.caseId);
+        const { result } = await through(
+          caseId,
+          documentId,
+          'DISCONTINUE_EXPIRED',
+          target.caseId,
+        );
         const after = await stored(caseId);
 
         expect([after.status, after.investigationPhase]).toEqual([
           'DINH_CHI',
           null,
         ]);
-        // Only the suspension opened an entry here: neither the evaluation nor the discontinuation of an expired
-        // suspension touches the register yet (moving the entry to the discontinuation register is Task 37).
+        // Changed by Task 37 (SPEC AC-43, BR-33, L6.4, table 7.2; it was pinned "suspension entry still ACTIVE" before):
+        // executing DISCONTINUE_EXPIRED ends the suspension entry "Chuyển đình chỉ" and opens a discontinuation entry
+        // that names it, in the execution's transaction. The case holds one ACTIVE entry, in the discontinuation
+        // register (BR-02, BR-03).
+        const [suspension, discontinuation] = await entriesOf(caseId);
         expect(
           (await entriesOf(caseId)).map((e) => [e.register, e.status]),
-        ).toEqual([['SUSPENSION', 'ACTIVE']]);
+        ).toEqual([
+          ['SUSPENSION', 'MOVED_TO_DISCONTINUATION'],
+          ['DISCONTINUATION', 'ACTIVE'],
+        ]);
+        expect(suspension.endedAt).not.toBeNull();
+        expect(discontinuation).toMatchObject({
+          previousEntryId: suspension.id,
+          previousStatus: 'TAM_DINH_CHI',
+          decisionNumber: `SYNTHETIC-${tag}-DISCONTINUE_EXPIRED`,
+          legalBasisClause: 'Specific synthetic provision',
+        });
+        expect(
+          await scratch.db.stayEntry.findUniqueOrThrow({
+            where: { id: suspension.id },
+            select: { continuedBy: { select: { id: true } } },
+          }),
+        ).toEqual({ continuedBy: { id: discontinuation.id } });
+        expect(after.soQDDinhChiVuAn).toBe(discontinuation.decisionNumber);
+        expect(iso(after.ngayDinhChiVuAn)).toBe(
+          iso(discontinuation.decisionDate),
+        );
+        // The executor is answered with the new entry and the one it continues, for the two links (AC-43, AC-98).
+        expect(answered(result)).toEqual({
+          id: discontinuation.id,
+          code: discontinuation.code,
+          register: 'DISCONTINUATION',
+          previousEntry: { id: suspension.id, code: suspension.code },
+          previousManualLimitation: null,
+          previousRecordLimitation: null,
+        });
         expect(await statusChain(caseId, 'DANG_DIEU_TRA')).toEqual([
           ['DANG_DIEU_TRA', 'TAM_DINH_CHI'],
           ['TAM_DINH_CHI', 'DINH_CHI'],
@@ -1750,10 +1828,67 @@ run(
               where: { userId: id.author, action: STAY_AUDIT.ENTRY_CREATED },
             });
           const auditsBefore = await audits();
+          const countersBefore = await counters();
           await submit(caseId, requestId);
           expect(await entriesOf(caseId)).toEqual([]);
           expect(await audits()).toBe(auditsBefore);
+          // The number the trial took for the code is given back with the savepoint: no hole in the register's codes.
+          expect(await counters()).toEqual(countersBefore);
           expect((await requestOf(requestId)).status).toBe('SUBMITTED');
+        });
+
+        it('a discontinuation of a suspended case submitted leaves the suspension entry ACTIVE, and no entry, code or line behind', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          await through(caseId, documentId, 'REVIEW_EXPIRY', target.caseId);
+          const requestId = await draft(
+            caseId,
+            documentId,
+            'DISCONTINUE_EXPIRED',
+            target.caseId,
+          );
+          const entriesBefore = await entriesOf(caseId);
+          const countersBefore = await counters();
+          // The register's own lines (creation, move): the submission writes its governance line as before.
+          const registerLines = () =>
+            scratch.db.auditLog.count({
+              where: { userId: id.author, action: { startsWith: 'STAY_' } },
+            });
+          const linesBefore = await registerLines();
+          await submit(caseId, requestId);
+          expect(await entriesOf(caseId)).toEqual(entriesBefore);
+          expect(entriesBefore.map((e) => [e.register, e.status])).toEqual([
+            ['SUSPENSION', 'ACTIVE'],
+          ]);
+          expect(await counters()).toEqual(countersBefore);
+          expect(await registerLines()).toBe(linesBefore);
+          expect((await requestOf(requestId)).status).toBe('SUBMITTED');
+        });
+
+        it('a discontinuation of a suspended case dated after today is refused at submission', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          await through(caseId, documentId, 'REVIEW_EXPIRY', target.caseId);
+          expect(
+            await refusedAtSubmit(
+              caseId,
+              documentId,
+              'DISCONTINUE_EXPIRED',
+              target.caseId,
+              { date: '2099-06-01' },
+            ),
+          ).toEqual({
+            code: STAY_ERROR.DECISION_DATE_IN_FUTURE,
+            details: [{ field: 'decisionDate' }],
+          });
         });
       });
 

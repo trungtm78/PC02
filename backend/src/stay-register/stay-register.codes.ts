@@ -175,6 +175,8 @@ export const STAY_AUDIT = {
 } as const;
 
 /** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
+  /** A suspension entry ended "Chuyển đình chỉ" by the discontinuation of its case (BR-33). */
+  ENTRY_MOVED_TO_DISCONTINUATION: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
 export const STAY_CHANGE_KIND = {
   CREATE: 'CREATE',
   RESTORE: 'RESTORE',
@@ -185,3 +187,5 @@ export const STAY_CHANGE_KIND = {
   /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
   REVIEW_CORRECTION: 'REVIEW_CORRECTION',
 } as const;
+  /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
+  MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',

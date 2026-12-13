@@ -102,7 +102,7 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
       .map(([code]) => code)
       .sort();
 
-  it('every SUSPEND_* opens a suspension entry, every DISCONTINUE_* but the expired one opens a discontinuation entry, RESTORE_SUSPENDED closes', () => {
+  it('every SUSPEND_* opens a suspension entry, every DISCONTINUE_* but the expired one opens a discontinuation entry, DISCONTINUE_EXPIRED moves, RESTORE_SUSPENDED closes', () => {
     expect(codesOf('OPEN', 'SUSPENSION')).toEqual([
       'SUSPEND_INITIAL',
       'SUSPEND_REINVESTIGATION',
@@ -116,14 +116,35 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
     expect(codesOf('CLOSE_RESTORED', 'SUSPENSION')).toEqual([
       'RESTORE_SUSPENDED',
     ]);
-    // The discontinuation of a suspended case moves its entry (Task 37); no other action touches the register.
+    // The discontinuation of a suspended case moves its entry (BR-33); no other action touches the register.
+    expect(codesOf('MOVE_TO_DISCONTINUATION', 'DISCONTINUATION')).toEqual([
+      'DISCONTINUE_EXPIRED',
+    ]);
     expect(Object.keys(STAY_REGISTER_EFFECTS).sort()).toEqual(
       [
         ...codesOf('OPEN', 'SUSPENSION'),
         ...codesOf('OPEN', 'DISCONTINUATION'),
+        'DISCONTINUE_EXPIRED',
         'RESTORE_SUSPENDED',
       ].sort(),
     );
+  });
+
+  it('the discontinuation of a suspended case reads the register group, as an opening does', () => {
+    const plan = planLegalAction(
+      'DISCONTINUE_EXPIRED',
+      { status: 'TAM_DINH_CHI', investigationPhase: null },
+      {
+        decision,
+        expirationEvaluation: 'EXPIRED_VERIFIED',
+        register: { assignedTeamId: ' team ' },
+      },
+    );
+    expect(plan.stayRegister).toEqual({
+      command: 'MOVE_TO_DISCONTINUATION',
+      register: 'DISCONTINUATION',
+    });
+    expect(plan.register?.fields.assignedTeamId).toBe('team');
   });
 
   it('every action that opens an entry starts from a case under investigation, so the status before is never a stay', () => {

@@ -24,7 +24,9 @@ export interface CatalogAction {
  */
 export type StayRegisterEffect =
   | { command: 'OPEN'; register: 'SUSPENSION' | 'DISCONTINUATION' }
-  | { command: 'CLOSE_RESTORED'; register: 'SUSPENSION' };
+  | { command: 'CLOSE_RESTORED'; register: 'SUSPENSION' }
+  /** The suspension entry ends "Chuyển đình chỉ" and a discontinuation entry continues it (BR-33). */
+  | { command: 'MOVE_TO_DISCONTINUATION'; register: 'DISCONTINUATION' };
 const OPEN_SUSPENSION: StayRegisterEffect = {
   command: 'OPEN',
   register: 'SUSPENSION',
@@ -42,6 +44,10 @@ export const STAY_REGISTER_EFFECTS: Readonly<
   DISCONTINUE_INITIAL: OPEN_DISCONTINUATION,
   DISCONTINUE_RESTORED: OPEN_DISCONTINUATION,
   DISCONTINUE_REINVESTIGATION: OPEN_DISCONTINUATION,
+  DISCONTINUE_EXPIRED: {
+    command: 'MOVE_TO_DISCONTINUATION',
+    register: 'DISCONTINUATION',
+  },
   RESTORE_SUSPENDED: { command: 'CLOSE_RESTORED', register: 'SUSPENSION' },
 };
 export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [

@@ -60,9 +60,11 @@ export function planLegalAction(
       resultType: action.resultType,
       expirationEvaluation: action.target.expirationEvaluation,
       stayRegister,
-      // Only an action that opens an entry reads the register group (AC-27); any other plans as it always did.
+      // Only an action that opens an entry (a move opens one too) reads the register group (AC-27); any other plans as
+      // it always did.
       register:
-        stayRegister?.command === 'OPEN'
+        stayRegister?.command === 'OPEN' ||
+        stayRegister?.command === 'MOVE_TO_DISCONTINUATION'
           ? registerGroup(payload.register)
           : null,
     };

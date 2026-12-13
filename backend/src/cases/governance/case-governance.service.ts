@@ -9,6 +9,7 @@ import { Case, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { enforcement } from '../../authz/enforcement';
 import type { DataScope } from '../../auth/services/unit-scope.service';
+import { isSerializationConflict } from '../../stay-register/stay-entry-code';
 import {
   assertParentInScope,
   buildScopeFilter,
@@ -1474,10 +1475,13 @@ export class CaseGovernanceService {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       });
     } catch (error) {
+      // A serialization failure raised by a raw statement (the register's code counter) arrives as P2010 with the
+      // Postgres code under the driver adapter, not as P2034: it is the same race.
       if (
         ['P2002', 'P2025', 'P2034'].includes(
           (error as { code?: string }).code ?? '',
-        )
+        ) ||
+        isSerializationConflict(error)
       ) {
         const { record: current } = await authorize(this.prisma);
         const replay = await this.prisma.caseGovernanceOperation.findUnique({

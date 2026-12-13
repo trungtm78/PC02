@@ -70,6 +70,8 @@ export interface ExecutedStayEntry {
   id: string;
   code: string;
   register: StayRegisterKind;
+  /** A move to the discontinuation register only: the suspension entry it ended, which this entry continues (AC-43). */
+  previousEntry?: { id: string; code: string };
   /** Opening only: a limitation set by hand on the entry before this one, now only a suggestion (AC-123). */
   previousManualLimitation?: Awaited<
     ReturnType<StayLimitationService['previousManualLimitation']>
@@ -1325,7 +1327,8 @@ export class LegalWorkflowService {
    * The register command of an executed action (AC-27, K-03), in the transaction of the execution: a fault of the door
    * takes the whole execution back. Opening: an entry with the decision and the register group. Restoration: the
    * ACTIVE suspension entry is closed; a case suspended before the register existed has none, and is restored as before
-   * (the legacy import, L10, opens the entries of the cases still suspended).
+   * (the legacy import, L10, opens the entries of the cases still suspended). Discontinuation of a suspended case
+   * (BR-33): its ACTIVE suspension entry moves to the discontinuation register, answered with both entries.
    */
   private async applyStayRegister(
     tx: Tx,
@@ -1369,28 +1372,52 @@ export class LegalWorkflowService {
       return { id: entry.id, code: entry.code, register: entry.register };
     }
     const group = plan.register;
-    const opened = await this.stayRegister.openForCase(
-      tx,
-      {
-        register,
-        caseRecord,
-        decision: {
-          number: plan.decision.number,
-          date: plan.decision.date,
-          reasonCodes: group?.reasonCodes ?? null,
-          legalBasisClause: plan.decision.legalBasis,
-        },
-        registerFields: group?.fields ?? null,
-        accused: group?.accused ?? null,
-        // One request opens at most one entry.
-        requestKey: `case-action:${requestId}`,
+    const opening = {
+      caseRecord,
+      decision: {
+        number: plan.decision.number,
+        date: plan.decision.date,
+        reasonCodes: group?.reasonCodes ?? null,
+        legalBasisClause: plan.decision.legalBasis,
       },
-      stayActor,
-    );
+      registerFields: group?.fields ?? null,
+      accused: group?.accused ?? null,
+      // One request opens at most one entry.
+      requestKey: `case-action:${requestId}`,
+    };
+    // A suspended case moves its ACTIVE suspension entry (BR-33). One suspended before the register existed has none:
+    // it still enters Đình chỉ through the door, with an entry of its own (BR-03).
+    const moves =
+      effect.command === 'MOVE_TO_DISCONTINUATION' &&
+      (await tx.stayEntry.findFirst({
+        where: {
+          caseId: caseRecord.id,
+          register: StayRegisterKind.SUSPENSION,
+          status: StayEntryStatus.ACTIVE,
+        },
+        select: { id: true },
+      })) !== null;
+    let opened: Awaited<ReturnType<StayRegisterService['openForCase']>>;
+    let previousEntry: ExecutedStayEntry['previousEntry'];
+    if (moves) {
+      const moved = await this.stayRegister.moveToDiscontinuation(
+        tx,
+        opening,
+        stayActor,
+      );
+      opened = moved;
+      previousEntry = { id: moved.closed.id, code: moved.closed.code };
+    } else
+      opened = await this.stayRegister.openForCase(
+        tx,
+        { register, ...opening },
+        stayActor,
+      );
     return {
       id: opened.entry.id,
       code: opened.entry.code,
       register: opened.entry.register,
+      ...(previousEntry ? { previousEntry } : {}),
       previousManualLimitation:
         await this.stayLimitation.previousManualLimitation(tx, opened.entry),
       previousRecordLimitation: previousRecordLimitation(

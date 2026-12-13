@@ -14,6 +14,7 @@ import { STAY_ERROR } from './stay-register.codes';
 import {
   StayRegisterService,
   type CloseForCaseInput,
+  type MoveToDiscontinuationInput,
   type OpenForCaseInput,
 } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
@@ -31,7 +32,11 @@ import { readStaySettings } from './stay-settings';
  *   value of the entry after each opening and closing (AC-30, BR-21);
  *   the door never writes the case's status: the caller does, in the same transaction (K-03);
  *   a case that already has an ACTIVE entry is refused with the code of that entry (BR-02), and nothing is written;
- *   closing by restoration ends the entry RESTORED, with when it ended and a snapshot of the values it ended with.
+ *   closing by restoration ends the entry RESTORED, with when it ended and a snapshot of the values it ended with;
+ *   discontinuing a suspended case (BR-33, AC-43, L6.4, table 7.2) ends its ACTIVE suspension entry "Chuyển đình chỉ"
+ *   (MOVED_TO_DISCONTINUATION) and opens a discontinuation entry that names it (`previousEntryId`, read back from the
+ *   suspension entry as `continuedBy`), writes the discontinuation columns of the case, all in one transaction; the
+ *   case then has exactly one ACTIVE entry, in the discontinuation register (BR-02, BR-03).
  *
  * The suite owns the counters of the year 2087 of both registers (every decision date here is in 2087, the clock is the
  * last day of that year) and the rows it makes (tagged); it removes just those.
@@ -140,6 +145,10 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
   const close = (input: CloseForCaseInput) =>
     scratch.db.$transaction((tx: Prisma.TransactionClient) =>
       service.closeForCase(tx, input, actor(), NOW),
+    );
+  const move = (input: MoveToDiscontinuationInput) =>
+    scratch.db.$transaction((tx: Prisma.TransactionClient) =>
+      service.moveToDiscontinuation(tx, input, actor(), NOW),
     );
 
   const stored = (caseId: string) =>
@@ -288,7 +297,11 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
           ],
         },
       });
-      // Accused and changes go with their entry (cascade).
+      // Accused and changes go with their entry (cascade). An entry that continues another goes first: the link is
+      // Restrict, checked row by row.
+      await db.stayEntry.deleteMany({
+        where: { id: { in: entries }, previousEntryId: { not: null } },
+      });
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
       await db.subject.deleteMany({ where: { caseId: { in: mine } } });
       await db.case.deleteMany({ where: { id: { in: mine } } });
@@ -1033,6 +1046,410 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
           )
         ).code,
       ).toBe(STAY_ERROR.DECISION_DATE_IN_FUTURE);
+      expect(await footprint(record.id)).toEqual(before);
+    });
+  });
+
+  describe('discontinuing a suspended case moves its entry to the discontinuation register (AC-43, BR-33, L6.4)', () => {
+    const DISCONTINUATION_DECISION = {
+      number: ' 60/QĐ-ĐCĐT ',
+      date: day('2087-09-09'),
+      legalBasisClause: 'Điểm a khoản 1 Điều 230',
+      legalBasisContent: 'Hết thời hiệu truy cứu trách nhiệm hình sự',
+    };
+
+    /** A case suspended through the door, then moved to Tạm đình chỉ by the caller, as the legal action does. */
+    const suspended = async (
+      opening: Partial<OpenForCaseInput> = {},
+      given?: Case,
+    ) => {
+      const made = given ?? (await make());
+      const { entry } = await open({
+        register: 'SUSPENSION',
+        caseRecord: made,
+        decision: SUSPENSION_DECISION,
+        ...opening,
+      });
+      const record = await scratch.db.case.update({
+        where: { id: made.id },
+        data: { status: 'TAM_DINH_CHI', investigationPhase: null },
+      });
+      return { record, suspension: entry };
+    };
+    const entryOf = (entryId: string) =>
+      scratch.db.stayEntry.findUniqueOrThrow({
+        where: { id: entryId },
+        include: {
+          previousEntry: { select: { id: true } },
+          continuedBy: { select: { id: true } },
+        },
+      });
+    const activeOf = async (caseId: string) =>
+      (await entriesOf(caseId))
+        .filter((e) => e.status === 'ACTIVE')
+        .map((e) => e.id);
+
+    it('ends the suspension entry MOVED_TO_DISCONTINUATION and opens a discontinuation entry naming it, both ways, and writes the discontinuation columns of the case', async () => {
+      const made = await make();
+      const subject = await scratch.db.subject.create({
+        data: { fullName: `${tag} Lê Văn C`, caseId: made.id },
+      });
+      const { record, suspension } = await suspended(
+        {
+          registerFields: {
+            assignedTeamId: id.otherTeam,
+            custodyOfficerId: id.otherOfficer,
+            fileStatusId: id.fileStatus,
+          },
+          accused: [
+            {
+              fullName: 'Lê Văn C',
+              birthYear: 1985,
+              prosecutionDecisionNumber: '7/QĐ-KTBC',
+              prosecutionDecisionDate: day('2087-02-01'),
+              stayDecisionNumber: '22/QĐ-TĐCBC',
+              stayDecisionDate: day('2087-03-10'),
+              subjectId: subject.id,
+            },
+            { fullName: 'Phạm Thị D' },
+          ],
+        },
+        made,
+      );
+
+      const result = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+      });
+
+      expect(result.created).toBe(true);
+      const closed = await entryOf(suspension.id);
+      const opened = await entryOf(result.entry.id);
+      expect(result.closed.id).toBe(suspension.id);
+
+      // The suspension entry ends "Chuyển đình chỉ", with when it ended and the values it ended with.
+      expect(closed).toMatchObject({
+        status: 'MOVED_TO_DISCONTINUATION',
+        endedAt: NOW,
+        continuedBy: { id: opened.id },
+      });
+      expect(closed.endSnapshot).toEqual({
+        status: 'ACTIVE',
+        sequenceNo: suspension.sequenceNo,
+        severity: suspension.severity,
+        occurredOn: isoDay(suspension.occurredOn),
+        receivedOn: isoDay(suspension.receivedOn),
+        limitationEndsOn: isoDay(suspension.limitationEndsOn),
+        limitationMode: suspension.limitationMode,
+        assignedTeamId: id.otherTeam,
+        custodyOfficerId: id.otherOfficer,
+      });
+
+      // The discontinuation entry: opened from the case, the status before is the suspension, linked to the entry it
+      // continues; the custody of the file and the accused carry over from it.
+      expect(opened.code).toMatch(new RegExp(`^DC-${OWN_YEAR}-\\d{5}$`));
+      expect(opened).toMatchObject({
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        caseId: record.id,
+        source: 'FROM_CASE',
+        status: 'ACTIVE',
+        previousStatus: 'TAM_DINH_CHI',
+        previousInvestigationPhase: null,
+        sequenceNo: 1,
+        decisionNumber: '60/QĐ-ĐCĐT',
+        legalBasisClause: 'Điểm a khoản 1 Điều 230',
+        legalBasisContent: 'Hết thời hiệu truy cứu trách nhiệm hình sự',
+        previousEntryId: suspension.id,
+        previousEntry: { id: suspension.id },
+        assignedTeamId: id.otherTeam,
+        custodyOfficerId: id.otherOfficer,
+        fileStatusId: id.fileStatus,
+        severity: suspension.severity,
+        limitationMode: suspension.limitationMode,
+        everLinked: true,
+        endedAt: null,
+      });
+      expect(isoDay(opened.decisionDate)).toBe('2087-09-09');
+      expect(isoDay(opened.limitationEndsOn)).toBe(
+        isoDay(suspension.limitationEndsOn),
+      );
+      expect(
+        (await accusedOf(opened.id)).map((a) => ({
+          position: a.position,
+          fullName: a.fullName,
+          birthYear: a.birthYear,
+          prosecutionDecisionNumber: a.prosecutionDecisionNumber,
+          prosecutionDecisionDate: isoDay(a.prosecutionDecisionDate),
+          stayDecisionNumber: a.stayDecisionNumber,
+          subjectId: a.subjectId,
+        })),
+      ).toEqual([
+        {
+          position: 1,
+          fullName: 'Lê Văn C',
+          birthYear: 1985,
+          prosecutionDecisionNumber: '7/QĐ-KTBC',
+          prosecutionDecisionDate: '2087-02-01',
+          // The decision that suspended the accused is not the one that discontinues them.
+          stayDecisionNumber: null,
+          subjectId: subject.id,
+        },
+        {
+          position: 2,
+          fullName: 'Phạm Thị D',
+          birthYear: null,
+          prosecutionDecisionNumber: null,
+          prosecutionDecisionDate: null,
+          stayDecisionNumber: null,
+          subjectId: null,
+        },
+      ]);
+      // The suspension entry keeps its own accused.
+      expect(await accusedOf(suspension.id)).toHaveLength(2);
+
+      // BR-02, BR-03: one ACTIVE entry, in the discontinuation register.
+      expect(await activeOf(record.id)).toEqual([opened.id]);
+
+      const after = await stored(record.id);
+      // K-03: the caller moves the case to Đình chỉ; the door writes the discontinuation columns (AC-30, BR-21).
+      expect(after.status).toBe('TAM_DINH_CHI');
+      expect({
+        soQDDinhChiVuAn: after.soQDDinhChiVuAn,
+        ngayDinhChiVuAn: isoDay(after.ngayDinhChiVuAn),
+        ngayHetThoiHieu: isoDay(after.ngayHetThoiHieu),
+      }).toEqual({
+        soQDDinhChiVuAn: '60/QĐ-ĐCĐT',
+        ngayDinhChiVuAn: '2087-09-09',
+        ngayHetThoiHieu: isoDay(opened.limitationEndsOn),
+      });
+      // The suspension columns stay as the history of the decision that suspended.
+      expectSuspensionColumnsOf(after, suspension);
+
+      expect(
+        (
+          await scratch.db.stayEntryChange.findMany({
+            where: { entryId: suspension.id },
+            orderBy: { changedAt: 'asc' },
+          })
+        ).map((c) => [c.kind, c.oldValue, c.newValue, c.changedById]),
+      ).toEqual([
+        ['CREATE', expect.anything(), expect.anything(), id.officer],
+        [
+          'MOVE_TO_DISCONTINUATION',
+          { status: 'ACTIVE' },
+          {
+            status: 'MOVED_TO_DISCONTINUATION',
+            continuedById: opened.id,
+            continuedByCode: opened.code,
+          },
+          id.officer,
+        ],
+      ]);
+      expect(
+        await scratch.db.stayEntryChange.findMany({
+          where: { entryId: opened.id },
+        }),
+      ).toEqual([
+        expect.objectContaining({
+          kind: 'CREATE',
+          newValue: {
+            source: 'FROM_CASE',
+            sequenceNo: 1,
+            previousStatus: 'TAM_DINH_CHI',
+            previousInvestigationPhase: null,
+            previousEntryId: suspension.id,
+          },
+        }),
+      ]);
+      expect(
+        await scratch.db.auditLog.findMany({
+          where: {
+            subjectId: suspension.id,
+            action: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
+          },
+        }),
+      ).toEqual([
+        expect.objectContaining({
+          subject: 'SuspensionEntry',
+          userId: id.officer,
+          metadata: {
+            code: suspension.code,
+            caseId: record.id,
+            continuedById: opened.id,
+            continuedByCode: opened.code,
+          },
+        }),
+      ]);
+      const created = await scratch.db.auditLog.findMany({
+        where: { subjectId: opened.id, action: 'STAY_ENTRY_CREATED' },
+      });
+      expect(created.map((line) => line.subject)).toEqual([
+        'DiscontinuationEntry',
+      ]);
+      expect(created[0].metadata).toMatchObject({
+        code: opened.code,
+        register: 'DISCONTINUATION',
+        previousEntryId: suspension.id,
+      });
+    });
+
+    it('a limitation set by hand on the suspension entry is carried over, not computed again (BR-09)', async () => {
+      const { record, suspension } = await suspended();
+      await scratch.db.stayEntry.update({
+        where: { id: suspension.id },
+        data: {
+          limitationMode: 'MANUAL',
+          limitationEndsOn: day('2087-06-30'),
+          limitationAdjustReason: 'Theo QĐ của Viện kiểm sát',
+        },
+      });
+      const { entry } = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+      });
+      expect(entry).toMatchObject({
+        limitationMode: 'MANUAL',
+        limitationAdjustReason: 'Theo QĐ của Viện kiểm sát',
+      });
+      expect(isoDay(entry.limitationEndsOn)).toBe('2087-06-30');
+      expect(isoDay((await stored(record.id)).ngayHetThoiHieu)).toBe(
+        '2087-06-30',
+      );
+    });
+
+    it('the register cells and the accused sent win over what the suspension entry had', async () => {
+      const { record } = await suspended({
+        registerFields: { assignedTeamId: id.otherTeam },
+        accused: [{ fullName: 'Lê Văn C' }],
+      });
+      const { entry } = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+        registerFields: { assignedTeamId: id.team },
+        accused: [{ fullName: '  Hoàng Văn E ', birthYear: 1970 }],
+      });
+      expect(entry.assignedTeamId).toBe(id.team);
+      expect(
+        (await accusedOf(entry.id)).map((a) => [a.fullName, a.birthYear]),
+      ).toEqual([['Hoàng Văn E', 1970]]);
+    });
+
+    it('BR-02 holds in both registers afterwards: moving again, or opening beside it, is refused and writes nothing', async () => {
+      const { record } = await suspended();
+      const { entry } = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+      });
+      const before = await footprint(record.id);
+      expect(
+        await refusal(
+          move({ caseRecord: record, decision: DISCONTINUATION_DECISION }),
+        ),
+      ).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_NOT_IN_REGISTER,
+        details: [{ recordKind: 'CASE' }],
+      });
+      for (const register of ['SUSPENSION', 'DISCONTINUATION'] as const)
+        expect(
+          await refusal(
+            open({
+              register,
+              caseRecord: record,
+              decision: { number: '61/QĐ', date: day('2087-09-10') },
+            }),
+          ),
+        ).toEqual({
+          status: 409,
+          code: STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
+          details: [{ entryId: entry.id, code: entry.code }],
+        });
+      expect(await footprint(record.id)).toEqual(before);
+    });
+
+    it('refuses, writing nothing: a case with no ACTIVE suspension entry, a decision the register would refuse', async () => {
+      const bare = await make({
+        status: 'TAM_DINH_CHI',
+        investigationPhase: null,
+      });
+      expect(
+        await refusal(
+          move({ caseRecord: bare, decision: DISCONTINUATION_DECISION }),
+        ),
+      ).toMatchObject({ code: STAY_ERROR.RECORD_NOT_IN_REGISTER });
+      expect(await entriesOf(bare.id)).toEqual([]);
+
+      const { record, suspension } = await suspended();
+      const before = await footprint(record.id);
+      expect(
+        await refusal(
+          move({
+            caseRecord: record,
+            decision: { ...DISCONTINUATION_DECISION, date: day('2088-01-01') },
+          }),
+        ),
+      ).toMatchObject({
+        status: 400,
+        code: STAY_ERROR.DECISION_DATE_IN_FUTURE,
+      });
+      expect(await footprint(record.id)).toEqual(before);
+      expect((await entryOf(suspension.id)).status).toBe('ACTIVE');
+    });
+
+    it('the same request key twice gives back the same move and writes nothing more; a key of another case is refused', async () => {
+      const { record, suspension } = await suspended();
+      const key = `${tag}-move-key`;
+      const first = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+        requestKey: key,
+      });
+      const before = await footprint(record.id);
+      const again = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+        requestKey: key,
+      });
+      expect(again).toEqual({
+        entry: first.entry,
+        closed: await scratch.db.stayEntry.findUniqueOrThrow({
+          where: { id: suspension.id },
+        }),
+        created: false,
+      });
+      expect(await footprint(record.id)).toEqual(before);
+
+      const other = await suspended();
+      const otherBefore = await footprint(other.record.id);
+      expect(
+        (
+          await refusal(
+            move({
+              caseRecord: other.record,
+              decision: DISCONTINUATION_DECISION,
+              requestKey: key,
+            }),
+          )
+        ).code,
+      ).toBe(STAY_ERROR.REQUEST_KEY_REUSED);
+      expect(await footprint(other.record.id)).toEqual(otherBefore);
+    });
+
+    it("a failure of the caller after the move takes back both entries and the case's columns (BR-33: one transaction)", async () => {
+      const { record } = await suspended();
+      const before = await footprint(record.id);
+      await expect(
+        scratch.db.$transaction(async (tx: Prisma.TransactionClient) => {
+          await service.moveToDiscontinuation(
+            tx,
+            { caseRecord: record, decision: DISCONTINUATION_DECISION },
+            actor(),
+            NOW,
+          );
+          throw new Error('the legal action failed after the door');
+        }),
+      ).rejects.toThrow('the legal action failed after the door');
       expect(await footprint(record.id)).toEqual(before);
     });
   });

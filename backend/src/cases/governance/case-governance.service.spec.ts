@@ -182,6 +182,32 @@ describe('governance authorization and atomic replay', () => {
     expect(handler).not.toHaveBeenCalled();
     expect(f.operations).toEqual([]);
   });
+  it('a serialization failure raised by a raw query (P2010, Postgres 40001 under the driver adapter) is a 409 too, not a 500', async () => {
+    const f = fixture();
+    f.db.$transaction = async () => {
+      throw Object.assign(new Error('Raw query failed'), {
+        code: 'P2010',
+        meta: {
+          driverAdapterError: { cause: { originalCode: '40001' } },
+        },
+      });
+    };
+    const handler = jest.fn();
+    await expect(
+      f.service.mutateCase(
+        {
+          caseId: 'c1',
+          operation: 'LEGAL_ACTION_EXECUTE',
+          requestKey: 'raw-serialization-race',
+          expectedUpdatedAt: date.toISOString(),
+          payload: {},
+        },
+        { actorId: 'u1' },
+        handler,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(handler).not.toHaveBeenCalled();
+  });
   it('current permissions deny read, edit and dispatch independently of forged actor context', async () => {
     const f = fixture();
     f.actor.role.name = 'OFFICER';
