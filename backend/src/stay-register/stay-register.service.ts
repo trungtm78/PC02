@@ -23,6 +23,7 @@ import {
   entryFlags,
   isBlank,
   nextSequenceNo,
+  type StayRequiredField,
   type StaySanityField,
 } from './stay-entry.rules';
 import {
@@ -75,6 +76,26 @@ export interface SuspendIncidentResult {
   created: boolean;
 }
 
+/** What a suspension writes, worked out from the input and the incident. */
+interface SuspensionValues {
+  /** The sanity fields the person sent (only those are checked). */
+  given: StaySanityField[];
+  decisionNumber: string | null;
+  /** Date-only, for the entry and the code. */
+  decisionDate: Date | null;
+  /** For the legacy column: the given day, or the stored value verbatim. */
+  legacyDecisionDate: Date | null;
+  reasonCodes: LyDoTamDinhChiVuViec[];
+  legalBasisClause: string | null;
+  legalBasisContent: string | null;
+  legacyBasis: string | null;
+  assignedTeamId: string | null;
+  custodyOfficerId: string | null;
+  content: string | null;
+  receivedOn: Date | null;
+  required: Readonly<Partial<Record<StayRequiredField, unknown>>>;
+}
+
 /** The audit action the legacy status door writes; the door keeps writing the same line (AC-R02). */
 const INCIDENT_STATUS_CHANGED = 'INCIDENT_STATUS_CHANGED';
 
@@ -102,6 +123,85 @@ function legacyBasisText(
     (part): part is string => part !== null,
   );
   return parts.length > 0 ? parts.join(': ') : null;
+}
+
+/** Codes the database reports a unique violation with: Prisma's, and PostgreSQL's through the driver adapter. */
+const UNIQUE_VIOLATION_CODES = new Set(['P2002', '23505']);
+
+/** True for a unique violation, however the driver wraps it (the shape `isSerializationConflict` reads). */
+function isUniqueViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, meta, cause } = error as {
+    code?: unknown;
+    meta?: {
+      code?: unknown;
+      driverAdapterError?: { cause?: { originalCode?: unknown } };
+    };
+    cause?: { originalCode?: unknown };
+  };
+  return [
+    code,
+    meta?.code,
+    meta?.driverAdapterError?.cause?.originalCode,
+    cause?.originalCode,
+  ].some(
+    (candidate) =>
+      typeof candidate === 'string' && UNIQUE_VIOLATION_CODES.has(candidate),
+  );
+}
+
+/**
+ * The entry a request key already opened: given back when it is this command's own (the same incident, a suspension
+ * opened from it), `REQUEST_KEY_REUSED` otherwise. The one place that code is raised.
+ */
+function replayOf(sent: StayEntry, incidentId: string): SuspendIncidentResult {
+  if (
+    sent.incidentId !== incidentId ||
+    sent.register !== StayRegisterKind.SUSPENSION ||
+    sent.source !== StaySource.FROM_INCIDENT
+  ) {
+    throw new StayRuleError(STAY_ERROR.REQUEST_KEY_REUSED);
+  }
+  return { entry: sent, created: false };
+}
+
+/** The ACTIVE suspension entry of the incident, if any. */
+function activeSuspensionOf(tx: Tx, incidentId: string) {
+  return tx.stayEntry.findFirst({
+    where: {
+      incidentId,
+      register: StayRegisterKind.SUSPENSION,
+      status: StayEntryStatus.ACTIVE,
+    },
+    select: { id: true, code: true },
+  });
+}
+
+/** BR-02 refused, leading to the entry that holds the place (the one place that code is raised). */
+function refuseSecondActive(active: { id: string; code: string }): never {
+  throw new StayRuleError(STAY_ERROR.RECORD_ALREADY_IN_REGISTER, {
+    entryId: active.id,
+    code: active.code,
+  });
+}
+
+/**
+ * What a unique violation while opening the entry means, read from the committed state (the index names are not
+ * reported reliably by the driver adapter, the state is exact and also gives the entry to name): the request key is
+ * held (a replay, or a reused key), or another writer opened an ACTIVE entry first. `null` when neither explains it.
+ */
+async function explainUniqueViolation(
+  tx: Tx,
+  incidentId: string,
+  requestKey: string | null,
+): Promise<SuspendIncidentResult | null> {
+  if (requestKey !== null) {
+    const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
+    if (sent) return replayOf(sent, incidentId);
+  }
+  const active = await activeSuspensionOf(tx, incidentId);
+  if (active) refuseSecondActive(active);
+  return null;
 }
 
 /**
@@ -152,11 +252,7 @@ export class StayRegisterService {
     const requestKey = trimmed(input.requestKey);
     if (requestKey !== null) {
       const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
-      if (sent) {
-        if (sent.incidentId !== incident.id)
-          throw new StayRuleError(STAY_ERROR.REQUEST_KEY_REUSED);
-        return { entry: sent, created: false };
-      }
+      if (sent) return replayOf(sent, incident.id);
     }
 
     if (
@@ -170,23 +266,17 @@ export class StayRegisterService {
       });
     }
 
-    const active = await tx.stayEntry.findFirst({
-      where: {
-        incidentId: incident.id,
-        register: StayRegisterKind.SUSPENSION,
-        status: StayEntryStatus.ACTIVE,
-      },
-      select: { id: true, code: true },
-    });
-    if (active) {
-      throw new StayRuleError(STAY_ERROR.RECORD_ALREADY_IN_REGISTER, {
-        entryId: active.id,
-        code: active.code,
-      });
-    }
+    const active = await activeSuspensionOf(tx, incident.id);
+    if (active) refuseSecondActive(active);
     assertIncidentTransition(incident.status, IncidentStatus.TAM_DINH_CHI);
 
-    const values = await this.suspensionValues(tx, incident, input);
+    const existingEntries = await tx.stayEntry.count({
+      where: { incidentId: incident.id, register: StayRegisterKind.SUSPENSION },
+    });
+    // The decision stored on an incident that was never suspended before is the one of this suspension (the legacy
+    // body may leave it out). After a suspension, those columns hold the EARLIER decision: never inherited.
+    const inherits = incident.soLanTamDinhChiVV === 0 && existingEntries === 0;
+    const values = await this.suspensionValues(tx, incident, input, inherits);
     assertRequiredOnSave({
       source: StaySource.FROM_INCIDENT,
       operation: 'CREATE',
@@ -200,64 +290,46 @@ export class StayRegisterService {
       },
       { today: now, changed: values.given },
     );
-    const flags = entryFlags(StaySource.FROM_INCIDENT, values.required);
 
-    const existingEntries = await tx.stayEntry.count({
-      where: { incidentId: incident.id, register: StayRegisterKind.SUSPENSION },
-    });
     const sequenceNo = nextSequenceNo({
       recordCounter: incident.soLanTamDinhChiVV,
       existingEntries,
     });
-    const code = await nextStayCode(
-      tx,
-      StayRegisterKind.SUSPENSION,
-      values.decisionDate,
-      now,
-    );
 
-    const entry = await tx.stayEntry.create({
-      data: {
-        code,
-        register: StayRegisterKind.SUSPENSION,
-        recordKind: StayRecordKind.INCIDENT,
-        incidentId: incident.id,
-        source: StaySource.FROM_INCIDENT,
+    // Under a savepoint: a unique violation is turned into the register's code AND leaves the caller's transaction
+    // usable, with the number of the code given back.
+    await tx.$executeRawUnsafe('SAVEPOINT stay_entry_open');
+    let entry: StayEntry;
+    try {
+      entry = await this.createSuspensionEntry(tx, {
+        incident,
+        values,
         sequenceNo,
-        previousStatus: incident.status,
-        crimeId: incident.crimeChinhId,
-        content: values.content,
-        receivedOn: values.receivedOn,
-        occurredOn: calendarDay(incident.ngayXayRa),
-        severity: incident.capDoToiPham,
-        assignmentDecisionNumber: trimmed(incident.soQDPhanCongNguonTin),
-        assignmentDecisionDate: calendarDay(incident.ngayQDPhanCongNguonTin),
-        decisionNumber: values.decisionNumber,
-        decisionDate: values.decisionDate,
-        reasonCodes: values.reasonCodes,
-        legalBasisClause: values.legalBasisClause,
-        legalBasisContent: values.legalBasisContent,
-        assignedTeamId: values.assignedTeamId,
-        custodyOfficerId: values.custodyOfficerId,
-        // The dialog requires the basis (AC-23): an entry without one is incomplete too.
-        missingInfo:
-          flags.missingInfo ||
-          (values.legalBasisClause === null &&
-            values.legalBasisContent === null),
-        missingDecision: flags.missingDecision,
-        officerUnassigned: values.custodyOfficerId === null,
-        everLinked: true,
         requestKey,
-        createdById: actor.id,
-      },
-    });
+        actor,
+        now,
+      });
+      await tx.$executeRawUnsafe('RELEASE SAVEPOINT stay_entry_open');
+    } catch (error) {
+      await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_entry_open');
+      if (isUniqueViolation(error)) {
+        const explained = await explainUniqueViolation(
+          tx,
+          incident.id,
+          requestKey,
+        );
+        if (explained) return explained;
+      }
+      throw error;
+    }
+    const { code } = entry;
 
     await tx.incident.update({
       where: { id: incident.id },
       data: {
         status: IncidentStatus.TAM_DINH_CHI,
         soQuyetDinhTamDinhChiVV: values.decisionNumber,
-        ngayTamDinhChiVV: values.decisionDate,
+        ngayTamDinhChiVV: values.legacyDecisionDate,
         lyDoTamDinhChiVuViec: values.reasonCodes,
         canCuTamDinhChi: values.legacyBasis,
         soLanTamDinhChiVV: counterAfterOpening(
@@ -307,7 +379,7 @@ export class StayRegisterService {
           note: input.note ?? undefined,
           decision: {
             number: values.decisionNumber,
-            date: values.decisionDate?.toISOString(),
+            date: values.legacyDecisionDate?.toISOString(),
           },
           beforeDecision: {
             number: incident.soQuyetDinhTamDinhChiVV,
@@ -340,71 +412,143 @@ export class StayRegisterService {
     return { entry, created: true };
   }
 
-  /** The values of a new suspension entry of `incident`: the input, else what the incident holds. */
+  /** The entry of a suspension, with its code; the code's number is taken in the same savepoint as the entry. */
+  private async createSuspensionEntry(
+    tx: Tx,
+    opening: {
+      incident: Incident;
+      values: SuspensionValues;
+      sequenceNo: number;
+      requestKey: string | null;
+      actor: StayActor;
+      now: Date;
+    },
+  ): Promise<StayEntry> {
+    const { incident, values, sequenceNo, requestKey, actor, now } = opening;
+    const flags = entryFlags(StaySource.FROM_INCIDENT, values.required);
+    const code = await nextStayCode(
+      tx,
+      StayRegisterKind.SUSPENSION,
+      values.decisionDate,
+      now,
+    );
+    return tx.stayEntry.create({
+      data: {
+        code,
+        register: StayRegisterKind.SUSPENSION,
+        recordKind: StayRecordKind.INCIDENT,
+        incidentId: incident.id,
+        source: StaySource.FROM_INCIDENT,
+        sequenceNo,
+        previousStatus: incident.status,
+        crimeId: incident.crimeChinhId,
+        content: values.content,
+        receivedOn: values.receivedOn,
+        occurredOn: calendarDay(incident.ngayXayRa),
+        severity: incident.capDoToiPham,
+        assignmentDecisionNumber: trimmed(incident.soQDPhanCongNguonTin),
+        assignmentDecisionDate: calendarDay(incident.ngayQDPhanCongNguonTin),
+        decisionNumber: values.decisionNumber,
+        decisionDate: values.decisionDate,
+        reasonCodes: values.reasonCodes,
+        legalBasisClause: values.legalBasisClause,
+        legalBasisContent: values.legalBasisContent,
+        assignedTeamId: values.assignedTeamId,
+        custodyOfficerId: values.custodyOfficerId,
+        // The dialog requires the basis (AC-23): an entry without one is incomplete too.
+        missingInfo:
+          flags.missingInfo ||
+          (values.legalBasisClause === null &&
+            values.legalBasisContent === null),
+        missingDecision: flags.missingDecision,
+        officerUnassigned: values.custodyOfficerId === null,
+        everLinked: true,
+        requestKey,
+        createdById: actor.id,
+      },
+    });
+  }
+
+  /**
+   * The values of a new suspension entry of `incident`: the input; what is left out comes from the incident's stored
+   * decision only when `inherits` (an incident never suspended before), else it stays empty. Empty strings are
+   * nothing. The legacy columns get the same values, except two that keep the old door's writing: a stored decision
+   * date taken over is written back verbatim, and a basis sent all blank is written as "".
+   */
   private async suspensionValues(
     tx: Tx,
     incident: Incident,
     input: SuspendIncidentInput,
-  ) {
+    inherits: boolean,
+  ): Promise<SuspensionValues> {
+    const stored = inherits ? incident : null;
     const given: StaySanityField[] = [];
     if (!isBlank(input.decisionNumber)) given.push('decisionNumber');
-    if (input.decisionDate !== null && input.decisionDate !== undefined)
-      given.push('decisionDate');
+    const dateGiven = input.decisionDate ?? null;
+    if (dateGiven !== null) given.push('decisionDate');
 
+    // A number sent blank is no number: it does not fall back to the stored one.
     const decisionNumber = trimmed(
-      input.decisionNumber ?? incident.soQuyetDinhTamDinhChiVV,
+      input.decisionNumber ?? stored?.soQuyetDinhTamDinhChiVV,
     );
-    const decisionDate = calendarDay(
-      input.decisionDate ?? incident.ngayTamDinhChiVV,
-    );
+    const decisionDate = calendarDay(dateGiven ?? stored?.ngayTamDinhChiVV);
+    const legacyDecisionDate =
+      dateGiven !== null ? decisionDate : (stored?.ngayTamDinhChiVV ?? null);
+
     const basisGiven =
       (input.legalBasisClause !== null &&
         input.legalBasisClause !== undefined) ||
       (input.legalBasisContent !== null &&
         input.legalBasisContent !== undefined);
-    const legalBasisClause = basisGiven
-      ? trimmed(input.legalBasisClause)
-      : trimmed(incident.canCuTamDinhChi);
-    const legalBasisContent = basisGiven
-      ? trimmed(input.legalBasisContent)
-      : null;
+    let legalBasisClause: string | null = null;
+    let legalBasisContent: string | null = null;
+    let legacyBasis: string | null = null;
+    if (basisGiven) {
+      legalBasisClause = trimmed(input.legalBasisClause);
+      legalBasisContent = trimmed(input.legalBasisContent);
+      legacyBasis = legacyBasisText(legalBasisClause, legalBasisContent) ?? '';
+    } else if (stored) {
+      legalBasisClause = trimmed(stored.canCuTamDinhChi);
+      legacyBasis = stored.canCuTamDinhChi;
+    }
 
-    const assignedTeamId = input.assignedTeamId ?? incident.assignedTeamId;
-    const custodyOfficerId = input.custodyOfficerId ?? incident.investigatorId;
-    if (input.assignedTeamId) {
+    const chosenTeamId = trimmed(input.assignedTeamId);
+    const chosenOfficerId = trimmed(input.custodyOfficerId);
+    if (chosenTeamId !== null) {
       const team = await tx.team.findUnique({
-        where: { id: input.assignedTeamId },
+        where: { id: chosenTeamId },
         select: { id: true },
       });
       assertKnownDirectoryEntry(
         'assignedTeamId',
-        input.assignedTeamId,
+        chosenTeamId,
         team ? [team.id] : [],
       );
     }
-    if (input.custodyOfficerId) {
+    if (chosenOfficerId !== null) {
       const officer = await tx.user.findUnique({
-        where: { id: input.custodyOfficerId },
+        where: { id: chosenOfficerId },
         select: { id: true },
       });
       assertKnownDirectoryEntry(
         'custodyOfficerId',
-        input.custodyOfficerId,
+        chosenOfficerId,
         officer ? [officer.id] : [],
       );
     }
+    const assignedTeamId = chosenTeamId ?? incident.assignedTeamId;
+    const custodyOfficerId = chosenOfficerId ?? incident.investigatorId;
 
     const content = trimmed(incident.description) ?? trimmed(incident.name);
     return {
       given,
       decisionNumber,
       decisionDate,
-      reasonCodes: input.reasonCodes ?? incident.lyDoTamDinhChiVuViec,
+      legacyDecisionDate,
+      reasonCodes: input.reasonCodes ?? stored?.lyDoTamDinhChiVuViec ?? [],
       legalBasisClause,
       legalBasisContent,
-      legacyBasis: basisGiven
-        ? legacyBasisText(legalBasisClause, legalBasisContent)
-        : incident.canCuTamDinhChi,
+      legacyBasis,
       assignedTeamId,
       custodyOfficerId,
       content,
@@ -421,10 +565,14 @@ export class StayRegisterService {
   }
 }
 
-/** The incident's row, locked for the rest of the transaction; `RECORD_NOT_FOUND` when absent or deleted. */
+/**
+ * The incident's row, locked for the rest of the transaction; `RECORD_NOT_FOUND` when absent or deleted. `FOR NO KEY
+ * UPDATE`: two commands on the incident still wait for each other, while rows of other tables that merely point at it
+ * (a foreign-key check takes KEY SHARE) are not held up.
+ */
 async function lockIncident(tx: Tx, incidentId: string): Promise<Incident> {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT id FROM "incidents" WHERE id = ${incidentId} AND "deletedAt" IS NULL FOR UPDATE`;
+    SELECT id FROM "incidents" WHERE id = ${incidentId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
   if (locked.length === 0) {
     throw new StayRuleError(STAY_ERROR.RECORD_NOT_FOUND, {
       recordKind: StayRecordKind.INCIDENT,
