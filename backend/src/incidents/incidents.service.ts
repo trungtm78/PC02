@@ -39,7 +39,14 @@ import { ProsecuteIncidentDto } from './dto/prosecute-incident.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { MergeIncidentDto } from './dto/merge-incident.dto';
 import { TransferIncidentDto } from './dto/transfer-incident.dto';
-import { Prisma, IncidentStatus, Incident } from '@prisma/client';
+import {
+  Prisma,
+  IncidentStatus,
+  Incident,
+  StayRegisterKind,
+} from '@prisma/client';
+import { StayRegisterService } from '../stay-register/stay-register.service';
+import { openLegacySuspensionIfMissing } from '../stay-register/stay-legacy-entry';
 import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -133,6 +140,40 @@ type IncidentWithInvestigator = Prisma.IncidentGetPayload<{
     };
   };
 }>;
+
+/** The investigator a status change answers with. */
+const WITH_INVESTIGATOR = {
+  investigator: {
+    select: { id: true, firstName: true, lastName: true, username: true },
+  },
+} as const;
+
+/**
+ * The decision number and date a status change requires, by the legacy rules the baseline pins: the request's, else
+ * the ones stored on the record; refused when either is missing, blank, or not a real day.
+ */
+function legacyDecision(
+  dto: UpdateStatusDto,
+  storedNumber: string | null,
+  storedDate: Date | null,
+): { number: string; date: Date } {
+  const number = dto.decisionNumber ?? storedNumber;
+  const date =
+    dto.decisionDate !== undefined ? new Date(dto.decisionDate) : storedDate;
+  if (
+    !number?.trim() ||
+    !date ||
+    !Number.isFinite(date.getTime()) ||
+    (dto.decisionDate !== undefined &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(dto.decisionDate) ||
+        !laNgayThat(dto.decisionDate)))
+  ) {
+    throw new BadRequestException(
+      'Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này',
+    );
+  }
+  return { number: number.trim(), date };
+}
 
 /**
  * Tham số lọc chữ cũ của Vụ việc → khoá thẻ (đường dẫn cũ, GlobalSearchBar, ô chọn liên kết…).
@@ -268,6 +309,9 @@ export class IncidentsService {
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
     @Optional() private readonly stepAccess?: RecordStepAccessService,
     @Optional() private readonly listAlerts?: RecordListAlertService,
+    // Not `@Optional()`: the container must provide the door (BR-26). Optional for TypeScript only, because it follows
+    // the optional collaborators; a service built by hand without it refuses Tạm đình chỉ (`door`).
+    private readonly stayRegister?: StayRegisterService,
   ) {}
 
   private boTimKiem?: BoTimKiem;
@@ -1980,56 +2024,29 @@ export class IncidentsService {
       );
     }
 
-    const decisionSpecs = {
-      [IncidentStatus.DA_PHAN_CONG]: {
-        number: 'soQDPhanCongNguonTin',
-        date: 'ngayQDPhanCongNguonTin',
-      },
-      [IncidentStatus.KHONG_KHOI_TO]: {
-        number: 'soQDKhongKhoiTo',
-        date: 'ngayQDKhongKhoiTo',
-      },
-      [IncidentStatus.TAM_DINH_CHI]: {
-        number: 'soQuyetDinhTamDinhChiVV',
-        date: 'ngayTamDinhChiVV',
-      },
-      [IncidentStatus.PHUC_HOI_NGUON_TIN]: {
-        number: 'soQuyetDinhPhucHoiVV',
-        date: 'ngayPhucHoiVV',
-      },
-    } as const;
-    const spec = decisionSpecs[dto.status as keyof typeof decisionSpecs];
-    const decisionData: Prisma.IncidentUpdateInput = {};
-    if (spec) {
-      const number = dto.decisionNumber ?? existing[spec.number];
-      const date =
-        dto.decisionDate !== undefined
-          ? new Date(dto.decisionDate)
-          : existing[spec.date];
-      if (
-        !number?.trim() ||
-        !date ||
-        !Number.isFinite(date.getTime()) ||
-        (dto.decisionDate !== undefined &&
-          (!/^\d{4}-\d{2}-\d{2}$/.test(dto.decisionDate) ||
-            !laNgayThat(dto.decisionDate)))
-      ) {
-        throw new BadRequestException(
-          'Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này',
-        );
-      }
-      decisionData[spec.number] = number.trim();
-      decisionData[spec.date] = date;
-    }
-    if (dto.status === IncidentStatus.TAM_DINH_CHI) {
-      const reasons = dto.lyDoTamDinhChiVuViec ?? existing.lyDoTamDinhChiVuViec;
-      if (!reasons?.length)
-        throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
-      decisionData.lyDoTamDinhChiVuViec = reasons;
-      decisionData.canCuTamDinhChi = dto.canCu ?? existing.canCuTamDinhChi;
-    }
-    if (dto.status === IncidentStatus.KHONG_KHOI_TO)
-      decisionData.canCuKhongKhoiTo = dto.canCu ?? existing.canCuKhongKhoiTo;
+    // Into and out of Tạm đình chỉ only through the register's one door (BR-03, BR-31), whatever its switch (BR-26).
+    if (dto.status === IncidentStatus.TAM_DINH_CHI)
+      return this.suspendThroughRegister(existing, dto, actorId, meta);
+    if (dto.status === IncidentStatus.PHUC_HOI_NGUON_TIN)
+      return this.restoreThroughRegister(existing, dto, actorId, meta);
+
+    // The decision of an assignment or of "không khởi tố", written with the status.
+    const assignment =
+      dto.status === IncidentStatus.DA_PHAN_CONG
+        ? legacyDecision(
+            dto,
+            existing.soQDPhanCongNguonTin,
+            existing.ngayQDPhanCongNguonTin,
+          )
+        : null;
+    const notProsecuted =
+      dto.status === IncidentStatus.KHONG_KHOI_TO
+        ? legacyDecision(
+            dto,
+            existing.soQDKhongKhoiTo,
+            existing.ngayQDKhongKhoiTo,
+          )
+        : null;
     let record: IncidentWithInvestigator;
     try {
       record = await this.prisma.$transaction(async (tx) => {
@@ -2037,7 +2054,15 @@ export class IncidentsService {
           where: this.guardedWrite(existing, dto.expectedUpdatedAt),
           data: {
             status: dto.status,
-            ...decisionData,
+            ...(assignment && {
+              soQDPhanCongNguonTin: assignment.number,
+              ngayQDPhanCongNguonTin: assignment.date,
+            }),
+            ...(notProsecuted && {
+              soQDKhongKhoiTo: notProsecuted.number,
+              ngayQDKhongKhoiTo: notProsecuted.date,
+              canCuKhongKhoiTo: dto.canCu ?? existing.canCuKhongKhoiTo,
+            }),
             // Đóng mốc giải quyết ngay tại đây. Báo cáo "đã giải quyết" đọc cột này, không đọc
             // `updatedAt` — nếu không đóng mốc thì hồ sơ giải quyết xong vẫn không vào kỳ nào.
             ...machMocGiaiQuyet(
@@ -2050,16 +2075,7 @@ export class IncidentsService {
               lyDoKhongKhoiTo: [dto.lyDoKhongKhoiTo],
             }),
           },
-          include: {
-            investigator: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                username: true,
-              },
-            },
-          },
+          include: WITH_INVESTIGATOR,
         });
         await tx.incidentStatusHistory.create({
           data: {
@@ -2080,14 +2096,24 @@ export class IncidentsService {
               from: existing.status,
               to: dto.status,
               note: dto.note,
-              ...(spec && {
+              ...(assignment && {
                 decision: {
-                  number: decisionData[spec.number] as string,
-                  date: (decisionData[spec.date] as Date).toISOString(),
+                  number: assignment.number,
+                  date: assignment.date.toISOString(),
                 },
                 beforeDecision: {
-                  number: existing[spec.number],
-                  date: existing[spec.date]?.toISOString(),
+                  number: existing.soQDPhanCongNguonTin,
+                  date: existing.ngayQDPhanCongNguonTin?.toISOString(),
+                },
+              }),
+              ...(notProsecuted && {
+                decision: {
+                  number: notProsecuted.number,
+                  date: notProsecuted.date.toISOString(),
+                },
+                beforeDecision: {
+                  number: existing.soQDKhongKhoiTo,
+                  date: existing.ngayQDKhongKhoiTo?.toISOString(),
                 },
               }),
             },
@@ -2110,6 +2136,152 @@ export class IncidentsService {
     return {
       success: true,
       data: record,
+      message: 'Cập nhật trạng thái thành công',
+    };
+  }
+
+  /** The register's one door; built by the container always (no `@Optional`), so that BR-26 cannot be skipped. */
+  private get door(): StayRegisterService {
+    if (!this.stayRegister) {
+      throw new Error(
+        'IncidentsService was built without StayRegisterService: Tạm đình chỉ cannot be written without the register (BR-03)',
+      );
+    }
+    return this.stayRegister;
+  }
+
+  /**
+   * `PATCH /incidents/:id/status` to Tạm đình chỉ (L1, AC-R03): the legacy body still checked as before (decision
+   * number and date, reasons; the basis optional, F5), then the register's door opens the entry and writes the incident
+   * in one transaction. The fallback to the decision stored on the record holds only where the door takes it too: a
+   * record never suspended; after a suspension those columns hold the EARLIER decision, which is never inherited.
+   */
+  private async suspendThroughRegister(
+    existing: Incident,
+    dto: UpdateStatusDto,
+    actorId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    // Checked before anything is opened; the door checks again under its lock what it owns.
+    const earlierEntries = await this.prisma.stayEntry.count({
+      where: {
+        incidentId: existing.id,
+        register: StayRegisterKind.SUSPENSION,
+      },
+    });
+    const stored =
+      existing.soLanTamDinhChiVV === 0 && earlierEntries === 0
+        ? existing
+        : null;
+    legacyDecision(
+      dto,
+      stored?.soQuyetDinhTamDinhChiVV ?? null,
+      stored?.ngayTamDinhChiVV ?? null,
+    );
+    const reasons =
+      dto.lyDoTamDinhChiVuViec ?? stored?.lyDoTamDinhChiVuViec ?? [];
+    if (reasons.length === 0)
+      throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
+
+    const { record, entry } = await this.prisma.$transaction(async (tx) => {
+      const opened = await this.door.suspendIncident(
+        tx,
+        {
+          incidentId: existing.id,
+          expectedUpdatedAt: dto.expectedUpdatedAt,
+          decisionNumber: dto.decisionNumber,
+          decisionDate:
+            dto.decisionDate !== undefined
+              ? new Date(dto.decisionDate)
+              : undefined,
+          reasonCodes: dto.lyDoTamDinhChiVuViec,
+          legalBasisClause: dto.legalBasisClause ?? dto.canCu,
+          legalBasisContent: dto.legalBasisContent,
+          note: dto.note,
+        },
+        actor,
+      );
+      return {
+        entry: opened.entry,
+        record: await tx.incident.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: WITH_INVESTIGATOR,
+        }),
+      };
+    });
+    return {
+      success: true,
+      data: record,
+      stayEntry: { id: entry.id, code: entry.code },
+      message: 'Cập nhật trạng thái thành công',
+    };
+  }
+
+  /**
+   * `PATCH /incidents/:id/status` to Phục hồi nguồn tin, taken as a restoration (BR-31, AC-R03, AC-101): the decision
+   * number and date checked as before (the request's, else the ones stored); an incident without an ACTIVE entry gets a
+   * legacy one first; the door closes it and sends the incident back to its status before, through the marker. The
+   * basis may be left out (it stays empty). The status before unknown: the one chosen in the request, else Đã phân
+   * công with an investigator, Đang xác minh without.
+   */
+  private async restoreThroughRegister(
+    existing: Incident,
+    dto: UpdateStatusDto,
+    actorId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const decision = legacyDecision(
+      dto,
+      existing.soQuyetDinhPhucHoiVV,
+      existing.ngayPhucHoiVV,
+    );
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    const { record, entry } = await this.prisma.$transaction(async (tx) => {
+      await openLegacySuspensionIfMissing(tx, existing.id, actor, this.audit);
+      const { investigatorId } = await tx.incident.findUniqueOrThrow({
+        where: { id: existing.id },
+        select: { investigatorId: true },
+      });
+      const restored = await this.door.restoreIncident(
+        tx,
+        {
+          incidentId: existing.id,
+          expectedUpdatedAt: dto.expectedUpdatedAt,
+          restoreDecisionNumber: decision.number,
+          restoreDecisionDate: decision.date,
+          restoreBasis: dto.restoreBasis ?? dto.canCu,
+          restoreResult: dto.restoreResult,
+          chosenStatus:
+            dto.restoreTargetStatus ??
+            (investigatorId
+              ? IncidentStatus.DA_PHAN_CONG
+              : IncidentStatus.DANG_XAC_MINH),
+          basisOptional: true,
+          note: dto.note,
+        },
+        actor,
+      );
+      return {
+        entry: restored.entry,
+        record: await tx.incident.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: WITH_INVESTIGATOR,
+        }),
+      };
+    });
+    return {
+      success: true,
+      data: record,
+      stayEntry: { id: entry.id, code: entry.code },
       message: 'Cập nhật trạng thái thành công',
     };
   }

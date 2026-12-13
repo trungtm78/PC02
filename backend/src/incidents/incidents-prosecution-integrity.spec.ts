@@ -1,4 +1,5 @@
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
+import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
 import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
@@ -59,6 +60,7 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
     },
     incident: {
       findFirst: jest.fn().mockResolvedValue(source),
+      findUniqueOrThrow: jest.fn().mockResolvedValue(source),
       update: jest.fn().mockResolvedValue({}),
     },
     incidentStatusHistory: { create: jest.fn().mockResolvedValue({}) },
@@ -71,6 +73,7 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
       count: jest.fn().mockResolvedValue(0),
       update: jest.fn(),
     },
+    stayEntry: { count: jest.fn().mockResolvedValue(0) },
     incidentStatusHistory: tx.incidentStatusHistory,
     $transaction: jest.fn(
       (fn: ((t: typeof tx) => Promise<unknown>) | Promise<unknown>[]) =>
@@ -78,6 +81,10 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
     ),
   };
   const audit = { log: jest.fn().mockResolvedValue(undefined) };
+  /** The register's door (Task 15): Tạm đình chỉ goes through it; what it writes is proven by the database specs. */
+  const door = {
+    suspendIncident: jest.fn().mockResolvedValue({ entry: { id: 'e1', code: 'TDC-2026-00001' } }),
+  };
   let service: IncidentsService;
   it.each(['extend', 'transfer', 'merge'] as const)(
     'không cho %s nguồn mới trước khi xác nhận nhận',
@@ -145,6 +152,7 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
         },
         { provide: DeadlineRulesService, useValue: {} },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: StayRegisterService, useValue: door },
       ],
     }).compile();
     service = module.get(IncidentsService);
@@ -282,6 +290,20 @@ await service.prosecute(source.id, input, 'actor-1');
         },
         'actor-1',
       );
+      if (status === IncidentStatus.TAM_DINH_CHI) {
+        // Task 15: the register's door writes the status, the decision, the history and the audit in this transaction.
+        expect(door.suspendIncident).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({
+            incidentId: source.id,
+            decisionNumber: 'QD-RESTORED',
+            decisionDate: new Date('2026-10-06'),
+          }),
+          expect.objectContaining({ id: 'actor-1' }),
+        );
+        expect(tx.incident.update).not.toHaveBeenCalled();
+        return;
+      }
       expect(tx.incidentStatusHistory.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -292,17 +314,10 @@ await service.prosecute(source.id, input, 'actor-1');
       );
       expect(tx.incident.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining(
-            status === IncidentStatus.KHONG_KHOI_TO
-              ? {
-                  soQDKhongKhoiTo: 'QD-RESTORED',
-                  ngayQDKhongKhoiTo: new Date('2026-10-06'),
-                }
-              : {
-                  soQuyetDinhTamDinhChiVV: 'QD-RESTORED',
-                  ngayTamDinhChiVV: new Date('2026-10-06'),
-                },
-          ),
+          data: expect.objectContaining({
+            soQDKhongKhoiTo: 'QD-RESTORED',
+            ngayQDKhongKhoiTo: new Date('2026-10-06'),
+          }),
         }),
       );
       expect(audit.log).toHaveBeenCalledWith(
@@ -488,7 +503,7 @@ await expect(service.prosecute(source.id, input, 'actor-1')).rejects.toBe(
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
-  it('tạm đình chỉ lưu số/ngày và các lý do vào cột nghiệp vụ, audit cùng tx', async () => {
+  it('tạm đình chỉ: the decision and the reasons go to the register door in the transaction (Task 15)', async () => {
     await service.updateStatus(
       source.id,
       {
@@ -499,27 +514,27 @@ await expect(service.prosecute(source.id, input, 'actor-1')).rejects.toBe(
       } as UpdateStatusDto,
       'actor-1',
     );
-    expect(tx.incident.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          soQuyetDinhTamDinhChiVV: 'TDC-001',
-          ngayTamDinhChiVV: new Date('2026-10-05'),
-          lyDoTamDinhChiVuViec: [Object.values(LyDoTamDinhChiVuViec)[0]],
-        }),
-      }),
-    );
-    expect(audit.log).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'INCIDENT_STATUS_CHANGED' }),
+    expect(door.suspendIncident).toHaveBeenCalledWith(
       tx,
+      expect.objectContaining({
+        decisionNumber: 'TDC-001',
+        decisionDate: new Date('2026-10-05'),
+        reasonCodes: [Object.values(LyDoTamDinhChiVuViec)[0]],
+      }),
+      expect.objectContaining({ id: 'actor-1' }),
     );
+    // The door writes the incident; the route writes nothing itself.
+    expect(tx.incident.update).not.toHaveBeenCalled();
   });
 
-  it('dùng quyết định đã lưu không cắt ngày UTC hoặc đổi mốc cũ', async () => {
-    const stored = new Date('2026-10-04T17:00:00Z');
+  it('dùng quyết định đã lưu: the route leaves the decision out and the door takes the stored one verbatim', async () => {
+    // What the door writes from the stored decision (the date verbatim) is pinned by stay-incident-door.database.spec.
     db.incident.findFirst.mockResolvedValue({
       ...source,
+      // Never suspended: the stored decision is the one of this suspension.
+      soLanTamDinhChiVV: 0,
       soQuyetDinhTamDinhChiVV: 'TDC-OLD',
-      ngayTamDinhChiVV: stored,
+      ngayTamDinhChiVV: new Date('2026-10-04T17:00:00Z'),
       lyDoTamDinhChiVuViec: [Object.values(LyDoTamDinhChiVuViec)[0]],
     });
     await service.updateStatus(
@@ -527,10 +542,14 @@ await expect(service.prosecute(source.id, input, 'actor-1')).rejects.toBe(
       { status: IncidentStatus.TAM_DINH_CHI },
       'actor-1',
     );
-    expect(tx.incident.update).toHaveBeenCalledWith(
+    expect(door.suspendIncident).toHaveBeenCalledWith(
+      tx,
       expect.objectContaining({
-        data: expect.objectContaining({ ngayTamDinhChiVV: stored }),
+        decisionNumber: undefined,
+        decisionDate: undefined,
+        reasonCodes: undefined,
       }),
+      expect.anything(),
     );
   });
 });

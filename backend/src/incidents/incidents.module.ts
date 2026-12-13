@@ -15,9 +15,12 @@ import { DocumentTemplatesModule } from '../document-templates/document-template
 
 import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
 import { OcrBindingModule } from '../ocr-import/binding/ocr-binding.module';
+import { StayRegisterModule } from '../stay-register/stay-register.module';
 
 @Module({
   imports: [
+    // The register's one door: Tạm đình chỉ and its restoration go through it (BR-03).
+    StayRegisterModule,
     OcrBindingModule,
     ProcessingFlowModule,
     CaseChildAccessModule,

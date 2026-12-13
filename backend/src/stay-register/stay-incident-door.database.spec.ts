@@ -16,8 +16,6 @@ import {
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
-import type { UpdateStatusDto } from '../incidents/dto/update-status.dto';
-import { IncidentsService } from '../incidents/incidents.service';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { STAY_ERROR } from './stay-register.codes';
 import {
@@ -102,7 +100,6 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
   jest.setTimeout(120_000);
   let scratch: ScratchDatabase;
   let service: StayRegisterService;
-  let incidents: IncidentsService;
   const tag = `${TAG_PREFIX}${randomUUID().slice(0, 8)}`;
   const id: Record<string, string> = {};
   let n = 0;
@@ -262,16 +259,6 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       audit,
       deadlineRules,
       new RecordDeadlineWriter(db as never, {} as never),
-    );
-    incidents = new IncidentsService(
-      db as never,
-      audit,
-      {} as never,
-      deadlineRules,
-      {} as never,
-      { emit: () => false } as never,
-      {} as never,
-      {} as never,
     );
   });
 
@@ -550,83 +537,10 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       });
     });
 
-    it('PARITY with the legacy status door: the same request writes the same columns, history and incident audit (plus the counter)', async () => {
-      const viaLegacy = await make();
-      const viaDoor = await make();
-      const legacyBefore = await stored(viaLegacy);
-      const doorBefore = await stored(viaDoor);
-
-      await incidents.updateStatus(
-        viaLegacy,
-        {
-          status: S.TAM_DINH_CHI,
-          decisionNumber: '  12/QĐ-TĐC  ',
-          decisionDate: '2096-03-10',
-          lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH', 'BAT_KHA_KHANG'],
-          canCu: 'Điều 148 khoản 1',
-          note: 'suspend it',
-        } as UpdateStatusDto,
-        id.officer,
-        { ipAddress: '10.0.0.7', userAgent: 'jest' },
-      );
-      await suspend({
-        incidentId: viaDoor,
-        decisionNumber: '  12/QĐ-TĐC  ',
-        decisionDate: day('2096-03-10'),
-        reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH', 'BAT_KHA_KHANG'],
-        legalBasisClause: 'Điều 148 khoản 1',
-        note: 'suspend it',
-      });
-
-      const legacyAfter = await stored(viaLegacy);
-      const doorAfter = await stored(viaDoor);
-      expect(changedColumns(doorBefore, doorAfter)).toEqual(
-        [
-          ...changedColumns(legacyBefore, legacyAfter),
-          'soLanTamDinhChiVV',
-        ].sort(),
-      );
-      const legacyColumns = (row: Incident) => ({
-        status: row.status,
-        soQuyetDinhTamDinhChiVV: row.soQuyetDinhTamDinhChiVV,
-        ngayTamDinhChiVV: row.ngayTamDinhChiVV?.toISOString(),
-        lyDoTamDinhChiVuViec: row.lyDoTamDinhChiVuViec,
-        canCuTamDinhChi: row.canCuTamDinhChi,
-        deadline: row.deadline?.toISOString(),
-        ngayGiaiQuyet: row.ngayGiaiQuyet,
-      });
-      expect(legacyColumns(doorAfter)).toEqual(legacyColumns(legacyAfter));
-
-      const shape = (
-        rows: {
-          fromStatus: string;
-          toStatus: string;
-          changedById: string;
-          note: string | null;
-        }[],
-      ) =>
-        rows.map(({ fromStatus, toStatus, changedById, note }) => ({
-          fromStatus,
-          toStatus,
-          changedById,
-          note,
-        }));
-      expect(shape(await historyOf(viaDoor))).toEqual(
-        shape(await historyOf(viaLegacy)),
-      );
-      const auditShape = async (incidentId: string) =>
-        (await auditsOf([incidentId])).map(
-          ({ userId, action, subject, metadata, ipAddress, userAgent }) => ({
-            userId,
-            action,
-            subject,
-            metadata,
-            ipAddress,
-            userAgent,
-          }),
-        );
-      expect(await auditShape(viaDoor)).toEqual(await auditShape(viaLegacy));
-    });
+    // The PARITY test against the legacy status door was retired by Task 15: that door now IS this one
+    // (`IncidentsService.updateStatus` calls `suspendIncident`), and the legacy expectations it compared with (the
+    // columns, history and audit of the old route, plus the counter) are pinned by
+    // `incidents/incident-suspension-baseline.database.spec.ts` against the route itself.
 
     it('a request without decision number, date, reasons or basis takes the ones stored on the incident, as the legacy path does', async () => {
       const incidentId = await make({

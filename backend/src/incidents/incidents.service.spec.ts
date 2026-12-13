@@ -1,4 +1,5 @@
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
+import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
 import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
@@ -95,16 +96,27 @@ const mockIncident = {
   },
 };
 
+/** The register's door (Task 15): Tạm đình chỉ and its restoration go through it; the database specs prove its writes. */
+const mockDoor = {
+  suspendIncident: jest.fn(),
+  restoreIncident: jest.fn(),
+};
+
 const mockPrisma = {
   incident: {
     findMany: jest.fn(),
     findFirst: jest.fn(),
     findUnique: jest.fn(),
+    findUniqueOrThrow: jest.fn(),
     count: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn(),
     groupBy: jest.fn(),
+  },
+  stayEntry: {
+    count: jest.fn(),
+    findFirst: jest.fn(),
   },
   petition: {
     updateMany: jest.fn(),
@@ -233,6 +245,7 @@ describe('IncidentsService', () => {
         { provide: DeadlineRulesService, useValue: mockDeadlineRules },
         { provide: DocumentNumbersService, useValue: mockDocNums },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: StayRegisterService, useValue: mockDoor },
         { provide: OcrBinder, useValue: mockOcrBinder },
         { provide: ProcessingOutboxService, useValue: mockOutbox },
       ],
@@ -2199,7 +2212,11 @@ describe('IncidentsService', () => {
         status: IncidentStatus.DANG_XAC_MINH,
       });
       const updated = { ...mockIncident, status: IncidentStatus.TAM_DINH_CHI };
-      mockPrisma.incident.update.mockResolvedValue(updated);
+      mockPrisma.stayEntry.count.mockResolvedValue(0);
+      mockPrisma.incident.findUniqueOrThrow.mockResolvedValue(updated);
+      mockDoor.suspendIncident.mockResolvedValue({
+        entry: { id: 'entry-1', code: 'TDC-2026-00001' },
+      });
       mockPrisma.$transaction.mockImplementation(async (fn: any) =>
         fn(mockPrisma),
       );
@@ -2217,6 +2234,12 @@ describe('IncidentsService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.status).toBe(IncidentStatus.TAM_DINH_CHI);
+      // Task 15: through the register's door, which answers with the entry it opened.
+      expect(mockDoor.suspendIncident).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({
+        stayEntry: { id: 'entry-1', code: 'TDC-2026-00001' },
+      });
+      expect(mockPrisma.incident.update).not.toHaveBeenCalled();
     });
 
     it('should transition TAM_DINH_CHI -> PHUC_HOI_NGUON_TIN (valid)', async () => {
@@ -2224,11 +2247,14 @@ describe('IncidentsService', () => {
         ...mockIncident,
         status: IncidentStatus.TAM_DINH_CHI,
       });
-      const updated = {
-        ...mockIncident,
-        status: IncidentStatus.PHUC_HOI_NGUON_TIN,
-      };
-      mockPrisma.incident.update.mockResolvedValue(updated);
+      // Task 15: a restoration goes back to the status before (here Đang xác minh), not to Phục hồi nguồn tin.
+      const updated = { ...mockIncident, status: IncidentStatus.DANG_XAC_MINH };
+      // The incident already has its ACTIVE entry: no legacy entry is opened.
+      mockPrisma.stayEntry.findFirst.mockResolvedValue({ id: 'entry-1' });
+      mockPrisma.incident.findUniqueOrThrow.mockResolvedValue(updated);
+      mockDoor.restoreIncident.mockResolvedValue({
+        entry: { id: 'entry-1', code: 'TDC-2026-00001' },
+      });
       mockPrisma.$transaction.mockImplementation(async (fn: any) =>
         fn(mockPrisma),
       );
@@ -2244,6 +2270,16 @@ describe('IncidentsService', () => {
       );
 
       expect(result.success).toBe(true);
+      expect(mockDoor.restoreIncident).toHaveBeenCalledWith(
+        mockPrisma,
+        expect.objectContaining({
+          restoreDecisionNumber: 'QD-PH',
+          restoreDecisionDate: new Date('2026-10-06'),
+          basisOptional: true,
+        }),
+        expect.objectContaining({ id: 'actor-001' }),
+      );
+      expect(mockPrisma.incident.update).not.toHaveBeenCalled();
     });
 
     it('should reject invalid transition TIEP_NHAN -> DA_GIAI_QUYET', async () => {
@@ -3239,6 +3275,7 @@ describe('IncidentsService.mergeInto — kiểm phạm vi cả vụ việc đíc
         { provide: DeadlineRulesService, useValue: mockDeadlineRules },
         { provide: DocumentNumbersService, useValue: mockDocNums },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: StayRegisterService, useValue: {} },
       ],
     }).compile();
     const service = module.get<IncidentsService>(IncidentsService);
@@ -3305,6 +3342,7 @@ describe('IncidentsService.prosecute — cấp mã vụ án', () => {
         { provide: SettingsService, useValue: mockSettings },
         { provide: DeadlineRulesService, useValue: mockDeadlineRules },
         { provide: EventEmitter2, useValue: phatSuKien },
+        { provide: StayRegisterService, useValue: {} },
       ],
     }).compile();
     const service = moduleRef.get(IncidentsService);
