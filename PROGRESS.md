@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-13T23:58+07:00 | Milestone: M1/13 | Task: 50/118 xong (1-23, 25-32, 35, 36, 47, 61, 62, 75, 79, 80, 93, 99, 108); đang làm: 24, 37, 48, 63, 109
+Cập nhật: 2026-12-14T01:11+07:00 | Milestone: M1/13 | Task: 60/118 xong (1-32, 35-38, 47-49, 61, 62, 75, 79, 80, 93, 99, 108); đang làm: 34, 50, 63 (vòng sửa), 109 (review), 110
 Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 0
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
@@ -19,7 +19,7 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 ## Đang làm dở
 Task: chưa bắt đầu
 Đã làm: không
-BƯỚC TIẾP THEO (đã làm Task 1–6; làm tiếp theo thứ tự `.superpowers/sdd/PLAN/order.txt` = thứ tự xuất hiện trong PLAN.md): Task 108 đang chạy, rồi Task 7. (cũ: Task 1 (M1) — "Ghim hành vi đổi trạng thái Vụ việc vào và ra Tạm đình chỉ" theo `PLAN.md`; viết ca kiểm ghim trên mã CHƯA sửa, chạy trên PostgreSQL 18 tại máy (`DYN_REPORTS_DATABASE_URL`).
+BƯỚC TIẾP THEO: xem sổ `.superpowers/sdd/PLAN/progress.md` (trạng thái từng task, điểm bàn giao). Đóng các task đang làm, rồi tiếp theo thứ tự PLAN.md: 33, 39–46, 110–113, 117, 50–60, 64–74, …; khi Task 109 đóng thì chạy checkpoint M1 (§6).
 File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts`, `backend/src/incidents/incidents.constants.ts`
 
 ## Hàng đợi task kế tiếp
