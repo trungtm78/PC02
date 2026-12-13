@@ -7,7 +7,6 @@ import { addDays, differenceInDays, startOfDay, subHours } from 'date-fns';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
 import { ROLE_NAMES } from '../common/constants/role.constants';
-import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { TRANG_THAI_TAM_DINH_CHI } from '../common/trang-thai/trang-thai-ket-thuc';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import type { RecordKind } from '../processing-flow/gateway/record-snapshot';

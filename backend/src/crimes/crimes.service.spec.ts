@@ -18,6 +18,14 @@ const mockPrisma = {
 const mockAudit = { log: jest.fn() };
 const ACTOR = { id: 'admin-1', ipAddress: '10.0.0.1', userAgent: 'jest' };
 
+/** The arguments of the first list query the service sent. */
+function firstQuery(): { where: Record<string, unknown>; orderBy?: unknown } {
+  const [query] = mockPrisma.crime.findMany.mock.calls[0] as [
+    { where: Record<string, unknown>; orderBy?: unknown },
+  ];
+  return query;
+}
+
 describe('CrimesService', () => {
   let service: CrimesService;
 
@@ -41,20 +49,20 @@ describe('CrimesService', () => {
   describe('findAll', () => {
     it('mặc định chỉ trả tội danh PC02 + isActive', async () => {
       await service.findAll({});
-      const where = mockPrisma.crime.findMany.mock.calls[0][0].where;
+      const where = firstQuery().where;
       expect(where.pc02Relevant).toBe(true);
       expect(where.isActive).toBe(true);
     });
 
     it('pc02Only=false → KHÔNG lọc pc02Relevant', async () => {
       await service.findAll({ pc02Only: false });
-      const where = mockPrisma.crime.findMany.mock.calls[0][0].where;
+      const where = firstQuery().where;
       expect(where.pc02Relevant).toBeUndefined();
     });
 
     it('khi search → BỎ lọc pc02 (tìm trên toàn bộ) + OR code/name', async () => {
       await service.findAll({ search: 'giết' });
-      const where = mockPrisma.crime.findMany.mock.calls[0][0].where;
+      const where = firstQuery().where;
       expect(where.pc02Relevant).toBeUndefined();
       expect(where.OR).toEqual([
         { code: { contains: 'giết', mode: 'insensitive' } },
@@ -64,7 +72,7 @@ describe('CrimesService', () => {
 
     it('lọc theo chapter khi truyền', async () => {
       await service.findAll({ chapter: 'XIV', pc02Only: false });
-      const where = mockPrisma.crime.findMany.mock.calls[0][0].where;
+      const where = firstQuery().where;
       expect(where.chapter).toBe('XIV');
     });
 
@@ -74,7 +82,7 @@ describe('CrimesService', () => {
       ]);
       mockPrisma.crime.count.mockResolvedValue(1);
       const res = await service.findAll({ limit: 10, offset: 0 });
-      expect(mockPrisma.crime.findMany.mock.calls[0][0].orderBy).toEqual({
+      expect(firstQuery().orderBy).toEqual({
         order: 'asc',
       });
       expect(res).toEqual({

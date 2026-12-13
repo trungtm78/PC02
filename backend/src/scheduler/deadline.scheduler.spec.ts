@@ -28,6 +28,12 @@ const mockPushService = {
 
 const TODAY = new Date('2026-04-24T07:00:00Z');
 
+/** Jest's asymmetric matchers, typed as unknown so that a call's expected shape lints. */
+const containing = (shape: object): unknown =>
+  expect.objectContaining(shape) as unknown;
+const textWith = (part: string): unknown =>
+  expect.stringContaining(part) as unknown;
+
 describe('DeadlineScheduler', () => {
   let scheduler: DeadlineScheduler;
 
@@ -90,7 +96,7 @@ describe('DeadlineScheduler', () => {
       'u1',
       expect.objectContaining({
         title: 'Vụ án quá hạn',
-        data: expect.objectContaining({ type: 'case_overdue', id: 'c1' }),
+        data: containing({ type: 'case_overdue', id: 'c1' }),
       }),
     );
   });
@@ -201,16 +207,14 @@ describe('DeadlineScheduler', () => {
   });
 
   it('notifies near-deadline case with correct type', async () => {
-    mockPrisma.case.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          id: 'c2',
-          name: 'Vụ án B',
-          investigatorId: 'u1',
-          assignedTeamId: null,
-        },
-      ]);
+    mockPrisma.case.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        id: 'c2',
+        name: 'Vụ án B',
+        investigatorId: 'u1',
+        assignedTeamId: null,
+      },
+    ]);
 
     await scheduler.checkDeadlines();
 
@@ -218,7 +222,7 @@ describe('DeadlineScheduler', () => {
       'u1',
       expect.objectContaining({
         title: 'Vụ án sắp đến hạn',
-        data: expect.objectContaining({ type: 'case_near_deadline' }),
+        data: containing({ type: 'case_near_deadline' }),
       }),
     );
   });
@@ -249,7 +253,7 @@ describe('DeadlineScheduler', () => {
     );
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: containing({
           userId: 'member1',
           type: 'CASE_OVERDUE',
         }),
@@ -380,7 +384,7 @@ describe('DeadlineScheduler', () => {
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: containing({
           userId: 'u1',
           type: 'CASE_OVERDUE',
           title: 'Vụ án quá hạn',
@@ -408,7 +412,7 @@ describe('DeadlineScheduler', () => {
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: containing({
           type: 'INCIDENT_OVERDUE',
           userId: 'member1',
         }),
@@ -438,7 +442,7 @@ describe('DeadlineScheduler', () => {
     );
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: containing({
           type: 'PETITION_OVERDUE',
           userId: 'officer1',
         }),
@@ -477,7 +481,7 @@ describe('DeadlineScheduler', () => {
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: containing({
           type: 'INCIDENT_DEADLINE_NEAR',
           userId: 'u2',
         }),
@@ -487,7 +491,7 @@ describe('DeadlineScheduler', () => {
       'u2',
       expect.objectContaining({
         title: 'Vụ việc sắp đến hạn',
-        data: expect.objectContaining({
+        data: containing({
           type: 'incident_near_deadline',
           daysLeft: '3',
         }),
@@ -513,8 +517,8 @@ describe('DeadlineScheduler', () => {
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          message: expect.stringContaining('hôm nay'),
+        data: containing({
+          message: textWith('hôm nay'),
         }),
       }),
     );
@@ -541,7 +545,7 @@ describe('DeadlineScheduler', () => {
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
+        data: containing({
           type: 'PETITION_DEADLINE_NEAR',
           userId: 'u3',
         }),
@@ -551,7 +555,7 @@ describe('DeadlineScheduler', () => {
       'u3',
       expect.objectContaining({
         title: 'Đơn thư sắp đến hạn',
-        data: expect.objectContaining({
+        data: containing({
           type: 'petition_near_deadline',
           daysLeft: '2',
         }),
@@ -593,7 +597,11 @@ describe('DeadlineScheduler', () => {
     mockPrisma.userTeam.findMany.mockResolvedValue([{ userId: 'u2' }]);
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'u2' }]);
     mockPrisma.overdueNotification.findUnique.mockImplementation(
-      ({ where }) => {
+      ({
+        where,
+      }: {
+        where: { resourceType_resourceId_userId: { userId: string } };
+      }) => {
         if (where.resourceType_resourceId_userId.userId === 'u1') {
           return Promise.resolve({
             notifiedAt: new Date(TODAY.getTime() - 3 * 60 * 60 * 1000),
