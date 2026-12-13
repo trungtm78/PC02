@@ -1,6 +1,12 @@
 import { StaySource } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import * as ExcelJS from 'exceljs';
+import { StayEntryFieldsDto } from '../dto/create-stay-entry.dto';
+import { STAY_ENTRY_TEXT_MAX } from '../stay-entry.limits';
 import { requiredFieldsFor } from '../stay-entry.rules';
 import {
+  RECEIVED_MAX_LENGTH,
   CELL_PARSE_ERROR,
   parseDateCell,
   parseDecisionNumberCell,
@@ -9,6 +15,7 @@ import {
 import {
   STAY_IMPORT_SHEETS,
   columnsOf,
+  readDataRows,
   type ColumnValue,
   type PlacedColumn,
 } from './sheet-layout';
@@ -16,9 +23,12 @@ import {
   CELL_PARSER_OF_KIND,
   articleOf,
   limitationInFile,
+  safeText,
   severityOf,
+  shownText,
   zipMemberNames,
 } from './stay-import.preview';
+import { safeCellValue } from './stay-import.file';
 import { buildImportTemplate } from './template';
 
 const TODAY = new Date('2026-12-13T03:00:00.000Z');
@@ -189,5 +199,93 @@ describe('the members of a zip', () => {
 
   it('lists nothing of bytes that are no zip', () => {
     expect(zipMemberNames(Buffer.from('STT;Tội danh\n'))).toEqual([]);
+  });
+
+  it('a signature in the last 21 bytes is no end-of-directory record (it would be read past the end)', () => {
+    const bytes = Buffer.concat([
+      Buffer.alloc(30),
+      Buffer.from([0x50, 0x4b, 0x05, 0x06]),
+    ]);
+    expect(zipMemberNames(bytes)).toEqual([]);
+  });
+
+  it('a directory that points past the end lists nothing rather than reading outside the bytes', () => {
+    const bytes = Buffer.alloc(40);
+    bytes.writeUInt32LE(0x06054b50, 10);
+    bytes.writeUInt32LE(1000, 10 + 12);
+    bytes.writeUInt32LE(5, 10 + 16);
+    expect(zipMemberNames(bytes)).toEqual([]);
+  });
+});
+
+describe('text taken from a file', () => {
+  it('drops NUL and lone surrogates, keeps a well-formed pair', () => {
+    expect(safeText('a\u0000b\uD800c\uDC00d😀')).toBe('abcd😀');
+  });
+
+  it('makes every text in a cell value safe: rich text, a text result, the text of a link; other values as they are', () => {
+    const date = new Date('2026-01-01T00:00:00.000Z');
+    expect(safeCellValue('a\u0000b')).toBe('ab');
+    expect(
+      safeCellValue({ richText: [{ text: 'x\u0000' }, { text: 'y' }] }),
+    ).toEqual({ richText: [{ text: 'x' }, { text: 'y' }] });
+    expect(safeCellValue({ formula: 'A1', result: 'r\uD800' })).toEqual({
+      formula: 'A1',
+      result: 'r',
+    });
+    const numeric = { formula: 'A1', result: 3 };
+    expect(safeCellValue(numeric)).toBe(numeric);
+    expect(safeCellValue({ text: 'l\u0000', hyperlink: 'http://x' })).toEqual({
+      text: 'l',
+      hyperlink: 'http://x',
+    });
+    const error = { error: '#REF!' } as ExcelJS.CellValue;
+    expect(safeCellValue(error)).toBe(error);
+    expect(safeCellValue(date)).toBe(date);
+    expect(safeCellValue(7)).toBe(7);
+    expect(safeCellValue(null)).toBeNull();
+  });
+
+  it('shows a cell on one line, cut to 100 characters', () => {
+    const shown = shownText(`${'x'.repeat(150)}\nnext`);
+    expect(shown).toHaveLength(RECEIVED_MAX_LENGTH);
+    expect(shownText('a\n  b ')).toBe('a ↵ b');
+  });
+});
+
+describe('the length limits of an entry are one declaration (DTO and import)', () => {
+  it.each(
+    Object.entries(STAY_ENTRY_TEXT_MAX).filter(
+      ([f]) => f !== 'custodyOfficerName',
+    ),
+  )(
+    'the form refuses %s one character over %i, and takes it at the limit',
+    async (field, max) => {
+      const errorsOf = (length: number) =>
+        validate(
+          plainToInstance(StayEntryFieldsDto, { [field]: 'x'.repeat(length) }),
+        );
+      expect(await errorsOf(max)).toEqual([]);
+      expect((await errorsOf(max + 1)).map((e) => e.property)).toEqual([field]);
+    },
+  );
+});
+
+describe('the data rows of a sheet', () => {
+  it('a row holding only the limitation formula the template may carry is not one', async () => {
+    const layout = STAY_IMPORT_SHEETS[0];
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await buildImportTemplate()) as never);
+    const sheet = workbook.getWorksheet(layout.name)!;
+    const limitation = columnsOf(layout).find(
+      (c) => c.key === 'limitationEndsOn',
+    )!;
+    sheet.getCell(`${limitation.letter}5`).value = {
+      formula: 'DATE(1910,1,1)',
+      result: day('1910-01-01'),
+    };
+    sheet.getCell(`${limitation.letter}6`).value = day('2030-01-01');
+    sheet.getCell('D6').value = 'nội dung';
+    expect(readDataRows(sheet, layout).map((r) => r.rowNumber)).toEqual([6]);
   });
 });

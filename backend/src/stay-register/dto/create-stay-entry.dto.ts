@@ -10,6 +10,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
+import { STAY_ENTRY_TEXT_MAX } from '../stay-entry.limits';
 
 /**
  * A calendar day written `YYYY-MM-DD` and existing on the calendar: a full timestamp is refused here, not read as an
@@ -33,23 +34,34 @@ export function IsDay(): PropertyDecorator {
  */
 export class StayEntryFieldsDto {
   @IsOptional() @IsString() @MaxLength(100) crimeId?: string | null;
-  @IsOptional() @IsString() @MaxLength(200) crimeAbbreviation?: string | null;
-  @IsOptional() @IsString() @MaxLength(20000) content?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.crimeAbbreviation)
+  crimeAbbreviation?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.content)
+  content?: string | null;
   @IsOptional() @IsDay() receivedOn?: string | null;
   @IsOptional() @IsDay() occurredOn?: string | null;
   @IsOptional()
   @IsIn(Object.values(CapDoToiPham))
   severity?: CapDoToiPham | null;
-  @IsOptional() @IsString() @MaxLength(200) assignmentDecisionNumber?:
-    | string
-    | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.assignmentDecisionNumber)
+  assignmentDecisionNumber?: string | null;
   @IsOptional() @IsDay() assignmentDecisionDate?: string | null;
-  @IsOptional() @IsString() @MaxLength(200) prosecutionDecisionNumber?:
-    | string
-    | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.prosecutionDecisionNumber)
+  prosecutionDecisionNumber?: string | null;
   @IsOptional() @IsDay() prosecutionDecisionDate?: string | null;
   /** The 50-character limit is a rule of the register (AC-79), answered with its own code. */
-  @IsOptional() @IsString() @MaxLength(200) decisionNumber?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.decisionNumber)
+  decisionNumber?: string | null;
   @IsOptional() @IsDay() decisionDate?: string | null;
   @IsOptional()
   @IsArray()
@@ -57,15 +69,24 @@ export class StayEntryFieldsDto {
   @MaxLength(100, { each: true })
   @ArrayMaxSize(20)
   reasonCodes?: string[] | null;
-  @IsOptional() @IsString() @MaxLength(500) legalBasisClause?: string | null;
-  @IsOptional() @IsString() @MaxLength(5000) legalBasisContent?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.legalBasisClause)
+  legalBasisClause?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.legalBasisContent)
+  legalBasisContent?: string | null;
   @IsOptional() @IsString() @MaxLength(100) fileStatusId?: string | null;
   @IsOptional() @IsString() @MaxLength(100) resolutionResultId?: string | null;
   /** "Đơn vị lưu giữ". */
   @IsOptional() @IsString() @MaxLength(100) assignedTeamId?: string | null;
   /** "Cán bộ quản lý hồ sơ". */
   @IsOptional() @IsString() @MaxLength(100) custodyOfficerId?: string | null;
-  @IsOptional() @IsString() @MaxLength(5000) note?: string | null;
+  @IsOptional()
+  @IsString()
+  @MaxLength(STAY_ENTRY_TEXT_MAX.note)
+  note?: string | null;
 }
 
 /** `POST /stay-register/entries`: an entry typed by hand (L3). The form has no cell for the record (AC-18). */

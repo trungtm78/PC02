@@ -1,9 +1,16 @@
 import 'reflect-metadata';
 import * as ExcelJS from 'exceljs';
-import { RequestMethod } from '@nestjs/common';
+import {
+  HttpException,
+  PayloadTooLargeException,
+  RequestMethod,
+  type NestInterceptor,
+} from '@nestjs/common';
+import { of } from 'rxjs';
 import {
   GUARDS_METADATA,
   HTTP_CODE_METADATA,
+  INTERCEPTORS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
@@ -16,7 +23,11 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { FEATURE_FLAG_KEY } from '../../feature-flags/decorators/feature-flag.decorator';
 import { FeatureFlagGuard } from '../../feature-flags/guards/feature-flag.guard';
-import { StayImportController } from './stay-import.controller';
+import {
+  StayImportController,
+  StayImportUploadInterceptor,
+} from './stay-import.controller';
+import { STAY_IMPORT_ERROR, STAY_IMPORT_MAX_BYTES } from './stay-import.codes';
 
 type Rule = { action: string; subject: string };
 
@@ -165,6 +176,38 @@ describe('the import preview route', () => {
         scope: null,
         importable: ['SUSPENSION', 'DISCONTINUATION'],
       },
+    );
+  });
+
+  it('reads the upload through the interceptor that answers an oversized file with the import code', () => {
+    expect(Reflect.getMetadata(INTERCEPTORS_METADATA, handler)).toEqual([
+      StayImportUploadInterceptor,
+    ]);
+  });
+
+  it('a file over the upload cap is STAY_IMPORT_FILE_TOO_LARGE, not a bare 413; other failures pass on', async () => {
+    const upload = new StayImportUploadInterceptor();
+    const inner = (upload as unknown as { inner: NestInterceptor }).inner;
+    const spy = jest
+      .spyOn(inner, 'intercept')
+      .mockRejectedValueOnce(new PayloadTooLargeException('File too large'));
+    const refused = (await upload
+      .intercept({} as never, {} as never)
+      .catch((e: unknown) => e)) as HttpException;
+    expect(refused.getStatus()).toBe(400);
+    expect(refused.getResponse()).toEqual({
+      code: STAY_IMPORT_ERROR.FILE_TOO_LARGE,
+      details: [{ maxBytes: STAY_IMPORT_MAX_BYTES }],
+    });
+    const other = new Error('socket closed');
+    spy.mockRejectedValueOnce(other);
+    await expect(upload.intercept({} as never, {} as never)).rejects.toBe(
+      other,
+    );
+    const handled = of('ok');
+    spy.mockResolvedValueOnce(handled);
+    await expect(upload.intercept({} as never, {} as never)).resolves.toBe(
+      handled,
     );
   });
 

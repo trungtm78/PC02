@@ -23,13 +23,19 @@ import {
   STAY_IMPORT_ERROR,
   STAY_IMPORT_ISSUE,
   STAY_IMPORT_MAX_BYTES,
+  STAY_IMPORT_MAX_PREVIEW_CHARACTERS,
   STAY_IMPORT_MAX_ROWS,
 } from './stay-import.codes';
+import {
+  STAY_ACCUSED_TEXT_MAX,
+  STAY_ENTRY_TEXT_MAX,
+} from '../stay-entry.limits';
 import {
   StayImportPreviewService,
   type PreviewRow,
   type StayImportPreviewResult,
   type StoredImportPreview,
+  zipMemberNames,
 } from './stay-import.preview';
 import { buildImportTemplate } from './template';
 
@@ -1251,6 +1257,184 @@ run('the preview of an Excel import on PostgreSQL', () => {
         header: 'ngày/tháng/năm',
         required: true,
       });
+    });
+  });
+
+  // ── An untrusted file cannot crash the preview ───────────────────────────────────────────────────────────────────
+
+  describe('an untrusted file is answered, never a crash', () => {
+    it('a 32,400-character cell over 5 columns and 5,000 rows: each cell refused on its own, nothing copied', async () => {
+      const huge = 'Á'.repeat(32_400);
+      const rows = Array.from({ length: 5000 }, (_, i) =>
+        incident({
+          decisionNumber: `${i + 1}/QĐ`,
+          content: huge,
+          crimeAbbreviation: huge,
+          legalBasisClause: huge,
+          legalBasisContent: huge,
+          note: huge,
+        }),
+      );
+      const result = await preview(await fileWith('Vụ việc TĐC', rows));
+      expect(result.rows).toHaveLength(5000);
+      expect(result.canConfirm).toBe(false);
+      const [first] = result.rows;
+      expect(first.errors.map((e) => [e.code, e.column, e.maxLength])).toEqual([
+        [STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'crimeAbbreviation', 200],
+        [STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'content', 20000],
+        [STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'legalBasisClause', 500],
+        [STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'legalBasisContent', 5000],
+        [STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'note', 5000],
+      ]);
+      for (const issue of first.errors)
+        expect(issue.received!.length).toBeLessThanOrEqual(100);
+      expect(first.entry.content ?? null).toBeNull();
+      expect(JSON.stringify(result.rows).length).toBeLessThan(
+        STAY_IMPORT_MAX_PREVIEW_CHARACTERS,
+      );
+    });
+
+    it('rows within every cell limit that still hold too much text refuse the file, and store nothing', async () => {
+      const long = 'b'.repeat(19_000);
+      const before = await previewsOfImporter();
+      const rows = Array.from({ length: 2000 }, (_, i) =>
+        incident({ decisionNumber: `${i + 1}/QĐ`, content: long }),
+      );
+      expect(
+        await refusal(preview(await fileWith('Vụ việc TĐC', rows))),
+      ).toMatchObject({
+        code: STAY_IMPORT_ERROR.FILE_CONTENT_TOO_LARGE,
+        details: [{ maxCharacters: STAY_IMPORT_MAX_PREVIEW_CHARACTERS }],
+      });
+      expect(await previewsOfImporter()).toBe(before);
+    });
+
+    it('a cell is held to the limit the form holds it to (one declaration with the DTO)', async () => {
+      const at = (field: keyof typeof STAY_ENTRY_TEXT_MAX) =>
+        'x'.repeat(STAY_ENTRY_TEXT_MAX[field]);
+      const over = (field: keyof typeof STAY_ENTRY_TEXT_MAX) =>
+        'x'.repeat(STAY_ENTRY_TEXT_MAX[field] + 1);
+      const { rows } = await preview(
+        await fileWith('Vụ việc TĐC', [
+          incident({
+            content: at('content'),
+            note: at('note'),
+            legalBasisClause: at('legalBasisClause'),
+            crimeAbbreviation: at('crimeAbbreviation'),
+            assignmentDecisionNumber: at('assignmentDecisionNumber'),
+          }),
+          incident({ content: over('content') }),
+          incident({ note: over('note') }),
+          incident({ legalBasisClause: over('legalBasisClause') }),
+          incident({ crimeAbbreviation: over('crimeAbbreviation') }),
+          incident({
+            assignmentDecisionNumber: over('assignmentDecisionNumber'),
+          }),
+          incident({ custodyOfficer: over('custodyOfficerName') }),
+        ]),
+      );
+      expect(rows[0].errors).toEqual([]);
+      expect(
+        rows
+          .slice(1)
+          .map((r) => [
+            r.errors.length,
+            r.errors[0]?.code,
+            r.errors[0]?.column,
+          ]),
+      ).toEqual([
+        [1, STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'content'],
+        [1, STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'note'],
+        [1, STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'legalBasisClause'],
+        [1, STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'crimeAbbreviation'],
+        [1, STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'assignmentDecisionNumber'],
+        [1, STAY_IMPORT_ISSUE.CELL_TOO_LONG, 'custodyOfficer'],
+      ]);
+      const accused = await preview(
+        await fileWith('Vụ án TĐC', [
+          {
+            crimeArticle: 142,
+            content: 'x',
+            decisionDate: '01/02/2026',
+            custodyTeam: teamName('1'),
+            accusedName: 'y'.repeat(STAY_ACCUSED_TEXT_MAX.fullName + 1),
+          },
+        ]),
+      );
+      expect(accused.rows[0].errors).toEqual([
+        expect.objectContaining({
+          code: STAY_IMPORT_ISSUE.CELL_TOO_LONG,
+          column: 'accusedName',
+          maxLength: STAY_ACCUSED_TEXT_MAX.fullName,
+        }),
+      ]);
+    });
+
+    it('a NUL or a lone surrogate (Excel escapes _x0000_, _xD800_) is dropped from every text, the file name too', async () => {
+      const result = await preview(
+        await fileWith('Vụ việc TĐC', [
+          incident({
+            content: 'a_x0000_b',
+            note: 'c_xD800_d',
+            decisionNumber: '7_x0000_/QĐ',
+          }),
+        ]),
+        { fileName: 'so\u0000\uDC00.xlsx' },
+      );
+      expect(result.rows[0].entry).toMatchObject({
+        content: 'ab',
+        note: 'cd',
+        decisionNumber: '7/QĐ',
+      });
+      expect(result.fileName).toBe('so.xlsx');
+      const stored = await scratch.db.stayImportPreview.findUniqueOrThrow({
+        where: { id: result.previewId },
+      });
+      expect(
+        (stored.payload as unknown as StoredImportPreview).rows[0].entry
+          .content,
+      ).toBe('ab');
+    });
+
+    it('a zip comment holding the end-of-directory signature is read, not a crash', async () => {
+      const valid = await fileWith('Vụ việc TĐC', [incident()]);
+      const commented = Buffer.concat([
+        valid,
+        Buffer.from([0x50, 0x4b, 0x05, 0x06]),
+      ]);
+      // The real end-of-directory record now carries a 4-byte comment.
+      commented.writeUInt16LE(4, valid.length - 2);
+      // The directory is read from the real record (no read past the end)…
+      expect(zipMemberNames(commented)).toContain('xl/workbook.xml');
+      // …and what the Excel library then cannot open is a refused file with its code, never a server error.
+      expect(await refusal(preview(commented))).toMatchObject({
+        status: 400,
+        code: STAY_IMPORT_ERROR.FILE_UNREADABLE,
+      });
+    });
+
+    it('a sheet beyond the reader\'s row cap is "too many rows", not a broken file', async () => {
+      const buffer = await fileWith('Vụ việc TĐC', [incident()], (workbook) => {
+        workbook.getWorksheet('Vụ việc TĐC')!.getCell('R100005').value = 'x';
+      });
+      expect(await refusal(preview(buffer))).toMatchObject({
+        code: STAY_IMPORT_ERROR.TOO_MANY_ROWS,
+        details: [{ maxRows: STAY_IMPORT_MAX_ROWS }],
+      });
+    });
+
+    it('rows holding only the pre-filled limitation formula are not data rows', async () => {
+      const buffer = await fileWith('Vụ việc TĐC', [incident()], (workbook) => {
+        const sheet = workbook.getWorksheet('Vụ việc TĐC')!;
+        for (const row of [6, 7])
+          sheet.getCell(`M${row}`).value = {
+            formula: `DATE(YEAR(E${row})+10,MONTH(E${row}),DAY(E${row}))`,
+            result: day('1910-01-01'),
+          };
+      });
+      const result = await preview(buffer);
+      expect(result.rows.map((r) => r.rowNumber)).toEqual([5]);
+      expect(result.canConfirm).toBe(true);
     });
   });
 

@@ -552,7 +552,12 @@ describe('gate: the template and the reader use the one declaration', () => {
     });
   });
 
-  it.each(['template.ts', 'stay-import.preview.ts'])(
+  it.each([
+    'template.ts',
+    'stay-import.preview.ts',
+    'stay-import.file.ts',
+    'stay-import.row.ts',
+  ])(
     'the source of %s holds no sheet name or header text of its own: every one comes from the declaration',
     (file) => {
       const source = fs.readFileSync(path.join(__dirname, file), 'utf8');

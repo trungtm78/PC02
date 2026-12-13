@@ -5,7 +5,12 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Injectable,
+  PayloadTooLargeException,
   Post,
+  type CallHandler,
+  type ExecutionContext,
+  type NestInterceptor,
   Req,
   Res,
   UploadedFile,
@@ -27,7 +32,9 @@ import { FeatureFlag } from '../../feature-flags/decorators/feature-flag.decorat
 import { FeatureFlagGuard } from '../../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { registerSubjectOf } from '../stay-entry-query.service';
-import { STAY_IMPORT_MAX_BYTES } from './stay-import.codes';
+import type { Observable } from 'rxjs';
+import { STAY_IMPORT_ERROR, STAY_IMPORT_MAX_BYTES } from './stay-import.codes';
+import { refuse } from './stay-import.file';
 import { StayImportPreviewService } from './stay-import.preview';
 import {
   TEMPLATE_FILE_NAME,
@@ -40,6 +47,36 @@ const ofEitherRegister = () =>
     { action: 'import', subject: 'SuspensionEntry' },
     { action: 'import', subject: 'DiscontinuationEntry' },
   );
+
+/** The upload parser of the preview: memory only, one file, a cap above the import's 5 MB. */
+const Upload = FileInterceptor('file', {
+  storage: memoryStorage(),
+  limits: { fileSize: STAY_IMPORT_MAX_BYTES * 4, files: 1 },
+});
+
+/**
+ * The upload parser, with a file over its cap answered as the import answers a file over 5 MB
+ * (`STAY_IMPORT_FILE_TOO_LARGE`), never as a bare 413 the dialog cannot word.
+ */
+@Injectable()
+export class StayImportUploadInterceptor implements NestInterceptor {
+  private readonly inner: NestInterceptor = new Upload();
+
+  async intercept(
+    context: ExecutionContext,
+    next: CallHandler,
+  ): Promise<Observable<unknown>> {
+    try {
+      return await this.inner.intercept(context, next);
+    } catch (error) {
+      if (error instanceof PayloadTooLargeException)
+        refuse(STAY_IMPORT_ERROR.FILE_TOO_LARGE, {
+          maxBytes: STAY_IMPORT_MAX_BYTES,
+        });
+      throw error;
+    }
+  }
+}
 
 const REGISTERS: readonly StayRegisterKind[] = [
   'SUSPENSION',
@@ -85,12 +122,7 @@ export class StayImportController {
   @Post('preview')
   @HttpCode(HttpStatus.OK)
   @ofEitherRegister()
-  @UseInterceptors(
-    FileInterceptor('file', {
-      storage: memoryStorage(),
-      limits: { fileSize: STAY_IMPORT_MAX_BYTES * 4, files: 1 },
-    }),
-  )
+  @UseInterceptors(StayImportUploadInterceptor)
   async preview(
     @UploadedFile() file: Express.Multer.File | undefined,
     @Body('sheet') sheet: unknown,

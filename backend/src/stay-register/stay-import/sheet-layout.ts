@@ -755,13 +755,23 @@ export interface DataRow {
 
 /**
  * The data rows of a worksheet (from row 5), each cell under the key of its declared column. A row with nothing but
- * its row number is not a data row (a sheet numbered in advance), nor is an empty one.
+ * its row number or its limitation date is not a data row (a sheet numbered in advance, or with the limitation formula
+ * copied down: the register never takes that date from the file, AC-58), nor is an empty one.
  */
 export function readDataRows(
   worksheet: Worksheet,
   sheet: SheetLayout,
 ): DataRow[] {
   const columns = columnsOf(sheet);
+  const counted = new Set(
+    columns
+      .filter(
+        ({ value }) =>
+          value.kind !== 'ROW_NUMBER' &&
+          !(value.kind === 'DATE' && value.target.field === 'limitationEndsOn'),
+      )
+      .map((column) => column.key),
+  );
   const rows: DataRow[] = [];
   worksheet.eachRow((row, rowNumber) => {
     if (rowNumber < FIRST_DATA_ROW) return;
@@ -770,7 +780,7 @@ export function readDataRows(
     for (const column of columns) {
       const value = row.getCell(column.index).value ?? null;
       cells[column.key] = value;
-      if (column.value.kind !== 'ROW_NUMBER' && cellText(value).trim() !== '')
+      if (counted.has(column.key) && cellText(value).trim() !== '')
         filled = true;
     }
     if (filled) rows.push({ rowNumber, cells });

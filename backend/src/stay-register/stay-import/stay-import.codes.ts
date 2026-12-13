@@ -27,6 +27,8 @@ export const STAY_IMPORT_ERROR = {
   TOO_MANY_ROWS: 'STAY_IMPORT_TOO_MANY_ROWS',
   /** The sheet has its headers and no data row. */
   NO_ROWS: 'STAY_IMPORT_NO_ROWS',
+  /** The rows read hold more text than one preview keeps (details: `{ maxCharacters }`): split the file. */
+  FILE_CONTENT_TOO_LARGE: 'STAY_IMPORT_FILE_CONTENT_TOO_LARGE',
 } as const;
 
 export type StayImportErrorCode =
@@ -45,6 +47,7 @@ export const STAY_IMPORT_ERROR_STATUS: Record<StayImportErrorCode, 400 | 403> =
     [STAY_IMPORT_ERROR.HEADER_MISMATCH]: 400,
     [STAY_IMPORT_ERROR.TOO_MANY_ROWS]: 400,
     [STAY_IMPORT_ERROR.NO_ROWS]: 400,
+    [STAY_IMPORT_ERROR.FILE_CONTENT_TOO_LARGE]: 400,
   };
 
 /**
@@ -68,6 +71,8 @@ export const STAY_IMPORT_ISSUE = {
   OFFICER_AMBIGUOUS: 'STAY_IMPORT_OFFICER_AMBIGUOUS',
   /** The year of birth is not a whole number (details: `received`). */
   YEAR_UNREADABLE: 'STAY_IMPORT_YEAR_UNREADABLE',
+  /** The cell holds more characters than the field takes (details: `maxLength`, the start of the cell in `received`). */
+  CELL_TOO_LONG: 'STAY_IMPORT_CELL_TOO_LONG',
 
   // ── Warnings ──
   /** No decision number: the entry is flagged "Thiếu QĐ" (BR-15, BR-27). */
@@ -90,5 +95,12 @@ export type StayImportIssueCode =
 /** SPEC NF-02, AC-64: the largest file and the most data rows one import takes. */
 export const STAY_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const STAY_IMPORT_MAX_ROWS = 5000;
+/**
+ * The most characters the rows of one preview may hold, as stored (JSON). Far above a real register (5,000 rows of a
+ * few hundred characters), far below what the database and the server's strings can carry.
+ */
+export const STAY_IMPORT_MAX_PREVIEW_CHARACTERS = 32 * 1024 * 1024;
+/** The longest cell a matched value (a team, an officer, a severity, a date) may be read from. */
+export const STAY_IMPORT_LOOKUP_CELL_MAX = 500;
 /** BR-14: how long a preview waits for its confirmation. */
 export const STAY_IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000;
