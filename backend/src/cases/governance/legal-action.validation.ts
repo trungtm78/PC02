@@ -78,10 +78,7 @@ export function planLegalAction(
         ? registerGroup(payload.register)
         : null;
     if (code === 'DISCONTINUE_SUSPENDED')
-      assertGroundOtherThanExpiry({
-        legalBasis: decision.legalBasis,
-        reasonCodes: register?.reasonCodes ?? null,
-      });
+      assertGroundOtherThanExpiry(register?.reasonCodes ?? null);
     return {
       status: action.target.status as CaseStatus,
       investigationPhase: action.target.phase as CaseInvestigationPhase | null,

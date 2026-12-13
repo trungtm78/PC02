@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
+import { FKSelect } from "@/components/FKSelect";
+import { useCatalog } from "@/hooks/useCatalog";
 import { stayCodeMessage } from "@/features/stay-register/errors";
+import { stayRegister } from "@/locales/stayRegister.vi";
 import { CASE_CANONICAL_FIELDS } from "../canonical-fields";
 import {
   Panel,
@@ -35,6 +38,8 @@ const actionsAwaitingPublication = [
   "RESTORE_DISCONTINUED",
   "DISCONTINUE_SUSPENDED",
 ];
+// The case is not in the state these actions start from.
+const sourceMismatches = ["SOURCE_STATUS_MISMATCH", "SOURCE_PHASE_MISMATCH"];
 const decisionLabels = {
   type: "Loại quyết định",
   number: "Số quyết định",
@@ -143,12 +148,19 @@ export function LegalActionsPanel({
     data.actions.find((action) => action.code === value)?.label ??
     additionalLabels[value] ??
     value;
+  const notForThisCase = new Set(
+    data.readiness
+      .filter((action) =>
+        action.reasons.some((reason) => sourceMismatches.includes(reason)),
+      )
+      .map((action) => action.code),
+  );
   // A button of its own for the one that starts from the case's state: locked, with the reason, until published.
   const awaiting = can(data, "operate")
     ? data.readiness.filter(
         (action) =>
           actionsAwaitingPublication.includes(action.code) &&
-          !action.reasons.includes("SOURCE_STATUS_MISMATCH"),
+          !notForThisCase.has(action.code),
       )
     : [];
   const decision = (payload.decision as Record<string, unknown>) ?? {};
@@ -267,10 +279,16 @@ export function LegalActionsPanel({
               value={code}
               required
               disabled={!!request}
-              options={data.actions.map((action) => ({
-                value: action.code,
-                label: actionLabel(action.code),
-              }))}
+              // The one of the draft being read stays, whatever the case's state is by now.
+              options={data.actions
+                .filter(
+                  (action) =>
+                    action.code === code || !notForThisCase.has(action.code),
+                )
+                .map((action) => ({
+                  value: action.code,
+                  label: actionLabel(action.code),
+                }))}
               onChange={(value) => {
                 setCode(value);
                 setRuleId("");
@@ -331,6 +349,9 @@ export function LegalActionsPanel({
               onChange={(value) => changeDecision("sourceDocumentId", value)}
             />
           </div>
+          {code === "DISCONTINUE_SUSPENDED" && (
+            <DiscontinuationGround payload={payload} change={change} />
+          )}
           {(code.includes("MERGE") || code === "LINK_RELATED") && (
             <Lookup
               label="Vụ án đích được phép truy cập"
@@ -605,6 +626,32 @@ function SourceSelector({
         />
       )}
     </div>
+  );
+}
+function DiscontinuationGround({
+  payload,
+  change,
+}: {
+  payload: Record<string, unknown>;
+  change: (key: string, value: unknown) => void;
+}) {
+  // The reasons not to prosecute (BLTTHS art. 157). The expiry stays offered: the server refuses it and says why.
+  const { options } = useCatalog("LY_DO_KHONG_KHOI_TO");
+  const register = (payload.register as Record<string, unknown>) ?? {};
+  return (
+    <FKSelect
+      label={stayRegister.legalActionGroundLabel}
+      required
+      testId="discontinue-ground"
+      value={(register.reasonCodes as string[] | undefined)?.[0] ?? ""}
+      options={options.map(({ code, label }) => ({ value: code, label }))}
+      onChange={(code) =>
+        change("register", {
+          ...register,
+          reasonCodes: code ? [code] : undefined,
+        })
+      }
+    />
   );
 }
 function DeadlineFacts({

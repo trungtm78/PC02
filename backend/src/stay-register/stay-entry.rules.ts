@@ -1,12 +1,12 @@
 import {
   CaseStatus,
   IncidentStatus,
+  LyDoKhongKhoiTo,
   StayEntryStatus,
   StayRecordKind,
   StayRegisterKind,
   StaySource,
 } from '@prisma/client';
-import { boDauTimKiem } from '../common/tim-kiem/bo-dau';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
@@ -561,34 +561,25 @@ export function assertCaseSuspended(status: string): void {
 }
 
 /**
- * How a basis says the limitation has run out, on the text without marks (`boDauTimKiem`, so the case of the letters,
- * the composed or decomposed form and typing without marks make no difference). "Chưa / không hết thời hiệu" says the
- * opposite, and "thời hạn" (the time limit of an investigation) is another thing.
+ * The ground of a discontinuation "on another ground" is a choice among the reasons not to prosecute
+ * (`LyDoKhongKhoiTo`, BLTTHS art. 157): one is required, an unknown one is refused, and the expiry of the limitation is
+ * refused because it is recorded first (`REVIEW_EXPIRY`) and then decided (`DISCONTINUE_EXPIRED`) (AC-112). The written
+ * basis is never read to guess the ground: the approver reads it.
  */
-const EXPIRY_GROUNDS: readonly RegExp[] = [
-  /(?<!\b(?:chua|khong) )\bhet thoi hieu\b/,
-  /\bthoi hieu(?: truy cuu(?: trach nhiem hinh su| tnhs)?)? da het\b/,
-  /\bkhong con thoi hieu\b/,
-];
-
-/** The reason code of the expiry, as the not-to-prosecute reasons name it (`LyDoKhongKhoiTo`). */
-const EXPIRY_REASON_CODE = 'HET_THOI_HIEU';
-
-/**
- * A discontinuation "on another ground" is refused when its ground is the expiry, in the basis written or in the
- * reasons chosen: that one is recorded first (`REVIEW_EXPIRY`) and then decided (`DISCONTINUE_EXPIRED`) (AC-112).
- */
-export function assertGroundOtherThanExpiry(ground: {
-  legalBasis: string;
-  reasonCodes: readonly string[] | null;
-}): void {
-  const basis = boDauTimKiem(ground.legalBasis);
-  if (
-    EXPIRY_GROUNDS.some((pattern) => pattern.test(basis)) ||
-    ground.reasonCodes?.includes(EXPIRY_REASON_CODE)
-  )
+export function assertGroundOtherThanExpiry(
+  reasonCodes: readonly string[] | null,
+): void {
+  assertFieldsFilled({ reasonCodes: reasonCodes?.[0] }, ['reasonCodes']);
+  const chosen = reasonCodes as readonly string[];
+  for (const code of chosen)
+    assertKnownDirectoryEntry(
+      'reasonCodes',
+      code,
+      Object.values(LyDoKhongKhoiTo),
+    );
+  if (chosen.includes(LyDoKhongKhoiTo.HET_THOI_HIEU))
     throw new StayRuleError(STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY, {
-      field: 'legalBasis',
+      field: 'reasonCodes',
       actions: ['REVIEW_EXPIRY', 'DISCONTINUE_EXPIRED'],
     });
 }

@@ -15,6 +15,7 @@ import inventory from "../../../../../../docs/requirements/case-governance/actio
 import { api } from "@/lib/api";
 import { stayCodeMessage } from "@/features/stay-register/errors";
 import { stayRegister } from "@/locales/stayRegister.vi";
+import { LyDoKhongKhoiTo } from "@/shared/enums/generated";
 import { LegalActionsPanel } from "../LegalActionsPanel";
 import { emptyWorkspace, type WorkspaceData } from "../shared";
 vi.mock("@/lib/api", () => ({
@@ -439,6 +440,17 @@ it("allocates selected concrete source parts into a split draft without moving t
   );
 });
 
+const GROUND = LyDoKhongKhoiTo.HANH_VI_KHONG_CAU_THANH_TOI_PHAM;
+const groundOption = (code: string) =>
+  screen.getByTestId(`discontinue-ground-option-${code}`);
+function openGrounds() {
+  fireEvent.click(screen.getByTestId("discontinue-ground-trigger"));
+}
+function chooseGround(code: string) {
+  openGrounds();
+  fireEvent.click(groundOption(code));
+}
+
 it("drafts the new action DISCONTINUE_SUSPENDED under its label, with the decision and no restoration facts", async () => {
   mount();
   expect(
@@ -447,6 +459,7 @@ it("drafts the new action DISCONTINUE_SUSPENDED under its label, with the decisi
   change("Thao tác nghiệp vụ", discontinueSuspended.code);
   expect(screen.queryByLabelText("Ngày phục hồi thực tế")).toBeNull();
   await fillDecision();
+  chooseGround(GROUND);
   fireEvent.click(
     screen.getByRole("button", { name: "Lưu dự thảo quyết định" }),
   );
@@ -456,11 +469,112 @@ it("drafts the new action DISCONTINUE_SUSPENDED under its label, with the decisi
       expect.objectContaining({
         actionCode: discontinueSuspended.code,
         ruleVersionId: "rule1",
-        payload: expect.objectContaining({ decision }),
+        payload: expect.objectContaining({
+          decision,
+          register: { reasonCodes: [GROUND] },
+        }),
       }),
     ),
   );
 });
+
+it("asks the ground of DISCONTINUE_SUSPENDED as a choice of every legal ground, the expiry among them", () => {
+  mount();
+  change("Thao tác nghiệp vụ", "DISCONTINUE_INITIAL");
+  expect(screen.queryByTestId("discontinue-ground-trigger")).toBeNull();
+  change("Thao tác nghiệp vụ", discontinueSuspended.code);
+  expect(
+    screen.getByRole("combobox", { name: "Căn cứ đình chỉ" }),
+  ).toBeInTheDocument();
+  openGrounds();
+  for (const code of Object.values(LyDoKhongKhoiTo))
+    expect(groundOption(code)).toBeInTheDocument();
+  expect(groundOption(LyDoKhongKhoiTo.HET_THOI_HIEU)).toHaveTextContent(
+    "Hết thời hiệu truy cứu TNHS",
+  );
+});
+
+it("shows the ground of the draft being edited, keeps its other register cells and can clear the choice", async () => {
+  mount(
+    data({
+      requests: [
+        {
+          id: "r1",
+          actionCode: discontinueSuspended.code,
+          ruleVersionId: "rule1",
+          revision: 2,
+          status: "DRAFT",
+          updatedAt: version,
+          authorId: "maker",
+          payload: {
+            decision,
+            register: { assignedTeamId: "team1", reasonCodes: [GROUND] },
+          },
+        },
+      ],
+    }),
+  );
+  change("Dự thảo cần xử lý", "r1");
+  expect(screen.getByTestId("discontinue-ground-trigger")).toHaveTextContent(
+    "Hành vi không cấu thành tội phạm",
+  );
+  fireEvent.click(screen.getByTestId("discontinue-ground-clear"));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", {
+        name: "Lưu sửa dự thảo và hủy phê duyệt cũ",
+      }),
+    ).toBeEnabled(),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Lưu sửa dự thảo và hủy phê duyệt cũ" }),
+  );
+  await waitFor(() => expect(api.patch).toHaveBeenCalled());
+  const body = vi.mocked(api.patch).mock.calls[0][1] as {
+    payload: { register: Record<string, unknown> };
+  };
+  expect(body.payload.register).toEqual({ assignedTeamId: "team1" });
+});
+
+it.each(["SOURCE_STATUS_MISMATCH", "SOURCE_PHASE_MISMATCH"])(
+  "does not offer an action that does not apply to the case's state (%s), but keeps the one of the draft read",
+  async (reason) => {
+    mount(
+      data({
+        readiness: data().readiness.map((entry) =>
+          entry.code === discontinueSuspended.code
+            ? { ...entry, allowed: false, reasons: [reason] }
+            : entry,
+        ),
+        requests: [
+          {
+            id: "r1",
+            actionCode: discontinueSuspended.code,
+            ruleVersionId: "rule1",
+            revision: 1,
+            status: "EXECUTED",
+            updatedAt: version,
+            authorId: "maker",
+            payload: { decision },
+          },
+        ],
+      }),
+    );
+    const option = () =>
+      screen.queryByRole("option", { name: discontinueSuspended.label });
+    expect(option()).toBeNull();
+    expect(
+      screen.getByRole("option", { name: restoreDiscontinued.label }),
+    ).toBeInTheDocument();
+    change("Dự thảo cần xử lý", "r1");
+    expect(screen.getByLabelText("Thao tác nghiệp vụ")).toHaveValue(
+      discontinueSuspended.code,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+  },
+);
 
 function refused(status: number, code: string, details: unknown[]) {
   const config = { headers: new AxiosHeaders() };
@@ -499,7 +613,8 @@ async function submitDraft(error: AxiosError) {
 }
 
 it.each([
-  [400, "STAY_DISCONTINUE_GROUND_IS_EXPIRY", { field: "legalBasis" }],
+  [400, "STAY_DISCONTINUE_GROUND_IS_EXPIRY", { field: "reasonCodes" }],
+  [400, "STAY_REQUIRED_FIELD_MISSING", { field: "reasonCodes" }],
   [409, "STAY_DISCONTINUE_CASE_NOT_SUSPENDED", { status: "DANG_DIEU_TRA" }],
 ])(
   "says a %i refusal of the registers (%s) in words, never as the code or its details",

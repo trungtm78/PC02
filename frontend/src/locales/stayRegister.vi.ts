@@ -355,6 +355,8 @@ export const stayRegister = {
   legalActionErrors: {
     ACTION_NOT_IN_PUBLISHED_RULE: 'Chưa dùng được: phiên bản quy tắc chứa hành động này chưa được phát hành',
   } as Record<string, string>,
+  /** The choice of the ground of `DISCONTINUE_SUSPENDED` on the case screen. */
+  legalActionGroundLabel: 'Căn cứ đình chỉ',
 
   /** By code of a cell the Excel import could not read (`stay-import/cell-parsers.ts`). */
   importCellErrors: {

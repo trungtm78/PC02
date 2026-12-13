@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { LyDoKhongKhoiTo } from '@prisma/client';
 import { planLegalAction } from './legal-action.validation';
 import {
   CASE_ACTION_CATALOG,
@@ -28,6 +29,10 @@ describe('CG04/05 all frozen legal actions', () => {
         expirationEvaluation: 'EXPIRED_VERIFIED',
         destinationAgency: 'External authority',
         targetCaseId: 'target',
+        // Read by DISCONTINUE_SUSPENDED: its ground is a choice.
+        register: {
+          reasonCodes: [LyDoKhongKhoiTo.HANH_VI_KHONG_CAU_THANH_TOI_PHAM],
+        },
       };
       expect(planLegalAction(a.code, record, payload)).toMatchObject({
         status: a.target.status,
@@ -315,14 +320,20 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
 
 describe('discontinuing a suspended case on another ground than the limitation (AC-92, AC-112, BR-33)', () => {
   const suspended = { status: 'TAM_DINH_CHI', investigationPhase: null };
+  const OTHER = LyDoKhongKhoiTo.HANH_VI_KHONG_CAU_THANH_TOI_PHAM;
+  const EXPIRED = LyDoKhongKhoiTo.HET_THOI_HIEU;
   const plan = (
     over: Record<string, unknown> = {},
     record: { status: string; investigationPhase: string | null } = suspended,
   ) =>
     planLegalAction('DISCONTINUE_SUSPENDED', record, {
-      decision: { ...decision, legalBasis: 'Hành vi không cấu thành tội phạm' },
+      decision,
+      register: { reasonCodes: [OTHER] },
       ...over,
     });
+  const grounded = (...reasonCodes: string[]) => ({
+    register: { reasonCodes },
+  });
   const withBasis = (legalBasis: string) => ({
     decision: { ...decision, legalBasis },
   });
@@ -340,9 +351,16 @@ describe('discontinuing a suspended case on another ground than the limitation (
     }
     throw new Error('expected the plan to be refused');
   };
+  const refusal = (code: string, detail: Record<string, unknown>) => ({
+    code,
+    status: 400,
+    body: { code, details: [detail] },
+  });
 
   it('plans a move to the discontinuation register and reads the register group, with no expiry evaluation asked', () => {
-    const planned = plan({ register: { assignedTeamId: ' team ' } });
+    const planned = plan({
+      register: { assignedTeamId: ' team ', reasonCodes: [OTHER] },
+    });
     expect(planned).toMatchObject({
       status: 'DINH_CHI',
       investigationPhase: null,
@@ -353,6 +371,7 @@ describe('discontinuing a suspended case on another ground than the limitation (
     });
     expect(planned.expirationEvaluation).toBeUndefined();
     expect(planned.register?.fields.assignedTeamId).toBe('team');
+    expect(planned.register?.reasonCodes).toEqual([OTHER]);
   });
 
   it.each([
@@ -372,51 +391,60 @@ describe('discontinuing a suspended case on another ground than the limitation (
   );
 
   it.each([
-    'Hết thời hiệu',
-    'Đã hết thời hiệu truy cứu trách nhiệm hình sự',
-    'khoản 5 Điều 157: HẾT  THỜI HIỆU truy cứu TNHS',
-    'da het thoi hieu truy cuu trach nhiem hinh su',
-    'Đã hết thời hiệu'.normalize('NFD'),
-    'Thời hiệu truy cứu trách nhiệm hình sự đã hết',
-    'thời hiệu truy cứu TNHS đã hết',
-    'Thời hiệu đã hết',
-    'Vụ án không còn thời hiệu truy cứu',
-  ])(
-    'refuses the basis "%s" and names the two actions to use instead',
-    (legalBasis) => {
-      expect(refusalOf(() => plan(withBasis(legalBasis)))).toEqual({
-        code: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
-        status: 400,
-        body: {
-          code: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
-          details: [
-            {
-              field: 'legalBasis',
-              actions: ['REVIEW_EXPIRY', 'DISCONTINUE_EXPIRED'],
-            },
-          ],
-        },
-      });
-    },
-  );
-
-  it('refuses the expiry chosen as the reason of the register group', () => {
-    expect(() =>
-      plan({ register: { reasonCodes: ['HET_THOI_HIEU'] } }),
-    ).toThrow('STAY_DISCONTINUE_GROUND_IS_EXPIRY');
+    ['no register group', { register: undefined }],
+    ['a register group without a ground', { register: {} }],
+    ['an empty list of grounds', grounded()],
+  ])('refuses %s: the ground is required', (_, over) => {
+    expect(refusalOf(() => plan(over))).toEqual(
+      refusal('STAY_REQUIRED_FIELD_MISSING', { field: 'reasonCodes' }),
+    );
   });
 
   it.each([
-    'Hành vi không cấu thành tội phạm',
-    'Người phạm tội đã chết; vụ án chưa hết thời hiệu',
-    'Không có sự việc phạm tội, không hết thời hiệu',
-    'Đã hết thời hạn điều tra, không chứng minh được bị can phạm tội',
-    'Còn thời hiệu nhưng đã hết thời hạn điều tra',
-  ])('accepts the basis "%s", which is not the expiry', (legalBasis) => {
-    expect(plan(withBasis(legalBasis)).status).toBe('DINH_CHI');
+    ['a ground of no catalogue', grounded('CO_LY_DO_KHAC')],
+    ['a known ground beside an unknown one', grounded(OTHER, 'KHONG_RO')],
+  ])('refuses %s', (_, over) => {
+    expect(refusalOf(() => plan(over))).toEqual(
+      refusal('STAY_DIRECTORY_ENTRY_UNKNOWN', { field: 'reasonCodes' }),
+    );
   });
 
-  it('leaves the expiry wording to the other discontinuations', () => {
+  it.each([
+    ['chosen alone', grounded(EXPIRED)],
+    ['chosen beside another ground', grounded(OTHER, EXPIRED)],
+  ])(
+    'refuses the expiry %s and names the two actions to use instead',
+    (_, over) => {
+      expect(refusalOf(() => plan(over))).toEqual(
+        refusal('STAY_DISCONTINUE_GROUND_IS_EXPIRY', {
+          field: 'reasonCodes',
+          actions: ['REVIEW_EXPIRY', 'DISCONTINUE_EXPIRED'],
+        }),
+      );
+    },
+  );
+
+  it.each(Object.values(LyDoKhongKhoiTo).filter((code) => code !== EXPIRED))(
+    'accepts the ground %s',
+    (code) => {
+      expect(plan(grounded(code)).status).toBe('DINH_CHI');
+    },
+  );
+
+  // The ground is the choice; the written basis is read by the approver, never by the server.
+  it.each([
+    'Không phải do hết thời hiệu',
+    'Tranh chấp dân sự đã hết thời hiệu khởi kiện; hành vi không cấu thành tội phạm',
+    'Thời hiệu truy cứu trách nhiệm hình sự của tội này đã hết',
+  ])('does not read the basis "%s" to guess the ground', (legalBasis) => {
+    expect(plan(withBasis(legalBasis)).decision.legalBasis).toBe(legalBasis);
+  });
+
+  it('still requires the written basis', () => {
+    expect(() => plan(withBasis('  '))).toThrow(BadRequestException);
+  });
+
+  it('asks no ground of the other discontinuations', () => {
     expect(
       planLegalAction('DISCONTINUE_EXPIRED', suspended, {
         ...withBasis('Hết thời hiệu'),

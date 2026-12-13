@@ -7,6 +7,7 @@ import type {
   CaseStatus,
   StayEntry,
 } from '@prisma/client';
+import { LyDoKhongKhoiTo } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import {
   ensurePermissions,
@@ -69,7 +70,8 @@ import {
  *
  * WHAT TASK 110 ADDED (SPEC AC-92, AC-112, BR-33, K-06): the new action DISCONTINUE_SUSPENDED discontinues a suspended
  *   case on another ground than the limitation, moving its entry as DISCONTINUE_EXPIRED does, with no REVIEW_EXPIRY
- *   first. The expiry as its ground is refused.
+ *   first. Its ground is a required choice among the reasons not to prosecute (`LyDoKhongKhoiTo`), kept on the entry;
+ *   the expiry is refused. The written basis is not read to guess the ground.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -1496,7 +1498,11 @@ run(
     // ---------------------------------------------------------------------------------------------------------------
     describe('the discontinuation of a suspended case on another ground, DISCONTINUE_SUSPENDED (AC-92, AC-112, BR-33)', () => {
       const GROUND = 'Hành vi không cấu thành tội phạm';
-      const onGround = { decision: { legalBasis: GROUND } };
+      const CHOSEN = LyDoKhongKhoiTo.HANH_VI_KHONG_CAU_THANH_TOI_PHAM;
+      const onGround = {
+        decision: { legalBasis: GROUND },
+        register: { reasonCodes: [CHOSEN] },
+      };
       const suspendedByAction = async () => {
         const made = await fixture('DANG_DIEU_TRA', 'INITIAL');
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
@@ -1555,6 +1561,7 @@ run(
           previousStatus: 'TAM_DINH_CHI',
           decisionNumber: `SYNTHETIC-${tag}-DISCONTINUE_SUSPENDED`,
           legalBasisClause: GROUND,
+          reasonCodes: [CHOSEN],
         });
         expect(
           await scratch.db.stayEntry.findUniqueOrThrow({
@@ -1637,7 +1644,37 @@ run(
         },
       );
 
-      it('the expiry as the ground is refused at submission and leads to REVIEW_EXPIRY and DISCONTINUE_EXPIRED', async () => {
+      it.each([
+        [
+          'the expiry chosen as the ground is refused and leads to REVIEW_EXPIRY and DISCONTINUE_EXPIRED',
+          { reasonCodes: [LyDoKhongKhoiTo.HET_THOI_HIEU] },
+          {
+            code: STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY,
+            details: [
+              {
+                field: 'reasonCodes',
+                actions: ['REVIEW_EXPIRY', 'DISCONTINUE_EXPIRED'],
+              },
+            ],
+          },
+        ],
+        [
+          'no ground chosen is refused, whatever the written basis says',
+          undefined,
+          {
+            code: STAY_ERROR.REQUIRED_FIELD_MISSING,
+            details: [{ field: 'reasonCodes' }],
+          },
+        ],
+        [
+          'a ground of no catalogue is refused',
+          { reasonCodes: ['CAN_CU_KHAC'] },
+          {
+            code: STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+            details: [{ field: 'reasonCodes' }],
+          },
+        ],
+      ])('at submission, %s', async (_, register, refused) => {
         const { caseId, documentId, targetCaseId } = await suspendedByAction();
         const requestId = await draft(
           caseId,
@@ -1645,23 +1682,11 @@ run(
           'DISCONTINUE_SUSPENDED',
           targetCaseId,
           id.author,
-          {
-            decision: {
-              legalBasis: 'Đã hết thời hiệu truy cứu trách nhiệm hình sự',
-            },
-          },
+          { decision: { legalBasis: GROUND }, register },
         );
         const written = await footprint(caseId);
 
-        expect(await refusal(submit(caseId, requestId))).toEqual({
-          code: STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY,
-          details: [
-            {
-              field: 'legalBasis',
-              actions: ['REVIEW_EXPIRY', 'DISCONTINUE_EXPIRED'],
-            },
-          ],
-        });
+        expect(await refusal(submit(caseId, requestId))).toEqual(refused);
         expect(await footprint(caseId)).toEqual(written);
         expect((await requestOf(requestId)).status).toBe('DRAFT');
       });
@@ -1677,7 +1702,7 @@ run(
             'DISCONTINUE_SUSPENDED',
             targetCaseId,
             id.author,
-            { decision: { legalBasis: GROUND, [cell]: '' } },
+            { ...onGround, decision: { legalBasis: GROUND, [cell]: '' } },
           );
           const written = await footprint(caseId);
 
@@ -1717,6 +1742,9 @@ run(
     describe('publishing the rule version that names the two new actions (AC-113, BR-42, NF-05)', () => {
       const GROUND = {
         decision: { legalBasis: 'Hành vi không cấu thành tội phạm' },
+        register: {
+          reasonCodes: [LyDoKhongKhoiTo.HANH_VI_KHONG_CAU_THANH_TOI_PHAM],
+        },
       };
       /** A day before every rule version of any suite: what the server answers when nothing names an action. */
       const BEFORE_ANY_RULE = '1990-01-01';
