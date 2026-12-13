@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   IncidentStatus,
   StayEntryStatus,
@@ -6,23 +6,36 @@ import {
   StayRegisterKind,
   StaySource,
   type Incident,
+  type KetQuaPhucHoiVuViec,
   type LyDoTamDinhChiVuViec,
   type Prisma,
   type StayEntry,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { machMocGiaiQuyet } from '../common/trang-thai/trang-thai-ket-thuc';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
-import { VALID_TRANSITIONS } from '../incidents/incidents.constants';
+import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import {
+  REGISTER_RESTORE_TRANSITIONS,
+  RESTORE_MARKER_STATUS,
+  VALID_TRANSITIONS,
+} from '../incidents/incidents.constants';
+import { congNgay } from '../incidents/tinh-thoi-han';
+import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { nextStayCode } from './stay-entry-code';
 import {
+  assertDecisionDateNotFuture,
+  assertFieldsFilled,
   assertKnownDirectoryEntry,
   assertRequiredOnSave,
   assertSanity,
   counterAfterOpening,
   entryFlags,
+  incidentRestoreTarget,
   isBlank,
   nextSequenceNo,
+  transitionTarget,
   type StayRequiredField,
   type StaySanityField,
 } from './stay-entry.rules';
@@ -75,6 +88,74 @@ export interface SuspendIncidentResult {
   /** False when the request key had already opened this entry: nothing was written this time. */
   created: boolean;
 }
+
+/**
+ * "Phục hồi" of an incident (L5): the restoration decision ends the incident's ACTIVE suspension entry and sends the
+ * incident back to the status it had before (BR-05).
+ */
+export interface RestoreIncidentInput {
+  incidentId: string;
+  /** The entry the person opened in the register; left out, the incident's ACTIVE suspension entry. */
+  entryId?: string | null;
+  /** The `updatedAt` of the incident the person acted on; left out, not compared. */
+  expectedUpdatedAt?: string | Date | null;
+  /** The `updatedAt` of the entry the person acted on (two people restoring one entry, E-08); left out, not compared. */
+  expectedEntryUpdatedAt?: string | Date | null;
+  /** Against a command sent twice: the same key on the same incident gives back the restoration already done. */
+  requestKey?: string | null;
+  restoreDecisionNumber?: string | null;
+  /** The calendar day of the restoration decision, as a date-only value (midnight UTC); read as a day in Việt Nam. */
+  restoreDecisionDate?: Date | null;
+  /** "Căn cứ" of the restoration. */
+  restoreBasis?: string | null;
+  /** "Kết quả phục hồi" (catalogue of the incident's column). */
+  restoreResult?: KetQuaPhucHoiVuViec | null;
+  /** Where the incident goes back to when its status before is unknown (AC-38): Đang xác minh or Đã phân công. */
+  chosenStatus?: string | null;
+  /** The legacy status door (BR-31): a body without a basis is still taken, the basis left empty. */
+  basisOptional?: boolean;
+  /** The note of the marker row of the status history. */
+  note?: string | null;
+}
+
+export interface RestoreIncidentResult {
+  entry: StayEntry;
+  /** The status the incident went back to. */
+  status: IncidentStatus;
+  /** False when the request key had already restored this entry: nothing was written this time. */
+  applied: boolean;
+}
+
+/**
+ * The record before a restoration, kept on the entry (`recordSnapshot`): what the undo puts back (BR-35, Task 90) and
+ * the two status history rows it removes. Dates as ISO strings.
+ */
+interface RestoreSnapshot {
+  action: 'RESTORE';
+  status: IncidentStatus;
+  deadline: string | null;
+  /** False when the incident's processing flow keeps its deadline: the register did not write it (BR-30). */
+  deadlineWritten: boolean;
+  deadlineRuleVersionId: string | null;
+  columns: {
+    soQuyetDinhPhucHoiVV: string | null;
+    ngayPhucHoiVV: string | null;
+    ketQuaPhucHoiVuViec: KetQuaPhucHoiVuViec | null;
+    ngayGiaiQuyet: string | null;
+  };
+  /** The status the incident went back to: the undo finds it still there, or the incident has moved on. */
+  restoredTo: IncidentStatus;
+  /** The marker row, then the row of the status before. */
+  historyIds: [string, string];
+  requestKey: string | null;
+}
+
+/** The fields of a restoration the dialog requires (BR-05), named as the entry's columns. */
+const RESTORE_REQUIRED = [
+  'restoreDecisionNumber',
+  'restoreDecisionDate',
+  'restoreBasis',
+] as const;
 
 /** What a suspension writes, worked out from the input and the incident. */
 interface SuspensionValues {
@@ -205,17 +286,69 @@ async function explainUniqueViolation(
 }
 
 /**
- * The transition map of incidents (`VALID_TRANSITIONS`) as the register asks it: a step the map does not have is
- * refused with the status the incident is in.
+ * A transition map of incidents as the register asks it (`VALID_TRANSITIONS`, or the restoration's own path): a step
+ * the map does not have is refused with the status the incident is in.
  */
 export function assertIncidentTransition(
   from: IncidentStatus,
   to: IncidentStatus,
+  map: Record<string, readonly IncidentStatus[]> = VALID_TRANSITIONS,
 ): void {
-  if (!(VALID_TRANSITIONS[from] ?? []).includes(to)) {
+  if (!(map[from] ?? []).includes(to)) {
     throw new StayRuleError(STAY_ERROR.RECORD_STATUS_NOT_ALLOWED, {
       status: from,
       target: to,
+    });
+  }
+}
+
+/**
+ * The stamp the person read against the one stored now: `RECORD_CHANGED` with the stored one when they differ (the one
+ * place that code is raised). Left out, nothing is compared.
+ */
+function assertUnchanged(
+  expected: string | Date | null | undefined,
+  stored: Date,
+): void {
+  if (expected === null || expected === undefined) return;
+  if (new Date(expected).getTime() !== stored.getTime()) {
+    throw new StayRuleError(STAY_ERROR.RECORD_CHANGED, {
+      updatedAt: stored.toISOString(),
+    });
+  }
+}
+
+/**
+ * The suspension entry of the incident a restoration ends, its row locked after the incident's (the order every
+ * command of the door takes): the one `where` picks, or `RECORD_NOT_IN_REGISTER` (the one place that code is raised).
+ */
+async function lockedSuspensionEntry(
+  tx: Tx,
+  incidentId: string,
+  where: { id: string } | { status: StayEntryStatus },
+): Promise<StayEntry> {
+  const found = await tx.stayEntry.findFirst({
+    where: { incidentId, register: StayRegisterKind.SUSPENSION, ...where },
+    select: { id: true },
+  });
+  if (!found) {
+    throw new StayRuleError(STAY_ERROR.RECORD_NOT_IN_REGISTER, {
+      recordKind: StayRecordKind.INCIDENT,
+    });
+  }
+  await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id = ${found.id} FOR NO KEY UPDATE`;
+  return tx.stayEntry.findUniqueOrThrow({ where: { id: found.id } });
+}
+
+/** The restoration decision is not dated before the decision that suspended (the one place that code is raised). */
+function assertRestoreNotBeforeSuspension(
+  restoreDecisionDate: Date,
+  suspensionDecisionDate: Date | null,
+): void {
+  if (suspensionDecisionDate === null) return;
+  if (ngayVN(restoreDecisionDate) < ngayVN(suspensionDecisionDate)) {
+    throw new StayRuleError(STAY_ERROR.RESTORE_DATE_BEFORE_DECISION, {
+      field: 'restoreDecisionDate',
     });
   }
 }
@@ -230,7 +363,11 @@ export function assertIncidentTransition(
  */
 @Injectable()
 export class StayRegisterService {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly deadlineRules: DeadlineRulesService,
+    private readonly deadlineWriter: RecordDeadlineWriter,
+  ) {}
 
   /**
    * Suspends an incident: the row locked, the request key and the stamp compared, one ACTIVE entry per register
@@ -255,16 +392,7 @@ export class StayRegisterService {
       if (sent) return replayOf(sent, incident.id);
     }
 
-    if (
-      input.expectedUpdatedAt !== null &&
-      input.expectedUpdatedAt !== undefined &&
-      new Date(input.expectedUpdatedAt).getTime() !==
-        incident.updatedAt.getTime()
-    ) {
-      throw new StayRuleError(STAY_ERROR.RECORD_CHANGED, {
-        updatedAt: incident.updatedAt.toISOString(),
-      });
-    }
+    assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
 
     const active = await activeSuspensionOf(tx, incident.id);
     if (active) refuseSecondActive(active);
@@ -410,6 +538,237 @@ export class StayRegisterService {
       tx,
     );
     return { entry, created: true };
+  }
+
+  /**
+   * Restores a suspended incident (L5, BR-05, BR-30, K-04): the row locked, the request key and the stamps compared,
+   * the incident still in Tạm đình chỉ, the entry still ACTIVE, the decision number, date and basis given, the date
+   * neither after today nor before the suspension decision. Then, in the caller's transaction: the incident back to the
+   * status before (BR-05), the restoration columns and result written, the deadline set to the decision date plus the
+   * active version of `THOI_HAN_PHUC_HOI` unless the processing flow keeps it; two status history rows, the marker
+   * Phục hồi nguồn tin and 1 ms later the status before; the entry RESTORED with the record as it was and the ids of
+   * those rows (`recordSnapshot`, for the undo); its change row and the audit lines.
+   *
+   * @param now the clock: "today" of the date checks, and the end of the entry.
+   */
+  async restoreIncident(
+    tx: Tx,
+    input: RestoreIncidentInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<RestoreIncidentResult> {
+    const incident = await lockIncident(tx, input.incidentId);
+
+    const requestKey = trimmed(input.requestKey);
+    if (requestKey !== null) {
+      const done = await tx.stayEntry.findFirst({
+        where: {
+          incidentId: incident.id,
+          status: StayEntryStatus.RESTORED,
+          recordSnapshot: { path: ['requestKey'], equals: requestKey },
+        },
+      });
+      if (done) {
+        const { restoredTo } =
+          done.recordSnapshot as unknown as RestoreSnapshot;
+        return { entry: done, status: restoredTo, applied: false };
+      }
+    }
+
+    // The entry the person opened is compared before the incident's status: of two people restoring it, the second is
+    // told that it changed, not that the incident is no longer suspended.
+    const named = trimmed(input.entryId);
+    const opened =
+      named === null
+        ? null
+        : await lockedSuspensionEntry(tx, incident.id, { id: named });
+    assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
+    if (opened) assertUnchanged(input.expectedEntryUpdatedAt, opened.updatedAt);
+    assertIncidentTransition(
+      incident.status,
+      RESTORE_MARKER_STATUS,
+      REGISTER_RESTORE_TRANSITIONS,
+    );
+    const entry =
+      opened ??
+      (await lockedSuspensionEntry(tx, incident.id, {
+        status: StayEntryStatus.ACTIVE,
+      }));
+    if (!opened) assertUnchanged(input.expectedEntryUpdatedAt, entry.updatedAt);
+    const endedStatus = transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: true,
+      },
+      'RESTORE',
+    );
+
+    const restoreDecisionNumber = trimmed(input.restoreDecisionNumber);
+    const restoreDecisionDate = calendarDay(input.restoreDecisionDate);
+    const restoreBasis = trimmed(input.restoreBasis);
+    assertFieldsFilled(
+      { restoreDecisionNumber, restoreDecisionDate, restoreBasis },
+      input.basisOptional
+        ? RESTORE_REQUIRED.filter((field) => field !== 'restoreBasis')
+        : RESTORE_REQUIRED,
+    );
+    // Filled, as just asserted.
+    const decisionDay = restoreDecisionDate as Date;
+    assertDecisionDateNotFuture('restoreDecisionDate', decisionDay, now);
+    assertRestoreNotBeforeSuspension(decisionDay, entry.decisionDate);
+
+    const target = incidentRestoreTarget({
+      previousStatus: entry.previousStatus,
+      hasInvestigator: incident.investigatorId !== null,
+      chosen: input.chosenStatus,
+    });
+    assertIncidentTransition(
+      RESTORE_MARKER_STATUS,
+      target,
+      REGISTER_RESTORE_TRANSITIONS,
+    );
+
+    const deadline = await this.restoredDeadline(tx, incident.id, decisionDay);
+    const restoreResult = input.restoreResult ?? null;
+    await tx.incident.update({
+      where: { id: incident.id },
+      data: {
+        status: target,
+        soQuyetDinhPhucHoiVV: restoreDecisionNumber,
+        ngayPhucHoiVV: decisionDay,
+        ketQuaPhucHoiVuViec: restoreResult,
+        ...(deadline.written ? { deadline: deadline.value } : {}),
+        ...machMocGiaiQuyet(
+          'incident',
+          incident.status,
+          target,
+          incident.ngayGiaiQuyet,
+          now,
+        ),
+      },
+    });
+    const historyIds = await writeRestoreHistory(
+      tx,
+      incident,
+      target,
+      actor.id,
+      input.note ?? null,
+    );
+
+    const snapshot: RestoreSnapshot = {
+      action: 'RESTORE',
+      status: incident.status,
+      deadline: incident.deadline?.toISOString() ?? null,
+      deadlineWritten: deadline.written,
+      deadlineRuleVersionId: deadline.ruleVersionId,
+      columns: {
+        soQuyetDinhPhucHoiVV: incident.soQuyetDinhPhucHoiVV,
+        ngayPhucHoiVV: incident.ngayPhucHoiVV?.toISOString() ?? null,
+        ketQuaPhucHoiVuViec: incident.ketQuaPhucHoiVuViec,
+        ngayGiaiQuyet: incident.ngayGiaiQuyet?.toISOString() ?? null,
+      },
+      restoredTo: target,
+      historyIds,
+      requestKey,
+    };
+    const ended = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        status: endedStatus,
+        restoreDecisionNumber,
+        restoreDecisionDate: decisionDay,
+        restoreBasis,
+        restoreResult,
+        endedAt: now,
+        recordSnapshot: snapshot as unknown as Prisma.InputJsonObject,
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.RESTORE,
+        oldValue: { status: entry.status },
+        newValue: { status: endedStatus, recordStatus: target },
+        changedById: actor.id,
+      },
+    });
+
+    const origin = { ipAddress: actor.ipAddress, userAgent: actor.userAgent };
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: INCIDENT_STATUS_CHANGED,
+        subject: 'Incident',
+        subjectId: incident.id,
+        metadata: {
+          from: incident.status,
+          through: RESTORE_MARKER_STATUS,
+          to: target,
+          note: input.note ?? undefined,
+          decision: {
+            number: restoreDecisionNumber,
+            date: decisionDay.toISOString(),
+          },
+          beforeDecision: {
+            number: incident.soQuyetDinhPhucHoiVV,
+            date: incident.ngayPhucHoiVV?.toISOString(),
+          },
+        },
+        ...origin,
+      },
+      tx,
+    );
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_RESTORED,
+        subject: 'SuspensionEntry',
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          incidentId: incident.id,
+          recordStatus: target,
+          deadlineWritten: deadline.written,
+        },
+        ...origin,
+      },
+      tx,
+    );
+    return { entry: ended, status: target, applied: true };
+  }
+
+  /**
+   * The deadline of an incident restored on `decisionDay` (BR-30): the day plus the days of the active version of the
+   * versioned rule `THOI_HAN_PHUC_HOI`; nothing when the incident's processing flow keeps its deadline (the flow moves
+   * it, AC-R07).
+   */
+  private async restoredDeadline(
+    tx: Tx,
+    incidentId: string,
+    decisionDay: Date,
+  ): Promise<{
+    written: boolean;
+    value: Date | null;
+    ruleVersionId: string | null;
+  }> {
+    if (await this.deadlineWriter.isManaged(tx, 'INCIDENT', incidentId)) {
+      return { written: false, value: null, ruleVersionId: null };
+    }
+    const rule = await this.deadlineRules.getActive(
+      SETTINGS_KEY.THOI_HAN_PHUC_HOI,
+    );
+    if (!rule) {
+      throw new InternalServerErrorException(
+        `No active version of the deadline rule ${SETTINGS_KEY.THOI_HAN_PHUC_HOI}: check the migration and the seed`,
+      );
+    }
+    return {
+      written: true,
+      value: congNgay(decisionDay, rule.value),
+      ruleVersionId: rule.id,
+    };
   }
 
   /** The entry of a suspension, with its code; the code's number is taken in the same savepoint as the entry. */
@@ -563,6 +922,51 @@ export class StayRegisterService {
       },
     };
   }
+}
+
+/**
+ * The status history of a restoration (K-04): the marker row Tạm đình chỉ → Phục hồi nguồn tin, then, exactly 1 ms
+ * later, Phục hồi nguồn tin → the status before. The instants are given, not left to the database, so the two rows can
+ * never share one; the marker is also placed after the incident's latest row, whatever the clocks of the server and the
+ * database say. Returns the ids, marker first. The transition path only the register's door writes.
+ */
+async function writeRestoreHistory(
+  tx: Tx,
+  incident: Incident,
+  target: IncidentStatus,
+  actorId: string,
+  note: string | null,
+): Promise<[string, string]> {
+  const latest = await tx.incidentStatusHistory.findFirst({
+    where: { incidentId: incident.id },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  const markerAt = new Date(
+    Math.max(Date.now(), (latest?.createdAt.getTime() ?? 0) + 1),
+  );
+  const marker = await tx.incidentStatusHistory.create({
+    data: {
+      incidentId: incident.id,
+      fromStatus: incident.status,
+      toStatus: RESTORE_MARKER_STATUS,
+      changedById: actorId,
+      note,
+      createdAt: markerAt,
+    },
+    select: { id: true },
+  });
+  const back = await tx.incidentStatusHistory.create({
+    data: {
+      incidentId: incident.id,
+      fromStatus: RESTORE_MARKER_STATUS,
+      toStatus: target,
+      changedById: actorId,
+      createdAt: new Date(markerAt.getTime() + 1),
+    },
+    select: { id: true },
+  });
+  return [marker.id, back.id];
 }
 
 /**

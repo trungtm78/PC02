@@ -93,3 +93,20 @@ export const VALID_TRANSITIONS: Record<string, IncidentStatus[]> = {
   ],
   // Terminal statuses have no outgoing transitions
 };
+
+/**
+ * The restoration of a suspended incident (SPEC K-04, BR-05): its own path, walked only by the register's door
+ * (`StayRegisterService.restoreIncident`) in one transaction. The incident leaves Tạm đình chỉ through the marker
+ * Phục hồi nguồn tin (the legal milestone the history keeps) and goes on, 1 ms later, to the status it had before.
+ * Kept apart from `VALID_TRANSITIONS`: the map the other writers ask is not widened by it.
+ */
+export const REGISTER_RESTORE_TRANSITIONS: Record<string, IncidentStatus[]> = {
+  [IncidentStatus.TAM_DINH_CHI]: [IncidentStatus.PHUC_HOI_NGUON_TIN],
+  [IncidentStatus.PHUC_HOI_NGUON_TIN]: [
+    IncidentStatus.DANG_XAC_MINH,
+    IncidentStatus.DA_PHAN_CONG,
+  ],
+};
+
+/** The status the history marks a restoration with, between Tạm đình chỉ and the status before. */
+export const RESTORE_MARKER_STATUS = IncidentStatus.PHUC_HOI_NGUON_TIN;

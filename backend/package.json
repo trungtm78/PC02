@@ -149,7 +149,7 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(@otplib|@noble)/)"
+      "node_modules/(?!(@otplib|@noble|@scure)/)"
     ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"

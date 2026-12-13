@@ -27,6 +27,8 @@ export const STAY_ERROR = {
   RESTORE_TARGET_REQUIRED: 'STAY_RESTORE_TARGET_REQUIRED',
   /** The chosen status is not one an incident goes back to, or "Đã phân công" with nobody assigned. */
   RESTORE_TARGET_NOT_ALLOWED: 'STAY_RESTORE_TARGET_NOT_ALLOWED',
+  /** The restoration decision is dated before the decision that suspended the record (details: `{ field }`). */
+  RESTORE_DATE_BEFORE_DECISION: 'STAY_RESTORE_DATE_BEFORE_DECISION',
 
   // ── What is filled in (BR-27, AC-79) ──
   /** A required cell is empty (details: one `{ field }` per cell). */
@@ -57,6 +59,8 @@ export const STAY_ERROR = {
   RECORD_STATUS_NOT_ALLOWED: 'STAY_RECORD_STATUS_NOT_ALLOWED',
   /** The request key was already used by a command on another record. */
   REQUEST_KEY_REUSED: 'STAY_REQUEST_KEY_REUSED',
+  /** The record has no ACTIVE entry to end, or the entry named is not one of the record's (details: `{ recordKind }`). */
+  RECORD_NOT_IN_REGISTER: 'STAY_RECORD_NOT_IN_REGISTER',
 
   // ── Settings of the registers (AC-55, BR-08, BR-10, BR-13) ──
   /** A setting that is not a positive whole number (details: `{ field }`, the setting key). */
@@ -84,6 +88,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.DELETE_NOT_ACTIVE]: 409,
   [STAY_ERROR.RESTORE_TARGET_REQUIRED]: 400,
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
+  [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,
   [STAY_ERROR.REQUIRED_FIELD_MISSING]: 400,
   [STAY_ERROR.DATE_INVALID]: 400,
   [STAY_ERROR.DECISION_DATE_IN_FUTURE]: 400,
@@ -99,6 +104,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RECORD_ALREADY_IN_REGISTER]: 409,
   [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
   [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
+  [STAY_ERROR.RECORD_NOT_IN_REGISTER]: 409,
   [STAY_ERROR.SETTING_NOT_POSITIVE]: 400,
   [STAY_ERROR.SETTING_TOO_LARGE]: 400,
   [STAY_ERROR.SETTING_THRESHOLDS_NOT_DECREASING]: 400,
@@ -107,9 +113,11 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
 /** Audit actions of the registers. WIRE FORMAT: the audit log is filtered by these. */
 export const STAY_AUDIT = {
   ENTRY_CREATED: 'STAY_ENTRY_CREATED',
+  ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
 } as const;
 
 /** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
 export const STAY_CHANGE_KIND = {
   CREATE: 'CREATE',
+  RESTORE: 'RESTORE',
 } as const;

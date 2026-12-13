@@ -15,9 +15,11 @@ import {
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import type { UpdateStatusDto } from '../incidents/dto/update-status.dto';
 import { IncidentsService } from '../incidents/incidents.service';
+import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { STAY_ERROR } from './stay-register.codes';
 import {
   StayRegisterService,
+  type RestoreIncidentInput,
   type SuspendIncidentInput,
 } from './stay-register.service';
 
@@ -230,13 +232,41 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
         },
       })
     ).id;
+    // The versioned rule of the deadline after restoration (BR-30), as the seed makes it: 30 days. The scratch database
+    // has no seed, so the suite brings its own active version and removes it after.
+    id.restoreRule = (
+      await db.deadlineRuleVersion.create({
+        data: {
+          ruleKey: 'THOI_HAN_PHUC_HOI',
+          value: 30,
+          label: `${tag} restore deadline`,
+          legalBasis: 'Điều 149 BLTTHS 2015',
+          documentType: 'BLTTHS',
+          documentNumber: '101/2015/QH13',
+          documentIssuer: 'Quốc hội',
+          reason: tag,
+          status: 'active',
+          effectiveFrom: new Date('2020-01-01T00:00:00.000Z'),
+        },
+      })
+    ).id;
     const audit = new AuditService(db as never);
-    service = new StayRegisterService(audit);
+    const deadlineRules = new DeadlineRulesService(
+      db as never,
+      audit,
+      {} as never,
+    );
+    // The real writer: whether a flow keeps the deadline is read from the flow rows (the gateway is for `sync` only).
+    service = new StayRegisterService(
+      audit,
+      deadlineRules,
+      new RecordDeadlineWriter(db as never, {} as never),
+    );
     incidents = new IncidentsService(
       db as never,
       audit,
       {} as never,
-      new DeadlineRulesService(db as never, audit, {} as never),
+      deadlineRules,
       {} as never,
       { emit: () => false } as never,
       {} as never,
@@ -271,6 +301,13 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       });
       // Changes go with their entry (cascade).
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
+      const flow = { name: { startsWith: tag } };
+      await db.procRecordStep.deleteMany({ where: { recordId: { in: mine } } });
+      await db.procRecordFlow.deleteMany({ where: { recordId: { in: mine } } });
+      await db.procFlowStep.deleteMany({ where: { version: { flow } } });
+      await db.procFlowVersion.deleteMany({ where: { flow } });
+      await db.procFlow.deleteMany({ where: flow });
+      await db.deadlineRuleVersion.deleteMany({ where: { reason: tag } });
       await db.incidentStatusHistory.deleteMany({
         where: { incidentId: { in: mine } },
       });
@@ -1327,5 +1364,699 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       });
       expect(await footprint(incidentId)).toEqual(before);
     });
+  });
+
+  // ── Restoration of an incident (Task 14) ──────────────────────────────────────────────────────────────────────────
+  //
+  // Expected values come from the SPEC (L5, BR-05, BR-30, K-04, AC-32/33/34/37, E-08) and the approved scenario V-19
+  // (QĐ 05/12/2026 → hạn 04/01/2027), not from running the code.
+
+  /** A restoration as the dialog sends it, decided after the suspension decision of 10/03/2096 and before the clock. */
+  const RESTORE = {
+    restoreDecisionNumber: '  5/QĐ-PH  ',
+    restoreDecisionDate: day('2096-04-01'),
+    restoreBasis: '  Điều 149 BLTTHS 2015  ',
+    restoreResult: 'DANG_XAC_MINH',
+    note: 'restore it',
+  } satisfies Partial<RestoreIncidentInput>;
+
+  const restore = (
+    input: RestoreIncidentInput,
+    client: {
+      $transaction: ScratchDatabase['db']['$transaction'];
+    } = scratch.db,
+  ) =>
+    client.$transaction((tx: Prisma.TransactionClient) =>
+      service.restoreIncident(tx, input, actor(), NOW),
+    );
+
+  const entryOf = (entryId: string) =>
+    scratch.db.stayEntry.findUniqueOrThrow({ where: { id: entryId } });
+
+  /**
+   * An incident in Tạm đình chỉ with its ACTIVE entry, written by hand: the status before, the decision date and the
+   * incident's own columns are the test's to choose (data loaded from legacy, a status before that BR-05 maps).
+   */
+  const suspendedByHand = async (
+    over: {
+      incident?: Partial<Prisma.IncidentUncheckedCreateInput>;
+      entry?: Partial<Prisma.StayEntryUncheckedCreateInput>;
+    } = {},
+  ) => {
+    const incidentId = await make({ status: S.TAM_DINH_CHI, ...over.incident });
+    const entry = await scratch.db.stayEntry.create({
+      data: {
+        code: `${tag}-hand-${incidentId}`,
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        incidentId,
+        source: 'LEGACY',
+        everLinked: true,
+        previousStatus: S.DANG_XAC_MINH,
+        decisionNumber: '9/QĐ-TĐC',
+        decisionDate: day('2096-03-10'),
+        ...over.entry,
+      },
+    });
+    return { incidentId, entry };
+  };
+
+  /** A confirmed flow whose verified step keeps the incident's deadline (`RecordDeadlineWriter.isManaged`). */
+  const manageDeadlineByFlow = async (incidentId: string, dueAt: Date) => {
+    const { db } = scratch;
+    const flow = await db.procFlow.create({
+      data: {
+        recordKind: 'INCIDENT',
+        name: `${tag} flow ${incidentId}`,
+        createdById: id.officer,
+        updatedById: id.officer,
+      },
+    });
+    const version = await db.procFlowVersion.create({
+      data: {
+        flowId: flow.id,
+        versionNo: 1,
+        status: 'PUBLISHED',
+        createdById: id.officer,
+      },
+    });
+    const step = await db.procFlowStep.create({
+      data: {
+        versionId: version.id,
+        stepKey: 's1',
+        order: 1,
+        name: 'Verify',
+        durationValue: 10,
+        durationUnit: 'DAY',
+        anchor: 'RECEIVED',
+        redDays: 1,
+        yellowDays: 2,
+        greenDays: 3,
+        setsRecordDeadline: true,
+        legalVerifiedAt: new Date(),
+      },
+    });
+    const recordFlow = await db.procRecordFlow.create({
+      data: {
+        recordKind: 'INCIDENT',
+        recordId: incidentId,
+        incidentId,
+        flowId: flow.id,
+        versionId: version.id,
+        match: 'MANUAL',
+        confirmed: true,
+      },
+    });
+    await db.procRecordStep.create({
+      data: {
+        recordFlowId: recordFlow.id,
+        recordKind: 'INCIDENT',
+        recordId: incidentId,
+        stepId: step.id,
+        stepKey: 's1',
+        order: 1,
+        regulatoryDueAt: dueAt,
+      },
+    });
+  };
+
+  describe('restoring an incident goes back to the status before (L5, AC-32, AC-33, K-04)', () => {
+    it.each([S.DANG_XAC_MINH, S.DA_PHAN_CONG])(
+      'suspended from %s and restored: back to it, the marker row then the status row 1 ms later, the entry RESTORED',
+      async (from) => {
+        const incidentId = await make({ status: from });
+        const suspended = await suspend({ incidentId, ...FULL });
+        const result = await restore({ incidentId, ...RESTORE });
+
+        expect(result.applied).toBe(true);
+        expect(result.status).toBe(from);
+        expect((await stored(incidentId)).status).toBe(from);
+
+        const history = await historyOf(incidentId);
+        expect(history).toHaveLength(3);
+        const [, marker, back] = history;
+        expect(marker).toMatchObject({
+          fromStatus: S.TAM_DINH_CHI,
+          toStatus: S.PHUC_HOI_NGUON_TIN,
+          changedById: id.officer,
+          note: 'restore it',
+        });
+        expect(back).toMatchObject({
+          fromStatus: S.PHUC_HOI_NGUON_TIN,
+          toStatus: from,
+          changedById: id.officer,
+        });
+        expect(back.createdAt.getTime() - marker.createdAt.getTime()).toBe(1);
+        // The marker comes after the suspension row, whatever the clocks of the server and the database say.
+        expect(marker.createdAt.getTime()).toBeGreaterThan(
+          history[0].createdAt.getTime(),
+        );
+
+        const entry = await entryOf(suspended.entry.id);
+        expect(entry).toMatchObject({
+          status: 'RESTORED',
+          restoreDecisionNumber: '5/QĐ-PH',
+          restoreBasis: 'Điều 149 BLTTHS 2015',
+          restoreResult: 'DANG_XAC_MINH',
+        });
+        expect(entry.restoreDecisionDate?.toISOString()).toBe(
+          '2096-04-01T00:00:00.000Z',
+        );
+        expect(entry.endedAt?.toISOString()).toBe(NOW.toISOString());
+        expect(result.entry).toEqual(entry);
+      },
+    );
+
+    it.each([
+      [S.QUA_HAN, true, S.DA_PHAN_CONG],
+      [S.QUA_HAN, false, S.DANG_XAC_MINH],
+      [S.PHUC_HOI_NGUON_TIN, true, S.DA_PHAN_CONG],
+      [S.PHUC_HOI_NGUON_TIN, false, S.DANG_XAC_MINH],
+    ] as const)(
+      'status before %s, investigator %s: restored to %s (AC-33, E-18)',
+      async (previousStatus, withInvestigator, expected) => {
+        const { incidentId } = await suspendedByHand({
+          incident: withInvestigator ? {} : { investigatorId: null },
+          entry: { previousStatus },
+        });
+        const result = await restore({ incidentId, ...RESTORE });
+        expect(result.status).toBe(expected);
+        expect((await stored(incidentId)).status).toBe(expected);
+        expect((await historyOf(incidentId)).map((h) => h.toStatus)).toEqual([
+          S.PHUC_HOI_NGUON_TIN,
+          expected,
+        ]);
+      },
+    );
+
+    it('the status before unknown (legacy load): refused until the person chooses, nothing written; then the choice is taken', async () => {
+      const { incidentId, entry } = await suspendedByHand({
+        entry: { previousStatus: null },
+      });
+      const before = await footprint(incidentId);
+      expect(await refusal(restore({ incidentId, ...RESTORE }))).toEqual({
+        status: 400,
+        code: STAY_ERROR.RESTORE_TARGET_REQUIRED,
+        details: [],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+
+      const result = await restore({
+        incidentId,
+        ...RESTORE,
+        chosenStatus: S.DA_PHAN_CONG,
+      });
+      expect(result.status).toBe(S.DA_PHAN_CONG);
+      expect((await entryOf(entry.id)).status).toBe('RESTORED');
+    });
+  });
+
+  describe('the deadline and the columns of the incident after restoration (BR-30, AC-34, BR-21)', () => {
+    it('V-19: QĐ phục hồi 05/12/2026 gives the deadline 04/01/2027; the restoration columns and the result are written, nothing else', async () => {
+      const { incidentId } = await suspendedByHand({
+        entry: { decisionDate: day('2026-11-01') },
+      });
+      const before = await stored(incidentId);
+      await restore({
+        incidentId,
+        ...RESTORE,
+        restoreDecisionDate: day('2026-12-05'),
+        restoreResult: 'TAM_DINH_CHI_LAI',
+      });
+      const after = await stored(incidentId);
+      expect(after.deadline?.toISOString()).toBe('2027-01-04T00:00:00.000Z');
+      expect(after).toMatchObject({
+        status: S.DANG_XAC_MINH,
+        soQuyetDinhPhucHoiVV: '5/QĐ-PH',
+        ketQuaPhucHoiVuViec: 'TAM_DINH_CHI_LAI',
+      });
+      expect(after.ngayPhucHoiVV?.toISOString()).toBe(
+        '2026-12-05T00:00:00.000Z',
+      );
+      expect(changedColumns(before, after)).toEqual(
+        [
+          'deadline',
+          'ketQuaPhucHoiVuViec',
+          'ngayPhucHoiVV',
+          'soQuyetDinhPhucHoiVV',
+          'status',
+          'updatedAt',
+        ].sort(),
+      );
+    });
+
+    it('the number of days is the active version of THOI_HAN_PHUC_HOI, not a constant: 45 days gives 45 days', async () => {
+      const { incidentId } = await suspendedByHand();
+      await scratch.db.deadlineRuleVersion.update({
+        where: { id: id.restoreRule },
+        data: { value: 45 },
+      });
+      try {
+        await restore({ incidentId, ...RESTORE });
+      } finally {
+        await scratch.db.deadlineRuleVersion.update({
+          where: { id: id.restoreRule },
+          data: { value: 30 },
+        });
+      }
+      expect((await stored(incidentId)).deadline?.toISOString()).toBe(
+        '2096-05-16T00:00:00.000Z',
+      );
+    });
+
+    it('no active version of THOI_HAN_PHUC_HOI: the restoration fails loud and writes nothing, never a guessed deadline', async () => {
+      const { incidentId } = await suspendedByHand();
+      const before = await footprint(incidentId);
+      await scratch.db.deadlineRuleVersion.update({
+        where: { id: id.restoreRule },
+        data: { status: 'superseded' },
+      });
+      let failure: unknown;
+      try {
+        failure = await restore({ incidentId, ...RESTORE }).catch(
+          (e: unknown) => e,
+        );
+      } finally {
+        await scratch.db.deadlineRuleVersion.update({
+          where: { id: id.restoreRule },
+          data: { status: 'active' },
+        });
+      }
+      expect((failure as { getStatus(): number }).getStatus()).toBe(500);
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('an incident whose processing flow keeps the deadline: the register does not write the deadline, the rest is written', async () => {
+      const { incidentId, entry } = await suspendedByHand();
+      await manageDeadlineByFlow(
+        incidentId,
+        new Date('2096-06-30T16:59:59.999Z'),
+      );
+      const before = await stored(incidentId);
+      await restore({ incidentId, ...RESTORE });
+      const after = await stored(incidentId);
+      expect(after.deadline?.toISOString()).toBe(
+        before.deadline?.toISOString(),
+      );
+      expect(after).toMatchObject({
+        status: S.DANG_XAC_MINH,
+        soQuyetDinhPhucHoiVV: '5/QĐ-PH',
+      });
+      expect(
+        (
+          (await entryOf(entry.id)).recordSnapshot as {
+            deadlineWritten: boolean;
+          }
+        ).deadlineWritten,
+      ).toBe(false);
+    });
+  });
+
+  describe('what the restoration keeps for its undo, its history and its audit (F9, BR-35, BR-24)', () => {
+    it('the entry keeps the record as it was (status, deadline, old columns) and the ids of the two history rows', async () => {
+      const { incidentId, entry } = await suspendedByHand({
+        incident: {
+          deadline: new Date('2096-05-01T00:00:00.000Z'),
+          soQuyetDinhPhucHoiVV: '1/QĐ-PH-OLD',
+          ngayPhucHoiVV: new Date('2095-01-02T00:00:00.000Z'),
+          ketQuaPhucHoiVuViec: 'CHUYEN_CO_QUAN_KHAC',
+        },
+      });
+      await restore({ incidentId, ...RESTORE, requestKey: `${tag}-snap` });
+      const history = await historyOf(incidentId);
+      const ended = await entryOf(entry.id);
+      expect(ended.recordSnapshot).toEqual({
+        action: 'RESTORE',
+        status: S.TAM_DINH_CHI,
+        deadline: '2096-05-01T00:00:00.000Z',
+        deadlineWritten: true,
+        deadlineRuleVersionId: id.restoreRule,
+        columns: {
+          soQuyetDinhPhucHoiVV: '1/QĐ-PH-OLD',
+          ngayPhucHoiVV: '2095-01-02T00:00:00.000Z',
+          ketQuaPhucHoiVuViec: 'CHUYEN_CO_QUAN_KHAC',
+          ngayGiaiQuyet: null,
+        },
+        restoredTo: S.DANG_XAC_MINH,
+        historyIds: history.map((h) => h.id),
+        requestKey: `${tag}-snap`,
+      });
+    });
+
+    it('one change row of the entry, one audit line of the incident like the legacy one, one of the entry, metadata only', async () => {
+      const { incidentId, entry } = await suspendedByHand();
+      await restore({ incidentId, ...RESTORE });
+
+      const changes = await changesOf(entry.id);
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        kind: 'RESTORE',
+        changedById: id.officer,
+        oldValue: { status: 'ACTIVE' },
+        newValue: { status: 'RESTORED', recordStatus: S.DANG_XAC_MINH },
+      });
+
+      const incidentAudits = await auditsOf([incidentId]);
+      expect(incidentAudits).toHaveLength(1);
+      expect(incidentAudits[0]).toMatchObject({
+        userId: id.officer,
+        action: 'INCIDENT_STATUS_CHANGED',
+        subject: 'Incident',
+        ipAddress: '10.0.0.7',
+        userAgent: 'jest',
+      });
+      expect(incidentAudits[0].metadata).toEqual({
+        from: S.TAM_DINH_CHI,
+        through: S.PHUC_HOI_NGUON_TIN,
+        to: S.DANG_XAC_MINH,
+        note: 'restore it',
+        decision: { number: '5/QĐ-PH', date: '2096-04-01T00:00:00.000Z' },
+        beforeDecision: { number: null },
+      });
+
+      const entryAudits = await auditsOf([entry.id]);
+      expect(entryAudits).toHaveLength(1);
+      expect(entryAudits[0]).toMatchObject({
+        action: 'STAY_ENTRY_RESTORED',
+        subject: 'SuspensionEntry',
+      });
+      expect(entryAudits[0].metadata).toEqual({
+        code: entry.code,
+        incidentId,
+        recordStatus: S.DANG_XAC_MINH,
+        deadlineWritten: true,
+      });
+    });
+  });
+
+  describe('a restoration refused writes nothing (L5 errors, AC-37, BR-05)', () => {
+    it.each([
+      [
+        'the number',
+        { restoreDecisionNumber: '   ' },
+        ['restoreDecisionNumber'],
+      ],
+      ['the date', { restoreDecisionDate: null }, ['restoreDecisionDate']],
+      ['the basis', { restoreBasis: '' }, ['restoreBasis']],
+      [
+        'all three',
+        {
+          restoreDecisionNumber: null,
+          restoreDecisionDate: undefined,
+          restoreBasis: undefined,
+        },
+        ['restoreDecisionNumber', 'restoreDecisionDate', 'restoreBasis'],
+      ],
+    ])('without %s: refused cell by cell', async (_what, blank, fields) => {
+      const { incidentId } = await suspendedByHand();
+      const before = await footprint(incidentId);
+      expect(
+        await refusal(restore({ incidentId, ...RESTORE, ...blank })),
+      ).toEqual({
+        status: 400,
+        code: STAY_ERROR.REQUIRED_FIELD_MISSING,
+        details: fields.map((field) => ({ field })),
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it.each([
+      ['after today', day('2097-01-01'), STAY_ERROR.DECISION_DATE_IN_FUTURE],
+      [
+        'before the suspension decision',
+        day('2096-03-09'),
+        STAY_ERROR.RESTORE_DATE_BEFORE_DECISION,
+      ],
+      ['not a date', new Date('not a date'), STAY_ERROR.DATE_INVALID],
+    ])(
+      'a restoration decision date %s is refused beside its cell',
+      async (_what, restoreDecisionDate, code) => {
+        const { incidentId } = await suspendedByHand();
+        const before = await footprint(incidentId);
+        expect(
+          await refusal(
+            restore({ incidentId, ...RESTORE, restoreDecisionDate }),
+          ),
+        ).toEqual({
+          status: 400,
+          code,
+          details: [{ field: 'restoreDecisionDate' }],
+        });
+        expect(await footprint(incidentId)).toEqual(before);
+      },
+    );
+
+    it('the same day as the suspension decision, and today, are allowed', async () => {
+      for (const restoreDecisionDate of [
+        day('2096-03-10'),
+        day('2096-12-31'),
+      ]) {
+        const { incidentId } = await suspendedByHand();
+        const result = await restore({
+          incidentId,
+          ...RESTORE,
+          restoreDecisionDate,
+        });
+        expect(result.applied).toBe(true);
+      }
+    });
+
+    it('the incident no longer in Tạm đình chỉ (data out of step): refused naming its status now', async () => {
+      const { incidentId } = await suspendedByHand({
+        incident: { status: S.DANG_XAC_MINH },
+      });
+      const before = await footprint(incidentId);
+      expect(await refusal(restore({ incidentId, ...RESTORE }))).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_STATUS_NOT_ALLOWED,
+        details: [{ status: S.DANG_XAC_MINH, target: S.PHUC_HOI_NGUON_TIN }],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('an incident in Tạm đình chỉ without an ACTIVE entry is refused (the legacy door opens one first, BR-31)', async () => {
+      const incidentId = await make({ status: S.TAM_DINH_CHI });
+      const before = await footprint(incidentId);
+      expect(await refusal(restore({ incidentId, ...RESTORE }))).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_NOT_IN_REGISTER,
+        details: [{ recordKind: 'INCIDENT' }],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('the entry named by the dialog must be an entry of this incident, and ACTIVE', async () => {
+      const { incidentId } = await suspendedByHand();
+      const other = await suspendedByHand();
+      const ended = await scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-ended-${incidentId}`,
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          incidentId,
+          source: 'LEGACY',
+          status: 'RESTORED',
+          everLinked: true,
+        },
+      });
+      const before = await footprint(incidentId);
+      expect(
+        await refusal(
+          restore({ incidentId, ...RESTORE, entryId: other.entry.id }),
+        ),
+      ).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_NOT_IN_REGISTER,
+        details: [{ recordKind: 'INCIDENT' }],
+      });
+      expect(
+        await refusal(restore({ incidentId, ...RESTORE, entryId: ended.id })),
+      ).toMatchObject({
+        status: 409,
+        code: STAY_ERROR.TRANSITION_NOT_ALLOWED,
+        details: [{ status: 'RESTORED', action: 'RESTORE' }],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('a stale stamp of the incident or of the entry is refused (409) with the stored one, nothing written', async () => {
+      const { incidentId, entry } = await suspendedByHand();
+      const before = await footprint(incidentId);
+      expect(
+        await refusal(
+          restore({
+            incidentId,
+            ...RESTORE,
+            expectedUpdatedAt: '2020-01-01T00:00:00.000Z',
+          }),
+        ),
+      ).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_CHANGED,
+        details: [{ updatedAt: before.incident.updatedAt.toISOString() }],
+      });
+      expect(
+        await refusal(
+          restore({
+            incidentId,
+            ...RESTORE,
+            entryId: entry.id,
+            expectedEntryUpdatedAt: '2020-01-01T00:00:00.000Z',
+          }),
+        ),
+      ).toEqual({
+        status: 409,
+        code: STAY_ERROR.RECORD_CHANGED,
+        details: [{ updatedAt: entry.updatedAt.toISOString() }],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+
+      const result = await restore({
+        incidentId,
+        ...RESTORE,
+        expectedUpdatedAt: before.incident.updatedAt,
+        entryId: entry.id,
+        expectedEntryUpdatedAt: entry.updatedAt,
+      });
+      expect(result.applied).toBe(true);
+    });
+
+    it('an incident that does not exist, or is deleted, is not found (404)', async () => {
+      const deleted = await make({ deletedAt: new Date() });
+      for (const incidentId of [`${tag}-nothing`, deleted]) {
+        expect(await refusal(restore({ incidentId, ...RESTORE }))).toEqual({
+          status: 404,
+          code: STAY_ERROR.RECORD_NOT_FOUND,
+          details: [{ recordKind: 'INCIDENT' }],
+        });
+      }
+    });
+
+    it('the legacy door may leave the basis out (BR-31): accepted, the basis stays empty', async () => {
+      const { incidentId, entry } = await suspendedByHand();
+      await restore({
+        incidentId,
+        ...RESTORE,
+        restoreBasis: null,
+        basisOptional: true,
+      });
+      expect(await entryOf(entry.id)).toMatchObject({
+        status: 'RESTORED',
+        restoreBasis: null,
+      });
+    });
+  });
+
+  describe('two restorations at once, a request sent twice, one transaction (E-08, AC-37)', () => {
+    it('two people restore with the same stamp: one wins, the other is told the record changed (409)', async () => {
+      const { incidentId, entry } = await suspendedByHand();
+      // What the register's dialog sends: the entry the person opened and the stamp it was read with.
+      const fromDialog = {
+        incidentId,
+        ...RESTORE,
+        entryId: entry.id,
+        expectedEntryUpdatedAt: entry.updatedAt,
+      };
+      const outcomes = await Promise.allSettled([
+        restore(fromDialog),
+        restore(fromDialog),
+      ]);
+      const lost = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === 'rejected',
+      );
+      expect(lost).toHaveLength(1);
+      const response = lost[0].reason as {
+        getStatus(): number;
+        getResponse(): { code: string };
+      };
+      expect(response.getStatus()).toBe(409);
+      expect(response.getResponse().code).toBe(STAY_ERROR.RECORD_CHANGED);
+      expect(await historyOf(incidentId)).toHaveLength(2);
+    });
+
+    it('two restorations without a stamp: one wins, the other is refused with the status now (409)', async () => {
+      const { incidentId } = await suspendedByHand();
+      const outcomes = await Promise.allSettled([
+        restore({ incidentId, ...RESTORE }),
+        restore({ incidentId, ...RESTORE }),
+      ]);
+      const lost = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === 'rejected',
+      );
+      expect(lost).toHaveLength(1);
+      expect(
+        (lost[0].reason as { getResponse(): unknown }).getResponse(),
+      ).toEqual({
+        code: STAY_ERROR.RECORD_STATUS_NOT_ALLOWED,
+        details: [{ status: S.DANG_XAC_MINH, target: S.PHUC_HOI_NGUON_TIN }],
+      });
+      expect(await historyOf(incidentId)).toHaveLength(2);
+    });
+
+    it('the same request key sent twice gives the same entry back and writes nothing the second time', async () => {
+      const { incidentId } = await suspendedByHand();
+      const key = `${tag}-restore-again`;
+      const first = await restore({ incidentId, ...RESTORE, requestKey: key });
+      const afterFirst = await footprint(incidentId);
+      const second = await restore({
+        incidentId,
+        ...RESTORE,
+        requestKey: key,
+        expectedUpdatedAt: '2020-01-01T00:00:00.000Z',
+      });
+      expect(second).toEqual({
+        entry: first.entry,
+        status: first.status,
+        applied: false,
+      });
+      expect(await footprint(incidentId)).toEqual(afterFirst);
+    });
+
+    it.each([
+      ['stayEntryChange', 'create'],
+      ['incidentStatusHistory', 'create'],
+      ['stayEntry', 'update'],
+    ] as const)(
+      'a failure at %s.%s leaves the incident, the entry, the history and the audit as they were',
+      async (model, method) => {
+        const { incidentId, entry } = await suspendedByHand();
+        const before = await footprint(incidentId);
+        const failing = (
+          tx: Prisma.TransactionClient,
+        ): Prisma.TransactionClient =>
+          new Proxy(tx, {
+            get(target, property, receiver) {
+              const value = Reflect.get(target, property, receiver) as unknown;
+              if (property !== model) return value;
+              return new Proxy(value as object, {
+                get(delegate, name, delegateReceiver) {
+                  if (name === method)
+                    return () =>
+                      Promise.reject(
+                        new Error(`forced failure at ${model}.${method}`),
+                      );
+                  return Reflect.get(
+                    delegate,
+                    name,
+                    delegateReceiver,
+                  ) as unknown;
+                },
+              });
+            },
+          });
+        await expect(
+          scratch.db.$transaction((tx) =>
+            service.restoreIncident(
+              failing(tx),
+              { incidentId, ...RESTORE },
+              actor(),
+              NOW,
+            ),
+          ),
+        ).rejects.toThrow(`forced failure at ${model}.${method}`);
+        expect(await footprint(incidentId)).toEqual(before);
+        expect(await entryOf(entry.id)).toEqual(entry);
+      },
+    );
   });
 });

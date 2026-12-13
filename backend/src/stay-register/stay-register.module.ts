@@ -1,14 +1,18 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
+import { DeadlineRulesModule } from '../deadline-rules/deadline-rules.module';
+import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
 import { StayRegisterService } from './stay-register.service';
 import { StayImportController } from './stay-import/stay-import.controller';
 
 /**
  * The stay registers ("Sổ Tạm đình chỉ", "Sổ Đình chỉ"). `StayRegisterService` is the one door that opens and closes
  * entries with the status of their records; it is exported for the modules whose status doors call it.
+ * DeadlineRulesModule: the deadline after a restoration is the versioned rule's (BR-30). ProcessingFlowModule: whether a
+ * flow keeps the incident's deadline, in which case the register does not write it.
  */
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, DeadlineRulesModule, ProcessingFlowModule],
   controllers: [StayImportController],
   providers: [StayRegisterService],
   exports: [StayRegisterService],
