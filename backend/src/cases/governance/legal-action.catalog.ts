@@ -56,6 +56,16 @@ export const STAY_REGISTER_EFFECTS: Readonly<
     register: 'DISCONTINUATION',
   },
 };
+/**
+ * The actions added beside the frozen inventory: each runs only under a published rule version that names it, and until
+ * one does it is refused with a code of its own (BR-42, AC-113).
+ */
+export const ACTIONS_AWAITING_PUBLICATION: ReadonlySet<string> = new Set([
+  'RESTORE_DISCONTINUED',
+  'DISCONTINUE_SUSPENDED',
+]);
+/** WIRE FORMAT: translated by the screens (`stayRegister.legalActionErrors`). */
+export const ACTION_NOT_IN_PUBLISHED_RULE = 'ACTION_NOT_IN_PUBLISHED_RULE';
 export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
   {
     legacyId: 26,

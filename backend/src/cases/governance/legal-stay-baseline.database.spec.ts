@@ -421,6 +421,16 @@ run(
     const answered = (result: unknown) =>
       (result as { data: { stayEntry?: Record<string, unknown> } }).data
         .stayEntry;
+    /** The refusal of an action the rule version of the request does not take (AC-113): a 400 with its own code. */
+    const notInPublishedRule = (actionCode: string) => ({
+      status: 400,
+      response: {
+        code: 'ACTION_NOT_IN_PUBLISHED_RULE',
+        details: [{ actionCode }],
+      },
+    });
+    const requestsOf = (caseId: string) =>
+      scratch.db.caseActionRequest.findMany({ where: { caseId } });
     /** What a refused command was refused with: the code of the register and its details. */
     const refusal = async (promise: Promise<unknown>) => {
       const error = await promise.then(
@@ -564,68 +574,67 @@ run(
       ruleId = await publishRule(tag, [...USED]);
     });
 
-    /** A rule version naming `codes`, drafted by the author, reviewed by a second person and published (BR-42). */
-    const publishRule = async (code: string, codes: readonly string[]) => {
-      const { db } = scratch;
-      const config = new CaseConfigurationService(db as never, core);
+    /** A rule version naming `codes`, drafted and not yet checked; returns its id. */
+    const draftRule = async (
+      code: string,
+      codes: readonly string[],
+      authorId: string = id.author,
+    ) => {
+      const config = new CaseConfigurationService(scratch.db as never, core);
       const catalogued = CASE_ACTION_CATALOG.filter((a) =>
         codes.includes(a.code),
       );
       expect(catalogued.map((a) => a.code).sort()).toEqual([...codes].sort());
-      let rule = (
-        await config.create(
-          'rules',
-          {
-            code,
-            requestKey: 'draft',
-            effectiveFrom: '2026-01-01',
-            effectiveTo: '2030-01-01',
-            definition: {
-              actions: catalogued.map((a) => ({
-                code: a.code,
-                legalSources: SOURCES,
-                deadlineEffect: deadlineEffectOf(a.code),
-              })),
-            },
-          } as never,
-          { actorId: id.author },
-        )
-      ).data;
-      const reload = () =>
-        db.caseRuleVersion.findUniqueOrThrow({ where: { id: rule.id } });
-      await config.transition(
+      const drafted = await config.create(
         'rules',
-        rule.id,
-        'validate',
+        {
+          code,
+          requestKey: 'draft',
+          effectiveFrom: '2026-01-01',
+          effectiveTo: '2030-01-01',
+          definition: {
+            actions: catalogued.map((a) => ({
+              code: a.code,
+              legalSources: SOURCES,
+              deadlineEffect: deadlineEffectOf(a.code),
+            })),
+          },
+        } as never,
+        { actorId: authorId },
+      );
+      return drafted.data.id;
+    };
+
+    /** One step of the publication of a rule version, on the version as it is stored now. */
+    const ruleStep = async (
+      versionId: string,
+      step: 'validate' | 'review' | 'publish',
+      actorId: string,
+    ) => {
+      const { db } = scratch;
+      const config = new CaseConfigurationService(db as never, core);
+      const rule = await db.caseRuleVersion.findUniqueOrThrow({
+        where: { id: versionId },
+      });
+      return config.transition(
+        'rules',
+        versionId,
+        step,
         {
           expectedUpdatedAt: rule.updatedAt.toISOString(),
           expectedRevision: rule.revision,
         },
-        { actorId: id.author },
+        { actorId },
       );
-      rule = await reload();
-      await config.transition(
-        'rules',
-        rule.id,
-        'review',
-        {
-          expectedUpdatedAt: rule.updatedAt.toISOString(),
-          expectedRevision: rule.revision,
-        },
-        { actorId: id.reviewer },
-      );
-      rule = await reload();
-      await config.transition(
-        'rules',
-        rule.id,
-        'publish',
-        {
-          expectedUpdatedAt: rule.updatedAt.toISOString(),
-          expectedRevision: rule.revision,
-        },
-        { actorId: id.publisher },
-      );
-      return rule.id;
+    };
+
+    /** A rule version naming `codes`, drafted by the author, reviewed by a second person and published (BR-42). */
+    const publishRule = async (code: string, codes: readonly string[]) => {
+      const versionId = await draftRule(code, codes);
+      await ruleStep(versionId, 'validate', id.author);
+      await ruleStep(versionId, 'review', id.reviewer);
+      await ruleStep(versionId, 'publish', id.publisher);
+      return versionId;
     };
 
     afterAll(async () => {
@@ -1447,29 +1456,28 @@ run(
         expect((await requestOf(requestId)).status).toBe('DRAFT');
       });
 
-      it('the rule version published before, which does not name the action, does not take it (F3, BR-42)', async () => {
+      it('the rule version published before, which does not name the action, does not take it: nothing is drafted (F3, BR-42)', async () => {
         const before = await publishRule(
           `${tag}-before`,
           USED.filter((code) => code !== 'RESTORE_DISCONTINUED'),
         );
         const { caseId, documentId } = await fixture('DINH_CHI', null);
         const target = await fixture('DINH_CHI', null);
-        const requestId = await draft(
-          caseId,
-          documentId,
-          'RESTORE_DISCONTINUED',
-          target.caseId,
-          id.author,
-          {},
-          before,
-        );
         const written = await footprint(caseId);
 
-        await expect(submit(caseId, requestId)).rejects.toMatchObject({
-          message: 'Action absent from published rule',
-        });
+        await expect(
+          draft(
+            caseId,
+            documentId,
+            'RESTORE_DISCONTINUED',
+            target.caseId,
+            id.author,
+            {},
+            before,
+          ),
+        ).rejects.toMatchObject(notInPublishedRule('RESTORE_DISCONTINUED'));
         expect(await footprint(caseId)).toEqual(written);
-        expect((await requestOf(requestId)).status).toBe('DRAFT');
+        expect(await requestsOf(caseId)).toEqual([]);
         // Only a version that names the action is offered for it; the one published before is not.
         const capabilities = (await legal.actionCapabilities(
           caseId,
@@ -1680,29 +1688,152 @@ run(
         },
       );
 
-      it('the rule version published before, which does not name the action, does not take it (F3, BR-42)', async () => {
+      it('the rule version published before, which does not name the action, does not take it: nothing is drafted (F3, BR-42)', async () => {
         const before = await publishRule(
           `${tag}-before-dis`,
           USED.filter((code) => code !== 'DISCONTINUE_SUSPENDED'),
         );
         const { caseId, documentId } = await fixture('TAM_DINH_CHI', null);
         const target = await fixture('TAM_DINH_CHI', null);
+        const written = await footprint(caseId);
+
+        await expect(
+          draft(
+            caseId,
+            documentId,
+            'DISCONTINUE_SUSPENDED',
+            target.caseId,
+            id.author,
+            onGround,
+            before,
+          ),
+        ).rejects.toMatchObject(notInPublishedRule('DISCONTINUE_SUSPENDED'));
+        expect(await footprint(caseId)).toEqual(written);
+        expect(await requestsOf(caseId)).toEqual([]);
+      });
+    });
+
+    // ---------------------------------------------------------------------------------------------------------------
+    describe('publishing the rule version that names the two new actions (AC-113, BR-42, NF-05)', () => {
+      const GROUND = {
+        decision: { legalBasis: 'Hành vi không cấu thành tội phạm' },
+      };
+      /** A day before every rule version of any suite: what the server answers when nothing names an action. */
+      const BEFORE_ANY_RULE = '1990-01-01';
+      const reasonsOf = async (caseId: string, code: string, asOf: string) => {
+        const answer = (await legal.actionCapabilities(
+          caseId,
+          asAuthor(),
+          undefined,
+          asOf,
+        )) as { data: { actions: { code: string; reasons: string[] }[] } };
+        return answer.data.actions.find((a) => a.code === code)!.reasons;
+      };
+      /** A case brought to the state each new action starts from. */
+      const startingCase = async (leadingAction: UsedCode) => {
+        const made = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(
+          made.caseId,
+          made.documentId,
+          leadingAction,
+          target.caseId,
+        );
+        return { ...made, targetCaseId: target.caseId };
+      };
+
+      it('refused until a second person has reviewed it and it is published; then both can be filed', async () => {
+        const filings = [
+          {
+            code: 'DISCONTINUE_SUSPENDED' as const,
+            made: await startingCase('SUSPEND_INITIAL'),
+            extra: GROUND,
+          },
+          {
+            code: 'RESTORE_DISCONTINUED' as const,
+            made: await startingCase('DISCONTINUE_INITIAL'),
+            extra: {},
+          },
+        ];
+        // Somebody who holds both capabilities drafts the version: only the second person rule stands in the way.
+        const version = await draftRule(`${tag}-publish`, USED, id.dual);
+        const refusedEverywhere = async () => {
+          for (const { code, made, extra } of filings) {
+            const written = await footprint(made.caseId);
+            const drafted = await requestsOf(made.caseId);
+            await expect(
+              draft(
+                made.caseId,
+                made.documentId,
+                code,
+                made.targetCaseId,
+                id.author,
+                extra,
+                version,
+              ),
+            ).rejects.toMatchObject(notInPublishedRule(code));
+            expect(await footprint(made.caseId)).toEqual(written);
+            expect(await requestsOf(made.caseId)).toEqual(drafted);
+            expect(
+              await reasonsOf(made.caseId, code, BEFORE_ANY_RULE),
+            ).toContain('ACTION_NOT_IN_PUBLISHED_RULE');
+          }
+        };
+
+        await refusedEverywhere();
+        await ruleStep(version, 'validate', id.dual);
+        await expect(ruleStep(version, 'review', id.dual)).rejects.toThrow(
+          'Independent reviewer and validated revision required',
+        );
+        await refusedEverywhere();
+        await ruleStep(version, 'review', id.reviewer);
+        await refusedEverywhere();
+        await ruleStep(version, 'publish', id.publisher);
+
+        for (const { code, made, extra } of filings) {
+          expect(
+            await reasonsOf(made.caseId, code, EFFECTIVE_DAY),
+          ).not.toContain('ACTION_NOT_IN_PUBLISHED_RULE');
+          const requestId = await draft(
+            made.caseId,
+            made.documentId,
+            code,
+            made.targetCaseId,
+            id.author,
+            extra,
+            version,
+          );
+          await submit(made.caseId, requestId);
+          expect((await requestOf(requestId)).status).toBe('SUBMITTED');
+        }
+      });
+
+      it('a request pinned to a version that lacks its action is refused at submission with the same code', async () => {
+        const without = await publishRule(
+          `${tag}-without-suspend`,
+          USED.filter((code) => code !== 'SUSPEND_INITIAL'),
+        );
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         const requestId = await draft(
           caseId,
           documentId,
-          'DISCONTINUE_SUSPENDED',
+          'SUSPEND_INITIAL',
           target.caseId,
           id.author,
-          onGround,
-          before,
+          {},
+          without,
         );
         const written = await footprint(caseId);
 
         await expect(submit(caseId, requestId)).rejects.toMatchObject({
+          ...notInPublishedRule('SUSPEND_INITIAL'),
           message: 'Action absent from published rule',
         });
         expect(await footprint(caseId)).toEqual(written);
-        expect((await requestOf(requestId)).status).toBe('DRAFT');
       });
     });
 

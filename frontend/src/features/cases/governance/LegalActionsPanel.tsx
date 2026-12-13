@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
+import { stayCodeMessage } from "@/features/stay-register/errors";
 import { CASE_CANONICAL_FIELDS } from "../canonical-fields";
 import {
   Panel,
@@ -29,6 +30,11 @@ const additionalLabels: Record<string, string> = {
   LINK_SOURCE: "Liên kết nguồn hồ sơ",
   CLASSIFY_SENSITIVITY: "Thay đổi mức hạn chế hồ sơ",
 };
+// Each runs only under a published rule version that names it (BR-42, AC-113).
+const actionsAwaitingPublication = [
+  "RESTORE_DISCONTINUED",
+  "DISCONTINUE_SUSPENDED",
+];
 const decisionLabels = {
   type: "Loại quyết định",
   number: "Số quyết định",
@@ -133,6 +139,18 @@ export function LegalActionsPanel({
       : data.readiness
   ).find((action) => action.code === code);
   const selectedRules = ready?.ruleVersionIds ?? [];
+  const actionLabel = (value: string) =>
+    data.actions.find((action) => action.code === value)?.label ??
+    additionalLabels[value] ??
+    value;
+  // A button of its own for the one that starts from the case's state: locked, with the reason, until published.
+  const awaiting = can(data, "operate")
+    ? data.readiness.filter(
+        (action) =>
+          actionsAwaitingPublication.includes(action.code) &&
+          !action.reasons.includes("SOURCE_STATUS_MISMATCH"),
+      )
+    : [];
   const decision = (payload.decision as Record<string, unknown>) ?? {};
   const change = (key: string, value: unknown) =>
     setPayload((previous) => ({ ...previous, [key]: value }));
@@ -159,6 +177,10 @@ export function LegalActionsPanel({
           ?.effectiveDate ?? "",
       ),
     );
+  };
+  const openAction = (value: string) => {
+    chooseRequest("");
+    setCode(value);
   };
   const draft = async () => {
     if (!code || !data.snapshot) return;
@@ -193,11 +215,34 @@ export function LegalActionsPanel({
           minh giai đoạn được hiển thị rõ; dự thảo không tự làm thay đổi trạng
           thái.
         </p>
+        {awaiting.map((action) => {
+          const unpublished = action.reasons.includes(
+            "ACTION_NOT_IN_PUBLISHED_RULE",
+          );
+          return (
+            <div
+              key={action.code}
+              className="flex flex-wrap items-center gap-3"
+            >
+              <Button
+                disabled={unpublished}
+                onClick={() => openAction(action.code)}
+              >
+                {actionLabel(action.code)}
+              </Button>
+              {unpublished && (
+                <p className="text-sm text-amber-700">
+                  {stayCodeMessage("ACTION_NOT_IN_PUBLISHED_RULE")}
+                </p>
+              )}
+            </div>
+          );
+        })}
         <Lookup
           label="Dự thảo cần xử lý"
           rows={data.requests.map((row) => ({
             ...row,
-            name: `${data.actions.find((action) => action.code === row.actionCode)?.label ?? additionalLabels[String(row.actionCode)] ?? row.actionCode} · ${row.id} · phiên bản ${row.revision}`,
+            name: `${actionLabel(String(row.actionCode))} · ${row.id} · phiên bản ${row.revision}`,
           }))}
           required={false}
           value={requestId}
@@ -224,8 +269,7 @@ export function LegalActionsPanel({
               disabled={!!request}
               options={data.actions.map((action) => ({
                 value: action.code,
-                label:
-                  action.label ?? additionalLabels[action.code] ?? action.code,
+                label: actionLabel(action.code),
               }))}
               onChange={(value) => {
                 setCode(value);
@@ -253,7 +297,7 @@ export function LegalActionsPanel({
                   : "Chưa đủ điều kiện thực hiện"}
               </p>
               {ready.reasons.map((reason) => (
-                <p key={reason}>{reason}</p>
+                <p key={reason}>{stayCodeMessage(reason) ?? reason}</p>
               ))}
               {ready.requiredFields.length > 0 && (
                 <p>Hồ sơ cần bổ sung: {ready.requiredFields.join(", ")}</p>

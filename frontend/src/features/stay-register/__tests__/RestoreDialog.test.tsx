@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { RestoreDialog, type RestoreDialogProps } from '../components/RestoreDialog';
 import { restoreTargetOf } from '../restoreTarget';
 
@@ -248,7 +249,7 @@ describe('RestoreDialog: confirming', () => {
     await fillValid();
     await confirm();
     expect(screen.getByTestId('restore-decision-date-error')).toHaveTextContent(
-      'Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ.',
+      L.errors.STAY_RESTORE_DATE_BEFORE_DECISION,
     );
     expect(screen.queryByTestId('restore-done')).toBeNull();
   });

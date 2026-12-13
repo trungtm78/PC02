@@ -5,11 +5,15 @@ import {
   waitFor,
   act,
 } from "./render-governance";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MemoryRouter } from "react-router-dom";
 import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, expect, it, vi } from "vitest";
 import inventory from "../../../../../../docs/requirements/case-governance/action-inventory.json";
 import { api } from "@/lib/api";
+import { stayCodeMessage } from "@/features/stay-register/errors";
 import { stayRegister } from "@/locales/stayRegister.vi";
 import { LegalActionsPanel } from "../LegalActionsPanel";
 import { emptyWorkspace, type WorkspaceData } from "../shared";
@@ -515,4 +519,130 @@ it("keeps showing what the server said for a refusal that is not of the register
   expect(
     await screen.findByText("Published verified rule required"),
   ).toBeInTheDocument();
+});
+
+// AC-113, BR-42: the two new actions run only under a published rule version that names them.
+const NOT_PUBLISHED =
+  "Chưa dùng được: phiên bản quy tắc chứa hành động này chưa được phát hành";
+
+/** The readiness the server answers for a case where `unpublished` wait for a rule version and `elsewhere` do not apply. */
+function readinessWith(unpublished: string[], elsewhere: string[] = []) {
+  return actions.map((action) => {
+    const waiting = unpublished.includes(action.code);
+    return {
+      code: action.code,
+      allowed: !waiting && !elsewhere.includes(action.code),
+      ready: false,
+      reasons: [
+        ...(waiting ? ["ACTION_NOT_IN_PUBLISHED_RULE"] : []),
+        ...(elsewhere.includes(action.code) ? ["SOURCE_STATUS_MISMATCH"] : []),
+      ],
+      requiredFields: [],
+      ruleVersionIds: waiting ? [] : ["rule1"],
+    };
+  });
+}
+const actionButton = (action: { label: string }) =>
+  screen.queryByRole("button", { name: action.label });
+
+it.each([
+  [discontinueSuspended, restoreDiscontinued],
+  [restoreDiscontinued, discontinueSuspended],
+])(
+  "shows the action of the case's state ($code) as a locked button saying why, before anything is chosen",
+  (offered, other) => {
+    mount(
+      data({
+        readiness: readinessWith([offered.code, other.code], [other.code]),
+      }),
+    );
+    expect(actionButton(offered)).toBeDisabled();
+    expect(screen.getAllByText(NOT_PUBLISHED)).toHaveLength(1);
+    expect(actionButton(other)).toBeNull();
+  },
+);
+
+it("says why in the same words once the unpublished action is chosen, keeps the draft locked and shows no code", () => {
+  mount(
+    data({
+      readiness: readinessWith(
+        [discontinueSuspended.code],
+        [restoreDiscontinued.code],
+      ),
+    }),
+  );
+  change("Thao tác nghiệp vụ", discontinueSuspended.code);
+  // Once beside the button of the action, once in the conditions of the chosen action.
+  expect(screen.getAllByText(NOT_PUBLISHED)).toHaveLength(2);
+  expect(
+    screen.getByRole("button", { name: "Lưu dự thảo quyết định" }),
+  ).toBeDisabled();
+  expect(screen.queryByText("ACTION_NOT_IN_PUBLISHED_RULE")).toBeNull();
+});
+
+it("once published, the button opens the action in the form, leaving any draft being read, and says nothing", async () => {
+  mount(
+    data({
+      readiness: readinessWith([], [restoreDiscontinued.code]),
+      requests: [
+        {
+          id: "r1",
+          actionCode: "CONCLUDE_INITIAL",
+          ruleVersionId: "rule1",
+          revision: 1,
+          status: "DRAFT",
+          updatedAt: version,
+          authorId: "reviewer",
+          payload: { decision },
+        },
+      ],
+    }),
+  );
+  change("Dự thảo cần xử lý", "r1");
+  fireEvent.click(actionButton(discontinueSuspended)!);
+  expect(screen.getByLabelText("Thao tác nghiệp vụ")).toHaveValue(
+    discontinueSuspended.code,
+  );
+  expect(screen.getByLabelText("Dự thảo cần xử lý")).toHaveValue("");
+  expect(screen.getByLabelText("Số quyết định")).toHaveValue("");
+  expect(screen.queryByText(NOT_PUBLISHED)).toBeNull();
+  await act(async () => {
+    await Promise.resolve();
+  });
+});
+
+it("offers no action button to somebody who may not operate the case", () => {
+  mount(
+    data({
+      capabilities: { enabled: true, canEdit: true, actorId: "reader" },
+      readiness: readinessWith([discontinueSuspended.code]),
+    }),
+  );
+  expect(actionButton(discontinueSuspended)).toBeNull();
+  expect(screen.queryByText(NOT_PUBLISHED)).toBeNull();
+});
+
+it("says a refusal of the server for an unpublished action in the same words, never as its code", async () => {
+  await submitDraft(
+    refused(400, "ACTION_NOT_IN_PUBLISHED_RULE", [
+      { actionCode: discontinueSuspended.code },
+    ]),
+  );
+  expect(await screen.findByText(NOT_PUBLISHED)).toBeInTheDocument();
+  expect(
+    screen.queryByText(/ACTION_NOT_IN_PUBLISHED_RULE|actionCode/),
+  ).toBeNull();
+});
+
+it("uses the wire code the server declares (a renamed code would leave the screen without words)", () => {
+  const server = readFileSync(
+    resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../../../../backend/src/cases/governance/legal-action.catalog.ts",
+    ),
+    "utf8",
+  );
+  const code = /ACTION_NOT_IN_PUBLISHED_RULE =\s*'([A-Z_]+)'/.exec(server)?.[1];
+  expect(code).toBeTruthy();
+  expect(stayCodeMessage(code!)).toBe(NOT_PUBLISHED);
 });

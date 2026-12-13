@@ -34,7 +34,11 @@ import {
   ADDITIONAL_ACTIONS,
   validateRuleDefinition,
 } from './configuration.validation';
-import { CASE_ACTION_CATALOG } from './legal-action.catalog';
+import {
+  ACTION_NOT_IN_PUBLISHED_RULE,
+  ACTIONS_AWAITING_PUBLICATION,
+  CASE_ACTION_CATALOG,
+} from './legal-action.catalog';
 import {
   nativePolicyAliases,
   isPublishedFieldSchema,
@@ -56,6 +60,7 @@ import {
   ownFact,
 } from './legal-workflow.validation';
 import {
+  actionNotInPublishedRule,
   planLegalAction,
   type LegalActionPlan,
 } from './legal-action.validation';
@@ -65,6 +70,18 @@ import {
   previousRecordLimitation,
 } from '../../stay-register/stay-limitation.service';
 type Tx = Prisma.TransactionClient;
+/** What a rule version says of an action; `undefined` when it does not name it (a draft may not be well formed). */
+function namedAction(
+  definition: unknown,
+  code: string,
+): Record<string, unknown> | undefined {
+  const actions = (definition as { actions?: unknown } | null)?.actions;
+  return Array.isArray(actions)
+    ? ((actions as (Record<string, unknown> | null)[]).find(
+        (action) => action?.code === code,
+      ) ?? undefined)
+    : undefined;
+}
 /** The register entry an execution opened or closed, as the executor is answered (AC-98). */
 export interface ExecutedStayEntry {
   id: string;
@@ -220,11 +237,14 @@ export class LegalWorkflowService {
           rule.approvedRevision === rule.revision &&
           !!rule.reviewedById &&
           rule.reviewedById !== rule.authorId &&
-          (object(rule.definition).actions as Record<string, unknown>[]).some(
-            (a) => a.code === code,
-          ),
+          !!namedAction(rule.definition, code),
       );
-      if (!usable.length) reasons.push('PUBLISHED_RULE_REQUIRED');
+      if (!usable.length)
+        reasons.push(
+          ACTIONS_AWAITING_PUBLICATION.has(code)
+            ? ACTION_NOT_IN_PUBLISHED_RULE
+            : 'PUBLISHED_RULE_REQUIRED',
+        );
       if (
         code === 'DISCONTINUE_EXPIRED' &&
         !(await this.prisma.caseDecision.findFirst({
@@ -237,9 +257,7 @@ export class LegalWorkflowService {
         reasons.push('APPROVED_EXPIRATION_EVALUATION_REQUIRED');
       if (
         usable.some((rule) => {
-          const a = (
-            object(rule.definition).actions as Record<string, unknown>[]
-          ).find((x) => x.code === code)!;
+          const a = namedAction(rule.definition, code)!;
           const paths = [
             ...((a.requiredFields ?? []) as string[]),
             ...(a.deadlineEffect ? getDeadlineEffectRequiredInputs(a) : []),
@@ -432,7 +450,14 @@ export class LegalWorkflowService {
         const rule = await tx.caseRuleVersion.findUnique({
           where: { id: dto.ruleVersionId },
         });
-        if (!rule || rule.status !== 'PUBLISHED' || !rule.sourceVerified)
+        const published = rule?.status === 'PUBLISHED' && rule.sourceVerified;
+        // Refused before anything is drafted, and in the same words for a version not published yet (AC-113).
+        if (
+          ACTIONS_AWAITING_PUBLICATION.has(dto.actionCode) &&
+          !(published && namedAction(rule.definition, dto.actionCode))
+        )
+          throw actionNotInPublishedRule(dto.actionCode);
+        if (!rule || !published)
           throw new BadRequestException(
             'Published legally verified rule required',
           );
@@ -573,11 +598,8 @@ export class LegalWorkflowService {
       (rule.effectiveTo && date >= rule.effectiveTo)
     )
       throw new BadRequestException('Rule outside legal effective interval');
-    const definition = (
-      object(rule.definition).actions as Record<string, unknown>[]
-    ).find((a) => a.code === row.actionCode);
-    if (!definition)
-      throw new BadRequestException('Action absent from published rule');
+    const definition = namedAction(rule.definition, row.actionCode);
+    if (!definition) throw actionNotInPublishedRule(row.actionCode);
     if (record.fieldDefinitionVersionId) {
       const fields = await tx.caseFieldDefinitionVersion.findUnique({
         where: { id: record.fieldDefinitionVersionId },

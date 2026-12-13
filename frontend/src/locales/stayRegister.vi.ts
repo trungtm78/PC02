@@ -292,7 +292,7 @@ export const stayRegister = {
     STAY_RESTORE_TARGET_NOT_ALLOWED:
       'Vụ việc không trở về được trạng thái đã chọn. Chọn trạng thái khác; "Đã phân công" cần Vụ việc đã có người được phân công.',
     STAY_RESTORE_DATE_BEFORE_DECISION:
-      'Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ.',
+      'Ngày quyết định phục hồi không được trước ngày của quyết định tạm đình chỉ hoặc đình chỉ được phục hồi.',
     STAY_RESTORE_LIMITATION_EXPIRED:
       'Bản ghi đã hết thời hiệu nên không phục hồi được. Người có quyền sửa thời hiệu cần sửa ngày hết thời hiệu kèm lý do trước.',
     STAY_RESTORE_RECORD_UNSUPPORTED:
@@ -346,6 +346,14 @@ export const stayRegister = {
     STAY_SETTING_TOO_LARGE: 'Giá trị vượt quá mức cho phép.',
     STAY_SETTING_THRESHOLDS_NOT_DECREASING:
       'Ba ngưỡng cảnh báo phải giảm dần: Xanh lớn hơn Vàng, Vàng lớn hơn Đỏ.',
+  } as Record<string, string>,
+
+  /**
+   * By code of the legal actions of a case (`cases/governance`): an action no published rule version names yet
+   * (BR-42, AC-113). The Case form and the register screens say it in the same words.
+   */
+  legalActionErrors: {
+    ACTION_NOT_IN_PUBLISHED_RULE: 'Chưa dùng được: phiên bản quy tắc chứa hành động này chưa được phát hành',
   } as Record<string, string>,
 
   /** By code of a cell the Excel import could not read (`stay-import/cell-parsers.ts`). */

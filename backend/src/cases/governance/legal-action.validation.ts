@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { CaseInvestigationPhase, CaseStatus } from '@prisma/client';
 import {
+  ACTION_NOT_IN_PUBLISHED_RULE,
   CASE_ACTION_CATALOG,
   STAY_REGISTER_EFFECTS,
   type StayRegisterEffect,
@@ -16,6 +17,16 @@ import {
   validateDecision,
   type RegisterGroup,
 } from './legal-workflow.validation';
+/** The rule version of a request does not take its action (AC-113): refused with a code the screens have words for. */
+export function actionNotInPublishedRule(
+  actionCode: string,
+): BadRequestException {
+  return new BadRequestException({
+    code: ACTION_NOT_IN_PUBLISHED_RULE,
+    message: 'Action absent from published rule',
+    details: [{ actionCode }],
+  });
+}
 /** What an action, once executed, does to the case and to the stay registers. */
 export interface LegalActionPlan {
   status: CaseStatus;
