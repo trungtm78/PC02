@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { CaseStatus, IncidentStatus, PetitionStatus, type PrismaClient } from '@prisma/client';
 import { addDays, endOfDay, startOfDay, subDays, subHours } from 'date-fns';
 import { setEnforcement } from '../authz/enforcement';
-import { TRANG_THAI_KET_THUC } from '../common/trang-thai/trang-thai-ket-thuc';
+import { laKetThuc, TRANG_THAI_KET_THUC, TRANG_THAI_TAM_DINH_CHI } from '../common/trang-thai/trang-thai-ket-thuc';
 import { ROLE_NAMES } from '../common/constants/role.constants';
 import { openScratchDatabase, type ScratchDatabase } from '../common/testing/scratch-database';
 import { takeTurnOnSharedRow } from '../common/testing/shared-row-turn';
 import { PushService } from '../push/push.service';
-import { DeadlineScheduler } from './deadline.scheduler';
+import { DeadlineScheduler, REMINDER_RESOLVED_STATUSES } from './deadline.scheduler';
 
 /**
  * REGRESSION CONTRACT: the daily deadline reminder as it works TODAY, on a real PostgreSQL. Records without a
@@ -66,7 +66,7 @@ const WARNING_KEY = 'CANH_BAO_SAP_HAN';
 /** Not the default (7): a record 6 days ahead tells the two apart. */
 const WARNING_DAYS = 5;
 
-/** The statuses the scheduler itself treats as finished: a record in one of them is never reminded. */
+/** The statuses the scheduler leaves out (resolved ones and, for a case and an incident, the suspended one): a record in one of them is never reminded. */
 const SILENT = {
   case: [CaseStatus.DINH_CHI, CaseStatus.TAM_DINH_CHI, CaseStatus.DA_LUU_TRU, CaseStatus.DA_KET_LUAN] as string[],
   incident: [
@@ -412,7 +412,7 @@ run('the daily deadline reminder, on PostgreSQL', () => {
           .sort();
       const allBut = (statuses: string[], silent: string[]) => statuses.filter((s) => !silent.includes(s)).sort();
 
-      it('an incident: every status except the eleven the scheduler treats as finished (suspended is one of them)', async () => {
+      it('an incident: every status except the eleven the scheduler leaves out (suspended is one of them: paused)', async () => {
         expect(SILENT.incident).toHaveLength(11);
         expect(await reminded('INCIDENT_OVERDUE', `${tag} trạng thái `)).toEqual(allBut(Object.values(IncidentStatus), SILENT.incident));
       });
@@ -526,14 +526,16 @@ run('the daily deadline reminder, on PostgreSQL', () => {
   });
 
   /**
-   * SPEC AC-R08 (reminders), as-is H8: the reminder of TODAY does not remind a record in Tam dinh chi (TAM_DINH_CHI) of
-   * a Vu viec or a Vu an, for the wrong reason: the scheduler lists the status among the statuses it treats as FINISHED
-   * (`TERMINAL_CASE_STATUSES`, `TERMINAL_INCIDENT_STATUSES`), next to the resolved and the terminated ones. Nothing in
-   * it says "paused". A petition in TAM_DINH_CHI is NOT in the scheduler's list and is reminded like a working one.
+   * SPEC AC-R08 (reminders), as-is H8/L6: the reminder does not remind a record in Tam dinh chi (TAM_DINH_CHI) of a Vu
+   * viec or a Vu an, and it does so for the RIGHT reason: the record is PAUSED, not finished. The scheduler keeps its
+   * list of resolved statuses (`REMINDER_RESOLVED_STATUSES`) free of TAM_DINH_CHI and adds the shared "paused" group
+   * (`TRANG_THAI_TAM_DINH_CHI`) to the exclusion. What a user sees did not change: the same statuses are silent. A petition
+   * in TAM_DINH_CHI is still reminded like a working one (the scheduler never listed it, and that stays).
    *
-   * Pinned in three ways: by what a run tells (overdue and near, to the same people as for a working record), by what
-   * the scheduler asks the database (the status exclusion is one list, with the finished statuses in it), and by what
-   * happens when the record is worked again (it is reminded at once, to the same people).
+   * Pinned in four ways: by what a run tells (overdue and near, to the same people as for a working record), by what
+   * the scheduler asks the database (one exclusion made of the resolved statuses and the paused group), by what happens
+   * when the record is worked again (it is reminded at once, to the same people), and by what happens when it is
+   * restored the way the register restores it: working again WITH A NEW DEADLINE, which is then the one reminded about.
    */
   describe('a record in TAM_DINH_CHI', () => {
     const record: Record<string, { id: string }> = {};
@@ -574,6 +576,8 @@ run('the daily deadline reminder, on PostgreSQL', () => {
       record.caseNear = await aCase('tdc vụ án còn ba ngày', { ...open, status: 'TAM_DINH_CHI', deadline: noonIn(3) });
       record.caseResolved = await aCase('tdc đối chứng đã kết luận', { ...open, status: 'DA_KET_LUAN', deadline: subDays(now, 2) });
       record.caseResumed = await aCase('tdc vụ án được phục hồi', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.incidentRestored = await incident('tdc vụ việc phục hồi hạn mới', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
+      record.caseRestored = await aCase('tdc vụ án phục hồi hạn mới', { ...open, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
       record.petitionOverdue = await petition('tdc đơn quá hạn', { ...entered, status: 'TAM_DINH_CHI', deadline: subDays(now, 2) });
       record.petitionNear = await petition('tdc đơn còn ba ngày', { ...entered, status: 'TAM_DINH_CHI', deadline: noonIn(3) });
 
@@ -605,16 +609,30 @@ run('the daily deadline reminder, on PostgreSQL', () => {
       expect(await scratch.db.overdueNotification.count({ where: { resourceId: { in: ids } } })).toBe(0);
     });
 
-    it('the reason: the exclusion is one list of statuses the scheduler treats as FINISHED, and TAM_DINH_CHI is in it with the resolved ones', () => {
+    it('the reason: the exclusion is the resolved statuses plus the PAUSED group, and a suspended record is not among the resolved', () => {
       const of = (model: 'case' | 'incident' | 'petition') => asked.filter((a) => a.model === model);
       // Each kind is looked at twice (overdue, near), with the same exclusion.
-      expect(of('case').map((a) => a.where.status?.notIn)).toEqual([SILENT.case, SILENT.case]);
-      expect(of('incident').map((a) => a.where.status?.notIn)).toEqual([SILENT.incident, SILENT.incident]);
-      expect(SILENT.case).toEqual(expect.arrayContaining(['TAM_DINH_CHI', 'DA_KET_LUAN', 'DINH_CHI']));
-      expect(SILENT.incident).toEqual(expect.arrayContaining(['TAM_DINH_CHI', 'DA_GIAI_QUYET', 'KHONG_KHOI_TO']));
-      // The petition list has no suspended status in it.
+      expect(of('case').map((a) => a.where.status?.notIn)).toEqual([
+        [...REMINDER_RESOLVED_STATUSES.case, ...TRANG_THAI_TAM_DINH_CHI.case],
+        [...REMINDER_RESOLVED_STATUSES.case, ...TRANG_THAI_TAM_DINH_CHI.case],
+      ]);
+      expect(of('incident').map((a) => a.where.status?.notIn)).toEqual([
+        [...REMINDER_RESOLVED_STATUSES.incident, ...TRANG_THAI_TAM_DINH_CHI.incident],
+        [...REMINDER_RESOLVED_STATUSES.incident, ...TRANG_THAI_TAM_DINH_CHI.incident],
+      ]);
+      // The statuses left out are exactly the ones left out before this change: nothing else became silent or loud.
+      expect(of('case')[0].where.status?.notIn?.slice().sort()).toEqual(SILENT.case.slice().sort());
+      expect(of('incident')[0].where.status?.notIn?.slice().sort()).toEqual(SILENT.incident.slice().sort());
+      // Suspended is paused, never "finished": not among the resolved statuses, not finished by the shared definition.
+      for (const kind of ['case', 'incident'] as const) {
+        expect(REMINDER_RESOLVED_STATUSES[kind]).not.toContain('TAM_DINH_CHI');
+        expect(laKetThuc(kind, 'TAM_DINH_CHI')).toBe(false);
+        expect(TRANG_THAI_TAM_DINH_CHI[kind]).toEqual(['TAM_DINH_CHI']);
+      }
+      // The petition list is untouched: no suspended status in it, and a suspended petition is still reminded.
       expect(of('petition').map((a) => a.where.status?.notIn)).toEqual([SILENT.petition, SILENT.petition]);
       expect(SILENT.petition).not.toContain('TAM_DINH_CHI');
+      expect(REMINDER_RESOLVED_STATUSES.petition).toEqual(SILENT.petition);
     });
 
     it('once the record is worked again it is reminded at the next run, to the same people', async () => {
@@ -626,6 +644,23 @@ run('the daily deadline reminder, on PostgreSQL', () => {
 
       expect(await noticesFor(link('incidents', 'incidentResumed'))).toEqual(['INCIDENT_OVERDUE grantee', 'INCIDENT_OVERDUE investigator', 'INCIDENT_OVERDUE member']);
       expect(await noticesFor(link('cases', 'caseResumed'))).toEqual(['CASE_OVERDUE grantee', 'CASE_OVERDUE investigator', 'CASE_OVERDUE member']);
+    });
+
+    it('once the record is restored with a NEW deadline, the reminder follows that deadline: near, not overdue, to the same people', async () => {
+      const restoredDeadline = new Date(addDays(startOfDay(new Date()), 3).getTime() + 12 * 3_600_000);
+      expect(await noticesFor(link('incidents', 'incidentRestored'))).toEqual([]);
+      expect(await noticesFor(link('cases', 'caseRestored'))).toEqual([]);
+      await scratch.db.incident.update({ where: { id: record.incidentRestored.id }, data: { status: 'DANG_XAC_MINH', deadline: restoredDeadline } });
+      await scratch.db.case.update({ where: { id: record.caseRestored.id }, data: { status: 'DANG_DIEU_TRA', deadline: restoredDeadline } });
+
+      await recording.checkDeadlines();
+
+      expect(await noticesFor(link('incidents', 'incidentRestored'))).toEqual([
+        'INCIDENT_DEADLINE_NEAR grantee',
+        'INCIDENT_DEADLINE_NEAR investigator',
+        'INCIDENT_DEADLINE_NEAR member',
+      ]);
+      expect(await noticesFor(link('cases', 'caseRestored'))).toEqual(['CASE_DEADLINE_NEAR grantee', 'CASE_DEADLINE_NEAR investigator', 'CASE_DEADLINE_NEAR member']);
     });
   });
 });

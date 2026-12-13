@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
 import { ROLE_NAMES } from '../common/constants/role.constants';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
+import { TRANG_THAI_TAM_DINH_CHI } from '../common/trang-thai/trang-thai-ket-thuc';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import type { RecordKind } from '../processing-flow/gateway/record-snapshot';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
@@ -18,30 +19,46 @@ const REMINDERS_SWITCH = 'processing_flow_reminders';
 /** Above this many ids the exclusion is done in memory instead of with `NOT IN (...)`. */
 export const MAX_NOT_IN_IDS = 5000;
 
-const TERMINAL_CASE_STATUSES: CaseStatus[] = [
-  CaseStatus.DINH_CHI,
-  CaseStatus.TAM_DINH_CHI,
-  CaseStatus.DA_LUU_TRU,
-  CaseStatus.DA_KET_LUAN,
-];
-const TERMINAL_INCIDENT_STATUSES: IncidentStatus[] = [
-  IncidentStatus.TAM_DINH_CHI,
-  IncidentStatus.DA_GIAI_QUYET,
-  IncidentStatus.DA_CHUYEN_VU_AN,
-  IncidentStatus.KHONG_KHOI_TO,
-  IncidentStatus.CHUYEN_XPHC,
-  IncidentStatus.TDC_HET_THOI_HIEU,
-  IncidentStatus.TDC_HTH_KHONG_KT,
-  IncidentStatus.PHUC_HOI_NGUON_TIN,
-  IncidentStatus.DA_CHUYEN_DON_VI,
-  IncidentStatus.DA_NHAP_VU_KHAC,
-  IncidentStatus.PHAN_LOAI_DAN_SU,
-];
-const TERMINAL_PETITION_STATUSES: PetitionStatus[] = [
-  PetitionStatus.DA_GIAI_QUYET,
-  PetitionStatus.DA_CHUYEN_VU_VIEC,
-  PetitionStatus.DA_CHUYEN_VU_AN,
-];
+/**
+ * The statuses of a record the reminder treats as RESOLVED: nobody is reminded about a record in one of them.
+ *
+ * This is the reminder's own list and it is NOT the shared `TRANG_THAI_KET_THUC`: the two differ on purpose, because
+ * what a user is reminded about must not change when the shared definition of "finished" is widened (for example an
+ * incident in `DINH_CHI` is still reminded, and one in `PHUC_HOI_NGUON_TIN` is not). `TAM_DINH_CHI` is not here: a
+ * suspended record is paused, not resolved (see `PAUSED_STATUSES`).
+ */
+export const REMINDER_RESOLVED_STATUSES = {
+  case: [CaseStatus.DINH_CHI, CaseStatus.DA_LUU_TRU, CaseStatus.DA_KET_LUAN] as CaseStatus[],
+  incident: [
+    IncidentStatus.DA_GIAI_QUYET,
+    IncidentStatus.DA_CHUYEN_VU_AN,
+    IncidentStatus.KHONG_KHOI_TO,
+    IncidentStatus.CHUYEN_XPHC,
+    IncidentStatus.TDC_HET_THOI_HIEU,
+    IncidentStatus.TDC_HTH_KHONG_KT,
+    IncidentStatus.PHUC_HOI_NGUON_TIN,
+    IncidentStatus.DA_CHUYEN_DON_VI,
+    IncidentStatus.DA_NHAP_VU_KHAC,
+    IncidentStatus.PHAN_LOAI_DAN_SU,
+  ] as IncidentStatus[],
+  petition: [PetitionStatus.DA_GIAI_QUYET, PetitionStatus.DA_CHUYEN_VU_VIEC, PetitionStatus.DA_CHUYEN_VU_AN] as PetitionStatus[],
+} as const;
+
+/**
+ * The statuses of a record that is PAUSED (suspended, `TAM_DINH_CHI`): the unit has stopped working on it and may resume
+ * it, and its processing clock is stopped, so there is no deadline to remind about until it is restored (the restore sets
+ * a new deadline, and the reminder then follows that one). Taken from the shared group, not typed again here.
+ *
+ * Only a case and an incident are paused for the reminder: a suspended petition has always been reminded like a working one.
+ */
+const PAUSED_STATUSES = {
+  case: TRANG_THAI_TAM_DINH_CHI.case,
+  incident: TRANG_THAI_TAM_DINH_CHI.incident,
+} as const;
+
+const NOT_REMINDED_CASE_STATUSES: CaseStatus[] = [...REMINDER_RESOLVED_STATUSES.case, ...PAUSED_STATUSES.case];
+const NOT_REMINDED_INCIDENT_STATUSES: IncidentStatus[] = [...REMINDER_RESOLVED_STATUSES.incident, ...PAUSED_STATUSES.incident];
+const NOT_REMINDED_PETITION_STATUSES: PetitionStatus[] = REMINDER_RESOLVED_STATUSES.petition;
 
 @Injectable()
 export class DeadlineScheduler {
@@ -190,7 +207,7 @@ export class DeadlineScheduler {
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { lt: today },
-        status: { notIn: TERMINAL_CASE_STATUSES },
+        status: { notIn: NOT_REMINDED_CASE_STATUSES },
         deletedAt: null,
         OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
       },
@@ -224,7 +241,7 @@ export class DeadlineScheduler {
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { gte: today, lte: inWarnDays },
-        status: { notIn: TERMINAL_CASE_STATUSES },
+        status: { notIn: NOT_REMINDED_CASE_STATUSES },
         deletedAt: null,
         OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
       },
@@ -262,7 +279,7 @@ export class DeadlineScheduler {
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { lt: today },
-        status: { notIn: TERMINAL_INCIDENT_STATUSES },
+        status: { notIn: NOT_REMINDED_INCIDENT_STATUSES },
         deletedAt: null,
         OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
       },
@@ -296,7 +313,7 @@ export class DeadlineScheduler {
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { gte: today, lte: inWarnDays },
-        status: { notIn: TERMINAL_INCIDENT_STATUSES },
+        status: { notIn: NOT_REMINDED_INCIDENT_STATUSES },
         deletedAt: null,
         OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
       },
@@ -335,7 +352,7 @@ export class DeadlineScheduler {
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { lt: today },
-        status: { notIn: TERMINAL_PETITION_STATUSES },
+        status: { notIn: NOT_REMINDED_PETITION_STATUSES },
         deletedAt: null,
         OR: [{ enteredById: { not: null } }, { assignedTeamId: { not: null } }],
       },
@@ -369,7 +386,7 @@ export class DeadlineScheduler {
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { gte: today, lte: inWarnDays },
-        status: { notIn: TERMINAL_PETITION_STATUSES },
+        status: { notIn: NOT_REMINDED_PETITION_STATUSES },
         deletedAt: null,
         OR: [{ enteredById: { not: null } }, { assignedTeamId: { not: null } }],
       },

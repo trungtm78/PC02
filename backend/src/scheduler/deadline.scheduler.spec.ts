@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DeadlineScheduler } from './deadline.scheduler';
+import { DeadlineScheduler, REMINDER_RESOLVED_STATUSES } from './deadline.scheduler';
+import { TRANG_THAI_TAM_DINH_CHI } from '../common/trang-thai/trang-thai-ket-thuc';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
 
@@ -383,5 +384,29 @@ describe('DeadlineScheduler', () => {
     expect(mockPushService.sendToUser).toHaveBeenCalledTimes(1);
     expect(mockPushService.sendToUser).toHaveBeenCalledWith('u2', expect.any(Object));
     expect(mockPushService.sendToUser).not.toHaveBeenCalledWith('u1', expect.any(Object));
+  });
+
+  describe('which statuses a query leaves out', () => {
+    const exclusions = (model: 'case' | 'incident' | 'petition') =>
+      mockPrisma[model].findMany.mock.calls.map(([args]: [{ where: { status: { notIn: string[] } } }]) => args.where.status.notIn);
+
+    it('a case and an incident: suspended is left out as PAUSED (shared group), the resolved list does not carry it', async () => {
+      await scheduler.checkDeadlines();
+      for (const kind of ['case', 'incident'] as const) {
+        const [overdue, near] = exclusions(kind);
+        expect(overdue).toEqual([...REMINDER_RESOLVED_STATUSES[kind], ...TRANG_THAI_TAM_DINH_CHI[kind]]);
+        expect(near).toEqual(overdue);
+        expect(REMINDER_RESOLVED_STATUSES[kind]).not.toContain('TAM_DINH_CHI');
+        expect(overdue).toContain('TAM_DINH_CHI');
+      }
+    });
+
+    it('a petition: nothing paused, a suspended petition keeps being reminded', async () => {
+      await scheduler.checkDeadlines();
+      const [overdue, near] = exclusions('petition');
+      expect(overdue).toEqual(REMINDER_RESOLVED_STATUSES.petition);
+      expect(near).toEqual(overdue);
+      expect(overdue).not.toContain('TAM_DINH_CHI');
+    });
   });
 });

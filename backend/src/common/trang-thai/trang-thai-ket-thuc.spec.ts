@@ -1,5 +1,5 @@
 import { CaseStatus, IncidentStatus, PetitionStatus } from '@prisma/client';
-import { TRANG_THAI_KET_THUC, laKetThuc, mocGiaiQuyetMoi } from './trang-thai-ket-thuc';
+import { TRANG_THAI_KET_THUC, TRANG_THAI_TAM_DINH_CHI, laKetThuc, laTamDinhChi, mocGiaiQuyetMoi } from './trang-thai-ket-thuc';
 
 const LUC = new Date(2026, 7, 30, 10, 0);
 
@@ -66,6 +66,21 @@ describe('Trạng thái kết thúc — ranh giới nghiệp vụ', () => {
     for (const [k, v] of Object.entries(TRANG_THAI_KET_THUC)) {
       expect({ k, so: v.length > 0 }).toEqual({ k, so: true });
     }
+  });
+});
+
+describe('the paused group', () => {
+  it('a suspended record is paused and not finished, for every kind, and the two groups never overlap', () => {
+    for (const kind of ['case', 'incident', 'petition'] as const) {
+      expect(laTamDinhChi(kind, 'TAM_DINH_CHI')).toBe(true);
+      expect(laKetThuc(kind, 'TAM_DINH_CHI')).toBe(false);
+      expect(TRANG_THAI_TAM_DINH_CHI[kind].filter((status) => (TRANG_THAI_KET_THUC[kind] as string[]).includes(status))).toEqual([]);
+    }
+  });
+
+  it('a working status and an unknown one are not paused', () => {
+    expect(laTamDinhChi('case', CaseStatus.DA_KET_LUAN)).toBe(false);
+    expect(laTamDinhChi('incident', 'NO_SUCH_STATUS')).toBe(false);
   });
 });
 
