@@ -16,6 +16,34 @@ export interface CatalogAction {
   legalSource: { instrument: string; url: string; validation: string };
   [key: string]: unknown;
 }
+/**
+ * What the execution of an action does to the stay registers (AC-27, K-03): open an entry of the case in a register,
+ * or close its ACTIVE suspension entry by restoration. Kept apart from the catalogue, whose entries are a frozen oracle
+ * (`action-inventory.json`). An action absent here never touches the registers. `DISCONTINUE_EXPIRED` moves the
+ * suspension entry to the discontinuation register instead of opening one (Task 37), so it is not listed.
+ */
+export type StayRegisterEffect =
+  | { command: 'OPEN'; register: 'SUSPENSION' | 'DISCONTINUATION' }
+  | { command: 'CLOSE_RESTORED'; register: 'SUSPENSION' };
+const OPEN_SUSPENSION: StayRegisterEffect = {
+  command: 'OPEN',
+  register: 'SUSPENSION',
+};
+const OPEN_DISCONTINUATION: StayRegisterEffect = {
+  command: 'OPEN',
+  register: 'DISCONTINUATION',
+};
+export const STAY_REGISTER_EFFECTS: Readonly<
+  Record<string, StayRegisterEffect>
+> = {
+  SUSPEND_INITIAL: OPEN_SUSPENSION,
+  SUSPEND_RESTORED: OPEN_SUSPENSION,
+  SUSPEND_REINVESTIGATION: OPEN_SUSPENSION,
+  DISCONTINUE_INITIAL: OPEN_DISCONTINUATION,
+  DISCONTINUE_RESTORED: OPEN_DISCONTINUATION,
+  DISCONTINUE_REINVESTIGATION: OPEN_DISCONTINUATION,
+  RESTORE_SUSPENDED: { command: 'CLOSE_RESTORED', register: 'SUSPENSION' },
+};
 export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
   {
     legacyId: 26,

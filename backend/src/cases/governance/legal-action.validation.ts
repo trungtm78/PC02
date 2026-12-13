@@ -1,16 +1,34 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { CaseInvestigationPhase, CaseStatus } from '@prisma/client';
-import { CASE_ACTION_CATALOG } from './legal-action.catalog';
+import {
+  CASE_ACTION_CATALOG,
+  STAY_REGISTER_EFFECTS,
+  type StayRegisterEffect,
+} from './legal-action.catalog';
 import {
   nonblank,
   object,
+  registerGroup,
   validateDecision,
+  type RegisterGroup,
 } from './legal-workflow.validation';
+/** What an action, once executed, does to the case and to the stay registers. */
+export interface LegalActionPlan {
+  status: CaseStatus;
+  investigationPhase: CaseInvestigationPhase | null;
+  decision: ReturnType<typeof validateDecision>;
+  resultType: string;
+  expirationEvaluation?: string;
+  /** The register command of the execution; `null` when the action does not touch the registers. */
+  stayRegister: StayRegisterEffect | null;
+  /** The register group of an action that opens an entry; `null` when not sent or not read. */
+  register: RegisterGroup | null;
+}
 export function planLegalAction(
   code: string,
   record: { status: string; investigationPhase: string | null },
   raw: unknown,
-) {
+): LegalActionPlan {
   const payload = object(raw),
     decision = validateDecision(payload.decision),
     action = CASE_ACTION_CATALOG.find((a) => a.code === code);
@@ -34,12 +52,19 @@ export function planLegalAction(
       payload.expirationEvaluation !== 'EXPIRED_VERIFIED'
     )
       throw new BadRequestException('Verified evaluation facts required');
+    const stayRegister = STAY_REGISTER_EFFECTS[code] ?? null;
     return {
       status: action.target.status as CaseStatus,
       investigationPhase: action.target.phase as CaseInvestigationPhase | null,
       decision,
       resultType: action.resultType,
       expirationEvaluation: action.target.expirationEvaluation,
+      stayRegister,
+      // Only an action that opens an entry reads the register group (AC-27); any other plans as it always did.
+      register:
+        stayRegister?.command === 'OPEN'
+          ? registerGroup(payload.register)
+          : null,
     };
   }
   if (code === 'VERIFY_PHASE') {
@@ -58,6 +83,8 @@ export function planLegalAction(
       investigationPhase: payload.verifiedPhase as CaseInvestigationPhase,
       decision,
       resultType: 'VERIFICATION',
+      stayRegister: null,
+      register: null,
     };
   }
   if (
@@ -94,5 +121,7 @@ export function planLegalAction(
       record.investigationPhase as CaseInvestigationPhase | null,
     decision,
     resultType: code,
+    stayRegister: null,
+    register: null,
   };
 }

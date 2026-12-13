@@ -1,13 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Case, CaseInvestigationPhase, CaseStatus } from '@prisma/client';
+import type {
+  Case,
+  CaseInvestigationPhase,
+  CaseStatus,
+  StayEntry,
+} from '@prisma/client';
+import { AuditService } from '../../audit/audit.service';
 import {
   ensurePermissions,
   openScratchDatabase,
   type EnsuredPermissions,
   type ScratchDatabase,
 } from '../../common/testing/scratch-database';
+import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
+import { RecordDeadlineWriter } from '../../processing-flow/records/record-deadline-writer.service';
+import {
+  STAY_AUDIT,
+  STAY_ERROR,
+} from '../../stay-register/stay-register.codes';
+import { StayLimitationService } from '../../stay-register/stay-limitation.service';
+import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { CaseEvidenceGovernanceService } from '../evidence-governance/evidence-governance.service';
 import { CaseConfigurationService } from './case-configuration.service';
 import { CaseFieldSchemaService } from './case-field-schema.service';
@@ -32,6 +46,15 @@ import {
  * the six actions never touch are left out (the document-number allocator, the processing-flow outbox and the
  * deadline writer: none of them is reached by suspension, discontinuance, restoration or conclusion). Every record is
  * made by this suite (the names carry a tag) and is removed afterwards.
+ *
+ * WHAT THE SUSPENSION REGISTER ADDED (Task 36; SPEC AC-27, AC-30, AC-98, K-03, BR-04, BR-21), and nothing else changed:
+ *   executing SUSPEND_* / DISCONTINUE_* opens an ACTIVE entry of the case (source FROM_CASE, the status AND the
+ *   investigation phase before) in the suspension / discontinuation register, and the legacy columns of the case hold
+ *   the entry's values; executing RESTORE_SUSPENDED closes the ACTIVE suspension entry RESTORED and writes the
+ *   restoration columns; the executor is answered with the entry (id, code, register, and the limitation date the
+ *   case held before, as a suggestion). A draft, a submission, a refusal write no entry. A fault in the register's door
+ *   takes back the whole execution. The real register door runs (its audit service, rules and deadline writer).
+ *   An action that does not suspend, discontinue or restore answers and writes exactly what it did before.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -63,6 +86,7 @@ const USED = [
   'DISCONTINUE_EXPIRED',
   'RESTORE_SUSPENDED',
   'CONCLUDE_INITIAL',
+  'SUSPEND_RESTORED',
 ] as const;
 type UsedCode = (typeof USED)[number];
 
@@ -102,6 +126,7 @@ run(
     let scratch: ScratchDatabase;
     let core: CaseGovernanceService;
     let legal: LegalWorkflowService;
+    let audit: AuditService;
     let permissions: EnsuredPermissions;
     let ruleId: string;
     let flagCreated = false;
@@ -191,6 +216,7 @@ run(
       code: UsedCode,
       targetCaseId: string,
       actorId: string = id.author,
+      extra: Record<string, unknown> = {},
     ) => {
       const record = await stored(caseId);
       const request = (
@@ -222,6 +248,7 @@ run(
                 gravity: 'IT_NGHIEM_TRONG',
                 authority: 'VKS',
               },
+              ...extra,
             },
           } as never,
           { actorId },
@@ -272,8 +299,16 @@ run(
       documentId: string,
       code: UsedCode,
       targetCaseId: string,
+      extra: Record<string, unknown> = {},
     ) => {
-      const requestId = await draft(caseId, documentId, code, targetCaseId);
+      const requestId = await draft(
+        caseId,
+        documentId,
+        code,
+        targetCaseId,
+        id.author,
+        extra,
+      );
       await submit(caseId, requestId);
       await review(caseId, requestId, true);
       return { requestId, ...(await execute(caseId, requestId)) };
@@ -348,9 +383,36 @@ run(
         .sort((a, b) =>
           `${a.type}${a.status}`.localeCompare(`${b.type}${b.status}`),
         );
+    const entriesOf = (caseId: string) =>
+      scratch.db.stayEntry.findMany({
+        where: { caseId },
+        orderBy: { createdAt: 'asc' },
+      });
+    /** The entry the execution answered with, as the executor reads it (AC-98). */
+    const answered = (result: unknown) =>
+      (result as { data: { stayEntry?: Record<string, unknown> } }).data
+        .stayEntry;
+    /** The legacy suspension columns of a case against its entry (AC-30). */
+    const expectSuspensionColumnsOf = (record: Case, entry: StayEntry) =>
+      expect({
+        soQuyetDinhTamDinhChi: record.soQuyetDinhTamDinhChi,
+        ngayTamDinhChi: iso(record.ngayTamDinhChi),
+        lyDoTamDinhChiVuAn: record.lyDoTamDinhChiVuAn,
+        canCuTamDinhChiVuAn: record.canCuTamDinhChiVuAn,
+        soLanTamDinhChi: record.soLanTamDinhChi,
+        ngayHetThoiHieu: iso(record.ngayHetThoiHieu),
+      }).toEqual({
+        soQuyetDinhTamDinhChi: entry.decisionNumber,
+        ngayTamDinhChi: iso(entry.decisionDate),
+        lyDoTamDinhChiVuAn: entry.reasonCodes,
+        canCuTamDinhChiVuAn: entry.legalBasisClause,
+        soLanTamDinhChi: entry.sequenceNo,
+        ngayHetThoiHieu: iso(entry.limitationEndsOn),
+      });
     /** Everything the executed actions left behind, to compare before and after a refusal. */
     const footprint = async (caseId: string) => ({
       record: await stored(caseId),
+      entries: await entriesOf(caseId),
       history: await history(caseId),
       decisions: await decisions(caseId),
       outbox: await outbox(caseId),
@@ -433,6 +495,7 @@ run(
 
       core = new CaseGovernanceService(db as never);
       const config = new CaseConfigurationService(db as never, core);
+      audit = new AuditService(db as never);
       legal = new LegalWorkflowService(
         db as never,
         core,
@@ -442,6 +505,14 @@ run(
           core,
           new CaseFieldSchemaService(db as never, core),
         ),
+        undefined,
+        undefined,
+        new StayRegisterService(
+          audit,
+          new DeadlineRulesService(db as never, audit, {} as never),
+          new RecordDeadlineWriter(db as never, {} as never),
+        ),
+        new StayLimitationService(audit),
       );
 
       // The rule version the requests are pinned to must contain every action the suite uses: an action that is
@@ -523,7 +594,10 @@ run(
         id.investigator,
         id.dual,
       ].filter((userId): userId is string => !!userId);
-      // Every relation of a case is Restrict: children first, the case last.
+      // Every relation of a case is Restrict: children first, the case last. The entries of the register go first
+      // (their accused and history rows go with them).
+      await db.stayEntry.deleteMany({ where: { caseId: { in: mine } } });
+      await db.subject.deleteMany({ where: { caseId: { in: mine } } });
       await db.caseGovernanceOutbox.deleteMany({
         where: { caseId: { in: mine } },
       });
@@ -567,14 +641,14 @@ run(
 
     // ---------------------------------------------------------------------------------------------------------------
     describe('each action, from its own source state, through draft, submit, review and execute', () => {
-      it('SUSPEND_INITIAL: investigating (initial) becomes suspended; the legacy suspension columns stay untouched', async () => {
+      it('SUSPEND_INITIAL: investigating (initial) becomes suspended, the suspension register gets its entry and the legacy suspension columns hold its values', async () => {
         const { caseId, documentId } = await fixture(
           'DANG_DIEU_TRA',
           'INITIAL',
         );
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         const before = await stored(caseId);
-        const { requestId } = await through(
+        const { requestId, result } = await through(
           caseId,
           documentId,
           'SUSPEND_INITIAL',
@@ -584,15 +658,50 @@ run(
 
         expect(after.status).toBe('TAM_DINH_CHI');
         expect(after.investigationPhase).toBeNull();
-        // The whole write of the case: the new state, the rule it was governed by, and the bookkeeping. Nothing that
-        // names the suspension (its decision number, date, reason, count) is written; as-is H3 says the same.
+        // The whole write of the case: the new state, the rule it was governed by, the bookkeeping, and (added by the
+        // register, AC-30) the legacy columns naming the suspension. As-is H3 had none of the last four.
         expect(changedColumns(before, after)).toEqual([
+          'canCuTamDinhChiVuAn',
           'governanceRevision',
           'governanceRuleVersionId',
           'investigationPhase',
+          'ngayTamDinhChi',
+          'soLanTamDinhChi',
+          'soQuyetDinhTamDinhChi',
           'status',
           'updatedAt',
         ]);
+
+        // The entry appears at execution, with the status and phase the case had before (AC-27, BR-04).
+        const entries = await entriesOf(caseId);
+        expect(entries).toHaveLength(1);
+        const [entry] = entries;
+        expect(entry).toMatchObject({
+          register: 'SUSPENSION',
+          recordKind: 'CASE',
+          source: 'FROM_CASE',
+          status: 'ACTIVE',
+          previousStatus: 'DANG_DIEU_TRA',
+          previousInvestigationPhase: 'INITIAL',
+          sequenceNo: 1,
+          decisionNumber: `SYNTHETIC-${tag}-SUSPEND_INITIAL`,
+          legalBasisClause: 'Specific synthetic provision',
+          assignedTeamId: id.team,
+          custodyOfficerId: id.investigator,
+          createdById: id.author,
+        });
+        expect(iso(entry.decisionDate)).toBe(`${DAY}T00:00:00.000Z`);
+        expect(entry.code).toMatch(/^TDC-2026-\d{5}$/);
+        expectSuspensionColumnsOf(after, entry);
+        expect(after.soLanTamDinhChi).toBe(1);
+        // The executor sees the entry (AC-98); the case held no limitation date, so nothing is suggested.
+        expect(answered(result)).toEqual({
+          id: entry.id,
+          code: entry.code,
+          register: 'SUSPENSION',
+          previousManualLimitation: null,
+          previousRecordLimitation: null,
+        });
         expect(after.governanceRuleVersionId).toBe(ruleId);
         expect(iso(after.deadline)).toBe(START_DEADLINE);
         expect(after.ngayGiaiQuyet).toBeNull();
@@ -656,19 +765,47 @@ run(
         );
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         const before = await stored(caseId);
-        await through(caseId, documentId, 'DISCONTINUE_INITIAL', target.caseId);
+        const { result } = await through(
+          caseId,
+          documentId,
+          'DISCONTINUE_INITIAL',
+          target.caseId,
+        );
         const after = await stored(caseId);
 
         expect(after.status).toBe('DINH_CHI');
         expect(after.investigationPhase).toBeNull();
+        // Added by the register (AC-30): the number and date of the discontinuation.
         expect(changedColumns(before, after)).toEqual([
           'governanceRevision',
           'governanceRuleVersionId',
           'investigationPhase',
+          'ngayDinhChiVuAn',
           'ngayGiaiQuyet',
+          'soQDDinhChiVuAn',
           'status',
           'updatedAt',
         ]);
+        const entries = await entriesOf(caseId);
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          register: 'DISCONTINUATION',
+          source: 'FROM_CASE',
+          status: 'ACTIVE',
+          previousStatus: 'DANG_DIEU_TRA',
+          previousInvestigationPhase: 'INITIAL',
+          decisionNumber: `SYNTHETIC-${tag}-DISCONTINUE_INITIAL`,
+        });
+        expect(entries[0].code).toMatch(/^DC-2026-\d{5}$/);
+        expect(after.soQDDinhChiVuAn).toBe(entries[0].decisionNumber);
+        expect(iso(after.ngayDinhChiVuAn)).toBe(iso(entries[0].decisionDate));
+        // The legacy counter counts suspensions only.
+        expect(after.soLanTamDinhChi).toBe(before.soLanTamDinhChi);
+        expect(answered(result)).toMatchObject({
+          id: entries[0].id,
+          code: entries[0].code,
+          register: 'DISCONTINUATION',
+        });
         expect(iso(after.ngayGiaiQuyet)).toBe(`${EFFECTIVE_DAY}T00:00:00.000Z`);
         expect(iso(after.deadline)).toBe(START_DEADLINE);
         expect(
@@ -756,7 +893,7 @@ run(
         const { caseId, documentId } = await fixture('TAM_DINH_CHI', null);
         const target = await fixture('TAM_DINH_CHI', null);
         const before = await stored(caseId);
-        const { requestId } = await through(
+        const { requestId, result } = await through(
           caseId,
           documentId,
           'RESTORE_SUSPENDED',
@@ -764,6 +901,10 @@ run(
         );
         const after = await stored(caseId);
 
+        // A case suspended before the register existed has no entry to close: it is restored as before, the register
+        // untouched and the answer the same (the lifecycle below closes an entry the register holds).
+        expect(await entriesOf(caseId)).toEqual([]);
+        expect(answered(result)).toBeUndefined();
         expect(after.status).toBe('DANG_DIEU_TRA');
         expect(after.investigationPhase).toBe('RESTORED');
         expect(changedColumns(before, after)).toEqual([
@@ -811,9 +952,21 @@ run(
         );
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         const before = await stored(caseId);
-        await through(caseId, documentId, 'CONCLUDE_INITIAL', target.caseId);
+        const { result } = await through(
+          caseId,
+          documentId,
+          'CONCLUDE_INITIAL',
+          target.caseId,
+        );
         const after = await stored(caseId);
 
+        // Not a register action (AC-R04): no entry, and the answer carries no register key.
+        expect(await entriesOf(caseId)).toEqual([]);
+        expect(Object.keys((result as { data: object }).data).sort()).toEqual([
+          'decision',
+          'relation',
+          'requestId',
+        ]);
         expect(after.status).toBe('DA_KET_LUAN');
         expect(after.investigationPhase).toBeNull();
         expect(changedColumns(before, after)).toEqual([
@@ -842,8 +995,40 @@ run(
         );
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
-        await through(caseId, documentId, 'RESTORE_SUSPENDED', target.caseId);
+        const { result } = await through(
+          caseId,
+          documentId,
+          'RESTORE_SUSPENDED',
+          target.caseId,
+        );
         const after = await stored(caseId);
+
+        // The restoration closes the entry the suspension opened (K-03) and writes the restoration columns (AC-30).
+        const entries = await entriesOf(caseId);
+        expect(entries).toHaveLength(1);
+        const [entry] = entries;
+        expect(entry).toMatchObject({
+          register: 'SUSPENSION',
+          status: 'RESTORED',
+          restoreDecisionNumber: `SYNTHETIC-${tag}-RESTORE_SUSPENDED`,
+          restoreBasis: 'Specific synthetic provision',
+        });
+        expect(iso(entry.restoreDecisionDate)).toBe(`${DAY}T00:00:00.000Z`);
+        expect(entry.endedAt).not.toBeNull();
+        expect({
+          soQuyetDinhPhucHoi: after.soQuyetDinhPhucHoi,
+          ngayPhucHoi: iso(after.ngayPhucHoi),
+          canCuPhucHoiVuAn: after.canCuPhucHoiVuAn,
+        }).toEqual({
+          soQuyetDinhPhucHoi: entry.restoreDecisionNumber,
+          ngayPhucHoi: iso(entry.restoreDecisionDate),
+          canCuPhucHoiVuAn: entry.restoreBasis,
+        });
+        expect(answered(result)).toEqual({
+          id: entry.id,
+          code: entry.code,
+          register: 'SUSPENSION',
+        });
 
         expect([after.status, after.investigationPhase]).toEqual([
           'DANG_DIEU_TRA',
@@ -874,6 +1059,11 @@ run(
           'DINH_CHI',
           null,
         ]);
+        // Only the suspension opened an entry here: neither the evaluation nor the discontinuation of an expired
+        // suspension touches the register yet (moving the entry to the discontinuation register is Task 37).
+        expect(
+          (await entriesOf(caseId)).map((e) => [e.register, e.status]),
+        ).toEqual([['SUSPENSION', 'ACTIVE']]);
         expect(await statusChain(caseId, 'DANG_DIEU_TRA')).toEqual([
           ['DANG_DIEU_TRA', 'TAM_DINH_CHI'],
           ['TAM_DINH_CHI', 'DINH_CHI'],
@@ -946,6 +1136,8 @@ run(
           'updatedAt',
         ]);
         expect(after.governanceRevision - before.governanceRevision).toBe(3);
+        // A refused action leaves no entry in the register (AC-27).
+        expect(await entriesOf(caseId)).toEqual([]);
         expect(await history(caseId)).toEqual([]);
         expect(await decisions(caseId)).toEqual([]);
         expect(await eventTypes(caseId)).toEqual([
@@ -1061,6 +1253,8 @@ run(
         );
         await submit(caseId, requestId);
         const written = await footprint(caseId);
+        // A submitted action has no entry yet (AC-27, V-15).
+        expect(written.entries).toEqual([]);
 
         await expect(
           legal.execute(
@@ -1137,6 +1331,271 @@ run(
         expect(entry?.reasons).toContain(
           'APPROVED_EXPIRATION_EVALUATION_REQUIRED',
         );
+      });
+    });
+
+    // ---------------------------------------------------------------------------------------------------------------
+    describe('the register door inside the execution (AC-27, AC-30, AC-98, K-03)', () => {
+      it('the register group of the action becomes the cells of the entry, and the shared cells of the case follow (BR-34)', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        const subject = await scratch.db.subject.create({
+          data: { fullName: `${tag} accused`, caseId },
+        });
+        const { result } = await through(
+          caseId,
+          documentId,
+          'SUSPEND_INITIAL',
+          target.caseId,
+          {
+            register: {
+              severity: 'NGHIEM_TRONG',
+              occurredOn: '2025-12-20',
+              custodyOfficerId: id.reviewer,
+              reasonCodes: ['CHUA_XAC_DINH_BI_CAN'],
+              accused: [
+                {
+                  fullName: `${tag} accused`,
+                  birthYear: 1990,
+                  subjectId: subject.id,
+                },
+                { fullName: 'Second accused' },
+              ],
+            },
+          },
+        );
+        const after = await stored(caseId);
+        const [entry] = await entriesOf(caseId);
+
+        expect(entry).toMatchObject({
+          severity: 'NGHIEM_TRONG',
+          custodyOfficerId: id.reviewer,
+          reasonCodes: ['CHUA_XAC_DINH_BI_CAN'],
+        });
+        expect(iso(entry.occurredOn)).toBe('2025-12-20T00:00:00.000Z');
+        expect(
+          (
+            await scratch.db.stayEntryAccused.findMany({
+              where: { entryId: entry.id },
+              orderBy: { position: 'asc' },
+            })
+          ).map((a) => [a.fullName, a.birthYear, a.subjectId]),
+        ).toEqual([
+          [`${tag} accused`, 1990, subject.id],
+          ['Second accused', null, null],
+        ]);
+        expect(after.capDoToiPham).toBe('NGHIEM_TRONG');
+        expect(iso(after.ngayXayRa)).toBe('2025-12-20T00:00:00.000Z');
+        // A severity and a day of the offence make the limitation computable: the case holds the entry's date.
+        expect(entry.limitationEndsOn).not.toBeNull();
+        expectSuspensionColumnsOf(after, entry);
+        expect(answered(result)).toMatchObject({
+          id: entry.id,
+          code: entry.code,
+        });
+      });
+
+      it('a limitation date typed on the case before is replaced by the entry and offered back to the executor as a suggestion', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await scratch.db.case.update({
+          where: { id: caseId },
+          data: { ngayHetThoiHieu: new Date('2040-01-01T00:00:00.000Z') },
+        });
+        const { result } = await through(
+          caseId,
+          documentId,
+          'SUSPEND_INITIAL',
+          target.caseId,
+        );
+        const after = await stored(caseId);
+        const [entry] = await entriesOf(caseId);
+
+        // No severity and no day of the offence: the entry has no date, nor does the case (one value, AC-30).
+        expect(entry.limitationEndsOn).toBeNull();
+        expect(after.ngayHetThoiHieu).toBeNull();
+        expect(answered(result)).toMatchObject({
+          previousRecordLimitation: { date: '2040-01-01' },
+          previousManualLimitation: null,
+        });
+      });
+
+      it('suspended again after a restoration: "Lần thứ" 2, and a limitation set by hand on the entry before is only suggested', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+        await through(caseId, documentId, 'RESTORE_SUSPENDED', target.caseId);
+        const [first] = await entriesOf(caseId);
+        // The limitation of the first entry was set by hand (as the register's edit would): the rule computes the next.
+        await scratch.db.stayEntry.update({
+          where: { id: first.id },
+          data: {
+            limitationMode: 'MANUAL',
+            limitationEndsOn: new Date('2045-05-05T00:00:00.000Z'),
+            limitationAdjustReason: 'Synthetic adjustment',
+          },
+        });
+        const { result } = await through(
+          caseId,
+          documentId,
+          'SUSPEND_RESTORED',
+          target.caseId,
+        );
+        const after = await stored(caseId);
+        const entries = await entriesOf(caseId);
+
+        expect(entries.map((e) => [e.status, e.sequenceNo])).toEqual([
+          ['RESTORED', 1],
+          ['ACTIVE', 2],
+        ]);
+        expect(entries[1]).toMatchObject({
+          previousStatus: 'DANG_DIEU_TRA',
+          previousInvestigationPhase: 'RESTORED',
+        });
+        expect(after.soLanTamDinhChi).toBe(2);
+        expectSuspensionColumnsOf(after, entries[1]);
+        expect(answered(result)).toMatchObject({
+          id: entries[1].id,
+          previousManualLimitation: {
+            entryId: first.id,
+            code: first.code,
+            endsOn: '2045-05-05',
+            mode: 'MANUAL',
+            reason: 'Synthetic adjustment',
+          },
+        });
+      });
+
+      it('the door refusing what the group names takes back the whole execution: case, decision, history, request, entry', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'DISCONTINUE_INITIAL',
+          target.caseId,
+          id.author,
+          { register: { fileStatusId: randomUUID() } },
+        );
+        await submit(caseId, requestId);
+        await review(caseId, requestId, true);
+        const written = await footprint(caseId);
+
+        const error = await legal
+          .execute(
+            caseId,
+            requestId,
+            await version(caseId, requestId),
+            asAuthor(),
+          )
+          .then(
+            () => {
+              throw new Error('expected the execution to be refused');
+            },
+            (e: { getResponse?: () => { code?: string } }) => e,
+          );
+        expect(error.getResponse?.()).toMatchObject({
+          code: STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+        });
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('APPROVED');
+      });
+
+      it('a workflow wired without the register door refuses to execute a suspension rather than skip the register', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'SUSPEND_INITIAL',
+          target.caseId,
+        );
+        await submit(caseId, requestId);
+        await review(caseId, requestId, true);
+        const written = await footprint(caseId);
+        const db = scratch.db as never;
+        const withoutDoor = new LegalWorkflowService(
+          db,
+          core,
+          undefined,
+          new CaseEvidenceGovernanceService(
+            db,
+            core,
+            new CaseFieldSchemaService(db, core),
+          ),
+        );
+
+        await expect(
+          withoutDoor.execute(
+            caseId,
+            requestId,
+            await version(caseId, requestId),
+            asAuthor(),
+          ),
+        ).rejects.toThrow('Stay register door unavailable');
+        expect(await footprint(caseId)).toEqual(written);
+      });
+
+      it('a fault in the door after the entry is written takes back the whole execution, the entry included', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'SUSPEND_INITIAL',
+          target.caseId,
+        );
+        await submit(caseId, requestId);
+        await review(caseId, requestId, true);
+        const written = await footprint(caseId);
+        let entryWritten = false;
+        const original = audit.log.bind(audit) as AuditService['log'];
+        const fault = jest
+          .spyOn(audit, 'log')
+          .mockImplementation(async (entry, tx): Promise<void> => {
+            if (entry.action === STAY_AUDIT.ENTRY_CREATED) {
+              entryWritten =
+                (await (tx as typeof scratch.db).stayEntry.count({
+                  where: { caseId },
+                })) === 1;
+              throw new Error('seeded fault in the register door');
+            }
+            return original(entry, tx);
+          });
+        try {
+          await expect(
+            legal.execute(
+              caseId,
+              requestId,
+              await version(caseId, requestId),
+              asAuthor(),
+            ),
+          ).rejects.toThrow('seeded fault in the register door');
+        } finally {
+          fault.mockRestore();
+        }
+        // The fault came after the entry and the legacy columns were written in the transaction.
+        expect(entryWritten).toBe(true);
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('APPROVED');
       });
     });
   },

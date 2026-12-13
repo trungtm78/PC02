@@ -3,10 +3,17 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Case, CaseActionRequest, Prisma } from '@prisma/client';
+import {
+  Case,
+  CaseActionRequest,
+  Prisma,
+  StayEntryStatus,
+  StayRegisterKind,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DocumentNumbersService } from '../../document-numbers/document-numbers.service';
 import { ProcessingOutboxService } from '../../processing-flow/records/processing-outbox.service';
@@ -48,8 +55,28 @@ import {
   object,
   ownFact,
 } from './legal-workflow.validation';
-import { planLegalAction } from './legal-action.validation';
+import {
+  planLegalAction,
+  type LegalActionPlan,
+} from './legal-action.validation';
+import { StayRegisterService } from '../../stay-register/stay-register.service';
+import {
+  StayLimitationService,
+  previousRecordLimitation,
+} from '../../stay-register/stay-limitation.service';
 type Tx = Prisma.TransactionClient;
+/** The register entry an execution opened or closed, as the executor is answered (AC-98). */
+export interface ExecutedStayEntry {
+  id: string;
+  code: string;
+  register: StayRegisterKind;
+  /** Opening only: a limitation set by hand on the entry before this one, now only a suggestion (AC-123). */
+  previousManualLimitation?: Awaited<
+    ReturnType<StayLimitationService['previousManualLimitation']>
+  >;
+  /** Opening only: the date the case held before the entry's replaced it (AC-30), as a suggestion. */
+  previousRecordLimitation?: { date: string } | null;
+}
 export interface ActionVersion {
   requestKey: string;
   expectedUpdatedAt: string;
@@ -72,6 +99,8 @@ export class LegalWorkflowService {
     @Optional() private readonly evidence?: CaseEvidenceGovernanceService,
     @Optional() private readonly processingOutbox?: ProcessingOutboxService,
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
+    @Optional() private readonly stayRegister?: StayRegisterService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
   ) {}
   async actionCapabilities(
     caseId: string,
@@ -1164,6 +1193,14 @@ export class LegalWorkflowService {
           );
         if (row.actionCode === 'LINK_SOURCE')
           await this.linkSource(tx, caseRecord, payload, actor);
+        // The register, before the case moves: it keeps the status and phase the case had (BR-04, K-03).
+        const stayEntry = await this.applyStayRegister(
+          tx,
+          caseRecord,
+          plan,
+          id,
+          actor,
+        );
         await tx.case.update({
           where: { id: caseId },
           data: {
@@ -1245,9 +1282,96 @@ export class LegalWorkflowService {
             ...(caseRecord.investigatorId ? [caseRecord.investigatorId] : []),
           ],
         );
-        return { success: true, data: { requestId: id, decision, relation } };
+        return {
+          success: true,
+          data: {
+            requestId: id,
+            decision,
+            relation,
+            // Only an execution that opened or closed an entry answers with it: any other answers as before (AC-R04).
+            ...(stayEntry ? { stayEntry } : {}),
+          },
+        };
       },
     );
+  }
+  /**
+   * The register command of an executed action (AC-27, K-03), in the transaction of the execution: a fault of the door
+   * takes the whole execution back. Opening: an entry with the decision and the register group. Restoration: the
+   * ACTIVE suspension entry is closed; a case suspended before the register existed has none, and is restored as before
+   * (the legacy import, L10, opens the entries of the cases still suspended).
+   */
+  private async applyStayRegister(
+    tx: Tx,
+    caseRecord: Case,
+    plan: LegalActionPlan,
+    requestId: string,
+    actor: ActorContext,
+  ): Promise<ExecutedStayEntry | null> {
+    const effect = plan.stayRegister;
+    if (!effect) return null;
+    if (!this.stayRegister || !this.stayLimitation)
+      throw new InternalServerErrorException(
+        'Stay register door unavailable: the legal action cannot be executed',
+      );
+    const register = StayRegisterKind[effect.register];
+    const stayActor = { id: actor.actorId };
+    if (effect.command === 'CLOSE_RESTORED') {
+      const active = await tx.stayEntry.findFirst({
+        where: {
+          caseId: caseRecord.id,
+          register,
+          status: StayEntryStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+      if (!active) return null;
+      const { entry } = await this.stayRegister.closeForCase(
+        tx,
+        {
+          register,
+          caseId: caseRecord.id,
+          outcome: StayEntryStatus.RESTORED,
+          decision: {
+            number: plan.decision.number,
+            date: plan.decision.date,
+            basis: plan.decision.legalBasis,
+          },
+        },
+        stayActor,
+      );
+      return { id: entry.id, code: entry.code, register: entry.register };
+    }
+    const group = plan.register;
+    const opened = await this.stayRegister.openForCase(
+      tx,
+      {
+        register,
+        caseRecord,
+        decision: {
+          number: plan.decision.number,
+          date: plan.decision.date,
+          reasonCodes: group?.reasonCodes ?? null,
+          legalBasisClause: plan.decision.legalBasis,
+        },
+        registerFields: group?.fields ?? null,
+        accused: group?.accused ?? null,
+        // One request opens at most one entry.
+        requestKey: `case-action:${requestId}`,
+      },
+      stayActor,
+    );
+    return {
+      id: opened.entry.id,
+      code: opened.entry.code,
+      register: opened.entry.register,
+      previousManualLimitation:
+        await this.stayLimitation.previousManualLimitation(tx, opened.entry),
+      previousRecordLimitation: previousRecordLimitation(
+        opened.recordLimitationBefore,
+        opened.entry,
+      ),
+    };
   }
   async assertRelation(
     tx: Tx,
@@ -1493,7 +1617,8 @@ export class LegalWorkflowService {
         teamInScope(source.assignedTeamId, scope, 'write', subject)
       ) &&
       !(
-        source.createdById && userInScope(source.createdById, scope, 'write', subject)
+        source.createdById &&
+        userInScope(source.createdById, scope, 'write', subject)
       ) &&
       source.investigatorId !== actor.actorId
     )

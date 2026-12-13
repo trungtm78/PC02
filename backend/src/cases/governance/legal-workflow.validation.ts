@@ -1,4 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
+import { CapDoToiPham } from '@prisma/client';
+import type {
+  CaseAccusedInput,
+  CaseRegisterFields,
+} from '../../stay-register/stay-register.service';
 import { canonicalJson } from './case-governance.contract';
 export type JsonObject = Record<string, unknown>;
 export function object(value: unknown): JsonObject {
@@ -43,6 +48,104 @@ export function validateDecision(value: unknown) {
     signatory: nonblank(d.signatory, 'Signatory'),
     legalBasis: nonblank(d.legalBasis, 'Legal basis'),
     sourceDocumentId: nonblank(d.sourceDocumentId, 'Source document'),
+  };
+}
+/**
+ * The register's own cells an action that opens a stay entry may carry (`payload.register`, AC-27): the shape only.
+ * Whether the team, officer, file status and subjects exist and fit the case is the register door's to refuse, with its
+ * codes, in the transaction of the execution.
+ */
+export interface RegisterGroup {
+  fields: CaseRegisterFields;
+  /** "Lý do" of the entry; checked against the suspension catalogue by the door. */
+  reasonCodes: string[] | null;
+  accused: CaseAccusedInput[];
+}
+const REGISTER_KEYS = [
+  'severity',
+  'occurredOn',
+  'assignedTeamId',
+  'custodyOfficerId',
+  'fileStatusId',
+  'reasonCodes',
+  'accused',
+];
+const ACCUSED_KEYS = [
+  'fullName',
+  'birthYear',
+  'prosecutionDecisionNumber',
+  'prosecutionDecisionDate',
+  'stayDecisionNumber',
+  'stayDecisionDate',
+  'subjectId',
+];
+const MAX_REGISTER_LIST = 200;
+function onlyKeys(value: JsonObject, allowed: string[], name: string) {
+  if (Object.keys(value).some((key) => !allowed.includes(key)))
+    throw new BadRequestException(`Unsupported ${name} field`);
+}
+function optionalText(value: unknown, name: string): string | null {
+  return value === undefined || value === null ? null : nonblank(value, name);
+}
+function optionalDay(value: unknown): Date | null {
+  return value === undefined || value === null ? null : civilDate(value);
+}
+function list(value: unknown, name: string): unknown[] {
+  if (!Array.isArray(value) || value.length > MAX_REGISTER_LIST)
+    throw new BadRequestException(`${name} list required`);
+  return value;
+}
+export function registerGroup(value: unknown): RegisterGroup | null {
+  if (value === undefined || value === null) return null;
+  const group = object(value);
+  onlyKeys(group, REGISTER_KEYS, 'register');
+  const severity = group.severity ?? null;
+  if (
+    severity !== null &&
+    !Object.values(CapDoToiPham).includes(severity as CapDoToiPham)
+  )
+    throw new BadRequestException('Known crime severity required');
+  const accused = (
+    group.accused === undefined || group.accused === null
+      ? []
+      : list(group.accused, 'Accused')
+  ).map((raw) => {
+    const person = object(raw);
+    onlyKeys(person, ACCUSED_KEYS, 'accused');
+    const birthYear = person.birthYear ?? null;
+    if (birthYear !== null && !Number.isSafeInteger(birthYear))
+      throw new BadRequestException('Whole birth year required');
+    return {
+      fullName: nonblank(person.fullName, 'Accused name'),
+      birthYear: birthYear as number | null,
+      prosecutionDecisionNumber: optionalText(
+        person.prosecutionDecisionNumber,
+        'Prosecution decision number',
+      ),
+      prosecutionDecisionDate: optionalDay(person.prosecutionDecisionDate),
+      stayDecisionNumber: optionalText(
+        person.stayDecisionNumber,
+        'Stay decision number',
+      ),
+      stayDecisionDate: optionalDay(person.stayDecisionDate),
+      subjectId: optionalText(person.subjectId, 'Subject'),
+    };
+  });
+  return {
+    fields: {
+      severity: severity as CapDoToiPham | null,
+      occurredOn: optionalDay(group.occurredOn),
+      assignedTeamId: optionalText(group.assignedTeamId, 'Custody team'),
+      custodyOfficerId: optionalText(group.custodyOfficerId, 'Custody officer'),
+      fileStatusId: optionalText(group.fileStatusId, 'File status'),
+    },
+    reasonCodes:
+      group.reasonCodes === undefined || group.reasonCodes === null
+        ? null
+        : list(group.reasonCodes, 'Reason').map((code) =>
+            nonblank(code, 'Reason'),
+          ),
+    accused,
   };
 }
 function pathParts(path: unknown): string[] {
