@@ -70,6 +70,24 @@ export const SETTINGS_KEY = {
   // unit, and to the leadership, when the step of the flow does not say (defaults 3 and 7; 0 or empty = never).
   NHAC_VIEC_DON_DOC_CAP_TREN_NGAY: 'NHAC_VIEC_DON_DOC_CAP_TREN_NGAY',
   NHAC_VIEC_DON_DOC_LANH_DAO_NGAY: 'NHAC_VIEC_DON_DOC_LANH_DAO_NGAY',
+
+  // Sổ Tạm đình chỉ / Sổ Đình chỉ (SPEC BR-08, BR-10, BR-13, AC-55). Read ONLY by `stay-register/stay-settings.ts`
+  // (`readStaySettings`), which owns the defaults and the checks. There is no key for the deadline after a restoration:
+  // that is the versioned deadline rule `THOI_HAN_PHUC_HOI` (BR-30).
+  // Years of the limitation period by classification of the offence (defaults 5 / 10 / 15 / 20).
+  NAM_THOI_HIEU_IT_NGHIEM_TRONG: 'NAM_THOI_HIEU_IT_NGHIEM_TRONG',
+  NAM_THOI_HIEU_NGHIEM_TRONG: 'NAM_THOI_HIEU_NGHIEM_TRONG',
+  NAM_THOI_HIEU_RAT_NGHIEM_TRONG: 'NAM_THOI_HIEU_RAT_NGHIEM_TRONG',
+  NAM_THOI_HIEU_DAC_BIET_NGHIEM_TRONG: 'NAM_THOI_HIEU_DAC_BIET_NGHIEM_TRONG',
+  // Months before the end of the limitation at which the alert turns green / yellow / red (defaults 12 / 6 / 3).
+  CANH_BAO_THOI_HIEU_XANH_THANG: 'CANH_BAO_THOI_HIEU_XANH_THANG',
+  CANH_BAO_THOI_HIEU_VANG_THANG: 'CANH_BAO_THOI_HIEU_VANG_THANG',
+  CANH_BAO_THOI_HIEU_DO_THANG: 'CANH_BAO_THOI_HIEU_DO_THANG',
+  // Review period in months (default 1), days between two reminders of an expired entry (7), days an undone
+  // restoration can still be taken back (7).
+  KY_RA_SOAT_THANG: 'KY_RA_SOAT_THANG',
+  NHAC_LAI_HET_THOI_HIEU_NGAY: 'NHAC_LAI_HET_THOI_HIEU_NGAY',
+  HAN_HUY_PHUC_HOI_NGAY: 'HAN_HUY_PHUC_HOI_NGAY',
 } as const;
 
 export type SettingsKey = (typeof SETTINGS_KEY)[keyof typeof SETTINGS_KEY];

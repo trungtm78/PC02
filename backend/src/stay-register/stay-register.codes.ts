@@ -53,6 +53,14 @@ export const STAY_ERROR = {
   RECORD_STATUS_NOT_ALLOWED: 'STAY_RECORD_STATUS_NOT_ALLOWED',
   /** The request key was already used by a command on another record. */
   REQUEST_KEY_REUSED: 'STAY_REQUEST_KEY_REUSED',
+
+  // ── Settings of the registers (AC-55, BR-08, BR-10, BR-13) ──
+  /** A setting that is not a positive whole number (details: `{ field }`, the setting key). */
+  SETTING_NOT_POSITIVE: 'STAY_SETTING_NOT_POSITIVE',
+  /** A setting above the ceiling that keeps every date computable (details: `{ field, max }`). */
+  SETTING_TOO_LARGE: 'STAY_SETTING_TOO_LARGE',
+  /** The three alert thresholds do not strictly fall from green to red (details: one `{ field }` per threshold). */
+  SETTING_THRESHOLDS_NOT_DECREASING: 'STAY_SETTING_THRESHOLDS_NOT_DECREASING',
 } as const;
 
 export type StayErrorCode = (typeof STAY_ERROR)[keyof typeof STAY_ERROR];
@@ -85,6 +93,9 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RECORD_ALREADY_IN_REGISTER]: 409,
   [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
   [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
+  [STAY_ERROR.SETTING_NOT_POSITIVE]: 400,
+  [STAY_ERROR.SETTING_TOO_LARGE]: 400,
+  [STAY_ERROR.SETTING_THRESHOLDS_NOT_DECREASING]: 400,
 };
 
 /** Audit actions of the registers. WIRE FORMAT: the audit log is filtered by these. */

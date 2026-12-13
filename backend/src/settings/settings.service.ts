@@ -19,6 +19,12 @@ import {
   DEADLINE_RULE_KEY_SET,
   DEADLINE_RULE_KEYS,
 } from '../deadline-rules/constants/deadline-rule-keys.constants';
+import {
+  STAY_SETTING_DESCRIPTORS,
+  assertStaySettingChange,
+  isStaySettingKey,
+  type StaySettingKey,
+} from '../stay-register/stay-settings';
 
 /**
  * Hard-guard: the 12 deadline rule keys are managed by DeadlineRulesService
@@ -145,6 +151,12 @@ export class SettingsService {
       );
     }
 
+    // The settings of the stay registers have their own checks (a positive number, the order of the three thresholds),
+    // refused with a code the screen translates, and the audit line is written in the same transaction as the change.
+    if (isStaySettingKey(key)) {
+      return this.updateStaySetting(key, value, actorId, meta);
+    }
+
     const existing = await this.prisma.systemSetting.findUnique({ where: { key } });
     if (!existing) {
       return { success: false, message: `Cấu hình '${key}' không tồn tại` };
@@ -194,6 +206,53 @@ export class SettingsService {
   }
 
   /**
+   * One setting of the stay registers (AC-55). The checks that need the other thresholds read them inside the same
+   * transaction as the write, so the order that was judged is the order that is stored; a refusal throws a
+   * `StayRuleError` and leaves the row, the audit log and the cache untouched.
+   */
+  private async updateStaySetting(
+    key: StaySettingKey,
+    value: string,
+    actorId: string | undefined,
+    meta: { ipAddress?: string; userAgent?: string } | undefined,
+  ) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.systemSetting.findUnique({ where: { key } });
+      if (!existing) return null;
+      const normalizedValue = await assertStaySettingChange(tx, key, value);
+      const row = await tx.systemSetting.update({
+        where: { key },
+        data: { value: normalizedValue },
+      });
+      if (actorId) {
+        await this.audit.log(
+          {
+            userId: actorId,
+            action: 'SETTING_UPDATED',
+            subject: 'SystemSetting',
+            subjectId: key,
+            metadata: {
+              before: { key, value: existing.value },
+              after: { key, value: normalizedValue },
+            },
+            ipAddress: meta?.ipAddress,
+            userAgent: meta?.userAgent,
+          },
+          tx,
+        );
+      }
+      return row;
+    });
+    if (!updated) {
+      return { success: false, message: `Cấu hình '${key}' không tồn tại` };
+    }
+
+    this.cache.clear();
+    this.cacheTimestamp = 0;
+    return { success: true, data: updated, message: 'Cập nhật cấu hình thành công' };
+  }
+
+  /**
    * Seed only non-deadline ops settings. Deadline rules (12 keys) are seeded
    * by `seedDeadlineRules.ts` into `deadline_rule_versions`.
    */
@@ -218,6 +277,14 @@ export class SettingsService {
       { key: SETTINGS_KEY.THONG_KE_TU_NGAY, value: '', label: 'Kỳ thống kê — từ ngày (chỉ dùng khi chọn khoảng tuỳ chọn)', unit: null, legalBasis: null },
       { key: SETTINGS_KEY.THONG_KE_DEN_NGAY, value: '', label: 'Kỳ thống kê — đến ngày (chỉ dùng khi chọn khoảng tuỳ chọn)', unit: null, legalBasis: null },
       { key: SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO, value: 'OFF', label: 'Phân quyền theo tổ: OFF (theo vai trò như cũ), SHADOW (tính song song để so sánh), ENFORCE (áp dụng)', unit: null, legalBasis: null },
+      // Sổ Tạm đình chỉ / Đình chỉ (AC-55): the defaults live in `stay-settings.ts`, the one place that reads them.
+      ...STAY_SETTING_DESCRIPTORS.map((d) => ({
+        key: d.key,
+        value: String(d.defaultValue),
+        label: d.label,
+        unit: d.unit,
+        legalBasis: null,
+      })),
       ...KHOA_GIAO_DIEN.map((key) => ({
         key,
         value: BAM_DONG_MAC_DINH[key],

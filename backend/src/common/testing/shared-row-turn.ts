@@ -22,6 +22,8 @@ const SHARED_ROWS = {
    * flow. A suite that creates default flows or binds types takes the slot every other such suite would need.
    */
   'processing-flows': 7226007,
+  /** The ten `system_settings` rows of the stay registers (years, thresholds, review period, reminders): one set. */
+  'stay-settings': 7226008,
 } as const;
 
 /**
