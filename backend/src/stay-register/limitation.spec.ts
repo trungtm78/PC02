@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { CapDoToiPham } from '@prisma/client';
 import {
   addYearsKeepingDay,
@@ -146,22 +148,15 @@ describe('computeLimitation', () => {
       expect(result.endsOn).not.toBe(occurredOn);
       expect(iso(occurredOn)).toBe('2020-02-29');
     });
+  });
 
-    it('does not depend on the time zone of the process: midnight UTC stays the same calendar day', () => {
-      const previous = process.env.TZ;
-      try {
-        process.env.TZ = 'America/Los_Angeles';
-        const result = computeLimitation({
-          severity: CapDoToiPham.NGHIEM_TRONG,
-          occurredOn: day('2018-03-08'),
-          receivedOn: null,
-          years: YEARS,
-        });
-        expect(iso(result.endsOn)).toBe('2028-03-08');
-      } finally {
-        if (previous === undefined) delete process.env.TZ;
-        else process.env.TZ = previous;
-      }
+  describe('calendar arithmetic is done in UTC only', () => {
+    it('uses no local-time accessor, so the result cannot depend on the time zone of the process', () => {
+      // Jest gives a test its own copy of process.env, so changing TZ inside a test proves nothing. What keeps the
+      // function independent of the zone is that it never touches a local getter or setter; this pins exactly that.
+      const source = readFileSync(join(__dirname, 'limitation.ts'), 'utf8').replace(/\/\/.*$/gm, '');
+      expect(source).not.toMatch(/\.(get|set)(FullYear|Month|Date|Hours|Minutes|Seconds|Milliseconds|Day)\(/);
+      expect(source).toMatch(/\.getUTCFullYear\(/);
     });
   });
 

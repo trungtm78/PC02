@@ -134,7 +134,7 @@ export function computeLimitation(input: LimitationInput): LimitationResult {
     mode: byOccurrence ? 'BY_OCCURRENCE' : 'PROVISIONAL',
     explanation: {
       anchor: byOccurrence ? 'OCCURRED_ON' : 'RECEIVED_ON',
-      anchorOn,
+      anchorOn: new Date(anchorOn),
       years: yearsOfSeverity,
       severity,
     },
