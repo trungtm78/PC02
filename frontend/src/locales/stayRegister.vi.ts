@@ -266,6 +266,9 @@ export const stayRegister = {
       fileStatus: 'Tình trạng hồ sơ',
       note: 'Ghi chú',
     },
+    fromRecord: 'Lấy từ Vụ việc. Muốn đổi thì sửa ở form Vụ việc.',
+    custodyDefault: 'Mặc định theo Vụ việc: tổ đang giữ và điều tra viên. Sau khi lưu, người có quyền sửa sổ đổi được ở Sổ.',
+    notSet: 'Chưa có',
     recordCellsHint: 'Phân loại và ngày xảy ra là ô của Vụ việc: sửa ở đây thì Vụ việc cũng được sửa theo.',
     custodyHint:
       'Mặc định là tổ đang giữ Vụ việc và điều tra viên. Chỉ chọn được đơn vị trong phạm vi bạn được ghi của Sổ tạm đình chỉ.',
