@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { randomUUID } from "@/lib/uuid";
 import { extractApiError } from "@/lib/api-errors";
+import { stayCodeMessage } from "@/features/stay-register/errors";
 export interface Row extends Record<string, unknown> {
   id: string;
   updatedAt?: string;
@@ -245,7 +246,9 @@ export function useCommand(refresh: () => Promise<void>) {
       return response.data.data;
     } catch (cause) {
       const details = extractApiError(cause);
-      setError(details.messages.join(" · "));
+      // A rule of the stay registers answers with a CODE and the cells concerned: the words are the screen's.
+      const ofRegisters = details.code && stayCodeMessage(details.code);
+      setError(ofRegisters || details.messages.join(" · "));
       return undefined;
     } finally {
       busyRef.current = false;

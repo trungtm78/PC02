@@ -6,6 +6,10 @@ import {
   type StayRegisterEffect,
 } from './legal-action.catalog';
 import {
+  assertCaseSuspended,
+  assertGroundOtherThanExpiry,
+} from '../../stay-register/stay-entry.rules';
+import {
   nonblank,
   object,
   registerGroup,
@@ -33,6 +37,8 @@ export function planLegalAction(
     decision = validateDecision(payload.decision),
     action = CASE_ACTION_CATALOG.find((a) => a.code === code);
   if (action) {
+    // Before the general mismatch: this one is refused with words of its own (AC-112).
+    if (code === 'DISCONTINUE_SUSPENDED') assertCaseSuspended(record.status);
     if (
       record.status !== action.source.status ||
       record.investigationPhase !== action.source.phase
@@ -53,6 +59,18 @@ export function planLegalAction(
     )
       throw new BadRequestException('Verified evaluation facts required');
     const stayRegister = STAY_REGISTER_EFFECTS[code] ?? null;
+    // Only an action that opens an entry (a move opens one too) reads the register group (AC-27); any other plans as
+    // it always did.
+    const register =
+      stayRegister?.command === 'OPEN' ||
+      stayRegister?.command === 'MOVE_TO_DISCONTINUATION'
+        ? registerGroup(payload.register)
+        : null;
+    if (code === 'DISCONTINUE_SUSPENDED')
+      assertGroundOtherThanExpiry({
+        legalBasis: decision.legalBasis,
+        reasonCodes: register?.reasonCodes ?? null,
+      });
     return {
       status: action.target.status as CaseStatus,
       investigationPhase: action.target.phase as CaseInvestigationPhase | null,
@@ -60,13 +78,7 @@ export function planLegalAction(
       resultType: action.resultType,
       expirationEvaluation: action.target.expirationEvaluation,
       stayRegister,
-      // Only an action that opens an entry (a move opens one too) reads the register group (AC-27); any other plans as
-      // it always did.
-      register:
-        stayRegister?.command === 'OPEN' ||
-        stayRegister?.command === 'MOVE_TO_DISCONTINUATION'
-          ? registerGroup(payload.register)
-          : null,
+      register,
     };
   }
   if (code === 'VERIFY_PHASE') {

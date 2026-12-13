@@ -140,3 +140,20 @@ describe('CG06 rules and runtime typed field schemas', () => {
     ).toThrow();
   });
 });
+
+describe('a rule naming DISCONTINUE_SUSPENDED (AC-112, BR-42)', () => {
+  it('is taken without a calculated deadline: a discontinuation brings the case back to no investigation phase', () => {
+    for (const deadlineEffect of [undefined, { mode: 'PRESERVE' }])
+      expect(() =>
+        validateRuleDefinition({
+          actions: [
+            {
+              code: 'DISCONTINUE_SUSPENDED',
+              legalSources: [source],
+              ...(deadlineEffect ? { deadlineEffect } : {}),
+            },
+          ],
+        }),
+      ).not.toThrow();
+  });
+});

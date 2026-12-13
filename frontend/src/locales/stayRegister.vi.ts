@@ -278,6 +278,11 @@ export const stayRegister = {
       'Lần lưu này đã được dùng cho hồ sơ khác. Đóng hộp thoại, mở lại rồi lưu.',
     STAY_RECORD_NOT_IN_REGISTER: 'Hồ sơ không có bản ghi đang hiệu lực trong sổ.',
 
+    STAY_DISCONTINUE_CASE_NOT_SUSPENDED:
+      'Vụ án không ở trạng thái Tạm đình chỉ nên không dùng được hành động này.',
+    STAY_DISCONTINUE_GROUND_IS_EXPIRY:
+      'Hành động này chỉ nhận căn cứ khác thời hiệu. Vụ án hết thời hiệu: trình "Vụ án tạm đình chỉ hết thời hiệu" trước, sau đó trình "Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu".',
+
     STAY_ENTRY_NOT_FOUND: 'Không tìm thấy bản ghi, hoặc bạn không có quyền xem bản ghi này.',
     STAY_ENTRY_CHANGED: 'Bản ghi đã được người khác thay đổi. Tải lại để xem nội dung mới.',
     STAY_ENTRY_REQUEST_KEY_REUSED:

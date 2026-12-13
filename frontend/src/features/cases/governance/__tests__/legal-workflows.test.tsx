@@ -6,9 +6,11 @@ import {
   act,
 } from "./render-governance";
 import { MemoryRouter } from "react-router-dom";
+import { AxiosError, AxiosHeaders } from "axios";
 import { beforeEach, expect, it, vi } from "vitest";
 import inventory from "../../../../../../docs/requirements/case-governance/action-inventory.json";
 import { api } from "@/lib/api";
+import { stayRegister } from "@/locales/stayRegister.vi";
 import { LegalActionsPanel } from "../LegalActionsPanel";
 import { emptyWorkspace, type WorkspaceData } from "../shared";
 vi.mock("@/lib/api", () => ({
@@ -33,14 +35,19 @@ const extra = [
   "LINK_SOURCE",
   "CLASSIFY_SENSITIVITY",
 ];
-// New catalogue actions the server serves beside the frozen legacy inventory (AC-36).
+// New catalogue actions the server serves beside the frozen legacy inventory (AC-36, AC-112).
 const restoreDiscontinued = {
   code: "RESTORE_DISCONTINUED",
   label: "Phục hồi vụ án từ vụ án đình chỉ",
 };
+const discontinueSuspended = {
+  code: "DISCONTINUE_SUSPENDED",
+  label: "Đình chỉ vụ án tạm đình chỉ (căn cứ khác thời hiệu)",
+};
 const actions = [
   ...inventory.rows,
   restoreDiscontinued,
+  discontinueSuspended,
   ...extra.map((code) => ({ code, label: code })),
 ];
 function data(overrides: Partial<WorkspaceData> = {}): WorkspaceData {
@@ -426,4 +433,86 @@ it("allocates selected concrete source parts into a split draft without moving t
       }),
     ),
   );
+});
+
+it("drafts the new action DISCONTINUE_SUSPENDED under its label, with the decision and no restoration facts", async () => {
+  mount();
+  expect(
+    screen.getByRole("option", { name: discontinueSuspended.label }),
+  ).toHaveValue(discontinueSuspended.code);
+  change("Thao tác nghiệp vụ", discontinueSuspended.code);
+  expect(screen.queryByLabelText("Ngày phục hồi thực tế")).toBeNull();
+  await fillDecision();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Lưu dự thảo quyết định" }),
+  );
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      "/cases/c1/actions",
+      expect.objectContaining({
+        actionCode: discontinueSuspended.code,
+        ruleVersionId: "rule1",
+        payload: expect.objectContaining({ decision }),
+      }),
+    ),
+  );
+});
+
+function refused(status: number, code: string, details: unknown[]) {
+  const config = { headers: new AxiosHeaders() };
+  return new AxiosError("refused", "ERR_BAD_REQUEST", config, null, {
+    status,
+    statusText: "",
+    headers: {},
+    config,
+    data: { success: false, error: { code, message: code, details } },
+  });
+}
+async function submitDraft(error: AxiosError) {
+  vi.mocked(api.post).mockRejectedValueOnce(error);
+  mount(
+    data({
+      requests: [
+        {
+          id: "r1",
+          actionCode: discontinueSuspended.code,
+          ruleVersionId: "rule1",
+          revision: 1,
+          status: "DRAFT",
+          updatedAt: version,
+          authorId: "maker",
+          payload: { decision },
+        },
+      ],
+    }),
+  );
+  change("Dự thảo cần xử lý", "r1");
+  const submit = screen.getByRole("button", {
+    name: "Gửi thẩm định quyết định",
+  });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+}
+
+it.each([
+  [400, "STAY_DISCONTINUE_GROUND_IS_EXPIRY", { field: "legalBasis" }],
+  [409, "STAY_DISCONTINUE_CASE_NOT_SUSPENDED", { status: "DANG_DIEU_TRA" }],
+])(
+  "says a %i refusal of the registers (%s) in words, never as the code or its details",
+  async (status, code, detail) => {
+    await submitDraft(refused(status, code, [detail]));
+    const sentence = stayRegister.errors[code];
+    expect(sentence).toBeTruthy();
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(Object.keys(detail)[0]))).toBeNull();
+  },
+);
+
+it("keeps showing what the server said for a refusal that is not of the registers", async () => {
+  await submitDraft(
+    refused(400, "BAD_REQUEST", ["Published verified rule required"]),
+  );
+  expect(
+    await screen.findByText("Published verified rule required"),
+  ).toBeInTheDocument();
 });

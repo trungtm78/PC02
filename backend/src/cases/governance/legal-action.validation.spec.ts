@@ -4,6 +4,7 @@ import {
   CASE_ACTION_CATALOG,
   STAY_REGISTER_EFFECTS,
 } from './legal-action.catalog';
+import type { StayRuleError } from '../../stay-register/stay-errors';
 const decision = {
   type: 'SYNTHETIC',
   number: '01',
@@ -102,7 +103,7 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
       .map(([code]) => code)
       .sort();
 
-  it('every SUSPEND_* opens a suspension entry, every DISCONTINUE_* but the expired one opens a discontinuation entry, DISCONTINUE_EXPIRED moves, each RESTORE_* closes the entry of its register', () => {
+  it('every SUSPEND_* opens a suspension entry, every DISCONTINUE_* of an investigated case opens a discontinuation entry, those of a suspended one move, each RESTORE_* closes the entry of its register', () => {
     expect(codesOf('OPEN', 'SUSPENSION')).toEqual([
       'SUSPEND_INITIAL',
       'SUSPEND_REINVESTIGATION',
@@ -123,12 +124,14 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
     // The discontinuation of a suspended case moves its entry (BR-33); no other action touches the register.
     expect(codesOf('MOVE_TO_DISCONTINUATION', 'DISCONTINUATION')).toEqual([
       'DISCONTINUE_EXPIRED',
+      'DISCONTINUE_SUSPENDED',
     ]);
     expect(Object.keys(STAY_REGISTER_EFFECTS).sort()).toEqual(
       [
         ...codesOf('OPEN', 'SUSPENSION'),
         ...codesOf('OPEN', 'DISCONTINUATION'),
         'DISCONTINUE_EXPIRED',
+        'DISCONTINUE_SUSPENDED',
         'RESTORE_SUSPENDED',
         'RESTORE_DISCONTINUED',
       ].sort(),
@@ -307,5 +310,118 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
     });
     expect(withGroup).toEqual(before);
     expect(before).toMatchObject({ stayRegister: null, register: null });
+  });
+});
+
+describe('discontinuing a suspended case on another ground than the limitation (AC-92, AC-112, BR-33)', () => {
+  const suspended = { status: 'TAM_DINH_CHI', investigationPhase: null };
+  const plan = (
+    over: Record<string, unknown> = {},
+    record: { status: string; investigationPhase: string | null } = suspended,
+  ) =>
+    planLegalAction('DISCONTINUE_SUSPENDED', record, {
+      decision: { ...decision, legalBasis: 'Hành vi không cấu thành tội phạm' },
+      ...over,
+    });
+  const withBasis = (legalBasis: string) => ({
+    decision: { ...decision, legalBasis },
+  });
+  /** What the refusal of the registers carries: its code, its HTTP status and the body sent. */
+  const refusalOf = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      const refused = error as StayRuleError;
+      return {
+        code: refused.code,
+        status: refused.getStatus(),
+        body: refused.getResponse(),
+      };
+    }
+    throw new Error('expected the plan to be refused');
+  };
+
+  it('plans a move to the discontinuation register and reads the register group, with no expiry evaluation asked', () => {
+    const planned = plan({ register: { assignedTeamId: ' team ' } });
+    expect(planned).toMatchObject({
+      status: 'DINH_CHI',
+      investigationPhase: null,
+      stayRegister: {
+        command: 'MOVE_TO_DISCONTINUATION',
+        register: 'DISCONTINUATION',
+      },
+    });
+    expect(planned.expirationEvaluation).toBeUndefined();
+    expect(planned.register?.fields.assignedTeamId).toBe('team');
+  });
+
+  it.each([
+    ['an investigated case', 'DANG_DIEU_TRA', 'INITIAL'],
+    ['a discontinued case', 'DINH_CHI', null],
+    ['a concluded case', 'DA_KET_LUAN', null],
+  ])(
+    'refuses %s with the code that says the case is not suspended',
+    (_, status, investigationPhase) => {
+      expect(
+        refusalOf(() => plan({}, { status, investigationPhase })),
+      ).toMatchObject({
+        code: 'STAY_DISCONTINUE_CASE_NOT_SUSPENDED',
+        status: 409,
+      });
+    },
+  );
+
+  it.each([
+    'Hết thời hiệu',
+    'Đã hết thời hiệu truy cứu trách nhiệm hình sự',
+    'khoản 5 Điều 157: HẾT  THỜI HIỆU truy cứu TNHS',
+    'da het thoi hieu truy cuu trach nhiem hinh su',
+    'Đã hết thời hiệu'.normalize('NFD'),
+    'Thời hiệu truy cứu trách nhiệm hình sự đã hết',
+    'thời hiệu truy cứu TNHS đã hết',
+    'Thời hiệu đã hết',
+    'Vụ án không còn thời hiệu truy cứu',
+  ])(
+    'refuses the basis "%s" and names the two actions to use instead',
+    (legalBasis) => {
+      expect(refusalOf(() => plan(withBasis(legalBasis)))).toEqual({
+        code: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
+        status: 400,
+        body: {
+          code: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
+          details: [
+            {
+              field: 'legalBasis',
+              actions: ['REVIEW_EXPIRY', 'DISCONTINUE_EXPIRED'],
+            },
+          ],
+        },
+      });
+    },
+  );
+
+  it('refuses the expiry chosen as the reason of the register group', () => {
+    expect(() =>
+      plan({ register: { reasonCodes: ['HET_THOI_HIEU'] } }),
+    ).toThrow('STAY_DISCONTINUE_GROUND_IS_EXPIRY');
+  });
+
+  it.each([
+    'Hành vi không cấu thành tội phạm',
+    'Người phạm tội đã chết; vụ án chưa hết thời hiệu',
+    'Không có sự việc phạm tội, không hết thời hiệu',
+    'Đã hết thời hạn điều tra, không chứng minh được bị can phạm tội',
+    'Còn thời hiệu nhưng đã hết thời hạn điều tra',
+  ])('accepts the basis "%s", which is not the expiry', (legalBasis) => {
+    expect(plan(withBasis(legalBasis)).status).toBe('DINH_CHI');
+  });
+
+  it('leaves the expiry wording to the other discontinuations', () => {
+    expect(
+      planLegalAction('DISCONTINUE_EXPIRED', suspended, {
+        ...withBasis('Hết thời hiệu'),
+        expirationEvaluation: 'EXPIRED_VERIFIED',
+      }).status,
+    ).toBe('DINH_CHI');
   });
 });

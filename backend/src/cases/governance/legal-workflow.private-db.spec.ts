@@ -49,7 +49,7 @@ suite(
     const run = 'legal-' + randomUUID();
     const sources = [
       {
-        id:'synthetic-deadline-law',
+        id: 'synthetic-deadline-law',
         instrument: 'SYNTHETIC TEST ONLY — no statutory certification',
         provision: 'TEST-1',
         url: 'https://example.test/synthetic-provision',
@@ -58,7 +58,55 @@ suite(
         effectiveTo: '2030-01-01',
       },
     ];
-    function deadlineFor(code:string){const phase=({RESTORE_SUSPENDED:'RESTORED',RESTORE_DISCONTINUED:'RESTORED',SUPPLEMENT_AFTER_CONCLUSION:'SUPPLEMENTARY',REINVESTIGATE_AFTER_CONCLUSION:'REINVESTIGATION',REINVESTIGATE_AFTER_SUPPLEMENT:'REINVESTIGATION'} as Record<string,string>)[code];return !phase?{mode:'PRESERVE'}:{mode:'CALCULATE',algorithm:'CIVIL_PERIOD',version:1,phase,anchors:phase==='RESTORED'?{restoration:'payload.deadlineFacts.restoration'}:{dossierReceipt:'payload.deadlineFacts.dossierReceipt',requestReceipt:'payload.deadlineFacts.requestReceipt'},gravityPath:'payload.deadlineFacts.gravity',...(phase==='SUPPLEMENTARY'?{authorityPath:'payload.deadlineFacts.authority'}:{}),durations:[{gravity:'IT_NGHIEM_TRONG',...(phase==='SUPPLEMENTARY'?{authority:'VKS'}:{}),value:1,unit:'MONTHS'}],calendar:{id:'synthetic-calendar',version:'1',effectiveFrom:'2026-01-01',effectiveTo:'2030-01-01',weekendDays:[0,6],nonworkingDates:[],workingOverrides:[],sourceReferenceIds:['synthetic-deadline-law']},sourceReferenceIds:['synthetic-deadline-law']};}
+    function deadlineFor(code: string) {
+      const phase = (
+        {
+          RESTORE_SUSPENDED: 'RESTORED',
+          RESTORE_DISCONTINUED: 'RESTORED',
+          SUPPLEMENT_AFTER_CONCLUSION: 'SUPPLEMENTARY',
+          REINVESTIGATE_AFTER_CONCLUSION: 'REINVESTIGATION',
+          REINVESTIGATE_AFTER_SUPPLEMENT: 'REINVESTIGATION',
+        } as Record<string, string>
+      )[code];
+      return !phase
+        ? { mode: 'PRESERVE' }
+        : {
+            mode: 'CALCULATE',
+            algorithm: 'CIVIL_PERIOD',
+            version: 1,
+            phase,
+            anchors:
+              phase === 'RESTORED'
+                ? { restoration: 'payload.deadlineFacts.restoration' }
+                : {
+                    dossierReceipt: 'payload.deadlineFacts.dossierReceipt',
+                    requestReceipt: 'payload.deadlineFacts.requestReceipt',
+                  },
+            gravityPath: 'payload.deadlineFacts.gravity',
+            ...(phase === 'SUPPLEMENTARY'
+              ? { authorityPath: 'payload.deadlineFacts.authority' }
+              : {}),
+            durations: [
+              {
+                gravity: 'IT_NGHIEM_TRONG',
+                ...(phase === 'SUPPLEMENTARY' ? { authority: 'VKS' } : {}),
+                value: 1,
+                unit: 'MONTHS',
+              },
+            ],
+            calendar: {
+              id: 'synthetic-calendar',
+              version: '1',
+              effectiveFrom: '2026-01-01',
+              effectiveTo: '2030-01-01',
+              weekendDays: [0, 6],
+              nonworkingDates: [],
+              workingOverrides: [],
+              sourceReferenceIds: ['synthetic-deadline-law'],
+            },
+            sourceReferenceIds: ['synthetic-deadline-law'],
+          };
+    }
     beforeAll(async () => {
       db = new PrismaClient({
         adapter: new PrismaPg({ connectionString: connection! }),
@@ -82,7 +130,11 @@ suite(
         db as never,
         core,
         undefined,
-        new CaseEvidenceGovernanceService(db as never, core,new CaseFieldSchemaService(db as never,core)),
+        new CaseEvidenceGovernanceService(
+          db as never,
+          core,
+          new CaseFieldSchemaService(db as never, core),
+        ),
         undefined,
         undefined,
         new StayRegisterService(
@@ -138,7 +190,7 @@ suite(
               actions: CASE_ACTION_CATALOG.map((a) => ({
                 code: a.code,
                 legalSources: sources,
-                deadlineEffect:deadlineFor(a.code),
+                deadlineEffect: deadlineFor(a.code),
               })),
             },
           },
@@ -270,7 +322,13 @@ suite(
         destinationAgency: 'Synthetic external agency',
         targetCaseId,
         expirationEvaluation: 'EXPIRED_VERIFIED',
-        deadlineFacts:{restoration:{date:'2026-10-01',quality:'VERIFIED'},dossierReceipt:{date:'2026-10-01',quality:'VERIFIED'},requestReceipt:{date:'2026-10-02',quality:'VERIFIED'},gravity:'IT_NGHIEM_TRONG',authority:'VKS'},
+        deadlineFacts: {
+          restoration: { date: '2026-10-01', quality: 'VERIFIED' },
+          dossierReceipt: { date: '2026-10-01', quality: 'VERIFIED' },
+          requestReceipt: { date: '2026-10-02', quality: 'VERIFIED' },
+          gravity: 'IT_NGHIEM_TRONG',
+          authority: 'VKS',
+        },
       };
       const request = (
         await legal.create(
@@ -388,16 +446,15 @@ suite(
         outbox = await db.caseGovernanceOutbox.count({
           where: { caseId: record.id },
         });
-      const original = core.recordEvent.bind(core);
-      core.recordEvent = async () => {
-        throw new Error('SYNTHETIC injected audit fault');
-      };
+      const auditFault = jest
+        .spyOn(core, 'recordEvent')
+        .mockRejectedValue(new Error('SYNTHETIC injected audit fault'));
       try {
         await expect(
           legal.execute(record.id, id, dto, { actorId: authorId }),
         ).rejects.toThrow('injected audit fault');
       } finally {
-        core.recordEvent = original;
+        auditFault.mockRestore();
       }
       expect(await db.caseDecision.count({ where: { requestId: id } })).toBe(0);
       expect(

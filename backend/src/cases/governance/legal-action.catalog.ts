@@ -20,7 +20,7 @@ export interface CatalogAction {
  * What the execution of an action does to the stay registers (AC-27, K-03): open an entry of the case in a register,
  * or close its ACTIVE entry of a register by restoration. Kept apart from the catalogue, whose legacy entries are a
  * frozen oracle (`action-inventory.json`). An action absent here never touches the registers. `DISCONTINUE_EXPIRED`
- * moves the suspension entry to the discontinuation register instead of opening one (BR-33).
+ * and `DISCONTINUE_SUSPENDED` move the suspension entry to the discontinuation register instead of opening one (BR-33).
  */
 export type StayRegisterEffect =
   | { command: 'OPEN'; register: 'SUSPENSION' | 'DISCONTINUATION' }
@@ -35,6 +35,10 @@ const OPEN_DISCONTINUATION: StayRegisterEffect = {
   command: 'OPEN',
   register: 'DISCONTINUATION',
 };
+const MOVE_TO_DISCONTINUATION: StayRegisterEffect = {
+  command: 'MOVE_TO_DISCONTINUATION',
+  register: 'DISCONTINUATION',
+};
 export const STAY_REGISTER_EFFECTS: Readonly<
   Record<string, StayRegisterEffect>
 > = {
@@ -44,10 +48,8 @@ export const STAY_REGISTER_EFFECTS: Readonly<
   DISCONTINUE_INITIAL: OPEN_DISCONTINUATION,
   DISCONTINUE_RESTORED: OPEN_DISCONTINUATION,
   DISCONTINUE_REINVESTIGATION: OPEN_DISCONTINUATION,
-  DISCONTINUE_EXPIRED: {
-    command: 'MOVE_TO_DISCONTINUATION',
-    register: 'DISCONTINUATION',
-  },
+  DISCONTINUE_EXPIRED: MOVE_TO_DISCONTINUATION,
+  DISCONTINUE_SUSPENDED: MOVE_TO_DISCONTINUATION,
   RESTORE_SUSPENDED: { command: 'CLOSE_RESTORED', register: 'SUSPENSION' },
   RESTORE_DISCONTINUED: {
     command: 'CLOSE_RESTORED',
@@ -931,6 +933,46 @@ export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
     target: {
       status: 'DANG_DIEU_TRA',
       phase: 'RESTORED',
+    },
+    resultType: 'DECISION',
+    required: [
+      'decision.number',
+      'decision.date',
+      'decision.issuer',
+      'decision.signatory',
+      'decision.legalBasis',
+      'decision.sourceDocumentId',
+      'expectedUpdatedAt',
+      'requestKey',
+    ],
+    legalSource: {
+      instrument: '17/VBHN-VPQH 2026-02-12',
+      url: 'https://congbao.cdnchinhphu.vn/180507251028987904/2026/3/5/cong-bao-so-132-ngay-28-02-47031_1772691369_signed.pdf',
+      validation: 'UNPUBLISHED_REQUIRES_PER_ACTION_SOURCE_AND_AUTHORITY_REVIEW',
+    },
+    requirements: ['CG04', 'CG05', 'CG06', 'CG07', 'CG10'],
+    oracles: [
+      'allowed exact source state/phase',
+      'reject invalid state/phase',
+      'reject missing or partial date/basis/document',
+      'reject wrongscope or unauthorized reviewer',
+      'reject stale or changed approval revision',
+      'rollback audit/history fault',
+      'same-key retry one commit',
+    ],
+  },
+  {
+    // AC-92, AC-112, K-06: a suspended case discontinued on another ground than the limitation, built on
+    // DISCONTINUE_EXPIRED without its expiry evaluation. The expiry as a ground is refused (`planLegalAction`).
+    code: 'DISCONTINUE_SUSPENDED',
+    label: 'Đình chỉ vụ án tạm đình chỉ (căn cứ khác thời hiệu)',
+    source: {
+      status: 'TAM_DINH_CHI',
+      phase: null,
+    },
+    target: {
+      status: 'DINH_CHI',
+      phase: null,
     },
     resultType: 'DECISION',
     required: [

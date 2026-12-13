@@ -72,6 +72,15 @@ export const STAY_ERROR = {
   /** The record has no ACTIVE entry to end, or the entry named is not one of the record's (details: `{ recordKind }`). */
   RECORD_NOT_IN_REGISTER: 'STAY_RECORD_NOT_IN_REGISTER',
 
+  // ── Discontinuing a suspended case on another ground than the limitation (BR-33, K-06) ──
+  /** `DISCONTINUE_SUSPENDED` is for a case in Tạm đình chỉ (AC-112; details: `{ status }`). */
+  DISCONTINUE_CASE_NOT_SUSPENDED: 'STAY_DISCONTINUE_CASE_NOT_SUSPENDED',
+  /**
+   * The ground given is the limitation having run out, which has its own two actions (AC-112; details:
+   * `{ field, actions }`, the action codes to use instead, in order).
+   */
+  DISCONTINUE_GROUND_IS_EXPIRY: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
+
   // ── Commands on an entry: create by hand, edit, delete (L3, L11, BR-15, BR-20, BR-39) ──
   /** The entry does not exist, or is outside the person's reach for the command (AC-74: "không tìm thấy"). */
   ENTRY_NOT_FOUND: 'STAY_ENTRY_NOT_FOUND',
@@ -153,6 +162,8 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
   [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
   [STAY_ERROR.RECORD_NOT_IN_REGISTER]: 409,
+  [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
+  [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
   [STAY_ERROR.ENTRY_NOT_FOUND]: 404,
   [STAY_ERROR.ENTRY_CHANGED]: 409,
   [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,
@@ -175,6 +186,8 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
 export const STAY_AUDIT = {
   ENTRY_CREATED: 'STAY_ENTRY_CREATED',
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
+  /** A suspension entry ended "Chuyển đình chỉ" by the discontinuation of its case (BR-33). */
+  ENTRY_MOVED_TO_DISCONTINUATION: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
   ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
   ENTRY_DELETED: 'STAY_ENTRY_DELETED',
   /** A date set by hand, "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09). */
@@ -184,11 +197,11 @@ export const STAY_AUDIT = {
 } as const;
 
 /** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
-  /** A suspension entry ended "Chuyển đình chỉ" by the discontinuation of its case (BR-33). */
-  ENTRY_MOVED_TO_DISCONTINUATION: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
 export const STAY_CHANGE_KIND = {
   CREATE: 'CREATE',
   RESTORE: 'RESTORE',
+  /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
+  MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',
   /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */
   UPDATE: 'UPDATE',
   /** A review row added (`newValue`: its id, day and period). */
@@ -196,5 +209,3 @@ export const STAY_CHANGE_KIND = {
   /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
   REVIEW_CORRECTION: 'REVIEW_CORRECTION',
 } as const;
-  /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
-  MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',
