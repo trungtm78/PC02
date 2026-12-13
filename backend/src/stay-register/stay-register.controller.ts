@@ -9,13 +9,17 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import type { StayRegisterKind } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequireAnyPermissions } from '../auth/decorators/permissions.decorator';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+} from '../auth/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import type { ScopedRequest } from '../auth/interfaces/scoped-request.interface';
@@ -40,12 +44,17 @@ import {
   CorrectStayReviewDto,
   CreateStayReviewDto,
 } from './dto/stay-review.dto';
+import { StaySettingsChangeDto } from './dto/stay-settings.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import {
   registerSubjectOf,
   StayEntryQueryService,
 } from './stay-entry-query.service';
+import {
+  STAY_SETTINGS_TRANSACTION,
+  StayLimitationService,
+} from './stay-limitation.service';
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
 
@@ -334,5 +343,49 @@ export class StayRegisterController {
   ): Promise<void> {
     const { register } = await this.queries.detail({ id: user.id }, id);
     await this.assertHolds(user, register, action);
+  }
+}
+
+/**
+ * The settings block of the registers (S-12, AC-55), at `stay-register/settings`: a controller of its own because the
+ * routes of `StayRegisterController` all sit under `stay-register/entries`. Behind the same switch; the permission is
+ * the one of the system settings it is a block of (reading them shows the block, writing them asks the impact and
+ * saves). A save is ONE transaction: a change of the years has recomputed every auto-computed date when it returns
+ * (F16); the thresholds take effect at the next read, levels being computed then (BR-10).
+ */
+@Controller('stay-register/settings')
+@UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
+@FeatureFlag('stay-register')
+export class StaySettingsController {
+  constructor(
+    private readonly limitation: StayLimitationService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get()
+  @RequirePermissions({ action: 'read', subject: 'Setting' })
+  read() {
+    return this.limitation.readSettings(this.prisma);
+  }
+
+  /** "N bản ghi sẽ đổi mức": what a change would do, refused with the codes of the save, writing nothing. */
+  @Post('impact')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions({ action: 'write', subject: 'Setting' })
+  impact(@Body() body: StaySettingsChangeDto) {
+    return this.limitation.settingsImpact(this.prisma, body.values, new Date());
+  }
+
+  @Put()
+  @RequirePermissions({ action: 'write', subject: 'Setting' })
+  save(
+    @Body() body: StaySettingsChangeDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    return this.prisma.$transaction(
+      (tx) => this.limitation.saveSettings(tx, actorOf(user, req), body.values),
+      STAY_SETTINGS_TRANSACTION,
+    );
   }
 }

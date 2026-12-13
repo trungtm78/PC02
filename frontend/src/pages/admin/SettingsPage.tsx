@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect } from 'react';
+import { Fragment, useContext, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { Settings, Edit, Save, X, Loader2, AlertCircle, ArrowRight, ShieldAlert, RotateCcw } from 'lucide-react';
@@ -11,6 +11,16 @@ import {
 } from '@/constants/thongKeSettings';
 import { laKhoaBamDong, NHAN_NHOM_HANH_VI_DANH_SACH } from '@/constants/giaoDienSettings';
 import { lamMoiCauHinhGiaoDien } from '@/hooks/useCauHinhGiaoDien';
+import { FeatureFlagsContext } from '@/lib/features/featureFlagsContextObject';
+import { StaySettingsSection } from '@/features/stay-register/components/StaySettingsSection';
+import { stayRegisterManifest } from '@/features/stay-register/feature.manifest';
+import { STAY_SETTING_KEYS } from '@/features/stay-register/settings';
+
+/**
+ * The settings of the stay registers are edited only in their block (S-12), which judges them as one set and announces
+ * how many entries change level before saving: never as loose rows of the table below, even with the switch off.
+ */
+const KHOA_SO_TDC: ReadonlySet<string> = new Set(STAY_SETTING_KEYS);
 
 interface SettingItem {
   key: string;
@@ -40,6 +50,8 @@ export function SettingsPage() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // Read without `useFeatureFlagsContext`: a page rendered without the provider shows no block instead of throwing.
+  const soTdcBat = useContext(FeatureFlagsContext)?.flags.get(stayRegisterManifest.key)?.enabled === true;
 
   const fetchSettings = async () => {
     setIsLoading(true);
@@ -49,7 +61,7 @@ export function SettingsPage() {
       const res = await api.get<{ success: boolean; data: SettingItem[] }>('/settings');
       // Máy chủ sắp theo TÊN KHOÁ nên bốn khoá kỳ thống kê nằm rải rác: "đến ngày" đứng
       // trước "kỳ thống kê", "từ ngày" rơi xuống cuối. Sắp lại theo thứ tự đọc hợp lý.
-      setSettings(sapXepCaiDat(res.data.data ?? []));
+      setSettings(sapXepCaiDat((res.data.data ?? []).filter((s) => !KHOA_SO_TDC.has(s.key))));
     } catch {
       setError('Không thể tải cấu hình');
       setLoadError('Không thể tải cấu hình');
@@ -309,6 +321,8 @@ export function SettingsPage() {
           </table>
         </div>
       </div>
+
+      {soTdcBat && <StaySettingsSection />}
     </div>
   );
 }

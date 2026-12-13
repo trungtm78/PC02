@@ -1,15 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   Prisma,
   StayEntryStatus,
   StayLimitationMode,
   StayRecordKind,
+  StayRegisterKind,
   type CapDoToiPham,
   type StayEntry,
-  type StayRegisterKind,
+  type SystemSetting,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import { alertLevelOf, todayInVietnam } from './alert-level';
 import { computeLimitation, type LimitationYears } from './limitation';
 import { registerSubjectOf } from './stay-entry-query.service';
 import { assertFieldsFilled } from './stay-entry.rules';
@@ -25,7 +28,14 @@ import {
   type StayActor,
   type StayRecordRef,
 } from './stay-register.service';
-import { readStaySettings } from './stay-settings';
+import {
+  STAY_SETTING_DESCRIPTORS,
+  assertStaySettingsChange,
+  isStaySettingKey,
+  readStaySettings,
+  type StaySettingKey,
+  type StaySettings,
+} from './stay-settings';
 
 type Tx = Prisma.TransactionClient;
 
@@ -309,6 +319,446 @@ async function readRecord(
   };
 }
 
+// ── The settings of the registers (AC-55, BR-10, F16) ─────────────────────────────────────────────────────────────
+
+const K = SETTINGS_KEY;
+
+/** Where each key sits in `StaySettings`: the inverse of `readStaySettings`. */
+const SETTING_FIELD: Readonly<
+  Record<StaySettingKey, (settings: StaySettings) => number>
+> = {
+  [K.NAM_THOI_HIEU_IT_NGHIEM_TRONG]: (s) => s.limitationYears.IT_NGHIEM_TRONG,
+  [K.NAM_THOI_HIEU_NGHIEM_TRONG]: (s) => s.limitationYears.NGHIEM_TRONG,
+  [K.NAM_THOI_HIEU_RAT_NGHIEM_TRONG]: (s) => s.limitationYears.RAT_NGHIEM_TRONG,
+  [K.NAM_THOI_HIEU_DAC_BIET_NGHIEM_TRONG]: (s) =>
+    s.limitationYears.DAC_BIET_NGHIEM_TRONG,
+  [K.CANH_BAO_THOI_HIEU_XANH_THANG]: (s) => s.alertThresholds.greenMonths,
+  [K.CANH_BAO_THOI_HIEU_VANG_THANG]: (s) => s.alertThresholds.yellowMonths,
+  [K.CANH_BAO_THOI_HIEU_DO_THANG]: (s) => s.alertThresholds.redMonths,
+  [K.KY_RA_SOAT_THANG]: (s) => s.reviewPeriodMonths,
+  [K.NHAC_LAI_HET_THOI_HIEU_NGAY]: (s) => s.reminderRepeatDays,
+  [K.HAN_HUY_PHUC_HOI_NGAY]: (s) => s.undoRestoreDays,
+};
+
+/** The keys of the year counts: a save that changes one recomputes every auto-computed date (F16). */
+const YEAR_KEYS: ReadonlySet<string> = new Set([
+  K.NAM_THOI_HIEU_IT_NGHIEM_TRONG,
+  K.NAM_THOI_HIEU_NGHIEM_TRONG,
+  K.NAM_THOI_HIEU_RAT_NGHIEM_TRONG,
+  K.NAM_THOI_HIEU_DAC_BIET_NGHIEM_TRONG,
+]);
+
+/** The value of each key, as the settings screen shows it. */
+export function staySettingValues(
+  settings: StaySettings,
+): Record<StaySettingKey, number> {
+  return Object.fromEntries(
+    STAY_SETTING_DESCRIPTORS.map(({ key }) => [
+      key,
+      SETTING_FIELD[key](settings),
+    ]),
+  ) as Record<StaySettingKey, number>;
+}
+
+/** The settings `settings` become once `changes` (normalised by `assertStaySettingsChange`) are applied. Pure. */
+export function withSettingChanges(
+  settings: StaySettings,
+  changes: Partial<Record<StaySettingKey, string>>,
+): StaySettings {
+  const v = staySettingValues(settings);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value !== undefined && isStaySettingKey(key)) v[key] = Number(value);
+  }
+  return {
+    limitationYears: {
+      IT_NGHIEM_TRONG: v[K.NAM_THOI_HIEU_IT_NGHIEM_TRONG],
+      NGHIEM_TRONG: v[K.NAM_THOI_HIEU_NGHIEM_TRONG],
+      RAT_NGHIEM_TRONG: v[K.NAM_THOI_HIEU_RAT_NGHIEM_TRONG],
+      DAC_BIET_NGHIEM_TRONG: v[K.NAM_THOI_HIEU_DAC_BIET_NGHIEM_TRONG],
+    },
+    alertThresholds: {
+      greenMonths: v[K.CANH_BAO_THOI_HIEU_XANH_THANG],
+      yellowMonths: v[K.CANH_BAO_THOI_HIEU_VANG_THANG],
+      redMonths: v[K.CANH_BAO_THOI_HIEU_DO_THANG],
+    },
+    reviewPeriodMonths: v[K.KY_RA_SOAT_THANG],
+    reminderRepeatDays: v[K.NHAC_LAI_HET_THOI_HIEU_NGAY],
+    undoRestoreDays: v[K.HAN_HUY_PHUC_HOI_NGAY],
+  };
+}
+
+/** What a change of the settings does before it is saved: "N bản ghi sẽ đổi mức" (AC-55). */
+export interface StaySettingsImpact {
+  /** ACTIVE entries of the suspension register whose alert level moves (BR-10: the only ones that have a level). */
+  levelChanges: number;
+  /** ACTIVE auto-computed entries, of either register, whose end date (or mode) the save recomputes. */
+  dateChanges: number;
+}
+
+/** An ACTIVE entry, as far as the impact of the settings reads it. */
+export type SettingsImpactEntry = Pick<
+  StayEntry,
+  | 'register'
+  | 'limitationMode'
+  | 'limitationEndsOn'
+  | 'severity'
+  | 'occurredOn'
+  | 'receivedOn'
+>;
+
+const AUTO_MODES: ReadonlySet<StayLimitationMode> = new Set([
+  StayLimitationMode.BY_OCCURRENCE,
+  StayLimitationMode.PROVISIONAL,
+]);
+
+function sameYears(a: LimitationYears, b: LimitationYears): boolean {
+  return (Object.keys(a) as CapDoToiPham[]).every((key) => a[key] === b[key]);
+}
+
+/** The level of an end date as the list shows it; `null` for an entry that has none. */
+function levelAt(
+  entry: SettingsImpactEntry,
+  endsOn: Date | null,
+  settings: StaySettings,
+  today: Date,
+): string | null {
+  if (
+    entry.register !== StayRegisterKind.SUSPENSION ||
+    entry.limitationMode === StayLimitationMode.NOT_APPLICABLE ||
+    endsOn === null
+  )
+    return null;
+  return alertLevelOf(endsOn, today, settings.alertThresholds).level;
+}
+
+/**
+ * The impact of going from `current` to `proposed` on the ACTIVE `entries`, on the Vietnamese day `today`, computed the
+ * way the save and the list compute (`computeLimitation`, `alertLevelOf`), writing nothing. When a year count changes,
+ * the save recomputes every auto-computed entry, so a date that drifted from the rule moves too and is counted.
+ */
+export function impactOfSettings(
+  entries: readonly SettingsImpactEntry[],
+  current: StaySettings,
+  proposed: StaySettings,
+  today: Date,
+): StaySettingsImpact {
+  const recompute = !sameYears(
+    current.limitationYears,
+    proposed.limitationYears,
+  );
+  let levelChanges = 0;
+  let dateChanges = 0;
+  for (const entry of entries) {
+    let endsOn = entry.limitationEndsOn;
+    if (recompute && AUTO_MODES.has(entry.limitationMode)) {
+      const after = limitationOfEntry(entry, null, proposed.limitationYears);
+      if (
+        !sameValue(after.limitationEndsOn, entry.limitationEndsOn) ||
+        after.limitationMode !== entry.limitationMode
+      )
+        dateChanges += 1;
+      endsOn = after.limitationEndsOn;
+    }
+    if (
+      levelAt(entry, entry.limitationEndsOn, current, today) !==
+      levelAt(entry, endsOn, proposed, today)
+    )
+      levelChanges += 1;
+  }
+  return { levelChanges, dateChanges };
+}
+
+/** Who saves the settings: no id for the seed and the scripts (then no audit line and no history row). */
+export interface StaySettingsActor {
+  id?: string;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export interface StaySettingsSaved {
+  /** Every value as stored after the save. */
+  values: Record<StaySettingKey, number>;
+  /** The keys whose stored value the save changed (a value sent as it was is not written again). */
+  changedKeys: StaySettingKey[];
+  /** The rows of the keys sent, as stored after the save. */
+  rows: SystemSetting[];
+  /** ACTIVE auto-computed entries whose date the save recomputed (0 unless a year count changed). */
+  recomputedEntries: number;
+}
+
+/** The transaction of a save: a change of the years recomputes every auto-computed entry in it. */
+export const STAY_SETTINGS_TRANSACTION = { timeout: 60_000, maxWait: 10_000 };
+
+/** A change that names a key of no stay setting is a malformed request, refused before anything is read. */
+function assertOnlyStayKeys(changes: Record<string, unknown>): void {
+  const unknown = Object.keys(changes).filter((key) => !isStaySettingKey(key));
+  if (unknown.length > 0)
+    throw new BadRequestException(
+      `Not settings of the stay registers: ${unknown.join(', ')}`,
+    );
+}
+
+/**
+ * Serialises the saves of the stay settings (transaction-scoped advisory lock): two admins saving the thresholds at
+ * the same time are judged one after the other, so the order that was checked is the order that is stored.
+ */
+async function lockStaySettings(tx: Tx): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('stay-register:settings'))`;
+}
+
+/** A row of the one statement that recomputes the auto-computed entries. */
+interface RecomputedRow {
+  id: string;
+  incidentId: string | null;
+  caseId: string | null;
+  oldEndsOn: Date | null;
+  newEndsOn: Date | null;
+  oldMode: StayLimitationMode;
+  newMode: StayLimitationMode;
+}
+
+/**
+ * F16: the end date of every ACTIVE auto-computed entry (BY_OCCURRENCE, PROVISIONAL), of either register, recomputed
+ * with the years stored now, in ONE update statement, inside the caller's transaction (the request that saves the
+ * years). The arithmetic is BR-08's: the day of the offence, else the day of receipt ("tạm tính"), plus the years of
+ * the classification, 29/02 → 28/02 (PostgreSQL's `date + interval 'N years'` does exactly that); no classification or
+ * no day: no date. A date set by hand, "Không áp dụng", and an entry that has ended are not touched (BR-09, BR-34).
+ *
+ * The records of the linked entries are locked first, in the order of their keys (the door locks a record, then its
+ * entry), then carry the entry's new date on their legacy column through the door (`writeRecordLimitation`, BR-34).
+ * Each moved cell gets a history row by `actorId` (none without an actor). Returns how many entries moved.
+ */
+export async function recomputeAutoLimitations(
+  tx: Tx,
+  actorId: string | null,
+): Promise<number> {
+  const { limitationYears: y } = await readStaySettings(tx);
+  await tx.$queryRaw`
+    SELECT i.id FROM "incidents" i
+    WHERE i.id IN (SELECT "incidentId" FROM "stay_entries"
+                   WHERE "status" = 'ACTIVE' AND "limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL'))
+    ORDER BY i.id FOR NO KEY UPDATE`;
+  await tx.$queryRaw`
+    SELECT c.id FROM "cases" c
+    WHERE c.id IN (SELECT "caseId" FROM "stay_entries"
+                   WHERE "status" = 'ACTIVE' AND "limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL'))
+    ORDER BY c.id FOR NO KEY UPDATE`;
+  const rows = await tx.$queryRaw<RecomputedRow[]>`
+    UPDATE "stay_entries" AS e
+    SET "limitationEndsOn" = n.ends_on,
+        "limitationMode" = n.mode::"StayLimitationMode",
+        "updatedAt" = now()
+    FROM (
+      SELECT s.id,
+             s."limitationEndsOn" AS old_ends_on,
+             s."limitationMode" AS old_mode,
+             CASE WHEN s."severity" IS NULL OR COALESCE(s."occurredOn", s."receivedOn") IS NULL THEN NULL
+                  ELSE (COALESCE(s."occurredOn", s."receivedOn") + make_interval(years => CASE s."severity"
+                         WHEN 'IT_NGHIEM_TRONG' THEN ${y.IT_NGHIEM_TRONG}::int
+                         WHEN 'NGHIEM_TRONG' THEN ${y.NGHIEM_TRONG}::int
+                         WHEN 'RAT_NGHIEM_TRONG' THEN ${y.RAT_NGHIEM_TRONG}::int
+                         WHEN 'DAC_BIET_NGHIEM_TRONG' THEN ${y.DAC_BIET_NGHIEM_TRONG}::int
+                       END))::date
+             END AS ends_on,
+             CASE WHEN s."severity" IS NOT NULL AND s."occurredOn" IS NULL AND s."receivedOn" IS NOT NULL
+                  THEN 'PROVISIONAL' ELSE 'BY_OCCURRENCE'
+             END AS mode
+      FROM "stay_entries" s
+      WHERE s."status" = 'ACTIVE' AND s."limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL')
+    ) AS n
+    WHERE e.id = n.id
+      AND (e."limitationEndsOn" IS DISTINCT FROM n.ends_on OR e."limitationMode"::text <> n.mode)
+    RETURNING e.id, e."incidentId", e."caseId",
+              n.old_ends_on AS "oldEndsOn", e."limitationEndsOn" AS "newEndsOn",
+              n.old_mode AS "oldMode", e."limitationMode" AS "newMode"`;
+  if (rows.length === 0) return 0;
+
+  if (actorId !== null) {
+    await tx.stayEntryChange.createMany({
+      data: rows.flatMap((row) => [
+        ...(sameValue(row.oldEndsOn, row.newEndsOn)
+          ? []
+          : [
+              historyRow(
+                row.id,
+                'limitationEndsOn',
+                row.oldEndsOn,
+                row.newEndsOn,
+                actorId,
+              ),
+            ]),
+        ...(row.oldMode === row.newMode
+          ? []
+          : [
+              historyRow(
+                row.id,
+                'limitationMode',
+                row.oldMode,
+                row.newMode,
+                actorId,
+              ),
+            ]),
+      ]),
+    });
+  }
+
+  const incidentIds = rows.flatMap((row) =>
+    row.incidentId ? [row.incidentId] : [],
+  );
+  const caseIds = rows.flatMap((row) => (row.caseId ? [row.caseId] : []));
+  const recordDates = new Map<string, Date | null>([
+    ...(
+      await tx.incident.findMany({
+        where: { id: { in: incidentIds } },
+        select: { id: true, ngayHetThoiHieuVV: true },
+      })
+    ).map((r) => [r.id, r.ngayHetThoiHieuVV] as const),
+    ...(
+      await tx.case.findMany({
+        where: { id: { in: caseIds } },
+        select: { id: true, ngayHetThoiHieu: true },
+      })
+    ).map((r) => [r.id, r.ngayHetThoiHieu] as const),
+  ]);
+  for (const row of rows) {
+    const record = recordOf(row);
+    if (record === null) continue;
+    const recordDate = recordLimitationAfter(
+      { limitationEndsOn: row.newEndsOn, limitationMode: row.newMode },
+      recordDates.get(record.id) ?? null,
+      row.oldEndsOn,
+    );
+    if (recordDate !== undefined)
+      await writeRecordLimitation(tx, record, recordDate);
+  }
+  return rows.length;
+}
+
+function historyRow(
+  entryId: string,
+  field: string,
+  oldValue: unknown,
+  newValue: unknown,
+  changedById: string,
+): Prisma.StayEntryChangeCreateManyInput {
+  return {
+    entryId,
+    kind: STAY_CHANGE_KIND.UPDATE,
+    field,
+    oldValue: historyValue(oldValue),
+    newValue: historyValue(newValue),
+    changedById,
+  };
+}
+
+/**
+ * Saves a block of the stay settings (AC-55) in the caller's transaction: the saves are serialised, the block is judged
+ * as a whole against what is stored (`assertStaySettingsChange`: 12/6/3 → 18/9/3 is one valid change), each value
+ * that differs from its row is written (a missing row is created) with one audit line of before and after, and a
+ * change of a year count recomputes every auto-computed date before the save returns (F16). A refusal throws the code
+ * of the field and writes nothing. The thresholds need nothing more: levels are computed at read time (BR-10).
+ */
+export async function saveStaySettings(
+  tx: Tx,
+  audit: AuditService,
+  actor: StaySettingsActor,
+  changes: Record<string, string>,
+): Promise<StaySettingsSaved> {
+  assertOnlyStayKeys(changes);
+  await lockStaySettings(tx);
+  const accepted = await assertStaySettingsChange(tx, changes);
+  const keys = Object.keys(accepted) as StaySettingKey[];
+  const stored = new Map(
+    (await tx.systemSetting.findMany({ where: { key: { in: keys } } })).map(
+      (row) => [row.key, row],
+    ),
+  );
+  const changedKeys: StaySettingKey[] = [];
+  const rows: SystemSetting[] = [];
+  for (const key of keys) {
+    const value = accepted[key] as string;
+    const before = stored.get(key);
+    if (before?.value === value) {
+      rows.push(before);
+      continue;
+    }
+    const descriptor = STAY_SETTING_DESCRIPTORS.find((d) => d.key === key)!;
+    rows.push(
+      before
+        ? await tx.systemSetting.update({ where: { key }, data: { value } })
+        : await tx.systemSetting.create({
+            data: {
+              key,
+              value,
+              label: descriptor.label,
+              unit: descriptor.unit,
+            },
+          }),
+    );
+    changedKeys.push(key);
+    if (actor.id) {
+      await audit.log(
+        {
+          userId: actor.id,
+          action: 'SETTING_UPDATED',
+          subject: 'SystemSetting',
+          subjectId: key,
+          metadata: {
+            before: { key, value: before?.value ?? null },
+            after: { key, value },
+          },
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+    }
+  }
+  const recomputedEntries = changedKeys.some((key) => YEAR_KEYS.has(key))
+    ? await recomputeAutoLimitations(tx, actor.id ?? null)
+    : 0;
+  return {
+    values: staySettingValues(await readStaySettings(tx)),
+    changedKeys,
+    rows,
+    recomputedEntries,
+  };
+}
+
+/**
+ * The impact of a change before it is saved (AC-55): refused with the same codes as the save, then counted over the
+ * ACTIVE entries by `impactOfSettings`, on the Vietnamese day of `now`. Writes nothing.
+ */
+export async function staySettingsImpact(
+  db: Tx,
+  changes: Record<string, string>,
+  now: Date,
+): Promise<StaySettingsImpact> {
+  assertOnlyStayKeys(changes);
+  const accepted = await assertStaySettingsChange(db, changes);
+  const current = await readStaySettings(db);
+  const entries = await db.stayEntry.findMany({
+    where: {
+      status: StayEntryStatus.ACTIVE,
+      limitationMode: { not: StayLimitationMode.NOT_APPLICABLE },
+    },
+    select: {
+      register: true,
+      limitationMode: true,
+      limitationEndsOn: true,
+      severity: true,
+      occurredOn: true,
+      receivedOn: true,
+    },
+  });
+  return impactOfSettings(
+    entries,
+    current,
+    withSettingChanges(current, accepted),
+    todayInVietnam(now),
+  );
+}
+
 /**
  * The limitation of the registers and the ONE value an ACTIVE linked entry shares with its record (BR-08, BR-21,
  * BR-34): classification, day of the offence, day of receipt and end date. An edit on either side writes both places in
@@ -318,6 +768,29 @@ async function readRecord(
 @Injectable()
 export class StayLimitationService {
   constructor(private readonly audit: AuditService) {}
+
+  /** The value of each setting of the registers, as the settings block shows them (S-12). */
+  async readSettings(db: Tx): Promise<Record<StaySettingKey, number>> {
+    return staySettingValues(await readStaySettings(db));
+  }
+
+  /** "N bản ghi sẽ đổi mức" before a change is saved (AC-55); see `staySettingsImpact`. */
+  settingsImpact(
+    db: Tx,
+    changes: Record<string, string>,
+    now: Date,
+  ): Promise<StaySettingsImpact> {
+    return staySettingsImpact(db, changes, now);
+  }
+
+  /** Saves a block of settings in `tx`; see `saveStaySettings`. */
+  saveSettings(
+    tx: Tx,
+    actor: StaySettingsActor,
+    changes: Record<string, string>,
+  ): Promise<StaySettingsSaved> {
+    return saveStaySettings(tx, this.audit, actor, changes);
+  }
 
   /** The limitation an entry stores for `values`, with the years of the settings (the one reader). */
   async limitationFor(

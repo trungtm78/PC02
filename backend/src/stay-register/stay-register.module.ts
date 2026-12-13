@@ -5,7 +5,10 @@ import { ProcessingFlowModule } from '../processing-flow/processing-flow.module'
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
-import { StayRegisterController } from './stay-register.controller';
+import {
+  StayRegisterController,
+  StaySettingsController,
+} from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
 import { StayImportController } from './stay-import/stay-import.controller';
@@ -19,7 +22,11 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
  */
 @Module({
   imports: [AuditModule, DeadlineRulesModule, ProcessingFlowModule],
-  controllers: [StayImportController, StayRegisterController],
+  controllers: [
+    StayImportController,
+    StayRegisterController,
+    StaySettingsController,
+  ],
   providers: [
     StayRegisterService,
     StayEntryCommandService,

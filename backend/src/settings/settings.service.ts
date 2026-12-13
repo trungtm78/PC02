@@ -21,10 +21,13 @@ import {
 } from '../deadline-rules/constants/deadline-rule-keys.constants';
 import {
   STAY_SETTING_DESCRIPTORS,
-  assertStaySettingChange,
   isStaySettingKey,
   type StaySettingKey,
 } from '../stay-register/stay-settings';
+import {
+  STAY_SETTINGS_TRANSACTION,
+  saveStaySettings,
+} from '../stay-register/stay-limitation.service';
 
 /**
  * Hard-guard: the 12 deadline rule keys are managed by DeadlineRulesService
@@ -66,14 +69,18 @@ export class SettingsService {
    * `override` là lựa chọn TẠM THỜI của cán bộ trên trang; không truyền thì lấy mặc định
    * admin đặt trong Cài đặt hệ thống. Một nguồn sự thật duy nhất cho cả ba chỗ đếm.
    */
-  async getKyThongKe(override?: CauHinhKyThongKe, now: Date = new Date()): Promise<KyDaGiai> {
+  async getKyThongKe(
+    override?: CauHinhKyThongKe,
+    now: Date = new Date(),
+  ): Promise<KyDaGiai> {
     if (override?.ky) return giaiKyThongKe(override, now);
 
     return giaiKyThongKe(
       {
         ky: await this.getValue(SETTINGS_KEY.THONG_KE_KY),
         truong:
-          override?.truong ?? (await this.getValue(SETTINGS_KEY.THONG_KE_TRUONG_NGAY)),
+          override?.truong ??
+          (await this.getValue(SETTINGS_KEY.THONG_KE_TRUONG_NGAY)),
         tuNgay: await this.getValue(SETTINGS_KEY.THONG_KE_TU_NGAY),
         denNgay: await this.getValue(SETTINGS_KEY.THONG_KE_DEN_NGAY),
       },
@@ -84,7 +91,10 @@ export class SettingsService {
   async getValue(key: string): Promise<string | null> {
     assertNotDeadlineKey(key);
 
-    if (Date.now() - this.cacheTimestamp < this.CACHE_TTL_MS && this.cache.has(key)) {
+    if (
+      Date.now() - this.cacheTimestamp < this.CACHE_TTL_MS &&
+      this.cache.has(key)
+    ) {
       return this.cache.get(key) ?? null;
     }
 
@@ -102,12 +112,18 @@ export class SettingsService {
    * Cấu hình giao diện cho MỌI người dùng đăng nhập. Danh sách trắng `KHOA_GIAO_DIEN`: không bao giờ lộ khoá khác
    * (2FA, thời hạn…) qua đường không đòi quyền Setting. Thiếu dòng hoặc giá trị không còn hợp lệ → mặc định trong mã.
    */
-  async getGiaoDien(): Promise<{ success: true; data: Record<string, string> }> {
+  async getGiaoDien(): Promise<{
+    success: true;
+    data: Record<string, string>;
+  }> {
     const data: Record<string, string> = {};
     for (const key of KHOA_GIAO_DIEN) {
       const val = await this.getValue(key);
       const hopLe = GIA_TRI_HOP_LE_THEO_KHOA[key];
-      data[key] = val !== null && (!hopLe || hopLe.includes(val)) ? val : BAM_DONG_MAC_DINH[key];
+      data[key] =
+        val !== null && (!hopLe || hopLe.includes(val))
+          ? val
+          : BAM_DONG_MAC_DINH[key];
     }
     return { success: true, data };
   }
@@ -125,13 +141,13 @@ export class SettingsService {
    * via DeadlineRulesService.listActive() now. This method is preserved only
    * to keep the route URL stable — internally it proxies a deprecation hint.
    */
-  async getDeadlines() {
-    return {
+  getDeadlines() {
+    return Promise.resolve({
       success: false,
       message:
         'Endpoint chuyển sang /api/v1/deadline-rules. Vui lòng cập nhật client gọi getActiveDeadlineRules thay thế.',
       data: {},
-    };
+    });
   }
 
   async updateValue(
@@ -157,7 +173,9 @@ export class SettingsService {
       return this.updateStaySetting(key, value, actorId, meta);
     }
 
-    const existing = await this.prisma.systemSetting.findUnique({ where: { key } });
+    const existing = await this.prisma.systemSetting.findUnique({
+      where: { key },
+    });
     if (!existing) {
       return { success: false, message: `Cấu hình '${key}' không tồn tại` };
     }
@@ -166,14 +184,21 @@ export class SettingsService {
     // back what a team's configuration took away. It is changed only on the permission screen (administrators, a
     // reason, a history, two people to enforce): never from this generic form, whatever the value.
     if (key === SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO) {
-      return { success: false, message: 'Chế độ này chỉ đổi được ở màn Phân quyền theo tổ (tab Áp dụng).' };
+      return {
+        success: false,
+        message:
+          'Chế độ này chỉ đổi được ở màn Phân quyền theo tổ (tab Áp dụng).',
+      };
     }
 
     let normalizedValue = value;
     if (existing.unit === 'ngày' || existing.unit === 'lần') {
       const num = parseInt(value, 10);
       if (isNaN(num) || num < 0 || num > 365) {
-        return { success: false, message: `Giá trị phải là số nguyên từ 0 đến 365` };
+        return {
+          success: false,
+          message: `Giá trị phải là số nguyên từ 0 đến 365`,
+        };
       }
       normalizedValue = String(num);
     }
@@ -202,7 +227,11 @@ export class SettingsService {
       });
     }
 
-    return { success: true, data: updated, message: 'Cập nhật cấu hình thành công' };
+    return {
+      success: true,
+      data: updated,
+      message: 'Cập nhật cấu hình thành công',
+    };
   }
 
   /**
@@ -216,40 +245,30 @@ export class SettingsService {
     actorId: string | undefined,
     meta: { ipAddress?: string; userAgent?: string } | undefined,
   ) {
+    // The same save as the block of the stay settings (S-12): serialised, audited, and a change of a year count
+    // recomputes every auto-computed end date before this request returns (F16).
     const updated = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.systemSetting.findUnique({ where: { key } });
       if (!existing) return null;
-      const normalizedValue = await assertStaySettingChange(tx, key, value);
-      const row = await tx.systemSetting.update({
-        where: { key },
-        data: { value: normalizedValue },
-      });
-      if (actorId) {
-        await this.audit.log(
-          {
-            userId: actorId,
-            action: 'SETTING_UPDATED',
-            subject: 'SystemSetting',
-            subjectId: key,
-            metadata: {
-              before: { key, value: existing.value },
-              after: { key, value: normalizedValue },
-            },
-            ipAddress: meta?.ipAddress,
-            userAgent: meta?.userAgent,
-          },
-          tx,
-        );
-      }
-      return row;
-    });
+      const saved = await saveStaySettings(
+        tx,
+        this.audit,
+        { id: actorId, ...meta },
+        { [key]: value },
+      );
+      return saved.rows[0];
+    }, STAY_SETTINGS_TRANSACTION);
     if (!updated) {
       return { success: false, message: `Cấu hình '${key}' không tồn tại` };
     }
 
     this.cache.clear();
     this.cacheTimestamp = 0;
-    return { success: true, data: updated, message: 'Cập nhật cấu hình thành công' };
+    return {
+      success: true,
+      data: updated,
+      message: 'Cập nhật cấu hình thành công',
+    };
   }
 
   /**
@@ -258,25 +277,101 @@ export class SettingsService {
    */
   async seed() {
     const defaults = [
-      { key: SETTINGS_KEY.TWO_FA_ENABLED, value: 'false', label: 'Bật xác thực 2 lớp (2FA)', unit: null, legalBasis: null },
-      { key: SETTINGS_KEY.CANH_BAO_SAP_HAN, value: '7', label: 'Ngưỡng cảnh báo sắp đến hạn (app mobile)', unit: 'ngày', legalBasis: null },
-      { key: SETTINGS_KEY.NHAC_VIEC_DON_DOC_CAP_TREN_NGAY, value: '3', label: 'Bước xử lý quá hạn bao nhiêu ngày thì báo trưởng đơn vị cấp trên (0 = không báo; bước của quy trình có thể đặt riêng)', unit: 'ngày', legalBasis: null },
-      { key: SETTINGS_KEY.NHAC_VIEC_DON_DOC_LANH_DAO_NGAY, value: '7', label: 'Bước xử lý quá hạn bao nhiêu ngày thì báo nhóm lãnh đạo (0 = không báo; bước của quy trình có thể đặt riêng)', unit: 'ngày', legalBasis: null },
-      { key: SETTINGS_KEY.THOI_HAN_XOA_VU_VIEC, value: '180', label: 'Số ngày giữ vụ việc đã xóa mềm', unit: 'ngày', legalBasis: 'Quy chế nội bộ' },
+      {
+        key: SETTINGS_KEY.TWO_FA_ENABLED,
+        value: 'false',
+        label: 'Bật xác thực 2 lớp (2FA)',
+        unit: null,
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.CANH_BAO_SAP_HAN,
+        value: '7',
+        label: 'Ngưỡng cảnh báo sắp đến hạn (app mobile)',
+        unit: 'ngày',
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.NHAC_VIEC_DON_DOC_CAP_TREN_NGAY,
+        value: '3',
+        label:
+          'Bước xử lý quá hạn bao nhiêu ngày thì báo trưởng đơn vị cấp trên (0 = không báo; bước của quy trình có thể đặt riêng)',
+        unit: 'ngày',
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.NHAC_VIEC_DON_DOC_LANH_DAO_NGAY,
+        value: '7',
+        label:
+          'Bước xử lý quá hạn bao nhiêu ngày thì báo nhóm lãnh đạo (0 = không báo; bước của quy trình có thể đặt riêng)',
+        unit: 'ngày',
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.THOI_HAN_XOA_VU_VIEC,
+        value: '180',
+        label: 'Số ngày giữ vụ việc đã xóa mềm',
+        unit: 'ngày',
+        legalBasis: 'Quy chế nội bộ',
+      },
       // v0.31.0.2: số giờ creator có thể tự xóa vụ án (status=TIEP_NHAN). Ngoài window → chỉ ADMIN.
-      { key: SETTINGS_KEY.THOI_HAN_XOA_VU_AN, value: '72', label: 'Số giờ creator được tự xóa vụ án sau khi tạo', unit: 'giờ', legalBasis: 'Quy chế nội bộ' },
+      {
+        key: SETTINGS_KEY.THOI_HAN_XOA_VU_AN,
+        value: '72',
+        label: 'Số giờ creator được tự xóa vụ án sau khi tạo',
+        unit: 'giờ',
+        legalBasis: 'Quy chế nội bộ',
+      },
       // v0.33.0.0 Phase 5-lite: edit window cho ward officer
       // v0.36.0.0: bump default 24h → 168h (7 ngày) per /autoplan UC1 — BLTTHS Đ.147
       // cho 20 ngày verify tin báo, 24h là quá ngắn cho điều tra thực tế.
-      { key: SETTINGS_KEY.THOI_HAN_EDIT_VU_VAN, value: '168', label: 'Số giờ cán bộ phường khuyến nghị sửa dữ liệu (warning-only, override per-Team). Default 168h = 7 ngày (BLTTHS Đ.147 verify 20 ngày).', unit: 'giờ', legalBasis: 'BLTTHS Đ.147 + Quy chế nội bộ' },
+      {
+        key: SETTINGS_KEY.THOI_HAN_EDIT_VU_VAN,
+        value: '168',
+        label:
+          'Số giờ cán bộ phường khuyến nghị sửa dữ liệu (warning-only, override per-Team). Default 168h = 7 ngày (BLTTHS Đ.147 verify 20 ngày).',
+        unit: 'giờ',
+        legalBasis: 'BLTTHS Đ.147 + Quy chế nội bộ',
+      },
       // v0.75 — Kỳ thống kê. Mặc định THÁNG HIỆN TẠI theo NGÀY TIẾP NHẬN; admin đổi được
       // trong Cài đặt hệ thống hoặc bấm "Về mặc định". Hai khoá ngày chỉ dùng khi kỳ là
       // KHOANG_TUY_CHON; để rỗng thì `giaiKyThongKe` rơi về mặc định chứ không ném lỗi.
-      { key: SETTINGS_KEY.THONG_KE_KY, value: MAC_DINH_KY, label: 'Kỳ thống kê mặc định (thẻ số, danh sách, badge menu)', unit: null, legalBasis: null },
-      { key: SETTINGS_KEY.THONG_KE_TRUONG_NGAY, value: MAC_DINH_TRUONG, label: 'Thống kê tính theo ngày nào', unit: null, legalBasis: null },
-      { key: SETTINGS_KEY.THONG_KE_TU_NGAY, value: '', label: 'Kỳ thống kê — từ ngày (chỉ dùng khi chọn khoảng tuỳ chọn)', unit: null, legalBasis: null },
-      { key: SETTINGS_KEY.THONG_KE_DEN_NGAY, value: '', label: 'Kỳ thống kê — đến ngày (chỉ dùng khi chọn khoảng tuỳ chọn)', unit: null, legalBasis: null },
-      { key: SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO, value: 'OFF', label: 'Phân quyền theo tổ: OFF (theo vai trò như cũ), SHADOW (tính song song để so sánh), ENFORCE (áp dụng)', unit: null, legalBasis: null },
+      {
+        key: SETTINGS_KEY.THONG_KE_KY,
+        value: MAC_DINH_KY,
+        label: 'Kỳ thống kê mặc định (thẻ số, danh sách, badge menu)',
+        unit: null,
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.THONG_KE_TRUONG_NGAY,
+        value: MAC_DINH_TRUONG,
+        label: 'Thống kê tính theo ngày nào',
+        unit: null,
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.THONG_KE_TU_NGAY,
+        value: '',
+        label: 'Kỳ thống kê — từ ngày (chỉ dùng khi chọn khoảng tuỳ chọn)',
+        unit: null,
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.THONG_KE_DEN_NGAY,
+        value: '',
+        label: 'Kỳ thống kê — đến ngày (chỉ dùng khi chọn khoảng tuỳ chọn)',
+        unit: null,
+        legalBasis: null,
+      },
+      {
+        key: SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO,
+        value: 'OFF',
+        label:
+          'Phân quyền theo tổ: OFF (theo vai trò như cũ), SHADOW (tính song song để so sánh), ENFORCE (áp dụng)',
+        unit: null,
+        legalBasis: null,
+      },
       // Sổ Tạm đình chỉ / Đình chỉ (AC-55): the defaults live in `stay-settings.ts`, the one place that reads them.
       ...STAY_SETTING_DESCRIPTORS.map((d) => ({
         key: d.key,
@@ -308,6 +403,9 @@ export class SettingsService {
       where: { key: { in: [...DEADLINE_RULE_KEYS] } },
     });
 
-    return { success: true, message: `Seeded ${defaults.length} ops settings (deadline rules managed by DeadlineRulesService)` };
+    return {
+      success: true,
+      message: `Seeded ${defaults.length} ops settings (deadline rules managed by DeadlineRulesService)`,
+    };
   }
 }

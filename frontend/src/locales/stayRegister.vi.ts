@@ -368,6 +368,47 @@ export const stayRegister = {
     openRecord: (code: string) => `Mở hồ sơ ${code}`,
   },
 
+  /** S-12: the block of the register settings in "Cài đặt hệ thống" (AC-55). */
+  settings: {
+    title: 'Sổ tạm đình chỉ / Sổ đình chỉ',
+    description:
+      'Số năm thời hiệu, ngưỡng cảnh báo và các kỳ của sổ. Lưu xong có hiệu lực ngay. Thời hạn giải quyết sau khi phục hồi lấy từ Quy tắc thời hạn, không đặt ở đây.',
+    groups: {
+      years: 'Số năm thời hiệu theo phân loại tội phạm',
+      thresholds: 'Ngưỡng cảnh báo (còn bao nhiêu tháng thời hiệu)',
+      periods: 'Kỳ rà soát và nhắc việc',
+    },
+    fields: {
+      NAM_THOI_HIEU_IT_NGHIEM_TRONG: 'Ít nghiêm trọng',
+      NAM_THOI_HIEU_NGHIEM_TRONG: 'Nghiêm trọng',
+      NAM_THOI_HIEU_RAT_NGHIEM_TRONG: 'Rất nghiêm trọng',
+      NAM_THOI_HIEU_DAC_BIET_NGHIEM_TRONG: 'Đặc biệt nghiêm trọng',
+      CANH_BAO_THOI_HIEU_XANH_THANG: 'Xanh',
+      CANH_BAO_THOI_HIEU_VANG_THANG: 'Vàng',
+      CANH_BAO_THOI_HIEU_DO_THANG: 'Đỏ',
+      KY_RA_SOAT_THANG: 'Kỳ rà soát',
+      NHAC_LAI_HET_THOI_HIEU_NGAY: 'Nhắc lại bản ghi đã hết thời hiệu sau',
+      HAN_HUY_PHUC_HOI_NGAY: 'Thời hạn còn huỷ được một lần phục hồi',
+    } as Record<string, string>,
+    units: { years: 'năm', months: 'tháng', days: 'ngày' },
+    thresholdsHint: 'Ba ngưỡng phải giảm dần: Xanh lớn hơn Vàng, Vàng lớn hơn Đỏ.',
+    loading: 'Đang tải cài đặt của sổ…',
+    loadFailed: 'Không tải được cài đặt của sổ. Giá trị đang lưu không bị ảnh hưởng.',
+    retry: 'Thử lại',
+    save: 'Lưu cài đặt sổ',
+    checking: 'Đang tính số bản ghi bị ảnh hưởng…',
+    saving: 'Đang lưu…',
+    noChange: 'Chưa có giá trị nào thay đổi nên không có gì để lưu.',
+    checkErrors: 'Chưa lưu được. Sửa các ô có báo lỗi.',
+    impactTitle: 'Xác nhận thay đổi cài đặt',
+    levelChanges: (count: string) => `${count} bản ghi đang hiệu lực của Sổ tạm đình chỉ sẽ đổi mức cảnh báo.`,
+    dateChanges: (count: string) => `${count} bản ghi tự tính sẽ được tính lại ngày hết thời hiệu.`,
+    confirm: 'Lưu thay đổi',
+    back: 'Quay lại sửa',
+    saved: 'Đã lưu',
+    recomputed: (count: string) => `Đã tính lại ngày hết thời hiệu của ${count} bản ghi.`,
+  },
+
   /** The link from a record to its entry (BR-39): shown only to a reader of the register, with the switch on. */
   recordLink: {
     suspended: (code: string) => `Đang tạm đình chỉ, bản ghi sổ ${code}`,
