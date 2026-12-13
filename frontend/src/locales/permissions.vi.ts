@@ -340,10 +340,13 @@ export const permissions = {
     showAll: 'Hiện cả những quyền không có',
     nothing: 'Người này chưa có quyền nào.',
     because: '← vì:',
+    /** The line of a register entry names its source in the words of the permission matrix: "← mẫu Sổ: cán bộ của Tổ công tác Số 10". */
+    becauseRegister: '←',
     why: {
       role: 'vai trò (như hiện nay)',
       template: (team: string, template: string, asLeader: boolean) =>
         `${team}, mẫu "${template}" (${asLeader ? 'tổ trưởng' : 'thành viên'})`,
+      registerTemplate: (template: string, team: string) => `mẫu ${template} của ${team}`,
       via: (team: string) => `theo thiết lập của ${team}`,
       teamOverride: (team: string) => `ngoại lệ của ${team}`,
       userOverride: 'ngoại lệ riêng của người này',

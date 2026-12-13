@@ -138,7 +138,8 @@ describe('the lookup line of a register', () => {
     expect(section.lines.find((l) => l.permission === 'read:SuspensionEntry')).toMatchObject({
       label: 'Xem',
       reach: 'Cả tổ',
-      why: 'Tổ công tác Số 10, mẫu "Sổ: cán bộ" (thành viên)',
+      why: 'mẫu Sổ: cán bộ của Tổ công tác Số 10',
+      because: '←',
     });
     expect(section.lines.find((l) => l.permission === 'delete:SuspensionEntry')).toMatchObject({ label: 'Xoá', reach: 'Chỉ của mình' });
   });
@@ -157,7 +158,43 @@ describe('the lookup line of a register', () => {
     api.userOverrides.mockResolvedValue(OWN);
     officers.value = { data: [{ value: 'u1', label: 'Nguyễn Văn A', teams: [] }], isError: false, error: null, isFetching: false, refetch: vi.fn() };
     renderWithClient(<LookupTab resources={STAY_RESOURCES} index={buildIndex(STAY_RESOURCES)} canWrite={false} initialUserId="u1" />);
-    expect(await screen.findByTestId('lookup-line-read:SuspensionEntry')).toHaveTextContent('Sổ TĐC · Xem: Cả tổ ← vì: Tổ công tác Số 10, mẫu "Sổ: cán bộ" (thành viên)');
+    expect(await screen.findByTestId('lookup-line-read:SuspensionEntry')).toHaveTextContent('Sổ TĐC · Xem: Cả tổ ← mẫu Sổ: cán bộ của Tổ công tác Số 10');
+    expect(screen.getByTestId('lookup-line-read:SuspensionEntry')).not.toHaveTextContent('vì:');
+  });
+
+  it('says the same for the second register, and for the leader template, word for word', async () => {
+    const view: EffectiveView = {
+      ...STAY_VIEW,
+      permissions: [
+        {
+          permission: 'read:DiscontinuationEntry',
+          resource: 'discontinuationEntries',
+          reach: REACH.TEAM_TREE,
+          grants: [grant({ teamName: 'Tổ công tác Số 10', configTeamName: 'Tổ công tác Số 10', templateName: 'Sổ: tổ trưởng', asLeader: true })],
+          mutedBy: [],
+          reaches: null,
+        },
+      ],
+    };
+    api.effective.mockResolvedValue(view);
+    api.userOverrides.mockResolvedValue(OWN);
+    officers.value = { data: [{ value: 'u1', label: 'Nguyễn Văn A', teams: [] }], isError: false, error: null, isFetching: false, refetch: vi.fn() };
+    renderWithClient(<LookupTab resources={STAY_RESOURCES} index={buildIndex(STAY_RESOURCES)} canWrite={false} initialUserId="u1" />);
+    expect(await screen.findByTestId('lookup-line-read:DiscontinuationEntry')).toHaveTextContent('Sổ ĐC · Xem: Cả tổ ← mẫu Sổ: tổ trưởng của Tổ công tác Số 10');
+  });
+
+  it('a grant that is not from a template, and a line that is not held, keep the usual words, and so does every other resource', () => {
+    const view: EffectiveView = {
+      ...STAY_VIEW,
+      permissions: [
+        { permission: 'read:SuspensionEntry', resource: 'suspensionEntries', reach: REACH.ALL, grants: [grant({ source: GRANT_SOURCE.USER_OVERRIDE, reach: REACH.ALL })], mutedBy: [], reaches: null },
+      ],
+    };
+    const [section] = effectiveSections(STAY_RESOURCES, view, true);
+    expect(section.lines.find((l) => l.permission === 'read:SuspensionEntry')).toMatchObject({ why: T.why.userOverride, because: '←' });
+    expect(section.lines.find((l) => l.permission === 'import:SuspensionEntry')?.because).toBeUndefined();
+    const petitions = effectiveSections(RESOURCES, VIEW, false).flatMap((s) => s.lines);
+    for (const line of petitions) expect(line.because).toBeUndefined();
   });
 });
 
