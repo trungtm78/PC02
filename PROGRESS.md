@@ -1,19 +1,25 @@
-STATUS: READY
+STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-11T14:30+07:00 | Milestone: M1/13 | Task: 0/118
-Quyết định thay blocker chờ duyệt: 0 | Giả định nghiệp vụ chờ duyệt: 0
+Cập nhật: 2026-12-13T22:20+07:00 | Milestone: M1/13 | Task: 28/118 xong (1-17, 25-30, 61, 62, 93, 99, 108; 15 đang rà soát lại); đang làm: 18, 47, 31 (vòng sửa)
+Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 0
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
 
 ## Đã hoàn thành
+- [x] Task 1 (M1) Ghim updateStatus Vụ việc — commit 5132da38
+- [x] Task 2 (M1) Ghim hành động pháp lý Vụ án — commit 94703336 + sửa vòng 1 0f51870f (chờ re-review)
+- [x] Task 3 (M1) Ghim sửa thẳng Vụ án + thẻ thống kê — commit 635984a3 + a1b658ab
+- [x] Task 4 (M1) Ghim báo cáo TĐC, Phụ lục, gói tháng — be7c6096 + c6ec9de8
+- [x] Task 5 (M1) Ghim phạm vi bốn loại hồ sơ (80 ca vàng) — 6ea89826 + 541b28a5
+- [x] Task 6 (M1) Ghim gộp tổ, đồng hồ quy trình, bộ nhắc hạn, luồng chuyển — 3f737525 (QĐ-1)
 - [x] Lượt đặc tả (`/sdlc spec`): SPEC 136 AC, PLAN 118 task / 13 milestone, 230 kịch bản UAT, đường cơ sở `docs/spec/baseline.md` — commit 98572abb
 - [x] Duyệt (`/sdlc approve all`): 33 giả định thành "đã duyệt", giữ T1..T13
 
 ## Đang làm dở
 Task: chưa bắt đầu
 Đã làm: không
-BƯỚC TIẾP THEO: Task 1 (M1) — "Ghim hành vi đổi trạng thái Vụ việc vào và ra Tạm đình chỉ" theo `PLAN.md`; viết ca kiểm ghim trên mã CHƯA sửa, chạy trên PostgreSQL 18 tại máy (`DYN_REPORTS_DATABASE_URL`).
+BƯỚC TIẾP THEO (đã làm Task 1–6; làm tiếp theo thứ tự `.superpowers/sdd/PLAN/order.txt` = thứ tự xuất hiện trong PLAN.md): Task 108 đang chạy, rồi Task 7. (cũ: Task 1 (M1) — "Ghim hành vi đổi trạng thái Vụ việc vào và ra Tạm đình chỉ" theo `PLAN.md`; viết ca kiểm ghim trên mã CHƯA sửa, chạy trên PostgreSQL 18 tại máy (`DYN_REPORTS_DATABASE_URL`).
 File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts`, `backend/src/incidents/incidents.constants.ts`
 
 ## Hàng đợi task kế tiếp
@@ -31,16 +37,23 @@ File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts
 ## Nghi sai trong tài liệu đã duyệt
 | Tệp, mục | Vấn đề | Đề xuất |
 | --- | --- | --- |
+| docs/spec/as-is.md H2 | Thực tế: khi công tắc quản trị bật, mọi lần đổi `status` qua `PUT /cases/:id` bị từ chối (cả khi có `expectedUpdatedAt`); `soLanTamDinhChi` gửi lên bị bỏ qua lặng lẽ ở mọi Vụ án; chuyển sang `DINH_CHI` đóng mốc `ngayGiaiQuyet`, rời `DINH_CHI` xoá mốc đó | Ghi nhận; BR-40/Task 113 đã đúng hướng, không đổi |
+| docs/spec/SPEC.md AC-R04 | "Từ chối không đổi Vụ án" đúng với trạng thái/giai đoạn/hạn nhưng `governanceRevision` +3 và `updatedAt` đổi qua các bước draft/submit/review | Task 2 ghim hành vi thực tế |
 | UAT SDC-03-27, SDC-03-28 | Hai chi tiết kịch bản tự suy (lượt 4; tài khoản duyệt thứ hai) | Đối chiếu khi chạy |
+| docs/spec/SPEC.md AC-115 | Service có ghi `daRaSoatVV`, `ketQuaPhucHoiVuViec` nhưng `UpdateIncidentDto` không khai hai ô: hôm nay `PUT /incidents/:id` kèm chúng bị ValidationPipe trả 400 (đã ghim ở Task 108) | Task 109 phải khai hai ô vào DTO rồi bỏ qua chúng để đạt đúng câu chữ AC-115 |
 
 ## Quyết định thay blocker
 | Mã (QĐ-n) | Vướng mắc (kèm log) | Phương án đã thử | Quyết định theo decision-rules | AC hoặc task bị ảnh hưởng | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
+| QĐ-1 | Đường cơ sở AC-R09: `incidents-handoff.integration.spec.ts` đòi CSDL ở cổng 55441 (Windows loại trừ dải này) và không nằm trong Database Gate; chạy bản sao tạm trên cổng 5433: 15 đạt, 1 đỏ (`Case form: audit lỗi rollback…` nhận 403 `Case read permission required` thay vì 400) trên mã CHƯA sửa | Chạy nguyên bản (không chạy được), bản sao tạm (1 đỏ có sẵn); cấp thêm `read:Case` trong bản sao vẫn 403 | Ghi nhận đỏ có sẵn, KHÔNG sửa spec/mã ở Task 6; AC-R09 dùng 15 ca đạt + `incidents-prosecution-integrity.spec.ts` (35 đạt) làm đường cơ sở, ca đỏ theo dõi riêng; xem lại khi làm Task 100 (hồi quy luồng chuyển hồ sơ) | AC-R09, Task 6, Task 100 | Thấp-vừa: luồng khởi tố qua form Vụ án chưa có đường cơ sở tự động | Sửa fixture/spec rồi thêm vào Database Gate |
+| QĐ-2 | Task 108: `POST /legacy-migration/commit` (chỉ ADMIN) ghi `TAM_DINH_CHI` cho Vụ việc (`legacy-migration.service.ts:316,322`), as-is H14 chỉ kể CLI | Xếp vào ngoại lệ di trú của BR-40 (cùng loại với CLI); không đóng đường này vì dữ liệu hệ cũ cần nạp | Giữ ngoại lệ di trú, cổng Task 15/113 có allow-list nêu đúng hai đường (CLI + HTTP), runbook đối soát nhắc cả HTTP | Task 15, 113, runbook đối soát | Đóng nhầm thì không nạp được dữ liệu hệ cũ; mở nhầm thì còn một đường lọt vào "một cửa" | Gỡ khỏi allow-list và chặn bằng cổng |
+| QĐ-3 | Task 99: tiêu chí "không còn danh sách trạng thái kết thúc thứ hai trong scheduler/" không đạt theo nghĩa đen: `REMINDER_RESOLVED_STATUSES` (deadline.scheduler.ts) lệch `TRANG_THAI_KET_THUC`; gộp sẽ đổi nhắc hạn (Vụ án DA_CHUYEN_DON_VI/DA_NHAP_VU_KHAC/CHUYEN_XPHC và Vụ việc DINH_CHI im lặng; Vụ việc PHUC_HOI_NGUON_TIN được nhắc; 9 trạng thái Đơn thư im lặng) | Gộp hai danh sách (đổi hành vi người dùng thấy) | Giữ danh sách riêng, chỉ tách TĐC ra nhóm "tạm dừng" lấy từ `TRANG_THAI_TAM_DINH_CHI`; hành vi mọi trạng thái khác giữ nguyên từng byte (Task 6 đã ghim) | Task 99, AC-R08 | Gộp nhầm làm đổi người nhận nhắc hạn của hồ sơ đã xử lý | Thống nhất định nghĩa "kết thúc" ở một task riêng nếu chủ dự án muốn |
 
 ## Trạng thái test
 Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend đạt sau sửa) | Patch coverage: — | Test fail: không | Kiểm tra nhanh: `npm run check:quick` đạt 11/12/2026
 
 ## Nợ kỹ thuật / rủi ro
+- Phát hiện khi ghim (Task 5): với người không thuộc tổ phường/xã có phạm vi TEAM_TREE trên `read/edit:WardAssignment`, điều kiện sinh ra là `{assignedTeamId: null}` và Prisma từ chối (cột bắt buộc): lỗi sẵn có của hệ thống, ghim nguyên trạng ở scope-golden/enforce-end-to-end; xử lý cùng Task 10.
 - Codex review vòng 2 của đặc tả dừng do hết hạn mức tài khoản; chạy lại một lượt khi implement Milestone 1.
 - Toàn văn TTLT 01/2026, số điều BLTTHS sau Luật 99/2025 chưa đối chiếu.
 - Việc khác đang mở (không thuộc lượt này): sao lưu — PR #710 trên production 11/12 (`b3291e1a`), thư mục sao lưu tạm ở `shared/keys/backup-runs` chờ chủ dự án thêm `ReadWritePaths`; nhánh `feat/backups-offsite` (commit `fc0acc58`) còn dở.
