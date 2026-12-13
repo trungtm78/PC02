@@ -1,7 +1,8 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T01:11+07:00 | Milestone: M1/13 | Task: 60/118 xong (1-32, 35-38, 47-49, 61, 62, 75, 79, 80, 93, 99, 108); đang làm: 34, 50, 63 (vòng sửa), 109 (review), 110
+Cập nhật: 2026-12-14T05:58+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 51/118 xong (1-32, 34-38, 47-50, 61-63, 75, 79, 80, 93, 99, 108, 109); Task 34 còn chờ chạy ca CSDL; đang làm: 51, 64, 110, vá lỗ hổng mốc 1
+PostgreSQL 18 đang khôi phục sau khi máy khởi động lại (~05:18): kết quả ca CSDL lấy trong lúc đó không dùng được, chạy lại khi `pg_isready` đạt; KHÔNG khởi động lại máy chủ.
 Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 0
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
@@ -19,7 +20,7 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 ## Đang làm dở
 Task: chưa bắt đầu
 Đã làm: không
-BƯỚC TIẾP THEO: xem sổ `.superpowers/sdd/PLAN/progress.md` (trạng thái từng task, điểm bàn giao). Đóng các task đang làm, rồi tiếp theo thứ tự PLAN.md: 33, 39–46, 110–113, 117, 50–60, 64–74, …; khi Task 109 đóng thì chạy checkpoint M1 (§6).
+BƯỚC TIẾP THEO: xem sổ `.superpowers/sdd/PLAN/progress.md` (trạng thái từng task, điểm bàn giao). Đóng 51, 64, 110 và phần vá mốc 1; chạy ca CSDL của Task 34; làm xong checkpoint M1 (§6: bộ đầy đủ, dùng thử như người dùng thật, UAT, nhãn milestone-1); rồi theo thứ tự PLAN.md: 33, 39–46, 111–113, 117, 52–60, 65–74, …
 File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts`, `backend/src/incidents/incidents.constants.ts`
 
 ## Hàng đợi task kế tiếp
