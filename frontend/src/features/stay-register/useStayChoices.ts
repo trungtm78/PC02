@@ -63,5 +63,5 @@ export function useStayDirectory(type: StayFormDirectory, kind: StayRecordKind |
       return !Array.isArray(kinds) || kind === '' || kinds.includes(kind);
     })
     .map((row) => ({ value: row.id, label: row.name }));
-  return { options, isLoading: q.isLoading };
+  return { options, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
 }

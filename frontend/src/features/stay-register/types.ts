@@ -96,7 +96,17 @@ export interface StayEntryAccused {
   position: number;
 }
 
-export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] };
+/** The names behind the ids of an entry, as the list and the detail answer them (null when the cell is empty). */
+export interface StayEntryNames {
+  crime: { articleNo: number; name: string } | null;
+  fileStatus: { name: string } | null;
+  resolutionResult: { name: string } | null;
+  assignedTeam: { name: string } | null;
+  custodyOfficer: { firstName: string | null; lastName: string | null; username: string | null } | null;
+}
+
+/** One entry as the form reads it: its accused in order, and the names of its chosen values (shown even when no longer offered). */
+export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames>;
 
 export interface StayListQuery {
   register: StayRegisterKind;

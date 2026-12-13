@@ -6,6 +6,8 @@ import { explainStayError } from '../errors';
 import {
   STAY_FORM_REQUIRED,
   changedFields,
+  createSignature,
+  listSearchFor,
   duplicateOf,
   emptyStayForm,
   fieldErrorsOf,
@@ -282,5 +284,35 @@ describe('the handoff to the list', () => {
   it('ignores another screen\'s state, or none', () => {
     expect(handoffOf(null)).toEqual({});
     expect(handoffOf({ banner: 'x', stayEntrySaved: { id: 1 } })).toEqual({});
+  });
+});
+
+describe('the address of the list to go back to', () => {
+  it('keeps the tags and the page of the tab the list was on', () => {
+    expect(listSearchFor('?stdc_loai=CASE&stdc_page=3&stdc_tk=x', CASE)).toBe('?stdc_loai=CASE&stdc_page=3&stdc_tk=x');
+  });
+
+  it('another tab: its own first page, the tags kept', () => {
+    expect(listSearchFor('?stdc_page=3&stdc_tk=x', CASE)).toBe('?stdc_tk=x&stdc_loai=CASE');
+  });
+
+  it('after a save: page 1 of the entry\'s tab', () => {
+    expect(listSearchFor('?stdc_loai=INCIDENT&stdc_page=4', INCIDENT, { firstPage: true })).toBe('?stdc_loai=INCIDENT');
+  });
+
+  it('no kind known: the list as it was, or the bare list', () => {
+    expect(listSearchFor('', '')).toBe('');
+    expect(listSearchFor('?stdc_page=2', '')).toBe('?stdc_page=2');
+  });
+});
+
+describe('the signature of a new entry', () => {
+  it('is the same for the same data, whatever the key or the confirmation', () => {
+    expect(createSignature(filled(), SUSPENSION)).toBe(createSignature({ ...filled() }, SUSPENSION));
+    expect(createSignature(filled(), SUSPENSION)).not.toContain('requestKey');
+  });
+
+  it('differs when a cell differs', () => {
+    expect(createSignature(filled(), SUSPENSION)).not.toBe(createSignature(filled({ content: 'khác' }), SUSPENSION));
   });
 });

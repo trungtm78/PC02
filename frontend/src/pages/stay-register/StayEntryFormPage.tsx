@@ -30,13 +30,17 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
+  STAY_MAX_LENGTH,
   changedFields,
+  createSignature,
   duplicateOf,
   emptyStayForm,
   fieldErrorsOf,
   formFromEntry,
   isShown,
+  listSearchFor,
   missingRequired,
+  stayListSearchKey,
   stayResourceOf,
   toCreateInput,
   type StayFormField,
@@ -51,6 +55,7 @@ import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { useOfficerOptions } from '@/hooks/useOfficerOptions';
 import { usePermission } from '@/hooks/usePermission';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
+import { hoTen } from '@/lib/hoTen';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayEntryStatus, StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
@@ -114,6 +119,20 @@ const DELETABLE_SOURCES: ReadonlySet<StaySource> = new Set([StaySource.MANUAL, S
 type Errors = Partial<Record<StayFormField, string>>;
 type Banner = { kind: 'error' | 'conflict'; text: string } | null;
 type Duplicate = { entryId: string | null; code: string | null };
+type Option = { value: string; label: string };
+
+/** The stored value of a cell put among the options when they no longer offer it, named as the entry names it. */
+function withStored(options: Option[], stored: string, label: string | null | undefined): Option[] {
+  if (!stored || options.some((o) => o.value === stored)) return options;
+  return [{ value: stored, label: label || stored }, ...options];
+}
+
+/** The list address the form goes back to: the one the list last had, on the tab of `kind`. */
+function listAddress(register: StayRegisterKind, kind: StayRecordKind | '', firstPage = false): string {
+  const list = STAY_PATHS[register].list;
+  if (register !== StayRegisterKind.SUSPENSION) return list;
+  return list + listSearchFor(sessionStorage.getItem(stayListSearchKey(register)) ?? '', kind, { firstPage });
+}
 
 /** A cell typed into (text, day, long text): a label with its * and the error right under it. */
 function Cell({ field, label, required, error, children }: { field: StayFormField; label: string; required: boolean; error?: string; children: ReactNode }) {
@@ -160,8 +179,12 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
-  // One key for every save of this form: the server answers a repeat with the entry the first one created.
-  const [requestKey] = useState(randomUUID);
+  // One key for the saves of one new entry: the server answers a repeat with the entry the first one created. F8 (a new
+  // entry) takes a new key. `lastSent` is what the previous save asked to store: a repeat answered for other data is
+  // said, never reported as saved.
+  const [requestKey, setRequestKey] = useState(randomUUID);
+  const lastSent = useRef<string | null>(null);
+  const [replayed, setReplayed] = useState<{ id: string; code: string } | null>(null);
   const dirty = editing && JSON.stringify(form) !== JSON.stringify(start);
   const set = <K extends StayFormField>(key: K, value: StayFormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -182,11 +205,10 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
   const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`));
 
-  /** Back to the list, on the tab of the entry's kind when there is something to show there. */
+  /** Back to the list where it was (tags, page), on the tab of the entry's kind; after a save on its page 1. */
   const toList = (state?: StayListHandoff) => {
-    const kind = form.recordKind || detail?.recordKind;
-    const address = state && kind && register === StayRegisterKind.SUSPENSION ? `${paths.list}?stdc_loai=${kind}` : paths.list;
-    navigate(address, state ? { state } : undefined);
+    const kind = form.recordKind || detail?.recordKind || '';
+    navigate(listAddress(register, kind, !!state?.stayEntrySaved), state ? { state } : undefined);
   };
 
   // One save at a time. A ref, not the `busy` state: two F2 of one frame both see the old state.
@@ -203,17 +225,32 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     running.current = true;
     setBusy(true);
     setBanner(null);
+    setReplayed(null);
     setErrors({});
     try {
-      const saved = detail
-        ? await stayRegisterApi
-            .update(detail.id, changedFields(start, form), detail.updatedAt)
-            .then(() => ({ id: detail.id, code: detail.code }))
-        : await stayRegisterApi
-            .create(toCreateInput(form, register, { requestKey, confirmDuplicate }))
-            .then(({ entry }) => ({ id: entry.id, code: entry.code }));
-      await qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+      let saved: { id: string; code: string };
+      if (detail) {
+        await stayRegisterApi.update(detail.id, changedFields(start, form), detail.updatedAt);
+        saved = { id: detail.id, code: detail.code };
+      } else {
+        const signature = createSignature(form, register);
+        const before = lastSent.current;
+        lastSent.current = signature;
+        const { entry, created } = await stayRegisterApi.create(toCreateInput(form, register, { requestKey, confirmDuplicate }));
+        saved = { id: entry.id, code: entry.code };
+        if (!created && before !== signature) {
+          // An earlier save of this key created the entry and its answer was lost; the form now holds other data, which
+          // is NOT stored. Said so; the next save is a new entry.
+          setReplayed(saved);
+          setRequestKey(randomUUID());
+          lastSent.current = null;
+          void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+          return;
+        }
+      }
+      // Away first: invalidating while still here would read the entry again under the person's eyes.
       toList({ stayEntrySaved: saved });
+      void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
     } catch (err) {
       const e = explainStayError(err);
       const same = duplicateOf(e);
@@ -244,6 +281,10 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     setForm(blankForm());
     setErrors({});
     setBanner(null);
+    setReplayed(null);
+    // Another entry: another key, or a save of it would be answered with the entry the previous key created.
+    setRequestKey(randomUUID());
+    lastSent.current = null;
   };
 
   useDauHieuDangSua(dirty);
@@ -289,6 +330,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       readOnly: !editing,
       onChange: (e: { target: { value: string } }) => set(field, e.target.value as never),
       'aria-invalid': errors[field] ? true : undefined,
+      maxLength: STAY_MAX_LENGTH[field],
     };
     return (
       <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]}>
@@ -309,7 +351,11 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       />
     </Cell>
   );
-  const choice = (field: StayFormField, options: { value: string; label: string }[], extra: { loading?: boolean; disabled?: boolean } = {}) => (
+  const choice = (
+    field: StayFormField,
+    options: Option[],
+    extra: { loading?: boolean; disabled?: boolean; failed?: boolean; retry?: () => void; hint?: string } = {},
+  ) => (
     <div data-testid={`stay-field-${field}`}>
       <FKSelect
         testId={`stay-${field}`}
@@ -322,8 +368,26 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         disabled={extra.disabled}
         onChange={(value) => set(field, value as never)}
       />
+      {extra.hint && <p className="mt-1 text-xs text-slate-600">{extra.hint}</p>}
+      {extra.failed && (
+        <p role="alert" data-testid={`stay-${field}-options-failed`} className="mt-1 flex items-center gap-2 text-xs text-red-700">
+          {L.form.optionsFailed}
+          {extra.retry && (
+            <button type="button" className="underline" onClick={extra.retry}>
+              {L.form.retry}
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
+  /** The option lists, each with the stored value when the list no longer offers it (AC-11 view and edit). */
+  const stored = (field: StayFormField) => (form[field] === start[field] ? start[field] : '');
+  const teamOptions = withStored(teams.data ?? [], stored('assignedTeamId'), detail?.assignedTeam?.name);
+  const officerOptions = withStored(officers.data ?? [], stored('custodyOfficerId'), hoTen(detail?.custodyOfficer));
+  const fileStatusOptions = withStored(fileStatuses.options, stored('fileStatusId'), detail?.fileStatus?.name);
+  const resultOptions = withStored(results.options, stored('resolutionResultId'), detail?.resolutionResult?.name);
+  const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
   const shown = (field: StayFormField) => isShown(field, form.recordKind);
 
   return (
@@ -361,6 +425,15 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           <p className="flex-1">{banner.text}</p>
         </div>
       )}
+      {replayed && (
+        <div data-testid="stay-replayed" role="alert" className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" aria-hidden="true" />
+          <p className="flex-1">{L.form.replayed(replayed.code)}</p>
+          <button type="button" className={BTN_SECONDARY} onClick={() => navigate(paths.view(replayed.id))}>
+            {L.form.openEntry(replayed.code)}
+          </button>
+        </div>
+      )}
       {errorFields.length > 0 && (
         <div data-testid="stay-errors" role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <p className="font-semibold">{L.form.checkErrors}</p>
@@ -382,7 +455,21 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
             {L.form.sections.general}
           </h2>
           <div className="grid gap-4 md:grid-cols-2">
-            {choice('recordKind', KIND_OPTIONS, { disabled: !isNew || register === StayRegisterKind.DISCONTINUATION })}
+            <div data-testid="stay-field-recordKind">
+              <FKSelect
+                testId="stay-recordKind"
+                label={F.recordKind}
+                required
+                error={errors.recordKind}
+                value={form.recordKind}
+                options={KIND_OPTIONS}
+                disabled={!isNew || register === StayRegisterKind.DISCONTINUATION}
+                // "Kết quả giải quyết" is a list per kind of record: a result of the other kind would be refused.
+                onChange={(value) =>
+                  setForm((f) => (value === f.recordKind ? f : { ...f, recordKind: value as StayRecordKind | '', resolutionResultId: '' }))
+                }
+              />
+            </div>
             <div data-testid="stay-field-crimeId">
               <CrimeSelect
                 testId="stay-crimeId"
@@ -390,13 +477,15 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
                 required
                 error={errors.crimeId}
                 value={form.crimeId}
+                currentLabel={storedCrime}
                 onChange={(value) => set('crimeId', value)}
                 onChangeCrime={(crime) => {
                   if (!crime) return;
                   // The abbreviation follows the article; the gravity is suggested only when the article has one (AC-14).
                   setForm((f) => ({
                     ...f,
-                    crimeAbbreviation: crime.abbreviation ?? f.crimeAbbreviation,
+                    // An article without an abbreviation leaves the one typed.
+                    crimeAbbreviation: crime.abbreviation || f.crimeAbbreviation,
                     severity: crime.defaultSeverity ?? f.severity,
                   }));
                 }}
@@ -409,10 +498,23 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           <div className="grid gap-4 md:grid-cols-2">
             {date('receivedOn')}
             {date('occurredOn')}
-            {choice('fileStatusId', fileStatuses.options, { loading: fileStatuses.isLoading })}
-            {choice('resolutionResultId', results.options, { loading: results.isLoading })}
-            {choice('assignedTeamId', teams.data ?? [], { loading: teams.isLoading })}
-            {choice('custodyOfficerId', officers.data ?? [], { loading: officers.isLoading })}
+            {choice('fileStatusId', fileStatusOptions, {
+              loading: fileStatuses.isLoading,
+              failed: fileStatuses.isError,
+              retry: () => void fileStatuses.refetch(),
+            })}
+            {choice('resolutionResultId', resultOptions, {
+              loading: results.isLoading,
+              failed: results.isError,
+              retry: () => void results.refetch(),
+            })}
+            {choice('assignedTeamId', teamOptions, { loading: teams.isLoading, failed: teams.isError, retry: () => void teams.refetch() })}
+            {choice('custodyOfficerId', officerOptions, {
+              loading: officers.isLoading,
+              failed: officers.isError,
+              retry: () => void officers.refetch(),
+              hint: !form.custodyOfficerId && detail?.custodyOfficerName ? L.form.officerNameOnly(detail.custodyOfficerName) : undefined,
+            })}
           </div>
           {text('note', true)}
         </section>
@@ -468,16 +570,40 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           <p className="text-sm">{duplicate.code ? L.form.duplicate.message(duplicate.code) : L.form.duplicate.hidden}</p>
         </Modal>
       )}
-      {deleting && detail && <DeleteDialog detail={detail} onClose={() => setDeleting(false)} onDone={(code) => toList({ stayEntryDeleted: { code } })} />}
+      {deleting && detail && (
+        <DeleteDialog
+          detail={detail}
+          onClose={() => setDeleting(false)}
+          onReload={() => {
+            setDeleting(false);
+            reload();
+          }}
+          onDone={(code) => {
+            // Away first, then forget the entry: reading it again here would answer "not found" over the form.
+            toList({ stayEntryDeleted: { code } });
+            qc.removeQueries({ queryKey: STAY_QUERY_KEYS.detail(detail.id) });
+            void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+          }}
+        />
+      )}
     </div>
   );
 }
 
 /** "Xoá": names the entry and what goes with it (AC-70), and deletes with the stamp the count was read with. */
-function DeleteDialog({ detail, onClose, onDone }: { detail: StayEntryDetail; onClose: () => void; onDone: (code: string) => void }) {
-  const qc = useQueryClient();
+function DeleteDialog({
+  detail,
+  onClose,
+  onDone,
+  onReload,
+}: {
+  detail: StayEntryDetail;
+  onClose: () => void;
+  onDone: (code: string) => void;
+  onReload: () => void;
+}) {
   const D = L.form.remove;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; conflict: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const impact = useQuery({
     queryKey: [...STAY_QUERY_KEYS.detail(detail.id), 'deletion-impact'],
@@ -491,11 +617,10 @@ function DeleteDialog({ detail, onClose, onDone }: { detail: StayEntryDetail; on
     setError(null);
     try {
       await stayRegisterApi.remove(detail.id, impact.data.updatedAt);
-      await qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
       onDone(impact.data.code);
     } catch (err) {
-      setError(explainStayError(err).message);
-    } finally {
+      const e = explainStayError(err);
+      setError({ text: e.message, conflict: e.conflict });
       setBusy(false);
     }
   };
@@ -530,9 +655,14 @@ function DeleteDialog({ detail, onClose, onDone }: { detail: StayEntryDetail; on
           </p>
         )}
         {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
+          <div role="alert" className="flex items-center gap-2 text-red-700">
+            <p className="flex-1">{error.text}</p>
+            {error.conflict && (
+              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
+                {L.form.changed.reload}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </Modal>
@@ -553,7 +683,26 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
+  const { permissions } = usePermission();
+  const backToList = () => navigate(listAddress(register, detailQ.data?.recordKind ?? ''));
+
+  // Without the right to add to this register there is no form to fill (the server would refuse the save).
+  if (mode === 'create' && permissions !== null && !permissions.includes(`write:${stayResourceOf(register)}`)) {
+    return (
+      <div className="space-y-4 p-4 sm:p-6">
+        <h1 className="text-2xl font-bold text-slate-800">{L.titles[register][mode]}</h1>
+        <div role="alert" className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+          <p className="flex-1">{L.forbidden}</p>
+          <button type="button" className={BTN_SECONDARY} onClick={backToList}>
+            {L.form.backToList}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (reading && (detailQ.isPending || detailQ.isError)) {
     return (
@@ -563,7 +712,7 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
           <div role="alert" className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <AlertCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
             <p className="flex-1">{explainStayError(detailQ.error).message}</p>
-            <button type="button" className={BTN_SECONDARY} onClick={() => navigate(STAY_PATHS[register].list)}>
+            <button type="button" className={BTN_SECONDARY} onClick={backToList}>
               {L.form.backToList}
             </button>
           </div>

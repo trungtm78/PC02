@@ -226,6 +226,52 @@ export function fieldErrorsOf(error: StayExplainedError): Partial<Record<StayFor
   return out;
 }
 
+/** The longest text each typed cell takes, as the server's DTO (`create-stay-entry.dto.ts`) does. */
+export const STAY_MAX_LENGTH: Partial<Record<StayFormField, number>> = {
+  crimeAbbreviation: 200,
+  content: 20000,
+  assignmentDecisionNumber: 200,
+  prosecutionDecisionNumber: 200,
+  decisionNumber: 200,
+  legalBasisClause: 500,
+  legalBasisContent: 5000,
+  note: 5000,
+};
+
+/**
+ * What a new entry would be stored with, without the request key and the duplicate confirmation: two saves of one form
+ * with the same signature ask for the same entry.
+ */
+export function createSignature(form: StayFormState, register: StayRegisterKind): string {
+  const input: Partial<StayCreateInput> = toCreateInput(form, register, { requestKey: '' });
+  delete input.requestKey;
+  return JSON.stringify(input);
+}
+
+/** Where the list keeps its address between visits of a form (per register), so the form goes back to it. */
+export const stayListSearchKey = (register: StayRegisterKind) => `stay-register:list-search:${register}`;
+
+/** The prefix of the suspension list's keys in the address (`SuspensionRegisterListPage`). */
+export const STAY_LIST_PREFIX = 'stdc';
+
+/**
+ * The address search of the list to go back to: the one the list last had (tags, page, tab), on the tab of the entry's
+ * kind. Another tab than the one stored: its page is not the stored one, so page 1. `firstPage` (after a save): page 1,
+ * where the saved entry is shown.
+ */
+export function listSearchFor(stored: string, kind: StayRecordKind | '', options: { firstPage?: boolean } = {}): string {
+  const params = new URLSearchParams(stored);
+  const tab = `${STAY_LIST_PREFIX}_loai`;
+  const page = `${STAY_LIST_PREFIX}_page`;
+  if (kind) {
+    if ((params.get(tab) ?? StayRecordKind.INCIDENT) !== kind) params.delete(page);
+    params.set(tab, kind);
+  }
+  if (options.firstPage) params.delete(page);
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
 /** What the form hands the list it goes back to (the location state): the entry saved, or the code deleted. */
 export interface StayListHandoff {
   stayEntrySaved?: { id: string; code: string };

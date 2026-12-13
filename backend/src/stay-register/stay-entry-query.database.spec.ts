@@ -1220,6 +1220,26 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       ]);
     });
 
+    it('the detail names them too, so the form shows a stored value no longer offered for choosing', async () => {
+      const opened = await service.detail(reader(holder('ALL')), namedEntry);
+      expect(opened).toMatchObject({
+        crime: { articleNo: 9173, name: `${tag} crime` },
+        fileStatus: { name: `${tag} file status` },
+        resolutionResult: { name: `${tag} result` },
+        assignedTeam: { name: `${tag} B` },
+        custodyOfficer: { firstName: 'An', lastName: 'Nguyen Van' },
+      });
+      expect(opened.accused.map((a) => a.fullName)).toEqual([
+        `${tag} one`,
+        `${tag} two`,
+      ]);
+      expect(Object.keys(opened.custodyOfficer ?? {}).sort()).toEqual([
+        'firstName',
+        'lastName',
+        'username',
+      ]);
+    });
+
     it('an entry with none of them says so: null names, no review, no accused', async () => {
       expect(await row(`${tag}-SUSPENSION-page-case-kind`)).toMatchObject({
         crime: null,

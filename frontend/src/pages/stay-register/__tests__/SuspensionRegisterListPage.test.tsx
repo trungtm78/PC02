@@ -107,7 +107,9 @@ const EMPTY_CELLS: Partial<StayListItem> = {
 let rows: Record<StayRecordKind, StayListItem[]>;
 
 function answer(q: StayListQuery) {
-  const all = q.tk?.length ? [] : rows[q.recordKind];
+  // The search by code (`ma~…`) the list uses to pin an entry just saved; any other tag finds nothing here.
+  const byCode = q.tk?.length === 1 && q.tk[0].startsWith('ma~') ? q.tk[0].slice(3) : null;
+  const all = byCode !== null ? rows[q.recordKind].filter((r) => r.code === byCode) : q.tk?.length ? [] : rows[q.recordKind];
   const page = q.page ?? 1;
   return Promise.resolve({ items: all.slice((page - 1) * 20, page * 20), total: all.length, page, pageSize: 20 });
 }
@@ -363,6 +365,26 @@ describe('back from the form (AC-16, AC-70)', () => {
   it('says the entry was deleted', async () => {
     open({ pathname: '/so-tam-dinh-chi', state: { stayEntryDeleted: { code: 'TDC-2026-00009' } } });
     expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.deleted('TDC-2026-00009'));
+  });
+
+  it('an entry saved past page 1 (more than 20 rows) is pinned on top of page 1, and the notice says so (I-2)', async () => {
+    rows.INCIDENT = Array.from({ length: 25 }, (_, i) =>
+      item({ id: `r${i + 1}`, code: `TDC-2026-${String(i + 1).padStart(5, '0')}` }),
+    );
+    open({ pathname: '/so-tam-dinh-chi', search: '?stdc_loai=INCIDENT', state: { stayEntrySaved: { id: 'r25', code: 'TDC-2026-00025' } } });
+    const pinned = await row('r25');
+    expect(pinned).toHaveClass(STAY_SAVED_ROW_CLASS);
+    expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.savedPinned('TDC-2026-00025'));
+    const ids = screen.getAllByTestId(/^stay-row-/).map((r) => r.getAttribute('data-testid'));
+    expect(ids[0]).toBe('stay-row-r25');
+    expect(ids).toHaveLength(21);
+  });
+
+  it('keeps where the list is, for the form to come back to it (I-4)', async () => {
+    sessionStorage.clear();
+    open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_page=1');
+    await row('c1');
+    expect(sessionStorage.getItem('stay-register:list-search:SUSPENSION')).toBe('?stdc_loai=CASE&stdc_page=1');
   });
 
   it('opened plainly, says nothing and highlights nothing', async () => {

@@ -66,6 +66,9 @@ export const stayRegister = {
     /** After a save from the form (S-02 → S-01): the row is highlighted. */
     saved: (code: string) => `Đã lưu bản ghi ${code}`,
     deleted: (code: string) => `Đã xoá bản ghi ${code}`,
+    /** The saved entry is not on the page shown by the order of the register: it is pinned on top of page 1. */
+    savedPinned: (code: string) =>
+      `Đã lưu bản ghi ${code}. Bản ghi được ghim ở đầu trang này để dễ thấy; theo thứ tự của sổ, bản ghi nằm ở trang khác.`,
   },
 
   /** The form of an entry (S-02, S-04): create, read, edit, delete (AC-11, AC-13, AC-16, AC-17, AC-20, AC-70). */
@@ -113,6 +116,14 @@ export const stayRegister = {
     cancelConfirm: 'Các thay đổi chưa lưu sẽ mất. Vẫn rời form?',
     resetConfirm: 'Làm trống mọi ô đã nhập?',
     changed: { title: 'Bản ghi đã được người khác thay đổi', reload: 'Tải lại' },
+    /** The server answered a repeated save with the entry an earlier save created, for other data than on the form. */
+    replayed: (code: string) =>
+      `Một lần lưu trước đã tạo bản ghi ${code} (phản hồi bị mất), với dữ liệu khác dữ liệu đang có trên form. Dữ liệu đang có trên form CHƯA được lưu. Mở bản ghi ${code} để kiểm tra, hoặc bấm Lưu lần nữa để tạo bản ghi mới với dữ liệu này.`,
+    openEntry: (code: string) => `Mở bản ghi ${code}`,
+    optionsFailed: 'Không tải được danh sách để chọn. Giá trị đã lưu không bị ảnh hưởng.',
+    /** The officer of an entry kept as a name only (BR-37: no account matched). */
+    officerNameOnly: (name: string) => `Cán bộ ghi trong sổ, chưa gắn tài khoản: ${name}`,
+    retry: 'Thử lại',
     duplicate: {
       title: 'Trùng quyết định',
       message: (code: string) => `Bản ghi ${code} đã có QĐ này. Mở bản ghi đó hay vẫn lưu?`,
@@ -191,7 +202,7 @@ export const stayRegister = {
     STAY_DIRECTORY_ENTRY_UNKNOWN: 'Giá trị đã chọn không còn trong danh mục. Chọn lại.',
 
     STAY_RECORD_NOT_FOUND: 'Không tìm thấy hồ sơ gốc. Hồ sơ có thể đã bị xoá.',
-    STAY_RECORD_CHANGED: 'Hồ sơ đã được người khác thay đổi. Tải lại rồi thực hiện lại.',
+    STAY_RECORD_CHANGED: 'Hồ sơ đã thay đổi: có người khác vừa sửa. Tải lại rồi thực hiện lại.',
     STAY_RECORD_ALREADY_IN_REGISTER: 'Hồ sơ đã có một bản ghi đang hiệu lực trong sổ này.',
     STAY_RECORD_STATUS_NOT_ALLOWED: 'Trạng thái hiện tại của hồ sơ không cho phép thao tác này.',
     STAY_REQUEST_KEY_REUSED:
@@ -252,11 +263,15 @@ export const stayRegister = {
       occurredOn: 'Ngày xảy ra',
       custodyTeam: 'Đơn vị lưu giữ',
       custodyOfficer: 'Cán bộ quản lý',
+      fileStatus: 'Tình trạng hồ sơ',
       note: 'Ghi chú',
     },
-    fromRecord: 'Lấy từ Vụ việc. Muốn đổi thì sửa ở form Vụ việc.',
-    custodyDefault: 'Mặc định theo Vụ việc: tổ đang giữ và điều tra viên. Sau khi lưu, người có quyền sửa sổ đổi được ở Sổ.',
-    notSet: 'Chưa có',
+    recordCellsHint: 'Phân loại và ngày xảy ra là ô của Vụ việc: sửa ở đây thì Vụ việc cũng được sửa theo.',
+    custodyHint:
+      'Mặc định là tổ đang giữ Vụ việc và điều tra viên. Chỉ chọn được đơn vị trong phạm vi bạn được ghi của Sổ tạm đình chỉ.',
+    choicesFailed: 'Không tải được danh sách đơn vị và cán bộ. Vẫn lưu được với đơn vị và cán bộ mặc định.',
+    severityNone: 'Chưa phân loại',
+    pick: 'Gõ để tìm…',
     teamOfRecord: 'Tổ đang giữ Vụ việc',
     noTeam: 'Vụ việc chưa giao tổ',
     noOfficer: 'Vụ việc chưa phân công điều tra viên',

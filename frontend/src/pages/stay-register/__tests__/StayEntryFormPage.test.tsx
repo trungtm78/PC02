@@ -186,6 +186,7 @@ async function fillRequired() {
 beforeEach(() => {
   vi.resetAllMocks();
   held.permissions = null;
+  sessionStorage.clear();
   serveLookups();
 });
 afterEach(() => vi.restoreAllMocks());
@@ -548,5 +549,177 @@ describe('deleting an entry (AC-70)', () => {
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByText(L.form.viewing);
     expect(screen.queryByTestId('stay-delete')).not.toBeInTheDocument();
+  });
+});
+
+describe('fix round 1', () => {
+  const lost = () => new AxiosError('Network Error', 'ERR_NETWORK', { headers: new AxiosHeaders() });
+
+  it('F8 starts another entry with another request key (I-1)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    stay.create.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ entry: { ...detail(), id: 'n', code: 'TDC-2026-00060' }, created: true });
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    press('F2');
+    await screen.findByText(L.networkError);
+    press('F8');
+    await fillRequired();
+    press('F2');
+    await waitFor(() => expect(stay.create).toHaveBeenCalledTimes(2));
+    expect(stay.create.mock.calls[1][0].requestKey).not.toBe(stay.create.mock.calls[0][0].requestKey);
+  });
+
+  it('a repeat answered with the entry of an earlier save, for other data, is said and never reported as saved (I-1)', async () => {
+    stay.create
+      .mockRejectedValueOnce(lost())
+      .mockResolvedValueOnce({ entry: { ...detail(), id: 'old', code: 'TDC-2026-00061' }, created: false })
+      .mockResolvedValueOnce({ entry: { ...detail(), id: 'new', code: 'TDC-2026-00062' }, created: true });
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    press('F2');
+    await screen.findByText(L.networkError);
+    type('stay-content', 'Một vụ khác');
+    press('F2');
+    const notice = await screen.findByTestId('stay-replayed');
+    expect(notice).toHaveTextContent(L.form.replayed('TDC-2026-00061'));
+    expect(screen.queryByTestId('where')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stay-content')).toHaveValue('Một vụ khác');
+    // The next save is a new entry: a new key.
+    press('F2');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi'));
+    expect(stay.create.mock.calls[2][0].requestKey).not.toBe(stay.create.mock.calls[1][0].requestKey);
+  });
+
+  it('the replay notice opens the entry that was created (I-1)', async () => {
+    stay.create
+      .mockRejectedValueOnce(lost())
+      .mockResolvedValueOnce({ entry: { ...detail(), id: 'old', code: 'TDC-2026-00061' }, created: false });
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    press('F2');
+    await screen.findByText(L.networkError);
+    type('stay-content', 'Một vụ khác');
+    press('F2');
+    stay.get.mockResolvedValue(detail({ id: 'old', code: 'TDC-2026-00061' }));
+    fireEvent.click(await screen.findByRole('button', { name: L.form.openEntry('TDC-2026-00061') }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/old'));
+  });
+
+  it('shows stored values no longer offered for choosing, by the names the entry carries (I-3)', async () => {
+    stay.get.mockResolvedValue(
+      detail({
+        crimeId: 'c-old',
+        crime: { articleNo: 999, name: 'Tội đã ngừng' },
+        assignedTeamId: 't-old',
+        assignedTeam: { name: 'Đội đã gộp' },
+        custodyOfficerId: 'o-old',
+        custodyOfficer: { firstName: 'Bình', lastName: 'Trần Văn', username: 'binhtv' },
+        fileStatusId: 'fs-old',
+        fileStatus: { name: 'Tình trạng đã ẩn' },
+        resolutionResultId: 'rr-old',
+        resolutionResult: { name: 'Kết quả đã ẩn' },
+      }),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent('Đội đã gộp'));
+    expect(screen.getByTestId('stay-custodyOfficerId')).toHaveTextContent('Trần Văn Bình');
+    expect(screen.getByTestId('stay-fileStatusId')).toHaveTextContent('Tình trạng đã ẩn');
+    expect(screen.getByTestId('stay-resolutionResultId')).toHaveTextContent('Kết quả đã ẩn');
+    expect(screen.getByTestId('stay-crimeId-trigger')).toHaveTextContent(L.list.crime(999, 'Tội đã ngừng'));
+  });
+
+  it('an officer kept as a name only is shown as that name (BR-37)', async () => {
+    stay.get.mockResolvedValue(detail({ custodyOfficerId: null, custodyOfficerName: 'Lê Văn Cũ' }));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByText(L.form.officerNameOnly('Lê Văn Cũ'))).toBeInTheDocument();
+  });
+
+  it('Esc on a case entry goes back to the case tab with the tags the list had (I-4)', async () => {
+    sessionStorage.setItem('stay-register:list-search:SUSPENSION', '?stdc_loai=INCIDENT&stdc_page=3&stdc_tk=ma~TDC');
+    stay.get.mockResolvedValue(detail({ recordKind: CASE }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    press('Escape');
+    expect(screen.getByTestId('where').textContent).toBe('/so-tam-dinh-chi?stdc_loai=CASE&stdc_tk=ma%7ETDC');
+  });
+
+  it('Esc on an entry of the tab the list was on keeps its page (I-4)', async () => {
+    sessionStorage.setItem('stay-register:list-search:SUSPENSION', '?stdc_loai=INCIDENT&stdc_page=3');
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    press('Escape');
+    expect(screen.getByTestId('where').textContent).toBe('/so-tam-dinh-chi?stdc_loai=INCIDENT&stdc_page=3');
+  });
+
+  it('changing the kind of record empties "Kết quả giải quyết" (its list is per kind)', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: { params?: { type?: string } }) => {
+      if (url === '/directories' && config?.params?.type === 'STAY_RESOLUTION_RESULT') {
+        return { data: { data: [{ id: 'rr1', name: 'Khởi tố vụ án' }] } };
+      }
+      return { data: [] };
+    });
+    renderAt('/so-tam-dinh-chi/new');
+    await choose('stay-recordKind', INCIDENT);
+    await choose('stay-resolutionResultId', 'rr1');
+    expect(screen.getByTestId('stay-resolutionResultId')).toHaveTextContent('Khởi tố vụ án');
+    await choose('stay-recordKind', CASE);
+    expect(screen.getByTestId('stay-resolutionResultId')).not.toHaveTextContent('Khởi tố vụ án');
+  });
+
+  it('an article without an abbreviation leaves the abbreviation typed', async () => {
+    CRIMES.push({ id: 'c999', code: 'D999', name: 'Tội không viết tắt', pc02Relevant: true, articleNo: 999, defaultSeverity: null, abbreviation: '' });
+    try {
+      renderAt('/so-tam-dinh-chi/new');
+      await screen.findByTestId('stay-crimeAbbreviation');
+      type('stay-crimeAbbreviation', 'TỰ GÕ');
+      fireEvent.click(await screen.findByTestId('stay-crimeId-trigger'));
+      fireEvent.click(await screen.findByTestId('stay-crimeId-option-D999'));
+      expect(screen.getByTestId('stay-crimeAbbreviation')).toHaveValue('TỰ GÕ');
+    } finally {
+      CRIMES.pop();
+    }
+  });
+
+  it('text cells take no more than the server keeps', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    expect(await screen.findByTestId('stay-content')).toHaveAttribute('maxLength', '20000');
+    expect(screen.getByTestId('stay-decisionNumber')).toHaveAttribute('maxLength', '200');
+    expect(screen.getByTestId('stay-note')).toHaveAttribute('maxLength', '5000');
+  });
+
+  it('a list of choices that cannot be read says so with a retry, not as "no data"', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/teams/options') throw lost();
+      return { data: [] };
+    });
+    renderAt('/so-tam-dinh-chi/new');
+    const failed = await screen.findByTestId('stay-assignedTeamId-options-failed');
+    expect(failed).toHaveTextContent(L.form.optionsFailed);
+    serveLookups();
+    fireEvent.click(within(failed).getByRole('button', { name: L.form.retry }));
+    await waitFor(() => expect(screen.queryByTestId('stay-assignedTeamId-options-failed')).not.toBeInTheDocument());
+  });
+
+  it('without the right to add, the new form is refused with a way back', async () => {
+    held.permissions = ['read:SuspensionEntry'];
+    renderAt('/so-tam-dinh-chi/new');
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.forbidden);
+    expect(screen.queryByTestId('stay-save')).not.toBeInTheDocument();
+  });
+
+  it('a delete refused because the entry changed offers to load it again', async () => {
+    stay.get.mockResolvedValue(detail());
+    stay.deletionImpact.mockResolvedValue({ id: 'e1', code: 'TDC-2026-00007', accusedCount: 0, reviewCount: 0, updatedAt: 'x' });
+    stay.remove.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-delete'));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(L.form.remove.message('TDC-2026-00007', 0, 0));
+    fireEvent.click(within(dialog).getByRole('button', { name: L.form.remove.confirm }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: L.form.changed.reload }));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

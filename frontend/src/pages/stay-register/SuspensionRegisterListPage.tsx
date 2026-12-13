@@ -19,7 +19,7 @@ import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles'
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { explainStayError } from '@/features/stay-register/errors';
-import { STAY_SAVED_ROW_CLASS, handoffOf } from '@/features/stay-register/formModel';
+import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
 import { usePermission } from '@/hooks/usePermission';
@@ -59,7 +59,12 @@ function useRegisterPage(recordKind: StayRecordKind, page: number, tk: string[])
 export default function SuspensionRegisterListPage() {
   const navigate = useNavigate();
   // Back from the form: the entry just saved is highlighted, the one just deleted named (AC-16, AC-70).
-  const handoff = handoffOf(useLocation().state);
+  const location = useLocation();
+  const handoff = handoffOf(location.state);
+  // Where the list is (tab, page, tags), for the form to come back to it.
+  useEffect(() => {
+    sessionStorage.setItem(stayListSearchKey(REGISTER), location.search);
+  }, [location.search]);
   const url = useListPageUrlState(PREFIX);
   const { setParam, setParams } = url;
   const { permissions } = usePermission();
@@ -75,7 +80,22 @@ export default function SuspensionRegisterListPage() {
   // The number on the other tab: the total of its first page, under the same tags.
   const otherQ = useRegisterPage(otherKind, 1, search.tkGui);
 
-  const items = listQ.data?.items ?? [];
+  const saved = handoff.stayEntrySaved;
+  // The entry just saved, by its code: the order of the register (limitation date, then code) often puts a new entry on
+  // another page than the first, so it is pinned on top of page 1, and the notice says it is pinned (AC-16).
+  const savedQ = useQuery({
+    queryKey: STAY_QUERY_KEYS.list({ register: REGISTER, recordKind: kind, tk: [`ma~${saved?.code ?? ''}`] }),
+    queryFn: () => stayRegisterApi.list({ register: REGISTER, recordKind: kind, tk: [`ma~${saved!.code}`] }),
+    enabled: !!saved && page === 1,
+    staleTime: 10_000,
+    retry: false,
+  });
+  const pageItems = listQ.data?.items ?? [];
+  const pinned =
+    saved && page === 1 && !pageItems.some((r) => r.id === saved.id)
+      ? (savedQ.data?.items.find((r) => r.id === saved.id) ?? null)
+      : null;
+  const items = pinned ? [pinned, ...pageItems] : pageItems;
   const total = listQ.data?.total ?? 0;
   // A page that no longer exists (an old address, rows removed meanwhile) is not an empty register.
   const pastTheEnd = page > 1 && items.length === 0 && total > 0;
@@ -123,7 +143,9 @@ export default function SuspensionRegisterListPage() {
         <div role="status" data-testid="stay-list-notice" className="mx-6 mt-2 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
           <CheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
           {handoff.stayEntrySaved
-            ? L.list.saved(handoff.stayEntrySaved.code)
+            ? pinned
+              ? L.list.savedPinned(handoff.stayEntrySaved.code)
+              : L.list.saved(handoff.stayEntrySaved.code)
             : L.list.deleted(handoff.stayEntryDeleted?.code ?? '')}
         </div>
       )}

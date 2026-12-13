@@ -25,6 +25,11 @@ interface CrimeSelectProps {
   placeholder?: string;
   disabled?: boolean;
   testId?: string;
+  /**
+   * What to show for `value` when it is not among the articles offered (made inactive since it was stored): the record
+   * names its own value, so a stored article never reads as empty.
+   */
+  currentLabel?: string;
 }
 
 // Select master Tội danh BLHS 2015: mặc định lọc PC02, toggle "Hiện tất cả 316", search bỏ lọc.
@@ -43,6 +48,7 @@ export function CrimeSelect({
   placeholder = 'Chọn tội danh...',
   disabled: disabledProp = false,
   testId = 'crime-select',
+  currentLabel,
 }: CrimeSelectProps) {
   // Chế độ xem của form (`CheDoXemProvider`) khoá ô như `disabled`.
   const chiXem = useCheDoXem();
@@ -164,8 +170,8 @@ export function CrimeSelect({
           } ${isOpen ? 'ring-2 ring-blue-500 border-blue-500' : ''}`}
           data-testid={`${testId}-trigger`}
         >
-          <span className={`text-sm ${selected ? 'text-slate-800' : 'text-slate-400'}`}>
-            {selected ? crimeLabel(selected) : placeholder}
+          <span className={`text-sm ${selected || (value && currentLabel) ? 'text-slate-800' : 'text-slate-400'}`}>
+            {selected ? crimeLabel(selected) : value && currentLabel ? currentLabel : placeholder}
           </span>
           <ChevronDown
             className={`absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}

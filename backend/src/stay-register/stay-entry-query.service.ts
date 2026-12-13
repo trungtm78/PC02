@@ -1,11 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  Prisma,
-  StayRegisterKind,
-  type StayEntry,
-  type StayEntryAccused,
-  type StayRecordKind,
-} from '@prisma/client';
+import { Prisma, StayRegisterKind, type StayRecordKind } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
@@ -187,7 +181,24 @@ export interface StayListPage {
   pageSize: number;
 }
 
-export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] };
+/**
+ * What the form of one entry names beside its ids, so a stored value shows even when it is no longer offered for
+ * choosing (a team merged or stopped, an officer locked, a directory item or article made inactive).
+ */
+const DETAIL_RELATIONS = {
+  accused: { orderBy: { position: 'asc' } },
+  crime: { select: { articleNo: true, name: true } },
+  fileStatus: { select: { name: true } },
+  resolutionResult: { select: { name: true } },
+  assignedTeam: { select: { name: true } },
+  custodyOfficer: {
+    select: { firstName: true, lastName: true, username: true },
+  },
+} satisfies Prisma.StayEntryInclude;
+
+export type StayEntryDetail = Prisma.StayEntryGetPayload<{
+  include: typeof DETAIL_RELATIONS;
+}>;
 
 /** The last page asked for that is served as itself (2 000 000 rows deep); a page further is that page. */
 export const STAY_MAX_PAGE = 100_000;
@@ -267,7 +278,7 @@ export class StayEntryQueryService {
     const entry = located
       ? await this.prisma.stayEntry.findFirst({
           where: { AND: [{ id }, readable] },
-          include: { accused: { orderBy: { position: 'asc' } } },
+          include: DETAIL_RELATIONS,
         })
       : null;
     return entry ?? entryNotFound();
