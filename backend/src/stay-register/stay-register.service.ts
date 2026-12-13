@@ -209,8 +209,11 @@ function legacyBasisText(
 /** Codes the database reports a unique violation with: Prisma's, and PostgreSQL's through the driver adapter. */
 const UNIQUE_VIOLATION_CODES = new Set(['P2002', '23505']);
 
-/** True for a unique violation, however the driver wraps it (the shape `isSerializationConflict` reads). */
-function isUniqueViolation(error: unknown): boolean {
+/**
+ * True for a unique violation, however the driver wraps it (the shape `isSerializationConflict` reads). Shared with the
+ * commands of the register's own entries (`stay-entry-command.service.ts`).
+ */
+export function isUniqueViolation(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { code, meta, cause } = error as {
     code?: unknown;

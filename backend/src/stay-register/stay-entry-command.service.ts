@@ -12,7 +12,6 @@ import {
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
-import type { RecordSubject } from '../common/utils/precise-scope';
 import {
   recordInActionScope,
   recordInScope,
@@ -21,9 +20,15 @@ import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { nextStayCode } from './stay-entry-code';
-import { entryNotFound } from './stay-entry-query.service';
+import {
+  entryNotFound,
+  type StayReader,
+  registerSubjectOf,
+  stayReadWhere,
+} from './stay-entry-query.service';
 import {
   assertCanDelete,
+  assertDecisionDateNotFuture,
   assertKnownDirectoryEntry,
   assertRegisterAcceptsRecord,
   assertRequiredOnSave,
@@ -39,7 +44,7 @@ import {
   STAY_CHANGE_KIND,
   STAY_ERROR,
 } from './stay-register.codes';
-import type { StayActor } from './stay-register.service';
+import { isUniqueViolation, type StayActor } from './stay-register.service';
 import { StayRuleError } from './stay-errors';
 
 type Tx = Prisma.TransactionClient;
@@ -152,6 +157,25 @@ const SANITY_FIELDS: readonly StaySanityField[] = [
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** The dates of the other decisions an entry names (assignment, prosecution): outside the sanity checks of BR-27. */
+const OTHER_DECISION_DATES = [
+  'assignmentDecisionDate',
+  'prosecutionDecisionDate',
+] as const;
+
+/**
+ * The other decision dates among `fields` are days, and not after today: a value that is not a day is refused with the
+ * code of the cell (`STAY_DATE_INVALID`) instead of reaching the database.
+ */
+function assertOtherDecisionDates(
+  values: Pick<EntryValues, (typeof OTHER_DECISION_DATES)[number]>,
+  fields: readonly (typeof OTHER_DECISION_DATES)[number][],
+  now: Date,
+): void {
+  for (const field of fields)
+    assertDecisionDateNotFuture(field, values[field], now);
+}
+
 const trimmed = (value: string | null | undefined): string | null => {
   const text = value?.trim();
   return text ? text : null;
@@ -242,26 +266,40 @@ const isSanityField = (
 ): field is EntryField & StaySanityField =>
   (SANITY_FIELDS as readonly string[]).includes(field);
 
-/** The permission resource, and the audit subject, of a register. */
-function subjectOf(register: StayRegisterKind): RecordSubject {
-  return register === StayRegisterKind.SUSPENSION
-    ? 'SuspensionEntry'
-    : 'DiscontinuationEntry';
-}
-
-/** One entry against the person's reach: its team is the custody unit, its owner the custody officer (BR-18). */
-function reaches(
+/**
+ * One entry against the person's reach of CHANGING: its team is the custody unit, its owner the custody officer. What a
+ * person may READ is never decided here but by the read policy of the registers (`readableEntryIds`).
+ */
+function reachesForChange(
   entry: { assignedTeamId: string | null; custodyOfficerId: string | null },
   scope: Scope,
-  op: 'read' | 'write',
   register: StayRegisterKind,
 ): boolean {
   return recordInScope(
     { assignedTeamId: entry.assignedTeamId, ownerId: entry.custodyOfficerId },
     scope,
-    op,
-    subjectOf(register),
+    'write',
+    registerSubjectOf(register),
   );
+}
+
+/**
+ * The ids among `ids` (entries of `register`) the person may read, by THE read policy of the registers (`stayReadWhere`,
+ * BR-18): the reach of the register, and the record linked to the entry readable (restricted cases included).
+ */
+async function readableEntryIds(
+  prisma: PrismaService,
+  client: Tx,
+  reader: StayReader,
+  register: StayRegisterKind,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const policy = await stayReadWhere(prisma, reader, register, client);
+  const rows = await client.stayEntry.findMany({
+    where: { AND: [{ id: { in: [...ids] } }, policy] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
 }
 
 /**
@@ -278,40 +316,30 @@ function reasonCatalogue(
     : Object.values(LyDoTamDinhChiVuAn);
 }
 
-/** Codes the database reports a unique violation with: Prisma's, and PostgreSQL's through the driver adapter. */
-const UNIQUE_VIOLATION_CODES = new Set(['P2002', '23505']);
-
-function isUniqueViolation(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const { code, meta, cause } = error as {
-    code?: unknown;
-    meta?: {
-      code?: unknown;
-      driverAdapterError?: { cause?: { originalCode?: unknown } };
-    };
-    cause?: { originalCode?: unknown };
-  };
-  return [
-    code,
-    meta?.code,
-    meta?.driverAdapterError?.cause?.originalCode,
-    cause?.originalCode,
-  ].some(
-    (candidate) =>
-      typeof candidate === 'string' && UNIQUE_VIOLATION_CODES.has(candidate),
-  );
-}
-
 /**
  * The entry a request key already created: given back when it is this command's own (typed by hand by the same
- * person, in the same register, for the same kind of record), `ENTRY_REQUEST_KEY_REUSED` otherwise.
+ * person, in the same register, for the same kind of record) AND the person still reaches it for reading and changing
+ * (a creator who lost the permission meanwhile is not handed the entry by a retry); `ENTRY_REQUEST_KEY_REUSED`
+ * otherwise.
  */
-function replayOf(
+async function replayOf(
+  prisma: PrismaService,
+  client: Tx,
   sent: StayEntry,
   input: CreateStayEntryInput,
   actor: StayActor,
-): CreateStayEntryResult {
+  scope: Scope,
+): Promise<CreateStayEntryResult> {
+  const readable = await readableEntryIds(
+    prisma,
+    client,
+    { id: actor.id, scope },
+    sent.register,
+    [sent.id],
+  );
   if (
+    !readable.has(sent.id) ||
+    !reachesForChange(sent, scope, sent.register) ||
     sent.source !== StaySource.MANUAL ||
     sent.createdById !== actor.id ||
     sent.register !== input.register ||
@@ -323,13 +351,16 @@ function replayOf(
 }
 
 /**
- * The entry, within the person's reach for reading AND for the command, else `ENTRY_NOT_FOUND` (an entry one may read
- * but not act on is not there for a command: AC-74). Changing is measured by the `edit` reach; deleting by the reach of
+ * The entry, admitted by the read policy of the registers (its reach, and its linked record readable, restricted cases
+ * included: BR-18) AND within the person's reach for the command, else `ENTRY_NOT_FOUND` (an entry one may read but not
+ * act on is not there for a command: AC-74). Changing is measured by the `edit` reach; deleting by the reach of
  * its own permission (`delete`, a scoped action: "Sổ: cán bộ" edits the team's entries and deletes only its own).
  * `lock` holds the row for the rest of the transaction first.
  */
 async function reachableEntry(
+  prisma: PrismaService,
   client: Tx,
+  actor: StayActor,
   scope: Scope,
   id: string,
   command: 'change' | 'delete',
@@ -338,22 +369,31 @@ async function reachableEntry(
   if (lock)
     await client.$queryRaw`SELECT id FROM "stay_entries" WHERE id = ${id} FOR UPDATE`;
   const entry = await client.stayEntry.findUnique({ where: { id } });
-  const actsOn = (row: StayEntry): boolean =>
+  if (!entry) entryNotFound();
+  const actsOn =
     command === 'change'
-      ? reaches(row, scope, 'write', row.register)
+      ? reachesForChange(entry, scope, entry.register)
       : recordInActionScope(
-          { assignedTeamId: row.assignedTeamId, ownerId: row.custodyOfficerId },
+          {
+            assignedTeamId: entry.assignedTeamId,
+            ownerId: entry.custodyOfficerId,
+          },
           scope,
-          subjectOf(row.register),
+          registerSubjectOf(entry.register),
           'delete',
         );
-  if (
-    !entry ||
-    !reaches(entry, scope, 'read', entry.register) ||
-    !actsOn(entry)
-  ) {
-    entryNotFound();
-  }
+  const readable =
+    actsOn &&
+    (
+      await readableEntryIds(
+        prisma,
+        client,
+        { id: actor.id, scope },
+        entry.register,
+        [entry.id],
+      )
+    ).has(entry.id);
+  if (!readable) entryNotFound();
   return entry;
 }
 
@@ -368,16 +408,32 @@ function assertSameStamp(entry: StayEntry, expected: string | Date): void {
 
 /**
  * The custody unit and officer of an entry must leave it within the person's reach of changing (matrix of section 2:
- * "đơn vị mới phải trong phạm vi ghi của người sửa"; AC-106). `field` names the cell that moved it.
+ * "đơn vị mới phải trong phạm vi ghi của người sửa"; AC-106). Two questions:
+ * - a unit being CHOSEN (`unitChosen`: every create, an edit that changes it) must be a unit the person reaches as a
+ *   UNIT, by team, whoever keeps the entry: being the custody officer oneself ("own" reach) gives no unit, otherwise
+ *   naming oneself the officer would carry an entry into any team. A person who reaches only their own entries
+ *   therefore cannot choose a unit: they keep the unit their entry has (docs/decisions.md);
+ * - the entry as it will be (unit and officer) must stay within the reach of changing.
+ * `field` names the cell that moved it when the unit is not the cause.
  */
 function assertCustodyInReach(
   values: Pick<EntryValues, 'assignedTeamId' | 'custodyOfficerId'>,
   scope: Scope,
   register: StayRegisterKind,
+  unitChosen: boolean,
   field: 'assignedTeamId' | 'custodyOfficerId',
 ): void {
-  if (!reaches(values, scope, 'write', register))
-    throw new StayRuleError(STAY_ERROR.CUSTODY_OUT_OF_REACH, { field });
+  const unitReached =
+    !unitChosen ||
+    reachesForChange(
+      { assignedTeamId: values.assignedTeamId, custodyOfficerId: null },
+      scope,
+      register,
+    );
+  if (!unitReached || !reachesForChange(values, scope, register))
+    throw new StayRuleError(STAY_ERROR.CUSTODY_OUT_OF_REACH, {
+      field: unitReached ? field : 'assignedTeamId',
+    });
 }
 
 /**
@@ -414,7 +470,7 @@ export class StayEntryCommandService {
       const requestKey = trimmed(input.requestKey);
       if (requestKey !== null) {
         const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
-        if (sent) return replayOf(sent, input, actor);
+        if (sent) return replayOf(this.prisma, tx, sent, input, actor, scope);
       }
 
       const all = Object.fromEntries(
@@ -426,10 +482,18 @@ export class StayEntryCommandService {
         values: requiredOf(input.recordKind, all),
       });
       assertSanity(all, { today: now });
+      assertOtherDecisionDates(all, OTHER_DECISION_DATES, now);
       await assertReferences(tx, input.register, input.recordKind, all);
-      assertCustodyInReach(all, scope, input.register, 'assignedTeamId');
+      assertCustodyInReach(all, scope, input.register, true, 'assignedTeamId');
       if (input.confirmDuplicate !== true)
-        await refuseDuplicate(tx, scope, input.register, input.recordKind, all);
+        await refuseDuplicate(
+          this.prisma,
+          tx,
+          { id: actor.id, scope },
+          input.register,
+          input.recordKind,
+          all,
+        );
 
       // Under a savepoint: a save sent twice at the same moment meets the unique request key here, and is answered
       // with the entry of the first, the number of the code given back.
@@ -463,7 +527,7 @@ export class StayEntryCommandService {
         await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_manual_entry');
         if (isUniqueViolation(error) && requestKey !== null) {
           const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
-          if (sent) return replayOf(sent, input, actor);
+          if (sent) return replayOf(this.prisma, tx, sent, input, actor, scope);
         }
         throw error;
       }
@@ -484,7 +548,7 @@ export class StayEntryCommandService {
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_CREATED,
-          subject: subjectOf(entry.register),
+          subject: registerSubjectOf(entry.register),
           subjectId: entry.id,
           metadata: {
             code: entry.code,
@@ -515,7 +579,15 @@ export class StayEntryCommandService {
     now: Date = new Date(),
   ): Promise<StayEntry> {
     return this.prisma.$transaction(async (tx) => {
-      const entry = await reachableEntry(tx, scope, id, 'change', true);
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'change',
+        true,
+      );
       assertSameStamp(entry, input.expectedUpdatedAt);
 
       const given = givenValues(input);
@@ -539,6 +611,11 @@ export class StayEntryCommandService {
         today: now,
         changed: changed.filter(isSanityField),
       });
+      assertOtherDecisionDates(
+        after,
+        OTHER_DECISION_DATES.filter((field) => changed.includes(field)),
+        now,
+      );
       await assertReferences(
         tx,
         entry.register,
@@ -549,7 +626,13 @@ export class StayEntryCommandService {
         (field) => changed.includes(field),
       );
       if (moved.length > 0)
-        assertCustodyInReach(after, scope, entry.register, moved[0]);
+        assertCustodyInReach(
+          after,
+          scope,
+          entry.register,
+          changed.includes('assignedTeamId'),
+          moved[0],
+        );
 
       const flags = entryFlags(
         entry.source,
@@ -583,7 +666,7 @@ export class StayEntryCommandService {
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_UPDATED,
-          subject: subjectOf(entry.register),
+          subject: registerSubjectOf(entry.register),
           subjectId: entry.id,
           metadata: { code: entry.code, fields: changed },
           ipAddress: actor.ipAddress,
@@ -600,11 +683,21 @@ export class StayEntryCommandService {
    * An entry that may not be deleted is refused here already, with the code of the reason (BR-19, AC-71).
    */
   async deletionImpact(
+    actor: StayActor,
     scope: Scope,
     id: string,
   ): Promise<StayEntryDeletionImpact> {
-    const entry = await reachableEntry(this.prisma, scope, id, 'delete', false);
+    const entry = await reachableEntry(
+      this.prisma,
+      this.prisma,
+      actor,
+      scope,
+      id,
+      'delete',
+      false,
+    );
     assertCanDelete(entry, 'PLAIN');
+    await assertNoEntryLinks(this.prisma, entry);
     return {
       ...(await this.dependants(this.prisma, entry)),
       updatedAt: entry.updatedAt,
@@ -613,9 +706,11 @@ export class StayEntryCommandService {
 
   /**
    * "Xoá" (F3, L11): an ACTIVE entry typed by hand or imported, never linked to a record (BR-19); anything else is
-   * refused with the code of the reason, which the screen turns into an invitation to archive. The children go first
-   * (alert marks, batch rows, history, review rows with the corrections before the rows they correct, accused), then the
-   * entry; the code is not given again (BR-25). The audit line keeps the code and the counts, no content.
+   * refused with the code of the reason, which the screen turns into an invitation to archive. The entry's own rows
+   * (accused, review rows, history, batch rows, alert marks) go with it by the schema's CASCADE; the links between
+   * entries are RESTRICT, so an entry another entry was merged into, or one that continues or is continued by another,
+   * is refused beforehand (`ENTRY_DELETE_HAS_LINKS`). The code is not given again (BR-25). The audit line keeps the code
+   * and the counts, no content.
    */
   async remove(
     actor: StayActor,
@@ -624,27 +719,27 @@ export class StayEntryCommandService {
     expectedUpdatedAt: string | Date,
   ): Promise<StayEntryDeletion> {
     return this.prisma.$transaction(async (tx) => {
-      const entry = await reachableEntry(tx, scope, id, 'delete', true);
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'delete',
+        true,
+      );
       assertSameStamp(entry, expectedUpdatedAt);
       assertCanDelete(entry, 'PLAIN');
+      await assertNoEntryLinks(tx, entry);
       const deletion = await this.dependants(tx, entry);
 
-      const own = { entryId: entry.id };
-      await tx.stayAlertSent.deleteMany({ where: own });
-      await tx.stayImportBatchRow.deleteMany({ where: own });
-      await tx.stayEntryChange.deleteMany({ where: own });
-      await tx.stayEntryReview.deleteMany({
-        where: { ...own, correctsReviewId: { not: null } },
-      });
-      await tx.stayEntryReview.deleteMany({ where: own });
-      await tx.stayEntryAccused.deleteMany({ where: own });
       await tx.stayEntry.delete({ where: { id: entry.id } });
 
       await this.audit.log(
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_DELETED,
-          subject: subjectOf(entry.register),
+          subject: registerSubjectOf(entry.register),
           subjectId: entry.id,
           metadata: {
             code: entry.code,
@@ -675,6 +770,23 @@ export class StayEntryCommandService {
       reviewCount: await client.stayEntryReview.count({ where: own }),
     };
   }
+}
+
+/**
+ * The links between entries are RESTRICT (schema `StayEntry`): an entry other entries were merged into ("Đã gộp" ones
+ * name it), one that continues a suspension entry (TĐC → ĐC, BR-33) or one continued by a discontinuation entry would
+ * leave a link dangling or fail on the foreign key. Refused with the links found; the way out is archiving, or the
+ * administrator's delete with data.
+ */
+async function assertNoEntryLinks(client: Tx, entry: StayEntry): Promise<void> {
+  const links: { link: string }[] = [];
+  if (await client.stayEntry.count({ where: { mergedIntoId: entry.id } }))
+    links.push({ link: 'mergedFrom' });
+  if (entry.previousEntryId !== null) links.push({ link: 'previousEntry' });
+  if (await client.stayEntry.count({ where: { previousEntryId: entry.id } }))
+    links.push({ link: 'continuedBy' });
+  if (links.length > 0)
+    throw new StayRuleError(STAY_ERROR.ENTRY_DELETE_HAS_LINKS, ...links);
 }
 
 /**
@@ -748,19 +860,32 @@ async function assertReferences(
 }
 
 /**
+ * The name of the transaction lock two saves of the same decision take before looking for each other (BR-15). A unique
+ * index cannot do it: "Vẫn lưu" (AC-17) creates the same decision again on purpose.
+ */
+export function duplicateLockName(key: string): string {
+  return `stay-duplicate-decision:${key}`;
+}
+
+/**
  * BR-15 for a form: an entry of the same register and kind of record with the same decision (number without spaces nor
  * case, date, custody unit) refuses the save with the entry that has it, or without naming it when the person may not
  * read it. Every status counts: a decision already recorded is the same decision.
+ *
+ * Two saves of the same decision at the same moment would both look before either wrote: the lookup runs under a
+ * transaction-scoped advisory lock on the key, so the second waits for the first to commit and then finds its entry.
  */
 async function refuseDuplicate(
+  prisma: PrismaService,
   tx: Tx,
-  scope: Scope,
+  reader: StayReader,
   register: StayRegisterKind,
   recordKind: StayRecordKind,
   values: EntryValues,
 ): Promise<void> {
   const key = duplicateKey({ register, recordKind, ...values });
   if (key === null) return;
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${duplicateLockName(key)}))`;
   const candidates = await tx.stayEntry.findMany({
     where: {
       register,
@@ -777,7 +902,6 @@ async function refuseDuplicate(
       decisionNumber: true,
       decisionDate: true,
       assignedTeamId: true,
-      custodyOfficerId: true,
       status: true,
     },
     orderBy: { createdAt: 'asc' },
@@ -790,7 +914,14 @@ async function refuseDuplicate(
       Number(b.status === StayEntryStatus.ACTIVE) -
       Number(a.status === StayEntryStatus.ACTIVE),
   );
-  const visible = same.find((c) => reaches(c, scope, 'read', register));
+  const readable = await readableEntryIds(
+    prisma,
+    tx,
+    reader,
+    register,
+    same.map((c) => c.id),
+  );
+  const visible = same.find((c) => readable.has(c.id));
   throw new StayRuleError(
     STAY_ERROR.DUPLICATE_DECISION,
     visible ? { entryId: visible.id, code: visible.code } : { visible: false },

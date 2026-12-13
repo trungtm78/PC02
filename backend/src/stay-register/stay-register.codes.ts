@@ -76,6 +76,11 @@ export const STAY_ERROR = {
   DUPLICATE_DECISION: 'STAY_DUPLICATE_DECISION',
   /** The custody unit (or officer) chosen puts the entry outside the person's reach of changing (details: `{ field }`). */
   CUSTODY_OUT_OF_REACH: 'STAY_CUSTODY_OUT_OF_REACH',
+  /**
+   * The entry is linked to other entries (details: one `{ link }` per link: `mergedFrom`, `previousEntry`,
+   * `continuedBy`): not deleted; archive it, or the administrator deletes it with its data.
+   */
+  ENTRY_DELETE_HAS_LINKS: 'STAY_ENTRY_DELETE_HAS_LINKS',
 
   // ── Settings of the registers (AC-55, BR-08, BR-10, BR-13) ──
   /** A setting that is not a positive whole number (details: `{ field }`, the setting key). */
@@ -125,6 +130,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,
   [STAY_ERROR.DUPLICATE_DECISION]: 409,
   [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
+  [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
   [STAY_ERROR.SETTING_NOT_POSITIVE]: 400,
   [STAY_ERROR.SETTING_TOO_LARGE]: 400,
   [STAY_ERROR.SETTING_THRESHOLDS_NOT_DECREASING]: 400,

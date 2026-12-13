@@ -18,10 +18,17 @@ import {
 } from '../common/testing/scratch-database';
 import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
+import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
+import { installTriggerSection } from '../common/testing/install-trigger-section';
+import { AuthzService } from '../authz/authz.service';
+import { AuthzScopeService } from '../authz/authz-scope.service';
+import { setEnforcement } from '../authz/enforcement';
 import {
+  duplicateLockName,
   StayEntryCommandService,
   type CreateStayEntryInput,
 } from './stay-entry-command.service';
+import { duplicateKey } from './stay-entry.rules';
 import {
   STAY_AUDIT,
   STAY_CHANGE_KIND,
@@ -186,6 +193,51 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
     scratch = await openScratchDatabase(url!);
     const { db } = scratch;
     const role = await db.role.create({ data: { name: `${tag}-officer` } });
+    // The read policy of the registers asks the right to read the register and the records linked to its entries.
+    const permissionId = async (action: string, subject: string) =>
+      (
+        await db.permission.upsert({
+          where: { action_subject: { action, subject } },
+          update: {},
+          create: { action, subject },
+        })
+      ).id;
+    const READS = [
+      ['read', 'SuspensionEntry'],
+      ['read', 'DiscontinuationEntry'],
+      ['read', 'Incident'],
+      ['read', 'Case'],
+    ] as const;
+    for (const [action, subject] of READS)
+      await db.rolePermission.create({
+        data: {
+          roleId: role.id,
+          permissionId: await permissionId(action, subject),
+        },
+      });
+    // The same, and the right to read restricted cases.
+    id.sensitiveRole = (
+      await db.role.create({ data: { name: `${tag}-sensitive` } })
+    ).id;
+    for (const [action, subject] of [
+      ...READS,
+      ['read_sensitive', 'CaseGovernance'],
+    ] as const)
+      await db.rolePermission.create({
+        data: {
+          roleId: id.sensitiveRole,
+          permissionId: await permissionId(action, subject),
+        },
+      });
+    id.sensitive = (
+      await db.user.create({
+        data: {
+          username: `${tag}-sensitive`,
+          passwordHash: 'x',
+          roleId: id.sensitiveRole,
+        },
+      })
+    ).id;
     for (const who of people) {
       id[who] = (
         await db.user.create({
@@ -261,7 +313,12 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
   afterAll(async () => {
     const { db, pg } = scratch;
     try {
-      const userIds = people.map((p) => id[p]);
+      const userIds = (
+        await db.user.findMany({
+          where: { username: { startsWith: tag } },
+          select: { id: true },
+        })
+      ).map((u) => u.id);
       const entries = (
         await db.stayEntry.findMany({
           where: {
@@ -280,6 +337,10 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       });
       // Accused, reviews, changes and batch rows go with their entry (cascade).
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
+      await db.case.deleteMany({ where: { name: { startsWith: tag } } });
+      await db.userTeam.deleteMany({
+        where: { user: { username: { startsWith: tag } } },
+      });
       await db.stayImportBatch.deleteMany({
         where: { createdById: { in: userIds } },
       });
@@ -546,10 +607,10 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       try {
         await first.query('BEGIN');
         const { rows } = await first.query<{ id: string; pid: number }>(
-          `INSERT INTO stay_entries (id, code, register, "recordKind", source, "reasonCodes", "requestKey", "createdById", "updatedAt")
-           VALUES ($1, $2, 'SUSPENSION', 'INCIDENT', 'MANUAL', '{}', $3, $4, NOW())
+          `INSERT INTO stay_entries (id, code, register, "recordKind", source, "reasonCodes", "requestKey", "createdById", "assignedTeamId", "updatedAt")
+           VALUES ($1, $2, 'SUSPENSION', 'INCIDENT', 'MANUAL', '{}', $3, $4, $5, NOW())
            RETURNING id, pg_backend_pid() AS pid`,
-          [`${tag}-first-send`, `${tag}-first-send`, key, id.officer],
+          [`${tag}-first-send`, `${tag}-first-send`, key, id.officer, id.A],
         );
         firstId = rows[0].id;
         const saving = create(form({ requestKey: key }));
@@ -1019,7 +1080,7 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
 
     it('the confirmation names the code, the number of accused and of review rows (AC-70)', async () => {
       const { entry } = await withChildren({ source: 'EXCEL' });
-      expect(await service.deletionImpact(teamA(), entry.id)).toEqual({
+      expect(await service.deletionImpact(actor(), teamA(), entry.id)).toEqual({
         id: entry.id,
         code: entry.code,
         updatedAt: entry.updatedAt,
@@ -1099,7 +1160,7 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       ] as const) {
         const { entry } = await withChildren(over);
         const preview = await refusal(
-          service.deletionImpact(teamA(), entry.id),
+          service.deletionImpact(actor(), teamA(), entry.id),
         );
         const r = await refusal(
           service.remove(actor(), teamA(), entry.id, entry.updatedAt),
@@ -1150,16 +1211,16 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
         NOW,
       );
       // He deletes his own and is refused the colleague's, as not found for him (not a 500).
-      expect((await service.deletionImpact(officer, his.id)).code).toBe(
-        his.code,
-      );
+      expect(
+        (await service.deletionImpact(actor(), officer, his.id)).code,
+      ).toBe(his.code);
       await service.remove(actor(), officer, his.id, his.updatedAt);
       expect(
         await scratch.db.stayEntry.findUnique({ where: { id: his.id } }),
       ).toBeNull();
       const kept = await reload(colleagues.id);
       for (const refused of [
-        () => service.deletionImpact(officer, kept.id),
+        () => service.deletionImpact(actor(), officer, kept.id),
         () => service.remove(actor(), officer, kept.id, kept.updatedAt),
       ]) {
         const r = await refusal(refused());
@@ -1187,9 +1248,436 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       );
       expect(away.code).toBe(STAY_ERROR.ENTRY_NOT_FOUND);
       expect(
-        (await refusal(service.deletionImpact(teamB(), entry.id))).code,
+        (await refusal(service.deletionImpact(actor(), teamB(), entry.id)))
+          .code,
       ).toBe(STAY_ERROR.ENTRY_NOT_FOUND);
       expect(await reload(entry.id)).toEqual(entry);
+    });
+  });
+
+  // ── Fix round 1 of the review ───────────────────────────────────────────────────────────────────────────────────
+
+  describe('dates, links, the duplicate race and a replay after a lost permission', () => {
+    it('the other decision dates are checked: a non-day and a future day are refused by cell, never a 500', async () => {
+      const notADay = await refusal(
+        create(form({ assignmentDecisionDate: '2084-03-10T00:00:00Z' })),
+      );
+      expect([notADay.status, notADay.code, notADay.details]).toEqual([
+        400,
+        STAY_ERROR.DATE_INVALID,
+        [{ field: 'assignmentDecisionDate' }],
+      ]);
+      const future = await refusal(
+        create(form({ prosecutionDecisionDate: day('2085-01-02') })),
+      );
+      expect([future.code, future.details]).toEqual([
+        STAY_ERROR.DECISION_DATE_IN_FUTURE,
+        [{ field: 'prosecutionDecisionDate' }],
+      ]);
+      const { entry } = await create(form());
+      const onEdit = await refusal(
+        service.update(
+          actor(),
+          teamA(),
+          entry.id,
+          { expectedUpdatedAt: entry.updatedAt, prosecutionDecisionDate: 'x' },
+          NOW,
+        ),
+      );
+      expect(onEdit.details).toEqual([{ field: 'prosecutionDecisionDate' }]);
+      // The body of a route takes a day only, not a timestamp.
+      const errors = await validate(
+        plainToInstance(UpdateStayEntryDto, {
+          expectedUpdatedAt: entry.updatedAt.toISOString(),
+          assignmentDecisionDate: '2084-03-10T00:00:00Z',
+        }),
+      );
+      expect(errors.map((e) => e.property)).toEqual(['assignmentDecisionDate']);
+    });
+
+    it('an entry linked to other entries is not deleted: a merge target, a continuation (Restrict self-links)', async () => {
+      const target = await seeded({ source: 'MANUAL' });
+      await seeded({
+        status: 'MERGED',
+        mergedIntoId: target.id,
+      });
+      const suspension = await seeded({ status: 'MOVED_TO_DISCONTINUATION' });
+      const continuation = await seeded({
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        previousEntryId: suspension.id,
+      });
+      for (const [entry, link] of [
+        [target, 'mergedFrom'],
+        [continuation, 'previousEntry'],
+      ] as const) {
+        const preview = await refusal(
+          service.deletionImpact(actor(), null, entry.id),
+        );
+        const r = await refusal(
+          service.remove(actor(), null, entry.id, entry.updatedAt),
+        );
+        expect([preview.code, r.status, r.code, r.details]).toEqual([
+          STAY_ERROR.ENTRY_DELETE_HAS_LINKS,
+          409,
+          STAY_ERROR.ENTRY_DELETE_HAS_LINKS,
+          [{ link }],
+        ]);
+        expect(await reload(entry.id)).toEqual(entry);
+      }
+    });
+
+    it('two saves of the same decision at the same moment: the second waits for the first and is told the duplicate (BR-15)', async () => {
+      const input = form({ decisionNumber: `RACE/${tag}` });
+      const key = duplicateKey({
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        decisionNumber: input.decisionNumber,
+        decisionDate: day('2084-03-10'),
+        assignedTeamId: id.A,
+      })!;
+      const first = new Client({ connectionString: url! });
+      await first.connect();
+      let second: Refusal;
+      try {
+        // The first save, in the middle of its transaction: the lock of the decision held, its entry written.
+        await first.query('BEGIN');
+        await first.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+          duplicateLockName(key),
+        ]);
+        const { rows } = await first.query<{ pid: number }>(
+          `INSERT INTO stay_entries (id, code, register, "recordKind", source, "reasonCodes", "decisionNumber", "decisionDate", "assignedTeamId", "createdById", "updatedAt")
+           VALUES ($1, $1, 'SUSPENSION', 'INCIDENT', 'MANUAL', '{}', $2, '2084-03-10', $3, $4, NOW())
+           RETURNING pg_backend_pid() AS pid`,
+          [`${tag}-race-first`, input.decisionNumber, id.A, id.officer],
+        );
+        const saving = refusal(create(input));
+        for (let waited = 0; ; waited += 20) {
+          const blocked = await first.query<{ n: string }>(
+            `SELECT count(*) AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`,
+            [rows[0].pid],
+          );
+          if (Number(blocked.rows[0].n) >= 1) break;
+          if (waited > 10_000)
+            throw new Error('the second save never waited for the first');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        await first.query('COMMIT');
+        second = await saving;
+      } finally {
+        await first.end();
+      }
+      expect([second.code, second.details]).toEqual([
+        STAY_ERROR.DUPLICATE_DECISION,
+        [{ entryId: `${tag}-race-first`, code: `${tag}-race-first` }],
+      ]);
+    });
+
+    it('an entry linked to a restricted case is not there for a person who may not read that case; it is for one who may (BR-18)', async () => {
+      // Both people sit in team A, which holds the cases: the case policy reaches them as far as the team.
+      await scratch.db.userTeam.createMany({
+        data: [id.officer, id.sensitive].map((userId) => ({
+          userId,
+          teamId: id.A,
+        })),
+        skipDuplicates: true,
+      });
+      const normal = await scratch.db.case.create({
+        data: {
+          name: `${tag} normal case`,
+          assignedTeamId: id.A,
+          createdById: id.officer,
+          investigatorId: id.officer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          sensitivity: 'NORMAL',
+        },
+      });
+      const ofNormal = await seeded({
+        recordKind: 'CASE',
+        caseId: normal.id,
+        everLinked: true,
+      });
+      // The officer reads normal cases of the team: the entry of one is his to edit.
+      await service.update(
+        actor(),
+        teamA(),
+        ofNormal.id,
+        { expectedUpdatedAt: ofNormal.updatedAt, note: 'normal' },
+        NOW,
+      );
+      const kase = await scratch.db.case.create({
+        data: {
+          name: `${tag} restricted case`,
+          assignedTeamId: id.A,
+          createdById: id.officer,
+          investigatorId: id.officer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          sensitivity: 'RESTRICTED',
+        },
+      });
+      const entry = await seeded({
+        recordKind: 'CASE',
+        caseId: kase.id,
+        everLinked: true,
+      });
+      // Edit reach over team A, the right to read cases, but not restricted ones.
+      for (const refused of [
+        () =>
+          service.update(
+            actor(),
+            teamA(),
+            entry.id,
+            { expectedUpdatedAt: entry.updatedAt, note: 'x' },
+            NOW,
+          ),
+        () => service.remove(actor(), teamA(), entry.id, entry.updatedAt),
+        () => service.deletionImpact(actor(), teamA(), entry.id),
+      ]) {
+        const r = await refusal(refused());
+        expect([r.status, r.code]).toEqual([404, STAY_ERROR.ENTRY_NOT_FOUND]);
+      }
+      expect(await reload(entry.id)).toEqual(entry);
+      // The same reach and the right to read restricted cases: the entry is there (and, being linked, not deletable).
+      const reader = { ...actor(), id: id.sensitive };
+      await service.update(
+        reader,
+        teamA(),
+        entry.id,
+        { expectedUpdatedAt: entry.updatedAt, note: 'seen' },
+        NOW,
+      );
+      expect((await reload(entry.id)).note).toBe('seen');
+      const linked = await refusal(
+        service.deletionImpact(reader, teamA(), entry.id),
+      );
+      expect(linked.code).toBe(STAY_ERROR.DELETE_EVER_LINKED);
+    });
+
+    it('a retry of a save is not answered with the entry once its creator no longer reaches it', async () => {
+      const input = form({ requestKey: `${tag}-lost` });
+      await create(input);
+      const r = await refusal(create(input, teamB()));
+      expect(r.code).toBe(STAY_ERROR.ENTRY_REQUEST_KEY_REUSED);
+    });
+  });
+
+  // ── Under permissions by team ENFORCED (scopes built by the real engine) ───────────────────────────────────────
+
+  describe('under permissions by team enforced', () => {
+    let authz: AuthzService;
+    let scopes: AuthzScopeService;
+    const scopeOf = (who: string) => scopes.scopeOf(id[who]) as DataScope;
+
+    /** The real client, except that the mode row says ENFORCE (the shared scratch database is not written). */
+    const enforced = (client: ScratchDatabase['db']) =>
+      new Proxy(client, {
+        get(target, property, receiver) {
+          if (property !== 'systemSetting')
+            return Reflect.get(target, property, receiver) as unknown;
+          return new Proxy(target.systemSetting, {
+            get(setting, method, settingReceiver) {
+              if (method !== 'findUnique')
+                return Reflect.get(setting, method, settingReceiver) as unknown;
+              return (args: { where: { key: string } }) =>
+                args.where.key === SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO
+                  ? Promise.resolve({ key: args.where.key, value: 'ENFORCE' })
+                  : setting.findUnique(args as never);
+            },
+          });
+        },
+      });
+
+    beforeAll(async () => {
+      const { db, pg } = scratch;
+      await installTriggerSection(
+        pg,
+        '20261114100000_authz_foundation',
+        'authz_bump',
+      );
+      const perm: Record<string, string> = {};
+      for (const subject of ['SuspensionEntry', 'DiscontinuationEntry']) {
+        for (const action of ['read', 'edit', 'delete']) {
+          perm[`${action}:${subject}`] = (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id;
+        }
+      }
+      const role = await db.role.findFirstOrThrow({
+        where: { name: `${tag}-officer` },
+      });
+      for (const who of ['ownOnly', 'teamOwn', 'suspensionOnly']) {
+        id[who] = (
+          await db.user.create({
+            data: {
+              username: `${tag}-${who}`,
+              passwordHash: 'x',
+              roleId: role.id,
+              isActive: true,
+            },
+          })
+        ).id;
+        await db.userTeam.create({ data: { userId: id[who], teamId: id.A } });
+      }
+      const grant = (who: string, key: string, reach: string) =>
+        db.userPermissionOverride.create({
+          data: {
+            userId: id[who],
+            permissionId: perm[key],
+            effect: 'GRANT',
+            reach: reach as never,
+            reason: `${tag} spec`,
+          },
+        });
+      for (const key of ['read:SuspensionEntry', 'edit:SuspensionEntry']) {
+        await grant('ownOnly', key, 'OWN');
+        await grant('teamOwn', key, 'TEAM_OWN');
+      }
+      for (const key of [
+        'read:SuspensionEntry',
+        'edit:SuspensionEntry',
+        'delete:SuspensionEntry',
+      ])
+        await grant('suspensionOnly', key, 'ALL');
+
+      AuthzService.enforceAvailable = true;
+      authz = new AuthzService(enforced(db) as never);
+      scopes = new AuthzScopeService(authz);
+      await authz.refresh();
+      scopes.onApplicationBootstrap();
+    });
+
+    afterAll(async () => {
+      scopes?.onModuleDestroy();
+      setEnforcement(null);
+      AuthzService.enforceAvailable = false;
+      authz?.onModuleDestroy();
+      const { db } = scratch;
+      await db.userPermissionOverride.deleteMany({
+        where: { reason: `${tag} spec` },
+      });
+      await db.userTeam.deleteMany({
+        where: { user: { username: { startsWith: tag } } },
+      });
+    });
+
+    const asPerson = (who: string) => ({ ...actor(), id: id[who] });
+
+    it('naming oneself the custody officer does not carry an entry into a team out of reach: OWN and TEAM_OWN, on create (AC-106)', async () => {
+      for (const who of ['ownOnly', 'teamOwn']) {
+        const r = await refusal(
+          service.create(
+            asPerson(who),
+            scopeOf(who),
+            form({ assignedTeamId: id.B, custodyOfficerId: id[who] }),
+            NOW,
+          ),
+        );
+        expect([who, r.code, r.details]).toEqual([
+          who,
+          STAY_ERROR.CUSTODY_OUT_OF_REACH,
+          [{ field: 'assignedTeamId' }],
+        ]);
+      }
+      // OWN reaches no unit at all: not even the person's own team can be chosen.
+      const own = await refusal(
+        service.create(
+          asPerson('ownOnly'),
+          scopeOf('ownOnly'),
+          form({ assignedTeamId: id.A, custodyOfficerId: id.ownOnly }),
+          NOW,
+        ),
+      );
+      expect(own.code).toBe(STAY_ERROR.CUSTODY_OUT_OF_REACH);
+      // TEAM_OWN chooses its own team.
+      const ok = await service.create(
+        asPerson('teamOwn'),
+        scopeOf('teamOwn'),
+        form({ assignedTeamId: id.A, custodyOfficerId: id.teamOwn }),
+        NOW,
+      );
+      expect(ok.created).toBe(true);
+    });
+
+    it('nor on an edit that moves the entry: OWN keeps the unit its entry has, TEAM_OWN cannot move it out', async () => {
+      for (const who of ['ownOnly', 'teamOwn']) {
+        const entry = await seeded({ custodyOfficerId: id[who] });
+        // The other cells of an entry the person keeps are theirs to change.
+        const noted = await service.update(
+          asPerson(who),
+          scopeOf(who),
+          entry.id,
+          { expectedUpdatedAt: entry.updatedAt, note: 'mine' },
+          NOW,
+        );
+        const r = await refusal(
+          service.update(
+            asPerson(who),
+            scopeOf(who),
+            entry.id,
+            {
+              expectedUpdatedAt: noted.updatedAt,
+              assignedTeamId: id.B,
+              custodyOfficerId: id[who],
+            },
+            NOW,
+          ),
+        );
+        expect([who, r.code, r.details]).toEqual([
+          who,
+          STAY_ERROR.CUSTODY_OUT_OF_REACH,
+          [{ field: 'assignedTeamId' }],
+        ]);
+        expect((await reload(entry.id)).assignedTeamId).toBe(id.A);
+      }
+    });
+
+    it('rights over one register give nothing over the other: an entry of the discontinuation register is not found', async () => {
+      const entry = await seeded({
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+      });
+      for (const command of [
+        () =>
+          service.update(
+            asPerson('suspensionOnly'),
+            scopeOf('suspensionOnly'),
+            entry.id,
+            { expectedUpdatedAt: entry.updatedAt, note: 'x' },
+            NOW,
+          ),
+        () =>
+          service.remove(
+            asPerson('suspensionOnly'),
+            scopeOf('suspensionOnly'),
+            entry.id,
+            entry.updatedAt,
+          ),
+        () =>
+          service.deletionImpact(
+            asPerson('suspensionOnly'),
+            scopeOf('suspensionOnly'),
+            entry.id,
+          ),
+      ]) {
+        const r = await refusal(command());
+        expect([r.status, r.code]).toEqual([404, STAY_ERROR.ENTRY_NOT_FOUND]);
+      }
+      expect(await reload(entry.id)).toEqual(entry);
+      // The same holder deletes an entry of the suspension register.
+      const own = await seeded({ source: 'MANUAL' });
+      await service.remove(
+        asPerson('suspensionOnly'),
+        scopeOf('suspensionOnly'),
+        own.id,
+        own.updatedAt,
+      );
+      expect(
+        await scratch.db.stayEntry.findUnique({ where: { id: own.id } }),
+      ).toBeNull();
     });
   });
 });

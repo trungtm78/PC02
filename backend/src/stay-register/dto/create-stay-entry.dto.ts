@@ -6,9 +6,23 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
+
+/**
+ * A calendar day written `YYYY-MM-DD` and existing on the calendar: a full timestamp is refused here, not read as an
+ * instant whose day depends on the time zone.
+ */
+function IsDay(): PropertyDecorator {
+  const shape = Matches(/^\d{4}-\d{2}-\d{2}$/);
+  const real = IsNgayThat();
+  return (target, property) => {
+    shape(target, property);
+    real(target, property);
+  };
+}
 
 /**
  * Shapes only. Which cells are required, what makes sense and who may write where are the service's rules, answered
@@ -21,22 +35,22 @@ export class StayEntryFieldsDto {
   @IsOptional() @IsString() @MaxLength(100) crimeId?: string | null;
   @IsOptional() @IsString() @MaxLength(200) crimeAbbreviation?: string | null;
   @IsOptional() @IsString() @MaxLength(20000) content?: string | null;
-  @IsOptional() @IsNgayThat() receivedOn?: string | null;
-  @IsOptional() @IsNgayThat() occurredOn?: string | null;
+  @IsOptional() @IsDay() receivedOn?: string | null;
+  @IsOptional() @IsDay() occurredOn?: string | null;
   @IsOptional()
   @IsIn(Object.values(CapDoToiPham))
   severity?: CapDoToiPham | null;
   @IsOptional() @IsString() @MaxLength(200) assignmentDecisionNumber?:
     | string
     | null;
-  @IsOptional() @IsNgayThat() assignmentDecisionDate?: string | null;
+  @IsOptional() @IsDay() assignmentDecisionDate?: string | null;
   @IsOptional() @IsString() @MaxLength(200) prosecutionDecisionNumber?:
     | string
     | null;
-  @IsOptional() @IsNgayThat() prosecutionDecisionDate?: string | null;
+  @IsOptional() @IsDay() prosecutionDecisionDate?: string | null;
   /** The 50-character limit is a rule of the register (AC-79), answered with its own code. */
   @IsOptional() @IsString() @MaxLength(200) decisionNumber?: string | null;
-  @IsOptional() @IsNgayThat() decisionDate?: string | null;
+  @IsOptional() @IsDay() decisionDate?: string | null;
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
