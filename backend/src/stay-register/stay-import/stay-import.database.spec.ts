@@ -1396,6 +1396,50 @@ run('the preview of an Excel import on PostgreSQL', () => {
       ).toBe('ab');
     });
 
+    it('a cell cut on an emoji is stored whole: no half of a pair reaches the database', async () => {
+      const onTheCut = `${'a'.repeat(98)}😀bbbb`;
+      const result = await preview(
+        await fileWith('Vụ việc TĐC', [
+          incident({ custodyTeam: onTheCut, decisionDate: onTheCut }),
+        ]),
+      );
+      const received = result.rows[0].errors.map((e) => e.received);
+      expect(received).toEqual([`${'a'.repeat(98)}…`, `${'a'.repeat(98)}…`]);
+      const stored = await scratch.db.stayImportPreview.findUniqueOrThrow({
+        where: { id: result.previewId },
+      });
+      expect(
+        (stored.payload as unknown as StoredImportPreview).rows[0].errors,
+      ).toHaveLength(2);
+    });
+
+    it('a limitation cell over the length is never used, so it is a warning, not a blocking finding (AC-58)', async () => {
+      const { rows } = await preview(
+        await fileWith('Vụ việc TĐC', [
+          incident({ limitationEndsOn: 'z'.repeat(600) }),
+        ]),
+      );
+      expect(rows[0].errors).toEqual([]);
+      expect(rows[0].warnings).toEqual([
+        expect.objectContaining({
+          code: STAY_IMPORT_ISSUE.LIMITATION_UNREADABLE,
+          column: 'limitationEndsOn',
+          received: `${'z'.repeat(99)}…`,
+        }),
+      ]);
+      expect(rows[0].limitation.inFile).toBeNull();
+    });
+
+    it('a long file name is checked whole: its .xlsx is kept for the check, the name is cut only when stored', async () => {
+      const fileName = `${'Sổ '.repeat(100)}.xlsx`;
+      const result = await preview(
+        await fileWith('Vụ việc TĐC', [incident()]),
+        { fileName },
+      );
+      expect(result.fileName.length).toBeLessThanOrEqual(255);
+      expect(fileName.startsWith(result.fileName.slice(0, -1))).toBe(true);
+    });
+
     it('a zip comment holding the end-of-directory signature is read, not a crash', async () => {
       const valid = await fileWith('Vụ việc TĐC', [incident()]);
       const commented = Buffer.concat([

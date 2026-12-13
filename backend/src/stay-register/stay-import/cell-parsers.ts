@@ -147,15 +147,26 @@ function contentOfObject(cell: Record<string, unknown>): CellContent {
 
 // ── Failures ────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * `text` cut to at most `max` characters (UTF-16 units), "…" in place of what is cut. THE one cut of the import: a cut
+ * between the two halves of a pair (an emoji) drops the first half too, because half a pair is a character no JSON of
+ * the database takes.
+ */
+export function cutText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let kept = text.slice(0, max - 1);
+  const last = kept.charCodeAt(kept.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) kept = kept.slice(0, -1);
+  return `${kept}…`;
+}
+
 function oneLine(text: string): string {
   const shown = text
     .split(LINE_BREAK)
     .map(squashed)
     .filter((line) => line !== '')
     .join(' ↵ ');
-  return shown.length > RECEIVED_MAX_LENGTH
-    ? `${shown.slice(0, RECEIVED_MAX_LENGTH - 1)}…`
-    : shown;
+  return cutText(shown, RECEIVED_MAX_LENGTH);
 }
 
 function fail(

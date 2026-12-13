@@ -8,7 +8,7 @@ import {
   HostileXlsxError,
   withParserTimeout,
 } from '../../xlsx-imports/hostile-xlsx-guard';
-import { RECEIVED_MAX_LENGTH } from './cell-parsers';
+import { RECEIVED_MAX_LENGTH, cutText } from './cell-parsers';
 import {
   STAY_IMPORT_SHEETS,
   checkHeader,
@@ -76,9 +76,7 @@ export function shownText(text: string): string {
     .map((line) => line.replace(/[^\S\r\n]+/g, ' ').trim())
     .filter((line) => line !== '')
     .join(' ↵ ');
-  return shown.length > RECEIVED_MAX_LENGTH
-    ? `${shown.slice(0, RECEIVED_MAX_LENGTH - 1)}…`
-    : shown;
+  return cutText(shown, RECEIVED_MAX_LENGTH);
 }
 
 /** A cell value with every text in it made safe: a string, the runs of rich text, a text result, the text of a link. */

@@ -4,6 +4,8 @@ import * as ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import {
   CELL_PARSE_ERROR,
+  RECEIVED_MAX_LENGTH,
+  cutText,
   parseDateCell,
   parseDecisionNumberCell,
   parseNumberAndDateCell,
@@ -846,5 +848,29 @@ describe('the codes of a cell that cannot be read', () => {
     const codes = Object.values(CELL_PARSE_ERROR);
     expect(new Set(codes).size).toBe(codes.length);
     for (const code of codes) expect(code).toMatch(/^STAY_IMPORT_[A-Z_]+$/);
+  });
+});
+
+describe('a received value cut to its length keeps whole characters', () => {
+  /** True when every surrogate has its other half: what JSON of the database takes. */
+  const wellFormed = (text: string) =>
+    !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+      text,
+    );
+
+  it('an emoji on the cut is dropped whole, never halved', () => {
+    const cell = `${'a'.repeat(98)}😀bbbb`;
+    const failure = parseDateCell(cell, TODAY) as CellFailure;
+    expect(failure.received.length).toBeLessThanOrEqual(RECEIVED_MAX_LENGTH);
+    expect(wellFormed(failure.received)).toBe(true);
+    expect(failure.received).toBe(`${'a'.repeat(98)}…`);
+  });
+
+  it('cutText: a pair before the cut is kept, a text within the length is as it is', () => {
+    expect(cutText(`${'a'.repeat(97)}😀bbbb`, 100)).toBe(
+      `${'a'.repeat(97)}😀…`,
+    );
+    expect(cutText('short', 100)).toBe('short');
+    expect(cutText(`${'a'.repeat(4)}😀`, 5)).toBe('aaaa…');
   });
 });

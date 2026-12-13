@@ -246,6 +246,12 @@ describe('text taken from a file', () => {
     expect(safeCellValue(null)).toBeNull();
   });
 
+  it('cutting a cell never halves an emoji (a lone surrogate the database refuses)', () => {
+    const shown = shownText(`${'a'.repeat(98)}😀bbbb`);
+    expect(shown).toBe(`${'a'.repeat(98)}…`);
+    expect(safeText(shown)).toBe(shown);
+  });
+
   it('shows a cell on one line, cut to 100 characters', () => {
     const shown = shownText(`${'x'.repeat(150)}\nnext`);
     expect(shown).toHaveLength(RECEIVED_MAX_LENGTH);

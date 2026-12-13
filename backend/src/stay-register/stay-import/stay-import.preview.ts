@@ -3,6 +3,7 @@ import type { Prisma, StayRecordKind, StayRegisterKind } from '@prisma/client';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { computeSha256 } from '../../xlsx-imports/hostile-xlsx-guard';
+import { cutText } from './cell-parsers';
 import { columnsOf, plainText, type ColumnKey } from './sheet-layout';
 import {
   STAY_IMPORT_ERROR,
@@ -118,8 +119,10 @@ export class StayImportPreviewService {
     context: StayImportPreviewContext,
   ): Promise<StayImportPreviewResult> {
     const now = context.now ?? new Date();
-    const fileName = safeText(input.fileName).trim().slice(0, FILE_NAME_MAX);
-    const workbook = await openImportWorkbook(input.buffer, fileName);
+    // The whole name is checked (its extension is at the end); only what is kept is cut.
+    const fullName = safeText(input.fileName).trim();
+    const workbook = await openImportWorkbook(input.buffer, fullName);
+    const fileName = cutText(fullName, FILE_NAME_MAX);
     const chosen = chooseSheet(workbook, input.sheet, context.importable);
     const dataRows = dataRowsOf(chosen);
     const { layout } = chosen;

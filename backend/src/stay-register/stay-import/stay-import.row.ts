@@ -452,11 +452,16 @@ class RowReader {
     );
   }
 
+  /** The start of an oversized cell, as a finding shows it (only the start is ever looked at). */
+  private shownStart(text: string): string {
+    return shownText(safeText(text.slice(0, 2 * RECEIVED_MAX_LENGTH)));
+  }
+
   private tooLong(column: PlacedColumn, text: string, maxLength: number) {
     this.error(column, {
       code: STAY_IMPORT_ISSUE.CELL_TOO_LONG,
       maxLength,
-      received: shownText(safeText(text.slice(0, 2 * RECEIVED_MAX_LENGTH))),
+      received: this.shownStart(text),
     });
   }
 
@@ -494,7 +499,15 @@ class RowReader {
     // Held to its length before anything else is done with it: nothing of an oversized cell is copied.
     const limit = cellLimit(value);
     const length = cellText(untrusted).length;
-    if (length > limit) return this.tooLong(column, cellText(untrusted), limit);
+    if (length > limit) {
+      // The limitation cell is never used (AC-58): over the length it is only unreadable, never blocking.
+      if (value.kind === 'DATE' && value.target.field === 'limitationEndsOn')
+        return this.warn(column, {
+          code: STAY_IMPORT_ISSUE.LIMITATION_UNREADABLE,
+          received: this.shownStart(cellText(untrusted)),
+        });
+      return this.tooLong(column, cellText(untrusted), limit);
+    }
     const raw = safeCellValue(untrusted);
     switch (value.kind) {
       case 'TEXT': {
