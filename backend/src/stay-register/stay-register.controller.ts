@@ -30,10 +30,8 @@ import {
   RecomputeLimitationDto,
 } from './dto/adjust-limitation.dto';
 import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
-import {
-  DeleteStayEntryQueryDto,
-  ListStayEntriesQueryDto,
-} from './dto/stay-entry-query.dto';
+import { ListStayEntriesQueryDto } from './dto/list-stay-entries.dto';
+import { DeleteStayEntryQueryDto } from './dto/stay-entry-query.dto';
 import {
   CorrectStayReviewDto,
   CreateStayReviewDto,

@@ -1,0 +1,142 @@
+import {
+  CapDoToiPham,
+  StayAlertLevel,
+  StayEntryStatus,
+  StayRecordKind,
+  StayRegisterKind,
+  StaySource,
+} from '@prisma/client';
+import { applyDecorators } from '@nestjs/common';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { TheTimKiem } from '../../common/tim-kiem/the-tim-kiem.decorator';
+import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
+import { STAY_SORT_FIELDS } from '../stay-entry-query.service';
+
+/** The most values one filter of the list takes (a pick of teams, officers, articles). */
+const MAX_VALUES = 200;
+/** The longest id a filter takes: ids are cuid/uuid, far shorter. */
+const MAX_ID_LENGTH = 64;
+
+/** `true` / `false` of a query string; anything else is left as it came, for the validation to refuse. */
+function booleanOfQuery({ value }: { value: unknown }): unknown {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return value;
+}
+
+/** A filter of several values: `?key=a&key=b`, one value is a list of one. */
+function manyOfQuery({ value }: { value: unknown }): unknown {
+  return value === undefined || Array.isArray(value) ? value : [value];
+}
+
+/** A filter of several values out of a fixed set (an enum). */
+function ManyOf(values: readonly string[]): PropertyDecorator {
+  return applyDecorators(
+    IsOptional(),
+    Transform(manyOfQuery),
+    IsArray(),
+    ArrayMaxSize(MAX_VALUES),
+    IsIn(values, { each: true }),
+  );
+}
+
+/** A filter of several ids of a chosen value (team, officer, article, directory entry, import batch). */
+function ManyIds(): PropertyDecorator {
+  return applyDecorators(
+    IsOptional(),
+    Transform(manyOfQuery),
+    IsArray(),
+    ArrayMaxSize(MAX_VALUES),
+    IsString({ each: true }),
+    MinLength(1, { each: true }),
+    MaxLength(MAX_ID_LENGTH, { each: true }),
+  );
+}
+
+/** A yes/no filter: `true` keeps the entries that are so, `false` those that are not. */
+function YesNo(): PropertyDecorator {
+  return applyDecorators(IsOptional(), Transform(booleanOfQuery), IsBoolean());
+}
+
+/** A bound of a range of calendar days, `YYYY-MM-DD`, a day that exists; the bound itself is in the range. */
+function Day(): PropertyDecorator {
+  return applyDecorators(
+    IsOptional(),
+    Matches(/^\d{4}-\d{2}-\d{2}$/),
+    IsNgayThat(),
+  );
+}
+
+/**
+ * `GET /stay-register/entries`: one register and one kind of record, a page at a time (AC-03), with the filters of
+ * AC-06 and the sorting of AC-03/AC-05. Every field is a key of the URL, so the screen keeps the state there (AC-07).
+ * Without a status the list shows the ACTIVE entries; without a sort, the nearest limitation date first.
+ */
+export class ListStayEntriesQueryDto {
+  @IsIn(Object.values(StayRegisterKind)) register!: StayRegisterKind;
+  @IsIn(Object.values(StayRecordKind)) recordKind!: StayRecordKind;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  /** The "Đã lưu trữ" tab. */
+  @IsOptional() @Transform(booleanOfQuery) @IsBoolean() archived?: boolean;
+  /** Search tags `key~value`, `*` for every column (so-tam-dinh-chi.khai.ts). */
+  @TheTimKiem() tk?: string[];
+  /** The entries of one incident only (the register link on the incident's form, BR-39). */
+  @IsOptional() @IsString() @MaxLength(64) incidentId?: string;
+
+  // ── Filters of AC-06 ──
+  /** "Trạng thái bản ghi"; replaces the default (ACTIVE). */
+  @ManyOf(Object.values(StayEntryStatus)) status?: StayEntryStatus[];
+  /** "Mức cảnh báo" (BR-10), computed at query time. */
+  @ManyOf(Object.values(StayAlertLevel)) alertLevel?: StayAlertLevel[];
+  /** "Phân loại tội phạm". */
+  @ManyOf(Object.values(CapDoToiPham)) severity?: CapDoToiPham[];
+  /** "Nguồn". */
+  @ManyOf(Object.values(StaySource)) source?: StaySource[];
+  /** "Điều luật". */
+  @ManyIds() crimeId?: string[];
+  /** "Đơn vị lưu giữ". */
+  @ManyIds() assignedTeamId?: string[];
+  /** "Cán bộ quản lý hồ sơ". */
+  @ManyIds() custodyOfficerId?: string[];
+  /** "Tình trạng hồ sơ". */
+  @ManyIds() fileStatusId?: string[];
+  /** "Kết quả giải quyết". */
+  @ManyIds() resolutionResultId?: string[];
+  /** "Lượt nhập". */
+  @ManyIds() importBatchId?: string[];
+  /** "Khoảng ngày QĐ". */
+  @Day() decisionDateFrom?: string;
+  @Day() decisionDateTo?: string;
+  /** "Khoảng ngày hết thời hiệu". */
+  @Day() limitationEndsFrom?: string;
+  @Day() limitationEndsTo?: string;
+  /** "Có/chưa gắn hồ sơ gốc". */
+  @YesNo() linked?: boolean;
+  /** "Chưa tính được thời hiệu". */
+  @YesNo() limitationUncomputed?: boolean;
+  /** "Thiếu QĐ". */
+  @YesNo() missingDecision?: boolean;
+  /** "Thiếu thông tin". */
+  @YesNo() missingInfo?: boolean;
+  /** "Chưa gán cán bộ hoặc cán bộ đã ngừng". */
+  @YesNo() officerMissing?: boolean;
+  /** "Chưa có đơn vị lưu giữ". */
+  @YesNo() noTeam?: boolean;
+
+  // ── Sorting (AC-03, AC-05) ──
+  @IsOptional() @IsIn(STAY_SORT_FIELDS) sortBy?: string;
+  @IsOptional() @IsIn(['asc', 'desc']) sortOrder?: 'asc' | 'desc';
+}

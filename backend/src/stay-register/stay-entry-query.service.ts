@@ -1,18 +1,35 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, StayRegisterKind, type StayRecordKind } from '@prisma/client';
+import {
+  Prisma,
+  StayAlertLevel,
+  StayEntryStatus,
+  StayImportRowAction,
+  StayLimitationMode,
+  StayRegisterKind,
+  type CapDoToiPham,
+  type StayRecordKind,
+  type StaySource,
+} from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
 import { noiVaoWhere } from '../common/tim-kiem/dieu-kien';
 import { KHAI_TIM_KIEM_SO_TAM_DINH_CHI } from '../common/tim-kiem/khai/so-tam-dinh-chi.khai';
+import { buildListOrderBy } from '../common/utils/list-sort.util';
 import type { RecordSubject } from '../common/utils/precise-scope';
 import {
   conditionsFilter,
   scopeConditions,
 } from '../common/utils/scope-filter.util';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  addMonthsKeepingDay,
+  todayInVietnam,
+  type AlertThresholds,
+} from './alert-level';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
+import { readStaySettings } from './stay-settings';
 
 type Tx = Prisma.TransactionClient;
 
@@ -136,6 +153,34 @@ export async function stayReadWhere(
   };
 }
 
+/** The columns the list sorts by (AC-03, AC-05); any other asked for falls back to the default order. */
+export const STAY_SORT_FIELDS = [
+  'code',
+  'limitationEndsOn',
+  'decisionDate',
+  'decisionNumber',
+  'receivedOn',
+  'occurredOn',
+  'assignmentDecisionDate',
+  'prosecutionDecisionDate',
+  'severity',
+  'status',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+/** Sorted columns that can be empty: empty values go last, in either direction. */
+const NULLABLE_SORT_FIELDS: readonly string[] = [
+  'limitationEndsOn',
+  'decisionDate',
+  'decisionNumber',
+  'receivedOn',
+  'occurredOn',
+  'assignmentDecisionDate',
+  'prosecutionDecisionDate',
+  'severity',
+];
+
 export interface StayListQuery {
   register: StayRegisterKind;
   recordKind: StayRecordKind;
@@ -147,7 +192,62 @@ export interface StayListQuery {
   tk?: string | readonly string[];
   /** The entries of one incident only (the register link on the incident's form, BR-39); the policy still applies. */
   incidentId?: string;
+
+  // Filters of AC-06 (the two review filters come with the reviews). An empty list is no filter.
+  /** Replaces the default status (ACTIVE); the "Đã lưu trữ" tab has no default status. */
+  status?: readonly StayEntryStatus[];
+  /** The alert level of BR-10, turned into a range of limitation dates at query time: only ACTIVE suspension entries. */
+  alertLevel?: readonly StayAlertLevel[];
+  severity?: readonly CapDoToiPham[];
+  source?: readonly StaySource[];
+  crimeId?: readonly string[];
+  assignedTeamId?: readonly string[];
+  custodyOfficerId?: readonly string[];
+  fileStatusId?: readonly string[];
+  resolutionResultId?: readonly string[];
+  /** The batch that created the entry or updated it (not one that skipped it). */
+  importBatchId?: readonly string[];
+  /** Calendar days `YYYY-MM-DD`, both bounds included. */
+  decisionDateFrom?: string;
+  decisionDateTo?: string;
+  limitationEndsFrom?: string;
+  limitationEndsTo?: string;
+  /** Yes/no filters: `true` keeps the entries that are so, `false` exactly the others. */
+  linked?: boolean;
+  limitationUncomputed?: boolean;
+  missingDecision?: boolean;
+  missingInfo?: boolean;
+  officerMissing?: boolean;
+  noTeam?: boolean;
+
+  /** One of `STAY_SORT_FIELDS`; anything else is the default order (nearest limitation date first). */
+  sortBy?: string;
+  /** Ascending unless `desc`. */
+  sortOrder?: 'asc' | 'desc';
 }
+
+/**
+ * What a row of the list leaves out: the snapshots, the request key, the bookkeeping of the bell and the search shadows
+ * are for the server only; a row carries what the list and the form read.
+ */
+const LIST_ROW_OMIT = {
+  endSnapshot: true,
+  recordSnapshot: true,
+  mergeSnapshot: true,
+  requestKey: true,
+  alertGeneration: true,
+  alertedLevel: true,
+  crimeAbbreviationBd: true,
+  contentBd: true,
+  assignmentDecisionNumberBd: true,
+  prosecutionDecisionNumberBd: true,
+  decisionNumberBd: true,
+  legalBasisClauseBd: true,
+  legalBasisContentBd: true,
+  custodyOfficerNameBd: true,
+  noteBd: true,
+  timKiemBd: true,
+} satisfies Prisma.StayEntryOmit;
 
 /**
  * What a row of the list shows beside the columns of the entry (AC-02): the names behind its ids, the number of its
@@ -172,6 +272,7 @@ const LIST_ROW_RELATIONS = {
 
 export type StayListItem = Prisma.StayEntryGetPayload<{
   include: typeof LIST_ROW_RELATIONS;
+  omit: typeof LIST_ROW_OMIT;
 }>;
 
 export interface StayListPage {
@@ -209,6 +310,169 @@ function pageOf(asked: number | undefined): number {
   return Math.min(STAY_MAX_PAGE, Math.max(1, Math.trunc(asked)));
 }
 
+const DAY_MS = 86_400_000;
+
+/** A calendar day `YYYY-MM-DD` as the date of a `@db.Date` column (midnight UTC). */
+function calendarDay(value: string): Date {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+/**
+ * The last end date D whose X-month threshold date (D minus X calendar months, cut back to the end of a shorter month)
+ * is on or before `today`: from that threshold on, D is at that level or heavier. The threshold date never decreases as
+ * D grows, so the dates that qualify are exactly those up to this one. `today + X months` qualifies; the days after it
+ * qualify too while their threshold is cut back onto `today` (31/05 minus 3 months is 28/02, like 28/05), at most 3 days.
+ */
+function lastEndReached(today: Date, months: number): Date {
+  let last = addMonthsKeepingDay(today, months);
+  for (;;) {
+    const next = new Date(last.getTime() + DAY_MS);
+    if (addMonthsKeepingDay(next, -months).getTime() > today.getTime())
+      return last;
+    last = next;
+  }
+}
+
+/**
+ * The alert levels asked for as ranges of the limitation end date D (BR-10), the same arithmetic as `alertLevelOf`:
+ * EXPIRED before today, RED from today to the last D whose red date is reached, YELLOW and GREEN the next ranges, NONE
+ * after. A level only exists for an ACTIVE entry of the suspension register with a date that is not "not applicable"
+ * (BR-29, AC-48). The thresholds are those of the settings at this request, so a change holds from the next read.
+ */
+function alertLevelWhere(
+  levels: readonly StayAlertLevel[],
+  today: Date,
+  thresholds: AlertThresholds,
+): Prisma.StayEntryWhereInput {
+  const redEnd = lastEndReached(today, thresholds.redMonths);
+  const yellowEnd = lastEndReached(today, thresholds.yellowMonths);
+  const greenEnd = lastEndReached(today, thresholds.greenMonths);
+  const range: Record<StayAlertLevel, Prisma.DateTimeNullableFilter> = {
+    [StayAlertLevel.EXPIRED]: { lt: today },
+    [StayAlertLevel.RED]: { gte: today, lte: redEnd },
+    [StayAlertLevel.YELLOW]: { gt: redEnd, lte: yellowEnd },
+    [StayAlertLevel.GREEN]: { gt: yellowEnd, lte: greenEnd },
+    [StayAlertLevel.NONE]: { gt: greenEnd },
+  };
+  return {
+    register: StayRegisterKind.SUSPENSION,
+    status: StayEntryStatus.ACTIVE,
+    limitationMode: { not: StayLimitationMode.NOT_APPLICABLE },
+    OR: levels.map((level) => ({ limitationEndsOn: range[level] })),
+  };
+}
+
+/** A yes/no filter: `true` the condition, `false` exactly the entries it leaves out, absent nothing. */
+function yesNo(
+  asked: boolean | undefined,
+  condition: Prisma.StayEntryWhereInput,
+): Prisma.StayEntryWhereInput[] {
+  if (asked === undefined) return [];
+  return [asked ? condition : { NOT: condition }];
+}
+
+/** A filter of several values: absent or empty is no filter. */
+function oneOf<T>(values: readonly T[] | undefined): { in: T[] } | undefined {
+  return values?.length ? { in: [...values] } : undefined;
+}
+
+/** A range of calendar days, both bounds included; absent bounds are open. */
+function dayRange(
+  from: string | undefined,
+  to: string | undefined,
+): Prisma.DateTimeNullableFilter | undefined {
+  if (from === undefined && to === undefined) return undefined;
+  return {
+    ...(from !== undefined && { gte: calendarDay(from) }),
+    ...(to !== undefined && { lte: calendarDay(to) }),
+  };
+}
+
+/** The filters of several values that match a column of the entry as it is. */
+const VALUE_FILTERS = [
+  'severity',
+  'source',
+  'crimeId',
+  'assignedTeamId',
+  'custodyOfficerId',
+  'fileStatusId',
+  'resolutionResultId',
+] as const satisfies readonly (keyof StayListQuery &
+  keyof Prisma.StayEntryWhereInput)[];
+
+/** "Chưa gán cán bộ hoặc cán bộ đã ngừng": no account, a name typed as written (BR-37), or a locked account. */
+const OFFICER_MISSING: Prisma.StayEntryWhereInput = {
+  OR: [
+    { custodyOfficerId: null },
+    { officerUnassigned: true },
+    { custodyOfficer: { is: { isActive: false } } },
+  ],
+};
+
+/**
+ * The filters of AC-06 (other than the two review ones), each a condition ANDed to the policy. Without a status the
+ * list shows the ACTIVE entries (AC-03); the "Đã lưu trữ" tab, whose entries are all ended, has no default status.
+ * `alertLevel` is asked only when the level is filtered on (it reads the settings).
+ */
+async function filterConditions(
+  query: StayListQuery,
+  alertLevel: (
+    levels: readonly StayAlertLevel[],
+  ) => Promise<Prisma.StayEntryWhereInput>,
+): Promise<Prisma.StayEntryWhereInput[]> {
+  const columns: Record<string, unknown> = {
+    recordKind: query.recordKind,
+    archivedAt: query.archived ? { not: null } : null,
+  };
+  const status = oneOf(query.status);
+  if (status) columns.status = status;
+  else if (!query.archived) columns.status = StayEntryStatus.ACTIVE;
+  if (query.incidentId !== undefined) columns.incidentId = query.incidentId;
+  for (const key of VALUE_FILTERS) {
+    const values = oneOf<string>(query[key]);
+    if (values) columns[key] = values;
+  }
+  const decided = dayRange(query.decisionDateFrom, query.decisionDateTo);
+  if (decided) columns.decisionDate = decided;
+  const ends = dayRange(query.limitationEndsFrom, query.limitationEndsTo);
+  if (ends) columns.limitationEndsOn = ends;
+
+  const conditions: Prisma.StayEntryWhereInput[] = [
+    columns as Prisma.StayEntryWhereInput,
+    ...yesNo(query.linked, {
+      OR: [{ incidentId: { not: null } }, { caseId: { not: null } }],
+    }),
+    ...yesNo(query.limitationUncomputed, {
+      limitationEndsOn: null,
+      limitationMode: { not: StayLimitationMode.NOT_APPLICABLE },
+    }),
+    ...yesNo(query.missingDecision, { missingDecision: true }),
+    ...yesNo(query.missingInfo, { missingInfo: true }),
+    ...yesNo(query.officerMissing, OFFICER_MISSING),
+    ...yesNo(query.noTeam, { assignedTeamId: null }),
+  ];
+  const batches = oneOf(query.importBatchId);
+  if (batches)
+    conditions.push({
+      OR: [
+        { importBatchId: batches },
+        {
+          batchRows: {
+            some: {
+              batchId: batches,
+              action: {
+                in: [StayImportRowAction.ADDED, StayImportRowAction.UPDATED],
+              },
+            },
+          },
+        },
+      ],
+    });
+  if (query.alertLevel?.length)
+    conditions.push(await alertLevel(query.alertLevel));
+  return conditions;
+}
+
 /**
  * Reading the registers: a page of one register and one kind of record, and one entry. What may be seen is decided by
  * `stayReadWhere` alone; the tab and the search tags only narrow it.
@@ -222,36 +486,60 @@ export class StayEntryQueryService {
   }
 
   /**
-   * A page of 20 (AC-03): the nearest limitation date first, entries whose limitation is not computed last, then by
-   * code, which is unique, so the order is the same on every request and a row never moves between two pages.
-   * `noiVaoWhere` appends each search tag to the AND of the policy: a search can never show more than the policy.
+   * The condition of the list: the read policy, then the tab, the filters and the search tags, all ANDed to it
+   * (`noiVaoWhere` appends each search tag to the AND), so nothing can show more than the policy. `now` is the instant
+   * the alert levels are judged at, read as a Vietnamese calendar day.
    */
-  async list(reader: StayReader, query: StayListQuery): Promise<StayListPage> {
-    const page = pageOf(query.page);
+  async listWhere(
+    reader: StayReader,
+    query: StayListQuery,
+    now: Date = new Date(),
+  ): Promise<Prisma.StayEntryWhereInput> {
     const where: Prisma.StayEntryWhereInput = {
       AND: [
         await stayReadWhere(this.prisma, reader, query.register),
-        {
-          recordKind: query.recordKind,
-          archivedAt: query.archived ? { not: null } : null,
-          ...(query.incidentId !== undefined && {
-            incidentId: query.incidentId,
-          }),
-        },
+        ...(await filterConditions(query, async (levels) =>
+          alertLevelWhere(
+            levels,
+            todayInVietnam(now),
+            (await readStaySettings(this.prisma)).alertThresholds,
+          ),
+        )),
       ],
     };
     noiVaoWhere(
       where as Record<string, unknown>,
       await this.search.dieuKien(query),
     );
+    return where;
+  }
+
+  /**
+   * A page of 20 (AC-03). By default the nearest limitation date first, entries whose limitation is not computed last;
+   * sorted by a column, its empty values last in either direction. Then by code, which is unique, so the order is the
+   * same on every request and a row never moves between two pages.
+   */
+  async list(
+    reader: StayReader,
+    query: StayListQuery,
+    now: Date = new Date(),
+  ): Promise<StayListPage> {
+    const page = pageOf(query.page);
+    const where = await this.listWhere(reader, query, now);
+    const orderBy = buildListOrderBy({
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
+      allowed: STAY_SORT_FIELDS,
+      defaultField: 'limitationEndsOn',
+      nullableFields: NULLABLE_SORT_FIELDS,
+      tieBreakField: 'code',
+    }) as Prisma.StayEntryOrderByWithRelationInput[];
     const [items, total] = await Promise.all([
       this.prisma.stayEntry.findMany({
         where,
         include: LIST_ROW_RELATIONS,
-        orderBy: [
-          { limitationEndsOn: { sort: 'asc', nulls: 'last' } },
-          { code: 'asc' },
-        ],
+        omit: LIST_ROW_OMIT,
+        orderBy,
         skip: (page - 1) * STAY_PAGE_SIZE,
         take: STAY_PAGE_SIZE,
       }),

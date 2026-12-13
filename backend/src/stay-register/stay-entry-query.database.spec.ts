@@ -16,6 +16,7 @@ import {
   STAY_PAGE_SIZE,
   StayEntryQueryService,
   stayReadWhere,
+  type StayListQuery,
   type StayReader,
 } from './stay-entry-query.service';
 
@@ -1248,6 +1249,619 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         custodyOfficer: null,
         reviews: [],
         _count: { accused: 0 },
+      });
+    });
+
+    it('a row carries no internal column: no snapshot, no request key, no alert bookkeeping, no search shadow', async () => {
+      const item = await row(`${tag}-SUSPENSION-named`);
+      const keys = Object.keys(item);
+      for (const internal of [
+        'endSnapshot',
+        'recordSnapshot',
+        'mergeSnapshot',
+        'requestKey',
+        'alertGeneration',
+        'alertedLevel',
+      ])
+        expect(keys).not.toContain(internal);
+      expect(keys.filter((key) => key.endsWith('Bd'))).toEqual([]);
+      // What the list and the form read is still there.
+      for (const read of [
+        'id',
+        'code',
+        'status',
+        'limitationEndsOn',
+        'limitationMode',
+        'decisionNumber',
+        'custodyOfficerName',
+        'missingInfo',
+        'archivedAt',
+        'updatedAt',
+      ])
+        expect(keys).toContain(read);
+    });
+  });
+
+  /**
+   * Filters, sorting and the default view (AC-03, AC-05, AC-06, AC-07, BR-10, BR-29). Expected values come from the
+   * SPEC: the default view is the ACTIVE entries not archived, nearest limitation date first and those without one last;
+   * the level of an entry is that of BR-10 (the X-month date is D minus X calendar months, cut back to the end of a
+   * shorter month; from it the level holds; D itself is still red; D + 1 is "expired"), only for an ACTIVE entry of the
+   * suspension register with a date that is not "not applicable".
+   */
+  describe('filters, sorting and the default view (AC-03, AC-05, AC-06)', () => {
+    const prefix = `${tag}-flt-`;
+    /** 23:59 in Vietnam on 15/01/2027. */
+    const NOW = new Date('2027-01-15T16:59:00.000Z');
+    const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+    const made: { crimes: string[]; directories: string[]; batch?: string } = {
+      crimes: [],
+      directories: [],
+    };
+
+    /** The entries of this block a person lists with `query`, every page, in the order served. */
+    const listed = async (
+      query: Partial<StayListQuery> = {},
+      who = 'filterAll',
+      now = NOW,
+      svc = service,
+    ): Promise<string[]> => {
+      const base: StayListQuery = {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        ...query,
+        tk: [`ma~${prefix}`, ...[query.tk ?? []].flat()],
+      };
+      const names: string[] = [];
+      for (let page = 1; ; page++) {
+        const served = await svc.list(reader(who), { ...base, page }, now);
+        names.push(...served.items.map((r) => r.code.slice(prefix.length)));
+        if (served.items.length < served.pageSize) {
+          expect(served.total).toBe(names.length);
+          return names;
+        }
+      }
+    };
+    const sorted = (names: readonly string[]) => [...names].sort();
+
+    const DATED = [
+      'expired',
+      'red-today',
+      'na-dated',
+      'red-edge',
+      'yellow-edge',
+      'month-end',
+      'after-month-end',
+      'yellow-end',
+      'green',
+      'green-end',
+      'none',
+    ];
+    const UNDATED = [
+      'missing-decision',
+      'missing-info',
+      'na-no-date',
+      'no-date',
+      'no-team',
+      'officer-none',
+      'officer-stopped',
+      'officer-typed',
+      'other-attrs',
+      'sev-crime',
+      'team-g',
+    ];
+    const DEFAULT_VIEW = [...DATED, ...UNDATED];
+    const without = (...names: string[]) =>
+      DEFAULT_VIEW.filter((name) => !names.includes(name));
+
+    beforeAll(async () => {
+      const permissionOf = async (action: string, subject: string) =>
+        (
+          await db.permission.upsert({
+            where: { action_subject: { action, subject } },
+            update: {},
+            create: { action, subject },
+          })
+        ).id;
+      for (const [key, name] of [
+        ['F', 'F'],
+        ['G', 'G'],
+      ])
+        id[key] = (
+          await db.team.create({
+            data: { code: `${tag}-${key}`, name: `${tag} ${name}` },
+          })
+        ).id;
+      for (const [name, isActive] of [
+        ['filterAll', true],
+        ['filterTeam', true],
+        ['fOfficer', true],
+        ['fOfficer2', true],
+        ['stoppedOfficer', false],
+      ] as const) {
+        id[name] = (
+          await db.user.create({
+            data: {
+              username: `${tag}-${name}`,
+              passwordHash: 'x',
+              roleId: id.role,
+              isActive,
+            },
+          })
+        ).id;
+        await db.userTeam.create({ data: { userId: id[name], teamId: id.F } });
+      }
+      const grant = async (
+        who: string,
+        action: string,
+        subject: string,
+        reach: Reach,
+      ) =>
+        db.userPermissionOverride.create({
+          data: {
+            userId: id[who],
+            permissionId: await permissionOf(action, subject),
+            effect: 'GRANT',
+            reach,
+            reason: `${tag} spec`,
+          },
+        });
+      await grant('filterAll', 'read', 'SuspensionEntry', 'ALL');
+      await grant('filterAll', 'read', 'DiscontinuationEntry', 'ALL');
+      await grant('filterAll', 'read', 'Incident', 'ALL');
+      await grant('filterTeam', 'read', 'SuspensionEntry', 'TEAM');
+      await grant('filterTeam', 'read', 'Incident', 'ALL');
+      await authz.refresh();
+
+      for (const n of [1, 2])
+        made.crimes.push(
+          (
+            await db.crime.create({
+              data: {
+                code: `${tag}-C${n}`,
+                name: `${tag} crime ${n}`,
+                articleNo: 9200 + n,
+                chapter: 'XVI',
+              },
+            })
+          ).id,
+        );
+      const directory = async (type: string, key: string) => {
+        const created = await db.directory.create({
+          data: { type, code: `${tag}-flt-${key}`, name: `${tag} ${key}` },
+        });
+        made.directories.push(created.id);
+        return created.id;
+      };
+      id.FS1 = await directory('STAY_FILE_STATUS', 'FS1');
+      id.FS2 = await directory('STAY_FILE_STATUS', 'FS2');
+      id.R1 = await directory('STAY_RESOLUTION_RESULT', 'R1');
+      id.R2 = await directory('STAY_RESOLUTION_RESULT', 'R2');
+      made.batch = (
+        await db.stayImportBatch.create({
+          data: {
+            kind: 'EXCEL',
+            register: 'SUSPENSION',
+            createdById: id.filterAll,
+          },
+        })
+      ).id;
+      id.incidentF = (
+        await db.incident.create({
+          data: {
+            code: `${tag}-inc-F`,
+            name: `${tag} incident F`,
+            status: 'TAM_DINH_CHI',
+            createdById: id.fOfficer,
+            investigatorId: id.fOfficer,
+            assignedTeamId: id.F,
+            ngayDeXuat: new Date(),
+          } as never,
+        })
+      ).id;
+
+      const rows: Record<
+        string,
+        Partial<Prisma.StayEntryUncheckedCreateInput>
+      > = {
+        expired: { limitationEndsOn: day('2027-01-14') },
+        'red-today': { limitationEndsOn: day('2027-01-15') },
+        'na-dated': {
+          limitationEndsOn: day('2027-01-20'),
+          limitationMode: 'NOT_APPLICABLE',
+        },
+        'red-edge': { limitationEndsOn: day('2027-04-15') },
+        'yellow-edge': { limitationEndsOn: day('2027-04-16') },
+        'month-end': { limitationEndsOn: day('2027-05-31') },
+        'after-month-end': { limitationEndsOn: day('2027-06-01') },
+        'yellow-end': { limitationEndsOn: day('2027-07-15') },
+        green: { limitationEndsOn: day('2027-07-16') },
+        'green-end': { limitationEndsOn: day('2028-01-15') },
+        none: { limitationEndsOn: day('2028-01-16') },
+        'no-date': {},
+        'na-no-date': { limitationMode: 'NOT_APPLICABLE' },
+        'sev-crime': {
+          severity: 'RAT_NGHIEM_TRONG',
+          crimeId: made.crimes[0],
+          fileStatusId: id.FS1,
+          resolutionResultId: id.R1,
+          source: 'EXCEL',
+          importBatchId: made.batch,
+          decisionDate: day('2026-03-10'),
+        },
+        'other-attrs': {
+          severity: 'IT_NGHIEM_TRONG',
+          crimeId: made.crimes[1],
+          fileStatusId: id.FS2,
+          resolutionResultId: id.R2,
+          source: 'FROM_INCIDENT',
+          incidentId: id.incidentF,
+          everLinked: true,
+          decisionDate: day('2026-03-11'),
+          custodyOfficerId: id.fOfficer2,
+        },
+        'missing-decision': { missingDecision: true },
+        'missing-info': { missingInfo: true },
+        'officer-none': { custodyOfficerId: null },
+        'officer-typed': {
+          custodyOfficerId: null,
+          custodyOfficerName: 'Typed Name',
+          officerUnassigned: true,
+          content: 'Cướp giật xe máy',
+        },
+        'officer-stopped': {
+          custodyOfficerId: id.stoppedOfficer,
+          content: 'Cướp giật dây chuyền',
+        },
+        'no-team': { assignedTeamId: null },
+        'team-g': {
+          assignedTeamId: id.G,
+          custodyOfficerId: null,
+          content: 'Cướp giật túi xách',
+        },
+        restored: {
+          status: 'RESTORED',
+          endedAt: new Date(),
+          limitationEndsOn: day('2027-02-01'),
+        },
+        'expired-status': { status: 'EXPIRED', endedAt: new Date() },
+        archived: {
+          status: 'RESTORED',
+          endedAt: new Date(),
+          archivedAt: new Date(),
+        },
+        'case-kind': {
+          recordKind: 'CASE',
+          limitationEndsOn: day('2027-02-01'),
+        },
+        'disc-dated': {
+          register: 'DISCONTINUATION',
+          recordKind: 'CASE',
+          limitationEndsOn: day('2027-02-01'),
+        },
+      };
+      for (const [name, data] of Object.entries(rows)) {
+        const created = await db.stayEntry.create({
+          data: {
+            code: `${prefix}${name}`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            source: 'MANUAL',
+            assignedTeamId: id.F,
+            custodyOfficerId: id.fOfficer,
+            ...data,
+          },
+        });
+        id[`flt-${name}`] = created.id;
+      }
+      await db.stayImportBatchRow.createMany({
+        data: [
+          ['sev-crime', 'ADDED'],
+          ['missing-info', 'UPDATED'],
+          ['missing-decision', 'SKIPPED'],
+        ].map(([name, action]) => ({
+          batchId: made.batch!,
+          entryId: id[`flt-${name}`],
+          action: action as 'ADDED' | 'UPDATED' | 'SKIPPED',
+        })),
+      });
+    });
+
+    afterAll(async () => {
+      await db.stayEntry.deleteMany({
+        where: { code: { startsWith: prefix } },
+      });
+      if (made.batch)
+        await db.stayImportBatch.deleteMany({ where: { id: made.batch } });
+      await db.crime.deleteMany({ where: { id: { in: made.crimes } } });
+      await db.directory.deleteMany({
+        where: { id: { in: made.directories } },
+      });
+    });
+
+    it('by default: ACTIVE entries not archived, the nearest limitation date first, those without one last, then by code', async () => {
+      expect(await listed()).toEqual(DEFAULT_VIEW);
+    });
+
+    it('the record status: the statuses asked for replace the default', async () => {
+      expect(sorted(await listed({ status: ['RESTORED', 'EXPIRED'] }))).toEqual(
+        ['expired-status', 'restored'],
+      );
+      expect(sorted(await listed({ status: ['ACTIVE', 'RESTORED'] }))).toEqual(
+        sorted([...DEFAULT_VIEW, 'restored']),
+      );
+      expect(await listed({ archived: true })).toEqual(['archived']);
+    });
+
+    it('the kind of record and the register keep to themselves', async () => {
+      expect(await listed({ recordKind: 'CASE' })).toEqual(['case-kind']);
+      expect(
+        await listed({ register: 'DISCONTINUATION', recordKind: 'CASE' }),
+      ).toEqual(['disc-dated']);
+    });
+
+    describe('the alert level, turned into a range of limitation dates (BR-10)', () => {
+      it.each([
+        ['EXPIRED', ['expired']],
+        ['RED', ['red-today', 'red-edge']],
+        [
+          'YELLOW',
+          ['yellow-edge', 'month-end', 'after-month-end', 'yellow-end'],
+        ],
+        ['GREEN', ['green', 'green-end']],
+        ['NONE', ['none']],
+      ] as const)('%s at 23:59 on 15/01/2027', async (level, expected) => {
+        expect(await listed({ alertLevel: [level] })).toEqual(expected);
+      });
+
+      it('several levels at once are their union; "not applicable" and undated entries have none', async () => {
+        expect(
+          sorted(await listed({ alertLevel: ['EXPIRED', 'RED'] })),
+        ).toEqual(sorted(['expired', 'red-today', 'red-edge']));
+        const every = await listed({
+          alertLevel: ['NONE', 'GREEN', 'YELLOW', 'RED', 'EXPIRED'],
+        });
+        expect(sorted(every)).toEqual(sorted(without('na-dated', ...UNDATED)));
+      });
+
+      it('at 00:00 in Vietnam the day turns: D is expired from D + 1, and the red date moves by one day', async () => {
+        const midnight = new Date('2027-01-15T17:00:00.000Z');
+        expect(
+          await listed({ alertLevel: ['EXPIRED'] }, 'filterAll', midnight),
+        ).toEqual(['expired', 'red-today']);
+        expect(
+          await listed({ alertLevel: ['RED'] }, 'filterAll', midnight),
+        ).toEqual(['red-edge', 'yellow-edge']);
+      });
+
+      it('a threshold date cut back to the end of a shorter month still counts from that day (AC-49: 31/05 minus 3 months is 28/02)', async () => {
+        const feb28 = new Date('2027-02-28T05:00:00.000Z');
+        const at = (level: 'RED' | 'YELLOW' | 'GREEN' | 'NONE') =>
+          listed({ alertLevel: [level] }, 'filterAll', feb28);
+        expect(await at('RED')).toEqual([
+          'red-edge',
+          'yellow-edge',
+          'month-end',
+        ]);
+        // 31/08 minus 6 months is 28/02 too; 29/02/2028 minus 12 months is 28/02/2027.
+        expect(await at('YELLOW')).toEqual([
+          'after-month-end',
+          'yellow-end',
+          'green',
+        ]);
+        expect(await at('GREEN')).toEqual(['green-end', 'none']);
+        expect(await at('NONE')).toEqual([]);
+      });
+
+      it('only for the ACTIVE entries of the suspension register (BR-29)', async () => {
+        expect(
+          await listed({ status: ['RESTORED'], alertLevel: ['RED'] }),
+        ).toEqual([]);
+        expect(
+          await listed({
+            register: 'DISCONTINUATION',
+            recordKind: 'CASE',
+            alertLevel: ['RED'],
+          }),
+        ).toEqual([]);
+        expect(
+          await listed({ recordKind: 'CASE', alertLevel: ['RED'] }),
+        ).toEqual(['case-kind']);
+      });
+
+      it('reads the thresholds of the settings at each request: a change holds from the next read', async () => {
+        const thresholds: Record<string, string> = {
+          [SETTINGS_KEY.CANH_BAO_THOI_HIEU_XANH_THANG]: '24',
+          [SETTINGS_KEY.CANH_BAO_THOI_HIEU_VANG_THANG]: '12',
+          [SETTINGS_KEY.CANH_BAO_THOI_HIEU_DO_THANG]: '6',
+        };
+        const changed = new Proxy(db, {
+          get(target, property, receiver) {
+            if (property !== 'systemSetting')
+              return Reflect.get(target, property, receiver) as unknown;
+            return new Proxy(target.systemSetting, {
+              get(setting, method, settingReceiver) {
+                if (method !== 'findMany')
+                  return Reflect.get(
+                    setting,
+                    method,
+                    settingReceiver,
+                  ) as unknown;
+                return async (args: { where: { key: { in: string[] } } }) => [
+                  ...(await setting.findMany(args as never)).filter(
+                    (r) => !(r.key in thresholds),
+                  ),
+                  ...args.where.key.in
+                    .filter((key) => key in thresholds)
+                    .map((key) => ({ key, value: thresholds[key] })),
+                ];
+              },
+            });
+          },
+        });
+        const svc = new StayEntryQueryService(
+          changed as unknown as PrismaService,
+        );
+        const at = (level: 'RED' | 'YELLOW' | 'GREEN') =>
+          listed({ alertLevel: [level] }, 'filterAll', NOW, svc);
+        expect(await at('RED')).toEqual([
+          'red-today',
+          'red-edge',
+          'yellow-edge',
+          'month-end',
+          'after-month-end',
+          'yellow-end',
+        ]);
+        expect(await at('YELLOW')).toEqual(['green', 'green-end']);
+        expect(await at('GREEN')).toEqual(['none']);
+      });
+    });
+
+    it.each([
+      ['severity', { severity: ['RAT_NGHIEM_TRONG'] }, ['sev-crime']],
+      [
+        'several severities',
+        { severity: ['RAT_NGHIEM_TRONG', 'IT_NGHIEM_TRONG'] },
+        ['other-attrs', 'sev-crime'],
+      ],
+      ['the source', { source: ['EXCEL'] }, ['sev-crime']],
+      ['another source', { source: ['FROM_INCIDENT'] }, ['other-attrs']],
+      [
+        'the decision date from',
+        { decisionDateFrom: '2026-03-11' },
+        ['other-attrs'],
+      ],
+      ['the decision date to', { decisionDateTo: '2026-03-10' }, ['sev-crime']],
+      [
+        'one decision day',
+        { decisionDateFrom: '2026-03-10', decisionDateTo: '2026-03-10' },
+        ['sev-crime'],
+      ],
+      [
+        'the limitation dates, both bounds included',
+        { limitationEndsFrom: '2027-04-15', limitationEndsTo: '2027-05-31' },
+        ['month-end', 'red-edge', 'yellow-edge'],
+      ],
+      ['linked to a record', { linked: true }, ['other-attrs']],
+      [
+        'limitation not computed (a "not applicable" one is not that)',
+        { limitationUncomputed: true },
+        without(...DATED, 'na-no-date'),
+      ],
+      ['missing decision', { missingDecision: true }, ['missing-decision']],
+      ['missing information', { missingInfo: true }, ['missing-info']],
+      [
+        'no officer, an officer typed as text, or an officer who stopped',
+        { officerMissing: true },
+        ['officer-none', 'officer-stopped', 'officer-typed', 'team-g'],
+      ],
+      ['no custody team', { noTeam: true }, ['no-team']],
+    ] as const)('filters by %s', async (_what, query, expected) => {
+      expect(sorted(await listed(query as Partial<StayListQuery>))).toEqual(
+        sorted(expected),
+      );
+    });
+
+    it('filters by the ids of a chosen value: article, team, officer, file status, result, import batch', async () => {
+      expect(await listed({ crimeId: [made.crimes[0]] })).toEqual([
+        'sev-crime',
+      ]);
+      expect(await listed({ assignedTeamId: [id.G] })).toEqual(['team-g']);
+      expect(sorted(await listed({ assignedTeamId: [id.F] }))).toEqual(
+        sorted(without('no-team', 'team-g')),
+      );
+      expect(await listed({ custodyOfficerId: [id.fOfficer2] })).toEqual([
+        'other-attrs',
+      ]);
+      expect(await listed({ fileStatusId: [id.FS2] })).toEqual(['other-attrs']);
+      expect(await listed({ resolutionResultId: [id.R1] })).toEqual([
+        'sev-crime',
+      ]);
+      // The batch that created an entry and the one that updated it; a row it skipped is not one of its entries.
+      expect(sorted(await listed({ importBatchId: [made.batch!] }))).toEqual([
+        'missing-info',
+        'sev-crime',
+      ]);
+    });
+
+    it.each([
+      'linked',
+      'limitationUncomputed',
+      'missingDecision',
+      'missingInfo',
+      'officerMissing',
+      'noTeam',
+    ] as const)(
+      'the yes/no filter %s set to "no" lists exactly the rest',
+      async (key) => {
+        const yes = await listed({ [key]: true });
+        const no = await listed({ [key]: false });
+        expect(yes.filter((name) => no.includes(name))).toEqual([]);
+        expect(sorted([...yes, ...no])).toEqual(sorted(DEFAULT_VIEW));
+      },
+    );
+
+    it('filters, search tags and the reach all hold together', async () => {
+      const query: Partial<StayListQuery> = {
+        officerMissing: true,
+        tk: ['noiDung~cuop giat'],
+      };
+      expect(sorted(await listed(query))).toEqual([
+        'officer-stopped',
+        'officer-typed',
+        'team-g',
+      ]);
+      // Team F at reach TEAM: never the entry of team G, never one without a team.
+      expect(sorted(await listed(query, 'filterTeam'))).toEqual([
+        'officer-stopped',
+        'officer-typed',
+      ]);
+      expect(await listed({ noTeam: true }, 'filterTeam')).toEqual([]);
+      expect(await listed({ assignedTeamId: [id.G] }, 'filterTeam')).toEqual(
+        [],
+      );
+      expect(await listed({ officerMissing: true }, 'nobody')).toEqual([]);
+    });
+
+    describe('sorting by a column, empty values last (AC-03, AC-05)', () => {
+      it('by decision date, either way, the entries without one after', async () => {
+        const asc = await listed({ sortBy: 'decisionDate', sortOrder: 'asc' });
+        expect(asc.slice(0, 2)).toEqual(['sev-crime', 'other-attrs']);
+        const desc = await listed({
+          sortBy: 'decisionDate',
+          sortOrder: 'desc',
+        });
+        expect(desc.slice(0, 2)).toEqual(['other-attrs', 'sev-crime']);
+        expect(sorted(desc)).toEqual(sorted(DEFAULT_VIEW));
+      });
+
+      it('by limitation date descending: the latest first, the undated still last', async () => {
+        const desc = await listed({
+          sortBy: 'limitationEndsOn',
+          sortOrder: 'desc',
+        });
+        expect(desc.slice(0, DATED.length)).toEqual([...DATED].reverse());
+        expect(sorted(desc.slice(DATED.length))).toEqual(sorted(UNDATED));
+      });
+
+      it('by code, the two directions are the reverse of each other; a column given alone sorts ascending', async () => {
+        const asc = await listed({ sortBy: 'code' });
+        const desc = await listed({ sortBy: 'code', sortOrder: 'desc' });
+        expect(desc).toEqual([...asc].reverse());
+        expect(sorted(asc)).toEqual(sorted(DEFAULT_VIEW));
+      });
+
+      it('a column that cannot be sorted on falls back to the default order', async () => {
+        expect(await listed({ sortBy: 'recordSnapshot' })).toEqual(
+          DEFAULT_VIEW,
+        );
+      });
+
+      it('a page boundary never repeats or drops a row, whatever the order', async () => {
+        for (const sortBy of ['severity', 'decisionDate', 'status']) {
+          const names = await listed({ sortBy });
+          expect(new Set(names).size).toBe(DEFAULT_VIEW.length);
+        }
       });
     });
   });
