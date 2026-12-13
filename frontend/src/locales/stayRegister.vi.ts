@@ -66,11 +66,11 @@ export const stayRegister = {
     },
     crime: (articleNo: number, name: string) => `Điều ${articleNo} · ${name}`,
     /** No filter is set and the list still shows entries in effect only: the register may hold ended ones. */
-    empty: (kind: string) => `Sổ không có bản ghi ${kind} nào đang hiệu lực`,
+    empty: (kind: string) => `Sổ chưa có bản ghi ${kind} nào đang hiệu lực`,
     emptyHint:
       'Bấm "Tạo mới" để thêm bản ghi. Muốn xem bản ghi đã kết thúc, chọn ở ô "Trạng thái bản ghi" trong bộ lọc.',
     emptyReadOnly:
-      'Không có bản ghi đang hiệu lực trong phạm vi bạn được xem. Muốn xem bản ghi đã kết thúc, chọn ở ô "Trạng thái bản ghi" trong bộ lọc. Bản ghi mới do người có quyền thêm nhập vào.',
+      'Chưa có bản ghi nào đang hiệu lực trong phạm vi bạn được xem. Muốn xem bản ghi đã kết thúc, chọn ở ô "Trạng thái bản ghi" trong bộ lọc. Bản ghi mới do người có quyền thêm nhập vào.',
     loadFailed: 'Không tải được danh sách. Dữ liệu trong sổ không bị ảnh hưởng.',
     retry: 'Thử lại',
     /** After a save from the form (S-02 → S-01): the row is highlighted. */
@@ -164,6 +164,7 @@ export const stayRegister = {
         [StayRegisterKind.SUSPENSION]: 'Ngày QĐ tạm đình chỉ',
         [StayRegisterKind.DISCONTINUATION]: 'Ngày QĐ đình chỉ',
       },
+      reasonCodes: 'Lý do tạm đình chỉ',
       legalBasisClause: 'Căn cứ (điểm, khoản, điều)',
       legalBasisContent: 'Căn cứ (nội dung)',
       fileStatus: 'Tình trạng hồ sơ',
@@ -250,7 +251,9 @@ export const stayRegister = {
       'Chỉ lưu trữ được bản ghi đã kết thúc. Bản ghi đang hiệu lực còn thời hiệu phải theo dõi.',
     STAY_ALREADY_ARCHIVED: 'Bản ghi đã được lưu trữ.',
     STAY_NOT_ARCHIVED: 'Bản ghi không nằm trong mục lưu trữ nên không có gì để khôi phục.',
-    STAY_DELETE_EVER_LINKED: 'Bản ghi đã từng gắn hồ sơ gốc nên không xoá được.',
+    STAY_DECISION_GOVERNED_BY_CASE:
+      'Vụ án đã nhận quản trị: số, ngày quyết định, lý do và căn cứ chỉ đổi bằng hành động pháp lý tại Vụ án.',
+    STAY_DELETE_EVER_LINKED: 'Bản ghi đã từng gắn hồ sơ gốc nên không xoá được. Khi bản ghi đã kết thúc, lưu trữ để ẩn khỏi sổ.',
     STAY_DELETE_SOURCE_NOT_HAND_ENTERED: 'Chỉ xoá được bản ghi nhập tay hoặc nhập từ Excel.',
     STAY_DELETE_NOT_ACTIVE: 'Chỉ xoá được bản ghi đang hiệu lực. Bản ghi đã kết thúc thì lưu trữ.',
 
@@ -353,6 +356,8 @@ export const stayRegister = {
       'Họ tên cán bộ trùng với nhiều tài khoản nên không biết là ai. Để trống ô này, nhập xong thì gán cán bộ trên bản ghi.',
     STAY_IMPORT_YEAR_UNREADABLE: 'Năm sinh phải là số, ví dụ 1980.',
     STAY_IMPORT_CELL_TOO_LONG: 'Ô dài quá số ký tự cho phép. Rút gọn nội dung ô này rồi nhập lại.',
+    STAY_IMPORT_DUPLICATE_IN_FILE:
+      'Dòng này trùng quyết định (số, ngày, đơn vị lưu giữ) với một dòng khác trong tệp. Bỏ dòng thừa hoặc sửa số quyết định. Sheet Vụ án: các dòng cùng vụ chỉ được gộp khi cùng ghi số và ngày quyết định khởi tố vụ án, mỗi dòng một bị can khác nhau.',
     STAY_IMPORT_DECISION_NUMBER_MISSING: 'Thiếu số quyết định: bản ghi sẽ mang cờ "Thiếu QĐ".',
     STAY_IMPORT_OFFICER_UNMATCHED:
       'Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ "Chưa gán cán bộ".',
@@ -361,6 +366,8 @@ export const stayRegister = {
     STAY_IMPORT_LIMITATION_UNREADABLE: 'Không đọc được ngày hết thời hiệu trong tệp; hệ thống dùng ngày tự tính.',
     STAY_IMPORT_TWO_DIGIT_YEAR: 'Năm chỉ có hai chữ số; kiểm tra năm hệ thống đã hiểu.',
     STAY_IMPORT_DIRECTORY_VALUE_UNMATCHED: 'Giá trị không có trong danh mục nên ô này được để trống.',
+    STAY_IMPORT_MERGED_CELL_DIFFERS:
+      'Ô này khác dòng đầu của cùng vụ: bản ghi lấy theo dòng đầu. Muốn dùng giá trị này thì sửa ô của dòng đầu trong tệp.',
   } as Record<string, string>,
   /** S-10: "Tạm đình chỉ" of an incident, opened from the incident list or form (L1, AC-23 to AC-25). */
   suspendIncident: {

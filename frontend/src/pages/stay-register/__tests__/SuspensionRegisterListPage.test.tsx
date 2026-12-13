@@ -333,8 +333,7 @@ describe('the three empty states of the list are three different answers (AC-09,
     open();
     const state = await emptyState();
     // Only ACTIVE entries are listed by default: the register may hold ended ones.
-    expect(state).toHaveTextContent('Sổ không có bản ghi Vụ việc nào đang hiệu lực');
-    expect(state).not.toHaveTextContent('chưa có bản ghi');
+    expect(state).toHaveTextContent('Sổ chưa có bản ghi Vụ việc nào đang hiệu lực');
     expect(state).toHaveTextContent('Trạng thái bản ghi');
     fireEvent.click(within(state).getByRole('button', { name: L.list.create }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/new');
@@ -400,6 +399,7 @@ describe('the create button follows the write permission of the register', () =>
     open();
     const state = await screen.findByTestId('list-page-shell-table-empty');
     expect(state).toHaveTextContent(L.list.emptyReadOnly);
+    expect(state).toHaveTextContent('Chưa có bản ghi nào đang hiệu lực');
     expect(state).toHaveTextContent('đang hiệu lực');
     expect(state).toHaveTextContent('Trạng thái bản ghi');
     expect(screen.queryByTestId('stay-create')).not.toBeInTheDocument();
