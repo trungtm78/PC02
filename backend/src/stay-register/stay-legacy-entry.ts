@@ -4,6 +4,7 @@ import {
   StayRecordKind,
   StayRegisterKind,
   StaySource,
+  type Incident,
   type Prisma,
   type StayEntry,
 } from '@prisma/client';
@@ -52,12 +53,14 @@ function calendarDay(value: Date | null): Date | null {
  * the restoration that follows has an entry to close. Inside the caller's transaction; nothing when the incident is not
  * in Tạm đình chỉ or already has its entry.
  *
- * No row is locked here: the door reads its versioned rule before it locks the incident (a second connection of the
- * pool must never be awaited while holding that lock), so this runs lock-free and the door decides under its lock. Of
- * two restorations at once, the second opens its own legacy entry only after the first has closed its one (the unique
- * index holds one ACTIVE entry per incident), then the door refuses it (the incident is no longer suspended) and its
- * transaction takes the entry away. A unique violation while opening means another command holds the place: nothing is
- * opened, under a savepoint, and the door answers.
+ * Called by the door only (`StayRegisterService.restoreIncident` with `openLegacyWhenMissing`), with the incident it has
+ * just locked and AFTER it has read the versioned deadline rule: the code counter's row lock taken here (one row per
+ * register and year, shared by every opening) and the ACTIVE slot of the incident are then held by a transaction that
+ * never waits for a second connection of the pool. Called before that read, two legacy restorations at once could each
+ * hold a connection while waiting for the other's lock or for a free connection: the pool would starve.
+ *
+ * A unique violation while opening (another writer, such as the load of legacy data, committed an ACTIVE entry of the
+ * incident meanwhile) opens nothing, under a savepoint, and the door restores that entry.
  *
  * The entry is the one the load of legacy data makes (BR-28): the status before from the latest history row into Tạm
  * đình chỉ (none: empty, AC-38); the decision, reasons and basis from the incident's columns; custody unit = the team
@@ -68,15 +71,13 @@ function calendarDay(value: Date | null): Date | null {
  */
 export async function openLegacySuspensionIfMissing(
   tx: Tx,
-  incidentId: string,
+  incident: Incident,
   actor: { id: string; ipAddress?: string; userAgent?: string },
   audit: AuditService,
   now: Date = new Date(),
 ): Promise<StayEntry | null> {
-  const incident = await tx.incident.findFirst({
-    where: { id: incidentId, deletedAt: null },
-  });
-  if (!incident || incident.status !== IncidentStatus.TAM_DINH_CHI) return null;
+  if (incident.status !== IncidentStatus.TAM_DINH_CHI) return null;
+  const incidentId = incident.id;
   const active = await tx.stayEntry.findFirst({
     where: {
       incidentId,

@@ -17,6 +17,7 @@ import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { STAY_ERROR } from '../stay-register/stay-register.codes';
+import * as stayEntryCode from '../stay-register/stay-entry-code';
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import type { UpdateStatusDto } from './dto/update-status.dto';
 import { canProsecuteIncidentStatus } from './incident-prosecution-contract';
@@ -63,6 +64,7 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
   let scratch: ScratchDatabase;
   let incidents: IncidentsService;
   let flagBefore: { enabled: boolean } | null;
+  let deadlineRules: DeadlineRulesService;
   const tag = `isb-${randomUUID().slice(0, 8)}`;
   const id: Record<string, string> = {};
   let n = 0;
@@ -200,11 +202,7 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
       update: { enabled: false },
     });
     const audit = new AuditService(db as never);
-    const deadlineRules = new DeadlineRulesService(
-      db as never,
-      audit,
-      {} as never,
-    );
+    deadlineRules = new DeadlineRulesService(db as never, audit, {} as never);
     incidents = new IncidentsService(
       db as never,
       audit,
@@ -611,6 +609,20 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
           decisionDate: DAY,
         });
         expect(noReason.message).toBe('Bắt buộc lý do tạm đình chỉ');
+      });
+
+      it('a decision number longer than 50 characters is refused with the code of the register (BR-27), nothing written', async () => {
+        // Before Task 15 the route took up to 100 characters (the DTO's limit).
+        const error = await refuse(await make(), {
+          status: S.TAM_DINH_CHI,
+          decisionNumber: 'Q'.repeat(51),
+          decisionDate: DAY,
+          lyDoTamDinhChiVuViec: ['CAN_CU_KHAC'],
+        });
+        expect(error.getStatus()).toBe(400);
+        expect(error.getResponse()).toMatchObject({
+          code: STAY_ERROR.DECISION_NUMBER_TOO_LONG,
+        });
       });
 
       it('a decision dated after today is refused with the code of the register, nothing written', async () => {
@@ -1112,6 +1124,68 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
         expect(error.getResponse()).toMatchObject({
           code: STAY_ERROR.RESTORE_DATE_BEFORE_DECISION,
         });
+      });
+
+      it('the versioned deadline rule is read before the legacy entry takes the code counter (no pool connection awaited while holding it)', async () => {
+        // Review fix: the counter row (one per register and year) is locked from the code's issue to the commit; a
+        // read of the rule after that would wait for a second connection while holding it, and concurrent legacy
+        // restorations would starve the pool.
+        const incidentId = await suspended();
+        const rule = jest.spyOn(deadlineRules, 'getActive');
+        const code = jest.spyOn(stayEntryCode, 'nextStayCode');
+        try {
+          await change(incidentId, {
+            status: S.PHUC_HOI_NGUON_TIN,
+            decisionNumber: '9/QĐ-PH',
+            decisionDate: '2026-06-01',
+          });
+          expect(rule).toHaveBeenCalledTimes(1);
+          expect(code).toHaveBeenCalledTimes(1);
+          expect(rule.mock.invocationCallOrder[0]).toBeLessThan(
+            code.mock.invocationCallOrder[0],
+          );
+        } finally {
+          rule.mockRestore();
+          code.mockRestore();
+        }
+      });
+
+      it('a later restoration does not fall back to the decision of an earlier one: without a decision number it is refused (400)', async () => {
+        // Review fix: the stored restoration columns of an incident restored before hold the EARLIER decision.
+        const incidentId = await make({ status: S.DANG_XAC_MINH });
+        await change(incidentId, {
+          status: S.TAM_DINH_CHI,
+          ...SUSPENSION_BODY,
+          lyDoTamDinhChiVuViec: ['CAN_CU_KHAC'],
+        });
+        await change(incidentId, {
+          status: S.PHUC_HOI_NGUON_TIN,
+          decisionNumber: '9/QĐ-PH',
+          decisionDate: '2026-06-01',
+        });
+        await change(incidentId, {
+          status: S.TAM_DINH_CHI,
+          decisionNumber: '20/QĐ-TĐC',
+          decisionDate: '2026-07-01',
+          lyDoTamDinhChiVuViec: ['CAN_CU_KHAC'],
+        });
+        await expect(
+          change(incidentId, { status: S.PHUC_HOI_NGUON_TIN }),
+        ).rejects.toMatchObject({
+          status: 400,
+          message: 'Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này',
+        });
+        expect((await stored(incidentId)).status).toBe(S.TAM_DINH_CHI);
+        // A legacy incident suspended more than once (counter 2) holds an earlier restoration too.
+        const twice = await suspended({
+          soLanTamDinhChiVV: 2,
+          soQuyetDinhPhucHoiVV: '1/QĐ-OLD-PH',
+          ngayPhucHoiVV: new Date('2026-04-01T00:00:00.000Z'),
+        });
+        await expect(
+          change(twice, { status: S.PHUC_HOI_NGUON_TIN }),
+        ).rejects.toMatchObject({ status: 400 });
+        expect(await entries(twice)).toHaveLength(0);
       });
 
       it('a stale expectedUpdatedAt is refused (409) and nothing is written, not even the legacy entry', async () => {

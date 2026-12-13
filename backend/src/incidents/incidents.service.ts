@@ -44,6 +44,7 @@ import {
   IncidentStatus,
   Incident,
   StayRecordKind,
+  StayEntryStatus,
   StayRegisterKind,
 } from '@prisma/client';
 import {
@@ -51,7 +52,6 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRegisterService } from '../stay-register/stay-register.service';
-import { openLegacySuspensionIfMissing } from '../stay-register/stay-legacy-entry';
 import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -2246,10 +2246,11 @@ export class IncidentsService {
 
   /**
    * `PATCH /incidents/:id/status` to Phục hồi nguồn tin, taken as a restoration (BR-31, AC-R03, AC-101): the decision
-   * number and date checked as before (the request's, else the ones stored); an incident without an ACTIVE entry gets a
-   * legacy one first; the door closes it and sends the incident back to its status before, through the marker. The
-   * basis may be left out (it stays empty). The status before unknown: the one chosen in the request, else Đã phân
-   * công with an investigator, Đang xác minh without.
+   * number and date checked as before: the request's, else the ones stored, but only on a record never restored before
+   * (after a restoration those columns hold the EARLIER decision, which is never inherited, as for a suspension). The
+   * door opens a legacy entry when the incident has none (after reading its rule and locking the incident), closes it
+   * and sends the incident back to its status before, through the marker. The basis may be left out (it stays empty).
+   * The status before unknown: the one chosen in the request, else the door's default for the legacy route.
    */
   private async restoreThroughRegister(
     existing: Incident,
@@ -2259,8 +2260,8 @@ export class IncidentsService {
   ) {
     const decision = legacyDecision(
       dto,
-      existing.soQuyetDinhPhucHoiVV,
-      existing.ngayPhucHoiVV,
+      stored?.soQuyetDinhPhucHoiVV ?? null,
+      stored?.ngayPhucHoiVV ?? null,
     );
     const actor = {
       id: actorId,
@@ -2268,11 +2269,17 @@ export class IncidentsService {
       userAgent: meta?.userAgent,
     };
     const { record, entry } = await this.prisma.$transaction(async (tx) => {
-      await openLegacySuspensionIfMissing(tx, existing.id, actor, this.audit);
-      const { investigatorId } = await tx.incident.findUniqueOrThrow({
-        where: { id: existing.id },
-        select: { investigatorId: true },
-      });
+    const earlierRestorations = await this.prisma.stayEntry.count({
+      where: {
+        incidentId: existing.id,
+        register: StayRegisterKind.SUSPENSION,
+        status: StayEntryStatus.RESTORED,
+      },
+    });
+    const stored =
+      existing.soLanTamDinhChiVV <= 1 && earlierRestorations === 0
+        ? existing
+        : null;
       const restored = await this.door.restoreIncident(
         tx,
         {
@@ -2282,11 +2289,7 @@ export class IncidentsService {
           restoreDecisionDate: decision.date,
           restoreBasis: dto.restoreBasis ?? dto.canCu,
           restoreResult: dto.restoreResult,
-          chosenStatus:
-            dto.restoreTargetStatus ??
-            (investigatorId
-              ? IncidentStatus.DA_PHAN_CONG
-              : IncidentStatus.DANG_XAC_MINH),
+          chosenStatus: dto.restoreTargetStatus,
           basisOptional: true,
           note: dto.note,
         },
@@ -2299,6 +2302,8 @@ export class IncidentsService {
           include: WITH_INVESTIGATOR,
         }),
       };
+          openLegacyWhenMissing: true,
+          defaultTargetByInvestigator: true,
     });
     return {
       success: true,

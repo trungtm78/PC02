@@ -30,7 +30,6 @@ describe('openLegacySuspensionIfMissing when the insert fails', () => {
   const build = (failure: unknown) => {
     const raw: string[] = [];
     const tx = {
-      incident: { findFirst: jest.fn().mockResolvedValue(suspended) },
       stayEntry: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockRejectedValue(failure),
@@ -64,7 +63,7 @@ describe('openLegacySuspensionIfMissing when the insert fails', () => {
       await expect(
         openLegacySuspensionIfMissing(
           tx as never,
-          'inc-1',
+          suspended as never,
           { id: 'u1' },
           audit as never,
         ),
@@ -83,7 +82,7 @@ describe('openLegacySuspensionIfMissing when the insert fails', () => {
     await expect(
       openLegacySuspensionIfMissing(
         tx as never,
-        'inc-1',
+        suspended as never,
         { id: 'u1' },
         audit as never,
       ),

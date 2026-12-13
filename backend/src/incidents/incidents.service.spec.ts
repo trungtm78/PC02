@@ -2238,6 +2238,20 @@ describe('IncidentsService', () => {
       expect(result.data.status).toBe(IncidentStatus.TAM_DINH_CHI);
       // Task 15: through the register's door, which answers with the entry it opened.
       expect(mockDoor.suspendIncident).toHaveBeenCalledTimes(1);
+      expect(mockDoor.suspendIncident).toHaveBeenCalledWith(
+        mockPrisma,
+        {
+          incidentId: 'inc-001',
+          expectedUpdatedAt: undefined,
+          decisionNumber: 'QD-TDC',
+          decisionDate: new Date('2026-10-06'),
+          reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+          legalBasisClause: undefined,
+          legalBasisContent: undefined,
+          note: undefined,
+        },
+        { id: 'actor-001', ipAddress: undefined, userAgent: undefined },
+      );
       expect(result).toMatchObject({
         stayEntry: { id: 'entry-1', code: 'TDC-2026-00001' },
       });
@@ -2251,8 +2265,7 @@ describe('IncidentsService', () => {
       });
       // Task 15: a restoration goes back to the status before (here Đang xác minh), not to Phục hồi nguồn tin.
       const updated = { ...mockIncident, status: IncidentStatus.DANG_XAC_MINH };
-      // The incident already has its ACTIVE entry: no legacy entry is opened.
-      mockPrisma.stayEntry.findFirst.mockResolvedValue({ id: 'entry-1' });
+      mockPrisma.stayEntry.count.mockResolvedValue(0);
       mockPrisma.incident.findUniqueOrThrow.mockResolvedValue(updated);
       mockDoor.restoreIncident.mockResolvedValue({
         entry: { id: 'entry-1', code: 'TDC-2026-00001' },
@@ -2274,12 +2287,21 @@ describe('IncidentsService', () => {
       expect(result.success).toBe(true);
       expect(mockDoor.restoreIncident).toHaveBeenCalledWith(
         mockPrisma,
-        expect.objectContaining({
+        {
+          incidentId: 'inc-001',
+          expectedUpdatedAt: undefined,
           restoreDecisionNumber: 'QD-PH',
           restoreDecisionDate: new Date('2026-10-06'),
+          restoreBasis: undefined,
+          restoreResult: undefined,
+          chosenStatus: undefined,
           basisOptional: true,
-        }),
-        expect.objectContaining({ id: 'actor-001' }),
+          // The door opens the legacy entry and picks the default target under its own lock (BR-31, AC-38).
+          openLegacyWhenMissing: true,
+          defaultTargetByInvestigator: true,
+          note: undefined,
+        },
+        { id: 'actor-001', ipAddress: undefined, userAgent: undefined },
       );
       expect(mockPrisma.incident.update).not.toHaveBeenCalled();
     });

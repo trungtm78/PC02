@@ -226,11 +226,18 @@ class FileScanner {
     const callee = unwrap(call.expression);
     if (
       !ts.isPropertyAccessExpression(callee) ||
-      !WRITE_METHODS.has(callee.name.text) ||
-      !this.isDelegate(callee.expression, new Set())
+      !WRITE_METHODS.has(callee.name.text)
     ) {
       return;
     }
+    if (this.isDynamicDelegate(callee.expression)) {
+      this.record(call, {
+        keys: new Map(),
+        opaque: [`dynamic delegate ${callee.expression.getText(this.source)}`],
+      });
+      return;
+    }
+    if (!this.isDelegate(callee.expression, new Set())) return;
     const shape = this.argumentsShape(call, callee.name.text);
     this.record(call, shape);
   }
@@ -317,10 +324,12 @@ class FileScanner {
     }
     if (ts.isIdentifier(target) && !seen.has(target.text)) {
       seen.add(target.text);
+      const delegateType = `${this.stage.delegate === 'incident' ? 'Incident' : 'Case'}Delegate`;
       let found = false;
       forEachDescendant(this.source, (node) => {
+        if (found) return;
+        // `const incidents = tx.incident`
         if (
-          !found &&
           ts.isVariableDeclaration(node) &&
           ts.isIdentifier(node.name) &&
           node.name.text === target.text &&
@@ -328,10 +337,42 @@ class FileScanner {
         ) {
           found = this.isDelegate(node.initializer, seen);
         }
+        // `const { incident } = tx`, `const { incident: rows } = tx`, `({ incident }) => …`
+        if (
+          ts.isBindingElement(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === target.text
+        ) {
+          const property = node.propertyName ?? node.name;
+          found =
+            ts.isIdentifier(property) && property.text === this.stage.delegate;
+        }
+        // A delegate handed over as a parameter: named after the model, or typed as its delegate.
+        if (
+          ts.isParameter(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === target.text
+        ) {
+          found =
+            node.name.text === this.stage.delegate ||
+            (node.type?.getText(this.source).includes(delegateType) ?? false);
+        }
       });
       return found;
     }
     return false;
+  }
+
+  /** `tx[model].update(…)`: a delegate picked at run time may be this model's. */
+  private isDynamicDelegate(expr: ts.Expression): boolean {
+    const target = unwrap(expr);
+    if (!ts.isElementAccessExpression(target)) return false;
+    const arg = unwrap(target.argumentExpression);
+    return !(
+      ts.isStringLiteral(arg) ||
+      ts.isNoSubstitutionTemplateLiteral(arg) ||
+      ts.isNumericLiteral(arg)
+    );
   }
 
   private argumentsShape(call: ts.CallExpression, method: string): Shape {
@@ -726,16 +767,63 @@ function touchesSuspension(site: WriteSite): boolean {
 }
 
 /** Whether the text of a file calls `.<command>(` (parsed: a comment or a string never counts). */
-function callsMethod(file: string, text: string, command: string): boolean {
+function routesToDoor(
+  file: string,
+  text: string,
+  fn: string,
+  command: string,
+): number | null {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  let found = false;
+  const [className, methodName] = fn.split('.');
+  const methods = new Map<string, ts.Node>();
   forEachDescendant(source, (node) => {
-    if (found || !ts.isCallExpression(node)) return;
-    const callee = unwrap(node.expression);
-    found =
-      ts.isPropertyAccessExpression(callee) && callee.name.text === command;
+    if (
+      ts.isMethodDeclaration(node) &&
+      ts.isClassLike(node.parent) &&
+      node.parent.name?.text === className &&
+      node.body
+    ) {
+      methods.set(propertyName(node.name) ?? '', node.body);
+    }
   });
-  return found;
+  /** Whether a body calls `.command(` itself, or through methods of the same class it calls on `this`. */
+  const reaches = (body: ts.Node, seen: Set<string>): boolean => {
+    let found = false;
+    forEachDescendant(body, (node) => {
+      if (found || !ts.isCallExpression(node)) return;
+      const callee = unwrap(node.expression);
+      if (!ts.isPropertyAccessExpression(callee)) return;
+      if (callee.name.text === command) found = true;
+      else if (
+        callee.expression.kind === ts.SyntaxKind.ThisKeyword &&
+        methods.has(callee.name.text) &&
+        !seen.has(callee.name.text)
+      ) {
+        seen.add(callee.name.text);
+        found = reaches(methods.get(callee.name.text)!, seen);
+      }
+    });
+    return found;
+  };
+  const body = methods.get(methodName);
+  if (!body) return null;
+  // The first call of the function that leads to the command: its line.
+  let line: number | null = null;
+  forEachDescendant(body, (node) => {
+    if (line !== null || !ts.isCallExpression(node)) return;
+    const callee = unwrap(node.expression);
+    if (!ts.isPropertyAccessExpression(callee)) return;
+    const direct = callee.name.text === command;
+    const viaThis =
+      callee.expression.kind === ts.SyntaxKind.ThisKeyword &&
+      methods.has(callee.name.text) &&
+      reaches(methods.get(callee.name.text)!, new Set([methodName]));
+    if (direct || viaThis) {
+      line =
+        source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    }
+  });
+  return line;
 }
 
 /** Every reason the found sites and the allow-list disagree; empty when the gate is green. */
@@ -809,10 +897,23 @@ function verdict(
     }
     if (entry.reason.trim().length < 20)
       problems.push(`${key} has no real reason`);
+    const firstWrite = Math.min(
+      ...(groups.get(key) ?? []).map((site) => site.line),
+    );
     for (const command of entry.callsDoor ?? []) {
-      if (!callsMethod(entry.file, texts.get(entry.file) ?? '', command)) {
+      const routed = routesToDoor(
+        entry.file,
+        texts.get(entry.file) ?? '',
+        entry.fn,
+        command,
+      );
+      if (routed === null) {
         problems.push(
-          `${key} must route through the door's ${command}, and its file no longer calls it`,
+          `${key} must route through the door's ${command}, and no longer calls it (itself or through a method of its class)`,
+        );
+      } else if (routed > firstWrite) {
+        problems.push(
+          `${key} routes to the door's ${command} at :${routed}, after its own write at :${firstWrite}`,
         );
       }
     }
@@ -1079,8 +1180,92 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
       ).toEqual([expect.stringContaining('suspendIncident')]);
     });
 
+    it('updateStatus that stops routing to the door (the door still called elsewhere in the file) is red', () => {
+      const file = 'incidents/incidents.service.ts';
+      const { sites, texts } = scanTree(stage, columns);
+      const text = texts.get(file)!;
+      // The route no longer calls the helper that reaches `restoreIncident`; the helper itself is still in the file.
+      const cut = text.replace(
+        'return this.restoreThroughRegister(',
+        'return this.restoreThroughRegisterNot(',
+      );
+      expect(cut).not.toEqual(text);
+      expect(
+        verdict(sites, INCIDENT_WRITERS, new Map([...texts, [file, cut]])),
+      ).toEqual([
+        expect.stringContaining(
+          "IncidentsService.updateStatus must route through the door's restoreIncident",
+        ),
+      ]);
+    });
+
+    it('routing to the door only after the function has written itself is red', () => {
+      const text = `class Rogue {
+        async change(tx: any, id: string, to: any) {
+          await tx.incident.update({ where: { id }, data: { status: to } });
+          return this.viaDoor(tx, id);
+        }
+        async viaDoor(tx: any, id: string) { return this.door.suspendIncident(tx, { incidentId: id }); }
+      }`;
+      const sites = scanOne(text);
+      expect(
+        verdict(
+          sites,
+          [
+            {
+              file: ROGUE,
+              fn: 'Rogue.change',
+              writes: { status: 1 },
+              suspension: 'EXPIRY_UNTIL_TASK_42',
+              callsDoor: ['suspendIncident'],
+              inventory: [],
+              reason: 'writes first, routes after, for the test',
+            },
+          ],
+          new Map([[ROGUE, text]]),
+        ),
+      ).toEqual([expect.stringContaining('after its own write at :3')]);
+    });
+
     describe('the scanner finds a write however it is spelled', () => {
       const statusOf = (text: string) => scanOne(text).map((s) => s.status);
+
+      it('a destructured delegate: const { incident } = tx, and renamed', () => {
+        expect(
+          statusOf(`async function f(tx: any) {
+            const { incident } = tx;
+            await incident.update({ where: {}, data: { status: 'TAM_DINH_CHI' } });
+            const { incident: rows } = tx;
+            return rows.updateMany({ where: {}, data: { status: 'PHUC_HOI_NGUON_TIN' } });
+          }`),
+        ).toEqual([['TAM_DINH_CHI'], ['PHUC_HOI_NGUON_TIN']]);
+      });
+
+      it('a delegate passed as a parameter, by its name or by its type', () => {
+        expect(
+          statusOf(`function f(incident: any) { return incident.update({ where: {}, data: { status: 'TAM_DINH_CHI' } }); }
+            function g(rows: Prisma.IncidentDelegate) { return rows.update({ where: {}, data: { status: 'TAM_DINH_CHI' } }); }`),
+        ).toEqual([['TAM_DINH_CHI'], ['TAM_DINH_CHI']]);
+      });
+
+      it('a delegate picked at run time (tx[model]) is opaque', () => {
+        const [site] = scanOne(
+          `function f(tx: any, model: string, data: any) { return tx[model].update({ where: {}, data }); }`,
+        );
+        expect(site.opaque).toEqual(['dynamic delegate tx[model]']);
+      });
+
+      it('a destructured delegate writing Tạm đình chỉ in a new file turns the gate red', () => {
+        const { sites, texts } = scanTree(stage, columns);
+        const fake = scanOne(`class Rogue { async go(tx: any, id: string) {
+          const { incident } = tx;
+          await incident.update({ where: { id }, data: { status: 'TAM_DINH_CHI' } });
+        } }`);
+        expect(fake).toHaveLength(1);
+        expect(verdict([...sites, ...fake], INCIDENT_WRITERS, texts)).toEqual([
+          expect.stringContaining(`${ROGUE} Rogue.go`),
+        ]);
+      });
 
       it('a delegate held in a variable', () => {
         expect(

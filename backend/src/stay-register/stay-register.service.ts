@@ -48,6 +48,7 @@ import {
   STAY_ERROR,
 } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
+import { openLegacySuspensionIfMissing } from './stay-legacy-entry';
 import { readStaySettings } from './stay-settings';
 
 type Tx = Prisma.TransactionClient;
@@ -124,6 +125,16 @@ export interface RestoreIncidentInput {
 
 export interface RestoreIncidentResult {
   entry: StayEntry;
+  /**
+   * The legacy status door (BR-31, AC-101): an incident in Tạm đình chỉ without an ACTIVE entry first gets one of
+   * source LEGACY, opened here after the versioned rule is read and the incident locked, then closed by this command.
+   */
+  openLegacyWhenMissing?: boolean;
+  /**
+   * The legacy status door, which has no dialog to ask (AC-38): the status before unknown and none chosen, the incident
+   * goes to Đã phân công when it has an investigator (read under the lock), else to Đang xác minh.
+   */
+  defaultTargetByInvestigator?: boolean;
   /** The status the incident went back to. */
   status: IncidentStatus;
   /** False when the request key had already restored this entry: nothing was written this time. */
@@ -631,6 +642,11 @@ export class StayRegisterService {
         : await lockedSuspensionEntry(tx, incident.id, { id: named });
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
     if (opened) assertUnchanged(input.expectedEntryUpdatedAt, opened.updatedAt);
+    // Only now, with the rule read and the incident locked: the code counter's row lock the opening takes is held by a
+    // transaction that never waits for another connection of the pool.
+    if (input.openLegacyWhenMissing) {
+      await openLegacySuspensionIfMissing(tx, incident, actor, this.audit, now);
+    }
     assertIncidentTransition(
       incident.status,
       RESTORE_MARKER_STATUS,
@@ -669,7 +685,13 @@ export class StayRegisterService {
     const target = incidentRestoreTarget({
       previousStatus: entry.previousStatus,
       hasInvestigator: incident.investigatorId !== null,
-      chosen: input.chosenStatus,
+      chosen:
+        input.chosenStatus ??
+        (input.defaultTargetByInvestigator
+          ? incident.investigatorId !== null
+            ? IncidentStatus.DA_PHAN_CONG
+            : IncidentStatus.DANG_XAC_MINH
+          : null),
     });
     assertIncidentTransition(
       RESTORE_MARKER_STATUS,
