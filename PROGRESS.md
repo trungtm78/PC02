@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-13T22:20+07:00 | Milestone: M1/13 | Task: 28/118 xong (1-17, 25-30, 61, 62, 93, 99, 108; 15 đang rà soát lại); đang làm: 18, 47, 31 (vòng sửa)
+Cập nhật: 2026-12-13T23:19+07:00 | Milestone: M1/13 | Task: 41/118 xong (1-21, 25-32, 35, 47, 61, 62, 75, 93, 99, 108); vòng sửa: 22, 23, 32, 36; đang làm: 79
 Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 0
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
@@ -41,6 +41,7 @@ File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts
 | docs/spec/SPEC.md AC-R04 | "Từ chối không đổi Vụ án" đúng với trạng thái/giai đoạn/hạn nhưng `governanceRevision` +3 và `updatedAt` đổi qua các bước draft/submit/review | Task 2 ghim hành vi thực tế |
 | UAT SDC-03-27, SDC-03-28 | Hai chi tiết kịch bản tự suy (lượt 4; tài khoản duyệt thứ hai) | Đối chiếu khi chạy |
 | docs/spec/SPEC.md AC-115 | Service có ghi `daRaSoatVV`, `ketQuaPhucHoiVuViec` nhưng `UpdateIncidentDto` không khai hai ô: hôm nay `PUT /incidents/:id` kèm chúng bị ValidationPipe trả 400 (đã ghim ở Task 108) | Task 109 phải khai hai ô vào DTO rồi bỏ qua chúng để đạt đúng câu chữ AC-115 |
+| docs/spec/SPEC.md BR-27 (Task 36) | Luật "ngày QĐ không trước ngày tiếp nhận" nay chặn cả hành động TĐC/ĐC của Vụ án ngay ở bước trình; `receiveDate` của Vụ án di trú có thể sai nên quyết định hợp lệ có thể bị chặn | Chủ dự án xác nhận giữ luật cho Vụ án di trú hay nới (vd chỉ kiểm Vụ án tạo mới); xem docs/decisions.md 13/12/2026 Task 36 |
 
 ## Quyết định thay blocker
 | Mã (QĐ-n) | Vướng mắc (kèm log) | Phương án đã thử | Quyết định theo decision-rules | AC hoặc task bị ảnh hưởng | Ảnh hưởng nếu sai | Cách đảo lại |
