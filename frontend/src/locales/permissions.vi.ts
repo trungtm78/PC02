@@ -49,8 +49,8 @@ export const permissions = {
   resources: {
     petitions: 'Đơn thư',
     wardAssignments: 'Hồ sơ phân công phường/xã',
-    suspensionEntries: 'Sổ Tạm đình chỉ',
-    discontinuationEntries: 'Sổ Đình chỉ',
+    suspensionEntries: 'Sổ TĐC',
+    discontinuationEntries: 'Sổ ĐC',
     incidents: 'Vụ việc',
     cases: 'Vụ án',
     subjects: 'Đối tượng',

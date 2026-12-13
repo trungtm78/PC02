@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, fireEvent } from '@testing-library/react';
 import { LookupTab } from '../components/LookupTab';
 import { effectiveSections, grantWhy, reachesDetail } from '../effective';
+import { buildIndex } from '../labels';
 import { permissionsApi } from '../api';
 import { permissions as L } from '@/locales/permissions.vi';
-import { AUTHZ_ERROR, AUTHZ_MODE, EFFECT, GRANT_SOURCE, PROBLEM, REACH, type EffectiveGrant, type EffectiveView } from '../types';
+import { AUTHZ_ERROR, AUTHZ_MODE, EFFECT, GRANT_SOURCE, PROBLEM, REACH, type CatalogueResource, type EffectiveGrant, type EffectiveView } from '../types';
 import { RESOURCES, apiError } from './fixtures';
 import { INDEX, renderWithClient } from './harness';
 
@@ -84,6 +85,79 @@ describe('effective lines', () => {
     const all = effectiveSections(RESOURCES, VIEW, true);
     expect(all).toHaveLength(RESOURCES.length);
     expect(all[0].lines.find((l) => l.permission === 'edit:Petition')).toMatchObject({ held: false, reach: L.reachNone, why: T.why.none });
+  });
+});
+
+/** The two registers as the catalogue declares them (backend/prisma/permission-resources.ts). */
+const stayResource = (key: string, subject: string): CatalogueResource => ({
+  key,
+  group: 'business',
+  basic: { view: `read:${subject}`, create: `write:${subject}`, edit: `edit:${subject}`, delete: `delete:${subject}` },
+  extras: {
+    importEntries: `import:${subject}`,
+    restoreEntry: `restore:${subject}`,
+    recordReview: `recordReview:${subject}`,
+    adjustLimitation: `adjustLimitation:${subject}`,
+    exportFull: `exportFull:${subject}`,
+  },
+  recordScoped: true,
+  sensitive: [],
+});
+const STAY_RESOURCES = [stayResource('suspensionEntries', 'SuspensionEntry'), stayResource('discontinuationEntries', 'DiscontinuationEntry')];
+const STAY_VIEW: EffectiveView = {
+  userId: 'u1',
+  mode: AUTHZ_MODE.ENFORCE,
+  admin: false,
+  teams: [{ id: 'to10', name: 'Tổ công tác Số 10' }],
+  validUntil: null,
+  permissions: [
+    {
+      permission: 'read:SuspensionEntry',
+      resource: 'suspensionEntries',
+      reach: REACH.TEAM_TREE,
+      grants: [grant({ teamId: 'to10', teamName: 'Tổ công tác Số 10', configTeamId: 'to10', configTeamName: 'Tổ công tác Số 10', templateName: 'Sổ: cán bộ', asLeader: false })],
+      mutedBy: [],
+      reaches: { all: false, own: true, teams: [{ id: 'to10', name: 'Tổ công tác Số 10' }], unassigned: false },
+    },
+    {
+      permission: 'delete:SuspensionEntry',
+      resource: 'suspensionEntries',
+      reach: REACH.OWN,
+      grants: [grant({ reach: REACH.OWN, teamId: 'to10', teamName: 'Tổ công tác Số 10', configTeamId: 'to10', configTeamName: 'Tổ công tác Số 10', templateName: 'Sổ: cán bộ', asLeader: false })],
+      mutedBy: [],
+      reaches: { all: false, own: true, teams: [], unassigned: false },
+    },
+    { permission: 'import:SuspensionEntry', resource: 'suspensionEntries', reach: null, grants: [], mutedBy: [], reaches: null },
+  ],
+};
+
+describe('the lookup line of a register', () => {
+  it('names the register in short, how far it reaches, and the template and the team it comes from', () => {
+    const [section] = effectiveSections(STAY_RESOURCES, STAY_VIEW, false);
+    expect(section.label).toBe('Sổ TĐC');
+    expect(section.lines.find((l) => l.permission === 'read:SuspensionEntry')).toMatchObject({
+      label: 'Xem',
+      reach: 'Cả tổ',
+      why: 'Tổ công tác Số 10, mẫu "Sổ: cán bộ" (thành viên)',
+    });
+    expect(section.lines.find((l) => l.permission === 'delete:SuspensionEntry')).toMatchObject({ label: 'Xoá', reach: 'Chỉ của mình' });
+  });
+
+  it('shows what the template withholds as not held when everything is asked for, and names the second register in short too', () => {
+    const sections = effectiveSections(STAY_RESOURCES, STAY_VIEW, true);
+    expect(sections.map((s) => s.label)).toEqual(['Sổ TĐC', 'Sổ ĐC']);
+    expect(sections[0].lines.find((l) => l.permission === 'import:SuspensionEntry')).toMatchObject({ held: false, reach: L.reachNone, why: T.why.none });
+    expect(sections[0].lines.map((l) => l.label)).toEqual(
+      expect.arrayContaining(['Nhập từ tệp Excel, xem lịch sử nhập', 'Ghi nhận rà soát', 'Sửa tay thời hiệu, đánh dấu không áp dụng', 'Xuất toàn bộ dữ liệu']),
+    );
+  });
+
+  it('reads as one line on the screen', async () => {
+    api.effective.mockResolvedValue(STAY_VIEW);
+    api.userOverrides.mockResolvedValue(OWN);
+    officers.value = { data: [{ value: 'u1', label: 'Nguyễn Văn A', teams: [] }], isError: false, error: null, isFetching: false, refetch: vi.fn() };
+    renderWithClient(<LookupTab resources={STAY_RESOURCES} index={buildIndex(STAY_RESOURCES)} canWrite={false} initialUserId="u1" />);
+    expect(await screen.findByTestId('lookup-line-read:SuspensionEntry')).toHaveTextContent('Sổ TĐC · Xem: Cả tổ ← vì: Tổ công tác Số 10, mẫu "Sổ: cán bộ" (thành viên)');
   });
 });
 

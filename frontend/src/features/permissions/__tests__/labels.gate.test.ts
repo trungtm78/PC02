@@ -78,6 +78,13 @@ describe('GATE: labels of "permissions by team"', () => {
     expect(missing(L.apply.summary, ['people', 'affected', 'losing', 'gaining', 'changing'])).toEqual([]);
   });
 
+  it('the two registers have the short names of the Phân quyền screen, and every extra they carry has words', () => {
+    // Written out, not read from the fixture (which predates them): a key dropped from the locale must still be asked for.
+    expect(L.resources.suspensionEntries).toBe('Sổ TĐC');
+    expect(L.resources.discontinuationEntries).toBe('Sổ ĐC');
+    expect(missing(L.extras, ['importEntries', 'restoreEntry', 'recordReview', 'adjustLimitation', 'exportFull'])).toEqual([]);
+  });
+
   it('seeded fault: a key without a label is caught', () => {
     expect(missing(L.resources, ['petitions', 'notAResource'])).toEqual(['notAResource']);
     expect(missing(L.extras, ['toString'])).toEqual(['toString']);

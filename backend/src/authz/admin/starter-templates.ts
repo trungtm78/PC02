@@ -12,6 +12,7 @@ import type { TemplateDoc } from './documents';
  *   STARTER_LEADERSHIP the leadership group: sees EVERY petition, incident and case and the steps of the processing flow
  *                      whatever the unit, changes nothing (the template adds no write; a person who also sits in another
  *                      unit keeps what that unit gives them: permissions are the union of the units).
+ *                      It also sees both registers, rates their entries and exports them in full (no add, change or delete).
  *   STARTER_WARD_SUBMIT a ward or commune unit: enters, submits, corrects and withdraws its own requests for an
  *                      assignment (its team, its people), decides none of them.
  *   STARTER_WARD_REVIEW the reviewers of PC02: see and decide every ward unit's request, see matches in other units,
@@ -23,7 +24,14 @@ import type { TemplateDoc } from './documents';
  *                      (TEAM_OWN): a unit sees only its own work, and what an officer entered without a team stays
  *                      visible to them. Never the teams under it, never another person's unassigned records.
  *
- * The three ward templates are not built from the officer role either: the role holds nothing about ward requests.
+ *   STARTER_STAY_OFFICER the custody officer of the suspension and discontinuation registers ("Sổ: cán bộ"): sees, adds,
+ *                      changes, restores and rates entries across the team tree, deletes only what is theirs; no Excel
+ *                      import, no limitation adjustment, no full export.
+ *   STARTER_STAY_LEADER the team leader of the registers ("Sổ: tổ trưởng"): every permission of both registers across the
+ *                      team tree.
+ *
+ * The three ward templates and the two register templates are not built from the officer role either: the role holds
+ * nothing about them.
  *
  * They are ordinary templates once created: renamed, edited, archived, deleted like any other. The names are data
  * (an administrator renames them), which is why they are written here and not in a locale file.
@@ -32,11 +40,13 @@ export const STARTER_TEMPLATES = [
   { code: 'STARTER_AS_TODAY', name: 'Cán bộ (như hiện nay)', description: 'Mọi quyền của vai trò cán bộ, phạm vi cả tổ như hiện nay.' },
   { code: 'STARTER_OWN_ONLY', name: 'Chỉ hồ sơ của mình', description: 'Các quyền của vai trò cán bộ, chỉ trên hồ sơ do chính mình phụ trách.' },
   { code: 'STARTER_VIEW_ONLY', name: 'Chỉ xem', description: 'Chỉ mở màn hình và xem hồ sơ trong phạm vi cả tổ, không thêm, sửa, xoá.' },
-  { code: 'STARTER_LEADERSHIP', name: 'Lãnh đạo: xem toàn bộ, không sửa', description: 'Xem toàn bộ đơn thư, vụ việc, vụ án, hồ sơ phân công phường/xã và các bước xử lý của mọi đơn vị. Không có quyền thêm, sửa, xoá.' },
+  { code: 'STARTER_LEADERSHIP', name: 'Lãnh đạo: xem toàn bộ, không sửa', description: 'Xem toàn bộ đơn thư, vụ việc, vụ án, hồ sơ phân công phường/xã, Sổ Tạm đình chỉ, Sổ Đình chỉ và các bước xử lý của mọi đơn vị; ghi nhận rà soát và xuất Excel đầy đủ hai sổ. Không có quyền thêm, sửa, xoá.' },
   { code: 'STARTER_WARD_SUBMIT', name: 'Phường/xã: trình phân công', description: 'Lập, trình, sửa, trình lại và rút lại hồ sơ phân công của đơn vị mình. Không duyệt.' },
   { code: 'STARTER_WARD_REVIEW', name: 'PC02: thẩm định phân công', description: 'Xem và thẩm định hồ sơ phân công của mọi phường/xã, xem đối tượng trùng ở đơn vị khác. Không sửa nội dung hồ sơ.' },
   { code: 'STARTER_WARD_INTAKE', name: 'PC02: bàn nhập hồ sơ phường/xã', description: 'Tài khoản dùng chung để cán bộ phường/xã nhập hồ sơ phân công cho đơn vị mình tại PC02. Trình duyệt xong thì không còn thấy hồ sơ. Không duyệt.' },
   { code: 'STARTER_TEAM_ONLY', name: 'Cán bộ: chỉ tổ mình', description: 'Mọi quyền của vai trò cán bộ, nhưng chỉ trên hồ sơ giao cho đúng tổ mình và hồ sơ do chính mình nhập hoặc phụ trách. Không thấy hồ sơ của tổ khác, của tổ cấp dưới, hay hồ sơ chưa giao tổ do người khác nhập.' },
+  { code: 'STARTER_STAY_OFFICER', name: 'Sổ: cán bộ', description: 'Cán bộ quản lý hồ sơ trong Sổ Tạm đình chỉ và Sổ Đình chỉ: xem, thêm, sửa, phục hồi, ghi nhận rà soát trong cả tổ; chỉ xoá bản ghi của mình. Không nhập Excel, không sửa tay thời hiệu, không xuất Excel đầy đủ.' },
+  { code: 'STARTER_STAY_LEADER', name: 'Sổ: tổ trưởng', description: 'Tổ trưởng trong Sổ Tạm đình chỉ và Sổ Đình chỉ: mọi thao tác của hai sổ trong cả tổ, gồm nhập Excel, sửa tay thời hiệu và xuất Excel đầy đủ.' },
 ] as const;
 
 export type StarterCode = (typeof STARTER_TEMPLATES)[number]['code'];
@@ -48,7 +58,42 @@ const VIEW_PERMISSIONS = new Set<string>(PERMISSION_RESOURCES.flatMap((resource)
  * the officer role, which holds none of the step permissions; a screen added later (the backlog by unit) adds its view
  * permission to this list.
  */
-export const LEADERSHIP_PERMISSIONS: readonly string[] = ['read:Petition', 'read:Incident', 'read:Case', 'read:ProcessingStep', 'read:WardAssignment'];
+export const LEADERSHIP_PERMISSIONS: readonly string[] = [
+  'read:Petition',
+  'read:Incident',
+  'read:Case',
+  'read:ProcessingStep',
+  'read:WardAssignment',
+  'read:SuspensionEntry',
+  'read:DiscontinuationEntry',
+  'recordReview:SuspensionEntry',
+  'recordReview:DiscontinuationEntry',
+  'exportFull:SuspensionEntry',
+  'exportFull:DiscontinuationEntry',
+];
+
+/** The two registers hold the same permissions, so a list is written once for both. */
+const REGISTER_SUBJECTS = ['SuspensionEntry', 'DiscontinuationEntry'] as const;
+const registerPairs = (actions: readonly string[]): string[] => REGISTER_SUBJECTS.flatMap((subject) => actions.map((action) => `${action}:${subject}`));
+
+/** The custody officer of the registers (SPEC section 2): no `import`, `adjustLimitation` or `exportFull`. */
+export const STAY_OFFICER_PERMISSIONS: readonly string[] = registerPairs(['read', 'write', 'edit', 'delete', 'restore', 'recordReview']);
+
+/** An officer deletes only the entries they keep themselves; every other permission of the template reaches the team tree. */
+export const STAY_OFFICER_OWN_ONLY: readonly string[] = registerPairs(['delete']);
+
+/** The team leader of the registers (SPEC section 2): all nine permissions of both. */
+export const STAY_LEADER_PERMISSIONS: readonly string[] = registerPairs([
+  'read',
+  'write',
+  'edit',
+  'delete',
+  'import',
+  'restore',
+  'recordReview',
+  'adjustLimitation',
+  'exportFull',
+]);
 
 /** A ward unit's own requests: as far as its team reaches (the team, its people), never another unit's. */
 export const WARD_SUBMIT_PERMISSIONS: readonly string[] = ['read:WardAssignment', 'write:WardAssignment', 'edit:WardAssignment', 'delete:WardAssignment'];
@@ -92,5 +137,7 @@ export function starterTemplates(rolePermissions: readonly string[]): Record<Sta
     STARTER_WARD_REVIEW: doc('STARTER_WARD_REVIEW', fixed(WARD_REVIEW_PERMISSIONS, 'ALL')),
     STARTER_WARD_INTAKE: doc('STARTER_WARD_INTAKE', fixed(WARD_INTAKE_PERMISSIONS, 'OWN')),
     STARTER_TEAM_ONLY: doc('STARTER_TEAM_ONLY', entries(() => true, 'TEAM_OWN')),
+    STARTER_STAY_OFFICER: doc('STARTER_STAY_OFFICER', { ...fixed(STAY_OFFICER_PERMISSIONS, 'TEAM_TREE'), ...fixed(STAY_OFFICER_OWN_ONLY, 'OWN') }),
+    STARTER_STAY_LEADER: doc('STARTER_STAY_LEADER', fixed(STAY_LEADER_PERMISSIONS, 'TEAM_TREE')),
   };
 }

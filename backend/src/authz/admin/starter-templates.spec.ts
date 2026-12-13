@@ -19,12 +19,18 @@ const ALL_CODES = [
   'STARTER_WARD_REVIEW',
   'STARTER_WARD_INTAKE',
   'STARTER_TEAM_ONLY',
+  'STARTER_STAY_OFFICER',
+  'STARTER_STAY_LEADER',
 ];
+const REGISTERS = ['SuspensionEntry', 'DiscontinuationEntry'] as const;
+/** Both registers get the same grant at the same reach: the matrix of SPEC section 2 holds for each of them. */
+const bothRegisters = (grants: Record<string, Reach>): Record<string, Reach> =>
+  Object.fromEntries(REGISTERS.flatMap((subject) => Object.entries(grants).map(([action, reach]) => [`${action}:${subject}`, reach])));
 
 describe('starter templates', () => {
-  it('there are eight, with distinct codes and names', () => {
+  it('there are ten, with distinct codes and names', () => {
     expect(STARTER_TEMPLATES.map((t) => t.code)).toEqual(ALL_CODES);
-    expect(new Set(STARTER_TEMPLATES.map((t) => t.name)).size).toBe(8);
+    expect(new Set(STARTER_TEMPLATES.map((t) => t.name)).size).toBe(10);
   });
 
   it('"team only": the officer role\'s permissions, records of exactly the team plus the person\'s own', () => {
@@ -37,8 +43,16 @@ describe('starter templates', () => {
 
   it('the leadership template sees every kind of record at ALL, holds the steps of the flows, and holds nothing that writes', () => {
     const entries = starterTemplates(['read:Petition']).STARTER_LEADERSHIP.entries;
-    expect(entries).toEqual({ 'read:Petition': 'ALL', 'read:Incident': 'ALL', 'read:Case': 'ALL', 'read:ProcessingStep': 'ALL', 'read:WardAssignment': 'ALL' });
-    for (const permission of Object.keys(entries)) expect(permission.startsWith('read:')).toBe(true);
+    expect(entries).toEqual({
+      'read:Petition': 'ALL',
+      'read:Incident': 'ALL',
+      'read:Case': 'ALL',
+      'read:ProcessingStep': 'ALL',
+      'read:WardAssignment': 'ALL',
+      ...bothRegisters({ read: 'ALL', recordReview: 'ALL', exportFull: 'ALL' }),
+    });
+    // Seeing, rating a register entry and exporting it: never a permission that adds, changes, deletes, restores or imports.
+    for (const permission of Object.keys(entries)) expect(['read', 'recordReview', 'exportFull']).toContain(permission.split(':')[0]);
     // The same whatever the officer role holds: it is not built from it.
     expect(starterTemplates([]).STARTER_LEADERSHIP.entries).toEqual(entries);
   });
@@ -72,6 +86,48 @@ describe('starter templates', () => {
     });
     expect(entries['review:WardAssignment']).toBeUndefined();
     expect(problemsOf(entries)).toEqual([]);
+  });
+
+  it('"Sổ: cán bộ" (SPEC section 2, officer column): see, add, change, restore and review across the team tree; delete only what is theirs; no import, no limitation adjustment, no full export', () => {
+    const meta = STARTER_TEMPLATES.find((t) => t.code === 'STARTER_STAY_OFFICER')!;
+    expect(meta.name).toBe('Sổ: cán bộ');
+    const entries = starterTemplates([]).STARTER_STAY_OFFICER.entries;
+    expect(entries).toEqual(bothRegisters({ read: 'TEAM_TREE', write: 'TEAM_TREE', edit: 'TEAM_TREE', delete: 'OWN', restore: 'TEAM_TREE', recordReview: 'TEAM_TREE' }));
+    for (const withheld of ['import', 'adjustLimitation', 'exportFull']) {
+      for (const subject of REGISTERS) expect(entries[`${withheld}:${subject}`]).toBeUndefined();
+    }
+    expect(problemsOf(entries)).toEqual([]);
+  });
+
+  it('"Sổ: tổ trưởng" (SPEC section 2, team leader column): every permission of both registers across the team tree', () => {
+    const meta = STARTER_TEMPLATES.find((t) => t.code === 'STARTER_STAY_LEADER')!;
+    expect(meta.name).toBe('Sổ: tổ trưởng');
+    const entries = starterTemplates([]).STARTER_STAY_LEADER.entries;
+    expect(entries).toEqual(
+      bothRegisters({
+        read: 'TEAM_TREE',
+        write: 'TEAM_TREE',
+        edit: 'TEAM_TREE',
+        delete: 'TEAM_TREE',
+        import: 'TEAM_TREE',
+        restore: 'TEAM_TREE',
+        recordReview: 'TEAM_TREE',
+        adjustLimitation: 'TEAM_TREE',
+        exportFull: 'TEAM_TREE',
+      }),
+    );
+    // The two together are the 18 pairs of the two register resources: nothing is left out, nothing is made up.
+    const catalogue = PERMISSION_RESOURCES.filter((r) => r.key === 'suspensionEntries' || r.key === 'discontinuationEntries').flatMap(pairsOf);
+    expect(Object.keys(entries).sort()).toEqual([...catalogue].sort());
+    expect(catalogue).toHaveLength(18);
+    expect(problemsOf(entries)).toEqual([]);
+  });
+
+  it('the officer template is a subset of the leader template, and the leader holds strictly more', () => {
+    const made = starterTemplates([]);
+    const leader = new Set(Object.keys(made.STARTER_STAY_LEADER.entries));
+    for (const permission of Object.keys(made.STARTER_STAY_OFFICER.entries)) expect(leader.has(permission)).toBe(true);
+    expect(leader.size).toBeGreaterThan(Object.keys(made.STARTER_STAY_OFFICER.entries).length);
   });
 
   it('the catalogue has both kinds of permission, or the assertions below would prove nothing', () => {
@@ -128,9 +184,11 @@ describe('starter templates', () => {
 
   it('a role that holds nothing gives empty templates, not an error', () => {
     // The three built from the role are empty; the leadership and ward templates are not built from it (tested above).
-    const { STARTER_LEADERSHIP, STARTER_WARD_SUBMIT, STARTER_WARD_REVIEW, STARTER_WARD_INTAKE, ...fromTheRole } = starterTemplates([]);
+    const { STARTER_LEADERSHIP, STARTER_WARD_SUBMIT, STARTER_WARD_REVIEW, STARTER_WARD_INTAKE, STARTER_STAY_OFFICER, STARTER_STAY_LEADER, ...fromTheRole } = starterTemplates([]);
     for (const doc of Object.values(fromTheRole)) expect(doc.entries).toEqual({});
-    for (const doc of [STARTER_LEADERSHIP, STARTER_WARD_SUBMIT, STARTER_WARD_REVIEW, STARTER_WARD_INTAKE]) expect(Object.keys(doc.entries).length).toBeGreaterThan(0);
+    for (const doc of [STARTER_LEADERSHIP, STARTER_WARD_SUBMIT, STARTER_WARD_REVIEW, STARTER_WARD_INTAKE, STARTER_STAY_OFFICER, STARTER_STAY_LEADER]) {
+      expect(Object.keys(doc.entries).length).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -147,7 +205,7 @@ describe('AuthzAdminService.createStarterTemplates', () => {
     return { service, prisma, commit };
   }
 
-  it('creates the three in ONE change, from the officer role of the database, judged like any save', async () => {
+  it('creates every missing one in ONE change, from the officer role of the database, judged like any save', async () => {
     const { service, prisma, commit } = build();
     const result = await service.createStarterTemplates('admin-1', { ipAddress: '10.0.0.1' });
     expect(prisma.role.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { name: 'OFFICER' } }));
@@ -161,7 +219,7 @@ describe('AuthzAdminService.createStarterTemplates', () => {
     expect((wanted[2].after as { entries: Record<string, string> }).entries).toEqual({ 'read:Petition': 'TEAM_TREE' });
     expect((wanted[7].after as { entries: Record<string, string> }).entries).toEqual({ 'edit:Petition': 'TEAM_OWN', 'read:Petition': 'TEAM_OWN' });
     expect(result.created.map((c) => c.code)).toEqual(ALL_CODES);
-    expect(new Set(result.created.map((c) => c.id)).size).toBe(8);
+    expect(new Set(result.created.map((c) => c.id)).size).toBe(10);
     expect(result.existing).toEqual([]);
   });
 
@@ -178,7 +236,7 @@ describe('AuthzAdminService.createStarterTemplates', () => {
     expect(result.existing).toEqual(['STARTER_OWN_ONLY']);
   });
 
-  it('all eight exist: nothing is written and it says so', async () => {
+  it('all ten exist: nothing is written and it says so', async () => {
     const { service, commit } = build({ existingCodes: ALL_CODES });
     await expect(service.createStarterTemplates('admin-1')).resolves.toMatchObject({ changed: false, created: [], changeSetId: null });
     expect(commit).not.toHaveBeenCalled();

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { installTriggerSection } from '../../common/testing/install-trigger-section';
-import { LEADERSHIP_PERMISSIONS, STARTER_TEMPLATES, WARD_INTAKE_PERMISSIONS, WARD_REVIEW_PERMISSIONS, WARD_SUBMIT_PERMISSIONS } from '../admin/starter-templates';
+import { LEADERSHIP_PERMISSIONS, STARTER_TEMPLATES, STAY_LEADER_PERMISSIONS, STAY_OFFICER_PERMISSIONS, WARD_INTAKE_PERMISSIONS, WARD_REVIEW_PERMISSIONS, WARD_SUBMIT_PERMISSIONS } from '../admin/starter-templates';
 import { CHART_UNITS, MOVE_SOURCE_TEAM_ID, MOVE_TARGET_TEAM_ID } from './pc02-unit-chart';
 import { runUnitChart, type RunResult } from './ap-so-do-pc02';
 
@@ -90,7 +90,7 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
     await cleanup();
     outDir = mkdtempSync(join(tmpdir(), 'so-do-pc02-'));
 
-    const keys = [...new Set([...OFFICER_PERMS, ...LEADERSHIP_PERMISSIONS, ...WARD_SUBMIT_PERMISSIONS, ...WARD_REVIEW_PERMISSIONS, ...WARD_INTAKE_PERMISSIONS, 'write:Role', 'read:Role'])];
+    const keys = [...new Set([...OFFICER_PERMS, ...LEADERSHIP_PERMISSIONS, ...WARD_SUBMIT_PERMISSIONS, ...WARD_REVIEW_PERMISSIONS, ...WARD_INTAKE_PERMISSIONS, ...STAY_OFFICER_PERMISSIONS, ...STAY_LEADER_PERMISSIONS, 'write:Role', 'read:Role'])];
     const perm: Record<string, string> = {};
     for (const key of keys) {
       const [action, subject] = key.split(':');
