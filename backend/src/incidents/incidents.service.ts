@@ -88,6 +88,7 @@ import {
   VALID_TRANSITIONS,
   PHASE_STATUSES,
   BUSINESS_RESULT_STATUSES,
+  assignmentMovesToVerification,
 } from './incidents.constants';
 import { resolveGroup, countByGroup } from '../common/status-groups.util';
 import { SettingsService } from '../settings/settings.service';
@@ -1549,6 +1550,10 @@ export class IncidentsService {
       );
     }
 
+    // The columns the register writes (decision, reasons, basis, restoration, limitation, review: K-02, BR-21) are not
+    // on these lists: a body that still carries them is accepted and they are left as the register keeps them
+    // (AC-115, BR-40). The limitation date follows the ACTIVE entry through `syncFromParent` below when a shared value
+    // changes (BR-34); it is never taken from the form, with or without an entry (AC-R06: the cell is read-only).
     const updateData: Record<string, unknown> = {};
     const fields = [
       'name',
@@ -1573,28 +1578,20 @@ export class IncidentsService {
       'canCuKhoiToCode',
       'soQuyetDinh',
       'lyDoKhongKhoiTo',
-      'lyDoTamDinhChiText',
       'diaChiXayRa',
       'capDoToiPham',
       'sdtNguoiToGiac',
       'diaChiNguoiToGiac',
       'cmndNguoiToGiac',
-      // ── TĐC VuViec fields ──────────────────────────────────────────────────
-      'lyDoTamDinhChiVuViec',
       'laCongNgheCaoVV',
-      'daRaSoatVV',
-      'ketQuaPhucHoiVuViec',
       // ── Field-parity hệ thống cũ (giai đoạn nguồn tin) ──
       'soQDPhanCongNguonTin',
       'canCuKhongKhoiTo',
-      'canCuTamDinhChi',
       'phanLoaiDanSuText',
       // ── Field-parity TĐC tracking + tiến độ khắc phục ──
       'tienDoKhacPhucTDC',
       'tdcKhacPhucLyDoBienPhap',
       'tdcKhacPhucBienBan',
-      'soQuyetDinhTamDinhChiVV',
-      'soQuyetDinhPhucHoiVV',
       // PR-6 — QĐ không khởi tố riêng + cờ tạm dừng
       'soQDKhongKhoiTo',
       'xacDinhVuViecTamDung',
@@ -1637,9 +1634,6 @@ export class IncidentsService {
       'ngayDeXuat',
       'ngayQuyetDinh',
       'ngayQDPhanCongNguonTin',
-      'ngayTamDinhChiVV',
-      'ngayPhucHoiVV',
-      'ngayHetThoiHieuVV',
       'ngayQDKhongKhoiTo',
       'ngayXayRa',
       // Field-parity đầy đủ — mốc ngày intake hệ cũ
@@ -1668,13 +1662,6 @@ export class IncidentsService {
     }
     if (dto.ngayVietDonChu !== undefined) {
       updateData.ngayVietDonChu = dto.ngayVietDonChu?.trim() || null;
-    }
-
-    // Alias: form gửi `lyDoTamDinhChi` → cột `lyDoTamDinhChiText` (mirror create ~422).
-    // Trước đây update whitelist chỉ có lyDoTamDinhChiText → giá trị bị drop thầm khi EDIT.
-    const lyDoTDC = dto.lyDoTamDinhChiText ?? dto.lyDoTamDinhChi;
-    if (lyDoTDC !== undefined) {
-      updateData.lyDoTamDinhChiText = lyDoTDC;
     }
 
     // MERGE metadata (dynamic legacy fields): giữ field cũ + ghi đè field sửa (an toàn data).
@@ -2923,6 +2910,10 @@ export class IncidentsService {
         dto.deadline ? new Date(dto.deadline) : undefined,
       )) === 'WRITE' && !!dto.deadline;
 
+    // A suspended incident keeps its status (AC-R12); the write is guarded on the status read, so a concurrent change
+    // of status is a conflict, never undone.
+    const toVerification =
+      !!dto.investigatorId && assignmentMovesToVerification(existing.status);
     let record: IncidentWithInvestigator;
     try {
       record = await this.prisma.incident.update({
@@ -2933,7 +2924,7 @@ export class IncidentsService {
             ? { investigatorId: dto.investigatorId }
             : {}),
           ...(writeDeadline ? { deadline: new Date(dto.deadline!) } : {}),
-          status: dto.investigatorId
+          status: toVerification
             ? IncidentStatus.DANG_XAC_MINH
             : existing.status,
           // Phân công cho điều tra viên là MỞ LẠI hồ sơ. Vụ việc đã kết thúc mà được phân
@@ -2942,7 +2933,7 @@ export class IncidentsService {
           ...machMocGiaiQuyet(
             'incident',
             existing.status,
-            dto.investigatorId ? IncidentStatus.DANG_XAC_MINH : existing.status,
+            toVerification ? IncidentStatus.DANG_XAC_MINH : existing.status,
             existing.ngayGiaiQuyet,
           ),
         },

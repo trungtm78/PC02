@@ -173,6 +173,36 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
     }
   });
 
+  it('a suspended incident (TAM_DINH_CHI) keeps its status: only the investigator is written, guarded on the status read (AC-R12)', async () => {
+    mockPrisma.incident.findMany.mockResolvedValue([
+      { id: 'inc-1', status: 'TAM_DINH_CHI' },
+      { id: 'inc-2', status: 'TIEP_NHAN' },
+    ]);
+    const updateCalls: any[] = [];
+    mockPrisma.$transaction.mockImplementation(async (cb: any) =>
+      cb({
+        incident: {
+          update: jest.fn().mockImplementation((args: any) => {
+            updateCalls.push(args);
+            return Promise.resolve({ id: args.where.id });
+          }),
+        },
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      }),
+    );
+
+    const result = await service.bulkAssign({
+      ...baseInput,
+      ids: ['inc-1', 'inc-2'],
+    });
+
+    expect(result.succeeded.map((s) => s.id)).toEqual(['inc-1', 'inc-2']);
+    const byId = new Map(updateCalls.map((call) => [call.where.id, call]));
+    expect(byId.get('inc-1').data).toEqual({ investigatorId: 'inv-1' });
+    expect(byId.get('inc-1').where.status).toBe('TAM_DINH_CHI');
+    expect(byId.get('inc-2').data.status).toBe('DANG_XAC_MINH');
+  });
+
   it('KHÔNG transition status khi chỉ assign team (no investigatorId)', async () => {
     const updateCalls: any[] = [];
     mockPrisma.$transaction.mockImplementation(async (cb: any) => {

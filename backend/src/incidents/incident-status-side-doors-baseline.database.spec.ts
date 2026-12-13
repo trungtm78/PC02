@@ -12,6 +12,7 @@ import {
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import { INCIDENT_REGISTER_COLUMNS } from '../stay-register/stay-status-writers.allowlist';
 import { IncidentsBulkService } from './bulk/incidents.bulk.service';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
 import { IncidentsService } from './incidents.service';
@@ -20,13 +21,15 @@ import { IncidentsService } from './incidents.service';
  * REGRESSION CONTRACT: the side doors through which the status of an incident (Vụ việc) changes, or the columns the
  * suspension register will own are written, TODAY, outside the status door `PATCH /incidents/:id/status`. Pinned on a
  * real PostgreSQL BEFORE the register closes them, so that the change can show what it altered (SPEC BR-40, AC-R12,
- * AC-115; as-is H11, H13, H14, H16; review fix F4).
+ * AC-115; as-is H11, H13, H14, H16; review fix F4). Task 109 closed (a) and (c) for Tạm đình chỉ; the groups it
+ * changed say so.
  *
  * (a) Assigning an investigator, one by one (`assignInvestigator`) and in bulk (`bulkAssign`), moves every incident
- *     that is not finished to DANG_XAC_MINH, a suspended one (TAM_DINH_CHI) included. The tests that pin the
- *     suspended case say in their title that Task 109 changes them (AC-R12: only the investigator changes).
- * (c) The direct edit `PUT /incidents/:id` writes the suspension, restoration and limitation columns it is sent
- *     (AC-115 turns them read-only on this path); it never writes the status.
+ *     that is not finished to DANG_XAC_MINH, except a suspended one (TAM_DINH_CHI): since Task 109 only its
+ *     investigator (and team) changes, it stays suspended and its register entry stays ACTIVE (AC-R12).
+ * (c) The direct edit `PUT /incidents/:id` ignores the columns the register writes (suspension, restoration,
+ *     limitation, review) it is sent, with no error, and saves the other cells (AC-115, since Task 109); it never
+ *     writes the status.
  * (d) A soft delete is possible only at TIEP_NHAN.
  * (e) The legacy-migration CLI writes the status straight into the table. It is only LISTED, in
  *     `src/stay-register/stay-status-writers.inventory.md`; it is never run from a test.
@@ -99,6 +102,31 @@ run('the status side doors of an incident, on PostgreSQL', () => {
     });
     return row.id;
   };
+  /** The ACTIVE suspension entry of the register linked to an incident, as the door leaves it. */
+  const openEntry = async (
+    incidentId: string,
+    over: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+  ) => {
+    n += 1;
+    return scratch.db.stayEntry.create({
+      data: {
+        code: `${tag}-E${n}`,
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        incidentId,
+        source: 'FROM_INCIDENT',
+        previousStatus: S.DANG_XAC_MINH,
+        decisionNumber: SUSPENDED_COLUMNS.soQuyetDinhTamDinhChiVV,
+        decisionDate: new Date(DAY_ISO),
+        reasonCodes: [...SUSPENDED_COLUMNS.lyDoTamDinhChiVuViec],
+        assignedTeamId: id.team,
+        everLinked: true,
+        ...over,
+      },
+    });
+  };
+  const entryOf = (entryId: string) =>
+    scratch.db.stayEntry.findUniqueOrThrow({ where: { id: entryId } });
   const stored = (incidentId: string) =>
     scratch.db.incident.findUniqueOrThrow({ where: { id: incidentId } });
   const history = (incidentId: string) =>
@@ -221,11 +249,24 @@ run('the status side doors of an incident, on PostgreSQL', () => {
           select: { id: true },
         })
       ).map((row) => row.id);
+      const entries = (
+        await db.stayEntry.findMany({
+          where: {
+            OR: [{ incidentId: { in: mine } }, { code: { startsWith: tag } }],
+          },
+          select: { id: true },
+        })
+      ).map((row) => row.id);
       await db.auditLog.deleteMany({
         where: {
-          OR: [{ userId: { in: users } }, { subjectId: { in: mine } }],
+          OR: [
+            { userId: { in: users } },
+            { subjectId: { in: [...mine, ...entries] } },
+          ],
         },
       });
+      // The history rows of an entry go with it (cascade).
+      await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
       await db.bulkOperation.deleteMany({ where: { actorId: { in: users } } });
       await db.incidentStatusHistory.deleteMany({
         where: { incidentId: { in: mine } },
@@ -271,15 +312,21 @@ run('the status side doors of an incident, on PostgreSQL', () => {
       },
     );
 
-    it('BEHAVIOUR THAT CHANGES IN TASK 109: a suspended incident (TAM_DINH_CHI) is taken out of suspension to DANG_XAC_MINH by the assignment, with no decision and no history row', async () => {
+    // Task 109 changed this group (AC-R12, BR-40): until then the assignment moved a suspended incident to
+    // DANG_XAC_MINH, with no decision and no history row.
+    it('a suspended incident (TAM_DINH_CHI) stays suspended: only the investigator changes, no history row, its register entry stays ACTIVE and untouched (AC-R12)', async () => {
       const incidentId = await make(S.TAM_DINH_CHI);
+      const entry = await openEntry(incidentId);
       const before = await stored(incidentId);
-      await assignOne(incidentId, { investigatorId: id.investigator });
+      const result = await assignOne(incidentId, {
+        investigatorId: id.investigator,
+      });
+      expect(result).toMatchObject({ success: true });
       const after = await stored(incidentId);
-      expect(after.status).toBe(S.DANG_XAC_MINH);
-      // Only the investigator, the status and the stamp change: the suspension columns stay as if still suspended.
+      expect(after.status).toBe(S.TAM_DINH_CHI);
+      expect(after.investigatorId).toBe(id.investigator);
       expect(changedColumns(before, after)).toEqual(
-        ['investigatorId', 'status', 'updatedAt'].sort(),
+        ['investigatorId', 'updatedAt'].sort(),
       );
       expect(after).toMatchObject({
         soQuyetDinhTamDinhChiVV: '12/QĐ-TĐC',
@@ -291,9 +338,27 @@ run('the status side doors of an incident, on PostgreSQL', () => {
       });
       expect(iso(after.ngayTamDinhChiVV)).toBe(DAY_ISO);
       expect(await history(incidentId)).toHaveLength(0);
+      expect(await entryOf(entry.id)).toEqual(entry);
       expect((await audits(incidentId)).map((a) => a.action)).toEqual([
         'INCIDENT_ASSIGNED',
       ]);
+    });
+
+    it('a suspended incident assigned an investigator and a team together changes both, and stays suspended (AC-R12)', async () => {
+      const incidentId = await make(S.TAM_DINH_CHI);
+      const entry = await openEntry(incidentId);
+      const before = await stored(incidentId);
+      await assignOne(incidentId, {
+        investigatorId: id.other,
+        assignedTeamId: id.otherTeam,
+      });
+      const after = await stored(incidentId);
+      expect(after.status).toBe(S.TAM_DINH_CHI);
+      expect(changedColumns(before, after)).toEqual(
+        ['assignedTeamId', 'investigatorId', 'updatedAt'].sort(),
+      );
+      expect(await history(incidentId)).toHaveLength(0);
+      expect((await entryOf(entry.id)).status).toBe('ACTIVE');
     });
 
     it.each(OPEN)(
@@ -335,8 +400,11 @@ run('the status side doors of an incident, on PostgreSQL', () => {
         expect((await stored(incidentId)).status).toBe(S.DANG_XAC_MINH);
     });
 
-    it('BEHAVIOUR THAT CHANGES IN TASK 109: a suspended incident (TAM_DINH_CHI) in a bulk assignment is taken out of suspension to DANG_XAC_MINH, with no decision and no history row', async () => {
+    // Task 109 changed this group (AC-R12, BR-40): until then a bulk assignment moved a suspended incident to
+    // DANG_XAC_MINH, with no decision and no history row.
+    it('a suspended incident (TAM_DINH_CHI) in a bulk assignment stays suspended: only the investigator changes, no history row, its register entry stays ACTIVE and untouched (AC-R12)', async () => {
       const incidentId = await make(S.TAM_DINH_CHI);
+      const entry = await openEntry(incidentId);
       const before = await stored(incidentId);
       const result = await assignMany([incidentId], {
         investigatorId: id.investigator,
@@ -345,15 +413,31 @@ run('the status side doors of an incident, on PostgreSQL', () => {
         { id: incidentId, data: { incidentId } },
       ]);
       const after = await stored(incidentId);
-      expect(after.status).toBe(S.DANG_XAC_MINH);
+      expect(after.status).toBe(S.TAM_DINH_CHI);
+      expect(after.investigatorId).toBe(id.investigator);
       expect(changedColumns(before, after)).toEqual(
-        ['investigatorId', 'status', 'updatedAt'].sort(),
+        ['investigatorId', 'updatedAt'].sort(),
       );
       expect(after.soQuyetDinhTamDinhChiVV).toBe('12/QĐ-TĐC');
       expect(await history(incidentId)).toHaveLength(0);
+      expect(await entryOf(entry.id)).toEqual(entry);
       expect((await audits(incidentId)).map((a) => a.action)).toEqual([
         'INCIDENT_ASSIGNED',
       ]);
+    });
+
+    it('a bulk assignment mixing suspended and open incidents moves only the open ones to DANG_XAC_MINH (AC-R12)', async () => {
+      const suspended = await make(S.TAM_DINH_CHI);
+      const open = await make(S.TIEP_NHAN);
+      const result = await assignMany([suspended, open], {
+        investigatorId: id.investigator,
+      });
+      expect(result.succeeded.map((r) => r.id).sort()).toEqual(
+        [suspended, open].sort(),
+      );
+      expect((await stored(suspended)).status).toBe(S.TAM_DINH_CHI);
+      expect((await stored(open)).status).toBe(S.DANG_XAC_MINH);
+      expect((await stored(suspended)).investigatorId).toBe(id.investigator);
     });
 
     it('a bulk assignment of a team alone leaves every status as it is, suspension included', async () => {
@@ -377,8 +461,10 @@ run('the status side doors of an incident, on PostgreSQL', () => {
     });
   });
 
-  describe('(c) the direct edit PUT /incidents/:id (update, as-is H13)', () => {
-    /** Every column the register will own that this path writes today, with a value unlike the stored one. */
+  // Task 109 changed this group (AC-115, BR-40): until then the edit wrote every one of these columns it was sent, and
+  // `daRaSoatVV` / `ketQuaPhucHoiVuViec` were refused at the pipe (400).
+  describe('(c) the direct edit PUT /incidents/:id ignores the columns the register writes (update, as-is H13, AC-115)', () => {
+    /** Every column the register writes that a request may carry, with a value unlike the stored one. */
     const REGISTER_COLUMNS_IN_THE_REQUEST = {
       soQuyetDinhTamDinhChiVV: '99/QĐ-EDIT',
       ngayTamDinhChiVV: '2026-04-01',
@@ -387,61 +473,97 @@ run('the status side doors of an incident, on PostgreSQL', () => {
       canCuTamDinhChi: 'edited basis',
       soQuyetDinhPhucHoiVV: '5/QĐ-PH',
       ngayPhucHoiVV: '2026-05-02',
+      ketQuaPhucHoiVuViec: 'DANG_XAC_MINH',
       ngayHetThoiHieuVV: '2031-06-03',
+      daRaSoatVV: true,
     };
+    /** The alias the form used to send the reason text under (`lyDoTamDinhChi` → `lyDoTamDinhChiText`). */
+    const REASON_ALIAS = { lyDoTamDinhChi: 'edited reason through the alias' };
+    /** Cells of the record that are not the register's: saved as before. */
+    const OTHER_CELLS = {
+      ghiChuKhac: 'a note typed on the form',
+      tienDoKhacPhucTDC: 'progress typed on the form',
+    };
+    /** The limitation date the register computed and wrote on both places. */
+    const REGISTER_LIMITATION = '2031-01-01T00:00:00.000Z';
 
-    it('writes the suspension, restoration and limitation columns it is sent on a suspended incident, and leaves the status alone', async () => {
-      const incidentId = await make(S.TAM_DINH_CHI);
+    it('on a suspended incident with an ACTIVE entry: succeeds, saves the other cells, and every register column keeps the value of the register', async () => {
+      const incidentId = await make(S.TAM_DINH_CHI, {
+        ngayHetThoiHieuVV: new Date(REGISTER_LIMITATION),
+      });
+      const entry = await openEntry(incidentId, {
+        limitationEndsOn: new Date(REGISTER_LIMITATION),
+      });
       const before = await stored(incidentId);
       const result = await edit(incidentId, {
         ...REGISTER_COLUMNS_IN_THE_REQUEST,
-        daRaSoatVV: true,
-        ketQuaPhucHoiVuViec: 'DANG_XAC_MINH',
+        ...REASON_ALIAS,
+        ...OTHER_CELLS,
       });
       expect(result).toMatchObject({ success: true });
       const after = await stored(incidentId);
       expect(changedColumns(before, after)).toEqual(
-        [
-          'canCuTamDinhChi',
-          'daRaSoatVV',
-          'ketQuaPhucHoiVuViec',
-          'lyDoTamDinhChiText',
-          'lyDoTamDinhChiVuViec',
-          'ngayHetThoiHieuVV',
-          'ngayPhucHoiVV',
-          'ngayTamDinhChiVV',
-          'soQuyetDinhPhucHoiVV',
-          'soQuyetDinhTamDinhChiVV',
-          'updatedAt',
-        ].sort(),
+        [...Object.keys(OTHER_CELLS), 'updatedAt'].sort(),
       );
-      expect(after).toMatchObject({
-        status: S.TAM_DINH_CHI,
-        soQuyetDinhTamDinhChiVV: '99/QĐ-EDIT',
-        lyDoTamDinhChiVuViec: ['BAT_KHA_KHANG'],
-        lyDoTamDinhChiText: 'edited reason text',
-        canCuTamDinhChi: 'edited basis',
-        soQuyetDinhPhucHoiVV: '5/QĐ-PH',
-        daRaSoatVV: true,
-        ketQuaPhucHoiVuViec: 'DANG_XAC_MINH',
-        soLanTamDinhChiVV: 1,
-      });
-      expect(iso(after.ngayTamDinhChiVV)).toBe('2026-04-01T00:00:00.000Z');
-      expect(iso(after.ngayPhucHoiVV)).toBe('2026-05-02T00:00:00.000Z');
-      expect(iso(after.ngayHetThoiHieuVV)).toBe('2031-06-03T00:00:00.000Z');
+      expect(after).toMatchObject({ status: S.TAM_DINH_CHI, ...OTHER_CELLS });
+      expect(iso(after.ngayHetThoiHieuVV)).toBe(REGISTER_LIMITATION);
+      expect(await entryOf(entry.id)).toEqual(entry);
       expect(await history(incidentId)).toHaveLength(0);
       expect((await audits(incidentId)).map((a) => a.action)).toEqual([
         'INCIDENT_UPDATED',
       ]);
     });
 
-    it('writes the same columns on an incident that is not suspended, which stays in its status', async () => {
-      const incidentId = await make(S.DANG_XAC_MINH);
-      await edit(incidentId, REGISTER_COLUMNS_IN_THE_REQUEST);
+    it('on an incident with no register entry: the register columns stay as stored (a legacy limitation date included), the other cells are saved', async () => {
+      const legacyLimitation = '2030-02-02T00:00:00.000Z';
+      const incidentId = await make(S.DANG_XAC_MINH, {
+        ngayHetThoiHieuVV: new Date(legacyLimitation),
+      });
+      const before = await stored(incidentId);
+      await edit(incidentId, {
+        ...REGISTER_COLUMNS_IN_THE_REQUEST,
+        ...REASON_ALIAS,
+        ...OTHER_CELLS,
+      });
       const after = await stored(incidentId);
+      expect(changedColumns(before, after)).toEqual(
+        [...Object.keys(OTHER_CELLS), 'updatedAt'].sort(),
+      );
       expect(after.status).toBe(S.DANG_XAC_MINH);
-      expect(after.soQuyetDinhTamDinhChiVV).toBe('99/QĐ-EDIT');
-      expect(iso(after.ngayTamDinhChiVV)).toBe('2026-04-01T00:00:00.000Z');
+      expect(iso(after.ngayHetThoiHieuVV)).toBe(legacyLimitation);
+    });
+
+    it('an empty limitation cell (null) does not clear the date either', async () => {
+      const incidentId = await make(S.TAM_DINH_CHI, {
+        ngayHetThoiHieuVV: new Date(REGISTER_LIMITATION),
+      });
+      await openEntry(incidentId, {
+        limitationEndsOn: new Date(REGISTER_LIMITATION),
+      });
+      await edit(incidentId, { ngayHetThoiHieuVV: null, ...OTHER_CELLS });
+      expect(iso((await stored(incidentId)).ngayHetThoiHieuVV)).toBe(
+        REGISTER_LIMITATION,
+      );
+    });
+
+    it("a shared value edited in the same request still moves the ACTIVE entry, and the record's limitation date is the entry's, never the one sent (BR-34)", async () => {
+      const incidentId = await make(S.TAM_DINH_CHI, {
+        ngayXayRa: new Date('1970-03-08T00:00:00.000Z'),
+      });
+      const entry = await openEntry(incidentId, {
+        occurredOn: new Date('1970-03-08T00:00:00.000Z'),
+      });
+      await edit(incidentId, {
+        capDoToiPham: 'NGHIEM_TRONG',
+        ngayHetThoiHieuVV: '2031-06-03',
+      });
+      const moved = await entryOf(entry.id);
+      expect(moved.severity).toBe('NGHIEM_TRONG');
+      expect(moved.limitationEndsOn).not.toBeNull();
+      const after = await stored(incidentId);
+      expect(after.capDoToiPham).toBe('NGHIEM_TRONG');
+      expect(iso(after.ngayHetThoiHieuVV)).toBe(iso(moved.limitationEndsOn));
+      expect(iso(after.ngayHetThoiHieuVV)).not.toBe('2031-06-03T00:00:00.000Z');
     });
 
     it('a status handed to the service is not written', async () => {
@@ -456,29 +578,39 @@ run('the status side doors of an incident, on PostgreSQL', () => {
     });
 
     describe('the request body at the global validation pipe', () => {
-      it('lets the eight suspension, restoration and limitation columns of the request through', async () => {
+      it('lets every register column of the request through, review and restoration result included (an older body is not refused)', async () => {
         const dto = (await throughPipe({
           ...REGISTER_COLUMNS_IN_THE_REQUEST,
+          ...REASON_ALIAS,
         })) as Record<string, unknown>;
         // The request type declares every field: the ones the body did not carry are there as undefined.
         const carried = Object.keys(dto).filter((k) => dto[k] !== undefined);
         expect(carried.sort()).toEqual(
-          Object.keys(REGISTER_COLUMNS_IN_THE_REQUEST).sort(),
+          Object.keys({
+            ...REGISTER_COLUMNS_IN_THE_REQUEST,
+            ...REASON_ALIAS,
+          }).sort(),
         );
       });
 
-      it.each([
-        ['daRaSoatVV', true],
-        ['ketQuaPhucHoiVuViec', 'DANG_XAC_MINH'],
-        ['status', S.DANG_XAC_MINH],
-      ])(
-        'refuses a body carrying %s (400): the request type does not declare it',
-        async (key, value) => {
-          await expect(throughPipe({ [key]: value })).rejects.toMatchObject({
-            status: 400,
-          });
+      it.each(
+        INCIDENT_REGISTER_COLUMNS.filter(
+          (column) => !(column in REGISTER_COLUMNS_IN_THE_REQUEST),
+        ),
+      )(
+        'the register column %s, which the request above does not carry, is not declared by the request type (400)',
+        async (column) => {
+          await expect(
+            throughPipe({ [column]: column === 'soLanTamDinhChiVV' ? 2 : 'x' }),
+          ).rejects.toMatchObject({ status: 400 });
         },
       );
+
+      it('refuses a body carrying status (400): the request type does not declare it', async () => {
+        await expect(
+          throughPipe({ status: S.DANG_XAC_MINH }),
+        ).rejects.toMatchObject({ status: 400 });
+      });
     });
   });
 

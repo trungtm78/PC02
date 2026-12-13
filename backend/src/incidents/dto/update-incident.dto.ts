@@ -4,6 +4,7 @@ import {
   IsString,
   IsOptional,
   IsBoolean,
+  IsEnum,
   IsArray,
   IsObject,
   MaxLength,
@@ -12,6 +13,7 @@ import {
 import { IsEdtfNgayThat } from '../../common/validators/is-edtf-ngay-that.validator';
 import {
   CapDoToiPham,
+  KetQuaPhucHoiVuViec,
   LoaiNguonTin,
   LyDoKhongKhoiTo,
   LyDoTamDinhChiVuViec,
@@ -224,8 +226,8 @@ export class UpdateIncidentDto {
   @IsString()
   phanLoaiDanSuText?: string;
 
-  // Field-parity TĐC vụ việc — PHẢI khớp CreateIncidentDto + whitelist update (incidents.service).
-  // Trước đây thiếu ở UpdateIncidentDto → forbidNonWhitelisted 400 khi EDIT (nhập-không-lưu).
+  // Suspension, restoration and limitation columns: since Task 109 written only by the register (BR-21). Still declared
+  // so that the form's body is not refused (forbidNonWhitelisted); `update` ignores them (AC-115, BR-40).
   @IsOptional()
   @IsString()
   soQuyetDinhTamDinhChiVV?: string;
@@ -246,6 +248,16 @@ export class UpdateIncidentDto {
   @IsOptional()
   @IsNgayThat()
   ngayHetThoiHieuVV?: string;
+
+  // Review flag and restoration result: written only by the register (BR-21). Declared so that a body still carrying
+  // them is not refused; the service ignores them like the other register columns above (AC-115, BR-40).
+  @IsOptional()
+  @IsBoolean()
+  daRaSoatVV?: boolean;
+
+  @IsOptional()
+  @IsEnum(KetQuaPhucHoiVuViec)
+  ketQuaPhucHoiVuViec?: KetQuaPhucHoiVuViec;
 
   // Field khắc phục TĐC + CNC — form GỬI khi update, có trong whitelist service nhưng trước thiếu DTO → 400.
   @IsOptional()

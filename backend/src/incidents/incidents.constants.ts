@@ -108,5 +108,14 @@ export const REGISTER_RESTORE_TRANSITIONS: Record<string, IncidentStatus[]> = {
   ],
 };
 
+/**
+ * Whether assigning an investigator moves an incident to Đang xác minh, one by one and in bulk. A suspended incident
+ * stays suspended: only the register's door takes it out of Tạm đình chỉ, so only its investigator changes (AC-R12,
+ * BR-40). Every other status that accepts an assignment moves as before.
+ */
+export function assignmentMovesToVerification(status: IncidentStatus): boolean {
+  return status !== IncidentStatus.TAM_DINH_CHI;
+}
+
 /** The status the history marks a restoration with, between Tạm đình chỉ and the status before. */
 export const RESTORE_MARKER_STATUS = IncidentStatus.PHUC_HOI_NGUON_TIN;

@@ -178,11 +178,11 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
   {
     file: 'incidents/incidents.service.ts',
     fn: 'IncidentsService.update',
-    writes: { registerColumns: 1, opaque: 1 },
+    writes: { opaque: 1 },
     suspension: 'CLOSED_BY_TASK_109',
     inventory: [],
     reason:
-      'PUT /incidents/:id: no status; writes the register columns through the dynamic key updateData[f] (as-is H13, AC-115).',
+      'PUT /incidents/:id: no status; since Task 109 the lists behind the dynamic key updateData[f] hold no register column, a body carrying them is ignored (as-is H13, AC-115).',
   },
   {
     file: 'incidents/incidents.service.ts',
@@ -216,7 +216,7 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     suspension: 'CLOSED_BY_TASK_109',
     inventory: ['I5'],
     reason:
-      'PATCH /incidents/:id/assign: Đang xác minh with an investigator, else the status it had (as-is H11).',
+      'PATCH /incidents/:id/assign: Đang xác minh with an investigator, else the status it had; a suspended incident keeps Tạm đình chỉ (as-is H11, AC-R12, Task 109).',
   },
   {
     file: 'incidents/incidents.service.ts',
@@ -233,7 +233,7 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     suspension: 'CLOSED_BY_TASK_109',
     inventory: ['I7'],
     reason:
-      'POST /incidents/bulk-assign: the literal Đang xác minh, also for a suspended incident until Task 109 (as-is H11).',
+      'POST /incidents/bulk-assign: the literal Đang xác minh with an investigator; a suspended incident keeps Tạm đình chỉ since Task 109 (as-is H11, AC-R12).',
   },
   // ── Other modules ──
   {

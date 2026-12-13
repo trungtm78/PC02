@@ -10,7 +10,10 @@ import type { DataScope } from '../../auth/services/unit-scope.service';
 import { buildScopeFilter } from '../../common/utils/scope-filter.util';
 import { BcaExcelHelper } from '../../common/bca-excel.helper';
 import { INCIDENT_STATUS_LABEL } from '../../common/constants/status-labels.constants';
-import { TERMINAL_STATUSES } from '../incidents.constants';
+import {
+  TERMINAL_STATUSES,
+  assignmentMovesToVerification,
+} from '../incidents.constants';
 import { runBulk } from '../../common/bulk/run-bulk';
 import type { BulkResult, BulkSkippedItem } from '../../common/bulk/run-bulk';
 type IncidentWriteSnapshot = Pick<
@@ -182,9 +185,10 @@ export class IncidentsBulkService {
               ...(input.investigatorId
                 ? { investigatorId: input.investigatorId }
                 : {}),
-              // Codex post-deploy P2: khi assign investigator → transition DANG_XAC_MINH
-              // (match single-assign invariant ở incidents.service.ts:1127).
-              ...(input.investigatorId
+              // An investigator moves the incident to DANG_XAC_MINH, as the single assignment does; a suspended one
+              // keeps its status (AC-R12), guarded on the status read above.
+              ...(input.investigatorId &&
+              assignmentMovesToVerification(snapshot.status)
                 ? { status: IncidentStatus.DANG_XAC_MINH }
                 : {}),
             },
