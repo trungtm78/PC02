@@ -26,6 +26,7 @@ import { OTimKiemThe, DanhSachThe, useTheTimKiem } from '@/components/shared/Lis
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
 import { TIM_KIEM_DANH_MUC } from '@/shared/tim-kiem/generated';
 import { crimeDefaults } from '@/locales/crimeDefaults.vi';
+import { stayDirectoryTypes } from '@/locales/stayDirectoryTypes.vi';
 import { CrimeDefaultSeverityPanel } from './CrimeDefaultSeverityPanel';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -78,6 +79,8 @@ const DIRECTORY_TYPE_LABELS: Record<string, string> = {
   UNIT:               'Đơn vị công an',
   CRIME:              'Tội danh (BLHS)',
   [CRIME_ARTICLE_TYPE]: crimeDefaults.typeLabel,
+  // The suspension / discontinuation register's three types.
+  ...stayDirectoryTypes,
   INCIDENT_TYPE:      'Loại vụ việc',
   INCIDENT_LEVEL:     'Mức độ nghiêm trọng',
   CASE_CLASSIFICATION:'Phân loại vụ án',
