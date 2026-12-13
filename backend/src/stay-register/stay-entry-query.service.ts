@@ -153,8 +153,33 @@ export interface StayListQuery {
   tk?: string | readonly string[];
 }
 
+/**
+ * What a row of the list shows beside the columns of the entry (AC-02): the names behind its ids, the number of its
+ * accused and the last review that counts (BR-13: neither corrected nor itself a correction).
+ */
+const LIST_ROW_RELATIONS = {
+  crime: { select: { articleNo: true, name: true } },
+  fileStatus: { select: { name: true } },
+  resolutionResult: { select: { name: true } },
+  assignedTeam: { select: { name: true } },
+  custodyOfficer: {
+    select: { firstName: true, lastName: true, username: true },
+  },
+  reviews: {
+    where: { correctsReviewId: null, correctedBy: { none: {} } },
+    orderBy: [{ reviewedOn: 'desc' }, { createdAt: 'desc' }],
+    take: 1,
+    select: { reviewedOn: true },
+  },
+  _count: { select: { accused: true } },
+} satisfies Prisma.StayEntryInclude;
+
+export type StayListItem = Prisma.StayEntryGetPayload<{
+  include: typeof LIST_ROW_RELATIONS;
+}>;
+
 export interface StayListPage {
-  items: StayEntry[];
+  items: StayListItem[];
   total: number;
   page: number;
   pageSize: number;
@@ -206,6 +231,7 @@ export class StayEntryQueryService {
     const [items, total] = await Promise.all([
       this.prisma.stayEntry.findMany({
         where,
+        include: LIST_ROW_RELATIONS,
         orderBy: [
           { limitationEndsOn: { sort: 'asc', nulls: 'last' } },
           { code: 'asc' },

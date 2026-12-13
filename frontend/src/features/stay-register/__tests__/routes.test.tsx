@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { FeatureFlagsProvider, RETRY_DELAYS_MS } from '@/lib/features/FeatureFlagsContext';
@@ -21,11 +22,13 @@ const flag = (enabled: boolean): FeatureFlag => ({
 
 function open(path: string, flags?: FeatureFlag[]) {
   return render(
-    <FeatureFlagsProvider initialFlags={flags}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>{renderStayRegisterRoutes()}</Routes>
-      </MemoryRouter>
-    </FeatureFlagsProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <FeatureFlagsProvider initialFlags={flags}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>{renderStayRegisterRoutes()}</Routes>
+        </MemoryRouter>
+      </FeatureFlagsProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -41,11 +44,14 @@ const SCREENS: [string, string][] = [
   ['/so-dinh-chi/abc/edit', L.titles[DISCONTINUATION].edit],
 ];
 
-const heading = (name: string) => screen.findByRole('heading', { name });
+// The screens are loaded lazily: the first one of a run also transforms its chunk, which takes over a second on a
+// busy machine.
+const heading = (name: string) => screen.findByRole('heading', { name }, { timeout: 10_000 });
 
 describe('stay register routes', () => {
   beforeEach(() => {
-    vi.mocked(api.get).mockReset();
+    // What a list screen reads once it is open: an empty page.
+    vi.mocked(api.get).mockReset().mockResolvedValue({ data: { items: [], total: 0, page: 1, pageSize: 20 } });
   });
 
   it.each(SCREENS)('%s opens its screen while the switch is on', async (path, title) => {

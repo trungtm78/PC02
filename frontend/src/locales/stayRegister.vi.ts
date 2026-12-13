@@ -2,7 +2,7 @@
  * Vietnamese texts of the "Sổ Tạm đình chỉ" and "Sổ Đình chỉ" registers. The server answers with CODES
  * (`backend/src/stay-register`); the sentences are here. `errors.test.ts` fails when a code has none.
  */
-import { StayRegisterKind } from '@/shared/enums/generated';
+import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 
 export const stayRegister = {
   menu: {
@@ -26,6 +26,53 @@ export const stayRegister = {
       view: 'Chi tiết bản ghi sổ đình chỉ',
       edit: 'Cập nhật bản ghi sổ đình chỉ',
     },
+  },
+
+  /** The lists of the registers (AC-02, AC-09). */
+  list: {
+    create: 'Tạo mới',
+    open: (code: string) => `Mở bản ghi ${code}`,
+    /** The name of the tabs of the two kinds of record. */
+    kinds: { [StayRecordKind.INCIDENT]: 'Vụ việc', [StayRecordKind.CASE]: 'Vụ án' },
+    kindTab: (kind: string, count: string) => `${kind} (${count})`,
+    columns: {
+      code: 'Mã',
+      crime: 'Điều luật',
+      crimeAbbreviation: 'Tội danh',
+      content: 'Nội dung',
+      receivedOn: 'Ngày tiếp nhận',
+      occurredOn: 'Ngày xảy ra',
+      severity: 'Phân loại',
+      assignmentDecision: 'QĐ phân công',
+      prosecutionDecision: 'QĐ khởi tố vụ án',
+      accusedCount: 'Số bị can',
+      suspensionDecision: 'QĐ TĐC',
+      legalBasis: 'Căn cứ',
+      limitationEndsOn: 'Thời hiệu',
+      fileStatus: 'Tình trạng hồ sơ',
+      resolutionResult: 'Kết quả giải quyết',
+      custodyTeam: 'Đơn vị lưu giữ',
+      custodyOfficer: 'Cán bộ quản lý',
+      lastReview: 'Rà soát gần nhất',
+      status: 'Trạng thái',
+      note: 'Ghi chú',
+    },
+    crime: (articleNo: number, name: string) => `Điều ${articleNo} · ${name}`,
+    empty: (kind: string) => `Sổ chưa có bản ghi ${kind} nào`,
+    emptyHint: 'Bấm "Tạo mới" để thêm bản ghi đầu tiên.',
+    emptyReadOnly: 'Chưa có bản ghi nào trong phạm vi bạn được xem. Bản ghi mới do người có quyền thêm nhập vào.',
+    loadFailed: 'Không tải được danh sách. Dữ liệu trong sổ không bị ảnh hưởng.',
+    retry: 'Thử lại',
+  },
+
+  /** The status of an entry; the server words the same codes (`STAY_ENTRY_STATUS_LABEL`). */
+  status: {
+    [StayEntryStatus.ACTIVE]: 'Đang hiệu lực',
+    [StayEntryStatus.RESTORED]: 'Đã phục hồi',
+    [StayEntryStatus.EXPIRED]: 'Hết thời hiệu',
+    [StayEntryStatus.MOVED_TO_DISCONTINUATION]: 'Chuyển đình chỉ',
+    [StayEntryStatus.MERGED]: 'Đã gộp',
+    [StayEntryStatus.RECONCILED]: 'Đóng do đối soát',
   },
 
   notFound: {

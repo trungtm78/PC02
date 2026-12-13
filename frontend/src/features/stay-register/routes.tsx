@@ -7,6 +7,7 @@ import { StayRegisterGate } from './components/StayRegisterGate';
 import { STAY_PATHS } from './menu';
 
 const StayRegisterTitlePage = lazy(() => import('@/pages/stay-register/StayRegisterTitlePage'));
+const SuspensionRegisterListPage = lazy(() => import('@/pages/stay-register/SuspensionRegisterListPage'));
 
 /**
  * The same four addresses for each register: the list, a new entry, an entry to read and the same entry to edit. The
@@ -20,7 +21,11 @@ function routesOf(register: StayRegisterKind): ReactElement[] {
       path={list}
       element={wrapRoute(
         <StayRegisterGate>
-          <StayRegisterTitlePage register={register} screen="list" />
+          {register === StayRegisterKind.SUSPENSION ? (
+            <SuspensionRegisterListPage />
+          ) : (
+            <StayRegisterTitlePage register={register} screen="list" />
+          )}
         </StayRegisterGate>,
       )}
     />,

@@ -1102,4 +1102,115 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       }
     });
   });
+
+  describe('what a row of the list names beside the ids of the entry (AC-02)', () => {
+    const made: { crime?: string; directories: string[] } = { directories: [] };
+    let namedEntry: string;
+
+    const row = async (code: string) => {
+      const page = await service.list(reader(holder('ALL')), {
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        tk: [`ma~${code}`],
+      });
+      expect(page.items.map((item) => item.code)).toEqual([code]);
+      return page.items[0];
+    };
+
+    beforeAll(async () => {
+      made.crime = (
+        await db.crime.create({
+          data: {
+            code: `${tag}-D9173`,
+            name: `${tag} crime`,
+            articleNo: 9173,
+            chapter: 'XVI',
+          },
+        })
+      ).id;
+      for (const [type, name] of [
+        ['STAY_FILE_STATUS', 'file status'],
+        ['STAY_RESOLUTION_RESULT', 'result'],
+      ] as const) {
+        made.directories.push(
+          (
+            await db.directory.create({
+              data: { type, code: `${tag}-${type}`, name: `${tag} ${name}` },
+            })
+          ).id,
+        );
+      }
+      await db.user.update({
+        where: { id: id.mate },
+        data: { lastName: 'Nguyen Van', firstName: 'An' },
+      });
+      const created = await entry('SUSPENSION', 'named', {
+        assignedTeamId: id.B,
+        custodyOfficerId: id.mate,
+        crimeId: made.crime,
+        fileStatusId: made.directories[0],
+        resolutionResultId: made.directories[1],
+      });
+      namedEntry = created.id;
+      await db.stayEntryAccused.createMany({
+        data: [
+          { entryId: namedEntry, fullName: `${tag} one`, position: 1 },
+          { entryId: namedEntry, fullName: `${tag} two`, position: 2 },
+        ],
+      });
+      const review = (day: string, correctsReviewId: string | null = null) =>
+        db.stayEntryReview.create({
+          data: {
+            entryId: namedEntry,
+            reviewedOn: new Date(day),
+            period: 'MONTH',
+            createdById: id.mate,
+            correctsReviewId,
+          },
+        });
+      await review('2026-03-05');
+      await review('2026-05-05');
+      // The latest review is struck through by a correction: neither of the two counts (BR-13).
+      const wrong = await review('2026-08-05');
+      await review('2026-09-05', wrong.id);
+    });
+
+    afterAll(async () => {
+      await db.stayEntry.deleteMany({ where: { id: namedEntry } });
+      await db.crime.deleteMany({ where: { id: made.crime } });
+      await db.directory.deleteMany({
+        where: { id: { in: made.directories } },
+      });
+    });
+
+    it('names the article, the catalogue values, the custody team and officer, the accused count and the last review that counts', async () => {
+      const item = await row(`${tag}-SUSPENSION-named`);
+      expect(item).toMatchObject({
+        crime: { articleNo: 9173, name: `${tag} crime` },
+        fileStatus: { name: `${tag} file status` },
+        resolutionResult: { name: `${tag} result` },
+        assignedTeam: { name: `${tag} B` },
+        custodyOfficer: { firstName: 'An', lastName: 'Nguyen Van' },
+        _count: { accused: 2 },
+      });
+      expect(item.reviews).toEqual([{ reviewedOn: new Date('2026-05-05') }]);
+      // Only what a cell shows: nothing else of the account travels with the row.
+      expect(Object.keys(item.custodyOfficer ?? {}).sort()).toEqual([
+        'firstName',
+        'lastName',
+        'username',
+      ]);
+    });
+
+    it('an entry with none of them says so: null names, no review, no accused', async () => {
+      expect(await row(`${tag}-SUSPENSION-page-case-kind`)).toMatchObject({
+        crime: null,
+        fileStatus: null,
+        resolutionResult: null,
+        custodyOfficer: null,
+        reviews: [],
+        _count: { accused: 0 },
+      });
+    });
+  });
 });

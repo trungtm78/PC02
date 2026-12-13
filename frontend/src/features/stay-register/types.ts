@@ -108,8 +108,20 @@ export interface StayListQuery {
   tk?: string[];
 }
 
+/** A row of the list: the entry, the names behind its ids, its accused count and the last review that counts. */
+export type StayListItem = StayEntry & {
+  crime: { articleNo: number; name: string } | null;
+  fileStatus: { name: string } | null;
+  resolutionResult: { name: string } | null;
+  assignedTeam: { name: string } | null;
+  custodyOfficer: { firstName: string | null; lastName: string | null; username: string | null } | null;
+  /** At most one: the latest review neither corrected nor itself a correction. */
+  reviews: { reviewedOn: string }[];
+  _count: { accused: number };
+};
+
 export interface StayListPage {
-  items: StayEntry[];
+  items: StayListItem[];
   total: number;
   page: number;
   pageSize: number;
