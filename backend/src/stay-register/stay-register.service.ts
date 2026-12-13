@@ -634,6 +634,13 @@ function assertLimitationNotExpired(
     });
 }
 
+/** The limitation date a record held before an opening, as its creation row keeps it: the day in Việt Nam, or none. */
+function recordLimitationOf(before: Date | null): {
+  recordLimitationEndsOn: string | null;
+} {
+  return { recordLimitationEndsOn: before === null ? null : ngayVN(before) };
+}
+
 /** The restoration decision is not dated before the decision that suspended (the one place that code is raised). */
 function assertRestoreNotBeforeSuspension(
   restoreDecisionDate: Date,
@@ -769,6 +776,8 @@ export class StayRegisterService {
       data: {
         entryId: entry.id,
         kind: STAY_CHANGE_KIND.CREATE,
+        // The limitation date the incident held before this opening replaced it (AC-30): kept, not only suggested.
+        oldValue: recordLimitationOf(incident.ngayHetThoiHieuVV),
         newValue: {
           source: entry.source,
           sequenceNo,
@@ -1130,6 +1139,8 @@ export class StayRegisterService {
       data: {
         entryId: entry.id,
         kind: STAY_CHANGE_KIND.CREATE,
+        // The limitation date the case held before this opening replaced it (AC-30): kept, not only suggested.
+        oldValue: recordLimitationOf(record.ngayHetThoiHieu),
         newValue: {
           source: entry.source,
           sequenceNo,

@@ -871,7 +871,9 @@ export class LegalWorkflowService {
         const row = await this.load(tx, caseId, id, dto);
         if (row.authorId !== actor.actorId || row.status !== 'DRAFT')
           throw new ForbiddenException('Author draft required');
-        await this.readiness(tx, caseRecord, row, actor);
+        const { plan } = await this.readiness(tx, caseRecord, row, actor);
+        // What the register would refuse at execution is refused now, before two people have approved it.
+        await this.checkStayRegister(tx, caseRecord, plan, id, actor);
         if (dto.reviewerId) {
           if (
             dto.reviewerId === actor.actorId ||
@@ -1294,6 +1296,30 @@ export class LegalWorkflowService {
         };
       },
     );
+  }
+  /**
+   * The register command of `plan` run against the case as it is now, then taken back (a savepoint): the register's own
+   * door judges the request with its own rules and codes (BR-27 dates and number, BR-02, the restoration's date and
+   * limitation), so a request it would refuse is refused at submission with the field, not stuck after the approval.
+   * Nothing it writes survives: no entry, no code number, no audit line. Execution still runs the door for real.
+   */
+  private async checkStayRegister(
+    tx: Tx,
+    caseRecord: Case,
+    plan: LegalActionPlan,
+    requestId: string,
+    actor: ActorContext,
+  ): Promise<void> {
+    if (!plan.stayRegister) return;
+    await tx.$executeRawUnsafe('SAVEPOINT legal_action_stay_check');
+    try {
+      await this.applyStayRegister(tx, caseRecord, plan, requestId, actor);
+    } finally {
+      await tx.$executeRawUnsafe(
+        'ROLLBACK TO SAVEPOINT legal_action_stay_check',
+      );
+      await tx.$executeRawUnsafe('RELEASE SAVEPOINT legal_action_stay_check');
+    }
   }
   /**
    * The register command of an executed action (AC-27, K-03), in the transaction of the execution: a fault of the door

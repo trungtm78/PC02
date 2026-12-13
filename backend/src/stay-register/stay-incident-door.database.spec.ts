@@ -354,6 +354,23 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       expect((await stored(incidentId)).status).toBe(S.TAM_DINH_CHI);
     });
 
+    it('the creation row of the entry keeps the limitation date the incident held before the opening replaced it (AC-30)', async () => {
+      const typed = await make({
+        ngayHetThoiHieuVV: new Date('2099-09-09T00:00:00.000Z'),
+      });
+      const blank = await make();
+      const oldValueOf = async (incidentId: string) => {
+        const { entry } = await suspend({ incidentId, ...FULL });
+        return (await changesOf(entry.id)).map((c) => [c.kind, c.oldValue]);
+      };
+      expect(await oldValueOf(typed)).toEqual([
+        ['CREATE', { recordLimitationEndsOn: '2099-09-09' }],
+      ]);
+      expect(await oldValueOf(blank)).toEqual([
+        ['CREATE', { recordLimitationEndsOn: null }],
+      ]);
+    });
+
     it('keeps the custody unit and the managing officer of the incident by default: its team and its investigator', async () => {
       const incidentId = await make();
       const { entry } = await suspend({ incidentId, ...FULL });

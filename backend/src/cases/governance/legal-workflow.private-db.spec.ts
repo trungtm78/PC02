@@ -12,6 +12,11 @@ import { CaseOutboxWorker } from './case-outbox.worker';
 import { CaseFieldSchemaService } from './case-field-schema.service';
 import { CASE_ACTION_CATALOG } from './legal-action.catalog';
 import { CaseEvidenceGovernanceService } from '../evidence-governance/evidence-governance.service';
+import { AuditService } from '../../audit/audit.service';
+import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
+import { RecordDeadlineWriter } from '../../processing-flow/records/record-deadline-writer.service';
+import { StayLimitationService } from '../../stay-register/stay-limitation.service';
+import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ActionVersion } from './legal-workflow.service';
@@ -71,11 +76,21 @@ suite(
         );
       core = new CaseGovernanceService(db as never);
       config = new CaseConfigurationService(db as never, core);
+      // The register's door is part of the execution of a suspension, discontinuation or restoration (K-03).
+      const audit = new AuditService(db as never);
       legal = new LegalWorkflowService(
         db as never,
         core,
         undefined,
         new CaseEvidenceGovernanceService(db as never, core,new CaseFieldSchemaService(db as never,core)),
+        undefined,
+        undefined,
+        new StayRegisterService(
+          audit,
+          new DeadlineRulesService(db as never, audit, {} as never),
+          new RecordDeadlineWriter(db as never, {} as never),
+        ),
+        new StayLimitationService(audit),
       );
       teamId = (await db.team.create({ data: { name: run, code: run } })).id;
       async function actor(suffix: string, caps: string[]) {

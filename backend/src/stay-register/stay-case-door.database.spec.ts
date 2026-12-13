@@ -461,6 +461,13 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       );
       // The date typed on the case before is handed back for the dialog to suggest.
       expect(isoDay(result.recordLimitationBefore ?? null)).toBe('2099-09-09');
+      // ...and kept with the entry's creation, so that it is not lost once the dialog is gone.
+      const changes = await scratch.db.stayEntryChange.findMany({
+        where: { entryId: result.entry.id },
+      });
+      expect(changes.map((c) => [c.kind, c.oldValue])).toEqual([
+        ['CREATE', { recordLimitationEndsOn: '2099-09-09' }],
+      ]);
     });
 
     it('the register cells chosen win over the case, and the shared ones (classification, day of the offence) are written on the case too (BR-34)', async () => {

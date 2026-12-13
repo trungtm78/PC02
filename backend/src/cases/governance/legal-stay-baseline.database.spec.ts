@@ -20,6 +20,7 @@ import {
   STAY_AUDIT,
   STAY_ERROR,
 } from '../../stay-register/stay-register.codes';
+import { STAY_DIRECTORY_TYPE } from '../../stay-register/stay-directory-types';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
 import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { CaseEvidenceGovernanceService } from '../evidence-governance/evidence-governance.service';
@@ -219,6 +220,8 @@ run(
       extra: Record<string, unknown> = {},
     ) => {
       const record = await stored(caseId);
+      // `extra.decision` changes cells of the decision; the rest of `extra` is added to the body.
+      const { decision: decisionOver, ...rest } = extra;
       const request = (
         await legal.create(
           caseId,
@@ -237,6 +240,7 @@ run(
                 signatory: 'Synthetic signatory',
                 legalBasis: 'Specific synthetic provision',
                 sourceDocumentId: documentId,
+                ...(decisionOver as Record<string, unknown> | undefined),
               },
               destinationAgency: 'Synthetic external agency',
               targetCaseId,
@@ -248,7 +252,7 @@ run(
                 gravity: 'IT_NGHIEM_TRONG',
                 authority: 'VKS',
               },
-              ...extra,
+              ...rest,
             },
           } as never,
           { actorId },
@@ -392,6 +396,22 @@ run(
     const answered = (result: unknown) =>
       (result as { data: { stayEntry?: Record<string, unknown> } }).data
         .stayEntry;
+    /** What a refused command was refused with: the code of the register and its details. */
+    const refusal = async (promise: Promise<unknown>) => {
+      const error = await promise.then(
+        () => {
+          throw new Error('expected the command to be refused');
+        },
+        (e: unknown) => e,
+      );
+      const http = error as { getResponse?: () => unknown };
+      if (!http.getResponse) throw error;
+      const body = http.getResponse() as {
+        code: string;
+        details: Record<string, unknown>[];
+      };
+      return { code: body.code, details: body.details };
+    };
     /** The legacy suspension columns of a case against its entry (AC-30). */
     const expectSuspensionColumnsOf = (record: Case, entry: StayEntry) =>
       expect({
@@ -598,6 +618,7 @@ run(
       // (their accused and history rows go with them).
       await db.stayEntry.deleteMany({ where: { caseId: { in: mine } } });
       await db.subject.deleteMany({ where: { caseId: { in: mine } } });
+      await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
       await db.caseGovernanceOutbox.deleteMany({
         where: { caseId: { in: mine } },
       });
@@ -1398,7 +1419,7 @@ run(
         });
       });
 
-      it('RESTORE_SUSPENDED of a case whose limitation has run out is refused at execution, and the execution writes nothing (BR-32, AC-91)', async () => {
+      it('RESTORE_SUSPENDED of a case whose limitation has run out is refused at submission, and nothing is written (BR-32, AC-91)', async () => {
         const { caseId, documentId } = await fixture(
           'DANG_DIEU_TRA',
           'INITIAL',
@@ -1414,20 +1435,14 @@ run(
           'RESTORE_SUSPENDED',
           target.caseId,
         );
-        await submit(caseId, requestId);
-        await review(caseId, requestId, true);
         const written = await footprint(caseId);
 
-        await expect(
-          legal.execute(
-            caseId,
-            requestId,
-            await version(caseId, requestId),
-            asAuthor(),
-          ),
-        ).rejects.toMatchObject({ code: 'STAY_RESTORE_LIMITATION_EXPIRED' });
+        // The register's own rule judges the request when it is submitted, not after two people approved it.
+        await expect(submit(caseId, requestId)).rejects.toMatchObject({
+          code: 'STAY_RESTORE_LIMITATION_EXPIRED',
+        });
         expect(await footprint(caseId)).toEqual(written);
-        expect((await requestOf(requestId)).status).toBe('APPROVED');
+        expect((await requestOf(requestId)).status).toBe('DRAFT');
       });
 
       it('a limitation date typed on the case before is replaced by the entry and offered back to the executor as a suggestion', async () => {
@@ -1456,6 +1471,13 @@ run(
           previousRecordLimitation: { date: '2040-01-01' },
           previousManualLimitation: null,
         });
+        // The date replaced is kept with the entry's creation, not only offered once to the executor.
+        const changes = await scratch.db.stayEntryChange.findMany({
+          where: { entryId: entry.id },
+        });
+        expect(changes.map((c) => [c.kind, c.oldValue])).toEqual([
+          ['CREATE', { recordLimitationEndsOn: '2040-01-01' }],
+        ]);
       });
 
       it('suspended again after a restoration: "Lần thứ" 2, and a limitation set by hand on the entry before is only suggested', async () => {
@@ -1507,22 +1529,45 @@ run(
         });
       });
 
-      it('the door refusing what the group names takes back the whole execution: case, decision, history, request, entry', async () => {
+      it('the door refusing what the group names refuses the submission, and later the execution takes back everything: case, decision, history, request, entry', async () => {
         const { caseId, documentId } = await fixture(
           'DANG_DIEU_TRA',
           'INITIAL',
         );
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
-        const requestId = await draft(
-          caseId,
-          documentId,
-          'DISCONTINUE_INITIAL',
-          target.caseId,
-          id.author,
-          { register: { fileStatusId: randomUUID() } },
-        );
+        const fileStatus = await scratch.db.directory.create({
+          data: {
+            type: STAY_DIRECTORY_TYPE.FILE_STATUS,
+            code: `${tag}-FS`,
+            name: `${tag} file status`,
+          },
+        });
+        const draftWith = (fileStatusId: string) =>
+          draft(
+            caseId,
+            documentId,
+            'DISCONTINUE_INITIAL',
+            target.caseId,
+            id.author,
+            {
+              register: { fileStatusId },
+            },
+          );
+        const unknown = await draftWith(randomUUID());
+        expect(await refusal(submit(caseId, unknown))).toMatchObject({
+          code: STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+          details: [{ field: 'fileStatusId' }],
+        });
+        expect((await requestOf(unknown)).status).toBe('DRAFT');
+
+        // A file status that existed at approval and was retired before the execution: the door refuses then.
+        const requestId = await draftWith(fileStatus.id);
         await submit(caseId, requestId);
         await review(caseId, requestId, true);
+        await scratch.db.directory.update({
+          where: { id: fileStatus.id },
+          data: { isActive: false },
+        });
         const written = await footprint(caseId);
 
         const error = await legal
@@ -1543,6 +1588,173 @@ run(
         });
         expect(await footprint(caseId)).toEqual(written);
         expect((await requestOf(requestId)).status).toBe('APPROVED');
+      });
+
+      describe('what the register would refuse is refused at submission, with the field, before anyone approves', () => {
+        /** Drafts `code` with the decision cells changed, submits it, and answers what the submission was refused with. */
+        const refusedAtSubmit = async (
+          caseId: string,
+          documentId: string,
+          code: UsedCode,
+          targetCaseId: string,
+          decisionOver: Record<string, unknown>,
+        ) => {
+          const requestId = await draft(
+            caseId,
+            documentId,
+            code,
+            targetCaseId,
+            id.author,
+            { decision: decisionOver },
+          );
+          const written = await footprint(caseId);
+          const refused = await refusal(submit(caseId, requestId));
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('DRAFT');
+          return refused;
+        };
+
+        it('a decision number longer than the register keeps (BR-27)', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          expect(
+            await refusedAtSubmit(
+              caseId,
+              documentId,
+              'SUSPEND_INITIAL',
+              target.caseId,
+              { number: 'X'.repeat(51) },
+            ),
+          ).toEqual({
+            code: STAY_ERROR.DECISION_NUMBER_TOO_LONG,
+            details: [{ field: 'decisionNumber' }],
+          });
+        });
+
+        it('a decision dated after today', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          expect(
+            await refusedAtSubmit(
+              caseId,
+              documentId,
+              'DISCONTINUE_INITIAL',
+              target.caseId,
+              { date: '2099-06-01' },
+            ),
+          ).toEqual({
+            code: STAY_ERROR.DECISION_DATE_IN_FUTURE,
+            details: [{ field: 'decisionDate' }],
+          });
+        });
+
+        it('a decision dated before the case was received', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          await scratch.db.case.update({
+            where: { id: caseId },
+            data: { receiveDate: new Date('2026-11-01T00:00:00.000Z') },
+          });
+          expect(
+            await refusedAtSubmit(
+              caseId,
+              documentId,
+              'SUSPEND_INITIAL',
+              target.caseId,
+              {},
+            ),
+          ).toEqual({
+            code: STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT,
+            details: [{ field: 'decisionDate' }],
+          });
+        });
+
+        it('a restoration dated before the suspension it ends', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          expect(
+            await refusedAtSubmit(
+              caseId,
+              documentId,
+              'RESTORE_SUSPENDED',
+              target.caseId,
+              { date: '2026-09-01' },
+            ),
+          ).toMatchObject({ code: STAY_ERROR.RESTORE_DATE_BEFORE_DECISION });
+        });
+
+        it('what became wrong after the approval is still refused at execution, and nothing is written', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const requestId = await draft(
+            caseId,
+            documentId,
+            'SUSPEND_INITIAL',
+            target.caseId,
+          );
+          await submit(caseId, requestId);
+          await review(caseId, requestId, true);
+          await scratch.db.case.update({
+            where: { id: caseId },
+            data: { receiveDate: new Date('2026-11-01T00:00:00.000Z') },
+          });
+          const written = await footprint(caseId);
+
+          expect(
+            await refusal(
+              legal.execute(
+                caseId,
+                requestId,
+                await version(caseId, requestId),
+                asAuthor(),
+              ),
+            ),
+          ).toEqual({
+            code: STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT,
+            details: [{ field: 'decisionDate' }],
+          });
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('APPROVED');
+        });
+
+        it('a submission the register accepts leaves no entry, no code and no audit line behind', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const requestId = await draft(
+            caseId,
+            documentId,
+            'SUSPEND_INITIAL',
+            target.caseId,
+          );
+          const audits = () =>
+            scratch.db.auditLog.count({
+              where: { userId: id.author, action: STAY_AUDIT.ENTRY_CREATED },
+            });
+          const auditsBefore = await audits();
+          await submit(caseId, requestId);
+          expect(await entriesOf(caseId)).toEqual([]);
+          expect(await audits()).toBe(auditsBefore);
+          expect((await requestOf(requestId)).status).toBe('SUBMITTED');
+        });
       });
 
       it('a workflow wired without the register door refuses to execute a suspension rather than skip the register', async () => {
