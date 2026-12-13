@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import { CaseChildAccessService } from '../../case-child-access/case-child-access.service';
 import { ordinaryChildFixture } from '../../case-child-access/test-child-access-fixture';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -12,10 +13,68 @@ import type { DataScope } from '../../auth/services/unit-scope.service';
  * Mirror Cases B3 pattern: pre-validate ONCE, runBulk per-item tx, audit inside tx,
  * scope filter via preflight, optimistic lock optional.
  */
+const buildPrisma = () => ({
+  userTeam: {
+    findFirst: jest
+      .fn()
+      .mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
+  },
+  user: {
+    findFirst: jest.fn().mockResolvedValue({ id: 'inv-1', isActive: true }),
+  },
+  incident: {
+    findMany: jest.fn().mockResolvedValue([
+      { id: 'inc-1', status: 'TIEP_NHAN' },
+      { id: 'inc-2', status: 'DANG_XAC_MINH' },
+      { id: 'inc-3', status: 'TIEP_NHAN' },
+    ]),
+  },
+  $executeRaw: jest.fn().mockResolvedValue(1),
+  $transaction: jest.fn(async (cb: (tx: any) => Promise<unknown>) => {
+    const tx = {
+      incident: {
+        update: jest.fn().mockResolvedValue({ id: 'mocked' }),
+      },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    };
+    return cb(tx);
+  }),
+});
+
+const buildAudit = () => ({
+  logBulkHeader: jest.fn().mockResolvedValue({ bulkOperationId: 'bulk-inc-1' }),
+  logBulkItem: jest.fn().mockResolvedValue(undefined),
+  completeBulk: jest.fn().mockResolvedValue(undefined),
+  log: jest.fn().mockResolvedValue(undefined),
+});
+
+type UpdateArgs = {
+  where: { id: string; status?: string };
+  data: Record<string, unknown>;
+};
+
+/** Makes the next transactions record every incident update, and returns the record. */
+function recordUpdates(prisma: ReturnType<typeof buildPrisma>): UpdateArgs[] {
+  const calls: UpdateArgs[] = [];
+  prisma.$transaction.mockImplementation(
+    (work: (tx: object) => Promise<unknown>) =>
+      work({
+        incident: {
+          update: jest.fn((args: UpdateArgs) => {
+            calls.push(args);
+            return Promise.resolve({ id: args.where.id });
+          }),
+        },
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      }),
+  );
+  return calls;
+}
+
 describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
   let service: IncidentsBulkService;
-  let mockPrisma: any;
-  let mockAudit: any;
+  let mockPrisma: ReturnType<typeof buildPrisma>;
+  let mockAudit: ReturnType<typeof buildAudit>;
 
   const adminScope: DataScope = {
     userIds: [],
@@ -35,48 +94,14 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
   };
 
   beforeEach(async () => {
-    mockPrisma = {
-      userTeam: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
-      },
-      user: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'inv-1', isActive: true }),
-      },
-      incident: {
-        findMany: jest.fn().mockResolvedValue([
-          { id: 'inc-1', status: 'TIEP_NHAN' },
-          { id: 'inc-2', status: 'DANG_XAC_MINH' },
-          { id: 'inc-3', status: 'TIEP_NHAN' },
-        ]),
-      },
-      $executeRaw: jest.fn().mockResolvedValue(1),
-      $transaction: jest.fn(async (cb: (tx: any) => Promise<unknown>) => {
-        const tx = {
-          incident: {
-            update: jest.fn().mockResolvedValue({ id: 'mocked' }),
-          },
-          $executeRaw: jest.fn().mockResolvedValue(1),
-        };
-        return cb(tx);
-      }),
-    };
-
-    mockAudit = {
-      logBulkHeader: jest
-        .fn()
-        .mockResolvedValue({ bulkOperationId: 'bulk-inc-1' }),
-      logBulkItem: jest.fn().mockResolvedValue(undefined),
-      completeBulk: jest.fn().mockResolvedValue(undefined),
-      log: jest.fn().mockResolvedValue(undefined),
-    };
+    mockPrisma = buildPrisma();
+    mockAudit = buildAudit();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         {
           provide: CaseChildAccessService,
-          useValue: ordinaryChildFixture(mockPrisma),
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
         },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
@@ -153,26 +178,14 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
       expect.objectContaining({
         id: 'inc-2',
         reason: 'INELIGIBLE',
-        message: expect.stringContaining('đã kết thúc'),
+        message: expect.stringContaining('đã kết thúc') as unknown,
       }),
     );
   });
 
   it('transitions status to DANG_XAC_MINH when investigator được assign — match single-assign invariant', async () => {
     // Capture data passed to tx.incident.update.
-    const updateCalls: any[] = [];
-    mockPrisma.$transaction.mockImplementation(async (cb: any) => {
-      const tx = {
-        incident: {
-          update: jest.fn().mockImplementation((args: any) => {
-            updateCalls.push(args);
-            return Promise.resolve({ id: args.where.id });
-          }),
-        },
-        $executeRaw: jest.fn().mockResolvedValue(1),
-      };
-      return cb(tx);
-    });
+    const updateCalls = recordUpdates(mockPrisma);
 
     await service.bulkAssign(baseInput);
 
@@ -188,18 +201,7 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
       { id: 'inc-1', status: 'TAM_DINH_CHI' },
       { id: 'inc-2', status: 'TIEP_NHAN' },
     ]);
-    const updateCalls: any[] = [];
-    mockPrisma.$transaction.mockImplementation(async (cb: any) =>
-      cb({
-        incident: {
-          update: jest.fn().mockImplementation((args: any) => {
-            updateCalls.push(args);
-            return Promise.resolve({ id: args.where.id });
-          }),
-        },
-        $executeRaw: jest.fn().mockResolvedValue(1),
-      }),
-    );
+    const updateCalls = recordUpdates(mockPrisma);
 
     const result = await service.bulkAssign({
       ...baseInput,
@@ -208,25 +210,13 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
 
     expect(result.succeeded.map((s) => s.id)).toEqual(['inc-1', 'inc-2']);
     const byId = new Map(updateCalls.map((call) => [call.where.id, call]));
-    expect(byId.get('inc-1').data).toEqual({ investigatorId: 'inv-1' });
-    expect(byId.get('inc-1').where.status).toBe('TAM_DINH_CHI');
-    expect(byId.get('inc-2').data.status).toBe('DANG_XAC_MINH');
+    expect(byId.get('inc-1')?.data).toEqual({ investigatorId: 'inv-1' });
+    expect(byId.get('inc-1')?.where.status).toBe('TAM_DINH_CHI');
+    expect(byId.get('inc-2')?.data.status).toBe('DANG_XAC_MINH');
   });
 
   it('KHÔNG transition status khi chỉ assign team (no investigatorId)', async () => {
-    const updateCalls: any[] = [];
-    mockPrisma.$transaction.mockImplementation(async (cb: any) => {
-      const tx = {
-        incident: {
-          update: jest.fn().mockImplementation((args: any) => {
-            updateCalls.push(args);
-            return Promise.resolve({ id: args.where.id });
-          }),
-        },
-        $executeRaw: jest.fn().mockResolvedValue(1),
-      };
-      return cb(tx);
-    });
+    const updateCalls = recordUpdates(mockPrisma);
 
     await service.bulkAssign({
       ...baseInput,
@@ -244,16 +234,29 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
     await service.bulkAssign(baseInput);
     expect(mockAudit.logBulkItem).toHaveBeenCalledTimes(3);
     for (const call of mockAudit.logBulkItem.mock.calls) {
-      expect(call[1]).toBeDefined(); // tx param passed
+      expect((call as unknown[])[1]).toBeDefined(); // tx param passed
     }
   });
 });
 
+/** The parts of Prisma and of the audit service the export, delete and restore suites replace. */
+type MockPrisma = {
+  incident: { findMany: jest.Mock };
+  $executeRaw: jest.Mock;
+  $transaction?: jest.Mock;
+};
+type MockAudit = {
+  log: jest.Mock;
+  logBulkHeader: jest.Mock;
+  logBulkItem: jest.Mock;
+  completeBulk: jest.Mock;
+};
+
 describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
   let service: IncidentsBulkService;
-  let mockPrisma: any;
-  let mockAudit: any;
-  let mockRes: any;
+  let mockPrisma: MockPrisma;
+  let mockAudit: MockAudit;
+  let mockRes: Record<string, unknown> & { setHeader: jest.Mock };
 
   const adminScope: DataScope = {
     userIds: [],
@@ -294,11 +297,11 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
       json: jest.fn(),
       destroy: jest.fn(),
       headersSent: false,
-      write: jest.fn((_chunk: any, cb?: any) => {
+      write: jest.fn((_chunk: unknown, cb?: () => void) => {
         if (cb) cb();
         return true;
       }),
-      end: jest.fn((cb?: any) => {
+      end: jest.fn((cb?: () => void) => {
         if (cb) cb();
       }),
       on: jest.fn(),
@@ -310,7 +313,7 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
       providers: [
         {
           provide: CaseChildAccessService,
-          useValue: ordinaryChildFixture(mockPrisma),
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
         },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
@@ -324,7 +327,7 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
     await service.bulkExport({
       ids: ['inc-1', 'inc-2'],
       dataScope: adminScope,
-      res: mockRes as any,
+      res: mockRes as unknown as Response,
       actorId: 'user-1',
     });
     expect(mockPrisma.incident.findMany).toHaveBeenCalledWith(
@@ -332,7 +335,7 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
         where: expect.objectContaining({
           id: { in: ['inc-1', 'inc-2'] },
           deletedAt: null,
-        }),
+        }) as unknown,
       }),
     );
   });
@@ -341,7 +344,7 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
     await service.bulkExport({
       ids: ['inc-1'],
       dataScope: adminScope,
-      res: mockRes as any,
+      res: mockRes as unknown as Response,
       actorId: 'user-1',
     });
     expect(mockRes.setHeader).toHaveBeenCalledWith(
@@ -361,7 +364,7 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
       service.bulkExport({
         ids: [],
         dataScope: adminScope,
-        res: mockRes as any,
+        res: mockRes as unknown as Response,
         actorId: 'user-1',
       }),
     ).rejects.toThrow(BadRequestException);
@@ -370,7 +373,7 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
       service.bulkExport({
         ids: Array.from({ length: 1001 }, (_, i) => `inc-${i}`),
         dataScope: adminScope,
-        res: mockRes as any,
+        res: mockRes as unknown as Response,
         actorId: 'user-1',
       }),
     ).rejects.toThrow(BadRequestException);
@@ -380,8 +383,8 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
 // v0.50 PR3 — Incidents bulk-delete + bulk-restore
 describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
   let service: IncidentsBulkService;
-  let mockPrisma: any;
-  let mockAudit: any;
+  let mockPrisma: MockPrisma;
+  let mockAudit: MockAudit;
 
   const adminScope: DataScope = {
     userIds: [],
@@ -395,7 +398,7 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
   const eligibleInc = (id: string) => ({
     id,
     status: 'TIEP_NHAN',
-    petitions: [],
+    petitions: [] as { id: string }[],
     documents: [],
     name: `VV ${id}`,
     code: `IN-${id}`,
@@ -409,8 +412,8 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
           .mockResolvedValue([eligibleInc('inc-1'), eligibleInc('inc-2')]),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
-      $transaction: jest.fn(async (cb: any) =>
-        cb({
+      $transaction: jest.fn((work: (tx: object) => unknown) =>
+        work({
           incident: { update: jest.fn().mockResolvedValue({ id: 'mocked' }) },
           $executeRaw: jest.fn().mockResolvedValue(1),
         }),
@@ -428,7 +431,7 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
       providers: [
         {
           provide: CaseChildAccessService,
-          useValue: ordinaryChildFixture(mockPrisma),
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
         },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
@@ -467,14 +470,14 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
       expect.objectContaining({
         id: 'inc-2',
         reason: 'INELIGIBLE',
-        message: expect.stringContaining('Tiếp nhận'),
+        message: expect.stringContaining('Tiếp nhận') as unknown,
       }),
     );
   });
 
   it('skips incidents có linked petitions với INELIGIBLE', async () => {
     const withPetition = eligibleInc('inc-1');
-    withPetition.petitions = [{ id: 'p-1' }] as any;
+    withPetition.petitions = [{ id: 'p-1' }];
     mockPrisma.incident.findMany.mockResolvedValue([withPetition]);
 
     const result = await service.bulkDelete({ ...baseInput, ids: ['inc-1'] });
@@ -482,7 +485,7 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
       expect.objectContaining({
         id: 'inc-1',
         reason: 'INELIGIBLE',
-        message: expect.stringContaining('đơn thư'),
+        message: expect.stringContaining('đơn thư') as unknown,
       }),
     );
   });
@@ -502,8 +505,8 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
 
 describe('IncidentsBulkService.bulkRestore — v0.50 PR3', () => {
   let service: IncidentsBulkService;
-  let mockPrisma: any;
-  let mockAudit: any;
+  let mockPrisma: MockPrisma;
+  let mockAudit: MockAudit;
 
   beforeEach(async () => {
     mockPrisma = {
@@ -524,8 +527,8 @@ describe('IncidentsBulkService.bulkRestore — v0.50 PR3', () => {
         ]),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
-      $transaction: jest.fn(async (cb: any) =>
-        cb({
+      $transaction: jest.fn((work: (tx: object) => unknown) =>
+        work({
           incident: { update: jest.fn().mockResolvedValue({ id: 'mocked' }) },
           $executeRaw: jest.fn().mockResolvedValue(1),
         }),
@@ -542,7 +545,7 @@ describe('IncidentsBulkService.bulkRestore — v0.50 PR3', () => {
       providers: [
         {
           provide: CaseChildAccessService,
-          useValue: ordinaryChildFixture(mockPrisma),
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
         },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
