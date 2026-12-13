@@ -59,7 +59,12 @@ import {
   CaseType,
   Incident,
   Petition,
+  StayRecordKind,
 } from '@prisma/client';
+import {
+  StayLimitationService,
+  writesSharedValue,
+} from '../stay-register/stay-limitation.service';
 import { TrangThaiPhanHoi } from './dto/query-cases.dto';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -384,7 +389,16 @@ export class CasesService {
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
     @Optional() private readonly stepAccess?: RecordStepAccessService,
     @Optional() private readonly listAlerts?: RecordListAlertService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
   ) {}
+
+  /**
+   * The limitation of the registers, which keeps an ACTIVE entry and its case one value (BR-34). The module provides it;
+   * a service built by hand makes its own (it holds no state).
+   */
+  private get limitation(): StayLimitationService {
+    return this.stayLimitation ?? new StayLimitationService(this.audit);
+  }
 
   private async lockCase(tx: PrismaTx, id: string): Promise<void> {
     await tx.$queryRaw`SELECT id FROM cases WHERE id=${id} FOR UPDATE`;
@@ -2909,6 +2923,25 @@ export class CasesService {
           dto as CreateCaseDto,
           actorId,
         );
+        // An ACTIVE entry of the registers shares the classification, the days and the limitation date with the case,
+        // and follows this edit in the same transaction (BR-34).
+        const limitationWritten =
+          writesSharedValue(StayRecordKind.CASE, updateData) &&
+          (await this.limitation.syncFromParent(
+            tx,
+            { kind: StayRecordKind.CASE, id },
+            {
+              id: actorId,
+              ipAddress: meta?.ipAddress,
+              userAgent: meta?.userAgent,
+            },
+          ));
+        const saved = limitationWritten
+          ? await tx.case.findUniqueOrThrow({
+              where: { id },
+              include: chonDieuTraVien,
+            })
+          : sau;
         // Ghi nhận riêng khi đổi trạng thái
         if (dto.status !== undefined && dto.status !== existing.status) {
           await tx.caseStatusHistory.create({
@@ -2937,7 +2970,7 @@ export class CasesService {
           );
         }
 
-        return sau;
+        return saved;
       });
     } catch (e) {
       if (

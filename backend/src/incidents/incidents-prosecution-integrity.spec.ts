@@ -65,6 +65,8 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
     },
     incidentStatusHistory: { create: jest.fn().mockResolvedValue({}) },
     documentNumberLog: { update: jest.fn().mockResolvedValue({}) },
+    // The opening names a date set by hand the time before (AC-123): there is no earlier entry here.
+    stayEntry: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const db = {
     incident: {

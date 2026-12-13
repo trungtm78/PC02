@@ -4,6 +4,7 @@ import { DeadlineRulesModule } from '../deadline-rules/deadline-rules.module';
 import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
+import { StayLimitationService } from './stay-limitation.service';
 import { StayRegisterService } from './stay-register.service';
 import { StayImportController } from './stay-import/stay-import.controller';
 
@@ -20,7 +21,9 @@ import { StayImportController } from './stay-import/stay-import.controller';
     StayRegisterService,
     StayEntryCommandService,
     StayEntryQueryService,
+    StayLimitationService,
   ],
-  exports: [StayRegisterService],
+  // StayLimitationService: the case and incident edits keep an ACTIVE entry and its record one value (BR-34).
+  exports: [StayRegisterService, StayLimitationService],
 })
 export class StayRegisterModule {}

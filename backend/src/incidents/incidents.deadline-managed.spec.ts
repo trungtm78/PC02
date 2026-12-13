@@ -22,6 +22,9 @@ function build(managed: boolean | 'none') {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     user: { findUnique: jest.fn().mockResolvedValue({ firstName: 'A', lastName: 'B' }) },
+    // The edit runs in one transaction with the register: no ACTIVE entry here, so nothing follows it.
+    stayEntry: { findMany: jest.fn().mockResolvedValue([]) },
+    $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   };
   const audit: any = {
     log: jest.fn().mockResolvedValue(undefined),

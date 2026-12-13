@@ -1,0 +1,823 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { randomUUID } from 'node:crypto';
+import {
+  CapDoToiPham,
+  IncidentStatus,
+  type Prisma,
+  type StayEntry,
+} from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import type { DataScope } from '../auth/services/unit-scope.service';
+import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { CasesService } from '../cases/cases.service';
+import {
+  openScratchDatabase,
+  type ScratchDatabase,
+} from '../common/testing/scratch-database';
+import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import { IncidentsService } from '../incidents/incidents.service';
+import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import type { LimitationYears } from './limitation';
+import { StayEntryCommandService } from './stay-entry-command.service';
+import { StayLimitationService } from './stay-limitation.service';
+import { StayRegisterService } from './stay-register.service';
+import { readStaySettings } from './stay-settings';
+
+/**
+ * The limitation date of an entry and the ONE value it shares with its record (SPEC BR-08, BR-21, BR-34; AC-30, AC-45,
+ * AC-93, AC-123), ON REAL POSTGRESQL.
+ *
+ * Expected values come from the SPEC, worked out by hand here, never from running the code:
+ *   end date = the day of the offence + the years of the classification (the settings table), keeping day and month;
+ *   without the day of the offence, the day of receipt, "tạm tính" (PROVISIONAL); without the classification, no date;
+ *   an ACTIVE entry linked to a record shares classification, day of the offence, day of receipt and end date with it:
+ *   an edit on either side writes both, and the end date on the record's legacy column always equals the entry's;
+ *   an entry not linked keeps its own values; an entry that has ended keeps the values it ended with;
+ *   a later suspension is computed by the rule, never inheriting a date set by hand the time before, which the opening
+ *   names back (date, reason) for the dialog to suggest.
+ *
+ * The years are read from the settings (the one reader, `readStaySettings`), since another suite may have changed them;
+ * the arithmetic on them is the test's own. Every decision date of this suite is in 1972 (no other suite issues codes of
+ * that year), and the rows it makes are tagged; it removes just those.
+ */
+const url = process.env.DYN_REPORTS_DATABASE_URL;
+const run = url ? describe : describe.skip;
+
+// In CI a missing database is a failure, not a suite silently skipped.
+if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
+  it('the database gate has a database to run against', () => {
+    expect(url).toBeTruthy();
+  });
+}
+
+const MIGRATION = path.join(
+  __dirname,
+  '../../prisma/migrations/20261211100000_stay_register/migration.sql',
+);
+const CONSTRAINT_MARKER = '-- Rules Prisma cannot express';
+
+const S = IncidentStatus;
+const TAG_PREFIX = 'stay-lim-';
+const OWN_YEAR = 1972;
+/** The clock of the door's commands: 10:00 on 31 Dec 1972 in Việt Nam. */
+const NOW = new Date('1972-12-31T03:00:00.000Z');
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+/** The calendar day of a stored date, as `YYYY-MM-DD` (a date-only column comes back as midnight UTC). */
+const iso = (value: Date | null | undefined) =>
+  value ? value.toISOString().slice(0, 10) : null;
+/** `YYYY-MM-DD` plus whole years, for a day that exists in every year (never 29/02 here). */
+const plusYears = (date: string, years: number) =>
+  `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
+
+run(
+  'StayLimitationService: the limitation and the value shared with the record, on PostgreSQL',
+  () => {
+    jest.setTimeout(120_000);
+    let scratch: ScratchDatabase;
+    let door: StayRegisterService;
+    let limitation: StayLimitationService;
+    let commands: StayEntryCommandService;
+    let incidents: IncidentsService;
+    let cases: CasesService;
+    let years: LimitationYears;
+    const tag = `${TAG_PREFIX}${randomUUID().slice(0, 8)}`;
+    const id: Record<string, string> = {};
+    let n = 0;
+
+    const actor = () => ({
+      id: id.officer,
+      ipAddress: '10.0.0.8',
+      userAgent: 'jest',
+    });
+    const scope = (): DataScope => ({
+      teamIds: [id.team],
+      userIds: [],
+      writableTeamIds: [id.team],
+      writableUserIds: [],
+    });
+
+    /** An incident of this suite in Đã phân công, held by the suite's team, received on 01/02/1971. */
+    const makeIncident = async (
+      over: Partial<Prisma.IncidentUncheckedCreateInput> = {},
+    ) => {
+      n += 1;
+      const row = await scratch.db.incident.create({
+        data: {
+          code: `${tag}-${n}`,
+          name: `${tag} incident ${n}`,
+          description: `${tag} what happened ${n}`,
+          status: S.DA_PHAN_CONG,
+          investigatorId: id.officer,
+          assignedTeamId: id.team,
+          crimeChinhId: id.crime,
+          ngayTiepNhanNguonTin: day('1971-02-01'),
+          ...over,
+        },
+      });
+      return row.id;
+    };
+
+    const suspend = (incidentId: string, decisionDate = '1972-03-10') =>
+      scratch.db.$transaction((tx: Prisma.TransactionClient) =>
+        door.suspendIncident(
+          tx,
+          {
+            incidentId,
+            decisionNumber: `${tag}-${incidentId.slice(-6)}/QĐ`,
+            decisionDate: day(decisionDate),
+            reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+            legalBasisClause: 'Điểm a khoản 1 Điều 148',
+            legalBasisContent: 'Chưa có kết quả giám định',
+          },
+          actor(),
+          NOW,
+        ),
+      );
+
+    const incidentOf = (incidentId: string) =>
+      scratch.db.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    const entryOf = (entryId: string) =>
+      scratch.db.stayEntry.findUniqueOrThrow({ where: { id: entryId } });
+    const changesOf = (entryId: string) =>
+      scratch.db.stayEntryChange.findMany({
+        where: { entryId },
+        orderBy: { changedAt: 'asc' },
+      });
+
+    /** Edits the incident through `PUT /incidents/:id`, with the stamp the form sends. */
+    const editIncident = async (
+      incidentId: string,
+      dto: Record<string, unknown>,
+    ) =>
+      incidents.update(
+        incidentId,
+        {
+          ...dto,
+          expectedUpdatedAt: (
+            await incidentOf(incidentId)
+          ).updatedAt.toISOString(),
+        } as never,
+        id.officer,
+        { ipAddress: '10.0.0.8', userAgent: 'jest' },
+      );
+
+    /** Edits an entry at the register (the form of the register), with the stamp the form sends. */
+    const editEntry = async (
+      entryId: string,
+      fields: Record<string, unknown>,
+    ) =>
+      commands.update(
+        actor(),
+        scope(),
+        entryId,
+        {
+          ...fields,
+          expectedUpdatedAt: (await entryOf(entryId)).updatedAt,
+        },
+        NOW,
+      );
+
+    /** The entry ends (as a restoration ends it) and the incident goes back to Đã phân công. */
+    const endEntry = async (
+      entry: StayEntry,
+      over: Partial<Prisma.StayEntryUncheckedUpdateInput> = {},
+    ) => {
+      await scratch.db.stayEntry.update({
+        where: { id: entry.id },
+        data: { status: 'RESTORED', endedAt: NOW, ...over },
+      });
+      await scratch.db.incident.update({
+        where: { id: entry.incidentId! },
+        data: { status: S.DA_PHAN_CONG },
+      });
+    };
+
+    /** The two places of the shared value: the entry's end date and the record's legacy column. */
+    const bothEnds = async (entryId: string) => {
+      const entry = await entryOf(entryId);
+      const incident = await incidentOf(entry.incidentId!);
+      return {
+        entry: iso(entry.limitationEndsOn),
+        record: iso(incident.ngayHetThoiHieuVV),
+      };
+    };
+
+    beforeAll(async () => {
+      scratch = await openScratchDatabase(url!);
+      const { db, pg } = scratch;
+      const migrationSql = fs.readFileSync(MIGRATION, 'utf-8');
+      expect(migrationSql).toContain(CONSTRAINT_MARKER);
+      await pg.query(
+        migrationSql.slice(migrationSql.indexOf(CONSTRAINT_MARKER)),
+      );
+
+      // The read policy of the register asks the right to read it and the records linked to its entries; the edit of a
+      // case asks the database whether the actor may edit cases.
+      const role = await db.role.create({ data: { name: `${tag}-officer` } });
+      for (const [action, subject] of [
+        ['read', 'SuspensionEntry'],
+        ['read', 'Incident'],
+        ['read', 'Case'],
+        ['edit', 'Case'],
+        ['write', 'Case'],
+      ] as const) {
+        const permission = await db.permission.upsert({
+          where: { action_subject: { action, subject } },
+          update: {},
+          create: { action, subject },
+        });
+        await db.rolePermission.create({
+          data: { roleId: role.id, permissionId: permission.id },
+        });
+      }
+      id.officer = (
+        await db.user.create({
+          data: {
+            username: `${tag}-officer`,
+            passwordHash: 'x',
+            roleId: role.id,
+          },
+        })
+      ).id;
+      id.team = (
+        await db.team.create({ data: { code: `${tag}-T`, name: `${tag} Tổ` } })
+      ).id;
+      await db.userTeam.create({
+        data: { userId: id.officer, teamId: id.team },
+      });
+      id.crime = (
+        await db.crime.create({
+          data: {
+            code: `${tag}-C`,
+            name: `${tag} crime`,
+            articleNo: 997,
+            chapter: 'XIV',
+          },
+        })
+      ).id;
+
+      years = (await readStaySettings(db)).limitationYears;
+      const audit = new AuditService(db as never);
+      const deadlineRules = new DeadlineRulesService(
+        db as never,
+        audit,
+        {} as never,
+      );
+      door = new StayRegisterService(
+        audit,
+        deadlineRules,
+        new RecordDeadlineWriter(db as never, {} as never),
+      );
+      limitation = new StayLimitationService(audit);
+      commands = new StayEntryCommandService(db as never, audit, limitation);
+      const settings = {
+        getKyThongKe: () =>
+          Promise.resolve({
+            ky: 'TAT_CA',
+            truong: 'NGAY_TIEP_NHAN',
+            tuNgay: null,
+            denNgay: null,
+          }),
+      };
+      incidents = new IncidentsService(
+        db as never,
+        audit,
+        settings as never,
+        deadlineRules,
+        {} as never,
+        { emit: () => false } as never,
+        {} as never,
+        new CaseChildAccessService(
+          db as never,
+          new CaseGovernanceService(db as never),
+        ),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        door,
+        limitation,
+      );
+      cases = new CasesService(
+        db as never,
+        audit,
+        settings as never,
+        {} as never,
+        { emit: () => false } as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        limitation,
+      );
+    });
+
+    afterAll(async () => {
+      if (!scratch) return;
+      const { db, pg } = scratch;
+      try {
+        const mineIncidents = (
+          await db.incident.findMany({
+            where: { code: { startsWith: tag } },
+            select: { id: true },
+          })
+        ).map((m) => m.id);
+        const mineCases = (
+          await db.case.findMany({
+            where: { name: { startsWith: tag } },
+            select: { id: true },
+          })
+        ).map((m) => m.id);
+        const entries = (
+          await db.stayEntry.findMany({
+            where: {
+              OR: [
+                { incidentId: { in: mineIncidents } },
+                { caseId: { in: mineCases } },
+                { createdById: id.officer },
+                { code: { startsWith: tag } },
+              ],
+            },
+            select: { id: true },
+          })
+        ).map((e) => e.id);
+        await db.auditLog.deleteMany({
+          where: {
+            OR: [
+              { userId: id.officer },
+              {
+                subjectId: { in: [...mineIncidents, ...mineCases, ...entries] },
+              },
+            ],
+          },
+        });
+        await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
+        await db.incidentStatusHistory.deleteMany({
+          where: { incidentId: { in: mineIncidents } },
+        });
+        await db.caseStatusHistory.deleteMany({
+          where: { caseId: { in: mineCases } },
+        });
+        await db.incident.deleteMany({ where: { id: { in: mineIncidents } } });
+        await db.case.deleteMany({ where: { id: { in: mineCases } } });
+        await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
+        await db.userTeam.deleteMany({ where: { userId: id.officer } });
+        await db.team.deleteMany({ where: { code: { startsWith: tag } } });
+        await db.user.deleteMany({ where: { username: { startsWith: tag } } });
+        await db.rolePermission.deleteMany({
+          where: { role: { name: { startsWith: tag } } },
+        });
+        await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+        await pg.query(`DELETE FROM stay_code_counters WHERE year = $1`, [
+          OWN_YEAR,
+        ]);
+      } finally {
+        await scratch.close();
+      }
+    });
+
+    describe('opening an entry computes the limitation, and the record carries the same date (BR-08, AC-30)', () => {
+      it('from the day of the offence: + the years of the classification, BY_OCCURRENCE, the same day on the incident', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const expected = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        expect(entry).toMatchObject({
+          severity: 'NGHIEM_TRONG',
+          limitationMode: 'BY_OCCURRENCE',
+        });
+        expect(iso(entry.occurredOn)).toBe('1970-03-08');
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it('without the day of the offence: from the day of receipt, PROVISIONAL (AC-45)', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+        });
+        const { entry } = await suspend(incidentId);
+        const expected = plusYears('1971-02-01', years.IT_NGHIEM_TRONG);
+        expect(entry.limitationMode).toBe('PROVISIONAL');
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it('without the classification: no date, and the date typed on the record before is not kept beside it (one value)', async () => {
+        const incidentId = await makeIncident({
+          ngayXayRa: day('1970-03-08'),
+          ngayHetThoiHieuVV: day('1990-01-01'),
+        });
+        const { entry } = await suspend(incidentId);
+        expect(entry.limitationEndsOn).toBeNull();
+        expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+      });
+    });
+
+    describe('the record is edited: the ACTIVE linked entry follows in the same transaction (BR-34, AC-93, AC-45)', () => {
+      it('adding the day of the offence recomputes from it and the entry is no longer provisional', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        const { entry } = await suspend(incidentId);
+        expect(entry.limitationMode).toBe('PROVISIONAL');
+
+        await editIncident(incidentId, { ngayXayRa: '1970-05-20' });
+
+        const after = await entryOf(entry.id);
+        const expected = plusYears('1970-05-20', years.NGHIEM_TRONG);
+        expect(iso(after.occurredOn)).toBe('1970-05-20');
+        expect(after.limitationMode).toBe('BY_OCCURRENCE');
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+        // The history of the entry names the cells that followed the record.
+        const fields = (await changesOf(entry.id))
+          .filter((c) => c.kind === 'UPDATE')
+          .map((c) => c.field)
+          .sort();
+        expect(fields).toEqual(
+          ['limitationEndsOn', 'limitationMode', 'occurredOn'].sort(),
+        );
+        const audit = await scratch.db.auditLog.findFirst({
+          where: { subjectId: entry.id, action: 'STAY_ENTRY_UPDATED' },
+        });
+        expect(audit?.metadata).toMatchObject({
+          code: entry.code,
+          origin: 'RECORD',
+        });
+      });
+
+      it('changing the classification on the record changes it on the entry, and the date with it', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.RAT_NGHIEM_TRONG,
+        });
+        const expected = plusYears('1970-03-08', years.RAT_NGHIEM_TRONG);
+        expect((await entryOf(entry.id)).severity).toBe('RAT_NGHIEM_TRONG');
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it('changing the day of receipt on the record changes it on the entry', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        const { entry } = await suspend(incidentId);
+        await editIncident(incidentId, { ngayTiepNhanNguonTin: '1971-04-04' });
+        const expected = plusYears('1971-04-04', years.NGHIEM_TRONG);
+        expect(iso((await entryOf(entry.id)).receivedOn)).toBe('1971-04-04');
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it("a date typed into the record's limitation column does not part the two places: the entry's value stays on both", async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await editIncident(incidentId, { ngayHetThoiHieuVV: '2001-01-01' });
+        const expected = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it('a date set by hand (MANUAL) is not recomputed: the classification follows, the date stays, on both places', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data: {
+            limitationMode: 'MANUAL',
+            limitationEndsOn: day('1995-06-15'),
+            limitationAdjustReason: `${tag} exception of the law`,
+          },
+        });
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.DAC_BIET_NGHIEM_TRONG,
+        });
+        const after = await entryOf(entry.id);
+        expect(after).toMatchObject({
+          severity: 'DAC_BIET_NGHIEM_TRONG',
+          limitationMode: 'MANUAL',
+        });
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: '1995-06-15',
+          record: '1995-06-15',
+        });
+      });
+
+      it('a record edit that touches none of the shared values writes nothing on the entry', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await editIncident(incidentId, { name: `${tag} renamed` });
+        const after = await entryOf(entry.id);
+        expect(after.updatedAt).toEqual(entry.updatedAt);
+        expect(
+          (await changesOf(entry.id)).filter((c) => c.kind === 'UPDATE'),
+        ).toHaveLength(0);
+      });
+    });
+
+    describe('the entry is edited at the register: the record follows (BR-34, AC-93)', () => {
+      it('the classification and the day of the offence go to the record, and both places carry the new date', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await editEntry(entry.id, {
+          severity: CapDoToiPham.IT_NGHIEM_TRONG,
+          occurredOn: '1970-07-07',
+        });
+        const incident = await incidentOf(incidentId);
+        expect(incident.capDoToiPham).toBe('IT_NGHIEM_TRONG');
+        expect(iso(incident.ngayXayRa)).toBe('1970-07-07');
+        const expected = plusYears('1970-07-07', years.IT_NGHIEM_TRONG);
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+        const fields = (await changesOf(entry.id))
+          .filter((c) => c.kind === 'UPDATE')
+          .map((c) => c.field)
+          .sort();
+        expect(fields).toEqual(
+          ['limitationEndsOn', 'occurredOn', 'severity'].sort(),
+        );
+      });
+
+      it('the day of receipt goes to the record too', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        const { entry } = await suspend(incidentId);
+        await editEntry(entry.id, { receivedOn: '1971-06-06' });
+        const incident = await incidentOf(incidentId);
+        expect(iso(incident.ngayTiepNhanNguonTin)).toBe('1971-06-06');
+        const expected = plusYears('1971-06-06', years.NGHIEM_TRONG);
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it('an edit of a cell that is not shared leaves the record alone', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const before = await incidentOf(incidentId);
+        await editEntry(entry.id, { note: `${tag} a note` });
+        expect((await incidentOf(incidentId)).updatedAt).toEqual(
+          before.updatedAt,
+        );
+      });
+    });
+
+    describe('an entry not linked keeps its own value (BR-34)', () => {
+      it('typed by hand: computed from its own cells at creation and recomputed at each edit', async () => {
+        n += 1;
+        const { entry } = await commands.create(
+          actor(),
+          scope(),
+          {
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            crimeId: id.crime,
+            content: `${tag} by hand ${n}`,
+            decisionNumber: `${n}/${tag}/QĐ`,
+            decisionDate: day('1972-04-04'),
+            assignedTeamId: id.team,
+            severity: CapDoToiPham.NGHIEM_TRONG,
+            receivedOn: '1971-03-03',
+          },
+          NOW,
+        );
+        expect(entry.limitationMode).toBe('PROVISIONAL');
+        expect(iso(entry.limitationEndsOn)).toBe(
+          plusYears('1971-03-03', years.NGHIEM_TRONG),
+        );
+
+        const edited = await editEntry(entry.id, { occurredOn: '1970-09-09' });
+        expect(edited.limitationMode).toBe('BY_OCCURRENCE');
+        expect(iso(edited.limitationEndsOn)).toBe(
+          plusYears('1970-09-09', years.NGHIEM_TRONG),
+        );
+        expect(edited.incidentId).toBeNull();
+      });
+    });
+
+    describe('an entry that has ended keeps the values it ended with (AC-123)', () => {
+      it('editing the record after the end changes nothing on the ended entry', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await endEntry(entry);
+        const ended = await entryOf(entry.id);
+
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.DAC_BIET_NGHIEM_TRONG,
+          ngayXayRa: '1969-01-01',
+        });
+
+        expect(await entryOf(entry.id)).toEqual(ended);
+      });
+
+      it('the next suspension is computed by the rule, and names the date set by hand the time before for the dialog to suggest', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const first = await suspend(incidentId, '1972-01-10');
+        await endEntry(first.entry, {
+          limitationMode: 'MANUAL',
+          limitationEndsOn: day('1999-09-09'),
+          limitationAdjustReason: `${tag} exception of the law`,
+        });
+
+        const answer = await incidents.updateStatus(
+          incidentId,
+          {
+            status: S.TAM_DINH_CHI,
+            decisionNumber: `${tag}-second/QĐ`,
+            decisionDate: '1972-06-10',
+            lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+          } as never,
+          id.officer,
+        );
+
+        const expected = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        const stayEntry = (answer as { stayEntry: { id: string } }).stayEntry;
+        expect(stayEntry).toMatchObject({
+          previousManualLimitation: {
+            entryId: first.entry.id,
+            endsOn: '1999-09-09',
+            mode: 'MANUAL',
+            reason: `${tag} exception of the law`,
+          },
+        });
+        const second = await entryOf(stayEntry.id);
+        expect(second.limitationMode).toBe('BY_OCCURRENCE');
+        expect(await bothEnds(second.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+        // The first entry is not touched by the second opening.
+        expect(iso((await entryOf(first.entry.id)).limitationEndsOn)).toBe(
+          '1999-09-09',
+        );
+      });
+
+      it('a first suspension, or one after an entry computed by the rule, names no earlier date', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const open = async () =>
+          (await incidents.updateStatus(
+            incidentId,
+            {
+              status: S.TAM_DINH_CHI,
+              decisionNumber: `${tag}-${n}/QĐ`,
+              decisionDate: '1972-02-02',
+              lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+            } as never,
+            id.officer,
+          )) as unknown as {
+            stayEntry: { id: string; previousManualLimitation: unknown };
+          };
+        const firstAnswer = await open();
+        expect(firstAnswer.stayEntry.previousManualLimitation).toBeNull();
+        await endEntry(await entryOf(firstAnswer.stayEntry.id));
+        const secondAnswer = await open();
+        expect(secondAnswer.stayEntry.previousManualLimitation).toBeNull();
+      });
+    });
+
+    describe('a case (Vụ án): the same one value with its ACTIVE entry', () => {
+      it('editing the classification of the case recomputes the entry and writes the date on the case', async () => {
+        n += 1;
+        const caseRow = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${n}`,
+            assignedTeamId: id.team,
+            createdById: id.officer,
+            investigatorId: id.officer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            status: 'TAM_DINH_CHI',
+            ngayXayRa: day('1970-03-08'),
+          },
+        });
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-case-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            caseId: caseRow.id,
+            source: 'FROM_CASE',
+            occurredOn: day('1970-03-08'),
+            assignedTeamId: id.team,
+            everLinked: true,
+          },
+        });
+
+        await cases.update(
+          caseRow.id,
+          {
+            capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+            expectedUpdatedAt: caseRow.updatedAt.toISOString(),
+          } as never,
+          id.officer,
+          { ipAddress: '10.0.0.8', userAgent: 'jest' },
+        );
+
+        const expected = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        const after = await entryOf(entry.id);
+        expect(after.severity).toBe('NGHIEM_TRONG');
+        expect(after.limitationMode).toBe('BY_OCCURRENCE');
+        expect(iso(after.limitationEndsOn)).toBe(expected);
+        const stored = await scratch.db.case.findUniqueOrThrow({
+          where: { id: caseRow.id },
+        });
+        expect(iso(stored.ngayHetThoiHieu)).toBe(expected);
+      });
+
+      it('editing the entry at the register writes the classification, the days and the date on the case', async () => {
+        n += 1;
+        const caseRow = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${n}`,
+            assignedTeamId: id.team,
+            createdById: id.officer,
+            investigatorId: id.officer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            status: 'TAM_DINH_CHI',
+          },
+        });
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-case-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            caseId: caseRow.id,
+            source: 'FROM_CASE',
+            crimeId: id.crime,
+            content: `${tag} case content ${n}`,
+            decisionNumber: `${n}/${tag}/QĐ`,
+            decisionDate: day('1972-05-05'),
+            assignedTeamId: id.team,
+            everLinked: true,
+          },
+        });
+
+        await editEntry(entry.id, {
+          severity: CapDoToiPham.RAT_NGHIEM_TRONG,
+          occurredOn: '1970-10-10',
+          receivedOn: '1971-01-15',
+        });
+
+        const expected = plusYears('1970-10-10', years.RAT_NGHIEM_TRONG);
+        const stored = await scratch.db.case.findUniqueOrThrow({
+          where: { id: caseRow.id },
+        });
+        expect(stored.capDoToiPham).toBe('RAT_NGHIEM_TRONG');
+        expect(iso(stored.ngayXayRa)).toBe('1970-10-10');
+        expect(iso(stored.receiveDate)).toBe('1971-01-15');
+        expect(iso(stored.ngayHetThoiHieu)).toBe(expected);
+        expect(iso((await entryOf(entry.id)).limitationEndsOn)).toBe(expected);
+      });
+    });
+  },
+);

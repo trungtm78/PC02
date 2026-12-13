@@ -43,8 +43,13 @@ import {
   Prisma,
   IncidentStatus,
   Incident,
+  StayRecordKind,
   StayRegisterKind,
 } from '@prisma/client';
+import {
+  StayLimitationService,
+  writesSharedValue,
+} from '../stay-register/stay-limitation.service';
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { openLegacySuspensionIfMissing } from '../stay-register/stay-legacy-entry';
 import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
@@ -312,7 +317,16 @@ export class IncidentsService {
     // Not `@Optional()`: the container must provide the door (BR-26). Optional for TypeScript only, because it follows
     // the optional collaborators; a service built by hand without it refuses Tạm đình chỉ (`door`).
     private readonly stayRegister?: StayRegisterService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
   ) {}
+
+  /**
+   * The limitation of the registers, which keeps an ACTIVE entry and its incident one value (BR-34). The module provides
+   * it; a service built by hand makes its own (it holds no state).
+   */
+  private get limitation(): StayLimitationService {
+    return this.stayLimitation ?? new StayLimitationService(this.audit);
+  }
 
   private boTimKiem?: BoTimKiem;
 
@@ -1652,44 +1666,48 @@ export class IncidentsService {
       delete updateData.deadline;
 
     // v0.30: INCIDENT_UPDATED via wrapUpdate — full before/after snapshot for inline diff.
+    // One transaction with the register: an ACTIVE entry shares the classification, the days and the limitation date
+    // with the incident, and follows this edit (BR-34).
     let record: IncidentWithInvestigator;
     try {
-      record = (await this.audit.wrapUpdate({
-        fetchFn: () =>
-          this.prisma.incident.findUnique({
-            where: { id },
-            include: {
-              investigator: {
-                select: {
-                  id: true,
-                  firstName: true,
-                  lastName: true,
-                  username: true,
-                },
-              },
+      record = await this.prisma.$transaction(async (tx) => {
+        const saved = (await this.audit.wrapUpdate({
+          fetchFn: () =>
+            tx.incident.findUnique({
+              where: { id },
+              include: WITH_INVESTIGATOR,
+            }),
+          updateFn: () =>
+            tx.incident.update({
+              where: this.guardedWrite(existing, dto.expectedUpdatedAt),
+              data: updateData,
+              include: WITH_INVESTIGATOR,
+            }),
+          action: 'INCIDENT_UPDATED',
+          subject: 'Incident',
+          subjectId: id,
+          userId: actorId,
+          meta: { ipAddress: meta?.ipAddress, userAgent: meta?.userAgent },
+          tx,
+        })) as IncidentWithInvestigator;
+        const limitationWritten =
+          writesSharedValue(StayRecordKind.INCIDENT, updateData) &&
+          (await this.limitation.syncFromParent(
+            tx,
+            { kind: StayRecordKind.INCIDENT, id },
+            {
+              id: actorId,
+              ipAddress: meta?.ipAddress,
+              userAgent: meta?.userAgent,
             },
-          }),
-        updateFn: () =>
-          this.prisma.incident.update({
-            where: this.guardedWrite(existing, dto.expectedUpdatedAt),
-            data: updateData,
-            include: {
-              investigator: {
-                select: {
-                  id: true,
-                  firstName: true,
-                  lastName: true,
-                  username: true,
-                },
-              },
-            },
-          }),
-        action: 'INCIDENT_UPDATED',
-        subject: 'Incident',
-        subjectId: id,
-        userId: actorId,
-        meta: { ipAddress: meta?.ipAddress, userAgent: meta?.userAgent },
-      })) as IncidentWithInvestigator;
+          ));
+        return limitationWritten
+          ? ((await tx.incident.findUniqueOrThrow({
+              where: { id },
+              include: WITH_INVESTIGATOR,
+            })) as IncidentWithInvestigator)
+          : saved;
+      });
     } catch (e) {
       if ((e as { code?: string })?.code === 'P2025') {
         throw new ConflictException(
@@ -2188,36 +2206,40 @@ export class IncidentsService {
     if (reasons.length === 0)
       throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
 
-    const { record, entry } = await this.prisma.$transaction(async (tx) => {
-      const opened = await this.door.suspendIncident(
-        tx,
-        {
-          incidentId: existing.id,
-          expectedUpdatedAt: dto.expectedUpdatedAt,
-          decisionNumber: dto.decisionNumber,
-          decisionDate:
-            dto.decisionDate !== undefined
-              ? new Date(dto.decisionDate)
-              : undefined,
-          reasonCodes: dto.lyDoTamDinhChiVuViec,
-          legalBasisClause: dto.legalBasisClause ?? dto.canCu,
-          legalBasisContent: dto.legalBasisContent,
-          note: dto.note,
-        },
-        actor,
-      );
-      return {
-        entry: opened.entry,
-        record: await tx.incident.findUniqueOrThrow({
-          where: { id: existing.id },
-          include: WITH_INVESTIGATOR,
-        }),
-      };
-    });
+    const { record, entry, previousManualLimitation } =
+      await this.prisma.$transaction(async (tx) => {
+        const opened = await this.door.suspendIncident(
+          tx,
+          {
+            incidentId: existing.id,
+            expectedUpdatedAt: dto.expectedUpdatedAt,
+            decisionNumber: dto.decisionNumber,
+            decisionDate:
+              dto.decisionDate !== undefined
+                ? new Date(dto.decisionDate)
+                : undefined,
+            reasonCodes: dto.lyDoTamDinhChiVuViec,
+            legalBasisClause: dto.legalBasisClause ?? dto.canCu,
+            legalBasisContent: dto.legalBasisContent,
+            note: dto.note,
+          },
+          actor,
+        );
+        return {
+          entry: opened.entry,
+          // The limitation of this entry is the rule's; a date set by hand the time before is only suggested (AC-123).
+          previousManualLimitation:
+            await this.limitation.previousManualLimitation(tx, opened.entry),
+          record: await tx.incident.findUniqueOrThrow({
+            where: { id: existing.id },
+            include: WITH_INVESTIGATOR,
+          }),
+        };
+      });
     return {
       success: true,
       data: record,
-      stayEntry: { id: entry.id, code: entry.code },
+      stayEntry: { id: entry.id, code: entry.code, previousManualLimitation },
       message: 'Cập nhật trạng thái thành công',
     };
   }

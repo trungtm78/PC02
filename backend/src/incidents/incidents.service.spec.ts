@@ -117,6 +117,8 @@ const mockPrisma = {
   stayEntry: {
     count: jest.fn(),
     findFirst: jest.fn(),
+    // The edit runs with the register (BR-34): no ACTIVE entry follows it in these tests.
+    findMany: jest.fn().mockResolvedValue([]),
   },
   petition: {
     updateMany: jest.fn(),

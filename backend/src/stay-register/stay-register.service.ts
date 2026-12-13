@@ -2,9 +2,11 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   IncidentStatus,
   StayEntryStatus,
+  StayLimitationMode,
   StayRecordKind,
   StayRegisterKind,
   StaySource,
+  type CapDoToiPham,
   type Incident,
   type KetQuaPhucHoiVuViec,
   type LyDoTamDinhChiVuViec,
@@ -23,6 +25,7 @@ import {
 } from '../incidents/incidents.constants';
 import { congNgay } from '../incidents/tinh-thoi-han';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import { computeLimitation } from './limitation';
 import { nextStayCode } from './stay-entry-code';
 import {
   assertDecisionDateNotFuture,
@@ -45,6 +48,7 @@ import {
   STAY_ERROR,
 } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
+import { readStaySettings } from './stay-settings';
 
 type Tx = Prisma.TransactionClient;
 
@@ -174,6 +178,11 @@ interface SuspensionValues {
   custodyOfficerId: string | null;
   content: string | null;
   receivedOn: Date | null;
+  occurredOn: Date | null;
+  severity: CapDoToiPham | null;
+  /** The limitation by the rule (BR-08): an opening is never set by hand, nor inherits the hand of the time before. */
+  limitationEndsOn: Date | null;
+  limitationMode: StayLimitationMode;
   required: Readonly<Partial<Record<StayRequiredField, unknown>>>;
 }
 
@@ -187,9 +196,9 @@ const trimmed = (value: string | null | undefined): string | null => {
 
 /**
  * The date-only value (midnight UTC) of the calendar day in Việt Nam of `value`. A value that is not a date is handed
- * back as it is, for the sanity check to name it.
+ * back as it is, for the sanity check to name it. Shared with the limitation service, which reads the record's days.
  */
-function calendarDay(value: Date | null | undefined): Date | null {
+export function calendarDay(value: Date | null | undefined): Date | null {
   if (value === null || value === undefined) return null;
   const day = ngayVN(value);
   return day === '' ? value : new Date(`${day}T00:00:00.000Z`);
@@ -503,6 +512,8 @@ export class StayRegisterService {
           incident.soLanTamDinhChiVV,
           sequenceNo,
         ),
+        // One value with the entry (BR-34, AC-30): no date on the entry is no date on the record either.
+        ngayHetThoiHieuVV: values.limitationEndsOn,
         ...machMocGiaiQuyet(
           'incident',
           incident.status,
@@ -842,8 +853,10 @@ export class StayRegisterService {
         crimeId: incident.crimeChinhId,
         content: values.content,
         receivedOn: values.receivedOn,
-        occurredOn: calendarDay(incident.ngayXayRa),
-        severity: incident.capDoToiPham,
+        occurredOn: values.occurredOn,
+        severity: values.severity,
+        limitationEndsOn: values.limitationEndsOn,
+        limitationMode: values.limitationMode,
         assignmentDecisionNumber: trimmed(incident.soQDPhanCongNguonTin),
         assignmentDecisionDate: calendarDay(incident.ngayQDPhanCongNguonTin),
         decisionNumber: values.decisionNumber,
@@ -938,6 +951,15 @@ export class StayRegisterService {
     const custodyOfficerId = chosenOfficerId ?? incident.investigatorId;
 
     const content = trimmed(incident.description) ?? trimmed(incident.name);
+    const receivedOn = calendarDay(incident.ngayTiepNhanNguonTin);
+    const occurredOn = calendarDay(incident.ngayXayRa);
+    const severity = incident.capDoToiPham;
+    const limitation = computeLimitation({
+      severity,
+      occurredOn,
+      receivedOn,
+      years: (await readStaySettings(tx)).limitationYears,
+    });
     return {
       given,
       decisionNumber,
@@ -950,7 +972,12 @@ export class StayRegisterService {
       assignedTeamId,
       custodyOfficerId,
       content,
-      receivedOn: calendarDay(incident.ngayTiepNhanNguonTin),
+      receivedOn,
+      occurredOn,
+      severity,
+      limitationEndsOn: limitation.endsOn,
+      // Not computable: no date, and the mode the rule will take once it is (the schema's default).
+      limitationMode: limitation.mode ?? StayLimitationMode.BY_OCCURRENCE,
       required: {
         recordKind: StayRecordKind.INCIDENT,
         crimeId: incident.crimeChinhId,
@@ -1009,6 +1036,35 @@ async function writeRestoreHistory(
     select: { id: true },
   });
   return [marker.id, back.id];
+}
+
+/** The record an entry is linked to: an incident, or a case. */
+export interface StayRecordRef {
+  kind: StayRecordKind;
+  id: string;
+}
+
+/**
+ * The legacy limitation column of a record (`ngayHetThoiHieuVV` of an incident, `ngayHetThoiHieu` of a case) set to the
+ * end date of its ACTIVE entry: the two are one value (BR-21, BR-34). It sits in the door's file because only the
+ * register writes that column (BR-40, the one-door gate); the limitation service calls it when either side is edited.
+ */
+export async function writeRecordLimitation(
+  tx: Tx,
+  record: StayRecordRef,
+  endsOn: Date | null,
+): Promise<void> {
+  if (record.kind === StayRecordKind.INCIDENT) {
+    await tx.incident.update({
+      where: { id: record.id },
+      data: { ngayHetThoiHieuVV: endsOn },
+    });
+    return;
+  }
+  await tx.case.update({
+    where: { id: record.id },
+    data: { ngayHetThoiHieu: endsOn },
+  });
 }
 
 /**

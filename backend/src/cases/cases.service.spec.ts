@@ -129,6 +129,8 @@ const mockPrisma = {...ordinaryCaseAuthorityFixture(),
     create: jest.fn(),
     update: jest.fn(),
   },
+  // The edit runs with the register (BR-34): no ACTIVE entry follows it in these tests.
+  stayEntry: { findMany: jest.fn().mockResolvedValue([]) },
   $transaction: jest.fn() as any,
 };
 

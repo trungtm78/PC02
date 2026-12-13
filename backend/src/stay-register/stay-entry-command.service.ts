@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   LyDoTamDinhChiVuAn,
   LyDoTamDinhChiVuViec,
@@ -46,6 +46,7 @@ import {
 } from './stay-register.codes';
 import { isUniqueViolation, type StayActor } from './stay-register.service';
 import { StayRuleError } from './stay-errors';
+import { StayLimitationService } from './stay-limitation.service';
 
 type Tx = Prisma.TransactionClient;
 type Scope = DataScope | null | undefined;
@@ -148,6 +149,9 @@ const DAY_FIELDS: ReadonlySet<EntryField> = new Set([
   'prosecutionDecisionDate',
   'decisionDate',
 ]);
+/** The limitation cells an edit computes again (BR-08); never typed in the form (Task 32 sets them by hand). */
+const LIMITATION_FIELDS = ['limitationEndsOn', 'limitationMode'] as const;
+
 const SANITY_FIELDS: readonly StaySanityField[] = [
   'decisionNumber',
   'decisionDate',
@@ -446,7 +450,13 @@ export class StayEntryCommandService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
   ) {}
+
+  /** The limitation of the registers (the module provides it; a service built by hand makes its own, stateless). */
+  private get limitation(): StayLimitationService {
+    return this.stayLimitation ?? new StayLimitationService(this.audit);
+  }
 
   /**
    * "+ Tạo mới" (L3): an ACTIVE entry of source MANUAL, "Lần thứ" 1, with a code of the decision year (BR-25). The six
@@ -490,6 +500,8 @@ export class StayEntryCommandService {
           input.recordKind,
           all,
         );
+      // BR-08: computed from the entry's own cells (an entry typed by hand is not linked to a record).
+      const limitation = await this.limitation.limitationFor(tx, all, null);
 
       // Under a savepoint: a save sent twice at the same moment meets the unique request key here, and is answered
       // with the entry of the first, the number of the code given back.
@@ -505,6 +517,7 @@ export class StayEntryCommandService {
         entry = await tx.stayEntry.create({
           data: {
             ...all,
+            ...limitation,
             code,
             register: input.register,
             recordKind: input.recordKind,
@@ -575,6 +588,8 @@ export class StayEntryCommandService {
     now: Date = new Date(),
   ): Promise<StayEntry> {
     return this.prisma.$transaction(async (tx) => {
+      // The record first, then the entry: the order of the door, which an edit of a linked entry also writes (BR-34).
+      await this.limitation.lockRecordOf(tx, id);
       const entry = await reachableEntry(
         this.prisma,
         tx,
@@ -634,10 +649,16 @@ export class StayEntryCommandService {
         entry.source,
         requiredOf(entry.recordKind, after),
       );
+      // BR-08: computed again from the cells as they will be, unless the date was set by hand (BR-09).
+      const limitation = await this.limitation.limitationFor(tx, after, entry);
+      const limitationChanged = LIMITATION_FIELDS.filter(
+        (field) => !sameValue(limitation[field], entry[field]),
+      );
       const updated = await tx.stayEntry.update({
         where: { id: entry.id },
         data: {
           ...pick(after, changed),
+          ...pick(limitation, limitationChanged),
           // An entry opened from an incident without a basis is incomplete too (the door's rule, AC-23).
           missingInfo:
             flags.missingInfo ||
@@ -649,12 +670,21 @@ export class StayEntryCommandService {
         },
       });
       await tx.stayEntryChange.createMany({
-        data: changed.map((field) => ({
+        data: [
+          ...changed.map((field) => ({
+            field,
+            oldValue: historyValue(entry[field]),
+            newValue: historyValue(after[field]),
+          })),
+          ...limitationChanged.map((field) => ({
+            field,
+            oldValue: historyValue(entry[field]),
+            newValue: historyValue(limitation[field]),
+          })),
+        ].map((cell) => ({
+          ...cell,
           entryId: entry.id,
           kind: STAY_CHANGE_KIND.UPDATE,
-          field,
-          oldValue: historyValue(entry[field]),
-          newValue: historyValue(after[field]),
           changedById: actor.id,
         })),
       });
@@ -664,12 +694,17 @@ export class StayEntryCommandService {
           action: STAY_AUDIT.ENTRY_UPDATED,
           subject: registerSubjectOf(entry.register),
           subjectId: entry.id,
-          metadata: { code: entry.code, fields: changed },
+          metadata: {
+            code: entry.code,
+            fields: [...changed, ...limitationChanged],
+          },
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
         },
         tx,
       );
+      // An ACTIVE linked entry shares its classification, days and limitation with its record (BR-34).
+      await this.limitation.pushToRecord(tx, updated);
       return updated;
     });
   }

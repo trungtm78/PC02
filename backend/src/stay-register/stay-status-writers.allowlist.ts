@@ -137,6 +137,15 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     reason:
       'Closes the entry RESTORED and sends the incident back to its status before, with the restoration columns (L5, BR-05).',
   },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'writeRecordLimitation',
+    writes: { registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Sets the legacy limitation column to the end date of the ACTIVE entry when either side is edited (BR-21, BR-34); no status.',
+  },
   // ── The incidents module ──
   {
     file: 'incidents/incidents.service.ts',
