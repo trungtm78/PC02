@@ -718,6 +718,7 @@ export class StayEntryCommandService {
         updated,
         [...changed, ...limitationChanged],
         actor,
+        entry.limitationEndsOn,
       );
       return updated;
     });

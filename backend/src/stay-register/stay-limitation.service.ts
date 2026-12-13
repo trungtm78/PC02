@@ -64,15 +64,18 @@ export const RECORD_SHARED_COLUMNS: Readonly<
   CASE: ['capDoToiPham', 'ngayXayRa', 'receiveDate', 'ngayHetThoiHieu'],
 };
 
-/** A value of a shared column, compared as the register reads it: a date by its calendar day in Việt Nam. */
-function sharedKey(value: unknown): unknown {
+/** The calendar day in Việt Nam of a date (a `Date` or the text a form sends); `null` for none. */
+function dayKey(value: unknown): unknown {
   if (value === null || value === undefined) return null;
-  if (value instanceof Date || typeof value === 'string') {
-    const date = value instanceof Date ? value : new Date(value);
-    // A value that is not a date is kept as it is: it differs from any stored one and is judged by the record's rules.
-    return Number.isNaN(date.getTime()) ? value : ngayVN(date);
-  }
-  return value;
+  const date = value instanceof Date ? value : new Date(value as string);
+  // A value that is not a date is kept as it is: it differs from any stored one and is judged by the record's rules.
+  return Number.isNaN(date.getTime()) ? value : ngayVN(date);
+}
+
+/** A value of a shared column, compared as the register reads it: the classification as is, a date by its day. */
+function sharedKey(column: string, value: unknown): unknown {
+  if (column === 'capDoToiPham') return value ?? null;
+  return dayKey(value);
 }
 
 /**
@@ -90,19 +93,30 @@ export function writesSharedValue(
   return RECORD_SHARED_COLUMNS[kind].some(
     (column) =>
       next[column] !== undefined &&
-      sharedKey(next[column]) !== sharedKey(stored[column]),
+      sharedKey(column, next[column]) !== sharedKey(column, stored[column]),
   );
 }
 
 /**
- * Whether an entry's limitation can be written on its record: a date, or "Không áp dụng". An entry that cannot be
- * computed yet (no classification or no day, a legacy entry: BR-28) leaves the record's date as it is until it can.
+ * The limitation date the record must hold after an edit, or `undefined` to leave it as it is. A date, or "Không áp
+ * dụng", is written. An entry that cannot be computed (no classification or no day) leaves alone a date that was NOT
+ * the entry's own value before the edit (one typed on the record, or kept from the legacy data: BR-28, until the entry
+ * can compute); a date that WAS the entry's value has lost its basis and is cleared with it (BR-34, one value).
+ * Compared by the calendar day in Việt Nam.
  */
-function limitationKnown(limitation: StayEntryLimitation): boolean {
-  return (
-    limitation.limitationEndsOn !== null ||
-    limitation.limitationMode === StayLimitationMode.NOT_APPLICABLE
-  );
+function recordLimitationAfter(
+  after: StayEntryLimitation,
+  recordDate: Date | null,
+  entryDateBefore: Date | null,
+): Date | null | undefined {
+  const known =
+    after.limitationEndsOn !== null ||
+    after.limitationMode === StayLimitationMode.NOT_APPLICABLE;
+  if (!known && dayKey(recordDate) !== dayKey(entryDateBefore))
+    return undefined;
+  return sameValue(recordDate, after.limitationEndsOn)
+    ? undefined
+    : after.limitationEndsOn;
 }
 
 /**
@@ -320,11 +334,13 @@ export class StayLimitationService {
         });
         await this.recordChanges(tx, entry, after, changed, actor);
       }
-      if (
-        limitationKnown(after) &&
-        !sameValue(stored.limitation, after.limitationEndsOn)
-      ) {
-        await writeRecordLimitation(tx, record, after.limitationEndsOn);
+      const recordDate = recordLimitationAfter(
+        after,
+        stored.limitation,
+        entry.limitationEndsOn,
+      );
+      if (recordDate !== undefined) {
+        await writeRecordLimitation(tx, record, recordDate);
         recordWritten = true;
       }
     }
@@ -334,15 +350,16 @@ export class StayLimitationService {
   /**
    * Register → record (BR-34): `entry` (as just saved) is ACTIVE and linked, and THIS edit changed `changed` among its
    * cells. Only when it changed a shared cell or the limitation: the shared cells are written on the record where the
-   * day differs (one metadata-only audit line on the record, origin REGISTER), and the record's limitation column is set
-   * to the entry's when the entry has one (an entry that cannot be computed leaves the record's date as it is, BR-28).
-   * An entry not linked, or ended, or an edit of other cells writes nothing on the record.
+   * day differs (one metadata-only audit line on the record, origin REGISTER), and the record's limitation column
+   * follows the entry by `recordLimitationAfter` (`entryDateBefore`: the entry's date before this edit). An entry not
+   * linked, or ended, or an edit of other cells writes nothing on the record.
    */
   async pushToRecord(
     tx: Tx,
     entry: StayEntry,
     changed: readonly string[],
     actor: StayActor,
+    entryDateBefore: Date | null,
   ): Promise<void> {
     const record = recordOf(entry);
     if (record === null || entry.status !== StayEntryStatus.ACTIVE) return;
@@ -398,11 +415,13 @@ export class StayLimitationService {
         tx,
       );
     }
-    if (
-      limitationKnown(entry) &&
-      !sameValue(stored.limitation, entry.limitationEndsOn)
-    )
-      await writeRecordLimitation(tx, record, entry.limitationEndsOn);
+    const recordDate = recordLimitationAfter(
+      entry,
+      stored.limitation,
+      entryDateBefore,
+    );
+    if (recordDate !== undefined)
+      await writeRecordLimitation(tx, record, recordDate);
   }
 
   /**

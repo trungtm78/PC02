@@ -1015,6 +1015,75 @@ run(
       });
     });
 
+    describe("a date that loses its basis goes with the entry; a date of the record's own stays (BR-34, BR-28)", () => {
+      const TYPED = '1996-06-06';
+      /** A suspended incident whose entry is computed by the rule: classification + day of the offence. */
+      const computed = async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        return { incidentId, entry };
+      };
+      /** The record comes to hold a date of its own (typed before the register, or a fix by hand). */
+      const typeOnRecord = (incidentId: string, value: Date) =>
+        scratch.db.incident.update({
+          where: { id: incidentId },
+          data: { ngayHetThoiHieuVV: value },
+        });
+
+      it('removing the classification on the record clears the rule date on both places', async () => {
+        const { incidentId, entry } = await computed();
+        await editIncident(incidentId, { capDoToiPham: null });
+        expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+      });
+
+      it('removing the classification at the register clears it and the rule date on the record', async () => {
+        const { incidentId, entry } = await computed();
+        await editEntry(entry.id, { severity: null });
+        const incident = await incidentOf(incidentId);
+        expect(incident.capDoToiPham).toBeNull();
+        expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+      });
+
+      it("a date of the record that is not the entry's previous value is kept, on either side", async () => {
+        const first = await computed();
+        await typeOnRecord(first.incidentId, day(TYPED));
+        await editIncident(first.incidentId, { capDoToiPham: null });
+        expect(await bothEnds(first.entry.id)).toEqual({
+          entry: null,
+          record: TYPED,
+        });
+
+        const second = await computed();
+        await typeOnRecord(second.incidentId, day(TYPED));
+        await editEntry(second.entry.id, { severity: null });
+        expect(await bothEnds(second.entry.id)).toEqual({
+          entry: null,
+          record: TYPED,
+        });
+      });
+
+      it('the day boundary: a record date stored at 17:00 UTC the day before is the same day in Việt Nam', async () => {
+        const { incidentId, entry } = await computed();
+        const expected = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        // 00:00 of the entry's day in Việt Nam, as a timestamp column may hold it.
+        const sameDayVn = new Date(
+          new Date(`${expected}T00:00:00.000Z`).getTime() - 7 * 3_600_000,
+        );
+        await typeOnRecord(incidentId, sameDayVn);
+        // The form sends the day it shows: not a change of a shared value, the entry is not touched.
+        await editIncident(incidentId, { ngayHetThoiHieuVV: expected });
+        expect((await entryOf(entry.id)).updatedAt).toEqual(entry.updatedAt);
+
+        // Held at 17:00 UTC again, it is still the entry's value: removing the classification clears it.
+        await typeOnRecord(incidentId, sameDayVn);
+        await editEntry(entry.id, { severity: null });
+        expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+      });
+    });
+
     describe('the edit at the register locks the record the entry is linked to', () => {
       it('an entry linked to another record between the lock and the read is refused as changed (409)', async () => {
         const incidentId = await makeIncident({
