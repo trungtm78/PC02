@@ -36,7 +36,7 @@ export interface AlertThresholdDates {
 }
 
 /**
- * What the Th盻拱 hi盻㎡ column says next to the colour: "cﾃｲn N thﾃ｡ng M ngﾃy" or "ﾄ妥｣ h蘯ｿt N ngﾃy". The screen formats it
+ * What the limitation column says next to the colour: "N months M days left" or "N days overdue". The screen formats it
  * with its own translation; the server only says the numbers.
  */
 export type TimeLeft =
@@ -157,7 +157,7 @@ function remainingBetween(today: Date, end: Date): TimeLeft {
 
 /**
  * The level of an entry whose limitation ends on `expiresOn`, on the Vietnamese day `todayVn`, with the numbers for the
- * Th盻拱 hi盻㎡ column. Only an ACTIVE register entry with a computed or manual end date has a level; the caller does not
+ * limitation column. Only an ACTIVE register entry with a computed or manual end date has a level; the caller does not
  * ask for an entry that has none.
  */
 export function alertLevelOf(
