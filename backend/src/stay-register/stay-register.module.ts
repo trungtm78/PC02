@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { DeadlineRulesModule } from '../deadline-rules/deadline-rules.module';
 import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
+import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayRegisterService } from './stay-register.service';
 import { StayImportController } from './stay-import/stay-import.controller';
 
@@ -14,7 +15,7 @@ import { StayImportController } from './stay-import/stay-import.controller';
 @Module({
   imports: [AuditModule, DeadlineRulesModule, ProcessingFlowModule],
   controllers: [StayImportController],
-  providers: [StayRegisterService],
+  providers: [StayRegisterService, StayEntryCommandService],
   exports: [StayRegisterService],
 })
 export class StayRegisterModule {}

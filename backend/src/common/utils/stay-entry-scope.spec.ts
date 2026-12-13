@@ -154,10 +154,11 @@ describe('register subjects: two record subjects of their own, owned by the cust
     }
   });
 
-  it('carry the five scoped actions of the catalogue', () => {
+  it('carry the six scoped actions of the catalogue', () => {
     for (const subject of REGISTERS) {
       expect([...SCOPED_ACTIONS[subject]].sort()).toEqual([
         'adjustLimitation',
+        'delete',
         'exportFull',
         'import',
         'recordReview',

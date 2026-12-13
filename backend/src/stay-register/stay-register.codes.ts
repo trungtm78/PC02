@@ -62,6 +62,21 @@ export const STAY_ERROR = {
   /** The record has no ACTIVE entry to end, or the entry named is not one of the record's (details: `{ recordKind }`). */
   RECORD_NOT_IN_REGISTER: 'STAY_RECORD_NOT_IN_REGISTER',
 
+  // ── Commands on an entry: create by hand, edit, delete (L3, L11, BR-15, BR-20, BR-39) ──
+  /** The entry does not exist, or is outside the person's reach for the command (AC-74: "không tìm thấy"). */
+  ENTRY_NOT_FOUND: 'STAY_ENTRY_NOT_FOUND',
+  /** The entry changed since the person read it (details: `{ updatedAt }`, the stamp stored now; AC-20). */
+  ENTRY_CHANGED: 'STAY_ENTRY_CHANGED',
+  /** The request key of a create by hand was already used by another command (another person, register or source). */
+  ENTRY_REQUEST_KEY_REUSED: 'STAY_ENTRY_REQUEST_KEY_REUSED',
+  /**
+   * The decision is already in the register (BR-15; details: `{ entryId, code }` of the entry that has it, or
+   * `{ visible: false }` when the person may not read it). Sent again with the confirmation, the entry is created.
+   */
+  DUPLICATE_DECISION: 'STAY_DUPLICATE_DECISION',
+  /** The custody unit (or officer) chosen puts the entry outside the person's reach of changing (details: `{ field }`). */
+  CUSTODY_OUT_OF_REACH: 'STAY_CUSTODY_OUT_OF_REACH',
+
   // ── Settings of the registers (AC-55, BR-08, BR-10, BR-13) ──
   /** A setting that is not a positive whole number (details: `{ field }`, the setting key). */
   SETTING_NOT_POSITIVE: 'STAY_SETTING_NOT_POSITIVE',
@@ -105,6 +120,11 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
   [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
   [STAY_ERROR.RECORD_NOT_IN_REGISTER]: 409,
+  [STAY_ERROR.ENTRY_NOT_FOUND]: 404,
+  [STAY_ERROR.ENTRY_CHANGED]: 409,
+  [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,
+  [STAY_ERROR.DUPLICATE_DECISION]: 409,
+  [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
   [STAY_ERROR.SETTING_NOT_POSITIVE]: 400,
   [STAY_ERROR.SETTING_TOO_LARGE]: 400,
   [STAY_ERROR.SETTING_THRESHOLDS_NOT_DECREASING]: 400,
@@ -114,10 +134,14 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
 export const STAY_AUDIT = {
   ENTRY_CREATED: 'STAY_ENTRY_CREATED',
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
+  ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
+  ENTRY_DELETED: 'STAY_ENTRY_DELETED',
 } as const;
 
 /** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
 export const STAY_CHANGE_KIND = {
   CREATE: 'CREATE',
   RESTORE: 'RESTORE',
+  /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */
+  UPDATE: 'UPDATE',
 } as const;

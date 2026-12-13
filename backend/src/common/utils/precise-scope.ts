@@ -34,9 +34,10 @@ export type RecordSubject = (typeof RECORD_SUBJECTS)[number];
  * holds `review` over every ward unit and no `edit` at all, and a ward officer holds `edit` over its own unit's
  * requests and no `review`. Deriving the reach of a review from `edit` would give the first nothing and the second the
  * power to decide on their own request. The actions of the stay registers (restoring the record, recording a review,
- * adjusting the limitation period, importing, exporting in full) are granted on their own in the same way.
+ * adjusting the limitation period, importing, exporting in full) are granted on their own in the same way, and so is
+ * deleting an entry: the template "Sổ: cán bộ" deletes only the entries the officer keeps while editing the team's.
  */
-const REGISTER_ACTIONS = ['restore', 'recordReview', 'adjustLimitation', 'import', 'exportFull'] as const;
+const REGISTER_ACTIONS = ['restore', 'recordReview', 'adjustLimitation', 'import', 'exportFull', 'delete'] as const;
 export const SCOPED_ACTIONS = {
   WardAssignment: ['review', 'matchSubjects'],
   SuspensionEntry: REGISTER_ACTIONS,

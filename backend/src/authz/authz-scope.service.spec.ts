@@ -158,7 +158,7 @@ describe('AuthzScopeService', () => {
     expect(ward.write.all).toBe(false);
   });
 
-  it('enforced: each stay register is reached by its own permissions, and each of its five actions by its own', () => {
+  it('enforced: each stay register is reached by its own permissions, and each of its six actions by its own', () => {
     const snap = snapshot('ENFORCE', {
       users: [person()],
       configs: [explicit('A', 't')],
@@ -168,6 +168,7 @@ describe('AuthzScopeService', () => {
           'edit:SuspensionEntry': 'TEAM',
           'restore:SuspensionEntry': 'OWN',
           'exportFull:SuspensionEntry': 'ALL',
+          'delete:SuspensionEntry': 'OWN',
           'read:DiscontinuationEntry': 'TEAM_OWN',
         },
       },
@@ -184,11 +185,12 @@ describe('AuthzScopeService', () => {
       adjustLimitation: nothing,
       import: nothing,
       exportFull: { ...nothing, all: true },
+      delete: { ...nothing, own: true },
     });
     // The other register is measured by its own permissions alone.
     expect(discontinuation.read).toEqual({ ...nothing, own: true, exactTeamIds: ['A'] });
     expect(discontinuation.write).toEqual(nothing);
-    expect(Object.values(discontinuation.actions!)).toEqual([nothing, nothing, nothing, nothing, nothing]);
+    expect(Object.values(discontinuation.actions!)).toEqual([nothing, nothing, nothing, nothing, nothing, nothing]);
     // Holding a register gives nothing over the old subjects.
     expect(scope.precise!.subjects.Case.read).toEqual(nothing);
   });
