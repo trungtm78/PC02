@@ -33,8 +33,14 @@ const extra = [
   "LINK_SOURCE",
   "CLASSIFY_SENSITIVITY",
 ];
+// New catalogue actions the server serves beside the frozen legacy inventory (AC-36).
+const restoreDiscontinued = {
+  code: "RESTORE_DISCONTINUED",
+  label: "Phục hồi vụ án từ vụ án đình chỉ",
+};
 const actions = [
   ...inventory.rows,
+  restoreDiscontinued,
   ...extra.map((code) => ({ code, label: code })),
 ];
 function data(overrides: Partial<WorkspaceData> = {}): WorkspaceData {
@@ -202,6 +208,40 @@ it.each(inventory.rows)(
     );
   },
 );
+
+it("drafts the new action RESTORE_DISCONTINUED under its label, with the restoration facts its deadline is calculated from", async () => {
+  mount();
+  expect(
+    screen.getByRole("option", { name: restoreDiscontinued.label }),
+  ).toHaveValue(restoreDiscontinued.code);
+  change("Thao tác nghiệp vụ", restoreDiscontinued.code);
+  await fillDecision();
+  change("Ngày phục hồi thực tế", "2026-10-02");
+  change("Chất lượng ngày phục hồi thực tế", "VERIFIED");
+  change("Mức độ nghiêm trọng", "NGHIEM_TRONG");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Lưu dự thảo quyết định" }),
+  );
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      "/cases/c1/actions",
+      expect.objectContaining({
+        actionCode: restoreDiscontinued.code,
+        ruleVersionId: "rule1",
+        expectedUpdatedAt: version,
+        payload: expect.objectContaining({
+          decision,
+          deadlineFacts: expect.objectContaining({
+            restoration: expect.objectContaining({
+              date: "2026-10-02",
+              quality: "VERIFIED",
+            }),
+          }),
+        }),
+      }),
+    ),
+  );
+});
 
 it.each([
   ["DRAFT", "Gửi thẩm định quyết định", "submit", undefined],

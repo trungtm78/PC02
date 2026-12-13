@@ -24,3 +24,42 @@ describe('CG04 frozen 21-action oracle', () => {
     ).toBe(true);
   });
 });
+
+describe('the new action RESTORE_DISCONTINUED (AC-36, BR-05, BR-42)', () => {
+  const byCode = (code: string) =>
+    CASE_ACTION_CATALOG.find((x) => x.code === code)!;
+
+  it('restores a discontinued case to investigation in the RESTORED phase, outside the frozen legacy oracle', () => {
+    const action = byCode('RESTORE_DISCONTINUED');
+    expect(action).toBeDefined();
+    // Not a legacy action: the frozen 21-action oracle above stays as it was.
+    expect(action.legacyId).toBeUndefined();
+    expect(action.source).toEqual({ status: 'DINH_CHI', phase: null });
+    expect(action.target).toEqual({
+      status: 'DANG_DIEU_TRA',
+      phase: 'RESTORED',
+    });
+    expect(action.label).toBe('Phục hồi vụ án từ vụ án đình chỉ');
+  });
+
+  it('asks for what the restoration of a suspended case asks for, under the same source and oracles', () => {
+    const restoreDiscontinued = byCode('RESTORE_DISCONTINUED');
+    const restoreSuspended = byCode('RESTORE_SUSPENDED');
+    for (const key of [
+      'resultType',
+      'required',
+      'legalSource',
+      'requirements',
+      'oracles',
+    ])
+      expect(restoreDiscontinued[key]).toEqual(restoreSuspended[key]);
+  });
+
+  it('is the only action whose source is a discontinued case', () => {
+    expect(
+      CASE_ACTION_CATALOG.filter((x) => x.source.status === 'DINH_CHI').map(
+        (x) => x.code,
+      ),
+    ).toEqual(['RESTORE_DISCONTINUED']);
+  });
+});

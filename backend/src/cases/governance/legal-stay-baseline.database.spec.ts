@@ -61,6 +61,11 @@ import {
  *   suspension entry MOVED_TO_DISCONTINUATION and opens a discontinuation entry naming it (`previousEntryId`), with the
  *   discontinuation columns of the case; the executor is answered with both. A case with no suspension entry (suspended
  *   before the register) gets a discontinuation entry of its own (BR-03).
+ *
+ * WHAT TASK 38 ADDED (SPEC AC-36, BR-05, BR-42, F3): the new action RESTORE_DISCONTINUED brings a discontinued case
+ *   back to investigation in the RESTORED phase, its deadline calculated as RESTORE_SUSPENDED does, and closes the
+ *   case's ACTIVE discontinuation entry RESTORED. It is usable only under a published rule version that names it: the
+ *   version published before does not take it.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -93,12 +98,14 @@ const USED = [
   'RESTORE_SUSPENDED',
   'CONCLUDE_INITIAL',
   'SUSPEND_RESTORED',
+  'RESTORE_DISCONTINUED',
 ] as const;
 type UsedCode = (typeof USED)[number];
 
-/** Only the restoration moves the deadline; every other action of this contract keeps it (`PRESERVE`). */
+/** Only the two restorations move the deadline; every other action of this contract keeps it (`PRESERVE`). */
 function deadlineEffectOf(code: string) {
-  if (code !== 'RESTORE_SUSPENDED') return { mode: 'PRESERVE' };
+  if (code !== 'RESTORE_SUSPENDED' && code !== 'RESTORE_DISCONTINUED')
+    return { mode: 'PRESERVE' };
   return {
     mode: 'CALCULATE',
     algorithm: 'CIVIL_PERIOD',
@@ -223,6 +230,7 @@ run(
       targetCaseId: string,
       actorId: string = id.author,
       extra: Record<string, unknown> = {},
+      ruleVersionId: string = ruleId,
     ) => {
       const record = await stored(caseId);
       // `extra.decision` changes cells of the decision; the rest of `extra` is added to the body.
@@ -234,7 +242,7 @@ run(
             requestKey: randomUUID(),
             expectedUpdatedAt: record.updatedAt.toISOString(),
             actionCode: code,
-            ruleVersionId: ruleId,
+            ruleVersionId,
             payload: {
               decision: {
                 type: code,
@@ -526,7 +534,6 @@ run(
       ]);
 
       core = new CaseGovernanceService(db as never);
-      const config = new CaseConfigurationService(db as never, core);
       audit = new AuditService(db as never);
       legal = new LegalWorkflowService(
         db as never,
@@ -549,15 +556,22 @@ run(
 
       // The rule version the requests are pinned to must contain every action the suite uses: an action that is
       // absent from the pinned version is refused (PUBLISHED_RULE_REQUIRED / "Action absent from published rule").
+      ruleId = await publishRule(tag, [...USED]);
+    });
+
+    /** A rule version naming `codes`, drafted by the author, reviewed by a second person and published (BR-42). */
+    const publishRule = async (code: string, codes: readonly string[]) => {
+      const { db } = scratch;
+      const config = new CaseConfigurationService(db as never, core);
       const catalogued = CASE_ACTION_CATALOG.filter((a) =>
-        (USED as readonly string[]).includes(a.code),
+        codes.includes(a.code),
       );
-      expect(catalogued.map((a) => a.code).sort()).toEqual([...USED].sort());
+      expect(catalogued.map((a) => a.code).sort()).toEqual([...codes].sort());
       let rule = (
         await config.create(
           'rules',
           {
-            code: tag,
+            code,
             requestKey: 'draft',
             effectiveFrom: '2026-01-01',
             effectiveTo: '2030-01-01',
@@ -606,8 +620,8 @@ run(
         },
         { actorId: id.publisher },
       );
-      ruleId = rule.id;
-    });
+      return rule.id;
+    };
 
     afterAll(async () => {
       // A failed beforeAll may not have opened the database: say nothing, so the original error stays the one shown.
@@ -655,7 +669,9 @@ run(
         where: { OR: [{ userId: { in: users } }, { subjectId: { in: mine } }] },
       });
       await db.case.deleteMany({ where: { id: { in: mine } } });
-      await db.caseRuleVersion.deleteMany({ where: { code: tag } });
+      await db.caseRuleVersion.deleteMany({
+        where: { code: { startsWith: tag } },
+      });
       // An undefined team id would match every row: only delete when the team was made.
       if (id.team) await db.userTeam.deleteMany({ where: { teamId: id.team } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
@@ -1201,6 +1217,266 @@ run(
             },
           }),
         ).toBe(1);
+      });
+    });
+
+    // ---------------------------------------------------------------------------------------------------------------
+    describe('the restoration of a discontinued case, RESTORE_DISCONTINUED (AC-36, BR-05, BR-42)', () => {
+      it('discontinue then restore: the case is investigated again in the RESTORED phase, its discontinuation entry is RESTORED', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'DISCONTINUE_INITIAL', target.caseId);
+        const before = await stored(caseId);
+        const { requestId, result } = await through(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+        );
+        const after = await stored(caseId);
+
+        expect([after.status, after.investigationPhase]).toEqual([
+          'DANG_DIEU_TRA',
+          'RESTORED',
+        ]);
+        const entries = await entriesOf(caseId);
+        expect(entries).toHaveLength(1);
+        const [entry] = entries;
+        expect(entry).toMatchObject({
+          register: 'DISCONTINUATION',
+          status: 'RESTORED',
+          restoreDecisionNumber: `SYNTHETIC-${tag}-RESTORE_DISCONTINUED`,
+          restoreBasis: 'Specific synthetic provision',
+        });
+        expect(iso(entry.restoreDecisionDate)).toBe(`${DAY}T00:00:00.000Z`);
+        expect(entry.endedAt).not.toBeNull();
+        // The restoration columns of the case hold the entry's values (AC-30).
+        expect({
+          soQuyetDinhPhucHoi: after.soQuyetDinhPhucHoi,
+          ngayPhucHoi: iso(after.ngayPhucHoi),
+          canCuPhucHoiVuAn: after.canCuPhucHoiVuAn,
+        }).toEqual({
+          soQuyetDinhPhucHoi: entry.restoreDecisionNumber,
+          ngayPhucHoi: iso(entry.restoreDecisionDate),
+          canCuPhucHoiVuAn: entry.restoreBasis,
+        });
+        expect(answered(result)).toEqual({
+          id: entry.id,
+          code: entry.code,
+          register: 'DISCONTINUATION',
+        });
+        // The deadline moves as for a restoration from Tạm đình chỉ: one month from 2026-10-01, rolled to Monday.
+        expect(iso(after.deadline)).toBe('2026-11-02T16:59:59.999Z');
+        expect(changedColumns(before, after)).toEqual([
+          'canCuPhucHoiVuAn',
+          'deadline',
+          'governanceRevision',
+          'investigationPhase',
+          'ngayGiaiQuyet',
+          'ngayPhucHoi',
+          'soQuyetDinhPhucHoi',
+          'status',
+          'updatedAt',
+        ]);
+        // Leaving Đình chỉ for an open status takes back the resolution date it set.
+        expect(after.ngayGiaiQuyet).toBeNull();
+        expect(await statusChain(caseId, 'DANG_DIEU_TRA')).toEqual([
+          ['DANG_DIEU_TRA', 'DINH_CHI'],
+          ['DINH_CHI', 'DANG_DIEU_TRA'],
+        ]);
+        const rows = await decisions(caseId);
+        expect(rows.map((d) => d.type).sort()).toEqual([
+          'DISCONTINUE_INITIAL',
+          'RESTORE_DISCONTINUED',
+        ]);
+        expect(
+          rows.find((d) => d.type === 'RESTORE_DISCONTINUED'),
+        ).toMatchObject({ requestId });
+        expect(
+          await scratch.db.auditLog.count({
+            where: {
+              action: STAY_AUDIT.ENTRY_RESTORED,
+              subjectId: entry.id,
+            },
+          }),
+        ).toBe(1);
+      });
+
+      it('after DISCONTINUE_EXPIRED, the restoration closes the discontinuation entry; the suspension entry it continues stays moved', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+        await through(caseId, documentId, 'REVIEW_EXPIRY', target.caseId);
+        await through(caseId, documentId, 'DISCONTINUE_EXPIRED', target.caseId);
+        await through(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+        );
+
+        expect(
+          (await entriesOf(caseId)).map((e) => [e.register, e.status]),
+        ).toEqual([
+          ['SUSPENSION', 'MOVED_TO_DISCONTINUATION'],
+          ['DISCONTINUATION', 'RESTORED'],
+        ]);
+        expect([
+          (await stored(caseId)).status,
+          (await stored(caseId)).investigationPhase,
+        ]).toEqual(['DANG_DIEU_TRA', 'RESTORED']);
+      });
+
+      it('a case discontinued before the register existed is restored as before, the register untouched', async () => {
+        const { caseId, documentId } = await fixture('DINH_CHI', null);
+        const target = await fixture('DINH_CHI', null);
+        const { result } = await through(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+        );
+        const after = await stored(caseId);
+
+        expect(await entriesOf(caseId)).toEqual([]);
+        expect(answered(result)).toBeUndefined();
+        expect([after.status, after.investigationPhase]).toEqual([
+          'DANG_DIEU_TRA',
+          'RESTORED',
+        ]);
+      });
+
+      it('a case that is not discontinued (a suspended one) can be drafted but not submitted, and the capabilities say why', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+        );
+        const written = await footprint(caseId);
+
+        await expect(submit(caseId, requestId)).rejects.toMatchObject({
+          message: 'Action source state/phase mismatch',
+        });
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('DRAFT');
+        const capabilities = (await legal.actionCapabilities(
+          caseId,
+          asAuthor(),
+        )) as {
+          data: {
+            actions: { code: string; allowed: boolean; reasons: string[] }[];
+          };
+        };
+        const entry = capabilities.data.actions.find(
+          (a) => a.code === 'RESTORE_DISCONTINUED',
+        );
+        expect(entry?.allowed).toBe(false);
+        expect(entry?.reasons).toContain('SOURCE_STATUS_MISMATCH');
+      });
+
+      it('a restoration dated before the discontinuation it ends is refused at submission, with the field (BR-05)', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'DISCONTINUE_INITIAL', target.caseId);
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+          id.author,
+          { decision: { date: '2026-09-01' } },
+        );
+        const written = await footprint(caseId);
+
+        expect(await refusal(submit(caseId, requestId))).toMatchObject({
+          code: STAY_ERROR.RESTORE_DATE_BEFORE_DECISION,
+        });
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('DRAFT');
+      });
+
+      it('a discontinuation entry whose limitation has run out is refused at submission, as in the suspension register (BR-32, AC-91)', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        // Any number of years of the settings ends long before today, counted from 1990.
+        await through(
+          caseId,
+          documentId,
+          'DISCONTINUE_INITIAL',
+          target.caseId,
+          {
+            register: { severity: 'IT_NGHIEM_TRONG', occurredOn: '1990-01-01' },
+          },
+        );
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+        );
+        const written = await footprint(caseId);
+
+        await expect(submit(caseId, requestId)).rejects.toMatchObject({
+          code: STAY_ERROR.RESTORE_LIMITATION_EXPIRED,
+        });
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('DRAFT');
+      });
+
+      it('the rule version published before, which does not name the action, does not take it (F3, BR-42)', async () => {
+        const before = await publishRule(
+          `${tag}-before`,
+          USED.filter((code) => code !== 'RESTORE_DISCONTINUED'),
+        );
+        const { caseId, documentId } = await fixture('DINH_CHI', null);
+        const target = await fixture('DINH_CHI', null);
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'RESTORE_DISCONTINUED',
+          target.caseId,
+          id.author,
+          {},
+          before,
+        );
+        const written = await footprint(caseId);
+
+        await expect(submit(caseId, requestId)).rejects.toMatchObject({
+          message: 'Action absent from published rule',
+        });
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('DRAFT');
+        // Only a version that names the action is offered for it; the one published before is not.
+        const capabilities = (await legal.actionCapabilities(
+          caseId,
+          asAuthor(),
+        )) as {
+          data: { actions: { code: string; ruleVersionIds: string[] }[] };
+        };
+        const offered = capabilities.data.actions.find(
+          (a) => a.code === 'RESTORE_DISCONTINUED',
+        )!.ruleVersionIds;
+        expect(offered).toContain(ruleId);
+        expect(offered).not.toContain(before);
       });
     });
 

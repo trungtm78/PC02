@@ -13,6 +13,20 @@ export type InvestigationDeadlinePhase =
   | 'RESTORED'
   | 'SUPPLEMENTARY'
   | 'REINVESTIGATION';
+/**
+ * The investigation phase each action brings a case back into. A rule that names one of these actions must calculate
+ * its deadline for that phase (a reviewed `CALCULATE` effect): the deadline the case had no longer applies. The
+ * restoration from Đình chỉ moves the deadline as the restoration from Tạm đình chỉ does (AC-36).
+ */
+export const PHASE_ENTERED_BY_ACTION: Readonly<
+  Record<string, InvestigationDeadlinePhase>
+> = {
+  RESTORE_SUSPENDED: 'RESTORED',
+  RESTORE_DISCONTINUED: 'RESTORED',
+  SUPPLEMENT_AFTER_CONCLUSION: 'SUPPLEMENTARY',
+  REINVESTIGATE_AFTER_CONCLUSION: 'REINVESTIGATION',
+  REINVESTIGATE_AFTER_SUPPLEMENT: 'REINVESTIGATION',
+};
 export interface DeadlineDuration {
   gravity: string;
   authority?: 'VKS' | 'TOA';

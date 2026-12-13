@@ -18,13 +18,13 @@ export interface CatalogAction {
 }
 /**
  * What the execution of an action does to the stay registers (AC-27, K-03): open an entry of the case in a register,
- * or close its ACTIVE suspension entry by restoration. Kept apart from the catalogue, whose entries are a frozen oracle
- * (`action-inventory.json`). An action absent here never touches the registers. `DISCONTINUE_EXPIRED` moves the
- * suspension entry to the discontinuation register instead of opening one (Task 37), so it is not listed.
+ * or close its ACTIVE entry of a register by restoration. Kept apart from the catalogue, whose legacy entries are a
+ * frozen oracle (`action-inventory.json`). An action absent here never touches the registers. `DISCONTINUE_EXPIRED`
+ * moves the suspension entry to the discontinuation register instead of opening one (BR-33).
  */
 export type StayRegisterEffect =
   | { command: 'OPEN'; register: 'SUSPENSION' | 'DISCONTINUATION' }
-  | { command: 'CLOSE_RESTORED'; register: 'SUSPENSION' }
+  | { command: 'CLOSE_RESTORED'; register: 'SUSPENSION' | 'DISCONTINUATION' }
   /** The suspension entry ends "Chuyển đình chỉ" and a discontinuation entry continues it (BR-33). */
   | { command: 'MOVE_TO_DISCONTINUATION'; register: 'DISCONTINUATION' };
 const OPEN_SUSPENSION: StayRegisterEffect = {
@@ -49,6 +49,10 @@ export const STAY_REGISTER_EFFECTS: Readonly<
     register: 'DISCONTINUATION',
   },
   RESTORE_SUSPENDED: { command: 'CLOSE_RESTORED', register: 'SUSPENSION' },
+  RESTORE_DISCONTINUED: {
+    command: 'CLOSE_RESTORED',
+    register: 'DISCONTINUATION',
+  },
 };
 export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
   {
@@ -888,6 +892,47 @@ export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
       phase: null,
     },
     resultType: 'MERGE',
+    required: [
+      'decision.number',
+      'decision.date',
+      'decision.issuer',
+      'decision.signatory',
+      'decision.legalBasis',
+      'decision.sourceDocumentId',
+      'expectedUpdatedAt',
+      'requestKey',
+    ],
+    legalSource: {
+      instrument: '17/VBHN-VPQH 2026-02-12',
+      url: 'https://congbao.cdnchinhphu.vn/180507251028987904/2026/3/5/cong-bao-so-132-ngay-28-02-47031_1772691369_signed.pdf',
+      validation: 'UNPUBLISHED_REQUIRES_PER_ACTION_SOURCE_AND_AUTHORITY_REVIEW',
+    },
+    requirements: ['CG04', 'CG05', 'CG06', 'CG07', 'CG10'],
+    oracles: [
+      'allowed exact source state/phase',
+      'reject invalid state/phase',
+      'reject missing or partial date/basis/document',
+      'reject wrongscope or unauthorized reviewer',
+      'reject stale or changed approval revision',
+      'rollback audit/history fault',
+      'same-key retry one commit',
+    ],
+  },
+  // New actions (no legacy id, outside the frozen oracle). Like every action, usable only once a published rule
+  // version names it (BR-42): the version published before does not take it on its own.
+  {
+    // AC-36: the restoration of a discontinued case, built on RESTORE_SUSPENDED (same facts, same two-person review).
+    code: 'RESTORE_DISCONTINUED',
+    label: 'Phục hồi vụ án từ vụ án đình chỉ',
+    source: {
+      status: 'DINH_CHI',
+      phase: null,
+    },
+    target: {
+      status: 'DANG_DIEU_TRA',
+      phase: 'RESTORED',
+    },
+    resultType: 'DECISION',
     required: [
       'decision.number',
       'decision.date',

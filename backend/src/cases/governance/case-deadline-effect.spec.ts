@@ -1,8 +1,10 @@
 import {
   evaluateDeadlineEffect,
   getDeadlineEffectRequiredInputs,
+  PHASE_ENTERED_BY_ACTION,
   validateDeadlineEffect,
 } from './case-deadline-effect';
+import { CASE_ACTION_CATALOG } from './legal-action.catalog';
 
 // All durations and calendars are synthetic review fixtures, not statutory rules.
 const calendar = {
@@ -122,6 +124,19 @@ describe('versioned investigation deadline effects', () => {
       clock,
     );
     expect(result.deadline?.toISOString()).toBe('2024-04-01T16:59:59.999Z');
+  });
+
+  it('every catalogued action that brings a case back to investigation names the phase it enters, and only those', () => {
+    const entering = CASE_ACTION_CATALOG.filter(
+      (a) => a.target.status === 'DANG_DIEU_TRA' && a.target.phase !== null,
+    );
+    expect(
+      Object.fromEntries(entering.map((a) => [a.code, a.target.phase])),
+    ).toEqual(PHASE_ENTERED_BY_ACTION);
+    // The restoration from Đình chỉ moves the deadline as the restoration from Tạm đình chỉ does (AC-36).
+    expect(PHASE_ENTERED_BY_ACTION.RESTORE_DISCONTINUED).toBe(
+      PHASE_ENTERED_BY_ACTION.RESTORE_SUSPENDED,
+    );
   });
 
   it('returns actual dependencies for the caller to authorize before calculation', () => {

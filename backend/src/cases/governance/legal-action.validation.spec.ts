@@ -102,7 +102,7 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
       .map(([code]) => code)
       .sort();
 
-  it('every SUSPEND_* opens a suspension entry, every DISCONTINUE_* but the expired one opens a discontinuation entry, DISCONTINUE_EXPIRED moves, RESTORE_SUSPENDED closes', () => {
+  it('every SUSPEND_* opens a suspension entry, every DISCONTINUE_* but the expired one opens a discontinuation entry, DISCONTINUE_EXPIRED moves, each RESTORE_* closes the entry of its register', () => {
     expect(codesOf('OPEN', 'SUSPENSION')).toEqual([
       'SUSPEND_INITIAL',
       'SUSPEND_REINVESTIGATION',
@@ -116,6 +116,10 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
     expect(codesOf('CLOSE_RESTORED', 'SUSPENSION')).toEqual([
       'RESTORE_SUSPENDED',
     ]);
+    // The restoration of a discontinued case closes its discontinuation entry (AC-36).
+    expect(codesOf('CLOSE_RESTORED', 'DISCONTINUATION')).toEqual([
+      'RESTORE_DISCONTINUED',
+    ]);
     // The discontinuation of a suspended case moves its entry (BR-33); no other action touches the register.
     expect(codesOf('MOVE_TO_DISCONTINUATION', 'DISCONTINUATION')).toEqual([
       'DISCONTINUE_EXPIRED',
@@ -126,8 +130,31 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
         ...codesOf('OPEN', 'DISCONTINUATION'),
         'DISCONTINUE_EXPIRED',
         'RESTORE_SUSPENDED',
+        'RESTORE_DISCONTINUED',
       ].sort(),
     );
+  });
+
+  it('the restoration of a discontinued case plans a closing of the discontinuation entry, and reads no register group', () => {
+    const plan = planLegalAction(
+      'RESTORE_DISCONTINUED',
+      { status: 'DINH_CHI', investigationPhase: null },
+      { decision, register: { colour: 'red' } },
+    );
+    expect(plan).toMatchObject({
+      status: 'DANG_DIEU_TRA',
+      investigationPhase: 'RESTORED',
+      stayRegister: { command: 'CLOSE_RESTORED', register: 'DISCONTINUATION' },
+      register: null,
+    });
+    // A case that is not discontinued cannot be restored from Đình chỉ, a suspended one included.
+    expect(() =>
+      planLegalAction(
+        'RESTORE_DISCONTINUED',
+        { status: 'TAM_DINH_CHI', investigationPhase: null },
+        { decision },
+      ),
+    ).toThrow('Action source state/phase mismatch');
   });
 
   it('the discontinuation of a suspended case reads the register group, as an opening does', () => {
@@ -153,7 +180,14 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
       expect(action).toBeDefined();
       if (effect.command === 'OPEN')
         expect(action.source.status).toBe('DANG_DIEU_TRA');
-      else expect(action.source.status).toBe('TAM_DINH_CHI');
+      // A closing starts from the stay its register keeps; a move from a suspension.
+      else
+        expect(action.source.status).toBe(
+          effect.command === 'CLOSE_RESTORED' &&
+            effect.register === 'DISCONTINUATION'
+            ? 'DINH_CHI'
+            : 'TAM_DINH_CHI',
+        );
     }
   });
 

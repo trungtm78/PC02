@@ -1326,8 +1326,10 @@ export class LegalWorkflowService {
   /**
    * The register command of an executed action (AC-27, K-03), in the transaction of the execution: a fault of the door
    * takes the whole execution back. Opening: an entry with the decision and the register group. Restoration: the
-   * ACTIVE suspension entry is closed; a case suspended before the register existed has none, and is restored as before
-   * (the legacy import, L10, opens the entries of the cases still suspended). Discontinuation of a suspended case
+   * ACTIVE entry of the register the case is restored from is closed RESTORED (RESTORE_SUSPENDED: the suspension
+   * register; RESTORE_DISCONTINUED: the discontinuation register, AC-36); a case stayed before the register existed has
+   * none, and is restored as before (the legacy import, L10, opens the entries of the cases still stayed). An entry whose
+   * limitation has run out is refused by the door (BR-32, AC-91), in both registers. Discontinuation of a suspended case
    * (BR-33): its ACTIVE suspension entry moves to the discontinuation register, answered with both entries.
    */
   private async applyStayRegister(
