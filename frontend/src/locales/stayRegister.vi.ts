@@ -168,4 +168,45 @@ export const stayRegister = {
     STAY_IMPORT_CELL_NUMBER_CONTAINS_DATE:
       'Số và ngày đang viết chung một dòng. Xuống dòng giữa số và ngày.',
   } as Record<string, string>,
+  /** S-10: "Tạm đình chỉ" of an incident, opened from the incident list or form (L1, AC-23 to AC-25). */
+  suspendIncident: {
+    title: 'Tạm đình chỉ Vụ việc',
+    action: 'Tạm đình chỉ',
+    loading: 'Đang tải thông tin Vụ việc…',
+    loadFailed: 'Không tải được thông tin Vụ việc nên chưa mở được hộp thoại. Chưa có gì được ghi.',
+    retry: 'Thử lại',
+    fields: {
+      decisionNumber: 'Số quyết định',
+      decisionDate: 'Ngày quyết định',
+      reasons: 'Lý do tạm đình chỉ',
+      legalBasisClause: 'Căn cứ (điểm, khoản, điều)',
+      legalBasisContent: 'Căn cứ (nội dung)',
+      severity: 'Phân loại tội phạm',
+      occurredOn: 'Ngày xảy ra',
+      custodyTeam: 'Đơn vị lưu giữ',
+      custodyOfficer: 'Cán bộ quản lý',
+      note: 'Ghi chú',
+    },
+    fromRecord: 'Lấy từ Vụ việc. Muốn đổi thì sửa ở form Vụ việc.',
+    custodyDefault: 'Mặc định theo Vụ việc: tổ đang giữ và điều tra viên. Sau khi lưu, người có quyền sửa sổ đổi được ở Sổ.',
+    notSet: 'Chưa có',
+    teamOfRecord: 'Tổ đang giữ Vụ việc',
+    noTeam: 'Vụ việc chưa giao tổ',
+    noOfficer: 'Vụ việc chưa phân công điều tra viên',
+    required: 'Bắt buộc nhập ô này.',
+    requiredReason: 'Chọn ít nhất một lý do.',
+    save: 'Lưu',
+    saving: 'Đang lưu…',
+    cancel: 'Huỷ',
+    close: 'Đóng',
+    done: (code: string) => `Đã tạm đình chỉ, mã sổ ${code}`,
+    openEntry: (code: string) => `Mở bản ghi ${code}`,
+    entryCode: (code: string) => `Mã bản ghi: ${code}`,
+  },
+
+  /** The link from a record to its entry (BR-39): shown only to a reader of the register, with the switch on. */
+  recordLink: {
+    suspended: (code: string) => `Đang tạm đình chỉ, bản ghi sổ ${code}`,
+    loadFailed: 'Không tải được liên kết tới Sổ tạm đình chỉ. Dữ liệu Vụ việc không bị ảnh hưởng.',
+  },
 };

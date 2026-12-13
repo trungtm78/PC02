@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
 import { INCIDENT_STATUS_LABEL } from "@/shared/enums/status-labels";
 import { CatalogSelect } from "@/components/CatalogSelect";
+import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
 import {
   BTN_PRIMARY,
   BTN_OUTLINE_SLATE,
@@ -22,6 +23,9 @@ import {
  * Cán bộ ĐTV chuyển trạng thái Vụ việc theo state machine VALID_TRANSITIONS.
  * Modal hiển thị dropdown chỉ các trạng thái hợp lệ + conditional lyDoKhongKhoiTo
  * khi chọn KHONG_KHOI_TO (Điều 157 BLTTHS).
+ *
+ * The target "Tạm đình chỉ" is not written from here: choosing it hands the incident to the suspension dialog S-10
+ * (L1), which requires the basis and opens the register entry, whatever the register's switch (BR-26).
  */
 
 const INPUT_BASE =
@@ -48,8 +52,11 @@ export function StatusTransitionModalProvider({
   const [decisionNumber, setDecisionNumber] = useState("");
   const [decisionDate, setDecisionDate] = useState("");
   const [canCu, setCanCu] = useState("");
-  const [tdcReasons, setTdcReasons] = useState<string[]>([]);
   const [transferUnit, setTransferUnit] = useState("");
+  // The incident handed to the suspension dialog (S-10) when the target is Tạm đình chỉ.
+  const [suspending, setSuspending] = useState<StatusTransitionArgs | null>(
+    null,
+  );
 
   const lifecycle = useModalLifecycle<
     StatusTransitionArgs,
@@ -62,7 +69,6 @@ export function StatusTransitionModalProvider({
       decisionNumber?: string;
       decisionDate?: string;
       canCu?: string;
-      lyDoTamDinhChiVuViec?: string[];
       donViMoi?: string;
     }
   >({
@@ -91,7 +97,6 @@ export function StatusTransitionModalProvider({
     setDecisionNumber("");
     setDecisionDate("");
     setCanCu("");
-    setTdcReasons([]);
     setTransferUnit("");
   }, []);
 
@@ -114,7 +119,6 @@ export function StatusTransitionModalProvider({
   const requiresDecision = [
     "DA_PHAN_CONG",
     "KHONG_KHOI_TO",
-    "TAM_DINH_CHI",
     "PHUC_HOI_NGUON_TIN",
   ].includes(targetStatus);
   const canSubmit =
@@ -122,8 +126,7 @@ export function StatusTransitionModalProvider({
     (targetStatus !== "DA_CHUYEN_DON_VI" || transferUnit.trim() !== "") &&
     (!requiresLyDo || lyDoKhongKhoiTo !== "") &&
     (!requiresDecision ||
-      (decisionNumber.trim() !== "" && decisionDate !== "")) &&
-    (targetStatus !== "TAM_DINH_CHI" || tdcReasons.length > 0);
+      (decisionNumber.trim() !== "" && decisionDate !== ""));
 
   const handleSubmit = async () => {
     if (!lifecycle.args || !canSubmit) return;
@@ -140,9 +143,6 @@ export function StatusTransitionModalProvider({
         decisionDate,
       }),
       ...(canCu.trim() && { canCu: canCu.trim() }),
-      ...(targetStatus === "TAM_DINH_CHI" && {
-        lyDoTamDinhChiVuViec: tdcReasons,
-      }),
     });
   };
 
@@ -234,18 +234,6 @@ export function StatusTransitionModalProvider({
                   </label>
                 </>
               )}
-              {targetStatus === "TAM_DINH_CHI" && (
-                <CatalogSelect
-                  catalogKey="LY_DO_TAM_DINH_CHI_VU_VIEC"
-                  multi
-                  value={tdcReasons}
-                  onChange={(v) =>
-                    setTdcReasons(Array.isArray(v) ? v : v ? [v] : [])
-                  }
-                  disabled={lifecycle.isLoading}
-                  data-testid="transition-tdc-reasons"
-                />
-              )}
               <div>
                 <label
                   className={LABEL_BASE}
@@ -258,12 +246,16 @@ export function StatusTransitionModalProvider({
                   data-testid="status-transition-select"
                   value={targetStatus}
                   onChange={(e) => {
+                    if (e.target.value === "TAM_DINH_CHI" && lifecycle.args) {
+                      setSuspending(lifecycle.args);
+                      close();
+                      return;
+                    }
                     setTargetStatus(e.target.value);
                     setTransferUnit("");
                     setDecisionNumber("");
                     setDecisionDate("");
                     setCanCu("");
-                    setTdcReasons([]);
                     setLyDoKhongKhoiTo("");
                   }}
                   className={INPUT_BASE}
@@ -358,6 +350,14 @@ export function StatusTransitionModalProvider({
             </div>
           </div>
         </div>
+      )}
+      {suspending && (
+        <SuspendIncidentDialog
+          incidentId={suspending.recordId}
+          expectedUpdatedAt={suspending.currentUpdatedAt}
+          onSuspended={() => suspending.onSuccess?.()}
+          onClose={() => setSuspending(null)}
+        />
       )}
     </StatusTransitionContext.Provider>
   );

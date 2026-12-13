@@ -744,6 +744,24 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       expect(huge.items).toEqual([]);
     });
 
+    it('narrowed to one incident: its entries only, and still under the policy (the register link of an incident, BR-39)', async () => {
+      const ofIncident = (who: string, incidentId: string) =>
+        service.list(reader(who), {
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          incidentId,
+        });
+      const a = await ofIncident('incidentsAll', id.incidentA);
+      expect(a.items.map((r) => r.code)).toEqual([
+        `${tag}-SUSPENSION-incident-in-A`,
+      ]);
+      expect(a.total).toBe(1);
+      // The case reader does not reach incident B: naming it gives nothing, not the entry.
+      const b = await ofIncident('caseReader', id.incidentB);
+      expect(b.items).toEqual([]);
+      expect(b.total).toBe(0);
+    });
+
     it('applies the same policy as the where-clause: team A never lists team B', async () => {
       const page = await service.list(reader(holder('TEAM')), {
         register: 'SUSPENSION',

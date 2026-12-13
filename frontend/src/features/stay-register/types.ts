@@ -106,6 +106,8 @@ export interface StayListQuery {
   archived?: boolean;
   /** Search tags `key~value`, `*` for every column; sent as repeated `tk=` keys. */
   tk?: string[];
+  /** The entries of one incident only (the register link on the incident's form, BR-39). */
+  incidentId?: string;
 }
 
 /** A row of the list: the entry, the names behind its ids, its accused count and the last review that counts. */

@@ -151,6 +151,8 @@ export interface StayListQuery {
   archived?: boolean;
   /** Search tags `key~value` of `KHAI_TIM_KIEM_SO_TAM_DINH_CHI`, `*` for every column; an unknown key is a 400. */
   tk?: string | readonly string[];
+  /** The entries of one incident only (the register link on the incident's form, BR-39); the policy still applies. */
+  incidentId?: string;
 }
 
 /**
@@ -221,6 +223,9 @@ export class StayEntryQueryService {
         {
           recordKind: query.recordKind,
           archivedAt: query.archived ? { not: null } : null,
+          ...(query.incidentId !== undefined && {
+            incidentId: query.incidentId,
+          }),
         },
       ],
     };

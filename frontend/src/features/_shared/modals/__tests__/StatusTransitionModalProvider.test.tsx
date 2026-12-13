@@ -8,21 +8,31 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { StatusTransitionModalProvider } from "../StatusTransitionModalProvider";
 import { useStatusTransitionModal } from "../StatusTransitionModalContext";
 
 // CatalogSelect (dùng trong modal) gọi useQuery → cần QueryClient (như app thật ở root).
 function renderWithQC(ui: ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 const patchMock = vi.fn();
+const getMock = vi.fn();
 vi.mock("@/lib/api", () => ({
   api: {
     patch: (...args: unknown[]) => patchMock(...args),
+    get: (...args: unknown[]) => getMock(...args),
   },
 }));
+
+// The type-to-search boxes of the suspension dialog scroll their highlighted row into view; jsdom has none.
+Element.prototype.scrollIntoView = vi.fn();
 
 function Consumer({
   currentStatus = "DANG_XAC_MINH",
@@ -52,6 +62,22 @@ function Consumer({
 beforeEach(() => {
   patchMock.mockReset();
   patchMock.mockResolvedValue({ data: { success: true } });
+  getMock.mockReset();
+  getMock.mockImplementation((url: string) =>
+    url === "/incidents/I1"
+      ? Promise.resolve({
+          data: {
+            success: true,
+            data: {
+              id: "I1",
+              status: "DANG_XAC_MINH",
+              updatedAt: "2026-01-01T00:00:00Z",
+              ngayTiepNhanNguonTin: "2025-12-01T00:00:00.000Z",
+            },
+          },
+        })
+      : Promise.resolve({ data: [] }),
+  );
 });
 
 describe("StatusTransitionModalProvider", () => {
@@ -186,6 +212,74 @@ describe("StatusTransitionModalProvider", () => {
     fireEvent.change(select, { target: { value: "KHONG_KHOI_TO" } });
     const confirm = screen.getByTestId("btn-confirm-transition");
     expect(confirm).toBeDisabled();
+  });
+
+  it("the target Tạm đình chỉ opens the suspension dialog S-10 in place of this one (L1)", async () => {
+    const onSuccess = vi.fn();
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer currentStatus="DANG_XAC_MINH" onSuccessSpy={onSuccess} />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+    fireEvent.change(screen.getByTestId("status-transition-select"), {
+      target: { value: "TAM_DINH_CHI" },
+    });
+    expect(screen.queryByTestId("status-transition-modal")).not.toBeInTheDocument();
+    expect(screen.getByTestId("suspend-incident-dialog")).toBeInTheDocument();
+    // The older cells of the transition (no required basis) are not drawn for this target any more.
+    expect(screen.queryByTestId("transition-tdc-reasons")).not.toBeInTheDocument();
+
+    fireEvent.change(await screen.findByTestId("suspend-decision-number"), {
+      target: { value: "150/QĐ-TĐC" },
+    });
+    fireEvent.change(screen.getByTestId("suspend-decision-date"), {
+      target: { value: "2026-01-02" },
+    });
+    fireEvent.click(screen.getByTestId("suspend-reasons-trigger"));
+    fireEvent.click(
+      await screen.findByTestId("suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH"),
+    );
+    fireEvent.change(screen.getByTestId("suspend-basis-clause"), {
+      target: { value: "Điều 148 BLTTHS" },
+    });
+    patchMock.mockResolvedValue({
+      data: { success: true, data: {}, stayEntry: { id: "e-7", code: "TDC-2026-00007" } },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-suspend-save"));
+    });
+
+    expect(patchMock).toHaveBeenCalledWith(
+      "/incidents/I1/status",
+      expect.objectContaining({
+        status: "TAM_DINH_CHI",
+        legalBasisClause: "Điều 148 BLTTHS",
+        expectedUpdatedAt: "2026-01-01T00:00:00Z",
+      }),
+    );
+    // The list behind refreshes its row at once; the notice stays until it is closed.
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("suspend-done")).toHaveTextContent("TDC-2026-00007");
+    fireEvent.click(screen.getByTestId("btn-suspend-close"));
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+  });
+
+  it("closing the suspension dialog without saving changes nothing and refreshes nothing", async () => {
+    const onSuccess = vi.fn();
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer currentStatus="DANG_XAC_MINH" onSuccessSpy={onSuccess} />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+    fireEvent.change(screen.getByTestId("status-transition-select"), {
+      target: { value: "TAM_DINH_CHI" },
+    });
+    fireEvent.click(await screen.findByTestId("btn-suspend-cancel"));
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    expect(patchMock).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   it("cancel closes modal without API call", () => {

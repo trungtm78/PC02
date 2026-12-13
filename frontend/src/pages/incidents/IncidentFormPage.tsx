@@ -54,6 +54,10 @@ import { useFormShortcuts } from "@/hooks/useFormShortcuts";
 import { useFormErrorNavigation } from "@/hooks/useFormErrorNavigation";
 import { useDeleteResourceModalSafe } from "@/features/_shared/modals/DeleteResourceModalContext";
 import { IncidentStatus } from "@/shared/enums/generated";
+import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
+import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
+import { RegisterLinkBanner } from "@/features/stay-register/components/RegisterLinkBanner";
+import { stayRegister as stayRegisterTexts } from "@/locales/stayRegister.vi";
 import { EntityDocumentsTab } from "@/components/documents/EntityDocumentsTab";
 import {
   PetitionCreateDocumentsStage,
@@ -346,6 +350,9 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     null,
   );
   const [handoffReload, setHandoffReload] = useState(0);
+  // S-10 (L1): the suspension dialog, and whether it suspended the incident (the form is read again once it closes).
+  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [suspendedInDialog, setSuspendedInDialog] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(false);
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
   // Thiếu trường (máy chủ cũ) → như trước.
@@ -888,7 +895,43 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             {INCIDENT_STATUS_LABEL[recordStatus as IncidentStatus] ??
               recordStatus}
           </span>
+          {id &&
+            quyenGhi === true &&
+            canEdit(PERMISSION_RESOURCE.INCIDENTS) &&
+            (!recordIntakeStage || recordIntakeStage === "DA_NHAN") &&
+            (
+              (INCIDENT_VALID_TRANSITIONS as Record<string, readonly string[]>)[
+                recordStatus
+              ] ?? []
+            ).includes(IncidentStatus.TAM_DINH_CHI) && (
+              <button
+                type="button"
+                data-testid="btn-suspend-incident"
+                className="ml-2 rounded-lg border border-amber-300 bg-white px-3 py-1 font-medium text-amber-800 hover:bg-amber-50"
+                onClick={() => setSuspendOpen(true)}
+              >
+                {stayRegisterTexts.suspendIncident.action}
+              </button>
+            )}
         </div>
+      ) : null}
+      {isEditMode && id && recordStatus === IncidentStatus.TAM_DINH_CHI ? (
+        <RegisterLinkBanner incidentId={id} />
+      ) : null}
+      {suspendOpen && id ? (
+        <SuspendIncidentDialog
+          incidentId={id}
+          expectedUpdatedAt={recordUpdatedAt}
+          onSuspended={() => setSuspendedInDialog(true)}
+          onClose={() => {
+            setSuspendOpen(false);
+            // Read the incident again only once the notice is closed: reading it unmounts the form, notice included.
+            if (suspendedInDialog) {
+              setSuspendedInDialog(false);
+              setHandoffReload((value) => value + 1);
+            }
+          }}
+        />
       ) : null}
 
       {errors.length > 0 && (
