@@ -73,6 +73,8 @@ export const STAY_IMPORT_ISSUE = {
   YEAR_UNREADABLE: 'STAY_IMPORT_YEAR_UNREADABLE',
   /** The cell holds more characters than the field takes (details: `maxLength`, the start of the cell in `received`). */
   CELL_TOO_LONG: 'STAY_IMPORT_CELL_TOO_LONG',
+  /** Another row of the file is the same decision (BR-15; details: `otherRow`). */
+  DUPLICATE_IN_FILE: 'STAY_IMPORT_DUPLICATE_IN_FILE',
 
   // ── Warnings ──
   /** No decision number: the entry is flagged "Thiếu QĐ" (BR-15, BR-27). */
@@ -87,10 +89,35 @@ export const STAY_IMPORT_ISSUE = {
   TWO_DIGIT_YEAR: 'STAY_IMPORT_TWO_DIGIT_YEAR',
   /** A "Tình trạng hồ sơ" or "Kết quả giải quyết" that is not in its catalogue: the cell is left empty. */
   DIRECTORY_VALUE_UNMATCHED: 'STAY_IMPORT_DIRECTORY_VALUE_UNMATCHED',
+  /** A row joining a record writes something else than its first row, which is kept (AC-66; details: `otherRow`). */
+  MERGED_CELL_DIFFERS: 'STAY_IMPORT_MERGED_CELL_DIFFERS',
 } as const;
 
 export type StayImportIssueCode =
   (typeof STAY_IMPORT_ISSUE)[keyof typeof STAY_IMPORT_ISSUE];
+
+/**
+ * What the register already has of a row's decision (BR-15, AC-61). WIRE FORMAT. `OUT_OF_REACH`: an entry the person
+ * may not read, of which nothing else is said.
+ */
+export const STAY_IMPORT_DUPLICATE = {
+  ACTIVE: 'ACTIVE',
+  ENDED: 'ENDED',
+  OUT_OF_REACH: 'OUT_OF_REACH',
+} as const;
+
+/** What the person chooses for a row the register has already: the confirmation sends it. WIRE FORMAT. */
+export const STAY_IMPORT_CHOICE = {
+  SKIP: 'SKIP',
+  UPDATE: 'UPDATE',
+  CREATE: 'CREATE',
+} as const;
+
+export type StayImportChoice =
+  (typeof STAY_IMPORT_CHOICE)[keyof typeof STAY_IMPORT_CHOICE];
+
+/** The most characters of an entry's content a duplicate is shown with. */
+export const STAY_IMPORT_DUPLICATE_CONTENT_MAX = 200;
 
 /** SPEC NF-02, AC-64: the largest file and the most data rows one import takes. */
 export const STAY_IMPORT_MAX_BYTES = 5 * 1024 * 1024;

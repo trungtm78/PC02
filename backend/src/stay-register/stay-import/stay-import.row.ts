@@ -46,6 +46,7 @@ import {
   STAY_IMPORT_ISSUE,
   STAY_IMPORT_LOOKUP_CELL_MAX,
 } from './stay-import.codes';
+import type { ImportDuplicate } from './stay-import.duplicates';
 import { safeCellValue, safeText, shownText } from './stay-import.file';
 
 /**
@@ -100,6 +101,8 @@ export interface RowIssue {
   computed?: string | null;
   /** The date a two-digit year was read as. */
   readAs?: string;
+  /** The row a duplicate or a merged cell is told against. */
+  otherRow?: number;
 }
 
 export interface PreviewRow {
@@ -118,6 +121,12 @@ export interface PreviewRow {
   flags: { missingDecision: boolean; officerUnassigned: boolean };
   errors: RowIssue[];
   warnings: RowIssue[];
+  /** The entry of the register that has this row's decision (`stay-import.duplicates.ts`). */
+  duplicate: ImportDuplicate | null;
+  /** The first row of the record this row joins (several accused of one case, AC-66). */
+  mergedInto: number | null;
+  /** On the first row of a record: the rows that join it. */
+  mergedRows: number[];
 }
 
 // ── Reading a cell ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -233,7 +242,7 @@ function cellLimit(value: ColumnValue): number {
 }
 
 /** A day of the row as a date-only value, or null. */
-function dayIn(values: Record<string, PreviewValue>, field: string) {
+export function dayIn(values: Record<string, PreviewValue>, field: string) {
   const value = values[field];
   return typeof value === 'string' ? new Date(`${value}T00:00:00.000Z`) : null;
 }
@@ -773,6 +782,10 @@ class RowReader {
       },
       errors: this.errors,
       warnings: this.warnings,
+      // Known once every row is read.
+      duplicate: null,
+      mergedInto: null,
+      mergedRows: [],
     };
   }
 }

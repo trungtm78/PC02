@@ -10,6 +10,7 @@ import {
   STAY_IMPORT_MAX_PREVIEW_CHARACTERS,
   STAY_IMPORT_PREVIEW_TTL_MS,
 } from './stay-import.codes';
+import { markDuplicates } from './stay-import.duplicates';
 import {
   chooseSheet,
   dataRowsOf,
@@ -38,15 +39,17 @@ export {
   type PreviewValue,
   type RowIssue,
 } from './stay-import.row';
+export type { DuplicateEntry, ImportDuplicate } from './stay-import.duplicates';
 
 /**
- * The preview of an Excel import of the stay registers (SPEC L4 steps 1–2, AC-57 to AC-59, AC-64, BR-14).
+ * The preview of an Excel import of the stay registers (SPEC L4 steps 1–2, AC-57 to AC-59, AC-61, AC-64, AC-66,
+ * BR-14, BR-15).
  *
  * The file is checked as a whole (`stay-import.file.ts`), every row of the chosen sheet is read and matched
- * (`stay-import.row.ts`), and the result is stored as a row of `StayImportPreview` (BR-14): its id is the token the
- * confirmation sends, so it outlives a restart of the server (F14); it expires after 30 minutes and is claimed once.
- * The rows a preview keeps are capped in size as a whole, so that no file can make it larger than the database and the
- * server's strings carry.
+ * (`stay-import.row.ts`), the duplicates are marked (`stay-import.duplicates.ts`), and the result is stored as a row
+ * of `StayImportPreview` (BR-14): its id is the token the confirmation sends, so it outlives a restart of the server
+ * (F14); it expires after 30 minutes and is claimed once. The rows a preview keeps are capped in size as a whole, so
+ * that no file can make it larger than the database and the server's strings carry.
  */
 
 export interface PreviewColumn {
@@ -73,6 +76,8 @@ export interface StayImportPreviewResult {
     blockedRows: number;
     errors: number;
     warnings: number;
+    /** Rows the register has already: each waits for the person's choice before the confirmation. */
+    duplicates: number;
   };
   /** No row has a blocking finding. */
   canConfirm: boolean;
@@ -145,6 +150,11 @@ export class StayImportPreviewService {
         });
       return row;
     });
+    await markDuplicates(this.prisma, rows, {
+      layout,
+      columns,
+      actorId: context.actorId,
+    });
 
     const payload: StoredImportPreview = {
       version: 1,
@@ -188,6 +198,7 @@ export class StayImportPreviewService {
         blockedRows,
         errors: rows.reduce((n, row) => n + row.errors.length, 0),
         warnings: rows.reduce((n, row) => n + row.warnings.length, 0),
+        duplicates: rows.filter((row) => row.duplicate !== null).length,
       },
       canConfirm: blockedRows === 0,
     };

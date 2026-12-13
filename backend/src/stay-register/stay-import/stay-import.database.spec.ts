@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import type { StayRegisterKind } from '@prisma/client';
+import type { Prisma, StayRegisterKind } from '@prisma/client';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { takeTurnOnSharedRow } from '../../common/testing/shared-row-turn';
 import {
@@ -20,6 +20,8 @@ import {
   type ColumnKey,
 } from './sheet-layout';
 import {
+  STAY_IMPORT_CHOICE,
+  STAY_IMPORT_DUPLICATE,
   STAY_IMPORT_ERROR,
   STAY_IMPORT_ISSUE,
   STAY_IMPORT_MAX_BYTES,
@@ -166,6 +168,7 @@ run('the preview of an Excel import on PostgreSQL', () => {
       fileName?: string;
       sheet?: string | null;
       importable?: StayRegisterKind[];
+      actorId?: string;
     } = {},
   ) =>
     service.preview(
@@ -175,7 +178,7 @@ run('the preview of an Excel import on PostgreSQL', () => {
         sheet: options.sheet ?? null,
       },
       {
-        actorId: id.importer,
+        actorId: options.actorId ?? id.importer,
         scope: scope(),
         importable: options.importable ?? BOTH,
         now: NOW,
@@ -185,14 +188,18 @@ run('the preview of an Excel import on PostgreSQL', () => {
   const previewsOfImporter = () =>
     scratch.db.stayImportPreview.count({ where: { createdById: id.importer } });
 
-  /** A row of "Vụ việc TĐC" with every required cell filled, in team T1. */
+  /**
+   * A row of "Vụ việc TĐC" with every required cell filled, in team T1. Each is a decision of its own unless a test
+   * says otherwise: two rows of one decision block each other.
+   */
+  let decisions = 0;
   const incident = (
     over: Partial<Record<ColumnKey, ExcelJS.CellValue>> = {},
   ): Partial<Record<ColumnKey, ExcelJS.CellValue>> => ({
     crimeArticle: 173,
     content: `${tag} nội dung`,
     severity: 'NT',
-    decisionNumber: '22/QĐ',
+    decisionNumber: `${(decisions += 1)}/QĐ-NK`,
     decisionDate: '03/03/2026',
     custodyTeam: teamName('1'),
     ...over,
@@ -1528,6 +1535,519 @@ run('the preview of an Excel import on PostgreSQL', () => {
       } finally {
         await restarted.close();
       }
+    });
+  });
+
+  // ── AC-61, AC-66, BR-15: duplicates ──────────────────────────────────────────────────────────────────────────────
+
+  describe('duplicates of entries of the register and of rows (AC-61, AC-66, BR-15)', () => {
+    interface Seeded {
+      id: string;
+      code: string;
+      updatedAt: Date;
+    }
+    const seeded: Record<string, Seeded> = {};
+
+    /** Previewed by a person who reads the registers, incidents and cases of team T1, but no restricted case. */
+    const read = (buffer: Buffer) => preview(buffer, { actorId: id.dupReader });
+
+    const incidentRows = (
+      ...rows: Partial<Record<ColumnKey, ExcelJS.CellValue>>[]
+    ) => fileWith('Vụ việc TĐC', rows.map(incident)).then(read);
+
+    /** A row of a case sheet with every cell that decides about duplicates filled. */
+    const accusedRow = (
+      over: Partial<Record<ColumnKey, ExcelJS.CellValue>> = {},
+    ): Partial<Record<ColumnKey, ExcelJS.CellValue>> => ({
+      crimeArticle: 173,
+      content: `${tag} nội dung vụ án`,
+      prosecutionDecisionNumber: '47',
+      prosecutionDecisionDate: '11/01/2000',
+      decisionNumber: '12/QĐ',
+      decisionDate: '05/05/2026',
+      custodyTeam: teamName('1'),
+      accusedName: 'Nguyễn Văn Bình',
+      accusedBirthYear: 1980,
+      ...over,
+    });
+
+    const caseRows = (
+      ...rows: Partial<Record<ColumnKey, ExcelJS.CellValue>>[]
+    ) => fileWith('Vụ án TĐC', rows.map(accusedRow)).then(read);
+
+    beforeAll(async () => {
+      const { db } = scratch;
+      const role = await db.role.create({ data: { name: `${tag}-dup-role` } });
+      for (const subject of [
+        'SuspensionEntry',
+        'DiscontinuationEntry',
+        'Case',
+        'Incident',
+      ]) {
+        const permission = await db.permission.upsert({
+          where: { action_subject: { action: 'read', subject } },
+          update: {},
+          create: { action: 'read', subject },
+        });
+        await db.rolePermission.create({
+          data: { roleId: role.id, permissionId: permission.id },
+        });
+      }
+      id.dupReader = (
+        await db.user.create({
+          data: {
+            username: `${tag}-dupReader`,
+            passwordHash: 'x',
+            roleId: role.id,
+          },
+        })
+      ).id;
+      await db.userTeam.create({
+        data: { userId: id.dupReader, teamId: id.T1 },
+      });
+
+      const caseOf = async (
+        name: string,
+        sensitivity: 'NORMAL' | 'RESTRICTED',
+      ) =>
+        (
+          await db.case.create({
+            data: {
+              name: `${tag} ${name}`,
+              assignedTeamId: id.T1,
+              createdById: id.binh,
+              investigatorId: id.binh,
+              caseProvenance: 'DIRECT_DISCOVERY',
+              sensitivity,
+            },
+          })
+        ).id;
+      const seed = async (
+        key: string,
+        decisionNumber: string,
+        decidedOn: string,
+        data: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+      ) => {
+        seeded[key] = await db.stayEntry.create({
+          data: {
+            code: `${tag}-${key}`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            source: 'MANUAL',
+            assignedTeamId: id.T1,
+            content: `${tag} bản ghi ${key}`,
+            decisionNumber,
+            decisionDate: day(decidedOn),
+            ...data,
+          },
+          select: { id: true, code: true, updatedAt: true },
+        });
+      };
+      const ended = { status: 'RESTORED' as const, endedAt: NOW };
+      const linkedTo = (caseId: string) => ({
+        recordKind: 'CASE' as const,
+        caseId,
+        everLinked: true,
+      });
+
+      await seed('active', '22/QĐ', '2026-03-03');
+      await seed('ended', '61/QĐ', '2026-02-02', ended);
+      await seed('restricted', '70/QĐ-TĐC', '2026-04-04', {
+        ...linkedTo(await caseOf('restricted', 'RESTRICTED')),
+      });
+      await db.stayEntryAccused.create({
+        data: {
+          entryId: seeded.restricted.id,
+          fullName: `${tag} bị can kín`,
+          position: 1,
+        },
+      });
+      await seed(
+        'normal',
+        '71/QĐ-TĐC',
+        '2026-04-04',
+        linkedTo(await caseOf('normal', 'NORMAL')),
+      );
+      // One decision recorded twice: an ended entry, then an active one.
+      await seed('again-ended', '80/QĐ', '2026-01-08', ended);
+      await seed('again-active', '80/QĐ', '2026-01-08');
+      // An ended entry the person reads, and an active one they do not.
+      await seed('seen-ended', '81/QĐ', '2026-01-09', {
+        ...ended,
+        recordKind: 'CASE',
+      });
+      await seed(
+        'unseen-active',
+        '81/QĐ',
+        '2026-01-09',
+        linkedTo(await caseOf('restricted two', 'RESTRICTED')),
+      );
+    });
+
+    afterAll(async () => {
+      const { db } = scratch;
+      await db.stayEntryAccused.deleteMany({
+        where: { entry: { code: { startsWith: tag } } },
+      });
+      await db.stayEntry.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.case.deleteMany({ where: { name: { startsWith: tag } } });
+      await db.userTeam.deleteMany({ where: { userId: id.dupReader } });
+      await db.rolePermission.deleteMany({
+        where: { role: { name: `${tag}-dup-role` } },
+      });
+    });
+
+    const shown = (key: string, over: Record<string, unknown>) => ({
+      id: seeded[key].id,
+      code: seeded[key].code,
+      content: `${tag} bản ghi ${key}`,
+      updatedAt: seeded[key].updatedAt.toISOString(),
+      ...over,
+    });
+
+    it('an active entry of the same decision is shown, to be skipped or updated: " 22/qđ " is "22/QĐ"', async () => {
+      const result = await incidentRows({ decisionNumber: ' 22/qđ ' });
+      expect(result.rows[0].duplicate).toEqual({
+        kind: STAY_IMPORT_DUPLICATE.ACTIVE,
+        choices: [STAY_IMPORT_CHOICE.SKIP, STAY_IMPORT_CHOICE.UPDATE],
+        entry: shown('active', {
+          status: 'ACTIVE',
+          decisionNumber: '22/QĐ',
+          decisionDate: '2026-03-03',
+        }),
+      });
+      // A duplicate of the register waits for a choice; it is not a finding that blocks the file.
+      expect(result.rows[0].errors).toEqual([]);
+      expect(result.canConfirm).toBe(true);
+      expect(result.totals.duplicates).toBe(1);
+      const stored = await scratch.db.stayImportPreview.findUniqueOrThrow({
+        where: { id: result.previewId },
+      });
+      expect(
+        (stored.payload as unknown as StoredImportPreview).rows[0].duplicate,
+      ).toEqual(result.rows[0].duplicate);
+    });
+
+    it('an ended entry is shown, to be skipped or a new entry made: no update (E-14)', async () => {
+      const { rows } = await incidentRows({
+        decisionNumber: '61/QĐ',
+        decisionDate: '02/02/2026',
+      });
+      expect(rows[0].duplicate).toEqual({
+        kind: STAY_IMPORT_DUPLICATE.ENDED,
+        choices: [STAY_IMPORT_CHOICE.SKIP, STAY_IMPORT_CHOICE.CREATE],
+        entry: shown('ended', {
+          status: 'RESTORED',
+          decisionNumber: '61/QĐ',
+          decisionDate: '2026-02-02',
+        }),
+      });
+    });
+
+    it('an entry out of the reach of reading: only that it is one, and "skip"; nothing of it is sent or stored', async () => {
+      const result = await caseRows({
+        decisionNumber: '70/QĐ-TĐC',
+        decisionDate: '04/04/2026',
+      });
+      expect(result.rows[0].duplicate).toEqual({
+        kind: STAY_IMPORT_DUPLICATE.OUT_OF_REACH,
+        choices: [STAY_IMPORT_CHOICE.SKIP],
+      });
+      const stored = await scratch.db.stayImportPreview.findUniqueOrThrow({
+        where: { id: result.previewId },
+      });
+      for (const sent of [
+        JSON.stringify(result),
+        JSON.stringify(stored.payload),
+      ])
+        for (const secret of [
+          seeded.restricted.id,
+          seeded.restricted.code,
+          'bản ghi restricted',
+          'bị can kín',
+        ])
+          expect(sent).not.toContain(secret);
+
+      // The same kind of link to a case the person does read is shown.
+      const { rows } = await caseRows({
+        decisionNumber: '71/QĐ-TĐC',
+        decisionDate: '04/04/2026',
+      });
+      expect(rows[0].duplicate).toMatchObject({
+        kind: STAY_IMPORT_DUPLICATE.ACTIVE,
+        entry: { id: seeded.normal.id, code: seeded.normal.code },
+      });
+    });
+
+    it('the read policy is the one of the person: with no right to read the register, every duplicate is out of reach', async () => {
+      const { rows } = await preview(
+        await fileWith('Vụ việc TĐC', [incident({ decisionNumber: '22/QĐ' })]),
+      );
+      expect(rows[0].duplicate).toEqual({
+        kind: STAY_IMPORT_DUPLICATE.OUT_OF_REACH,
+        choices: [STAY_IMPORT_CHOICE.SKIP],
+      });
+    });
+
+    it('an active entry wins over an ended one, and one out of reach is never passed over for an ended one', async () => {
+      const { rows } = await incidentRows({
+        decisionNumber: '80/QĐ',
+        decisionDate: '08/01/2026',
+      });
+      expect(rows[0].duplicate).toMatchObject({
+        kind: STAY_IMPORT_DUPLICATE.ACTIVE,
+        entry: { id: seeded['again-active'].id },
+      });
+      const hidden = await caseRows({
+        decisionNumber: '81/QĐ',
+        decisionDate: '09/01/2026',
+      });
+      expect(hidden.rows[0].duplicate).toEqual({
+        kind: STAY_IMPORT_DUPLICATE.OUT_OF_REACH,
+        choices: [STAY_IMPORT_CHOICE.SKIP],
+      });
+    });
+
+    it('another date, kind of record or register is not the same decision', async () => {
+      const incidents = await incidentRows(
+        { decisionNumber: '22/QĐ', decisionDate: '04/03/2026' },
+        // The number of an entry of a case.
+        { decisionNumber: '71/QĐ-TĐC', decisionDate: '04/04/2026' },
+      );
+      expect(incidents.rows.map((r) => r.duplicate)).toEqual([null, null]);
+      const discontinued = await read(
+        await fileWith('Vụ án ĐC', [
+          accusedRow({
+            decisionNumber: '71/QĐ-TĐC',
+            decisionDate: '04/04/2026',
+          }),
+        ]),
+      );
+      expect(discontinued.rows[0].duplicate).toBeNull();
+      expect(discontinued.totals.duplicates).toBe(0);
+    });
+
+    it('a row without a decision number is never a duplicate, of an entry or of a row', async () => {
+      await scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-no-number`,
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          source: 'MANUAL',
+          assignedTeamId: id.T1,
+          decisionDate: day('2026-03-03'),
+        },
+      });
+      const { rows } = await incidentRows(
+        { decisionNumber: null },
+        { decisionNumber: null },
+      );
+      expect(rows.map((r) => [r.duplicate, r.errors])).toEqual([
+        [null, []],
+        [null, []],
+      ]);
+    });
+
+    it('two rows of the same decision in the file: the later one is blocked and names the first', async () => {
+      const result = await incidentRows(
+        { decisionNumber: '90/QĐ' },
+        { decisionNumber: ' 90/qđ ' },
+        { decisionNumber: '90/QĐ', decisionDate: '04/03/2026' },
+      );
+      expect(result.rows.map((r) => r.errors)).toEqual([
+        [],
+        [
+          {
+            code: STAY_IMPORT_ISSUE.DUPLICATE_IN_FILE,
+            column: 'decisionNumber',
+            cell: 'I6',
+            otherRow: 5,
+          },
+        ],
+        [],
+      ]);
+      expect(result.canConfirm).toBe(false);
+      expect(result.totals).toMatchObject({ blockedRows: 1, errors: 1 });
+    });
+
+    it('V-16: three rows of one case with different accused become one record of three accused', async () => {
+      const result = await caseRows(
+        { accusedProsecutionDecision: '47\n11/01/2000' },
+        { accusedName: 'Trần Văn Cường', accusedBirthYear: 1985 },
+        // The decision numbers written with other blanks and case are still the same case.
+        {
+          accusedName: 'Lê Thị Dung',
+          accusedBirthYear: null,
+          decisionNumber: ' 12/qđ ',
+          prosecutionDecisionNumber: ' 47 ',
+        },
+        // Another case.
+        { prosecutionDecisionNumber: '48', decisionNumber: '13/QĐ' },
+      );
+      expect(result.rows.map((r) => r.errors)).toEqual([[], [], [], []]);
+      expect(result.rows.map((r) => r.warnings.map((w) => w.code))).toEqual([
+        [],
+        [],
+        [],
+        [],
+      ]);
+      expect(result.rows.map((r) => [r.mergedInto, r.mergedRows])).toEqual([
+        [null, [6, 7]],
+        [5, []],
+        [5, []],
+        [null, []],
+      ]);
+      expect(result.rows.map((r) => r.accused?.fullName)).toEqual([
+        'Nguyễn Văn Bình',
+        'Trần Văn Cường',
+        'Lê Thị Dung',
+        'Nguyễn Văn Bình',
+      ]);
+      expect(result.canConfirm).toBe(true);
+      expect(result.totals).toMatchObject({ rows: 4, duplicates: 0 });
+    });
+
+    it('the case sheet of the discontinuation register merges the same way', async () => {
+      const { rows } = await read(
+        await fileWith('Vụ án ĐC', [
+          accusedRow(),
+          accusedRow({ accusedName: 'Trần Văn Cường' }),
+        ]),
+      );
+      expect(rows.map((r) => [r.mergedInto, r.errors])).toEqual([
+        [null, []],
+        [5, []],
+      ]);
+    });
+
+    it.each([
+      [
+        'another prosecution decision number',
+        { prosecutionDecisionNumber: '48' },
+      ],
+      [
+        'another prosecution decision date',
+        { prosecutionDecisionDate: '12/01/2000' },
+      ],
+      [
+        'the same accused written without accents',
+        { accusedName: 'nguyen van  binh' },
+      ],
+      ['no accused', { accusedName: null, accusedBirthYear: null }],
+    ])(
+      'rows of one decision that are not one case with different accused are duplicates: %s',
+      async (_what, over) => {
+        const { rows, canConfirm } = await caseRows(
+          {},
+          { accusedName: 'Trần Văn Cường', ...over },
+        );
+        // The second row, unless the case says otherwise, names another accused.
+        expect(rows[1].errors).toEqual([
+          expect.objectContaining({
+            code: STAY_IMPORT_ISSUE.DUPLICATE_IN_FILE,
+            otherRow: 5,
+          }),
+        ]);
+        expect(rows[1].mergedInto).toBeNull();
+        expect(rows[0].mergedRows).toEqual([]);
+        expect(canConfirm).toBe(false);
+      },
+    );
+
+    it('rows without a prosecution decision are not known to be of one case', async () => {
+      const blank = {
+        prosecutionDecisionNumber: null,
+        prosecutionDecisionDate: null,
+      };
+      const { rows } = await caseRows(blank, {
+        ...blank,
+        accusedName: 'Trần Văn Cường',
+      });
+      expect(rows[1].errors.map((e) => e.code)).toEqual([
+        STAY_IMPORT_ISSUE.DUPLICATE_IN_FILE,
+      ]);
+    });
+
+    it('an accused listed again after others of the case is a duplicate; the same name born another year is not', async () => {
+      const { rows } = await caseRows(
+        {},
+        { accusedBirthYear: 2001 },
+        { accusedName: 'Trần Văn Cường' },
+        { accusedName: 'TRẦN VĂN CƯỜNG' },
+      );
+      expect(rows.map((r) => r.mergedInto)).toEqual([null, 5, 5, null]);
+      expect(rows[0].mergedRows).toEqual([6, 7]);
+      expect(rows.map((r) => r.errors.map((e) => e.code))).toEqual([
+        [],
+        [],
+        [],
+        [STAY_IMPORT_ISSUE.DUPLICATE_IN_FILE],
+      ]);
+    });
+
+    it('a row whose deciding cell cannot be read is only told about that cell', async () => {
+      const { rows } = await caseRows(
+        {},
+        { prosecutionDecisionDate: '31/02/2000' },
+        { accusedName: null },
+      );
+      expect(rows[1].errors.map((e) => e.code)).toEqual([
+        CELL_PARSE_ERROR.DATE_NOT_A_DAY,
+      ]);
+      expect(rows[2].errors.map((e) => e.code)).toEqual([
+        STAY_IMPORT_ISSUE.REQUIRED_CELL_EMPTY,
+      ]);
+      expect(rows.map((r) => r.mergedInto)).toEqual([null, null, null]);
+    });
+
+    it('a later row of a case that says something else than the first is warned: the first row is kept', async () => {
+      const { rows, canConfirm } = await caseRows(
+        { note: null },
+        {
+          accusedName: 'Trần Văn Cường',
+          content: `${tag} nội dung khác`,
+          note: 'ghi thêm',
+          custodyOfficer: 'Cán bộ đã nghỉ',
+        },
+        // A cell left empty after the first row says nothing.
+        { accusedName: 'Lê Thị Dung', severity: null },
+      );
+      const differs = (column: ColumnKey): unknown =>
+        expect.objectContaining({
+          code: STAY_IMPORT_ISSUE.MERGED_CELL_DIFFERS,
+          column,
+          otherRow: 5,
+        });
+      const merged = rows[1].warnings.filter(
+        (w) => w.code === STAY_IMPORT_ISSUE.MERGED_CELL_DIFFERS,
+      );
+      expect(merged).toEqual([
+        differs('content'),
+        differs('custodyOfficer'),
+        differs('note'),
+      ]);
+      expect(rows[2].warnings).toEqual([]);
+      expect(rows[0].entry).toMatchObject({
+        content: `${tag} nội dung vụ án`,
+        note: null,
+      });
+      expect(canConfirm).toBe(true);
+    });
+
+    it('a record of several rows that the register has already is asked about once, on its first row', async () => {
+      const result = await caseRows(
+        { decisionNumber: '71/QĐ-TĐC', decisionDate: '04/04/2026' },
+        {
+          decisionNumber: '71/QĐ-TĐC',
+          decisionDate: '04/04/2026',
+          accusedName: 'Trần Văn Cường',
+        },
+      );
+      expect(result.rows.map((r) => r.duplicate?.kind ?? null)).toEqual([
+        STAY_IMPORT_DUPLICATE.ACTIVE,
+        null,
+      ]);
+      expect(result.totals).toMatchObject({ rows: 2, duplicates: 1 });
     });
   });
 });
