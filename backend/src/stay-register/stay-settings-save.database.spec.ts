@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type StayEntry } from '@prisma/client';
+import { Client } from 'pg';
 import { AuditService } from '../audit/audit.service';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import {
@@ -64,7 +65,11 @@ run('saving the stay register settings on PostgreSQL', () => {
   });
 
   /** Runs `body` in a transaction, then rolls it back whatever happened; a failed expectation inside is rethrown. */
-  async function rolledBack(body: (tx: Tx) => Promise<void>): Promise<void> {
+  async function rolledBack(
+    body: (tx: Tx) => Promise<void>,
+    isolationLevel: Prisma.TransactionIsolationLevel = Prisma
+      .TransactionIsolationLevel.RepeatableRead,
+  ): Promise<void> {
     try {
       await scratch.db.$transaction(
         async (tx) => {
@@ -74,7 +79,7 @@ run('saving the stay register settings on PostgreSQL', () => {
         {
           timeout: 150_000,
           maxWait: 60_000,
-          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+          isolationLevel,
         },
       );
     } catch (error) {
@@ -228,6 +233,10 @@ run('saving the stay register settings on PostgreSQL', () => {
       const linked = await reload(tx, entries.autoLinked);
       expect(iso(linked.limitationEndsOn)).toBe('2028-10-10');
       expect(linked.limitationMode).toBe('BY_OCCURRENCE');
+      // Prisma reads the column as UTC: the stamp is not in the future (local time written as UTC would be +7 h).
+      expect(linked.updatedAt.getTime()).toBeLessThanOrEqual(
+        Date.now() + 60_000,
+      );
       expect(linked.updatedAt.getTime()).toBeGreaterThan(
         day('2026-01-01').getTime(),
       );
@@ -335,6 +344,76 @@ run('saving the stay register settings on PostgreSQL', () => {
       expect(impact.dateChanges).toBeGreaterThanOrEqual(4);
       expect(moved(before, await levels(tx))).toBe(impact.levelChanges);
     });
+  });
+
+  it('an entry set by hand or ended by another connection while the save waits keeps what that connection wrote', async () => {
+    const other = new Client({ connectionString: url });
+    await other.connect();
+    const make = (n: string) =>
+      scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-race-${n}`,
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          source: 'MANUAL',
+          severity: 'IT_NGHIEM_TRONG',
+          occurredOn: day('2022-10-10'),
+          limitationEndsOn: day('2027-10-10'),
+        },
+      });
+    const byHand = await make('hand');
+    const ended = await make('ended');
+    try {
+      // The other connection changes both entries and holds them, uncommitted, while the save starts.
+      await other.query('BEGIN');
+      await other.query(
+        `UPDATE "stay_entries" SET "limitationMode" = 'MANUAL', "limitationEndsOn" = '2030-03-08', "limitationAdjustReason" = 'r' WHERE id = $1`,
+        [byHand.id],
+      );
+      await other.query(
+        `UPDATE "stay_entries" SET "status" = 'RESTORED' WHERE id = $1`,
+        [ended.id],
+      );
+      let saveReturned = false;
+      const save = rolledBack(async (tx) => {
+        await defaults(tx);
+        const role = await tx.role.create({
+          data: { name: `${tag}-race-role` },
+        });
+        const admin = await tx.user.create({
+          data: {
+            username: `${tag}-race-admin`,
+            passwordHash: 'x',
+            roleId: role.id,
+          },
+        });
+        await limitation.saveSettings(
+          tx,
+          { id: admin.id },
+          {
+            [K.NAM_THOI_HIEU_IT_NGHIEM_TRONG]: '6',
+          },
+        );
+        saveReturned = true;
+        const hand = await reload(tx, byHand);
+        expect(hand.limitationMode).toBe('MANUAL');
+        expect(iso(hand.limitationEndsOn)).toBe('2030-03-08');
+        const restored = await reload(tx, ended);
+        expect(restored.status).toBe('RESTORED');
+        expect(iso(restored.limitationEndsOn)).toBe('2027-10-10');
+      }, Prisma.TransactionIsolationLevel.ReadCommitted);
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      // The save waits on the entries the other connection holds.
+      expect(saveReturned).toBe(false);
+      await other.query('COMMIT');
+      await save;
+    } finally {
+      await other.query('ROLLBACK').catch(() => undefined);
+      await other.end();
+      await scratch.db.stayEntry.deleteMany({
+        where: { id: { in: [byHand.id, ended.id] } },
+      });
+    }
   });
 
   it('a refused block changes nothing: thresholds 12/6/6 do not fall, a year count of 0 is not positive', async () => {

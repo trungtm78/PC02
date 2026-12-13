@@ -543,34 +543,41 @@ export async function recomputeAutoLimitations(
     WHERE c.id IN (SELECT "caseId" FROM "stay_entries"
                    WHERE "status" = 'ACTIVE' AND "limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL'))
     ORDER BY c.id FOR NO KEY UPDATE`;
+  // The entries themselves, before the statement takes its snapshot: one set by hand or ended by another request in
+  // the meantime is waited for, then no longer chosen (FOR NO KEY UPDATE re-checks the condition on the row it waited
+  // for). An entry linked to a record is locked after the record, as the door does.
+  await tx.$queryRaw`
+    SELECT id FROM "stay_entries"
+    WHERE "status" = 'ACTIVE' AND "limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL')
+    ORDER BY id FOR NO KEY UPDATE`;
+  // Computed from the row being updated (`e`), never from a copy read earlier: should a row still change under the
+  // statement, PostgreSQL re-checks the condition and recomputes the values on the version it then updates.
+  const endsOn = Prisma.sql`CASE WHEN e."severity" IS NULL OR COALESCE(e."occurredOn", e."receivedOn") IS NULL THEN NULL
+    ELSE (COALESCE(e."occurredOn", e."receivedOn") + make_interval(years => CASE e."severity"
+           WHEN 'IT_NGHIEM_TRONG' THEN ${y.IT_NGHIEM_TRONG}::int
+           WHEN 'NGHIEM_TRONG' THEN ${y.NGHIEM_TRONG}::int
+           WHEN 'RAT_NGHIEM_TRONG' THEN ${y.RAT_NGHIEM_TRONG}::int
+           WHEN 'DAC_BIET_NGHIEM_TRONG' THEN ${y.DAC_BIET_NGHIEM_TRONG}::int
+         END))::date
+    END`;
+  const mode = Prisma.sql`CASE WHEN e."severity" IS NOT NULL AND e."occurredOn" IS NULL AND e."receivedOn" IS NOT NULL
+    THEN 'PROVISIONAL' ELSE 'BY_OCCURRENCE' END`;
+  // `updatedAt` is a timestamp without time zone that Prisma reads as UTC: the instant is written in UTC.
   const rows = await tx.$queryRaw<RecomputedRow[]>`
     UPDATE "stay_entries" AS e
-    SET "limitationEndsOn" = n.ends_on,
-        "limitationMode" = n.mode::"StayLimitationMode",
-        "updatedAt" = now()
+    SET "limitationEndsOn" = ${endsOn},
+        "limitationMode" = (${mode})::"StayLimitationMode",
+        "updatedAt" = now() AT TIME ZONE 'UTC'
     FROM (
-      SELECT s.id,
-             s."limitationEndsOn" AS old_ends_on,
-             s."limitationMode" AS old_mode,
-             CASE WHEN s."severity" IS NULL OR COALESCE(s."occurredOn", s."receivedOn") IS NULL THEN NULL
-                  ELSE (COALESCE(s."occurredOn", s."receivedOn") + make_interval(years => CASE s."severity"
-                         WHEN 'IT_NGHIEM_TRONG' THEN ${y.IT_NGHIEM_TRONG}::int
-                         WHEN 'NGHIEM_TRONG' THEN ${y.NGHIEM_TRONG}::int
-                         WHEN 'RAT_NGHIEM_TRONG' THEN ${y.RAT_NGHIEM_TRONG}::int
-                         WHEN 'DAC_BIET_NGHIEM_TRONG' THEN ${y.DAC_BIET_NGHIEM_TRONG}::int
-                       END))::date
-             END AS ends_on,
-             CASE WHEN s."severity" IS NOT NULL AND s."occurredOn" IS NULL AND s."receivedOn" IS NOT NULL
-                  THEN 'PROVISIONAL' ELSE 'BY_OCCURRENCE'
-             END AS mode
-      FROM "stay_entries" s
-      WHERE s."status" = 'ACTIVE' AND s."limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL')
-    ) AS n
-    WHERE e.id = n.id
-      AND (e."limitationEndsOn" IS DISTINCT FROM n.ends_on OR e."limitationMode"::text <> n.mode)
+      SELECT id, "limitationEndsOn" AS old_ends_on, "limitationMode" AS old_mode FROM "stay_entries"
+      WHERE "status" = 'ACTIVE' AND "limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL')
+    ) AS o
+    WHERE e.id = o.id
+      AND e."status" = 'ACTIVE' AND e."limitationMode" IN ('BY_OCCURRENCE', 'PROVISIONAL')
+      AND (e."limitationEndsOn" IS DISTINCT FROM ${endsOn} OR e."limitationMode"::text <> ${mode})
     RETURNING e.id, e."incidentId", e."caseId",
-              n.old_ends_on AS "oldEndsOn", e."limitationEndsOn" AS "newEndsOn",
-              n.old_mode AS "oldMode", e."limitationMode" AS "newMode"`;
+              o.old_ends_on AS "oldEndsOn", e."limitationEndsOn" AS "newEndsOn",
+              o.old_mode AS "oldMode", e."limitationMode" AS "newMode"`;
   if (rows.length === 0) return 0;
 
   if (actorId !== null) {
