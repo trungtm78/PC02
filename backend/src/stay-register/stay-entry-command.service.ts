@@ -717,9 +717,11 @@ export class StayEntryCommandService {
           moved[0],
         );
 
-      // An ended entry keeps the values it ended with (BR-34, AC-40): its limitation is not computed again, nor its
-      // flags; only the cells changed (the note, for a restored one) are written.
+      // An ended entry keeps the values it ended with (BR-34, AC-40): its limitation is not computed again. Its flags
+      // are left alone only when nothing but the note changes; filling a missing cell of an ended entry that may still
+      // be edited must still clear its flag, or the "missing information" filters would go on listing it.
       const active = entry.status === StayEntryStatus.ACTIVE;
+      const onlyNote = !active && changed.every((field) => field === 'note');
       const flags = entryFlags(
         entry.source,
         requiredOf(entry.recordKind, after),
@@ -736,7 +738,7 @@ export class StayEntryCommandService {
         data: {
           ...pick(after, changed),
           ...pick(limitation, limitationChanged),
-          ...(active && {
+          ...(!onlyNote && {
             // An entry opened from an incident without a basis is incomplete too (the door's rule, AC-23).
             missingInfo:
               flags.missingInfo ||

@@ -591,6 +591,36 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
       expect(changes.map((c) => c.field)).toEqual(['note']);
     });
 
+    it('filling a missing cell of an ended entry that may still be edited clears its flag, its limitation staying as it was', async () => {
+      const incidentId = await make({
+        capDoToiPham: 'NGHIEM_TRONG',
+        ngayXayRa: day('2093-01-15'),
+      });
+      const { entry } = await suspend(incidentId);
+      // As a legacy entry ends by expiry: no limitation, no custody officer, flagged so.
+      const ended = await scratch.db.stayEntry.update({
+        where: { id: entry.id },
+        data: {
+          status: 'EXPIRED',
+          limitationEndsOn: null,
+          officerUnassigned: true,
+          custodyOfficerId: null,
+        },
+      });
+      const saved = await commands.update(
+        actor(),
+        both(),
+        entry.id,
+        { expectedUpdatedAt: ended.updatedAt, custodyOfficerId: id.officer },
+        NOW,
+      );
+      expect(saved).toMatchObject({
+        officerUnassigned: false,
+        limitationEndsOn: null,
+        limitationMode: ended.limitationMode,
+      });
+    });
+
     it('an entry linked to a case is not restored here (M-1)', async () => {
       n += 1;
       const record = await scratch.db.case.create({
