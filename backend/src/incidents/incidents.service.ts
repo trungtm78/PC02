@@ -2333,7 +2333,6 @@ export class IncidentsService {
       this.assertOffenceDateSane(occurredOn, existing.ngayTiepNhanNguonTin);
       this.assertOccurredNotAfterDetected(occurredOn, existing.toDate);
     }
-    assertSuspensionCustodyInReach(existing, dto, dataScope);
 
     const { record, entry, previousManualLimitation, recordLimitationBefore } =
       await this.prisma.$transaction(async (tx) => {
@@ -2353,6 +2352,9 @@ export class IncidentsService {
             assignedTeamId: dto.assignedTeamId,
             custodyOfficerId: dto.custodyOfficerId,
             fileStatusId: dto.fileStatusId,
+            // The custody chosen, judged on the incident read under the door's lock.
+            assertCustody: (locked) =>
+              assertSuspensionCustodyInReach(locked, dto, dataScope),
             severity: dto.capDoToiPham,
             occurredOn:
               dto.ngayXayRa === undefined

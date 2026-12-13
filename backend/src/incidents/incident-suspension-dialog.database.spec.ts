@@ -436,6 +436,61 @@ run(
       );
     });
 
+    describe('the audit of the incident cells the dialog changed', () => {
+      const statusAudit = async (incidentId: string) => {
+        const rows = await scratch.db.auditLog.findMany({
+          where: { subjectId: incidentId, action: 'INCIDENT_STATUS_CHANGED' },
+        });
+        expect(rows).toHaveLength(1);
+        return rows[0].metadata as Record<string, unknown>;
+      };
+
+      it('names the class and the offence day before and after, as an edit of the incident would', async () => {
+        const incident = await make({
+          capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+          ngayXayRa: null,
+        });
+        await suspend(incident.id, {
+          capDoToiPham: CapDoToiPham.RAT_NGHIEM_TRONG,
+          ngayXayRa: '2018-03-08',
+        });
+        expect(await statusAudit(incident.id)).toMatchObject({
+          from: S.DANG_XAC_MINH,
+          to: S.TAM_DINH_CHI,
+          recordChanges: {
+            capDoToiPham: {
+              before: CapDoToiPham.IT_NGHIEM_TRONG,
+              after: CapDoToiPham.RAT_NGHIEM_TRONG,
+            },
+            ngayXayRa: { before: null, after: '2018-03-08' },
+          },
+        });
+      });
+
+      it('a cell emptied is audited with its old value; one sent unchanged, or not sent, is not audited', async () => {
+        const incident = await make({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: new Date('2026-01-20T00:00:00.000Z'),
+        });
+        await suspend(incident.id, {
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: null,
+        } as Partial<UpdateStatusDto>);
+        const metadata = await statusAudit(incident.id);
+        expect(metadata.recordChanges).toEqual({
+          ngayXayRa: { before: '2026-01-20', after: null },
+        });
+
+        const untouched = await make({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        await suspend(untouched.id, {});
+        expect(await statusAudit(untouched.id)).not.toHaveProperty(
+          'recordChanges',
+        );
+      });
+    });
+
     describe('what the dialog offers for the custody (GET /incidents/:id/suspension-choices)', () => {
       const mineOf = (units: { id: string }[]) =>
         units.map((u) => u.id).filter((unit) => unit === id.A || unit === id.B);

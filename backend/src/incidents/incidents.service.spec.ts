@@ -2248,6 +2248,8 @@ describe('IncidentsService', () => {
           reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH'],
           legalBasisClause: undefined,
           legalBasisContent: undefined,
+          // The custody chosen in S-10 is judged by the door on the incident it locks.
+          assertCustody: expect.any(Function),
           note: undefined,
         },
         { id: 'actor-001', ipAddress: undefined, userAgent: undefined },

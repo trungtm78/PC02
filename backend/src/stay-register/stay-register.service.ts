@@ -103,6 +103,11 @@ export interface SuspendIncidentInput {
    */
   severity?: CapDoToiPham | null;
   occurredOn?: Date | null;
+  /**
+   * The caller's check of the custody chosen (its reach of the register), run on the incident as read UNDER the lock,
+   * after the stamp: the defaults it compares with are the incident's at that moment.
+   */
+  assertCustody?: (incident: Incident) => void;
   /** The note of the status history row. */
   note?: string | null;
 }
@@ -708,6 +713,7 @@ export class StayRegisterService {
     }
 
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
+    input.assertCustody?.(incident);
 
     const active = await activeHolderOf(tx, opening);
     if (active) refuseSecondActive(active);
@@ -821,6 +827,8 @@ export class StayRegisterService {
             number: incident.soQuyetDinhTamDinhChiVV,
             date: incident.ngayTamDinhChiVV?.toISOString(),
           },
+          // The incident's own cells the dialog changed with the status, before and after (as an edit of it audits).
+          ...recordCellChanges(incident, values.recordCells),
         },
         ...origin,
       },
@@ -1589,6 +1597,31 @@ export class StayRegisterService {
       },
     });
   }
+}
+
+/**
+ * The class of the offence and its day the suspension changed on the incident, `{ before, after }` each: only a cell
+ * sent AND different from what the incident held. Nothing when nothing changed.
+ */
+function recordCellChanges(
+  incident: Incident,
+  cells: SuspensionValues['recordCells'],
+): { recordChanges?: Record<string, { before: unknown; after: unknown }> } {
+  const changes: Record<string, { before: unknown; after: unknown }> = {};
+  if (
+    cells.capDoToiPham !== undefined &&
+    cells.capDoToiPham !== incident.capDoToiPham
+  )
+    changes.capDoToiPham = {
+      before: incident.capDoToiPham,
+      after: cells.capDoToiPham,
+    };
+  const dayBefore = dateOnlyText(calendarDay(incident.ngayXayRa));
+  const dayAfter =
+    cells.ngayXayRa === undefined ? dayBefore : dateOnlyText(cells.ngayXayRa);
+  if (dayAfter !== dayBefore)
+    changes.ngayXayRa = { before: dayBefore, after: dayAfter };
+  return Object.keys(changes).length > 0 ? { recordChanges: changes } : {};
 }
 
 /** The audit subject of an entry of `register`. */
