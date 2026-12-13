@@ -297,6 +297,25 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       metadata: { recordKinds: ['CASE'] },
     });
     id.anyResult = await item(STAY_DIRECTORY_TYPE.RESOLUTION_RESULT, 'ANY');
+    // The read policy takes the reader's reach from the server (`stayReadWhere`), not from the scope a test hands the
+    // command: the people sit in the three teams, so the server lets them READ there, and each test's scope decides
+    // what they may change.
+    await db.userTeam.createMany({
+      data: people.flatMap((who) =>
+        ['A', 'B', 'C'].map((team) => ({ userId: id[who], teamId: id[team] })),
+      ),
+    });
+    // Somebody the server lets read team A only.
+    id.readerA = (
+      await db.user.create({
+        data: {
+          username: `${tag}-readerA`,
+          passwordHash: 'x',
+          roleId: role.id,
+        },
+      })
+    ).id;
+    await db.userTeam.create({ data: { userId: id.readerA, teamId: id.A } });
     const audit = new AuditService(db as never);
     service = new StayEntryCommandService(db as never, audit);
     // A second application instance on its own connections: two commands that truly run at the same time.
@@ -706,13 +725,19 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
         form({ decisionNumber: `D2/${tag}`, assignedTeamId: id.C }),
         null,
       );
+      // The second saver reads team A only (the server's reach) and may write in C.
       const r = await refusal(
-        create(form({ decisionNumber: `D2/${tag}`, assignedTeamId: id.C }), {
-          teamIds: [id.A],
-          userIds: [],
-          writableTeamIds: [id.A, id.C],
-          writableUserIds: [],
-        }),
+        service.create(
+          { ...actor(), id: id.readerA },
+          {
+            teamIds: [id.A],
+            userIds: [],
+            writableTeamIds: [id.A, id.C],
+            writableUserIds: [],
+          },
+          form({ decisionNumber: `D2/${tag}`, assignedTeamId: id.C }),
+          NOW,
+        ),
       );
       expect([r.code, r.details]).toEqual([
         STAY_ERROR.DUPLICATE_DECISION,

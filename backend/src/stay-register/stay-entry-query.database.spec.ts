@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Client } from 'pg';
@@ -6,10 +7,11 @@ import { installTriggerSection } from '../common/testing/install-trigger-section
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { AuthzService } from '../authz/authz.service';
 import { AuthzScopeService } from '../authz/authz-scope.service';
-import { setEnforcement } from '../authz/enforcement';
+import { enforcement, setEnforcement } from '../authz/enforcement';
 import type { PrismaService } from '../prisma/prisma.service';
 import { StayRuleError } from './stay-errors';
 import {
+  STAY_MAX_PAGE,
   STAY_PAGE_SIZE,
   StayEntryQueryService,
   stayReadWhere,
@@ -32,7 +34,7 @@ import {
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
 
-const REACHES = ['OWN', 'TEAM', 'TEAM_TREE', 'ALL'] as const;
+const REACHES = ['OWN', 'TEAM', 'TEAM_OWN', 'TEAM_TREE', 'ALL'] as const;
 type Reach = (typeof REACHES)[number];
 type Register = 'SUSPENSION' | 'DISCONTINUATION';
 
@@ -78,6 +80,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
     'no-team': { team: null, officer: 'mate' },
     'mine-in-B': { team: 'B', officer: 'holds-OWN' },
     'mine-no-team': { team: null, officer: 'holds-OWN' },
+    'team-own-in-B': { team: 'B', officer: 'holds-TEAM_OWN' },
   };
   /** Suspension entries of team A linked to a record. */
   const LINKED = [
@@ -85,12 +88,12 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
     'restricted-case',
     'incident-in-A',
     'incident-in-B',
+    'deleted-case',
+    'deleted-restricted-case',
+    'deleted-incident-in-A',
   ] as const;
   const holder = (reach: Reach) => `holds-${reach}`;
-  const reader = (who: string): StayReader => ({
-    id: id[who],
-    scope: scopes.scopeOf(id[who]),
-  });
+  const reader = (who: string): StayReader => ({ id: id[who] });
 
   const entry = async (
     register: Register,
@@ -162,6 +165,8 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       'caseReader',
       'sensitiveReader',
       'grantee',
+      'incidentsAll',
+      'dispatcher',
     ];
     for (const name of [...inA, 'junior', 'other', 'pager']) {
       id[name] = (
@@ -218,10 +223,23 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       await grant(who, 'read:Case', 'ALL');
     }
     await grant('caseReader', 'read:Incident', 'TEAM');
+    for (const who of ['incidentsAll', 'dispatcher'])
+      await grant(who, 'read:SuspensionEntry', 'ALL');
+    await grant('incidentsAll', 'read:Incident', 'ALL');
+    // A dispatcher reads every incident, whatever the reach of `read:Incident`; nothing more of the register.
+    await grant('dispatcher', 'read:Incident', 'TEAM');
+    await db.user.update({
+      where: { id: id.dispatcher },
+      data: { canDispatch: true },
+    });
     await grant('sensitiveReader', 'read_sensitive:CaseGovernance', 'ALL');
     await grant('pager', 'read:SuspensionEntry', 'TEAM');
 
-    const kase = (n: string, sensitivity: 'NORMAL' | 'RESTRICTED') =>
+    const kase = (
+      n: string,
+      sensitivity: 'NORMAL' | 'RESTRICTED',
+      deletedAt: Date | null = null,
+    ) =>
       db.case.create({
         data: {
           name: `${tag} case ${n}`,
@@ -230,10 +248,15 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
           investigatorId: id.mate,
           caseProvenance: 'DIRECT_DISCOVERY',
           sensitivity,
+          deletedAt,
         },
       });
     id.normalCase = (await kase('normal', 'NORMAL')).id;
     id.restrictedCase = (await kase('restricted', 'RESTRICTED')).id;
+    id.deletedCase = (await kase('deleted', 'NORMAL', new Date())).id;
+    id.deletedRestrictedCase = (
+      await kase('deleted-restricted', 'RESTRICTED', new Date())
+    ).id;
     await db.caseGovernanceGrant.create({
       data: {
         caseId: id.restrictedCase,
@@ -243,7 +266,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         createdById: id.mate,
       },
     });
-    const incident = (n: string, team: string) =>
+    const incident = (n: string, team: string, deletedAt: Date | null = null) =>
       db.incident.create({
         data: {
           code: `${tag}-inc-${n}`,
@@ -253,10 +276,12 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
           investigatorId: id.mate,
           assignedTeamId: id[team],
           ngayDeXuat: new Date(),
+          deletedAt,
         } as never,
       });
     id.incidentA = (await incident('A', 'A')).id;
     id.incidentB = (await incident('B', 'B')).id;
+    id.deletedIncidentA = (await incident('deleted-A', 'A', new Date())).id;
 
     for (const register of ['SUSPENSION', 'DISCONTINUATION'] as const) {
       for (const [name, e] of Object.entries(UNLINKED)) {
@@ -308,6 +333,23 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       ...linked,
       recordKind: 'INCIDENT',
       incidentId: id.incidentB,
+      everLinked: true,
+    });
+
+    await entry('SUSPENSION', 'deleted-case', {
+      ...linked,
+      caseId: id.deletedCase,
+      everLinked: true,
+    });
+    await entry('SUSPENSION', 'deleted-restricted-case', {
+      ...linked,
+      caseId: id.deletedRestrictedCase,
+      everLinked: true,
+    });
+    await entry('SUSPENSION', 'deleted-incident-in-A', {
+      ...linked,
+      recordKind: 'INCIDENT',
+      incidentId: id.deletedIncidentA,
       everLinked: true,
     });
 
@@ -369,11 +411,14 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
   });
 
   /** The names of this spec's entries of `register` the read policy lets `who` see, composed with another filter. */
-  const seen = async (who: string, register: Register): Promise<string[]> => {
+  const seenBy = async (
+    who: StayReader,
+    register: Register,
+  ): Promise<string[]> => {
     const prefix = `${tag}-${register}-`;
     const where = await stayReadWhere(
       db as unknown as PrismaService,
-      reader(who),
+      who,
       register,
     );
     const rows = await db.stayEntry.findMany({
@@ -385,6 +430,8 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       .filter((name) => !name.startsWith('page-'))
       .sort();
   };
+  const seen = (who: string, register: Register) =>
+    seenBy(reader(who), register);
   const ALL_UNLINKED = [...Object.keys(UNLINKED), 'archived-in-A'].sort();
   const expectedByReach = (reach: Reach): string[] => {
     switch (reach) {
@@ -392,6 +439,8 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         return ['mine-in-B'];
       case 'TEAM':
         return ['archived-in-A', 'in-A-by-mate'];
+      case 'TEAM_OWN':
+        return ['archived-in-A', 'in-A-by-mate', 'team-own-in-B'];
       case 'TEAM_TREE':
         return ['archived-in-A', 'in-A-by-mate', 'in-A1-by-junior'];
       case 'ALL':
@@ -480,27 +529,57 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
     });
   });
 
-  it('team lists in the scope do not stand in for the read permission of the register', async () => {
-    // A scope as the lists spell it (not enforced) that reaches team A: without `read` of the register, still nothing.
-    const lists: StayReader = {
-      id: id.nobody,
-      scope: {
-        teamIds: [id.A],
-        userIds: [id.nobody],
-        writableTeamIds: [id.A],
-        writableUserIds: [id.nobody],
-      },
-    };
-    const where = await stayReadWhere(
-      db as unknown as PrismaService,
-      lists,
-      'SUSPENSION',
-    );
+  it('the reach is the server one: a scope handed in by the caller, broader or missing, changes nothing', async () => {
+    const team = expectedByReach('TEAM');
+    for (const handed of [
+      { id: id[holder('TEAM')], scope: null },
+      { id: id[holder('TEAM')], scope: undefined },
+      { id: id[holder('TEAM')], scope: scopes.scopeOf(id[holder('ALL')]) },
+    ]) {
+      expect(await seenBy(handed as StayReader, 'SUSPENSION')).toEqual(team);
+    }
+    // The same for a person who holds nothing: a caller saying "unrestricted" does not make it everything.
     expect(
-      await db.stayEntry.count({
-        where: { AND: [{ code: { startsWith: tag } }, where] },
-      }),
-    ).toBe(0);
+      await seenBy({ id: id.nobody, scope: null } as StayReader, 'SUSPENSION'),
+    ).toEqual([]);
+  });
+
+  it('not enforced: the teams of the person do not stand in for the read permission of the register', async () => {
+    // Without enforcement the server computes the scope from the teams (team A reaches team A's entries); the person
+    // holds no `read` of the register through the role, so still nothing.
+    const saved = enforcement();
+    setEnforcement(null);
+    try {
+      expect(await seen('nobody', 'SUSPENSION')).toEqual([]);
+    } finally {
+      setEnforcement(saved);
+    }
+  });
+
+  it('without a reader, or with one the server does not know as active, the policy refuses: it never reads everything', async () => {
+    const prisma = db as unknown as PrismaService;
+    for (const missing of [{}, { id: undefined }, { id: '' }, undefined]) {
+      await expect(
+        stayReadWhere(prisma, missing as unknown as StayReader, 'SUSPENSION'),
+      ).rejects.toThrow('stayReadWhere: the id of the reader is required');
+    }
+    await expect(
+      stayReadWhere(prisma, { id: randomUUID() }, 'SUSPENSION'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await db.user.update({
+      where: { id: id.suspensionOnly },
+      data: { isActive: false },
+    });
+    try {
+      await expect(
+        stayReadWhere(prisma, reader('suspensionOnly'), 'SUSPENSION'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    } finally {
+      await db.user.update({
+        where: { id: id.suspensionOnly },
+        data: { isActive: true },
+      });
+    }
   });
 
   describe('an entry linked to a record is seen only by who can read the record (BR-18, AC-76)', () => {
@@ -521,6 +600,29 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         const names = await seen(who, 'SUSPENSION');
         expect(names).toContain('normal-case');
         expect(names).toContain('restricted-case');
+      }
+    });
+
+    it('a soft-deleted record keeps its entry visible by the same rules, a deleted restricted case still hidden', async () => {
+      const caseReader = await seen('caseReader', 'SUSPENSION');
+      expect(caseReader).toContain('deleted-case');
+      expect(caseReader).toContain('deleted-incident-in-A');
+      expect(caseReader).not.toContain('deleted-restricted-case');
+      const sensitive = await seen('sensitiveReader', 'SUSPENSION');
+      expect(sensitive).toContain('deleted-restricted-case');
+      // No right to read cases: no deleted one either.
+      expect(await seen('incidentsAll', 'SUSPENSION')).not.toContain(
+        'deleted-case',
+      );
+    });
+
+    it('incidents at reach ALL, and a dispatcher, see the entries of every incident and nothing more of cases', async () => {
+      for (const who of ['incidentsAll', 'dispatcher']) {
+        const names = await seen(who, 'SUSPENSION');
+        expect(names).toEqual(
+          expect.arrayContaining(['incident-in-A', 'incident-in-B']),
+        );
+        expect(names).not.toContain('normal-case');
       }
     });
 
@@ -621,6 +723,21 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       });
       expect(low.page).toBe(1);
       expect(low.items).toHaveLength(20);
+      for (const odd of [Number.NaN, Infinity, -Infinity, -5, 1.7]) {
+        const served = await service.list(pager(), {
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          page: odd,
+        });
+        expect(served.page).toBe(1);
+      }
+      const huge = await service.list(pager(), {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        page: Number.MAX_SAFE_INTEGER,
+      });
+      expect(huge.page).toBe(STAY_MAX_PAGE);
+      expect(huge.items).toEqual([]);
     });
 
     it('applies the same policy as the where-clause: team A never lists team B', async () => {

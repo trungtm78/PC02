@@ -333,7 +333,7 @@ async function replayOf(
   const readable = await readableEntryIds(
     prisma,
     client,
-    { id: actor.id, scope },
+    { id: actor.id },
     sent.register,
     [sent.id],
   );
@@ -385,13 +385,9 @@ async function reachableEntry(
   const readable =
     actsOn &&
     (
-      await readableEntryIds(
-        prisma,
-        client,
-        { id: actor.id, scope },
-        entry.register,
-        [entry.id],
-      )
+      await readableEntryIds(prisma, client, { id: actor.id }, entry.register, [
+        entry.id,
+      ])
     ).has(entry.id);
   if (!readable) entryNotFound();
   return entry;
@@ -489,7 +485,7 @@ export class StayEntryCommandService {
         await refuseDuplicate(
           this.prisma,
           tx,
-          { id: actor.id, scope },
+          { id: actor.id },
           input.register,
           input.recordKind,
           all,

@@ -22,10 +22,13 @@ type Tx = Prisma.TransactionClient;
 /** Rows of a page of a register (AC-03). */
 export const STAY_PAGE_SIZE = 20;
 
-/** The person reading: who they are, and the scope their request carries (`null` = unrestricted). */
+/**
+ * The person reading, by id only. Their scope is NOT taken from the caller: `stayReadWhere` reads it from the server
+ * (`currentActorScope`), the same source the case branch uses, so a caller without a request (a job, a notice) cannot
+ * forget it and read everything, and no caller can widen it.
+ */
 export interface StayReader {
   id: string;
-  scope: DataScope | null | undefined;
 }
 
 /** The permission resource of a register: its scope is the scope of the entries of that register only. */
@@ -47,33 +50,40 @@ export function entryNotFound(): never {
  * reach over incidents; linked to a case the case policy lets them read (scope, restricted cases, representation:
  * `readableCaseWhere`, the condition of the case list itself). Without the right to read a kind of record, no entry
  * linked to one. A soft-deleted record still counts by these rules, so its entry does not vanish from the register.
+ * Each branch also says the other link is empty, not leaving that to the database CHECK alone.
  */
 async function sourceReadableWhere(
   governance: CaseGovernanceService,
   client: Tx,
-  reader: StayReader,
+  readerId: string,
+  scope: DataScope | null,
 ): Promise<Prisma.StayEntryWhereInput> {
   const readable: Prisma.StayEntryWhereInput[] = [
     { incidentId: null, caseId: null },
   ];
   if (
-    await governance.hasEntityPermission(client, reader.id, 'Incident', 'read')
+    await governance.hasEntityPermission(client, readerId, 'Incident', 'read')
   ) {
     const incidents = conditionsFilter(
-      scopeConditions(reader.scope, 'read', 'Incident'),
+      scopeConditions(scope, 'read', 'Incident'),
     ) as Prisma.IncidentWhereInput | null;
     readable.push({
+      caseId: null,
       incidentId: { not: null },
       incident: { is: incidents ?? {} },
     });
   }
-  if (await governance.hasEntityPermission(client, reader.id, 'Case', 'read')) {
+  if (await governance.hasEntityPermission(client, readerId, 'Case', 'read')) {
     const cases = await governance.readableCaseWhere(
       client,
-      { actorId: reader.id },
+      { actorId: readerId },
       { includeDeleted: true },
     );
-    readable.push({ caseId: { not: null }, case: { is: cases } });
+    readable.push({
+      incidentId: null,
+      caseId: { not: null },
+      case: { is: cases },
+    });
   }
   return { OR: readable };
 }
@@ -89,6 +99,13 @@ async function sourceReadableWhere(
  *   entry without a custody team only at reach ALL: BR-28, G-07);
  * - its record, if it has one, is one the person can read (`sourceReadableWhere`).
  *
+ * The scope is the server's (`currentActorScope`: under permissions by team the enforced scope of the person, else the
+ * one computed from their teams; `null` only for an administrator), read once for the register and the record branches.
+ * An inactive or unknown person is refused (403), never read as unrestricted.
+ *
+ * `prisma` builds the case policy (`CaseGovernanceService` takes the service in its constructor; the methods used here
+ * read through `client`); `client` is the transaction to read in, the service itself by default.
+ *
  * "Nothing at all" is a condition no row meets, never `OR: []` (which Prisma reads as every row inside an AND).
  */
 export async function stayReadWhere(
@@ -97,7 +114,12 @@ export async function stayReadWhere(
   register: StayRegisterKind,
   client: Tx = prisma,
 ): Promise<Prisma.StayEntryWhereInput> {
+  if (typeof reader?.id !== 'string' || reader.id === '')
+    throw new Error('stayReadWhere: the id of the reader is required');
   const governance = new CaseGovernanceService(prisma);
+  const scope = await governance.currentActorScope(client, {
+    actorId: reader.id,
+  });
   const subject = registerSubjectOf(register);
   const holdsRead = await governance.hasEntityPermission(
     client,
@@ -106,13 +128,13 @@ export async function stayReadWhere(
     'read',
   );
   const reach = conditionsFilter(
-    holdsRead ? scopeConditions(reader.scope, 'read', subject) : [],
+    holdsRead ? scopeConditions(scope, 'read', subject) : [],
   ) as Prisma.StayEntryWhereInput | null;
   return {
     AND: [
       { register },
       ...(reach ? [reach] : []),
-      await sourceReadableWhere(governance, client, reader),
+      await sourceReadableWhere(governance, client, reader.id, scope),
     ],
   };
 }
@@ -120,7 +142,7 @@ export async function stayReadWhere(
 export interface StayListQuery {
   register: StayRegisterKind;
   recordKind: StayRecordKind;
-  /** From 1; anything below is page 1. */
+  /** From 1; below 1, or not a number, is page 1; above `STAY_MAX_PAGE` is that page. */
   page?: number;
   /** The "Đã lưu trữ" tab: archived entries only. Otherwise archived entries are left out (L11). */
   archived?: boolean;
@@ -135,6 +157,15 @@ export interface StayListPage {
 
 export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] };
 
+/** The last page asked for that is served as itself (2 000 000 rows deep); a page further is that page. */
+export const STAY_MAX_PAGE = 100_000;
+
+/** The page to serve: a whole number from 1 to `STAY_MAX_PAGE`; anything not a finite number is page 1. */
+function pageOf(asked: number | undefined): number {
+  if (asked === undefined || !Number.isFinite(asked)) return 1;
+  return Math.min(STAY_MAX_PAGE, Math.max(1, Math.trunc(asked)));
+}
+
 /**
  * Reading the registers: a page of one register and one kind of record, and one entry. Both filter with
  * `stayReadWhere` alone.
@@ -148,7 +179,7 @@ export class StayEntryQueryService {
    * code, which is unique, so the order is the same on every request and a row never moves between two pages.
    */
   async list(reader: StayReader, query: StayListQuery): Promise<StayListPage> {
-    const page = Math.max(1, Math.trunc(query.page ?? 1) || 1);
+    const page = pageOf(query.page);
     const where: Prisma.StayEntryWhereInput = {
       AND: [
         await stayReadWhere(this.prisma, reader, query.register),
@@ -175,8 +206,8 @@ export class StayEntryQueryService {
 
   /**
    * One entry with its accused in order, archived or not; `ENTRY_NOT_FOUND` when it is not there or not for this
-   * person to see, the same answer for both. The policy is computed even for an id that does not exist, so the two do
-   * not differ in the work done either.
+   * person to see, the same answer for both. The policy is computed even for an id that does not exist, which keeps
+   * the work of the two paths close (not identical: the entry itself is only read when it exists).
    */
   async detail(reader: StayReader, id: string): Promise<StayEntryDetail> {
     const located = await this.prisma.stayEntry.findUnique({
