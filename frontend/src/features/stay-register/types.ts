@@ -1,0 +1,168 @@
+/**
+ * The wire shapes of `/api/v1/stay-register/entries` (`backend/src/stay-register`). Dates of `@db.Date` columns arrive
+ * as ISO instants at UTC midnight and are sent back as calendar days `YYYY-MM-DD`; instants (`updatedAt`) arrive with
+ * their offset.
+ */
+import type {
+  CapDoToiPham,
+  StayEntryStatus,
+  StayLimitationMode,
+  StayRecordKind,
+  StayRegisterKind,
+  StaySource,
+} from '@/shared/enums/generated';
+
+/** One row of a register, as the list and the detail answer it. */
+export interface StayEntry {
+  id: string;
+  /** "TDC-<year>-<number>" or "DC-<year>-<number>". */
+  code: string;
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  incidentId: string | null;
+  caseId: string | null;
+  source: StaySource;
+  importBatchId: string | null;
+  /** "Lần thứ". */
+  sequenceNo: number;
+  status: StayEntryStatus;
+  /** An incident or case status, as the record had it before it entered the register. */
+  previousStatus: string | null;
+  previousInvestigationPhase: string | null;
+
+  crimeId: string | null;
+  crimeAbbreviation: string | null;
+  content: string | null;
+  receivedOn: string | null;
+  occurredOn: string | null;
+  severity: CapDoToiPham | null;
+  assignmentDecisionNumber: string | null;
+  assignmentDecisionDate: string | null;
+  prosecutionDecisionNumber: string | null;
+  prosecutionDecisionDate: string | null;
+  decisionNumber: string | null;
+  decisionDate: string | null;
+  reasonCodes: string[];
+  legalBasisClause: string | null;
+  legalBasisContent: string | null;
+
+  limitationEndsOn: string | null;
+  limitationMode: StayLimitationMode;
+  limitationAdjustReason: string | null;
+
+  fileStatusId: string | null;
+  resolutionResultId: string | null;
+  assignedTeamId: string | null;
+  custodyOfficerId: string | null;
+  custodyOfficerName: string | null;
+
+  missingInfo: boolean;
+  missingDecision: boolean;
+  officerUnassigned: boolean;
+  divergesFromRecord: boolean;
+  everLinked: boolean;
+  expiryConfirmed: boolean;
+  note: string | null;
+
+  restoreDecisionNumber: string | null;
+  restoreDecisionDate: string | null;
+  restoreBasis: string | null;
+  restoreResult: string | null;
+  expiryDecisionNumber: string | null;
+  expiryDecisionDate: string | null;
+  expiryResult: string | null;
+  expiryReason: string | null;
+
+  endedAt: string | null;
+  previousEntryId: string | null;
+  mergedIntoId: string | null;
+  archivedAt: string | null;
+  archivedById: string | null;
+  createdById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StayEntryAccused {
+  id: string;
+  entryId: string;
+  fullName: string;
+  birthYear: number | null;
+  prosecutionDecisionNumber: string | null;
+  prosecutionDecisionDate: string | null;
+  stayDecisionNumber: string | null;
+  stayDecisionDate: string | null;
+  subjectId: string | null;
+  position: number;
+}
+
+export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] };
+
+export interface StayListQuery {
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  page?: number;
+  /** The "Đã lưu trữ" tab. */
+  archived?: boolean;
+  /** Search tags `key~value`, `*` for every column; sent as repeated `tk=` keys. */
+  tk?: string[];
+}
+
+export interface StayListPage {
+  items: StayEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** The cells a person types. Left out = untouched (edit); `null` = emptied. */
+export interface StayEntryFields {
+  crimeId?: string | null;
+  crimeAbbreviation?: string | null;
+  content?: string | null;
+  receivedOn?: string | null;
+  occurredOn?: string | null;
+  severity?: CapDoToiPham | null;
+  assignmentDecisionNumber?: string | null;
+  assignmentDecisionDate?: string | null;
+  prosecutionDecisionNumber?: string | null;
+  prosecutionDecisionDate?: string | null;
+  decisionNumber?: string | null;
+  decisionDate?: string | null;
+  reasonCodes?: string[] | null;
+  legalBasisClause?: string | null;
+  legalBasisContent?: string | null;
+  fileStatusId?: string | null;
+  resolutionResultId?: string | null;
+  assignedTeamId?: string | null;
+  custodyOfficerId?: string | null;
+  note?: string | null;
+}
+
+export interface StayCreateInput extends StayEntryFields {
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  /** The same for every save of one form, so a save sent twice creates one entry. */
+  requestKey?: string;
+  /** "Vẫn lưu": saved although the register has the same decision. */
+  confirmDuplicate?: boolean;
+}
+
+export interface StayCreateResult {
+  entry: StayEntry;
+  /** False when the request key had already created this entry. */
+  created: boolean;
+}
+
+/** What a delete takes away. */
+export interface StayEntryDeletion {
+  id: string;
+  code: string;
+  accusedCount: number;
+  reviewCount: number;
+}
+
+/** What the confirmation of a delete names, with the stamp the delete must then carry. */
+export interface StayEntryDeletionImpact extends StayEntryDeletion {
+  updatedAt: string;
+}

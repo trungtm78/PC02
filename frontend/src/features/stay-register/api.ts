@@ -1,0 +1,39 @@
+/**
+ * The client of the routes of the stay registers (`backend/src/stay-register/stay-register.controller.ts`). An edit and
+ * a delete carry `expectedUpdatedAt`, the entry's `updatedAt` as the screen read it; a stale one answers 409
+ * `STAY_ENTRY_CHANGED`.
+ */
+import { api } from '@/lib/api';
+import type {
+  StayCreateInput,
+  StayCreateResult,
+  StayEntry,
+  StayEntryDeletion,
+  StayEntryDeletionImpact,
+  StayEntryDetail,
+  StayEntryFields,
+  StayListPage,
+  StayListQuery,
+} from './types';
+
+const BASE = '/stay-register/entries';
+const at = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
+const data = <T>(response: { data: T }): T => response.data;
+
+export const stayRegisterApi = {
+  list: (query: StayListQuery) => api.get<StayListPage>(BASE, { params: query }).then(data),
+  get: (id: string) => api.get<StayEntryDetail>(at(id)).then(data),
+  create: (body: StayCreateInput) => api.post<StayCreateResult>(BASE, body).then(data),
+  update: (id: string, body: StayEntryFields, expectedUpdatedAt: string) =>
+    api.patch<StayEntry>(at(id), { ...body, expectedUpdatedAt }).then(data),
+  deletionImpact: (id: string) => api.get<StayEntryDeletionImpact>(`${at(id)}/deletion-impact`).then(data),
+  remove: (id: string, expectedUpdatedAt: string) =>
+    api.delete<StayEntryDeletion>(at(id), { params: { expectedUpdatedAt } }).then(data),
+};
+
+export const STAY_QUERY_KEYS = {
+  all: ['stay-register'] as const,
+  list: (query: StayListQuery) => ['stay-register', 'list', query] as const,
+  detail: (id: string) => ['stay-register', 'detail', id] as const,
+};

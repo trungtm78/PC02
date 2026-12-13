@@ -1,0 +1,113 @@
+/**
+ * Vietnamese texts of the "Sổ Tạm đình chỉ" and "Sổ Đình chỉ" registers. The server answers with CODES
+ * (`backend/src/stay-register`); the sentences are here. `errors.test.ts` fails when a code has none.
+ */
+import { StayRegisterKind } from '@/shared/enums/generated';
+
+export const stayRegister = {
+  menu: {
+    group: 'Tạm đình chỉ – Đình chỉ',
+    suspension: 'Sổ tạm đình chỉ',
+    discontinuation: 'Sổ đình chỉ',
+  },
+  description: 'Sổ theo dõi các lần tạm đình chỉ, đình chỉ Vụ việc và Vụ án',
+
+  /** Titles of the screens of each register (the three modes of the form: AC-11). */
+  titles: {
+    [StayRegisterKind.SUSPENSION]: {
+      list: 'Sổ tạm đình chỉ',
+      create: 'Thêm mới bản ghi sổ tạm đình chỉ',
+      view: 'Chi tiết bản ghi sổ tạm đình chỉ',
+      edit: 'Cập nhật bản ghi sổ tạm đình chỉ',
+    },
+    [StayRegisterKind.DISCONTINUATION]: {
+      list: 'Sổ đình chỉ',
+      create: 'Thêm mới bản ghi sổ đình chỉ',
+      view: 'Chi tiết bản ghi sổ đình chỉ',
+      edit: 'Cập nhật bản ghi sổ đình chỉ',
+    },
+  },
+
+  notFound: {
+    title: 'Không tìm thấy trang',
+    body: 'Trang này không có, hoặc tính năng chưa được bật.',
+    home: 'Về trang Tổng quan',
+  },
+  flagsUnread: {
+    message: 'Chưa kiểm tra được tính năng đã bật hay chưa vì không hỏi được máy chủ.',
+    retry: 'Thử lại',
+  },
+
+  forbidden: 'Bạn không có quyền thực hiện thao tác này.',
+  unavailable: 'Không tìm thấy. Tính năng có thể đang tắt.',
+  networkError: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+  unknownError: 'Không thực hiện được. Thử lại; nếu vẫn lỗi, báo quản trị hệ thống.',
+
+  /** By code of `stay-register.codes.ts`. */
+  errors: {
+    STAY_TRANSITION_NOT_ALLOWED:
+      'Trạng thái hiện tại của bản ghi không cho phép thao tác này. Tải lại bản ghi để xem trạng thái mới nhất.',
+    STAY_REGISTER_RECORD_KIND_INVALID: 'Sổ đình chỉ chỉ nhận hồ sơ Vụ án.',
+    STAY_ARCHIVE_NOT_ENDED:
+      'Chỉ lưu trữ được bản ghi đã kết thúc. Bản ghi đang hiệu lực còn thời hiệu phải theo dõi.',
+    STAY_ALREADY_ARCHIVED: 'Bản ghi đã được lưu trữ.',
+    STAY_NOT_ARCHIVED: 'Bản ghi không nằm trong mục lưu trữ nên không có gì để khôi phục.',
+    STAY_DELETE_EVER_LINKED: 'Bản ghi đã từng gắn hồ sơ gốc nên không xoá được.',
+    STAY_DELETE_SOURCE_NOT_HAND_ENTERED: 'Chỉ xoá được bản ghi nhập tay hoặc nhập từ Excel.',
+    STAY_DELETE_NOT_ACTIVE: 'Chỉ xoá được bản ghi đang hiệu lực. Bản ghi đã kết thúc thì lưu trữ.',
+
+    STAY_RESTORE_TARGET_REQUIRED:
+      'Không rõ trạng thái trước khi tạm đình chỉ. Chọn trạng thái Vụ việc sẽ trở về.',
+    STAY_RESTORE_TARGET_NOT_ALLOWED:
+      'Vụ việc không trở về được trạng thái đã chọn. Chọn trạng thái khác; "Đã phân công" cần Vụ việc đã có người được phân công.',
+    STAY_RESTORE_DATE_BEFORE_DECISION:
+      'Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ.',
+
+    STAY_REQUIRED_FIELD_MISSING: 'Chưa nhập đủ các ô bắt buộc.',
+    STAY_DATE_INVALID: 'Ngày không hợp lệ.',
+    STAY_DECISION_DATE_IN_FUTURE: 'Ngày quyết định không được sau hôm nay.',
+    STAY_DECISION_DATE_BEFORE_RECEIPT: 'Ngày quyết định không được trước ngày tiếp nhận.',
+    STAY_OCCURRED_AFTER_RECEIPT: 'Ngày xảy ra không được sau ngày tiếp nhận.',
+    STAY_OCCURRED_IN_FUTURE: 'Ngày xảy ra không được sau hôm nay.',
+    STAY_OCCURRED_AFTER_DETECTED: 'Ngày xảy ra không được sau Ngày phát hiện của Vụ việc.',
+    STAY_BIRTH_YEAR_OUT_OF_RANGE: 'Năm sinh phải từ 1900 đến năm nay.',
+    STAY_DECISION_NUMBER_TOO_LONG: 'Số quyết định không được dài quá 50 ký tự.',
+    STAY_DIRECTORY_ENTRY_UNKNOWN: 'Giá trị đã chọn không còn trong danh mục. Chọn lại.',
+
+    STAY_RECORD_NOT_FOUND: 'Không tìm thấy hồ sơ gốc. Hồ sơ có thể đã bị xoá.',
+    STAY_RECORD_CHANGED: 'Hồ sơ đã được người khác thay đổi. Tải lại rồi thực hiện lại.',
+    STAY_RECORD_ALREADY_IN_REGISTER: 'Hồ sơ đã có một bản ghi đang hiệu lực trong sổ này.',
+    STAY_RECORD_STATUS_NOT_ALLOWED: 'Trạng thái hiện tại của hồ sơ không cho phép thao tác này.',
+    STAY_REQUEST_KEY_REUSED:
+      'Lần lưu này đã được dùng cho hồ sơ khác. Đóng hộp thoại, mở lại rồi lưu.',
+    STAY_RECORD_NOT_IN_REGISTER: 'Hồ sơ không có bản ghi đang hiệu lực trong sổ.',
+
+    STAY_ENTRY_NOT_FOUND: 'Không tìm thấy bản ghi, hoặc bạn không có quyền xem bản ghi này.',
+    STAY_ENTRY_CHANGED: 'Bản ghi đã được người khác thay đổi. Tải lại để xem nội dung mới.',
+    STAY_ENTRY_REQUEST_KEY_REUSED:
+      'Lần lưu này đã được dùng cho một bản ghi khác. Mở lại form thêm mới rồi lưu.',
+    STAY_DUPLICATE_DECISION: 'Sổ đã có bản ghi cùng số và ngày quyết định.',
+    STAY_CUSTODY_OUT_OF_REACH:
+      'Đơn vị lưu giữ hoặc cán bộ quản lý đã chọn nằm ngoài phạm vi bạn được ghi. Chọn trong phạm vi của bạn.',
+    STAY_ENTRY_DELETE_HAS_LINKS:
+      'Bản ghi đang liên kết với bản ghi khác nên không xoá thường được. Lưu trữ bản ghi, hoặc nhờ quản trị viên xoá kèm dữ liệu.',
+
+    STAY_SETTING_NOT_POSITIVE: 'Giá trị phải là số nguyên lớn hơn 0.',
+    STAY_SETTING_TOO_LARGE: 'Giá trị vượt quá mức cho phép.',
+    STAY_SETTING_THRESHOLDS_NOT_DECREASING:
+      'Ba ngưỡng cảnh báo phải giảm dần: Xanh lớn hơn Vàng, Vàng lớn hơn Đỏ.',
+  } as Record<string, string>,
+
+  /** By code of a cell the Excel import could not read (`stay-import/cell-parsers.ts`). */
+  importCellErrors: {
+    STAY_IMPORT_DATE_UNREADABLE: 'Không đọc được ngày. Ghi theo dạng ngày/tháng/năm, ví dụ 26/07/1999.',
+    STAY_IMPORT_DATE_NOT_A_DAY: 'Ngày này không có trên lịch.',
+    STAY_IMPORT_DATE_YEAR_OUT_OF_RANGE: 'Năm phải từ 1900 đến 9999.',
+    STAY_IMPORT_CELL_VALUE_UNSUPPORTED:
+      'Ô chứa kiểu dữ liệu không đọc được (đúng/sai, lỗi công thức, số lẻ, hoặc ngày đặt ở ô số).',
+    STAY_IMPORT_CELL_TOO_MANY_LINES:
+      'Ô có quá nhiều dòng: ô "số và ngày" tối đa hai dòng, ô số một dòng.',
+    STAY_IMPORT_CELL_NUMBER_CONTAINS_DATE:
+      'Số và ngày đang viết chung một dòng. Xuống dòng giữa số và ngày.',
+  } as Record<string, string>,
+};

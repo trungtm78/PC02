@@ -278,6 +278,45 @@ export const NotificationType = {
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 
+export const StayRegisterKind = {
+  SUSPENSION: 'SUSPENSION',
+  DISCONTINUATION: 'DISCONTINUATION',
+} as const;
+export type StayRegisterKind = (typeof StayRegisterKind)[keyof typeof StayRegisterKind];
+
+export const StayRecordKind = {
+  INCIDENT: 'INCIDENT',
+  CASE: 'CASE',
+} as const;
+export type StayRecordKind = (typeof StayRecordKind)[keyof typeof StayRecordKind];
+
+export const StaySource = {
+  MANUAL: 'MANUAL',
+  EXCEL: 'EXCEL',
+  FROM_INCIDENT: 'FROM_INCIDENT',
+  FROM_CASE: 'FROM_CASE',
+  LEGACY: 'LEGACY',
+} as const;
+export type StaySource = (typeof StaySource)[keyof typeof StaySource];
+
+export const StayEntryStatus = {
+  ACTIVE: 'ACTIVE',
+  RESTORED: 'RESTORED',
+  EXPIRED: 'EXPIRED',
+  MOVED_TO_DISCONTINUATION: 'MOVED_TO_DISCONTINUATION',
+  MERGED: 'MERGED',
+  RECONCILED: 'RECONCILED',
+} as const;
+export type StayEntryStatus = (typeof StayEntryStatus)[keyof typeof StayEntryStatus];
+
+export const StayLimitationMode = {
+  BY_OCCURRENCE: 'BY_OCCURRENCE',
+  PROVISIONAL: 'PROVISIONAL',
+  MANUAL: 'MANUAL',
+  NOT_APPLICABLE: 'NOT_APPLICABLE',
+} as const;
+export type StayLimitationMode = (typeof StayLimitationMode)[keyof typeof StayLimitationMode];
+
 export const DeadlineRuleStatus = {
   draft: 'draft',
   submitted: 'submitted',

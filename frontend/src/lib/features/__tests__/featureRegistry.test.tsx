@@ -5,7 +5,7 @@ import { FEATURE_MODULES, getFeatureModule } from '../featureRegistry';
 type RouteElement = ReactElement<{ path?: string }>;
 
 describe('FEATURE_MODULES registry', () => {
-  it('auto-discovers all 28 expected features', () => {
+  it('auto-discovers all 29 expected features', () => {
     const expected = [
       'admin',
       'admin-units', // v0.34.0.0 — read-only browser cho Tỉnh/Phường
@@ -30,6 +30,7 @@ describe('FEATURE_MODULES registry', () => {
       'processing_flow_records', // Quy trình xử lý trên hồ sơ — the tracking screen, behind its own backend switch (off by default)
       'reports',
       'settings',
+      'stay-register', // Sổ Tạm đình chỉ / Sổ Đình chỉ — behind the backend switch (off by default)
       'subjects',
       'teams',
       'uy-thac-dieu-tra', // v0.44 — Ủy Thác Điều Tra
