@@ -66,9 +66,12 @@ export const stayRegister = {
     /** After a save from the form (S-02 → S-01): the row is highlighted. */
     saved: (code: string) => `Đã lưu bản ghi ${code}`,
     deleted: (code: string) => `Đã xoá bản ghi ${code}`,
-    /** The saved entry is not on the page shown by the order of the register: it is pinned on top of page 1. */
+    /** The saved entry is not on page 1 by the order of the register: it is pinned on top of it. */
     savedPinned: (code: string) =>
       `Đã lưu bản ghi ${code}. Bản ghi được ghim ở đầu trang này để dễ thấy; theo thứ tự của sổ, bản ghi nằm ở trang khác.`,
+    /** The saved entry does not match the search tags in force: it is pinned on top, and the tags are named as the cause. */
+    savedPinnedFiltered: (code: string) =>
+      `Đã lưu bản ghi ${code}. Bản ghi không khớp các thẻ tìm kiếm đang áp nên được ghim ở đầu trang này để dễ thấy.`,
   },
 
   /** The form of an entry (S-02, S-04): create, read, edit, delete (AC-11, AC-13, AC-16, AC-17, AC-20, AC-70). */

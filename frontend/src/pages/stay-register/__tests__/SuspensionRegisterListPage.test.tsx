@@ -380,6 +380,16 @@ describe('back from the form (AC-16, AC-70)', () => {
     expect(ids).toHaveLength(21);
   });
 
+  it('a saved entry pinned because the search tags leave it out is said so, not blamed on the order', async () => {
+    open({
+      pathname: '/so-tam-dinh-chi',
+      search: '?stdc_loai=INCIDENT&stdc_tk=noiDung~xyz',
+      state: { stayEntrySaved: { id: 'e1', code: 'TDC-2026-00001' } },
+    });
+    expect(await row('e1')).toHaveClass(STAY_SAVED_ROW_CLASS);
+    expect(screen.getByTestId('stay-list-notice')).toHaveTextContent(L.list.savedPinnedFiltered('TDC-2026-00001'));
+  });
+
   it('keeps where the list is, for the form to come back to it (I-4)', async () => {
     sessionStorage.clear();
     open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_page=1');

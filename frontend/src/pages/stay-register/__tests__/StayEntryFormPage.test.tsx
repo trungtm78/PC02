@@ -723,3 +723,74 @@ describe('fix round 1', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
+
+describe('fix round 2', () => {
+  const lost = () => new AxiosError('Network Error', 'ERR_NETWORK', { headers: new AxiosHeaders() });
+
+  it('A created but lost, B never reached the server, B again answered with A: not reported as saved (I-1)', async () => {
+    stay.create
+      .mockRejectedValueOnce(lost())
+      .mockRejectedValueOnce(lost())
+      .mockResolvedValueOnce({ entry: { ...detail(), id: 'a', code: 'TDC-2026-00070' }, created: false });
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    press('F2');
+    await screen.findByText(L.networkError);
+    type('stay-content', 'Vụ B');
+    press('F2');
+    await waitFor(() => expect(stay.create).toHaveBeenCalledTimes(2));
+    await screen.findByText(L.networkError);
+    press('F2');
+    expect(await screen.findByTestId('stay-replayed')).toHaveTextContent(L.form.replayed('TDC-2026-00070'));
+    expect(screen.queryByTestId('where')).not.toBeInTheDocument();
+  });
+
+  it('a refusal known to store nothing does not count as a sent version (I-1)', async () => {
+    stay.create
+      .mockRejectedValueOnce(refusal(400, 'STAY_DECISION_DATE_IN_FUTURE', [{ field: 'decisionDate' }]))
+      .mockRejectedValueOnce(lost())
+      .mockResolvedValueOnce({ entry: { ...detail(), id: 'b', code: 'TDC-2026-00071' }, created: false });
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    press('F2');
+    await within(screen.getByTestId('stay-field-decisionDate')).findByText(L.errors.STAY_DECISION_DATE_IN_FUTURE);
+    type('stay-decisionDate', '2026-06-01');
+    press('F2');
+    await screen.findByText(L.networkError);
+    press('F2');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi?stdc_loai=INCIDENT'));
+  });
+
+  it('a new form does not default to a unit the list does not offer: no raw id shown', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/teams/options') return { data: [{ id: 't2', name: 'Đội 2', wardId: null }, { id: 't1', name: 'CA phường', wardId: 'w1' }] };
+      return { data: [] };
+    });
+    renderAt('/so-tam-dinh-chi/new');
+    // The list is read: Đội 2 is offered, the person's own (ward) unit is not.
+    fireEvent.click(await screen.findByTestId('stay-assignedTeamId-trigger'));
+    await screen.findByTestId('stay-assignedTeamId-option-t2');
+    expect(screen.queryByTestId('stay-assignedTeamId-option-t1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stay-assignedTeamId-trigger')).not.toHaveTextContent('t1');
+    press('F2');
+    expect(await within(screen.getByTestId('stay-field-assignedTeamId')).findByText(L.form.required)).toBeInTheDocument();
+  });
+
+  it('the list of units not read: the new form shows no raw id for the default', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/teams/options') throw lost();
+      return { data: [] };
+    });
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-assignedTeamId-options-failed');
+    expect(screen.getByTestId('stay-assignedTeamId')).not.toHaveTextContent('t1');
+  });
+
+  it('the default unit is set once the list offers it, and is not a change to ask about', async () => {
+    const asked = vi.spyOn(window, 'confirm');
+    renderAt('/so-tam-dinh-chi/new');
+    await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent('Đội 1'));
+    press('Escape');
+    expect(asked).not.toHaveBeenCalled();
+  });
+});

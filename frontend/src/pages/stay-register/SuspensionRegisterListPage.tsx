@@ -144,7 +144,9 @@ export default function SuspensionRegisterListPage() {
           <CheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
           {handoff.stayEntrySaved
             ? pinned
-              ? L.list.savedPinned(handoff.stayEntrySaved.code)
+              ? search.the.length > 0
+                ? L.list.savedPinnedFiltered(handoff.stayEntrySaved.code)
+                : L.list.savedPinned(handoff.stayEntrySaved.code)
               : L.list.saved(handoff.stayEntrySaved.code)
             : L.list.deleted(handoff.stayEntryDeleted?.code ?? '')}
         </div>

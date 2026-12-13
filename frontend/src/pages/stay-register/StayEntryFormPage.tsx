@@ -7,7 +7,7 @@
  * dropped, creates one entry), an edit the stamp the page read (a 409 offers to load the entry again, AC-20). What the
  * person may do is said by the permissions; the server decides.
  */
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, Loader2, Save, Trash2 } from 'lucide-react';
@@ -168,11 +168,15 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   // Unknown until the profile is loaded: shown, the server still refuses.
   const may = (action: 'edit' | 'delete') => permissions === null || permissions.includes(`${action}:${resource}`);
 
-  const blankForm = () => {
+  const teams = useStayTeams();
+  /** The person's own unit, when the list of custody units offers it: never a default the select cannot show. */
+  const defaultTeam = (): string | undefined => {
     const user = authStore.getUser() as { primaryTeam?: { teamId: string } | null } | null;
-    return emptyStayForm(register, { assignedTeamId: user?.primaryTeam?.teamId });
+    const own = user?.primaryTeam?.teamId;
+    return own && (teams.data ?? []).some((t) => t.value === own) ? own : undefined;
   };
-  const [start] = useState<StayFormState>(() => (detail ? formFromEntry(detail) : blankForm()));
+  const blankForm = () => emptyStayForm(register, { assignedTeamId: defaultTeam() });
+  const [start, setStart] = useState<StayFormState>(() => (detail ? formFromEntry(detail) : blankForm()));
   const [form, setForm] = useState<StayFormState>(start);
   const [errors, setErrors] = useState<Errors>({});
   const [banner, setBanner] = useState<Banner>(null);
@@ -180,16 +184,24 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   // One key for the saves of one new entry: the server answers a repeat with the entry the first one created. F8 (a new
-  // entry) takes a new key. `lastSent` is what the previous save asked to store: a repeat answered for other data is
-  // said, never reported as saved.
+  // entry) takes a new key. `sentUnderKey` holds every version of the data sent under the key that may have been stored
+  // (a refusal known to store nothing is taken out): a repeat is a success only when all of them are the data now sent,
+  // otherwise it is said, never reported as saved.
   const [requestKey, setRequestKey] = useState(randomUUID);
-  const lastSent = useRef<string | null>(null);
+  const sentUnderKey = useRef(new Set<string>());
   const [replayed, setReplayed] = useState<{ id: string; code: string } | null>(null);
   const dirty = editing && JSON.stringify(form) !== JSON.stringify(start);
   const set = <K extends StayFormField>(key: K, value: StayFormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
-  const teams = useStayTeams();
   const officers = useOfficerOptions();
+  // The list of units arrives after the form opens: the default unit is set then, as part of the blank form (so it is
+  // no change to ask about on leaving), unless a unit was chosen meanwhile.
+  const ownTeam = isNew ? defaultTeam() : undefined;
+  useEffect(() => {
+    if (!ownTeam) return;
+    setStart((s) => (s.assignedTeamId ? s : { ...s, assignedTeamId: ownTeam }));
+    setForm((f) => (f.assignedTeamId ? f : { ...f, assignedTeamId: ownTeam }));
+  }, [ownTeam]);
   const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, form.recordKind);
   const results = useStayDirectory(STAY_FORM_DIRECTORY.RESOLUTION_RESULT, form.recordKind);
 
@@ -227,23 +239,23 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     setBanner(null);
     setReplayed(null);
     setErrors({});
+    const signature = detail ? null : createSignature(form, register);
+    const firstTime = signature !== null && !sentUnderKey.current.has(signature);
     try {
       let saved: { id: string; code: string };
       if (detail) {
         await stayRegisterApi.update(detail.id, changedFields(start, form), detail.updatedAt);
         saved = { id: detail.id, code: detail.code };
       } else {
-        const signature = createSignature(form, register);
-        const before = lastSent.current;
-        lastSent.current = signature;
+        sentUnderKey.current.add(signature!);
         const { entry, created } = await stayRegisterApi.create(toCreateInput(form, register, { requestKey, confirmDuplicate }));
         saved = { id: entry.id, code: entry.code };
-        if (!created && before !== signature) {
+        if (!created && [...sentUnderKey.current].some((sent) => sent !== signature)) {
           // An earlier save of this key created the entry and its answer was lost; the form now holds other data, which
           // is NOT stored. Said so; the next save is a new entry.
           setReplayed(saved);
           setRequestKey(randomUUID());
-          lastSent.current = null;
+          sentUnderKey.current = new Set();
           void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
           return;
         }
@@ -253,6 +265,9 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
     } catch (err) {
       const e = explainStayError(err);
+      // Refused by a rule (4xx): nothing was stored with this version. No answer, or a server error: it may have been.
+      const status = e.status ?? 0;
+      if (firstTime && status >= 400 && status < 500) sentUnderKey.current.delete(signature!);
       const same = duplicateOf(e);
       if (same) {
         setDuplicate(same);
@@ -284,7 +299,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     setReplayed(null);
     // Another entry: another key, or a save of it would be answered with the entry the previous key created.
     setRequestKey(randomUUID());
-    lastSent.current = null;
+    sentUnderKey.current = new Set();
   };
 
   useDauHieuDangSua(dirty);
@@ -383,10 +398,13 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   );
   /** The option lists, each with the stored value when the list no longer offers it (AC-11 view and edit). */
   const stored = (field: StayFormField) => (form[field] === start[field] ? start[field] : '');
-  const teamOptions = withStored(teams.data ?? [], stored('assignedTeamId'), detail?.assignedTeam?.name);
-  const officerOptions = withStored(officers.data ?? [], stored('custodyOfficerId'), hoTen(detail?.custodyOfficer));
-  const fileStatusOptions = withStored(fileStatuses.options, stored('fileStatusId'), detail?.fileStatus?.name);
-  const resultOptions = withStored(results.options, stored('resolutionResultId'), detail?.resolutionResult?.name);
+  // Only a stored entry has values of its own to keep showing; a new form offers what the lists offer.
+  const teamOptions = detail ? withStored(teams.data ?? [], stored('assignedTeamId'), detail.assignedTeam?.name) : (teams.data ?? []);
+  const officerOptions = detail
+    ? withStored(officers.data ?? [], stored('custodyOfficerId'), hoTen(detail.custodyOfficer))
+    : (officers.data ?? []);
+  const fileStatusOptions = detail ? withStored(fileStatuses.options, stored('fileStatusId'), detail.fileStatus?.name) : fileStatuses.options;
+  const resultOptions = detail ? withStored(results.options, stored('resolutionResultId'), detail.resolutionResult?.name) : results.options;
   const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
   const shown = (field: StayFormField) => isShown(field, form.recordKind);
 

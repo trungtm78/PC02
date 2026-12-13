@@ -9,6 +9,8 @@
 import { TEN_SU_KIEN_DOI_TOKEN } from './auth-su-kien';
 
 const PROFILE_KEY = 'authProfile';
+/** Prefixes of the tab-scoped keys screens keep per person; cleared on sign-out (`clearTokens`). */
+const PER_PERSON_SESSION_PREFIXES = ['stay-register:list-search:'];
 /** Sự kiện token đổi (đăng nhập, đăng xuất, làm mới). Xuất ra để nơi khác cùng nghe. */
 export const TOKEN_EVENT = TEN_SU_KIEN_DOI_TOKEN;
 
@@ -115,6 +117,11 @@ export const authStore = {
   clearTokens() {
     sessionStorage.removeItem('accessToken');
     sessionStorage.removeItem(PROFILE_KEY);
+    // What screens keep for the person in this tab (where a list was) goes with the session: the next person to sign in
+    // on this tab does not come back to it.
+    for (const key of Object.keys(sessionStorage)) {
+      if (PER_PERSON_SESSION_PREFIXES.some((prefix) => key.startsWith(prefix))) sessionStorage.removeItem(key);
+    }
     localStorage.removeItem('refreshToken');
     dispatchTokenChanged();
   },
