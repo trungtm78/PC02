@@ -1842,7 +1842,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
         ),
       ).toEqual({
         status: 409,
-        code: STAY_ERROR.RECORD_CHANGED,
+        code: STAY_ERROR.ENTRY_CHANGED,
         details: [{ updatedAt: entry.updatedAt.toISOString() }],
       });
       expect(await footprint(incidentId)).toEqual(before);
@@ -1884,7 +1884,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
   });
 
   describe('two restorations at once, a request sent twice, one transaction (E-08, AC-37)', () => {
-    it('two people restore with the same stamp: one wins, the other is told the record changed (409)', async () => {
+    it('two people restore with the same stamp: one wins, the other is told the ENTRY changed (409, SDC-04-07)', async () => {
       const { incidentId, entry } = await suspendedByHand();
       // What the register's dialog sends: the entry the person opened and the stamp it was read with.
       const fromDialog = {
@@ -1906,7 +1906,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
         getResponse(): { code: string };
       };
       expect(response.getStatus()).toBe(409);
-      expect(response.getResponse().code).toBe(STAY_ERROR.RECORD_CHANGED);
+      expect(response.getResponse().code).toBe(STAY_ERROR.ENTRY_CHANGED);
       expect(await historyOf(incidentId)).toHaveLength(2);
     });
 

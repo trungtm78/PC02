@@ -190,6 +190,7 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
     for (const [action, subject] of [
       ['read', 'SuspensionEntry'],
       ['read', 'Incident'],
+      ['read', 'Case'],
     ] as const) {
       const permission = await db.permission.upsert({
         where: { action_subject: { action, subject } },
@@ -268,6 +269,7 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
         },
       });
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
+      await db.case.deleteMany({ where: { name: { startsWith: tag } } });
       await dropOwnDeadlineRules(scratch, tag);
       await db.incidentStatusHistory.deleteMany({
         where: { incidentId: { in: mine } },
@@ -518,5 +520,154 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
     ).toBe(403);
     expect((await incidentOf(incidentId)).status).toBe(S.TAM_DINH_CHI);
     expect((await entryOf(entry.id)).status).toBe('ACTIVE');
+  });
+
+  describe('fix round 1', () => {
+    it('a confirmation sent again with the same key and the old stamp gives the restoration back, writing nothing (I-1)', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend(incidentId);
+      const key = `${tag}-again`;
+      const first = await restore(entry.id, entry.updatedAt, {
+        requestKey: key,
+      });
+      expect(first.applied).toBe(true);
+      const history = (await historyOf(incidentId)).length;
+      const after = await entryOf(entry.id);
+      const again = await restore(entry.id, entry.updatedAt, {
+        requestKey: key,
+      });
+      expect(again).toMatchObject({
+        applied: false,
+        status: S.DANG_XAC_MINH,
+        entry: { id: entry.id, status: 'RESTORED' },
+        incident: { id: incidentId },
+      });
+      expect(await historyOf(incidentId)).toHaveLength(history);
+      expect(await entryOf(entry.id)).toEqual(after);
+      // Another key with the old stamp is still told the entry changed.
+      expect(
+        await refusal(
+          restore(entry.id, entry.updatedAt, { requestKey: `${tag}-other` }),
+        ),
+      ).toMatchObject({ status: 409, code: STAY_ERROR.ENTRY_CHANGED });
+    });
+
+    it('saving the note of a restored entry keeps its limitation and flags as they ended (I-2, BR-34)', async () => {
+      const incidentId = await make({
+        capDoToiPham: 'NGHIEM_TRONG',
+        ngayXayRa: day('2093-01-15'),
+      });
+      const { entry } = await suspend(incidentId);
+      expect(entry.limitationEndsOn).not.toBeNull();
+      await restore(entry.id, entry.updatedAt);
+      // As a legacy entry ends: no limitation, flags that a recompute would change.
+      const ended = await scratch.db.stayEntry.update({
+        where: { id: entry.id },
+        data: {
+          limitationEndsOn: null,
+          missingInfo: true,
+          missingDecision: true,
+          officerUnassigned: false,
+        },
+      });
+      const saved = await commands.update(
+        actor(),
+        both(),
+        entry.id,
+        { expectedUpdatedAt: ended.updatedAt, note: 'ghi chú sau phục hồi' },
+        NOW,
+      );
+      expect(saved).toMatchObject({
+        note: 'ghi chú sau phục hồi',
+        limitationEndsOn: null,
+        limitationMode: ended.limitationMode,
+        missingInfo: true,
+        missingDecision: true,
+        officerUnassigned: false,
+      });
+      const changes = await scratch.db.stayEntryChange.findMany({
+        where: { entryId: entry.id, kind: 'UPDATE' },
+      });
+      expect(changes.map((c) => c.field)).toEqual(['note']);
+    });
+
+    it('an entry linked to a case is not restored here (M-1)', async () => {
+      n += 1;
+      const record = await scratch.db.case.create({
+        data: {
+          name: `${tag} case ${n}`,
+          createdById: id.officer,
+          assignedTeamId: id.A,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          status: 'TAM_DINH_CHI',
+        },
+      });
+      const linked = await scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-case-${n}`,
+          register: 'SUSPENSION',
+          recordKind: 'CASE',
+          source: 'FROM_CASE',
+          caseId: record.id,
+          everLinked: true,
+          decisionNumber: `${n}/${tag}`,
+          decisionDate: day('2093-03-10'),
+          assignedTeamId: id.A,
+        },
+      });
+      expect(await refusal(restore(linked.id, linked.updatedAt))).toMatchObject(
+        {
+          status: 409,
+          code: STAY_ERROR.RESTORE_RECORD_UNSUPPORTED,
+          details: [{ recordKind: 'CASE', linked: true }],
+        },
+      );
+      expect((await entryOf(linked.id)).status).toBe('ACTIVE');
+    });
+
+    it('a restoration decision number over 50 characters is refused next to its cell (M-2)', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend(incidentId);
+      expect(
+        await refusal(
+          restore(entry.id, entry.updatedAt, {
+            restoreDecisionNumber: 'x'.repeat(51),
+          }),
+        ),
+      ).toMatchObject({
+        status: 400,
+        code: STAY_ERROR.DECISION_NUMBER_TOO_LONG,
+        details: [{ field: 'restoreDecisionNumber' }],
+      });
+      // Fifty characters (spaces around them do not count) are accepted.
+      await expect(
+        restore(entry.id, entry.updatedAt, {
+          restoreDecisionNumber: ` ${'x'.repeat(50)} `,
+        }),
+      ).resolves.toMatchObject({ applied: true });
+    });
+
+    it('two confirmations at the same moment: one wins, the other is told the ENTRY changed (M-5, SDC-04-07)', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend(incidentId);
+      const outcomes = await Promise.allSettled([
+        restore(entry.id, entry.updatedAt, {
+          restoreDecisionNumber: '21/QĐ-PH',
+        }),
+        restore(entry.id, entry.updatedAt, {
+          restoreDecisionNumber: '22/QĐ-PH',
+        }),
+      ]);
+      const lost = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === 'rejected',
+      );
+      expect(lost).toHaveLength(1);
+      const reason = lost[0].reason as { getResponse(): { code: string } };
+      expect(reason.getResponse().code).toBe(STAY_ERROR.ENTRY_CHANGED);
+      const added = (await historyOf(incidentId)).filter(
+        (row) => row.toStatus === S.PHUC_HOI_NGUON_TIN,
+      );
+      expect(added).toHaveLength(1);
+    });
   });
 });

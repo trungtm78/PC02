@@ -59,6 +59,7 @@ import {
 import { StayRuleError } from './stay-errors';
 import { openLegacySuspensionIfMissing } from './stay-legacy-entry';
 import { readStaySettings } from './stay-settings';
+import { assertEntryUnchanged } from './stay-entry-stamp';
 
 type Tx = Prisma.TransactionClient;
 
@@ -933,7 +934,8 @@ export class StayRegisterService {
         ? null
         : await lockedEntry(tx, record, suspension, { id: named });
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
-    if (opened) assertUnchanged(input.expectedEntryUpdatedAt, opened.updatedAt);
+    // The entry's stamp is the ENTRY's (E-08, SDC-04-07: "Bản ghi đã thay đổi").
+    if (opened) assertEntryUnchanged(opened, input.expectedEntryUpdatedAt);
     assertIncidentTransition(
       incident.status,
       RESTORE_MARKER_STATUS,
@@ -944,7 +946,7 @@ export class StayRegisterService {
       (await lockedEntry(tx, record, suspension, {
         status: StayEntryStatus.ACTIVE,
       }));
-    if (!opened) assertUnchanged(input.expectedEntryUpdatedAt, entry.updatedAt);
+    if (!opened) assertEntryUnchanged(entry, input.expectedEntryUpdatedAt);
     const endedStatus = transitionTarget(
       {
         register: entry.register,
@@ -1208,11 +1210,14 @@ export class StayRegisterService {
       },
       now,
     );
-    // What was not sent is the suspension entry's: the file stays where it is kept, with the same people accused.
+    // What was not sent is the suspension entry's: the file stays where it is kept, with the same people accused. An
+    // entry that keeps no unit or officer (a legacy load) leaves the case's defaults, never empties them.
     if (trimmed(sent.assignedTeamId) === null)
-      values.assignedTeamId = suspension.assignedTeamId;
+      values.assignedTeamId =
+        suspension.assignedTeamId ?? values.assignedTeamId;
     if (trimmed(sent.custodyOfficerId) === null)
-      values.custodyOfficerId = suspension.custodyOfficerId;
+      values.custodyOfficerId =
+        suspension.custodyOfficerId ?? values.custodyOfficerId;
     if (trimmed(sent.fileStatusId) === null)
       values.fileStatusId = suspension.fileStatusId;
     if ((input.accused ?? []).length === 0)

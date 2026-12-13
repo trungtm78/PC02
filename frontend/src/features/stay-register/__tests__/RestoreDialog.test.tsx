@@ -253,6 +253,16 @@ describe('RestoreDialog: confirming', () => {
     expect(screen.queryByTestId('restore-done')).toBeNull();
   });
 
+  it('a decision number the server finds too long is shown next to the number', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refusal(400, 'STAY_DECISION_NUMBER_TOO_LONG', [{ field: 'restoreDecisionNumber' }]),
+    );
+    renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-decision-number-error')).toHaveTextContent('không được dài quá 50');
+  });
+
   it('a refusal about the status to go back to is shown next to the choice', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(refusal(400, 'STAY_RESTORE_TARGET_NOT_ALLOWED'));
     renderDialog({ previousStatus: null });

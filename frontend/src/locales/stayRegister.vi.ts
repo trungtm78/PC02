@@ -2,7 +2,7 @@
  * Vietnamese texts of the "Sổ Tạm đình chỉ" and "Sổ Đình chỉ" registers. The server answers with CODES
  * (`backend/src/stay-register`); the sentences are here. `errors.test.ts` fails when a code has none.
  */
-import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
+import { StayEntryStatus, StayRecordKind, StayRegisterKind, type KetQuaPhucHoiVuViec } from '@/shared/enums/generated';
 
 export const stayRegister = {
   menu: {
@@ -317,7 +317,7 @@ export const stayRegister = {
       TAM_DINH_CHI_LAI: 'Tạm đình chỉ lại',
       DANG_XAC_MINH: 'Đang xác minh',
       CHUYEN_CO_QUAN_KHAC: 'Chuyển cơ quan khác',
-    } as Record<string, string>,
+    } satisfies Record<KetQuaPhucHoiVuViec, string>,
     pick: 'Gõ để tìm…',
     required: 'Bắt buộc nhập ô này.',
     requiredTarget: 'Chọn trạng thái hồ sơ sẽ trở về.',

@@ -1089,6 +1089,22 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
         .filter((e) => e.status === 'ACTIVE')
         .map((e) => e.id);
 
+    it('a suspension entry that keeps no unit nor officer (a legacy load) leaves the case defaults on the discontinuation entry', async () => {
+      const { record, suspension } = await suspended();
+      await scratch.db.stayEntry.update({
+        where: { id: suspension.id },
+        data: { assignedTeamId: null, custodyOfficerId: null },
+      });
+      const result = await move({
+        caseRecord: record,
+        decision: DISCONTINUATION_DECISION,
+      });
+      expect(await entryOf(result.entry.id)).toMatchObject({
+        assignedTeamId: id.team,
+        custodyOfficerId: id.investigator,
+      });
+    });
+
     it('ends the suspension entry MOVED_TO_DISCONTINUATION and opens a discontinuation entry naming it, both ways, and writes the discontinuation columns of the case', async () => {
       const made = await make();
       const subject = await scratch.db.subject.create({

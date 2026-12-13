@@ -52,6 +52,7 @@ import {
   type StayActor,
 } from './stay-register.service';
 import { StayRuleError } from './stay-errors';
+import { assertSameStamp, refuseChangedEntry } from './stay-entry-stamp';
 import {
   sameRecordLink,
   StayLimitationService,
@@ -430,11 +431,16 @@ async function reachableEntry(
   return entry;
 }
 
-/** 409 with the stamp stored now: the entry is not the one the person acted on (the one place that code is raised). */
-function refuseChangedEntry(entry: StayEntry): never {
-  throw new StayRuleError(STAY_ERROR.ENTRY_CHANGED, {
-    updatedAt: entry.updatedAt.toISOString(),
-  });
+/** The request key a restoration of the entry was made with (kept in its `recordSnapshot` by the door). */
+function snapshotKeyOf(entry: StayEntry): string | null {
+  const snapshot = entry.recordSnapshot;
+  if (
+    snapshot === null ||
+    typeof snapshot !== 'object' ||
+    Array.isArray(snapshot)
+  )
+    return null;
+  return typeof snapshot.requestKey === 'string' ? snapshot.requestKey : null;
 }
 
 /**
@@ -454,14 +460,8 @@ function assertRestoredKeepsCells(
     );
 }
 
-/** BR-20: the entry the person acted on is the one stored, else 409 with the stamp stored now. */
-export function assertSameStamp(
-  entry: StayEntry,
-  expected: string | Date,
-): void {
-  if (new Date(expected).getTime() !== entry.updatedAt.getTime())
-    refuseChangedEntry(entry);
-}
+/** BR-20: re-exported, the review service compares the stamp with it too. */
+export { assertSameStamp };
 
 /**
  * Whether the person may CHOOSE `teamId` as the custody unit of an entry of `register`: reached as a unit, by team,
@@ -717,12 +717,17 @@ export class StayEntryCommandService {
           moved[0],
         );
 
+      // An ended entry keeps the values it ended with (BR-34, AC-40): its limitation is not computed again, nor its
+      // flags; only the cells changed (the note, for a restored one) are written.
+      const active = entry.status === StayEntryStatus.ACTIVE;
       const flags = entryFlags(
         entry.source,
         requiredOf(entry.recordKind, after),
       );
       // BR-08: computed again from the cells as they will be, unless the date was set by hand (BR-09).
-      const limitation = await this.limitation.limitationFor(tx, after, entry);
+      const limitation = active
+        ? await this.limitation.limitationFor(tx, after, entry)
+        : pick(entry, LIMITATION_FIELDS);
       const limitationChanged = LIMITATION_FIELDS.filter(
         (field) => !sameValue(limitation[field], entry[field]),
       );
@@ -731,14 +736,16 @@ export class StayEntryCommandService {
         data: {
           ...pick(after, changed),
           ...pick(limitation, limitationChanged),
-          // An entry opened from an incident without a basis is incomplete too (the door's rule, AC-23).
-          missingInfo:
-            flags.missingInfo ||
-            (entry.source === StaySource.FROM_INCIDENT &&
-              after.legalBasisClause === null &&
-              after.legalBasisContent === null),
-          missingDecision: flags.missingDecision,
-          officerUnassigned: after.custodyOfficerId === null,
+          ...(active && {
+            // An entry opened from an incident without a basis is incomplete too (the door's rule, AC-23).
+            missingInfo:
+              flags.missingInfo ||
+              (entry.source === StaySource.FROM_INCIDENT &&
+                after.legalBasisClause === null &&
+                after.legalBasisContent === null),
+            missingDecision: flags.missingDecision,
+            officerUnassigned: after.custodyOfficerId === null,
+          }),
         },
       });
       await tx.stayEntryChange.createMany({
@@ -815,10 +822,17 @@ export class StayEntryCommandService {
         'restore',
         false,
       );
-      // Read before the door locks anything (it reads its versioned rule first, on another connection): a person acting
-      // on an entry restored meanwhile is told the ENTRY changed. Two confirmations at the very same moment meet again
-      // under the door's lock, which compares the same stamp.
-      assertSameStamp(entry, input.expectedUpdatedAt);
+      // A confirmation sent again with the key that restored this entry is answered by the door with that restoration
+      // (`applied: false`), whatever the stamp has become since.
+      const requestKey = trimmed(input.requestKey);
+      const replay =
+        requestKey !== null &&
+        entry.status === StayEntryStatus.RESTORED &&
+        snapshotKeyOf(entry) === requestKey;
+      // Otherwise read before the door locks anything (it reads its versioned rule first, on another connection): a
+      // person acting on an entry restored meanwhile is told the ENTRY changed. Two confirmations at the very same
+      // moment meet again under the door's lock, which compares the same stamp with the same answer.
+      if (!replay) assertSameStamp(entry, input.expectedUpdatedAt);
       if (entry.incidentId === null)
         throw new StayRuleError(STAY_ERROR.RESTORE_RECORD_UNSUPPORTED, {
           recordKind: entry.recordKind,
@@ -842,13 +856,22 @@ export class StayEntryCommandService {
         )
       )
         throw new ForbiddenException('Insufficient permissions');
+      // "Số QĐ phục hồi" over 50 characters, as the register refuses any decision number (AC-79), next to its cell.
+      assertSanity(
+        { decisionNumber: input.restoreDecisionNumber },
+        {
+          today: now,
+          changed: ['decisionNumber'],
+          decisionNumberField: 'restoreDecisionNumber',
+        },
+      );
       const restored = await door.restoreIncident(
         tx,
         {
           incidentId: entry.incidentId,
           entryId: entry.id,
           expectedEntryUpdatedAt: input.expectedUpdatedAt,
-          requestKey: input.requestKey,
+          requestKey,
           restoreDecisionNumber: input.restoreDecisionNumber,
           restoreDecisionDate: dayOf(input.restoreDecisionDate),
           restoreBasis: input.restoreBasis,

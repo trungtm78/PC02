@@ -381,11 +381,16 @@ const lengthOf = (text: string): number =>
  * The same day is allowed in every comparison.
  *
  * `changed` limits the checks to those a changed cell is in, so an entry saved incomplete or old (legacy data) is not
- * refused for what the person did not touch; omitted, everything is checked.
+ * refused for what the person did not touch; omitted, everything is checked. `decisionNumberField` names the cell of
+ * the number in the details when a form calls it otherwise (the restoration's "Số QĐ phục hồi").
  */
 export function assertSanity(
   input: StaySanityInput,
-  options: { today: Date; changed?: readonly StaySanityField[] },
+  options: {
+    today: Date;
+    changed?: readonly StaySanityField[];
+    decisionNumberField?: string;
+  },
 ): void {
   const { today } = options;
   const { changed } = options;
@@ -399,7 +404,7 @@ export function assertSanity(
       DECISION_NUMBER_MAX_LENGTH
   ) {
     throw new StayRuleError(STAY_ERROR.DECISION_NUMBER_TOO_LONG, {
-      field: 'decisionNumber',
+      field: options.decisionNumberField ?? 'decisionNumber',
     });
   }
 
