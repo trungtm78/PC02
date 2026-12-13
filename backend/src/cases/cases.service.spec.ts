@@ -211,7 +211,7 @@ const mockAudit = {
 
 const mockCaseSourceCreation = {
   execute: jest.fn(
-    async (
+    (
       input: { kind: 'Incident' | 'Petition'; sourceId: string },
       _actorId: string,
       handler: (
@@ -231,13 +231,17 @@ const mockCaseSourceCreation = {
           input.kind === 'Incident' ? 'incident' : 'petition'
         ].findFirst({ where: { id: input.sourceId, deletedAt: null } });
         if (!source) throw new NotFoundException('Source not found');
-        const caseRecord = await handler(tx, source, {
-          enabled: false,
-          scope: null,
-          prepare: async (data) => data,
-        });
+        const caseRecord = await handler(
+          tx,
+          source as Record<string, unknown>,
+          {
+            enabled: false,
+            scope: null,
+            prepare: (data) => Promise.resolve(data),
+          },
+        );
         return { caseRecord, replayed: false };
-      }),
+      }) as unknown,
   ),
 };
 
@@ -1049,10 +1053,13 @@ describe('CasesService', () => {
     // STT generation moved out of cases.service.create flow; generateStt() still exists for direct Petition creation.
 
     it('should throw BadRequestException for invalid investigatorId', async () => {
-      mockPrisma.user.findUnique.mockImplementation(async ({ where }: any) =>
-        where.id === 'invalid-user'
-          ? null
-          : ordinaryCaseActorFixture('actor-001'),
+      mockPrisma.user.findUnique.mockImplementation(
+        ({ where }: { where: { id: string } }) =>
+          Promise.resolve(
+            where.id === 'invalid-user'
+              ? null
+              : ordinaryCaseActorFixture('actor-001'),
+          ),
       );
 
       await expect(

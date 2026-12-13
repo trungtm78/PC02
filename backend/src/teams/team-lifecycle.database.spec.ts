@@ -211,8 +211,12 @@ run('Team status on PostgreSQL', () => {
               ).$queryRawUnsafe(sql, ...rest);
             };
           }
-          const value = Reflect.get(target, prop, receiver);
-          return typeof value === 'function' ? value.bind(target) : value;
+          const value: unknown = Reflect.get(target, prop, receiver);
+          return typeof value === 'function'
+            ? ((value as (...args: unknown[]) => unknown).bind(
+                target,
+              ) as unknown)
+            : value;
         },
       });
       const { id } = await create();

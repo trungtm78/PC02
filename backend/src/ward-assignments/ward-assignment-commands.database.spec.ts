@@ -978,7 +978,13 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
             lines.push(
               (row.values as unknown[])
                 .slice(1)
-                .map((v) => (v == null ? '' : String(v))),
+                .map((v) =>
+                  v == null
+                    ? ''
+                    : typeof v === 'object'
+                      ? JSON.stringify(v)
+                      : String(v as string | number | boolean),
+                ),
             ),
           );
           const head = lines.findIndex((l) => l[0] === 'STT');
@@ -1251,7 +1257,7 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
           status: 409,
           body: {
             code: WARD_ERROR.CONFLICT,
-            details: [{ updatedAt: expect.any(String) }],
+            details: [{ updatedAt: expect.any(String) as unknown }],
           },
         },
       ]);
@@ -1493,7 +1499,7 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
           return { pending };
         },
       ).then(({ pending }) => pending);
-      expect(await creating).toMatchObject({
+      expect(creating).toMatchObject({
         status: 400,
         body: { code: WARD_ERROR.UNIT_NOT_WARD },
       });
@@ -1531,7 +1537,7 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
           return { pending };
         },
       ).then(({ pending }) => pending);
-      expect(await stopping).toMatchObject({
+      expect(stopping).toMatchObject({
         status: 404,
         body: { code: WARD_ERROR.INVESTIGATOR_NOT_FOUND },
       });

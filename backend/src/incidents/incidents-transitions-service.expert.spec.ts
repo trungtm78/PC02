@@ -1,10 +1,5 @@
-import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
-import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import {
-  ordinarySourceFixture,
-  setSourceFixtureScope,
-} from '../case-child-access/test-source-creation-fixture';
+import { ordinarySourceFixture } from '../case-child-access/test-source-creation-fixture';
 import { BadRequestException } from '@nestjs/common';
 import { IncidentStatus } from '@prisma/client';
 import { IncidentsService } from './incidents.service';

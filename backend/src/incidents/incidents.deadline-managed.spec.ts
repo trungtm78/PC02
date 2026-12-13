@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any */
 import { ConflictException } from '@nestjs/common';
 import { IncidentsService } from './incidents.service';
 import { DEADLINE_MANAGED_BY_FLOW } from '../processing-flow/records/deadline-managed.guard';
@@ -24,7 +23,7 @@ const INCIDENT = {
 };
 
 function build(managed: boolean | 'none') {
-  const prisma: any = {
+  const prisma = {
     incident: {
       findFirst: jest.fn().mockResolvedValue(INCIDENT),
       findUnique: jest.fn().mockResolvedValue(INCIDENT),
@@ -38,26 +37,34 @@ function build(managed: boolean | 'none') {
     },
     // The edit runs in one transaction with the register: no ACTIVE entry here, so nothing follows it.
     stayEntry: { findMany: jest.fn().mockResolvedValue([]) },
-    $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+    $transaction: jest.fn(),
   };
-  const audit: any = {
+  prisma.$transaction.mockImplementation((fn: (tx: object) => unknown) =>
+    fn(prisma),
+  );
+  const audit = {
     log: jest.fn().mockResolvedValue(undefined),
-    wrapUpdate: jest.fn(async (o: any) => {
-      await o.fetchFn();
-      return o.updateFn();
-    }),
+    wrapUpdate: jest.fn(
+      async (o: {
+        fetchFn: () => Promise<unknown>;
+        updateFn: () => unknown;
+      }) => {
+        await o.fetchFn();
+        return o.updateFn();
+      },
+    ),
   };
   const isManaged = jest.fn().mockResolvedValue(managed === true);
   const writer = managed === 'none' ? undefined : ({ isManaged } as never);
-  const deadlineRules: any = {
+  const deadlineRules = {
     getActive: jest.fn().mockResolvedValue({ id: 'rule', value: 60 }),
     getActiveValue: jest.fn().mockResolvedValue(2),
   };
   const service = new IncidentsService(
-    prisma,
-    audit,
+    prisma as never,
+    audit as never,
     {} as never,
-    deadlineRules,
+    deadlineRules as never,
     {} as never,
     { emit: jest.fn() } as never,
     {} as never,
@@ -66,10 +73,20 @@ function build(managed: boolean | 'none') {
     undefined,
     writer,
   );
-  jest.spyOn(service as any, 'findDuplicateCandidates').mockResolvedValue([]);
+  jest
+    .spyOn(
+      service as unknown as {
+        findDuplicateCandidates: () => Promise<unknown[]>;
+      },
+      'findDuplicateCandidates',
+    )
+    .mockResolvedValue([]);
   return { service, prisma, isManaged };
 }
-const written = (prisma: any) => prisma.incident.update.mock.calls[0][0].data;
+const written = (prisma: ReturnType<typeof build>['prisma']) =>
+  (
+    prisma.incident.update.mock.calls[0] as [{ data: Record<string, unknown> }]
+  )[0].data;
 
 describe('IncidentsService: the deadline of a record whose flow keeps it', () => {
   it('update: a different day for a managed record is refused with DEADLINE_MANAGED_BY_FLOW and nothing is written', async () => {

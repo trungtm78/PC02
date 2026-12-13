@@ -55,9 +55,12 @@ const TEMPLATE_FILE = path.resolve(
 /** The text of a .docx (every `<w:t>`, a soft break as "\n", paragraphs on lines of their own). */
 function docxText(buffer: Buffer): string {
   const xml = new PizZip(buffer).file('word/document.xml')!.asText();
-  return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? [])
+  return ((xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []) as string[])
     .map((p) =>
-      (p.match(/<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>|<w:br\/>/g) ?? [])
+      (
+        (p.match(/<w:t(?:\s[^>]*)?>[\s\S]*?<\/w:t>|<w:br\/>/g) ??
+          []) as string[]
+      )
         .map((n) => (n === '<w:br/>' ? '\n' : n.replace(/<[^>]+>/g, '')))
         .join(''),
     )
@@ -474,7 +477,8 @@ run(
         {} as never,
         {} as never,
         {
-          authorizeLegacyDocumentRead: async () => ({ scope: scope.reviewer }),
+          authorizeLegacyDocumentRead: () =>
+            Promise.resolve({ scope: scope.reviewer }),
         } as never,
       );
       files = new WardFilesService(db as never, documents, audit);
@@ -1378,8 +1382,11 @@ run(
               where: { id: id.dApprove },
             });
           const state = decision.signers as { used: Record<string, unknown> };
-          const { version: _v, chargeTeamName: _c, ...oldUsed } = state.used;
-          expect(_v).toBe(2);
+          const omitted = new Set(['version', 'chargeTeamName']);
+          const oldUsed = Object.fromEntries(
+            Object.entries(state.used).filter(([key]) => !omitted.has(key)),
+          );
+          expect(state.used.version).toBe(2);
           await scratch.db.wardAssignmentDecision.update({
             where: { id: id.dApprove },
             data: { signers: { ...state, used: oldUsed } as never },

@@ -2,10 +2,7 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import {
-  ordinarySourceFixture,
-  setSourceFixtureScope,
-} from '../case-child-access/test-source-creation-fixture';
+import { ordinarySourceFixture } from '../case-child-access/test-source-creation-fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { IncidentStatus } from '@prisma/client';
@@ -43,7 +40,7 @@ describe('IncidentsService — một nguồn điều kiện lọc cho danh sách
       providers: [
         {
           provide: CaseChildAccessService,
-          useValue: ordinaryChildFixture(mockPrisma),
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
         },
         {
           provide: CaseSourceCreationService,

@@ -503,10 +503,14 @@ run('permissions by team enforced, end to end on PostgreSQL', () => {
     it('a configuration confirmed too long ago refuses the question instead of answering from the role', () => {
       const tooLate = new Date(Date.now() + MAX_SNAPSHOT_AGE_MS + 60_000);
       expect(() => scopes.keysOf(id.member, tooLate)).toThrow(
-        expect.objectContaining({ response: { code: 'AUTHZ_UNAVAILABLE' } }),
+        expect.objectContaining({
+          response: { code: 'AUTHZ_UNAVAILABLE' },
+        }) as unknown as Error,
       );
       expect(() => scopes.scopeOf(id.member, tooLate)).toThrow(
-        expect.objectContaining({ response: { code: 'AUTHZ_UNAVAILABLE' } }),
+        expect.objectContaining({
+          response: { code: 'AUTHZ_UNAVAILABLE' },
+        }) as unknown as Error,
       );
     });
   });

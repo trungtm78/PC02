@@ -91,10 +91,7 @@ describe('preciseConditions / preciseAllows say the same thing', () => {
       const value = field === 'assignedTeamId' ? r.assignedTeamId : r.ownerId;
       if (want === null) return value === null;
       if (typeof want === 'object')
-        return (
-          value !== null &&
-          (want as { in: string[] }).in.includes(value as string)
-        );
+        return value !== null && (want as { in: string[] }).in.includes(value);
       return value === want;
     });
   };

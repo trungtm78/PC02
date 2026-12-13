@@ -2,13 +2,9 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import {
-  ordinarySourceFixture,
-  setSourceFixtureScope,
-} from '../case-child-access/test-source-creation-fixture';
+import { ordinarySourceFixture } from '../case-child-access/test-source-creation-fixture';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-call */
 import * as ExcelJSDoc from 'exceljs';
 import { PassThrough } from 'stream';
 import { Test, TestingModule } from '@nestjs/testing';

@@ -495,7 +495,10 @@ describe('dieuKienNgay — hai nhánh rời nhau, không đếm trùng', () => {
     const nhanh = (dk[0] as { OR: Record<string, unknown>[] }).OR;
     expect(nhanh).toHaveLength(2);
     expect(nhanh[0]).toEqual({
-      petitionDate: { gte: expect.any(Date), lt: expect.any(Date) },
+      petitionDate: {
+        gte: expect.any(Date) as unknown,
+        lt: expect.any(Date) as unknown,
+      },
     });
     expect(nhanh[1]).toEqual({
       petitionDate: null,

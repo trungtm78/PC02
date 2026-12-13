@@ -666,9 +666,10 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
   });
 
   it('when the configuration step fails, nobody has been moved (the permissions are set before the people move)', async () => {
-    const beforeStep = async (step: string) => {
-      if (step === 'configs') throw new Error('configuration step failed');
-    };
+    const beforeStep = (step: string): Promise<void> =>
+      step === 'configs'
+        ? Promise.reject(new Error('configuration step failed'))
+        : Promise.resolve();
     await expect(
       runUnitChart(
         opts({

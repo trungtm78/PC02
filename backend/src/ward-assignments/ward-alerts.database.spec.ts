@@ -97,23 +97,29 @@ run(
     const hiddenCaseFields = new Set<string>();
     /** The case rule as the governance core gives it for these scopes (the core's own suite proves the core). */
     const caseAccess = {
-      entity: jest.fn(async (_s: string, _a: string, actorId: string) => {
-        if (!keys[actorId]?.includes('read:Case'))
-          throw new ForbiddenException('no');
-      }),
-      listWhere: jest.fn(async (actorId: string) => {
-        if (!keys[actorId]?.includes('read:Case'))
-          throw new ForbiddenException('no');
-        return buildScopeFilter(scopeOfUser(actorId), 'read', 'Case') ?? {};
-      }),
+      entity: jest.fn((_s: string, _a: string, actorId: string) =>
+        keys[actorId]?.includes('read:Case')
+          ? Promise.resolve()
+          : Promise.reject(new ForbiddenException('no')),
+      ),
+      listWhere: jest.fn((actorId: string) =>
+        keys[actorId]?.includes('read:Case')
+          ? Promise.resolve(
+              buildScopeFilter(scopeOfUser(actorId), 'read', 'Case') ?? {},
+            )
+          : Promise.reject(new ForbiddenException('no')),
+      ),
       // The case's field policy: as is, unless a test hides a field (`hiddenCaseFields`).
       serialize: jest.fn(
-        async (_caseId: string, row: { case: Record<string, unknown> }) => ({
-          ...row,
-          case: Object.fromEntries(
-            Object.entries(row.case).filter(([k]) => !hiddenCaseFields.has(k)),
-          ),
-        }),
+        (_caseId: string, row: { case: Record<string, unknown> }) =>
+          Promise.resolve({
+            ...row,
+            case: Object.fromEntries(
+              Object.entries(row.case).filter(
+                ([k]) => !hiddenCaseFields.has(k),
+              ),
+            ),
+          }),
       ),
     } as unknown as CaseChildAccessService;
 
@@ -598,7 +604,9 @@ run(
         const service = matching as unknown as {
           matchesIgnoringConclusions: (...a: unknown[]) => Promise<unknown>;
         };
-        const real = service.matchesIgnoringConclusions.bind(matching);
+        const real = service.matchesIgnoringConclusions.bind(matching) as (
+          ...a: unknown[]
+        ) => Promise<unknown>;
         const spy = jest
           .spyOn(service, 'matchesIgnoringConclusions')
           .mockImplementationOnce(async (...a: unknown[]) => {
@@ -1199,7 +1207,8 @@ run(
         await decide(r1.id, 'APPROVE', '2026-10-02T01:00:00Z');
         const crashing = new Proxy(db, {
           get(target, prop) {
-            if (prop !== '$transaction') return Reflect.get(target, prop);
+            if (prop !== '$transaction')
+              return Reflect.get(target, prop) as unknown;
             return (fn: (tx: unknown) => Promise<unknown>) =>
               target.$transaction((tx) =>
                 fn(
@@ -1210,7 +1219,7 @@ run(
                           createMany: () =>
                             Promise.reject(new Error('the process died here')),
                         };
-                      return Reflect.get(inner, p);
+                      return Reflect.get(inner, p) as unknown;
                     },
                   }),
                 ),

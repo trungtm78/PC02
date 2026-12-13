@@ -96,14 +96,14 @@ describe('AuthzScopeService', () => {
 
   it.each(['OFF', 'SHADOW'] as AuthzMode[])(
     'in mode %s it answers nothing: the callers resolve as before',
-    async (mode) => {
+    (mode) => {
       const s = service(snapshot(mode, { users: [person()] }));
       expect(s.scopeOf('me')).toBeUndefined();
       expect(s.keysOf('me')).toBeUndefined();
     },
   );
 
-  it('enforced, with nothing configured: every subject is reached "as today" (the team, the teams under it, their people, unassigned)', async () => {
+  it('enforced, with nothing configured: every subject is reached "as today" (the team, the teams under it, their people, unassigned)', () => {
     const scope = service(snapshot('ENFORCE', { users: [person()] })).scopeOf(
       'me',
     )!;
@@ -126,7 +126,7 @@ describe('AuthzScopeService', () => {
     });
   });
 
-  it('enforced, with a template: each subject and each operation by its own permission', async () => {
+  it('enforced, with a template: each subject and each operation by its own permission', () => {
     const snap = snapshot('ENFORCE', {
       users: [person()],
       configs: [explicit('A', 't')],
@@ -179,7 +179,7 @@ describe('AuthzScopeService', () => {
     ]);
   });
 
-  it('enforced: "all" on a subject is said as all, and ADMIN is unrestricted (null)', async () => {
+  it('enforced: "all" on a subject is said as all, and ADMIN is unrestricted (null)', () => {
     const snap = snapshot('ENFORCE', {
       users: [
         person(),
@@ -392,7 +392,7 @@ describe('AuthzScopeService', () => {
       expect(scope.precise!.subjects[subject].actions).toBeUndefined();
   });
 
-  it('enforced: the dispatcher flag and the ward team travel with the scope; a ward officer gets no unassigned records', async () => {
+  it('enforced: the dispatcher flag and the ward team travel with the scope; a ward officer gets no unassigned records', () => {
     const snap = snapshot('ENFORCE', {
       users: [
         person({
@@ -446,10 +446,12 @@ describe('AuthzScopeService', () => {
       expect.objectContaining({
         status: 503,
         response: { code: 'AUTHZ_UNAVAILABLE' },
-      }),
+      }) as unknown as Error,
     );
     expect(() => s.keysOf('me')).toThrow(
-      expect.objectContaining({ response: { code: 'AUTHZ_UNAVAILABLE' } }),
+      expect.objectContaining({
+        response: { code: 'AUTHZ_UNAVAILABLE' },
+      }) as unknown as Error,
     );
   });
 
@@ -462,10 +464,14 @@ describe('AuthzScopeService', () => {
     const refresh = jest.spyOn(authz, 'refresh').mockResolvedValue(undefined);
     const s = new AuthzScopeService(authz);
     expect(() => s.scopeOf('ghost')).toThrow(
-      expect.objectContaining({ response: { code: 'AUTHZ_USER_NOT_FOUND' } }),
+      expect.objectContaining({
+        response: { code: 'AUTHZ_USER_NOT_FOUND' },
+      }) as unknown as Error,
     );
     expect(() => s.keysOf('ghost')).toThrow(
-      expect.objectContaining({ response: { code: 'AUTHZ_USER_NOT_FOUND' } }),
+      expect.objectContaining({
+        response: { code: 'AUTHZ_USER_NOT_FOUND' },
+      }) as unknown as Error,
     );
     expect(refresh).toHaveBeenCalledTimes(2);
     s.keysOf('me');

@@ -2,10 +2,7 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import {
-  ordinarySourceFixture,
-  setSourceFixtureScope,
-} from '../case-child-access/test-source-creation-fixture';
+import { ordinarySourceFixture } from '../case-child-access/test-source-creation-fixture';
 import { PassThrough } from 'stream';
 import * as ExcelJS from 'exceljs';
 import { BadRequestException } from '@nestjs/common';
@@ -82,7 +79,7 @@ describe('IncidentsService.xuatDanhSach', () => {
       providers: [
         {
           provide: CaseChildAccessService,
-          useValue: ordinaryChildFixture(mockPrisma),
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
         },
         {
           provide: CaseSourceCreationService,
