@@ -30,6 +30,9 @@ import { readStaySettings, type StaySettings } from '../stay-settings';
  * HANDOFF to the sender (Task 81, K-09). This pass writes no notification and no mark. The sender:
  * - runs this pass and writes the notifications and the marks in ONE transaction, so that a failure takes back the
  *   generation too and nothing to tell is lost;
+ * - turns the items into notices with `stayAlertNotices` (`stay-alert.recipients.ts`) in that same transaction: the
+ *   recipients are checked against the read policy at that moment, and more than 5 entries for one recipient become
+ *   one summary notice;
  * - writes each mark `(entryId, levelGeneration, recipientId, repeatSequence)` with ON CONFLICT DO NOTHING and tells
  *   only the recipients whose mark was new: the repeat-0 item of an unmarked generation comes back on every pass;
  * - writes the marks also for the entries it folds into a summary notification (L9.4), one per entry and recipient,
