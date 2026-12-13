@@ -143,7 +143,7 @@ export const KHAI_TIM_KIEM_VU_VIEC: KhaiThucThe = {
     */
     {
       key: 'ngayXayRa',
-      nhan: 'Ngày xảy ra',
+      nhan: 'Ngày tội phạm xảy ra',
       kieu: 'ngay',
       cot: 'ngayXayRa',
     },

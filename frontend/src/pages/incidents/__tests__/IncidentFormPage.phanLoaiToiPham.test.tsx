@@ -7,7 +7,8 @@ import { api } from '@/lib/api';
 
 /**
  * AC-26: the incident form has a "Phân loại tội phạm" box (type-to-search, four levels) and a "Ngày tội phạm xảy ra"
- * date; both are saved, shown again, and an empty cell is sent as null.
+ * date, ONE input each, on the first tab; both are saved, shown again, and an empty cell is sent as null. The date IS
+ * the column `ngayXayRa` the stay register reads (the older `fromDate` no longer has an input).
  */
 vi.mock('@/lib/api', () => ({
   api: {
@@ -73,6 +74,8 @@ const waitForCall = (method: 'post' | 'put', url: string) =>
 
 const openTab = (id: 'case' | 'statistics') => fireEvent.click(screen.getByTestId(`tab-nut-${id}`));
 
+/** The first tab: the class and the offence date are ONE input each, here (the cells of the other tabs are not drawn). */
+
 beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
@@ -86,7 +89,6 @@ afterEach(() => {
 describe('IncidentFormPage: Phân loại tội phạm (AC-26)', () => {
   it('is a type-to-search box with exactly the four levels, light to heavy', async () => {
     await renderForm('/vu-viec/new');
-    openTab('case');
 
     fireEvent.click(await screen.findByTestId('field-capDoToiPham-trigger'));
 
@@ -101,7 +103,6 @@ describe('IncidentFormPage: Phân loại tội phạm (AC-26)', () => {
 
   it('finds a level typed without accents', async () => {
     await renderForm('/vu-viec/new');
-    openTab('case');
     fireEvent.click(await screen.findByTestId('field-capDoToiPham-trigger'));
 
     fireEvent.change(screen.getByTestId('field-capDoToiPham-search'), { target: { value: 'dac biet' } });
@@ -112,7 +113,6 @@ describe('IncidentFormPage: Phân loại tội phạm (AC-26)', () => {
   it('saves the picked level as the code in its own column, not inside metadata', async () => {
     await renderForm('/vu-viec/new');
     fireEvent.change(screen.getByTestId('field-name'), { target: { value: 'Vụ việc có phân loại' } });
-    openTab('case');
     fireEvent.click(await screen.findByTestId('field-capDoToiPham-trigger'));
     await act(async () => {
       fireEvent.click(await screen.findByTestId('field-capDoToiPham-option-DAC_BIET_NGHIEM_TRONG'));
@@ -171,7 +171,6 @@ describe('IncidentFormPage: shows a saved level and offence date again, and clea
 
   it('shows the saved level on the form', async () => {
     await renderForm('/vu-viec/inc-9');
-    openTab('case');
 
     await waitFor(() =>
       expect(screen.getByTestId('field-capDoToiPham-trigger')).toHaveTextContent('Nghiêm trọng'),
@@ -180,7 +179,6 @@ describe('IncidentFormPage: shows a saved level and offence date again, and clea
 
   it('shows the saved offence date as the day typed, not shifted by the time zone', async () => {
     await renderForm('/vu-viec/inc-9');
-    openTab('statistics');
 
     await waitFor(() =>
       expect((screen.getByTestId('field-ngayXayRa') as HTMLInputElement).value).toBe('2018-03-08'),
@@ -189,7 +187,6 @@ describe('IncidentFormPage: shows a saved level and offence date again, and clea
 
   it('clearing the level and saving sends null for it and keeps the date', async () => {
     await renderForm('/vu-viec/inc-9');
-    openTab('case');
     await waitFor(() =>
       expect(screen.getByTestId('field-capDoToiPham-trigger')).toHaveTextContent('Nghiêm trọng'),
     );
@@ -207,7 +204,6 @@ describe('IncidentFormPage: shows a saved level and offence date again, and clea
 
   it('clearing the offence date and saving sends null for it', async () => {
     await renderForm('/vu-viec/inc-9');
-    openTab('statistics');
     await waitFor(() =>
       expect((screen.getByTestId('field-ngayXayRa') as HTMLInputElement).value).toBe('2018-03-08'),
     );
@@ -219,5 +215,92 @@ describe('IncidentFormPage: shows a saved level and offence date again, and clea
 
     await waitForCall('put', '/incidents/inc-9');
     expect(sentPayload('put', '/incidents/inc-9')).toHaveProperty('ngayXayRa', null);
+  });
+});
+
+describe('IncidentFormPage: one input for each cell, and what the server refuses (AC-26, AC-79)', () => {
+  const loadLegacy = (row: Record<string, unknown>) =>
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: {
+          success: true,
+          data:
+            url === '/incidents/inc-9'
+              ? { id: 'inc-9', code: '2026-9', name: 'Vụ việc cũ', updatedAt: '2026-12-01T00:00:00.000Z', metadata: {}, ...row }
+              : [],
+        },
+      }),
+    );
+
+  it('draws the class with its reason, and the date, once: the other tabs do not draw a second input', async () => {
+    await renderForm('/vu-viec/new');
+    expect(screen.getByText('Dùng để tính thời hiệu của sổ Tạm đình chỉ')).toBeInTheDocument();
+    expect(screen.getByText('Ngày tội phạm xảy ra', { selector: 'label' })).toBeInTheDocument();
+    expect(screen.queryByTestId('field-fromDate')).toBeNull();
+
+    for (const tab of ['case', 'statistics'] as const) {
+      openTab(tab);
+      expect(screen.getAllByTestId('field-ngayXayRa')).toHaveLength(1);
+      expect(screen.getAllByTestId('field-capDoToiPham-trigger')).toHaveLength(1);
+    }
+  });
+
+  it('shows the older fromDate as the offence date while the row has no ngayXayRa, and saves it into ngayXayRa without sending fromDate', async () => {
+    loadLegacy({ fromDate: '2019-04-02T00:00:00.000Z', ngayXayRa: null });
+    await renderForm('/vu-viec/inc-9');
+    await waitFor(() =>
+      expect((screen.getByTestId('field-ngayXayRa') as HTMLInputElement).value).toBe('2019-04-02'),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save-top'));
+    });
+
+    await waitForCall('put', '/incidents/inc-9');
+    const payload = sentPayload('put', '/incidents/inc-9');
+    expect(payload.ngayXayRa).toBe('2019-04-02');
+    expect(payload).not.toHaveProperty('fromDate');
+  });
+
+  it('refuses before sending an offence date after the detection date, next to the date', async () => {
+    await renderForm('/vu-viec/new');
+    fireEvent.change(screen.getByTestId('field-name'), { target: { value: 'Vụ việc sai ngày' } });
+    fireEvent.change(screen.getByTestId('field-ngayXayRa'), { target: { value: '2026-06-02' } });
+    fireEvent.change(screen.getByTestId('field-toDate'), { target: { value: '2026-06-01' } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save-top'));
+    });
+
+    expect(vi.mocked(api.post).mock.calls.some(([url]) => url === '/incidents')).toBe(false);
+    expect(await screen.findAllByText('Ngày tội phạm xảy ra không được sau Ngày phát hiện')).not.toHaveLength(0);
+  });
+
+  it.each([
+    ['STAY_OCCURRED_AFTER_RECEIPT', 'Ngày tội phạm xảy ra không được sau ngày tiếp nhận nguồn tin'],
+    ['STAY_OCCURRED_IN_FUTURE', 'Ngày tội phạm xảy ra không được sau hôm nay (chưa có ngày tiếp nhận để so)'],
+  ])('a server refusal %s is said in Vietnamese next to the date, not as a bare code', async (code, words) => {
+    const refusal = Object.assign(new Error('Bad Request'), {
+      isAxiosError: true,
+      response: { status: 400, data: { success: false, error: { code, message: code, details: [{ field: 'occurredOn' }] } } },
+    });
+    vi.mocked(api.post).mockImplementation((url: string) =>
+      url === '/incidents'
+        ? Promise.reject(refusal)
+        : Promise.resolve({ data: { success: true, data: [] } }),
+    );
+    await renderForm('/vu-viec/new');
+    fireEvent.change(screen.getByTestId('field-name'), { target: { value: 'Vụ việc bị từ chối' } });
+    fireEvent.change(screen.getByTestId('field-ngayXayRa'), { target: { value: '2026-03-01' } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save-top'));
+    });
+
+    expect(await screen.findByTestId('field-ngayXayRa-loi')).toHaveTextContent(words);
+    expect(screen.queryByText(code)).toBeNull();
+    // Editing the date takes the refusal away.
+    fireEvent.change(screen.getByTestId('field-ngayXayRa'), { target: { value: '2026-02-01' } });
+    await waitFor(() => expect(screen.queryByTestId('field-ngayXayRa-loi')).toBeNull());
   });
 });

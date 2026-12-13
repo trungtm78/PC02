@@ -80,7 +80,6 @@ export function buildIncidentPayload(
     name: tenNganGon(formData.name || formData.description),
     incidentType: oHeCu(formData.incidentType),
     description: oHeCu(formData.description),
-    fromDate: oHeCu(formData.fromDate),
     toDate: oHeCu(formData.toDate),
     deadline: oHeCu(formData.deadline),
     ...(!isEditMode ? { investigatorId: oHeCu(formData.investigatorId) } : {}),

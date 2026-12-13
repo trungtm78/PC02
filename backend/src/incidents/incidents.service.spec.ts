@@ -1558,12 +1558,118 @@ describe('IncidentsService', () => {
         expect(updateData().ngayXayRa).toBeNull();
       });
 
-      it('with no receipt date, an offence date in the future is refused', async () => {
+      it('an offence date in the future is refused with its own code, with or without a receipt date', async () => {
         await expect(
           service.update('inc-001', { ngayXayRa: '2999-01-01' } as any, 'actor-001'),
         ).rejects.toMatchObject({
+          response: { code: 'STAY_OCCURRED_IN_FUTURE' },
+        });
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          ngayTiepNhanNguonTin: new Date('2998-01-01'),
+        });
+        await expect(
+          service.update('inc-001', { ngayXayRa: '2998-01-01' } as any, 'actor-001'),
+        ).rejects.toMatchObject({
+          response: { code: 'STAY_OCCURRED_IN_FUTURE' },
+        });
+      });
+
+      it('the form sends every date on every save: an unchanged, already inconsistent pair does not stop an unrelated save', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          ngayXayRa: new Date('2026-03-01T00:00:00Z'),
+          ngayTiepNhanNguonTin: new Date('2026-02-02T00:00:00Z'),
+        });
+
+        await service.update(
+          'inc-001',
+          {
+            name: 'Updated',
+            ngayXayRa: '2026-03-01',
+            ngayTiepNhanNguonTin: '2026-02-02',
+            toDate: '2026-06-01',
+          } as any,
+          'actor-001',
+        );
+
+        expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('a stored time of day does not make the same day a change', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          // 00:00 on 2 March in Việt Nam, as a legacy import stores it.
+          ngayXayRa: new Date('2026-03-01T17:00:00Z'),
+          ngayTiepNhanNguonTin: new Date('2026-02-02T00:00:00Z'),
+        });
+
+        await service.update(
+          'inc-001',
+          { ngayXayRa: '2026-03-02', ngayTiepNhanNguonTin: '2026-02-02' } as any,
+          'actor-001',
+        );
+
+        expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('a date that really changes into a bad pair is refused even though every date is sent', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          ngayXayRa: new Date('2026-01-20T00:00:00Z'),
+          ngayTiepNhanNguonTin: new Date('2026-02-02T00:00:00Z'),
+        });
+
+        await expect(
+          service.update(
+            'inc-001',
+            { ngayXayRa: '2026-03-01', ngayTiepNhanNguonTin: '2026-02-02' } as any,
+            'actor-001',
+          ),
+        ).rejects.toMatchObject({
           response: { code: 'STAY_OCCURRED_AFTER_RECEIPT' },
         });
+      });
+
+      it('a date older than year 1000 (legacy typo) is not compared as text and does not stop the save', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          ngayXayRa: new Date('0225-05-12T00:00:00Z'),
+          ngayTiepNhanNguonTin: new Date('2026-02-02T00:00:00Z'),
+        });
+
+        await service.update(
+          'inc-001',
+          { ngayTiepNhanNguonTin: '2026-02-03' } as any,
+          'actor-001',
+        );
+
+        expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('the offence date is not after the detection date ("Ngày phát hiện"), judged when either changes', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          toDate: new Date('2026-06-01T00:00:00Z'),
+        });
+
+        await expect(
+          service.update('inc-001', { ngayXayRa: '2026-06-02' } as any, 'actor-001'),
+        ).rejects.toThrow('Ngày xảy ra không được sau Ngày phát hiện');
+        await service.update('inc-001', { ngayXayRa: '2026-06-01' } as any, 'actor-001');
+        expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('an old pair of `fromDate` after `toDate` no longer locks the row when the save does not send fromDate', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          fromDate: new Date('2026-09-01'),
+          toDate: new Date('2026-06-01'),
+        });
+
+        await service.update('inc-001', { name: 'Updated' } as any, 'actor-001');
+
+        expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
       });
 
       it('with no receipt date, a past offence date is accepted', async () => {

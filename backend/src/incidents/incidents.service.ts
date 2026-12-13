@@ -55,7 +55,11 @@ import {
 import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
 import { tinhThoiHan, tinhHanSauGiaHan } from './tinh-thoi-han';
 import { laNgayThat } from '../common/validators/is-ngay-that.validator';
-import { assertSanity } from '../stay-register/stay-entry.rules';
+import {
+  assertOccurredNotFuture,
+  assertSanity,
+} from '../stay-register/stay-entry.rules';
+import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import {
   canProsecuteIncidentStatus,
   incidentSourceToCase,
@@ -233,6 +237,19 @@ const CHON_DONG_DANH_SACH_VU_VIEC = {
 export type DongDanhSachVuViec = Prisma.IncidentGetPayload<{
   select: typeof CHON_DONG_DANH_SACH_VU_VIEC;
 }>;
+
+/**
+ * Whether a date the form sends differs from the stored one. `undefined` is not sent, so not changed; an empty cell is
+ * `null`. Two values on the same calendar day in Việt Nam are the same day (a stored time of day does not count).
+ */
+function offenceDayChanged(
+  incoming: string | null | undefined,
+  stored: Date | null | undefined,
+): boolean {
+  if (incoming === undefined) return false;
+  if (!incoming) return Boolean(stored);
+  return !stored || ngayVN(new Date(incoming)) !== ngayVN(stored);
+}
 
 @Injectable()
 export class IncidentsService {
@@ -1043,7 +1060,7 @@ export class IncidentsService {
         idNumber: dto.cmndNguoiToGiac,
         phone: dto.sdtNguoiToGiac,
         content: dto.description,
-        date: dto.ngayDeXuat ?? dto.fromDate,
+        date: dto.ngayDeXuat ?? dto.fromDate ?? dto.ngayXayRa,
         location: dto.diaChiXayRa,
       },
       undefined,
@@ -1082,9 +1099,14 @@ export class IncidentsService {
       }
     }
 
+    const occurredOn = dto.ngayXayRa ? new Date(dto.ngayXayRa) : null;
     this.assertOffenceDateSane(
-      dto.ngayXayRa ? new Date(dto.ngayXayRa) : null,
+      occurredOn,
       dto.ngayTiepNhanNguonTin ? new Date(dto.ngayTiepNhanNguonTin) : null,
+    );
+    this.assertOccurredNotAfterDetected(
+      occurredOn,
+      dto.toDate ? new Date(dto.toDate) : null,
     );
 
     if (dto.investigatorId) {
@@ -1384,25 +1406,45 @@ export class IncidentsService {
       dto.acknowledgedDuplicateIds,
     );
 
-    const fromDate = dto.fromDate ?? existing.fromDate?.toISOString();
-    const toDate = dto.toDate ?? existing.toDate?.toISOString();
-    if (fromDate && toDate) {
-      if (new Date(fromDate) > new Date(toDate)) {
-        throw new BadRequestException('Từ ngày không được lớn hơn Đến ngày');
+    // The form no longer sends `fromDate` (the offence date is `ngayXayRa`); a client that still does is judged as before.
+    if (dto.fromDate !== undefined) {
+      const fromDate = dto.fromDate ?? existing.fromDate?.toISOString();
+      const toDate = dto.toDate ?? existing.toDate?.toISOString();
+      if (fromDate && toDate) {
+        if (new Date(fromDate) > new Date(toDate)) {
+          throw new BadRequestException('Từ ngày không được lớn hơn Đến ngày');
+        }
       }
     }
 
-    // Judged only when the save touches one of the two dates, so a record saved with an old, already
-    // inconsistent pair is not refused for what the person did not change.
-    if (dto.ngayXayRa !== undefined || dto.ngayTiepNhanNguonTin !== undefined) {
-      const dayAfterSave = (
-        incoming: string | null | undefined,
-        stored: Date | null,
-      ) =>
-        incoming === undefined ? stored : incoming ? new Date(incoming) : null;
+    // The offence date against the receipt date and the detection date is judged only when THIS save changes one of
+    // the dates. The form sends every date on every save, so "sent" is not "changed": a row saved with an old, already
+    // inconsistent pair is not refused for what the person did not touch.
+    const occurredChanged = offenceDayChanged(
+      dto.ngayXayRa,
+      existing.ngayXayRa,
+    );
+    const receiptChanged = offenceDayChanged(
+      dto.ngayTiepNhanNguonTin,
+      existing.ngayTiepNhanNguonTin,
+    );
+    const detectedChanged = offenceDayChanged(dto.toDate, existing.toDate);
+    const dayAfterSave = (
+      incoming: string | null | undefined,
+      stored: Date | null,
+    ) =>
+      incoming === undefined ? stored : incoming ? new Date(incoming) : null;
+    const occurredAfterSave = dayAfterSave(dto.ngayXayRa, existing.ngayXayRa);
+    if (occurredChanged || receiptChanged) {
       this.assertOffenceDateSane(
-        dayAfterSave(dto.ngayXayRa, existing.ngayXayRa),
+        occurredAfterSave,
         dayAfterSave(dto.ngayTiepNhanNguonTin, existing.ngayTiepNhanNguonTin),
+      );
+    }
+    if (occurredChanged || detectedChanged) {
+      this.assertOccurredNotAfterDetected(
+        occurredAfterSave,
+        dayAfterSave(dto.toDate, existing.toDate),
       );
     }
 
@@ -1623,15 +1665,32 @@ export class IncidentsService {
   }
 
   /**
-   * The offence did not happen after the incident was received, and, with no receipt date yet, not after today.
-   * The register's own rule (AC-79): the same function judges the same pair there.
+   * The offence did not happen after the incident was received (AC-79: the register's own rule, one function for the
+   * same pair) and not after today. The rules compare days as "YYYY-MM-DD" text, which orders right only from year 1000
+   * (the text is not zero-padded): a legacy date older than that is left out, not misjudged.
    */
   private assertOffenceDateSane(
     occurredOn: Date | null,
     receivedOn: Date | null,
   ): void {
+    if (!occurredOn || occurredOn.getUTCFullYear() < 1000) return;
     const today = new Date();
-    assertSanity({ occurredOn, receivedOn: receivedOn ?? today }, { today });
+    const receipt =
+      receivedOn && receivedOn.getUTCFullYear() >= 1000 ? receivedOn : null;
+    assertSanity({ occurredOn, receivedOn: receipt }, { today });
+    assertOccurredNotFuture(occurredOn, today);
+  }
+
+  /** The offence date is not after the detection date ("Ngày phát hiện"): the check the form's "Từ ngày ≤ Đến ngày" was. */
+  private assertOccurredNotAfterDetected(
+    occurredOn: Date | null,
+    detectedOn: Date | null,
+  ): void {
+    if (occurredOn && detectedOn && occurredOn > detectedOn) {
+      throw new BadRequestException(
+        'Ngày xảy ra không được sau Ngày phát hiện',
+      );
+    }
   }
 
   async updateResult(

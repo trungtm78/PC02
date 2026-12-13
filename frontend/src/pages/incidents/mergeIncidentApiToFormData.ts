@@ -14,7 +14,6 @@ export function mergeIncidentApiToFormData(d: Record<string, unknown>): Incident
     name: (d.name as string) ?? "",
     incidentType: (d.incidentType as string) ?? "",
     description: (d.description as string) ?? "",
-    fromDate: toDateInput(d.fromDate as string | null | undefined),
     toDate: toDateInput(d.toDate as string | null | undefined),
     deadline: toDateInput(d.deadline as string | null | undefined),
     doiTuongCaNhan: (d.doiTuongCaNhan as string) ?? "",
@@ -31,7 +30,10 @@ export function mergeIncidentApiToFormData(d: Record<string, unknown>): Incident
     cmndNguoiToGiac: (d.cmndNguoiToGiac as string) ?? "",
     diaChiXayRa: (d.diaChiXayRa as string) ?? "",
     capDoToiPham: (d.capDoToiPham as string) ?? "",
-    ngayXayRa: toDateInput(d.ngayXayRa as string | null | undefined),
+    // Hồ sơ chưa có `ngayXayRa` riêng (trước khi có cột ấy, ô "Ngày xảy ra" ghi vào `fromDate`) hiện ngày cũ; lưu lần sau ghi vào `ngayXayRa`.
+    ngayXayRa:
+      toDateInput(d.ngayXayRa as string | null | undefined) ||
+      toDateInput(d.fromDate as string | null | undefined),
     canBoNhapId: (d.canBoNhapId as string) ?? "",
     investigatorId: (d.investigatorId as string) ?? "",
     ketQuaXuLy: (d.ketQuaXuLy as string) ?? "",

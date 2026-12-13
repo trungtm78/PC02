@@ -137,7 +137,7 @@ export const KHAI_COT_XUAT_VU_VIEC: readonly KhaiCotXuat<DongDanhSachVuViec>[] =
     // AC-26: what the gravity filter filters on and the date the limitation period counts from.
     {
       key: 'ngayXayRa',
-      tieuDe: 'Ngày xảy ra',
+      tieuDe: 'Ngày tội phạm xảy ra',
       rong: 13,
       doc: (d) => ngayVN(d.ngayXayRa),
     },

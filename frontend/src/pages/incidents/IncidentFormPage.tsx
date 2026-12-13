@@ -39,7 +39,6 @@ import { CatalogSelect } from "@/components/CatalogSelect";
 import { CrimeSelect } from "@/components/CrimeSelect";
 import { getPhaseForStatus } from "@/constants/incident-phases";
 import {
-  CAP_DO_TOI_PHAM_OPTIONS,
   LOAI_NGUON_TIN_OPTIONS,
   NGUON_PHAT_TIN_BY_LOAI,
   PHUONG_THUC_TIEP_NHAN_OPTIONS,
@@ -93,6 +92,11 @@ import {
   optionsGiuGiaTriLa,
 } from "@/shared/legacy/tinhTrangOptions";
 import { incidentForm as incidentFormLabels } from "@/locales/vi";
+import { incidentOffence } from "@/locales/incidentOffence.vi";
+import {
+  IncidentOffenceFields,
+  O_CUA_SO_TDC,
+} from "./IncidentOffenceFields";
 import { PERMISSION_RESOURCE } from "@/shared/enums/permissions";
 import { useAssignModalSafe } from "@/features/_shared/modals/AssignModalContext";
 
@@ -182,6 +186,8 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   );
   const [recordCode, setRecordCode] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
+  // Server refusal of the offence date, in words, shown next to the cell (the code is translated by `incidentOffence`).
+  const [offenceDateServerError, setOffenceDateServerError] = useState<string | undefined>();
   const [tabDangMo, setTabDangMo] = useState<LegacyTabId>("info");
   // Hai tab "Phân công xử lý" / "Kết quả xử lý" nằm NGOÀI bộ 10 tab của hệ cũ: trạng thái riêng, không đụng tabDangMo.
   // A link may ask for one of them (`?tab=phan-cong-xu-ly`, e.g. from "Theo dõi xử lý"): read ONCE, when the form mounts.
@@ -229,18 +235,6 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             onCreated: (name) => update("loaiThongTin", name),
           })
         }
-      />
-    ),
-    // "Phân loại tội phạm" (AC-26): ô gõ-để-tìm bốn mức, được để trống. Thay ô `<select>` trần của bố cục.
-    capDoToiPham: (label) => (
-      <FKSelect
-        label={label}
-        value={formData.capDoToiPham}
-        onChange={(value) => update("capDoToiPham", value)}
-        options={CAP_DO_TOI_PHAM_OPTIONS}
-        placeholder="Gõ để tìm mức phân loại"
-        canCreate={false}
-        testId="field-capDoToiPham"
       />
     ),
     donViGiaiQuyet: (label) => (
@@ -569,6 +563,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     savingRef.current = true;
     setIsSubmitting(true);
     try {
+      setOffenceDateServerError(undefined);
       const duplicateReview = await duplicateReviewRef.current?.verify();
       if (duplicateReview && !duplicateReview.ok)
         return { ok: false, id: null };
@@ -645,7 +640,18 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
         ]);
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
-        setErrors(extractApiError(err).messages);
+        const refused = extractApiError(err);
+        const dateReason = refused.code
+          ? incidentOffence.dateErrors[refused.code]
+          : undefined;
+        if (dateReason) {
+          // A refused offence date is said next to its cell, and at the top as the other refusals are.
+          setOffenceDateServerError(dateReason);
+          setErrors([dateReason]);
+          document.getElementById("field-ngayXayRa")?.focus();
+        } else {
+          setErrors(refused.messages);
+        }
       }
       return { ok: false, id: null };
     } finally {
@@ -948,7 +954,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             idNumber={formData.cmndNguoiToGiac}
             phone={formData.sdtNguoiToGiac}
             content={formData.description}
-            date={formData.ngayDeXuat || formData.fromDate}
+            date={formData.ngayDeXuat || formData.ngayXayRa}
             location={formData.diaChiXayRa}
             excludeId={effectiveId ?? undefined}
           />
@@ -1011,6 +1017,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             formData={formData}
             setFormData={setFormData}
             renderOverride={oRieng}
+            oAn={O_CUA_SO_TDC}
             nhom={NHOM_O_VU_VIEC}
             oDangLoi={oDangLoi}
             sauO={ocr.notes}
@@ -1027,6 +1034,26 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             formData={formData}
             setFormData={setFormData}
             renderOverride={oRieng}
+            pinnedTop={
+              <IncidentOffenceFields
+                capDoToiPham={formData.capDoToiPham}
+                ngayXayRa={formData.ngayXayRa}
+                onCapDoToiPham={(value) => update("capDoToiPham", value)}
+                onNgayXayRa={(value) => {
+                  setOffenceDateServerError(undefined);
+                  update("ngayXayRa", value);
+                }}
+                dateError={
+                  offenceDateServerError ??
+                  (errors.length > 0 &&
+                  buildErrors().fields.includes("field-ngayXayRa")
+                    ? incidentOffence.dateAfterDetected
+                    : undefined)
+                }
+                dateNote={ocr.notes.ngayXayRa}
+                disabled={chiXem}
+              />
+            }
             nhom={NHOM_O_VU_VIEC}
             oDangLoi={oDangLoi}
             sauO={ocr.notes}
@@ -1135,19 +1162,6 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className={labelClass}>Ngày xảy ra</label>
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                      type="date"
-                      value={formData.fromDate}
-                      onChange={(e) => update("fromDate", e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      data-testid="field-fromDate"
-                    />
-                  </div>
-                </div>
                 <div>
                   <label className={labelClass}>Ngày phát hiện</label>
                   <div className="relative">

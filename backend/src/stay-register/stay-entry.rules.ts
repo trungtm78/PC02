@@ -464,6 +464,21 @@ export function assertSanity(
   }
 }
 
+/**
+ * The day an offence happened is not after today (day in Việt Nam). Apart from `assertSanity`, which compares it with the
+ * receipt date, so that an incident that has no receipt date yet is still held to the one bound that is always true.
+ */
+export function assertOccurredNotFuture(
+  value: Date | null | undefined,
+  today: Date,
+): void {
+  if (value === null || value === undefined) return;
+  if (civilDay('occurredOn', value) > civilDay('today', today))
+    throw new StayRuleError(STAY_ERROR.OCCURRED_IN_FUTURE, {
+      field: 'occurredOn',
+    });
+}
+
 /** A directory cell must name an entry that exists: `known` is the set of ids the service found. Empty is not asked. */
 export function assertKnownDirectoryEntry(
   field: string,

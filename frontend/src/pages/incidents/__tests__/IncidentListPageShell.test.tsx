@@ -690,7 +690,7 @@ describe('IncidentListPageShell: Phân loại tội phạm (AC-26)', () => {
 
   it.each([
     ['Phân loại tội phạm', () => 'Đặc biệt nghiêm trọng'],
-    ['Ngày xảy ra', () => formatVNDate(classified.ngayXayRa)],
+    ['Ngày tội phạm xảy ra', () => formatVNDate(classified.ngayXayRa)],
   ])('the column "%s" is hidden until turned on, then shows the row value', async (column, shown) => {
     renderWithRouter();
     await screen.findByText('VV-2026-00001');

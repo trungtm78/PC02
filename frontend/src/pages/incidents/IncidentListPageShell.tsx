@@ -981,7 +981,7 @@ export function IncidentListPageShell({
       // AC-26: ẩn sẵn như các cột ngày trên; cán bộ bật khi cần nhìn phân loại của kết quả lọc.
       {
         key: 'ngayXayRa',
-        header: 'Ngày xảy ra',
+        header: 'Ngày tội phạm xảy ra',
         timKiem: 'ngayXayRa',
         width: '7rem',
         optional: 'hide',

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import nguonDonThu from '@/pages/petitions/PetitionFormPage/index.tsx?raw';
 import nguonVuViec from '@/pages/incidents/IncidentFormPage.tsx?raw';
+import nguonOCuaSo from '@/pages/incidents/IncidentOffenceFields.tsx?raw';
 import nguonVuAn from '@/pages/cases/CaseFormPage/tabs.tsx?raw';
 import { ownedColumnsFor } from '@/features/legacy-form/registry';
 
@@ -41,7 +42,9 @@ const BANG: Man[] = [
     ten: 'Vụ việc',
     thucThe: 'incident',
     nguon: nguonVuViec,
-    duocPhepTrung: [],
+    // AC-26: the two cells the stay register reads are drawn ONCE, pinned on the first tab (`IncidentOffenceFields`), and
+    // the layout's own cells for them are not drawn on the other tabs (`oAn`, checked below) - one input each.
+    duocPhepTrung: ['capDoToiPham', 'ngayXayRa'],
   },
   { ten: 'Vụ án', thucThe: 'case', nguon: nguonVuAn, duocPhepTrung: [] },
 ];
@@ -94,6 +97,20 @@ describe.each(BANG.map((m) => [m.ten, m] as const))(
  * Gỡ ô trùng KHÔNG được gỡ nhầm tính năng. Lần đầu chạy bộ gỡ tự động, nó nuốt luôn nút
  * "Khởi tố thành vụ án" vì nút ấy đứng trong cùng một khối với một ô trùng tên.
  */
+describe('Vụ việc: hai ô của sổ TĐC/ĐC chỉ có MỘT ô nhập', () => {
+  it('mọi tab khác không dựng ô của bố cục cho hai cột ấy (oAn), nên ô ghim ở tab Thông tin là ô duy nhất', () => {
+    expect(nguonVuViec).toContain('oAn={O_CUA_SO_TDC}');
+    expect(nguonVuViec).toContain('pinnedTop={');
+    expect(nguonVuViec).toContain('<IncidentOffenceFields');
+    // The cells hidden are exactly the ones the pinned block draws.
+    expect(nguonOCuaSo).toContain('O_CUA_SO_TDC = ["capDoToiPham", "ngayXayRa"]');
+  });
+
+  it('gieo lỗi: bỏ `oAn` khỏi tab khác thì cổng báo', () => {
+    expect(nguonVuViec.replace('oAn={O_CUA_SO_TDC}', '')).not.toContain('oAn={O_CUA_SO_TDC}');
+  });
+});
+
 describe('Gỡ ô trùng không được gỡ nhầm tính năng', () => {
   it('nút "Khởi tố thành vụ án" của Vụ việc vẫn còn', () => {
     expect(nguonVuViec).toContain('Khởi tố thành vụ án');
