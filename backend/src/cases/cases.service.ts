@@ -2926,7 +2926,7 @@ export class CasesService {
         // An ACTIVE entry of the registers shares the classification, the days and the limitation date with the case,
         // and follows this edit in the same transaction (BR-34).
         const limitationWritten =
-          writesSharedValue(StayRecordKind.CASE, updateData) &&
+          writesSharedValue(StayRecordKind.CASE, updateData, currentCase) &&
           (await this.limitation.syncFromParent(
             tx,
             { kind: StayRecordKind.CASE, id },

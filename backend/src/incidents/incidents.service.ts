@@ -48,6 +48,7 @@ import {
   StayRegisterKind,
 } from '@prisma/client';
 import {
+  previousRecordLimitation,
   StayLimitationService,
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
@@ -1691,7 +1692,7 @@ export class IncidentsService {
           tx,
         })) as IncidentWithInvestigator;
         const limitationWritten =
-          writesSharedValue(StayRecordKind.INCIDENT, updateData) &&
+          writesSharedValue(StayRecordKind.INCIDENT, updateData, existing) &&
           (await this.limitation.syncFromParent(
             tx,
             { kind: StayRecordKind.INCIDENT, id },
@@ -2206,7 +2207,7 @@ export class IncidentsService {
     if (reasons.length === 0)
       throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
 
-    const { record, entry, previousManualLimitation } =
+    const { record, entry, previousManualLimitation, recordLimitationBefore } =
       await this.prisma.$transaction(async (tx) => {
         const opened = await this.door.suspendIncident(
           tx,
@@ -2230,6 +2231,7 @@ export class IncidentsService {
           // The limitation of this entry is the rule's; a date set by hand the time before is only suggested (AC-123).
           previousManualLimitation:
             await this.limitation.previousManualLimitation(tx, opened.entry),
+          recordLimitationBefore: opened.recordLimitationBefore,
           record: await tx.incident.findUniqueOrThrow({
             where: { id: existing.id },
             include: WITH_INVESTIGATOR,
@@ -2239,7 +2241,16 @@ export class IncidentsService {
     return {
       success: true,
       data: record,
-      stayEntry: { id: entry.id, code: entry.code, previousManualLimitation },
+      stayEntry: {
+        id: entry.id,
+        code: entry.code,
+        previousManualLimitation,
+        // The date typed on the incident before this opening replaced it (AC-30): suggested, never filled in.
+        previousRecordLimitation: previousRecordLimitation(
+          recordLimitationBefore,
+          entry,
+        ),
+      },
       message: 'Cập nhật trạng thái thành công',
     };
   }
@@ -2258,17 +2269,6 @@ export class IncidentsService {
     actorId: string,
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    const decision = legacyDecision(
-      dto,
-      stored?.soQuyetDinhPhucHoiVV ?? null,
-      stored?.ngayPhucHoiVV ?? null,
-    );
-    const actor = {
-      id: actorId,
-      ipAddress: meta?.ipAddress,
-      userAgent: meta?.userAgent,
-    };
-    const { record, entry } = await this.prisma.$transaction(async (tx) => {
     const earlierRestorations = await this.prisma.stayEntry.count({
       where: {
         incidentId: existing.id,
@@ -2280,6 +2280,17 @@ export class IncidentsService {
       existing.soLanTamDinhChiVV <= 1 && earlierRestorations === 0
         ? existing
         : null;
+    const decision = legacyDecision(
+      dto,
+      stored?.soQuyetDinhPhucHoiVV ?? null,
+      stored?.ngayPhucHoiVV ?? null,
+    );
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    const { record, entry } = await this.prisma.$transaction(async (tx) => {
       const restored = await this.door.restoreIncident(
         tx,
         {
@@ -2291,6 +2302,8 @@ export class IncidentsService {
           restoreResult: dto.restoreResult,
           chosenStatus: dto.restoreTargetStatus,
           basisOptional: true,
+          openLegacyWhenMissing: true,
+          defaultTargetByInvestigator: true,
           note: dto.note,
         },
         actor,
@@ -2302,8 +2315,6 @@ export class IncidentsService {
           include: WITH_INVESTIGATOR,
         }),
       };
-          openLegacyWhenMissing: true,
-          defaultTargetByInvestigator: true,
     });
     return {
       success: true,

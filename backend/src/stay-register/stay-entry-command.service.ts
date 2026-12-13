@@ -46,7 +46,10 @@ import {
 } from './stay-register.codes';
 import { isUniqueViolation, type StayActor } from './stay-register.service';
 import { StayRuleError } from './stay-errors';
-import { StayLimitationService } from './stay-limitation.service';
+import {
+  sameRecordLink,
+  StayLimitationService,
+} from './stay-limitation.service';
 
 type Tx = Prisma.TransactionClient;
 type Scope = DataScope | null | undefined;
@@ -397,13 +400,17 @@ async function reachableEntry(
   return entry;
 }
 
+/** 409 with the stamp stored now: the entry is not the one the person acted on (the one place that code is raised). */
+function refuseChangedEntry(entry: StayEntry): never {
+  throw new StayRuleError(STAY_ERROR.ENTRY_CHANGED, {
+    updatedAt: entry.updatedAt.toISOString(),
+  });
+}
+
 /** BR-20: the entry the person acted on is the one stored, else 409 with the stamp stored now. */
 function assertSameStamp(entry: StayEntry, expected: string | Date): void {
-  if (new Date(expected).getTime() !== entry.updatedAt.getTime()) {
-    throw new StayRuleError(STAY_ERROR.ENTRY_CHANGED, {
-      updatedAt: entry.updatedAt.toISOString(),
-    });
-  }
+  if (new Date(expected).getTime() !== entry.updatedAt.getTime())
+    refuseChangedEntry(entry);
 }
 
 /**
@@ -589,7 +596,7 @@ export class StayEntryCommandService {
   ): Promise<StayEntry> {
     return this.prisma.$transaction(async (tx) => {
       // The record first, then the entry: the order of the door, which an edit of a linked entry also writes (BR-34).
-      await this.limitation.lockRecordOf(tx, id);
+      const lockedLink = await this.limitation.lockRecordOf(tx, id);
       const entry = await reachableEntry(
         this.prisma,
         tx,
@@ -599,6 +606,8 @@ export class StayEntryCommandService {
         'change',
         true,
       );
+      // Linked to another record between the two reads: the record locked is not the one the edit would write.
+      if (!sameRecordLink(lockedLink, entry)) refuseChangedEntry(entry);
       assertSameStamp(entry, input.expectedUpdatedAt);
 
       const given = givenValues(input);
@@ -704,7 +713,12 @@ export class StayEntryCommandService {
         tx,
       );
       // An ACTIVE linked entry shares its classification, days and limitation with its record (BR-34).
-      await this.limitation.pushToRecord(tx, updated);
+      await this.limitation.pushToRecord(
+        tx,
+        updated,
+        [...changed, ...limitationChanged],
+        actor,
+      );
       return updated;
     });
   }

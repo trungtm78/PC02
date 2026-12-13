@@ -92,6 +92,12 @@ export interface SuspendIncidentResult {
   entry: StayEntry;
   /** False when the request key had already opened this entry: nothing was written this time. */
   created: boolean;
+  /**
+   * The limitation date the incident held before this opening wrote the entry's (read under the lock), for the dialog
+   * to suggest (AC-30 makes the two places one value, so a date typed on the record before is replaced). Left out on a
+   * replay.
+   */
+  recordLimitationBefore?: Date | null;
 }
 
 /**
@@ -119,12 +125,6 @@ export interface RestoreIncidentInput {
   chosenStatus?: string | null;
   /** The legacy status door (BR-31): a body without a basis is still taken, the basis left empty. */
   basisOptional?: boolean;
-  /** The note of the marker row of the status history. */
-  note?: string | null;
-}
-
-export interface RestoreIncidentResult {
-  entry: StayEntry;
   /**
    * The legacy status door (BR-31, AC-101): an incident in Tạm đình chỉ without an ACTIVE entry first gets one of
    * source LEGACY, opened here after the versioned rule is read and the incident locked, then closed by this command.
@@ -135,6 +135,12 @@ export interface RestoreIncidentResult {
    * goes to Đã phân công when it has an investigator (read under the lock), else to Đang xác minh.
    */
   defaultTargetByInvestigator?: boolean;
+  /** The note of the marker row of the status history. */
+  note?: string | null;
+}
+
+export interface RestoreIncidentResult {
+  entry: StayEntry;
   /** The status the incident went back to. */
   status: IncidentStatus;
   /** False when the request key had already restored this entry: nothing was written this time. */
@@ -598,7 +604,11 @@ export class StayRegisterService {
       },
       tx,
     );
-    return { entry, created: true };
+    return {
+      entry,
+      created: true,
+      recordLimitationBefore: incident.ngayHetThoiHieuVV,
+    };
   }
 
   /**
@@ -632,6 +642,11 @@ export class StayRegisterService {
       const replay = await restoreReplayOf(tx, requestKey, incident.id);
       if (replay) return replay;
     }
+    // Only now, with the rule read and the incident locked: the code counter's row lock the opening takes is held by a
+    // transaction that never waits for another connection of the pool.
+    if (input.openLegacyWhenMissing) {
+      await openLegacySuspensionIfMissing(tx, incident, actor, this.audit, now);
+    }
 
     // The entry the person opened is compared before the incident's status: of two people restoring it, the second is
     // told that it changed, not that the incident is no longer suspended.
@@ -642,11 +657,6 @@ export class StayRegisterService {
         : await lockedSuspensionEntry(tx, incident.id, { id: named });
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
     if (opened) assertUnchanged(input.expectedEntryUpdatedAt, opened.updatedAt);
-    // Only now, with the rule read and the incident locked: the code counter's row lock the opening takes is held by a
-    // transaction that never waits for another connection of the pool.
-    if (input.openLegacyWhenMissing) {
-      await openLegacySuspensionIfMissing(tx, incident, actor, this.audit, now);
-    }
     assertIncidentTransition(
       incident.status,
       RESTORE_MARKER_STATUS,

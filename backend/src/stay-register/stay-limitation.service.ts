@@ -9,6 +9,7 @@ import {
   type StayRegisterKind,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { computeLimitation, type LimitationYears } from './limitation';
 import { registerSubjectOf } from './stay-entry-query.service';
 import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
@@ -63,13 +64,76 @@ export const RECORD_SHARED_COLUMNS: Readonly<
   CASE: ['capDoToiPham', 'ngayXayRa', 'receiveDate', 'ngayHetThoiHieu'],
 };
 
+/** A value of a shared column, compared as the register reads it: a date by its calendar day in Việt Nam. */
+function sharedKey(value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date || typeof value === 'string') {
+    const date = value instanceof Date ? value : new Date(value);
+    // A value that is not a date is kept as it is: it differs from any stored one and is judged by the record's rules.
+    return Number.isNaN(date.getTime()) ? value : ngayVN(date);
+  }
+  return value;
+}
+
 /**
- * Whether the data of an edit of a record writes one of the shared columns: an edit that writes none of them leaves the
- * one value as it was, and the entry has nothing to follow.
+ * Whether an edit of a record really CHANGES one of the shared columns against the row stored before it. The forms send
+ * every cell on every save, so a key being present is not a change: comparing the values (dates by their day in Việt
+ * Nam) keeps a save of other cells from touching the entry or the record's limitation date (BR-28).
  */
-export function writesSharedValue(kind: StayRecordKind, data: object): boolean {
+export function writesSharedValue(
+  kind: StayRecordKind,
+  data: object,
+  existing: object,
+): boolean {
+  const next = data as Record<string, unknown>;
+  const stored = existing as Record<string, unknown>;
   return RECORD_SHARED_COLUMNS[kind].some(
-    (column) => (data as Record<string, unknown>)[column] !== undefined,
+    (column) =>
+      next[column] !== undefined &&
+      sharedKey(next[column]) !== sharedKey(stored[column]),
+  );
+}
+
+/**
+ * Whether an entry's limitation can be written on its record: a date, or "Không áp dụng". An entry that cannot be
+ * computed yet (no classification or no day, a legacy entry: BR-28) leaves the record's date as it is until it can.
+ */
+function limitationKnown(limitation: StayEntryLimitation): boolean {
+  return (
+    limitation.limitationEndsOn !== null ||
+    limitation.limitationMode === StayLimitationMode.NOT_APPLICABLE
+  );
+}
+
+/**
+ * The date the record held before an opening replaced it with the entry's (AC-30), as a suggestion for the dialog:
+ * `{ date: 'YYYY-MM-DD' }` when there was one and it is not the entry's day; `null` otherwise (nothing was lost).
+ */
+export function previousRecordLimitation(
+  before: Date | null | undefined,
+  entry: { limitationEndsOn: Date | null },
+): { date: string } | null {
+  if (before === null || before === undefined) return null;
+  const date = ngayVN(before);
+  const now = entry.limitationEndsOn
+    ? entry.limitationEndsOn.toISOString().slice(0, 10)
+    : null;
+  return date === now ? null : { date };
+}
+
+/** The record keys of an entry. */
+export interface StayRecordLink {
+  incidentId: string | null;
+  caseId: string | null;
+}
+
+/** Whether the entry, read under its lock, is still linked to the record `locked` names. */
+export function sameRecordLink(
+  locked: StayRecordLink,
+  entry: StayRecordLink,
+): boolean {
+  return (
+    locked.incidentId === entry.incidentId && locked.caseId === entry.caseId
   );
 }
 
@@ -256,7 +320,10 @@ export class StayLimitationService {
         });
         await this.recordChanges(tx, entry, after, changed, actor);
       }
-      if (!sameValue(stored.limitation, after.limitationEndsOn)) {
+      if (
+        limitationKnown(after) &&
+        !sameValue(stored.limitation, after.limitationEndsOn)
+      ) {
         await writeRecordLimitation(tx, record, after.limitationEndsOn);
         recordWritten = true;
       }
@@ -265,22 +332,39 @@ export class StayLimitationService {
   }
 
   /**
-   * Register → record (BR-34): `entry` (as just saved) is ACTIVE and linked, so its classification and days are written
-   * on the record where the day differs, and the record's limitation column is set to the entry's. An entry not linked,
-   * or ended, writes nothing.
+   * Register → record (BR-34): `entry` (as just saved) is ACTIVE and linked, and THIS edit changed `changed` among its
+   * cells. Only when it changed a shared cell or the limitation: the shared cells are written on the record where the
+   * day differs (one metadata-only audit line on the record, origin REGISTER), and the record's limitation column is set
+   * to the entry's when the entry has one (an entry that cannot be computed leaves the record's date as it is, BR-28).
+   * An entry not linked, or ended, or an edit of other cells writes nothing on the record.
    */
-  async pushToRecord(tx: Tx, entry: StayEntry): Promise<void> {
+  async pushToRecord(
+    tx: Tx,
+    entry: StayEntry,
+    changed: readonly string[],
+    actor: StayActor,
+  ): Promise<void> {
     const record = recordOf(entry);
     if (record === null || entry.status !== StayEntryStatus.ACTIVE) return;
+    if (!FOLLOWED_FIELDS.some((field) => changed.includes(field))) return;
     const stored = await readRecord(tx, record);
     const differs = Object.fromEntries(
       SHARED_FIELDS.map((field) => [
         field,
-        !sameValue(stored.values[field], entry[field]),
+        changed.includes(field) &&
+          !sameValue(stored.values[field], entry[field]),
       ]),
     ) as Record<(typeof SHARED_FIELDS)[number], boolean>;
-    if (differs.severity || differs.occurredOn || differs.receivedOn) {
-      if (record.kind === StayRecordKind.INCIDENT) {
+    const incident = record.kind === StayRecordKind.INCIDENT;
+    const columns = [
+      ...(differs.severity ? ['capDoToiPham'] : []),
+      ...(differs.occurredOn ? ['ngayXayRa'] : []),
+      ...(differs.receivedOn
+        ? [incident ? 'ngayTiepNhanNguonTin' : 'receiveDate']
+        : []),
+    ];
+    if (columns.length > 0) {
+      if (incident) {
         await tx.incident.update({
           where: { id: record.id },
           data: {
@@ -301,24 +385,42 @@ export class StayLimitationService {
           },
         });
       }
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: incident ? 'INCIDENT_UPDATED' : 'CASE_UPDATED',
+          subject: incident ? 'Incident' : 'Case',
+          subjectId: record.id,
+          metadata: { fields: columns, origin: 'REGISTER', entryId: entry.id },
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
     }
-    if (!sameValue(stored.limitation, entry.limitationEndsOn))
+    if (
+      limitationKnown(entry) &&
+      !sameValue(stored.limitation, entry.limitationEndsOn)
+    )
       await writeRecordLimitation(tx, record, entry.limitationEndsOn);
   }
 
   /**
    * The record an entry is linked to, locked before the entry is (the order the door takes: record, then entry), so
-   * that an edit at the register and a status command on the record wait for each other instead of deadlocking.
+   * that an edit at the register and a status command on the record wait for each other instead of deadlocking. The
+   * link is read before the entry is locked: the caller compares it with the entry once locked (`sameRecordLink`) and
+   * refuses the edit when it moved meanwhile.
    */
-  async lockRecordOf(tx: Tx, entryId: string): Promise<void> {
-    const link = await tx.stayEntry.findUnique({
+  async lockRecordOf(tx: Tx, entryId: string): Promise<StayRecordLink> {
+    const link = (await tx.stayEntry.findUnique({
       where: { id: entryId },
       select: { incidentId: true, caseId: true },
-    });
-    if (link?.incidentId)
+    })) ?? { incidentId: null, caseId: null };
+    if (link.incidentId)
       await tx.$queryRaw`SELECT id FROM "incidents" WHERE id = ${link.incidentId} FOR NO KEY UPDATE`;
-    else if (link?.caseId)
+    else if (link.caseId)
       await tx.$queryRaw`SELECT id FROM "cases" WHERE id = ${link.caseId} FOR NO KEY UPDATE`;
+    return link;
   }
 
   /**

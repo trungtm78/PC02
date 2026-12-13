@@ -819,5 +819,236 @@ run(
         expect(iso((await entryOf(entry.id)).limitationEndsOn)).toBe(expected);
       });
     });
+
+    describe('an entry loaded from the legacy data cannot be computed: the date typed on the record stays (BR-28)', () => {
+      const TYPED = '1995-05-05';
+
+      /**
+       * A suspended incident without classification, a date typed on it, and its ACTIVE LEGACY entry. The entry may lack
+       * the day of receipt the record has (a loaded entry need not copy every cell): a save that changes nothing shared
+       * must not fill it in either.
+       */
+      const legacyIncident = async (entryReceivedOn: Date | null = null) => {
+        const incidentId = await makeIncident({
+          status: S.TAM_DINH_CHI,
+          ngayHetThoiHieuVV: day(TYPED),
+        });
+        n += 1;
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-legacy-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            incidentId,
+            source: 'LEGACY',
+            receivedOn: entryReceivedOn,
+            assignedTeamId: id.team,
+            everLinked: true,
+          },
+        });
+        return { incidentId, entry };
+      };
+
+      /** The legacy case twin: a suspended case without classification, a typed date, an ACTIVE LEGACY entry. */
+      const legacyCase = async () => {
+        n += 1;
+        const caseRow = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${n}`,
+            assignedTeamId: id.team,
+            createdById: id.officer,
+            investigatorId: id.officer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            status: 'TAM_DINH_CHI',
+            ngayHetThoiHieu: day(TYPED),
+          },
+        });
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-legacy-case-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            caseId: caseRow.id,
+            source: 'LEGACY',
+            assignedTeamId: id.team,
+            everLinked: true,
+          },
+        });
+        return { caseRow, entry };
+      };
+
+      it('saving the whole incident form, every shared key sent with its value unchanged, keeps the typed date and the entry', async () => {
+        const { incidentId, entry } = await legacyIncident();
+        // The keys `buildIncidentPayload` always sends, with the values the form shows.
+        await editIncident(incidentId, {
+          name: `${tag} renamed ${n}`,
+          capDoToiPham: null,
+          ngayXayRa: null,
+          ngayTiepNhanNguonTin: '1971-02-01',
+          ngayHetThoiHieuVV: TYPED,
+        });
+        expect(iso((await incidentOf(incidentId)).ngayHetThoiHieuVV)).toBe(
+          TYPED,
+        );
+        expect((await entryOf(entry.id)).updatedAt).toEqual(entry.updatedAt);
+      });
+
+      it('a real change of a shared value the entry still cannot compute with moves the entry, not the typed date', async () => {
+        const { incidentId, entry } = await legacyIncident();
+        await editIncident(incidentId, { ngayXayRa: '1970-04-04' });
+        const after = await entryOf(entry.id);
+        expect(iso(after.occurredOn)).toBe('1970-04-04');
+        expect(after.limitationEndsOn).toBeNull();
+        expect(iso((await incidentOf(incidentId)).ngayHetThoiHieuVV)).toBe(
+          TYPED,
+        );
+      });
+
+      it("once the classification is added on the record, the entry computes and both places carry the rule's date", async () => {
+        const { incidentId, entry } = await legacyIncident();
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        const expected = plusYears('1971-02-01', years.NGHIEM_TRONG);
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+
+      it('a register edit of the day of the offence the entry still cannot compute with writes the day, not the date', async () => {
+        const { incidentId, entry } = await legacyIncident();
+        await editEntry(entry.id, { occurredOn: '1970-06-06' });
+        const incident = await incidentOf(incidentId);
+        expect(iso(incident.ngayXayRa)).toBe('1970-06-06');
+        expect(iso(incident.ngayHetThoiHieuVV)).toBe(TYPED);
+      });
+
+      it('a register edit of another cell of a computed entry does not rewrite the date on the record', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        // A date the record came to hold without the register (a legacy run, a fix by hand in the database).
+        await scratch.db.incident.update({
+          where: { id: incidentId },
+          data: { ngayHetThoiHieuVV: day(TYPED) },
+        });
+        await editEntry(entry.id, { note: `${tag} a note ${n}` });
+        expect(iso((await incidentOf(incidentId)).ngayHetThoiHieuVV)).toBe(
+          TYPED,
+        );
+      });
+
+      it('a register edit of a cell that is not shared keeps the typed date', async () => {
+        const { incidentId, entry } = await legacyIncident();
+        await editEntry(entry.id, { note: `${tag} a note ${n}` });
+        expect(iso((await incidentOf(incidentId)).ngayHetThoiHieuVV)).toBe(
+          TYPED,
+        );
+      });
+
+      it('a register edit that adds the classification writes it on the record with one audit line there, and the date', async () => {
+        const { incidentId, entry } = await legacyIncident(day('1971-02-01'));
+        await editEntry(entry.id, { severity: CapDoToiPham.IT_NGHIEM_TRONG });
+        const expected = plusYears('1971-02-01', years.IT_NGHIEM_TRONG);
+        const incident = await incidentOf(incidentId);
+        expect(incident.capDoToiPham).toBe('IT_NGHIEM_TRONG');
+        expect(iso(incident.ngayHetThoiHieuVV)).toBe(expected);
+        const lines = await scratch.db.auditLog.findMany({
+          where: { subjectId: incidentId, action: 'INCIDENT_UPDATED' },
+        });
+        expect(lines.map((line) => line.metadata)).toEqual([
+          { fields: ['capDoToiPham'], origin: 'REGISTER', entryId: entry.id },
+        ]);
+      });
+
+      it('a case: saving the form unchanged and a register edit of another cell both keep the typed date', async () => {
+        const { caseRow, entry } = await legacyCase();
+        await cases.update(
+          caseRow.id,
+          {
+            capDoToiPham: null,
+            ngayXayRa: null,
+            receiveDate: null,
+            ngayHetThoiHieu: TYPED,
+            expectedUpdatedAt: caseRow.updatedAt.toISOString(),
+          } as never,
+          id.officer,
+          { ipAddress: '10.0.0.8', userAgent: 'jest' },
+        );
+        await editEntry(entry.id, { note: `${tag} a note ${n}` });
+        const stored = await scratch.db.case.findUniqueOrThrow({
+          where: { id: caseRow.id },
+        });
+        expect(iso(stored.ngayHetThoiHieu)).toBe(TYPED);
+        expect((await entryOf(entry.id)).limitationEndsOn).toBeNull();
+      });
+
+      it('a new suspension replaces the typed date by the rule (AC-30) and names it back for the dialog to suggest', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+          ngayHetThoiHieuVV: day(TYPED),
+        });
+        const answer = (await incidents.updateStatus(
+          incidentId,
+          {
+            status: S.TAM_DINH_CHI,
+            decisionNumber: `${tag}-typed/QĐ`,
+            decisionDate: '1972-07-07',
+            lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+          } as never,
+          id.officer,
+        )) as unknown as {
+          stayEntry: { id: string; previousRecordLimitation: unknown };
+        };
+        expect(answer.stayEntry.previousRecordLimitation).toEqual({
+          date: TYPED,
+        });
+        const expected = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        expect(await bothEnds(answer.stayEntry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+      });
+    });
+
+    describe('the edit at the register locks the record the entry is linked to', () => {
+      it('an entry linked to another record between the lock and the read is refused as changed (409)', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        const { entry } = await suspend(incidentId);
+        // The link the lock read is not the entry's any more (as if it was linked elsewhere meanwhile).
+        const moved = new StayLimitationService(
+          new AuditService(scratch.db as never),
+        );
+        jest
+          .spyOn(moved, 'lockRecordOf')
+          .mockResolvedValue({ incidentId: 'another-incident', caseId: null });
+        const racing = new StayEntryCommandService(
+          scratch.db as never,
+          new AuditService(scratch.db as never),
+          moved,
+        );
+        const error = await racing
+          .update(
+            actor(),
+            scope(),
+            entry.id,
+            { note: 'x', expectedUpdatedAt: entry.updatedAt },
+            NOW,
+          )
+          .then(
+            () => null,
+            (e: { getStatus(): number; getResponse(): { code: string } }) => e,
+          );
+        expect(error?.getStatus()).toBe(409);
+        expect(error?.getResponse().code).toBe('STAY_ENTRY_CHANGED');
+        expect((await entryOf(entry.id)).note).toBeNull();
+      });
+    });
   },
 );
