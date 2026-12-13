@@ -2,6 +2,7 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   IncidentStatus,
   LyDoTamDinhChiVuAn,
+  StayAlertLevel,
   StayEntryStatus,
   StayLimitationMode,
   StayRecordKind,
@@ -30,6 +31,7 @@ import {
 } from '../incidents/incidents.constants';
 import { congNgay } from '../incidents/tinh-thoi-han';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import { alertLevelOf, todayInVietnam } from './alert-level';
 import { computeLimitation } from './limitation';
 import { nextStayCode } from './stay-entry-code';
 import {
@@ -600,6 +602,26 @@ async function lockedEntry(
   return tx.stayEntry.findUniqueOrThrow({ where: { id: found.id } });
 }
 
+/**
+ * An entry whose limitation has run out (the level "Đã hết thời hiệu": today in Việt Nam after its last day) is not
+ * restored, whichever register and door (BR-32, AC-91): a person with `adjustLimitation` sets a later date by hand
+ * first. "Không áp dụng thời hiệu" and an entry without a date have no end. The one place that code is raised.
+ */
+function assertLimitationNotExpired(entry: StayEntry, now: Date): void {
+  const endsOn = entry.limitationEndsOn;
+  if (
+    endsOn === null ||
+    entry.limitationMode === StayLimitationMode.NOT_APPLICABLE
+  )
+    return;
+  if (
+    alertLevelOf(endsOn, todayInVietnam(now)).level === StayAlertLevel.EXPIRED
+  )
+    throw new StayRuleError(STAY_ERROR.RESTORE_LIMITATION_EXPIRED, {
+      limitationEndsOn: endsOn.toISOString().slice(0, 10),
+    });
+}
+
 /** The restoration decision is not dated before the decision that suspended (the one place that code is raised). */
 function assertRestoreNotBeforeSuspension(
   restoreDecisionDate: Date,
@@ -861,6 +883,7 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
+    assertLimitationNotExpired(entry, now);
 
     const restoreDecisionNumber = trimmed(input.restoreDecisionNumber);
     const restoreDecisionDate = calendarDay(input.restoreDecisionDate);
@@ -1167,6 +1190,7 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
+    assertLimitationNotExpired(entry, now);
 
     const restoreDecisionNumber = trimmed(input.decision.number);
     const restoreDecisionDate = calendarDay(input.decision.date);

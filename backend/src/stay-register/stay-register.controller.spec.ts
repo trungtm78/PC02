@@ -52,7 +52,13 @@ const BASE = '/stay-register/entries';
 interface Route {
   handler: string;
   method: Method;
-  action: 'read' | 'write' | 'edit' | 'delete' | 'recordReview';
+  action:
+    | 'read'
+    | 'write'
+    | 'edit'
+    | 'delete'
+    | 'recordReview'
+    | 'adjustLimitation';
   path: (register: Register) => string;
   body?: (register: Register) => object;
   status: number;
@@ -65,7 +71,8 @@ interface Route {
     | 'remove'
     | 'history'
     | 'record'
-    | 'correct';
+    | 'correct'
+    | 'adjustLimitation';
 }
 
 const ROUTES: Route[] = [
@@ -145,6 +152,44 @@ const ROUTES: Route[] = [
     status: 201,
     reaches: 'correct',
   },
+  {
+    handler: 'setLimitationByHand',
+    method: 'post',
+    action: 'adjustLimitation',
+    path: () => `${BASE}/e1/limitation/manual`,
+    body: () => ({
+      expectedUpdatedAt: STAMP,
+      endsOn: '2030-03-08',
+      reason: 'r',
+    }),
+    status: 200,
+    reaches: 'adjustLimitation',
+  },
+  {
+    handler: 'markLimitationNotApplicable',
+    method: 'post',
+    action: 'adjustLimitation',
+    path: () => `${BASE}/e1/limitation/not-applicable`,
+    body: () => ({ expectedUpdatedAt: STAMP, reason: 'r' }),
+    status: 200,
+    reaches: 'adjustLimitation',
+  },
+  {
+    handler: 'recomputeLimitation',
+    method: 'post',
+    action: 'adjustLimitation',
+    path: () => `${BASE}/e1/limitation/recompute`,
+    body: () => ({ expectedUpdatedAt: STAMP }),
+    status: 200,
+    reaches: 'adjustLimitation',
+  },
+];
+
+/** The three commands on the limitation of an entry. */
+const LIMITATION_COMMANDS = [
+  'setLimitationByHand',
+  'markLimitationNotApplicable',
+  'recomputeLimitation',
 ];
 
 /** The reads of one entry: the read policy inside the services decides them, not the controller. */
@@ -206,6 +251,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     update: jest.fn(),
     remove: jest.fn(),
     deletionImpact: jest.fn(),
+    adjustLimitation: jest.fn(),
   };
   const queries = { list: jest.fn(), detail: jest.fn() };
   const reviews = {
@@ -382,6 +428,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'remove',
         'recordReview',
         'correctReview',
+        ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
   )(
@@ -543,6 +590,62 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     });
   });
 
+  it('the limitation routes hand the command service the actor, the scope, the id and the command of the route', async () => {
+    holding('adjustLimitation', 'SUSPENSION');
+    const server = http();
+    const post = (command: string, body: object) =>
+      request(server)
+        .post(`${BASE}/e1/limitation/${command}`)
+        .set('User-Agent', 'spec-agent')
+        .send(body)
+        .expect(200);
+    await post('manual', {
+      expectedUpdatedAt: STAMP,
+      endsOn: '2030-03-08',
+      reason: 'r',
+    });
+    await post('not-applicable', { expectedUpdatedAt: STAMP, reason: 'r' });
+    await post('recompute', { expectedUpdatedAt: STAMP });
+    expect(commands.adjustLimitation.mock.calls).toEqual([
+      [
+        actor,
+        scope,
+        'e1',
+        {
+          kind: 'MANUAL',
+          expectedUpdatedAt: STAMP,
+          endsOn: '2030-03-08',
+          reason: 'r',
+        },
+      ],
+      [
+        actor,
+        scope,
+        'e1',
+        { kind: 'NOT_APPLICABLE', expectedUpdatedAt: STAMP, reason: 'r' },
+      ],
+      [actor, scope, 'e1', { kind: 'RECOMPUTE', expectedUpdatedAt: STAMP }],
+    ]);
+  });
+
+  it.each<[string, object]>([
+    ['manual', { expectedUpdatedAt: STAMP, endsOn: '2030-02-30', reason: 'r' }],
+    ['manual', { expectedUpdatedAt: STAMP, endsOn: '2030-03-08T00:00:00Z' }],
+    ['manual', { endsOn: '2030-03-08', reason: 'r' }],
+    ['not-applicable', { expectedUpdatedAt: STAMP, endsOn: '2030-03-08' }],
+    ['recompute', { expectedUpdatedAt: STAMP, reason: 'r' }],
+  ])(
+    'refuses the limitation command %s with the body %j (400)',
+    async (command, body) => {
+      holding('adjustLimitation', ...REGISTERS);
+      await request(http())
+        .post(`${BASE}/e1/limitation/${command}`)
+        .send(body)
+        .expect(400);
+      expect(reached()).toBe(0);
+    },
+  );
+
   it.each(['patch', 'delete'] as const)(
     'has no route to %s a review row (BR-13: add-only)',
     async (method) => {
@@ -600,6 +703,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'remove',
         'recordReview',
         'correctReview',
+        ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
   )(

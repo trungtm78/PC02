@@ -12,7 +12,13 @@ import { AuditService } from '../audit/audit.service';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { computeLimitation, type LimitationYears } from './limitation';
 import { registerSubjectOf } from './stay-entry-query.service';
-import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
+import { assertFieldsFilled } from './stay-entry.rules';
+import {
+  STAY_AUDIT,
+  STAY_CHANGE_KIND,
+  STAY_ERROR,
+} from './stay-register.codes';
+import { StayRuleError } from './stay-errors';
 import {
   calendarDay,
   writeRecordLimitation,
@@ -35,6 +41,34 @@ export interface StayEntryLimitation {
   limitationEndsOn: Date | null;
   limitationMode: StayLimitationMode;
 }
+
+/**
+ * One of the three commands on the limitation of an entry (BR-09), each with the stamp of the entry the person acted on
+ * (BR-20): "Sửa tay" a date (`endsOn`, `YYYY-MM-DD`) with a reason; "Không áp dụng thời hiệu" with a reason; "Tính
+ * lại theo quy tắc", which gives the date back to the rule.
+ */
+export type LimitationCommand =
+  | {
+      kind: 'MANUAL';
+      endsOn?: string | null;
+      reason?: string | null;
+      expectedUpdatedAt: string | Date;
+    }
+  | {
+      kind: 'NOT_APPLICABLE';
+      reason?: string | null;
+      expectedUpdatedAt: string | Date;
+    }
+  | { kind: 'RECOMPUTE'; expectedUpdatedAt: string | Date };
+
+/** The cells the three commands write, in the order of the history rows. */
+const ADJUSTED_FIELDS = [
+  'limitationEndsOn',
+  'limitationMode',
+  'limitationAdjustReason',
+] as const;
+type AdjustedField = (typeof ADJUSTED_FIELDS)[number];
+type AdjustedValues = Pick<StayEntry, AdjustedField>;
 
 /**
  * A date set by hand the time before (AC-123): what the dialog of the next suspension suggests, never fills in. The day
@@ -481,6 +515,99 @@ export class StayLimitationService {
       endsOn: previous.limitationEndsOn?.toISOString().slice(0, 10) ?? null,
       mode: previous.limitationMode as PreviousManualLimitation['mode'],
       reason: previous.limitationAdjustReason,
+    };
+  }
+
+  /**
+   * "Sửa tay", "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09) on `entry`, which the caller has locked,
+   * found within the person's reach of `adjustLimitation` and compared with the stamp the person saw (BR-20). Only an
+   * ACTIVE entry: one that has ended keeps the values it ended with (BR-34). A date set by hand, or "Không áp dụng",
+   * needs a reason and is never computed over until "Tính lại", which computes the date from the entry's values as they
+   * are now and drops the reason. Each cell that moves gets a history row (old → new, the reason, by whom, when) and the
+   * command one audit line of metadata (BR-24); the record of a linked entry carries the new date in the same
+   * transaction (BR-34). Nothing moves: nothing is written.
+   */
+  async adjust(
+    tx: Tx,
+    entry: StayEntry,
+    command: LimitationCommand,
+    actor: StayActor,
+  ): Promise<StayEntry> {
+    if (entry.status !== StayEntryStatus.ACTIVE)
+      throw new StayRuleError(STAY_ERROR.LIMITATION_ENTRY_ENDED, {
+        status: entry.status,
+      });
+    const after = await this.adjusted(tx, entry, command);
+    const changed = ADJUSTED_FIELDS.filter(
+      (field) => !sameValue(entry[field], after[field]),
+    );
+    if (changed.length === 0) return entry;
+
+    const updated = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: Object.fromEntries(changed.map((field) => [field, after[field]])),
+    });
+    await tx.stayEntryChange.createMany({
+      data: changed.map((field) => ({
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.UPDATE,
+        field,
+        oldValue: historyValue(entry[field]),
+        newValue: historyValue(after[field]),
+        reason: after.limitationAdjustReason,
+        changedById: actor.id,
+      })),
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_LIMITATION_ADJUSTED,
+        subject: registerSubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: { code: entry.code, command: command.kind, fields: changed },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    await this.pushToRecord(
+      tx,
+      updated,
+      changed,
+      actor,
+      entry.limitationEndsOn,
+    );
+    return updated;
+  }
+
+  /** The limitation cells `command` gives `entry`; the reason (and the date of "Sửa tay") required. */
+  private async adjusted(
+    tx: Tx,
+    entry: StayEntry,
+    command: LimitationCommand,
+  ): Promise<AdjustedValues> {
+    if (command.kind === 'RECOMPUTE') {
+      return {
+        ...(await this.limitationFor(tx, entry, null)),
+        limitationAdjustReason: null,
+      };
+    }
+    const reason = command.reason?.trim() || null;
+    if (command.kind === 'NOT_APPLICABLE') {
+      assertFieldsFilled({ reason }, ['reason']);
+      return {
+        limitationEndsOn: null,
+        limitationMode: StayLimitationMode.NOT_APPLICABLE,
+        limitationAdjustReason: reason,
+      };
+    }
+    const endsOn = command.endsOn ?? null;
+    assertFieldsFilled({ endsOn, reason }, ['endsOn', 'reason']);
+    return {
+      // A calendar day `YYYY-MM-DD` (the route checks its shape): the date-only value, midnight UTC.
+      limitationEndsOn: new Date(`${endsOn}T00:00:00.000Z`),
+      limitationMode: StayLimitationMode.MANUAL,
+      limitationAdjustReason: reason,
     };
   }
 

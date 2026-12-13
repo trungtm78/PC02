@@ -49,6 +49,7 @@ import { StayRuleError } from './stay-errors';
 import {
   sameRecordLink,
   StayLimitationService,
+  type LimitationCommand,
 } from './stay-limitation.service';
 
 type Tx = Prisma.TransactionClient;
@@ -360,9 +361,9 @@ async function replayOf(
 /**
  * The entry, admitted by the read policy of the registers (its reach, and its linked record readable, restricted cases
  * included: BR-18) AND within the person's reach for the command, else `ENTRY_NOT_FOUND` (an entry one may read but not
- * act on is not there for a command: AC-74). Changing is measured by the `edit` reach; deleting by the reach of
- * its own permission (`delete`, a scoped action: "Sổ: cán bộ" edits the team's entries and deletes only its own).
- * `lock` holds the row for the rest of the transaction first.
+ * act on is not there for a command: AC-74). Changing is measured by the `edit` reach; deleting, and adjusting the
+ * limitation, by the reach of their own permission (scoped actions: "Sổ: cán bộ" edits the team's entries and deletes
+ * only its own). `lock` holds the row for the rest of the transaction first.
  */
 async function reachableEntry(
   prisma: PrismaService,
@@ -370,7 +371,7 @@ async function reachableEntry(
   actor: StayActor,
   scope: Scope,
   id: string,
-  command: 'change' | 'delete',
+  command: 'change' | 'delete' | 'adjustLimitation',
   lock: boolean,
 ): Promise<StayEntry> {
   if (lock)
@@ -387,7 +388,7 @@ async function reachableEntry(
           },
           scope,
           registerSubjectOf(entry.register),
-          'delete',
+          command,
         );
   const readable =
     actsOn &&
@@ -724,6 +725,34 @@ export class StayEntryCommandService {
         entry.limitationEndsOn,
       );
       return updated;
+    });
+  }
+
+  /**
+   * "Sửa tay", "Không áp dụng thời hiệu", "Tính lại theo quy tắc" (BR-09, AC-47, AC-48) in one transaction: the record
+   * then the entry locked, as for an edit; the entry within the reach of `adjustLimitation` and readable, the one the
+   * person saw (BR-20). The limitation service writes it (`StayLimitationService.adjust`).
+   */
+  async adjustLimitation(
+    actor: StayActor,
+    scope: Scope,
+    id: string,
+    command: LimitationCommand,
+  ): Promise<StayEntry> {
+    return this.prisma.$transaction(async (tx) => {
+      const lockedLink = await this.limitation.lockRecordOf(tx, id);
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'adjustLimitation',
+        true,
+      );
+      if (!sameRecordLink(lockedLink, entry)) refuseChangedEntry(entry);
+      assertSameStamp(entry, command.expectedUpdatedAt);
+      return this.limitation.adjust(tx, entry, command, actor);
     });
   }
 

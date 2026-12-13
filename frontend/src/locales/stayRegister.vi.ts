@@ -109,6 +109,8 @@ export const stayRegister = {
       'Vụ việc không trở về được trạng thái đã chọn. Chọn trạng thái khác; "Đã phân công" cần Vụ việc đã có người được phân công.',
     STAY_RESTORE_DATE_BEFORE_DECISION:
       'Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ.',
+    STAY_RESTORE_LIMITATION_EXPIRED:
+      'Bản ghi đã hết thời hiệu nên không phục hồi được. Người có quyền sửa thời hiệu cần sửa ngày hết thời hiệu kèm lý do trước.',
 
     STAY_REQUIRED_FIELD_MISSING: 'Chưa nhập đủ các ô bắt buộc.',
     STAY_DATE_INVALID: 'Ngày không hợp lệ.',
@@ -138,6 +140,8 @@ export const stayRegister = {
       'Đơn vị lưu giữ hoặc cán bộ quản lý đã chọn nằm ngoài phạm vi bạn được ghi. Chọn trong phạm vi của bạn.',
     STAY_ENTRY_DELETE_HAS_LINKS:
       'Bản ghi đang liên kết với bản ghi khác nên không xoá thường được. Lưu trữ bản ghi, hoặc nhờ quản trị viên xoá kèm dữ liệu.',
+    STAY_LIMITATION_ENTRY_ENDED:
+      'Bản ghi đã kết thúc nên giữ nguyên thời hiệu lúc kết thúc, không sửa được nữa.',
 
     STAY_REVIEW_ENTRY_ENDED: 'Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được.',
     STAY_REVIEW_DATE_IN_FUTURE: 'Ngày rà soát không được sau hôm nay.',

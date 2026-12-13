@@ -24,6 +24,11 @@ import { CaseGovernanceService } from '../cases/governance/case-governance.servi
 import { FeatureFlag } from '../feature-flags/decorators/feature-flag.decorator';
 import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  ManualLimitationDto,
+  NotApplicableLimitationDto,
+  RecomputeLimitationDto,
+} from './dto/adjust-limitation.dto';
 import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
 import {
   DeleteStayEntryQueryDto,
@@ -42,7 +47,13 @@ import {
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
 
-type Action = 'read' | 'write' | 'edit' | 'delete' | 'recordReview';
+type Action =
+  | 'read'
+  | 'write'
+  | 'edit'
+  | 'delete'
+  | 'recordReview'
+  | 'adjustLimitation';
 
 /** The guard of a route that serves both registers: who holds `action` of neither is refused at the door. */
 const ofEitherRegister = (action: Action) =>
@@ -198,6 +209,60 @@ export class StayRegisterController {
     const scope = scopeOf(req);
     await this.assertHoldsOnEntry(user, id, 'recordReview');
     return this.reviews.correct(actorOf(user, req), scope, id, reviewId, body);
+  }
+
+  /** "Sửa tay" the last day of the limitation, with a reason (BR-09, AC-47). */
+  @Post(':id/limitation/manual')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('adjustLimitation')
+  async setLimitationByHand(
+    @Param('id') id: string,
+    @Body() body: ManualLimitationDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'adjustLimitation');
+    return this.commands.adjustLimitation(actorOf(user, req), scope, id, {
+      ...body,
+      kind: 'MANUAL',
+    });
+  }
+
+  /** "Không áp dụng thời hiệu", with a reason (BR-09, AC-48). */
+  @Post(':id/limitation/not-applicable')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('adjustLimitation')
+  async markLimitationNotApplicable(
+    @Param('id') id: string,
+    @Body() body: NotApplicableLimitationDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'adjustLimitation');
+    return this.commands.adjustLimitation(actorOf(user, req), scope, id, {
+      ...body,
+      kind: 'NOT_APPLICABLE',
+    });
+  }
+
+  /** "Tính lại theo quy tắc": the date goes back to the rule (BR-09, AC-47). */
+  @Post(':id/limitation/recompute')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('adjustLimitation')
+  async recomputeLimitation(
+    @Param('id') id: string,
+    @Body() body: RecomputeLimitationDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'adjustLimitation');
+    return this.commands.adjustLimitation(actorOf(user, req), scope, id, {
+      expectedUpdatedAt: body.expectedUpdatedAt,
+      kind: 'RECOMPUTE',
+    });
   }
 
   /** 403 unless the person holds `action` on the resource of `register` (the guard only saw "either register"). */

@@ -1,27 +1,48 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'node:crypto';
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import {
   CapDoToiPham,
   IncidentStatus,
   type Prisma,
   type StayEntry,
 } from '@prisma/client';
+import request from 'supertest';
+import type { App } from 'supertest/types';
 import { AuditService } from '../audit/audit.service';
-import type { DataScope } from '../auth/services/unit-scope.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { DataScopeInterceptor } from '../auth/interceptors/data-scope.interceptor';
+import {
+  UnitScopeService,
+  type DataScope,
+} from '../auth/services/unit-scope.service';
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { CasesService } from '../cases/cases.service';
+import { dangKyBoLocLoi } from '../common/filters/dang-ky-bo-loc-loi';
 import {
+  dropOwnDeadlineRules,
   openScratchDatabase,
+  ownActiveDeadlineRules,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { IncidentsService } from '../incidents/incidents.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import { TeamsService } from '../teams/teams.service';
 import type { LimitationYears } from './limitation';
 import { StayEntryCommandService } from './stay-entry-command.service';
-import { StayLimitationService } from './stay-limitation.service';
+import { StayEntryQueryService } from './stay-entry-query.service';
+import {
+  StayLimitationService,
+  type LimitationCommand,
+} from './stay-limitation.service';
+import { StayRegisterController } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
 
@@ -36,7 +57,10 @@ import { readStaySettings } from './stay-settings';
  *   an edit on either side writes both, and the end date on the record's legacy column always equals the entry's;
  *   an entry not linked keeps its own values; an entry that has ended keeps the values it ended with;
  *   a later suspension is computed by the rule, never inheriting a date set by hand the time before, which the opening
- *   names back (date, reason) for the dialog to suggest.
+ *   names back (date, reason) for the dialog to suggest;
+ *   a date set by hand, or "Không áp dụng", needs `adjustLimitation` and a reason, is never computed over until
+ *   "Tính lại theo quy tắc" (BR-09, AC-47, AC-48); an entry whose limitation has run out is not restored, until a date
+ *   set by hand gives it time again (BR-32, AC-91).
  *
  * The years are read from the settings (the one reader, `readStaySettings`), since another suite may have changed them;
  * the arithmetic on them is the test's own. Every decision date of this suite is in 1972 (no other suite issues codes of
@@ -257,6 +281,9 @@ run(
           },
         })
       ).id;
+      // A restoration writes the deadline of the versioned rule (BR-30): the suite takes its turn on the shared rule and
+      // adds its own active version (nobody else's is touched).
+      await ownActiveDeadlineRules(scratch, tag, { THOI_HAN_PHUC_HOI: 30 });
 
       years = (await readStaySettings(db)).limitationYears;
       const audit = new AuditService(db as never);
@@ -349,7 +376,7 @@ run(
         await db.auditLog.deleteMany({
           where: {
             OR: [
-              { userId: id.officer },
+              { user: { username: { startsWith: tag } } },
               {
                 subjectId: { in: [...mineIncidents, ...mineCases, ...entries] },
               },
@@ -365,8 +392,11 @@ run(
         });
         await db.incident.deleteMany({ where: { id: { in: mineIncidents } } });
         await db.case.deleteMany({ where: { id: { in: mineCases } } });
+        await dropOwnDeadlineRules(scratch, tag);
         await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
-        await db.userTeam.deleteMany({ where: { userId: id.officer } });
+        await db.userTeam.deleteMany({
+          where: { user: { username: { startsWith: tag } } },
+        });
         await db.team.deleteMany({ where: { code: { startsWith: tag } } });
         await db.user.deleteMany({ where: { username: { startsWith: tag } } });
         await db.rolePermission.deleteMany({
@@ -1117,6 +1147,777 @@ run(
         expect(error?.getStatus()).toBe(409);
         expect(error?.getResponse().code).toBe('STAY_ENTRY_CHANGED');
         expect((await entryOf(entry.id)).note).toBeNull();
+      });
+    });
+
+    // ── Set by hand, "Không áp dụng", "Tính lại theo quy tắc" (Task 32: BR-09, BR-32, AC-47, AC-48, AC-91) ──────────
+
+    /** What a refused command carried to the client: the status, the code and the details. */
+    const refusal = (promise: Promise<unknown>) =>
+      promise.then(
+        () => null,
+        (e: {
+          getStatus(): number;
+          getResponse(): { code: string; details: unknown[] };
+        }) => ({
+          status: e.getStatus(),
+          code: e.getResponse().code,
+          details: e.getResponse().details,
+        }),
+      );
+
+    /** One of the three commands, with the stamp the screen read last. */
+    type WithoutStamp<C> = C extends unknown
+      ? Omit<C, 'expectedUpdatedAt'>
+      : never;
+    type CommandBody = WithoutStamp<LimitationCommand>;
+    const adjust = async (
+      entryId: string,
+      command: CommandBody,
+      who = actor(),
+      reach: DataScope = scope(),
+    ) =>
+      commands.adjustLimitation(who, reach, entryId, {
+        ...command,
+        expectedUpdatedAt: (await entryOf(entryId)).updatedAt,
+      } as LimitationCommand);
+
+    /** The history rows of the limitation of an entry, as the History tab reads them. */
+    const limitationRows = async (entryId: string) =>
+      (await changesOf(entryId))
+        .filter((c) => c.field?.startsWith('limitation'))
+        .map((c) => ({
+          field: c.field,
+          oldValue: c.oldValue,
+          newValue: c.newValue,
+          reason: c.reason,
+          by: c.changedById,
+        }));
+
+    const REASON = `${tag} extended by the procuracy, letter 12`;
+
+    describe('"Sửa tay": a date set by hand, with a reason (BR-09, AC-47)', () => {
+      it('without a reason, or without a date, is refused naming the cell, and nothing is written', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        for (const [command, field] of [
+          [{ kind: 'MANUAL', endsOn: '1990-03-08', reason: '   ' }, 'reason'],
+          [{ kind: 'MANUAL', endsOn: '1990-03-08' }, 'reason'],
+          [{ kind: 'MANUAL', endsOn: null, reason: REASON }, 'endsOn'],
+        ] as const) {
+          expect(await refusal(adjust(entry.id, command))).toEqual({
+            status: 400,
+            code: 'STAY_REQUIRED_FIELD_MISSING',
+            details: [{ field }],
+          });
+        }
+        expect((await entryOf(entry.id)).updatedAt).toEqual(entry.updatedAt);
+        expect(await limitationRows(entry.id)).toEqual([]);
+      });
+
+      it('writes the date on the entry and the record, MANUAL with its reason, and a history row old → new, by whom', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const computed = plusYears('1970-03-08', years.NGHIEM_TRONG);
+
+        const saved = await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1990-03-08',
+          reason: `  ${REASON}  `,
+        });
+
+        expect(saved).toMatchObject({
+          limitationMode: 'MANUAL',
+          limitationAdjustReason: REASON,
+        });
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: '1990-03-08',
+          record: '1990-03-08',
+        });
+        expect(await limitationRows(entry.id)).toEqual([
+          {
+            field: 'limitationEndsOn',
+            oldValue: computed,
+            newValue: '1990-03-08',
+            reason: REASON,
+            by: id.officer,
+          },
+          {
+            field: 'limitationMode',
+            oldValue: 'BY_OCCURRENCE',
+            newValue: 'MANUAL',
+            reason: REASON,
+            by: id.officer,
+          },
+          {
+            field: 'limitationAdjustReason',
+            oldValue: null,
+            newValue: REASON,
+            reason: REASON,
+            by: id.officer,
+          },
+        ]);
+        const audit = await scratch.db.auditLog.findMany({
+          where: {
+            subjectId: entry.id,
+            action: 'STAY_ENTRY_LIMITATION_ADJUSTED',
+          },
+        });
+        expect(audit).toHaveLength(1);
+        expect(audit[0]).toMatchObject({
+          userId: id.officer,
+          subject: 'SuspensionEntry',
+          metadata: {
+            code: entry.code,
+            command: 'MANUAL',
+            fields: [
+              'limitationEndsOn',
+              'limitationMode',
+              'limitationAdjustReason',
+            ],
+          },
+        });
+        // Metadata only (BR-24): the reason, which may name the case, is not in the audit line.
+        expect(JSON.stringify(audit[0].metadata)).not.toContain(REASON);
+      });
+
+      it('is not computed over: a new classification, on the record or at the register, leaves the date (AC-47)', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1990-03-08',
+          reason: REASON,
+        });
+
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.RAT_NGHIEM_TRONG,
+        });
+        await editEntry(entry.id, { occurredOn: '1970-01-01' });
+
+        expect(await entryOf(entry.id)).toMatchObject({
+          severity: 'RAT_NGHIEM_TRONG',
+          limitationMode: 'MANUAL',
+          limitationAdjustReason: REASON,
+        });
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: '1990-03-08',
+          record: '1990-03-08',
+        });
+      });
+
+      it('a second date set by hand keeps one row per cell that moved, with the new reason', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1990-03-08',
+          reason: REASON,
+        });
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1991-04-09',
+          reason: `${tag} second letter`,
+        });
+        const rows = await limitationRows(entry.id);
+        expect(rows.slice(3)).toEqual([
+          {
+            field: 'limitationEndsOn',
+            oldValue: '1990-03-08',
+            newValue: '1991-04-09',
+            reason: `${tag} second letter`,
+            by: id.officer,
+          },
+          {
+            field: 'limitationAdjustReason',
+            oldValue: REASON,
+            newValue: `${tag} second letter`,
+            reason: `${tag} second letter`,
+            by: id.officer,
+          },
+        ]);
+      });
+    });
+
+    describe('"Không áp dụng thời hiệu" (BR-09, AC-48)', () => {
+      it('needs a reason; then no date on either place, NOT_APPLICABLE, and a new classification does not compute one', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const computed = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        expect(
+          await refusal(adjust(entry.id, { kind: 'NOT_APPLICABLE' })),
+        ).toEqual({
+          status: 400,
+          code: 'STAY_REQUIRED_FIELD_MISSING',
+          details: [{ field: 'reason' }],
+        });
+
+        await adjust(entry.id, { kind: 'NOT_APPLICABLE', reason: REASON });
+        expect(await entryOf(entry.id)).toMatchObject({
+          limitationMode: 'NOT_APPLICABLE',
+          limitationAdjustReason: REASON,
+        });
+        expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+        expect(
+          (await limitationRows(entry.id)).map((r) => [
+            r.field,
+            r.oldValue,
+            r.newValue,
+          ]),
+        ).toEqual([
+          ['limitationEndsOn', computed, null],
+          ['limitationMode', 'BY_OCCURRENCE', 'NOT_APPLICABLE'],
+          ['limitationAdjustReason', null, REASON],
+        ]);
+
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+        });
+        expect((await entryOf(entry.id)).limitationMode).toBe('NOT_APPLICABLE');
+        expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+      });
+    });
+
+    describe('"Tính lại theo quy tắc" (BR-09, AC-47)', () => {
+      it("after a date set by hand: the rule's date of the values as they are now, on both places, the reason gone", async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1990-03-08',
+          reason: REASON,
+        });
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.RAT_NGHIEM_TRONG,
+        });
+
+        await adjust(entry.id, { kind: 'RECOMPUTE' });
+
+        const expected = plusYears('1970-03-08', years.RAT_NGHIEM_TRONG);
+        expect(await entryOf(entry.id)).toMatchObject({
+          limitationMode: 'BY_OCCURRENCE',
+          limitationAdjustReason: null,
+        });
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: expected,
+          record: expected,
+        });
+        expect(
+          (await limitationRows(entry.id))
+            .slice(3)
+            .map((r) => [r.field, r.oldValue, r.newValue, r.reason]),
+        ).toEqual([
+          ['limitationEndsOn', '1990-03-08', expected, null],
+          ['limitationMode', 'MANUAL', 'BY_OCCURRENCE', null],
+          ['limitationAdjustReason', REASON, null, null],
+        ]);
+        // From now on the rule computes again: the next classification moves the date.
+        await editIncident(incidentId, {
+          capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+        });
+        const next = plusYears('1970-03-08', years.IT_NGHIEM_TRONG);
+        expect(await bothEnds(entry.id)).toEqual({ entry: next, record: next });
+      });
+
+      it('after "Không áp dụng": the date comes back; an entry already computed by the rule is not written at all', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+        });
+        const { entry } = await suspend(incidentId);
+        const provisional = plusYears('1971-02-01', years.NGHIEM_TRONG);
+
+        const untouched = await adjust(entry.id, { kind: 'RECOMPUTE' });
+        expect(untouched.updatedAt).toEqual(entry.updatedAt);
+        expect(await limitationRows(entry.id)).toEqual([]);
+
+        await adjust(entry.id, { kind: 'NOT_APPLICABLE', reason: REASON });
+        await adjust(entry.id, { kind: 'RECOMPUTE' });
+        expect((await entryOf(entry.id)).limitationMode).toBe('PROVISIONAL');
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: provisional,
+          record: provisional,
+        });
+      });
+    });
+
+    describe('the three commands refuse what they may not touch', () => {
+      it('a stamp older than the entry is a conflict (409, BR-20), nothing written', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await editEntry(entry.id, { note: `${tag} moved on` });
+        const refused = await refusal(
+          commands.adjustLimitation(actor(), scope(), entry.id, {
+            kind: 'MANUAL',
+            endsOn: '1990-03-08',
+            reason: REASON,
+            expectedUpdatedAt: entry.updatedAt,
+          }),
+        );
+        expect(refused).toMatchObject({
+          status: 409,
+          code: 'STAY_ENTRY_CHANGED',
+        });
+        expect((await entryOf(entry.id)).limitationMode).toBe('BY_OCCURRENCE');
+      });
+
+      it('an entry that has ended keeps the values it ended with (409)', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await endEntry(entry);
+        for (const command of [
+          { kind: 'MANUAL', endsOn: '1990-03-08', reason: REASON },
+          { kind: 'NOT_APPLICABLE', reason: REASON },
+          { kind: 'RECOMPUTE' },
+        ] as const) {
+          expect(await refusal(adjust(entry.id, command))).toEqual({
+            status: 409,
+            code: 'STAY_LIMITATION_ENTRY_ENDED',
+            details: [{ status: 'RESTORED' }],
+          });
+        }
+        expect(await limitationRows(entry.id)).toEqual([]);
+      });
+
+      it('an entry outside the reach of adjusting is "not found" (AC-74)', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const elsewhere: DataScope = {
+          teamIds: [id.team],
+          userIds: [],
+          writableTeamIds: [],
+          writableUserIds: [],
+        };
+        expect(
+          await refusal(
+            adjust(
+              entry.id,
+              { kind: 'NOT_APPLICABLE', reason: REASON },
+              actor(),
+              elsewhere,
+            ),
+          ),
+        ).toMatchObject({ status: 404, code: 'STAY_ENTRY_NOT_FOUND' });
+        expect((await entryOf(entry.id)).limitationMode).toBe('BY_OCCURRENCE');
+      });
+
+      it('an entry not linked to a record keeps the date as its own: no record is written', async () => {
+        n += 1;
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-own-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            source: 'MANUAL',
+            severity: CapDoToiPham.NGHIEM_TRONG,
+            occurredOn: day('1970-03-08'),
+            limitationEndsOn: day(plusYears('1970-03-08', years.NGHIEM_TRONG)),
+            assignedTeamId: id.team,
+            createdById: id.officer,
+          },
+        });
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1993-03-03',
+          reason: REASON,
+        });
+        expect(iso((await entryOf(entry.id)).limitationEndsOn)).toBe(
+          '1993-03-03',
+        );
+      });
+    });
+
+    describe('an entry whose limitation has run out is not restored, until a date set by hand gives it time (BR-32, AC-91)', () => {
+      /** An incident whose offence was long ago enough that the rule's date is before the clock (31/12/1972). */
+      const expiredIncident = () =>
+        makeIncident({
+          capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+          ngayXayRa: day(`${1971 - years.IT_NGHIEM_TRONG}-01-15`),
+        });
+
+      const restore = (incidentId: string) =>
+        scratch.db.$transaction((tx: Prisma.TransactionClient) =>
+          door.restoreIncident(
+            tx,
+            {
+              incidentId,
+              restoreDecisionNumber: `${tag}-PH/QĐ`,
+              restoreDecisionDate: day('1972-06-01'),
+              restoreBasis: 'Điều 149 BLTTHS 2015',
+            },
+            actor(),
+            NOW,
+          ),
+        );
+
+      it('expired → restoring is refused and nothing moves → a date set by hand → restoring goes through', async () => {
+        const incidentId = await expiredIncident();
+        const { entry } = await suspend(incidentId);
+        expect(iso(entry.limitationEndsOn)).toBe('1971-01-15');
+
+        expect(await refusal(restore(incidentId))).toEqual({
+          status: 409,
+          code: 'STAY_RESTORE_LIMITATION_EXPIRED',
+          details: [{ limitationEndsOn: '1971-01-15' }],
+        });
+        expect((await incidentOf(incidentId)).status).toBe(S.TAM_DINH_CHI);
+        expect(await entryOf(entry.id)).toMatchObject({
+          status: 'ACTIVE',
+          updatedAt: entry.updatedAt,
+        });
+
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1975-01-15',
+          reason: REASON,
+        });
+        const { entry: restored } = await restore(incidentId);
+        expect(restored.status).toBe('RESTORED');
+        expect((await incidentOf(incidentId)).status).toBe(S.DA_PHAN_CONG);
+      });
+
+      it('the last day of the limitation still restores; the day after does not (the day in Việt Nam)', async () => {
+        const lastDay = await expiredIncident();
+        const first = await suspend(lastDay);
+        await adjust(first.entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1972-12-31',
+          reason: REASON,
+        });
+        expect((await restore(lastDay)).entry.status).toBe('RESTORED');
+
+        const dayAfter = await expiredIncident();
+        const second = await suspend(dayAfter);
+        await adjust(second.entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1972-12-30',
+          reason: REASON,
+        });
+        expect(await refusal(restore(dayAfter))).toMatchObject({
+          code: 'STAY_RESTORE_LIMITATION_EXPIRED',
+        });
+      });
+
+      it('"Không áp dụng thời hiệu" has no end, so it is restored', async () => {
+        const incidentId = await expiredIncident();
+        const { entry } = await suspend(incidentId);
+        await adjust(entry.id, { kind: 'NOT_APPLICABLE', reason: REASON });
+        expect((await restore(incidentId)).entry.status).toBe('RESTORED');
+      });
+
+      it('a case (Vụ án): closing its entry by restoration is refused the same way, and goes through after the date is set', async () => {
+        n += 1;
+        const caseRow = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${n}`,
+            assignedTeamId: id.team,
+            createdById: id.officer,
+            investigatorId: id.officer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            status: 'TAM_DINH_CHI',
+          },
+        });
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-case-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            caseId: caseRow.id,
+            source: 'FROM_CASE',
+            decisionDate: day('1972-03-10'),
+            limitationEndsOn: day('1972-01-01'),
+            assignedTeamId: id.team,
+            everLinked: true,
+          },
+        });
+        const close = () =>
+          scratch.db.$transaction((tx: Prisma.TransactionClient) =>
+            door.closeForCase(
+              tx,
+              {
+                register: 'SUSPENSION',
+                caseId: caseRow.id,
+                outcome: 'RESTORED',
+                decision: {
+                  number: `${tag}-PH/QĐ`,
+                  date: day('1972-06-01'),
+                  basis: 'Điều 237 BLTTHS 2015',
+                },
+              },
+              actor(),
+              NOW,
+            ),
+          );
+
+        expect(await refusal(close())).toEqual({
+          status: 409,
+          code: 'STAY_RESTORE_LIMITATION_EXPIRED',
+          details: [{ limitationEndsOn: '1972-01-01' }],
+        });
+        expect((await entryOf(entry.id)).status).toBe('ACTIVE');
+
+        await adjust(entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1980-01-01',
+          reason: REASON,
+        });
+        expect((await close()).entry.status).toBe('RESTORED');
+        const stored = await scratch.db.case.findUniqueOrThrow({
+          where: { id: caseRow.id },
+        });
+        expect(iso(stored.ngayHetThoiHieu)).toBe('1980-01-01');
+      });
+    });
+
+    describe('the HTTP door: the right "adjustLimitation" of the register of the entry (AC-47, AC-74)', () => {
+      let app: INestApplication;
+      const person: Record<string, string> = {};
+
+      const as = (who: string) => {
+        const server = app.getHttpServer() as App;
+        return {
+          post: (path: string) =>
+            request(server).post(path).set('x-user', person[who]),
+        };
+      };
+      const route = (entryId: string, command: string) =>
+        `/stay-register/entries/${entryId}/limitation/${command}`;
+
+      beforeAll(async () => {
+        const db = scratch.db;
+        const grant = async (action: string, subject: string) =>
+          (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id;
+        const base: [string, string][] = [
+          ['read', 'SuspensionEntry'],
+          ['edit', 'SuspensionEntry'],
+          ['read', 'Incident'],
+          ['read', 'Case'],
+        ];
+        const people: Record<string, [string, string][]> = {
+          adjuster: [...base, ['adjustLimitation', 'SuspensionEntry']],
+          officerOnly: base,
+          otherRegister: [
+            ...base,
+            ['adjustLimitation', 'DiscontinuationEntry'],
+          ],
+        };
+        for (const [who, grants] of Object.entries(people)) {
+          const role = await db.role.create({
+            data: { name: `${tag}-${who}` },
+          });
+          for (const [action, subject] of grants)
+            await db.rolePermission.create({
+              data: {
+                roleId: role.id,
+                permissionId: await grant(action, subject),
+              },
+            });
+          person[who] = (
+            await db.user.create({
+              data: {
+                username: `${tag}-${who}`,
+                passwordHash: 'x',
+                roleId: role.id,
+                isActive: true,
+              },
+            })
+          ).id;
+          await db.userTeam.create({
+            data: { userId: person[who], teamId: id.team },
+          });
+        }
+
+        const prisma = db as unknown as PrismaService;
+        const module = await Test.createTestingModule({
+          controllers: [StayRegisterController],
+          providers: [
+            StayEntryCommandService,
+            StayEntryQueryService,
+            StayLimitationService,
+            AuditService,
+            { provide: PrismaService, useValue: prisma },
+            {
+              provide: FeatureFlagsService,
+              useValue: { isEnabled: () => Promise.resolve(true) },
+            },
+            {
+              provide: UnitScopeService,
+              useValue: new UnitScopeService(
+                prisma,
+                new TeamsService(
+                  prisma,
+                  undefined as never,
+                  undefined as never,
+                ),
+              ),
+            },
+            { provide: APP_INTERCEPTOR, useClass: DataScopeInterceptor },
+          ],
+        })
+          // The controller's other services (the reviews) are not what this door is about.
+          .useMocker(() => ({}))
+          .overrideGuard(JwtAuthGuard)
+          .useValue({
+            canActivate: async (context: {
+              switchToHttp(): {
+                getRequest(): {
+                  headers: Record<string, string>;
+                  user?: unknown;
+                };
+              };
+            }) => {
+              const req = context.switchToHttp().getRequest();
+              const user = await db.user.findUniqueOrThrow({
+                where: { id: req.headers['x-user'] },
+                include: { role: true },
+              });
+              req.user = {
+                id: user.id,
+                role: user.role.name,
+                roleId: user.roleId,
+                canDispatch: false,
+              };
+              return true;
+            },
+          })
+          .compile();
+        app = module.createNestApplication();
+        app.useGlobalPipes(
+          new ValidationPipe({
+            whitelist: true,
+            forbidNonWhitelisted: true,
+            transform: true,
+          }),
+        );
+        dangKyBoLocLoi(app);
+        await app.init();
+      });
+
+      afterAll(async () => {
+        await app?.close();
+      });
+
+      it('without the right, or with it on the other register only, the three commands are refused (403) and write nothing', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const body = {
+          expectedUpdatedAt: entry.updatedAt.toISOString(),
+          endsOn: '1990-03-08',
+          reason: REASON,
+        };
+        for (const who of ['officerOnly', 'otherRegister']) {
+          await as(who).post(route(entry.id, 'manual')).send(body).expect(403);
+          await as(who)
+            .post(route(entry.id, 'not-applicable'))
+            .send({ expectedUpdatedAt: body.expectedUpdatedAt, reason: REASON })
+            .expect(403);
+          await as(who)
+            .post(route(entry.id, 'recompute'))
+            .send({ expectedUpdatedAt: body.expectedUpdatedAt })
+            .expect(403);
+        }
+        expect((await entryOf(entry.id)).updatedAt).toEqual(entry.updatedAt);
+        expect(await limitationRows(entry.id)).toEqual([]);
+        expect(await bothEnds(entry.id)).toEqual({
+          entry: plusYears('1970-03-08', years.NGHIEM_TRONG),
+          record: plusYears('1970-03-08', years.NGHIEM_TRONG),
+        });
+      });
+
+      it('with the right: the reason is asked (400 naming it), then the three commands answer the entry as saved', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const stamp = async () =>
+          (await entryOf(entry.id)).updatedAt.toISOString();
+
+        const missing = await as('adjuster')
+          .post(route(entry.id, 'manual'))
+          .send({ expectedUpdatedAt: await stamp(), endsOn: '1990-03-08' })
+          .expect(400);
+        expect(missing.body).toMatchObject({
+          error: {
+            code: 'STAY_REQUIRED_FIELD_MISSING',
+            details: [{ field: 'reason' }],
+          },
+        });
+        // A date that is not a calendar day never reaches the service.
+        await as('adjuster')
+          .post(route(entry.id, 'manual'))
+          .send({
+            expectedUpdatedAt: await stamp(),
+            endsOn: '1990-02-30',
+            reason: REASON,
+          })
+          .expect(400);
+
+        const manual = await as('adjuster')
+          .post(route(entry.id, 'manual'))
+          .send({
+            expectedUpdatedAt: await stamp(),
+            endsOn: '1990-03-08',
+            reason: REASON,
+          })
+          .expect(200);
+        expect(manual.body).toMatchObject({
+          id: entry.id,
+          limitationMode: 'MANUAL',
+        });
+        await as('adjuster')
+          .post(route(entry.id, 'not-applicable'))
+          .send({ expectedUpdatedAt: await stamp(), reason: REASON })
+          .expect(200);
+        expect((await entryOf(entry.id)).limitationMode).toBe('NOT_APPLICABLE');
+        const recomputed = await as('adjuster')
+          .post(route(entry.id, 'recompute'))
+          .send({ expectedUpdatedAt: await stamp() })
+          .expect(200);
+        expect(recomputed.body).toMatchObject({
+          limitationMode: 'BY_OCCURRENCE',
+          limitationAdjustReason: null,
+        });
+        expect(
+          (await limitationRows(entry.id)).every(
+            (r) => r.by === person.adjuster,
+          ),
+        ).toBe(true);
       });
     });
   },

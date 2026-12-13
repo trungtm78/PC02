@@ -29,6 +29,11 @@ export const STAY_ERROR = {
   RESTORE_TARGET_NOT_ALLOWED: 'STAY_RESTORE_TARGET_NOT_ALLOWED',
   /** The restoration decision is dated before the decision that suspended the record (details: `{ field }`). */
   RESTORE_DATE_BEFORE_DECISION: 'STAY_RESTORE_DATE_BEFORE_DECISION',
+  /**
+   * The limitation of the entry has run out (BR-32, AC-91; details: `{ limitationEndsOn }`): not restored until a person
+   * with `adjustLimitation` sets a later date by hand, with a reason.
+   */
+  RESTORE_LIMITATION_EXPIRED: 'STAY_RESTORE_LIMITATION_EXPIRED',
 
   // ── What is filled in (BR-27, AC-79) ──
   /** A required cell is empty (details: one `{ field }` per cell). */
@@ -81,6 +86,8 @@ export const STAY_ERROR = {
    * `continuedBy`): not deleted; archive it, or the administrator deletes it with its data.
    */
   ENTRY_DELETE_HAS_LINKS: 'STAY_ENTRY_DELETE_HAS_LINKS',
+  /** The limitation of an entry that has ended is the one it ended with: not set by hand any more (details: `{ status }`). */
+  LIMITATION_ENTRY_ENDED: 'STAY_LIMITATION_ENTRY_ENDED',
 
   // ── Review of an entry (L7, BR-13) ──
   /** Only an ACTIVE entry is reviewed (details: `{ status }`; AC-40, BR-29). */
@@ -121,6 +128,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RESTORE_TARGET_REQUIRED]: 400,
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
   [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,
+  [STAY_ERROR.RESTORE_LIMITATION_EXPIRED]: 409,
   [STAY_ERROR.REQUIRED_FIELD_MISSING]: 400,
   [STAY_ERROR.DATE_INVALID]: 400,
   [STAY_ERROR.DECISION_DATE_IN_FUTURE]: 400,
@@ -143,6 +151,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.DUPLICATE_DECISION]: 409,
   [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
   [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
+  [STAY_ERROR.LIMITATION_ENTRY_ENDED]: 409,
   [STAY_ERROR.REVIEW_ENTRY_ENDED]: 409,
   [STAY_ERROR.REVIEW_DATE_IN_FUTURE]: 400,
   [STAY_ERROR.REVIEW_DATE_BEFORE_DECISION]: 400,
@@ -159,6 +168,8 @@ export const STAY_AUDIT = {
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
   ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
   ENTRY_DELETED: 'STAY_ENTRY_DELETED',
+  /** A date set by hand, "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09). */
+  ENTRY_LIMITATION_ADJUSTED: 'STAY_ENTRY_LIMITATION_ADJUSTED',
   ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',
   ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
 } as const;
