@@ -3,6 +3,7 @@
 const { spawnSync } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
+const { batches } = require('./batches.cjs');
 const { changedFiles, sideFiles } = require('./changed.cjs');
 
 const mode = process.argv[2];
@@ -12,7 +13,13 @@ if (mode !== 'lint' && mode !== 'test') {
 }
 
 const root = join(__dirname, '..', '..');
-const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+// The tools are run by their own entry script with node, not through npx and a shell: on Windows a shell command line
+// stops at 8 191 characters, which a branch of some two hundred changed files passes.
+const bins = {
+  eslint: ['node_modules', 'eslint', 'bin', 'eslint.js'],
+  jest: ['node_modules', 'jest', 'bin', 'jest.js'],
+  vitest: ['node_modules', 'vitest', 'vitest.mjs'],
+};
 const commands = {
   lint: {
     backend: (files) => ['eslint', '--max-warnings=0', ...files],
@@ -33,7 +40,10 @@ for (const side of ['backend', 'frontend']) {
     continue;
   }
   console.log(`  ${side}: ${files.length} changed file(s)`);
-  const result = spawnSync(npx, commands[mode][side](files), { cwd: join(root, side), stdio: 'inherit', shell: process.platform === 'win32' });
-  if (result.status !== 0) failed = true;
+  for (const batch of batches(files)) {
+    const [tool, ...args] = commands[mode][side](batch);
+    const result = spawnSync(process.execPath, [join(root, side, ...bins[tool]), ...args], { cwd: join(root, side), stdio: 'inherit' });
+    if (result.status !== 0) failed = true;
+  }
 }
 process.exit(failed ? 1 : 0);

@@ -27,7 +27,7 @@ import { FeatureFlagsProvider } from '@/lib/features/FeatureFlagsContext';
 import type { FeatureFlag } from '@/lib/features/types';
 import { useEffect } from 'react';
 
-const mockHasPermission = vi.hoisted(() => vi.fn((_feature: string, _action: string) => true));
+const mockHasPermission = vi.hoisted(() => vi.fn<(feature: string, action: string) => boolean>(() => true));
 
 vi.mock('@/lib/api', () => ({
   api: {
