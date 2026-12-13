@@ -3,28 +3,40 @@
  *
  * Two tabs, one per kind of record, each with the number of its rows. The tag search over every column, the filter
  * panel (AC-06) and the order of a column narrow and arrange both tabs. All of it, with the tab and the page, lives in
- * the address (`stdc_*`), so it is still there after a record is opened and left again (AC-07). Shortcuts: Alt+N a new
- * entry, Alt+R read again, Ctrl+K and "/" the search box. What a person may read is decided by the server.
+ * the address (`stdc_*`), so it is still there after a record is opened and left again (AC-07). The columns shown, their
+ * widths and order and the row density are kept per person; the actions of a row are pinned at the left, and a click on
+ * a row does what the administrator set (AC-03, M-08). Shortcuts: Alt+N a new entry, Alt+R read again, Ctrl+K and "/"
+ * the search box. What a person may read and do is decided by the server.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle, PauseCircle, Plus, RefreshCw } from 'lucide-react';
 import { ShortcutHint } from '@/components/ShortcutCheatSheet';
 import {
+  ChonMatDo,
+  ColumnPicker,
   ListPageShell,
   OTimKiemThe,
   truongGoiY,
+  useBoCucCot,
   useListPageUrlState,
   useListSort,
+  useMatDoDong,
   useTheTimKiem,
+  type ColumnDef,
 } from '@/components/shared/ListPageShell';
+import { BE_RONG_COT_THAO_TAC_HEP } from '@/components/shared/ListPageShell/cotThaoTac';
 import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { Filters } from '@/features/_shared/list-filters/Filters';
 import { useListFilters } from '@/features/_shared/list-filters/useListFilters';
+import { RowActions } from '@/features/_shared/row-actions/RowActions';
+import type { ActionContext } from '@/features/_shared/row-actions/registry';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
+import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
+import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
 import { explainStayError } from '@/features/stay-register/errors';
 import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
 import {
@@ -34,8 +46,10 @@ import {
   type StayFilterValue,
 } from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
+import { stayRowActions } from '@/features/stay-register/row-actions';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
+import { useBamDong } from '@/hooks/useBamDong';
 import { useListShortcuts } from '@/hooks/useListShortcuts';
 import { usePermission } from '@/hooks/usePermission';
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
@@ -51,6 +65,9 @@ const PREFIX = 'stdc';
 const KINDS = [StayRecordKind.INCIDENT, StayRecordKind.CASE] as const;
 /** What "Xóa lọc" keeps of this screen's keys: the tab is a place, not a filter. */
 const KEPT_ON_CLEAR = ['loai'] as const;
+
+/** The modals of the record lists (assign, delete with a reason, print documents) are not this screen's. */
+const NO_MODAL = { open: () => undefined };
 
 /** The values of the search tags that are chosen rather than typed, worded as the columns word them. */
 const TAG_VALUES = {
@@ -99,7 +116,45 @@ export default function SuspensionRegisterListPage() {
   /** The criteria that narrow the list now: what a tag in red or a refused value asks is not one of them. */
   const activeFilterCount = Object.keys(filterQuery).length + search.theHopLe.length;
 
-  const columns = useMemo(() => suspensionColumns(kind), [kind]);
+  // The entry whose restore or delete dialog is open. The dialogs are drawn by the page, not inside the row: a click in
+  // them must not reach the row.
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const closeDelete = useCallback(() => setDeleting(null), []);
+  const closeRestore = useCallback(() => setRestoring(null), []);
+  const mayEdit = permissions === null || permissions.includes('edit:SuspensionEntry');
+  const columns = useMemo(() => {
+    const actions = stayRowActions(
+      { edit: mayEdit },
+      { restore: (r) => setRestoring(r.id), delete: (r) => setDeleting(r.id) },
+    );
+    const context: ActionContext = {
+      navigate,
+      perms: {},
+      assignModal: NO_MODAL,
+      deleteModal: NO_MODAL,
+      printModal: NO_MODAL,
+    };
+    const actionColumn: ColumnDef<StayListItem> = {
+      key: 'actions',
+      header: L.list.actions.column,
+      width: BE_RONG_COT_THAO_TAC_HEP,
+      thuGonTrenDienThoai: true,
+      // Not the person's to resize: the buttons are of a fixed size and their number is ours.
+      khongDoiBeRong: true,
+      sticky: true,
+      render: (r) => <RowActions registry={actions} row={r} ctx={context} tieuDe={L.list.actions.sheetTitle(r.code)} />,
+    };
+    return [actionColumn, ...suspensionColumns(kind)];
+  }, [kind, mayEdit, navigate]);
+  // The keys are literals: the gate of the server's list of tables reads them from the source.
+  const layout = useBoCucCot('stay-suspension', columns);
+  const [density, setDensity] = useMatDoDong('stay-suspension');
+  const rowClick = useBamDong<StayListItem>('SO_TAM_DINH_CHI', {
+    hrefXem: (r) => PATHS.view(r.id),
+    hrefSua: (r) => PATHS.edit(r.id),
+    coQuyenSua: (r) => r.can.edit,
+  });
   const sort = useListSort(PREFIX);
   // An order is asked only for a column of the tab: the server refuses a column it does not know.
   const order = columns.some((c) => c.sortKey === sort.sortBy) ? sort : null;
@@ -171,8 +226,16 @@ export default function SuspensionRegisterListPage() {
   // No list of import batches to choose from: the box only shows the batches the address already names.
   const batches = applied.importBatchId ?? [];
   const showBatches = batches.length > 0 || !!listFilters.draft.importBatchId?.length;
-  // The suggestions of the tag box are the columns of the tab, in their order.
-  const searchFields = useMemo(() => truongGoiY(columns, TIM_KIEM_SO_TAM_DINH_CHI), [columns]);
+  // The suggestions of the tag box are the columns shown, in their order: a hidden column leaves the suggestions.
+  const searchFields = useMemo(
+    () => truongGoiY(layout.visibleColumns, TIM_KIEM_SO_TAM_DINH_CHI),
+    [layout.visibleColumns],
+  );
+  // A tag of a hidden column shows the column, so that what is searched is seen.
+  const showColumnOfTag = (key: string) => {
+    const hidden = columns.find((c) => (Array.isArray(c.timKiem) ? c.timKiem.includes(key) : c.timKiem === key));
+    if (hidden && !layout.isVisible(hidden.key)) layout.batTat(hidden.key);
+  };
 
   return (
     <ListPageShell>
@@ -258,6 +321,7 @@ export default function SuspensionRegisterListPage() {
                     onBoThe={search.boThe}
                     onBoGiaTri={search.boGiaTri}
                     placeholder={L.list.searchPlaceholder}
+                    onChonTruongAn={showColumnOfTag}
                   />
                 </div>
                 <ShortcutHint action="search" />
@@ -266,6 +330,18 @@ export default function SuspensionRegisterListPage() {
             activeFilterCount={activeFilterCount}
             onResetFilters={handleResetFilters}
             cardStyle
+            columnPicker={
+              <div className="flex items-center gap-2">
+                <ChonMatDo giaTri={density} onDoi={setDensity} />
+                <ColumnPicker
+                  columns={layout.toggleableColumns}
+                  isVisible={layout.isVisible}
+                  onToggle={layout.batTat}
+                  onReset={layout.datLai}
+                  onDoiCho={layout.doiCho}
+                />
+              </div>
+            }
           >
             <Filters<StayFilterValue>
               registry={STAY_LIST_FILTERS}
@@ -340,7 +416,11 @@ export default function SuspensionRegisterListPage() {
                 }
                 fixedLayout
                 xuongDong
-                columns={columns}
+                matDo={density}
+                onKeoGian={layout.datBeRong}
+                onVeMacDinhCot={layout.xoaBeRong}
+                datTongBeRong={layout.coGhiDeBeRong}
+                columns={layout.visibleColumns}
                 data={items}
                 rowKey={(r) => r.id}
                 rowTestId={(r) => `stay-row-${r.id}`}
@@ -350,6 +430,9 @@ export default function SuspensionRegisterListPage() {
                 sortBy={order?.sortBy}
                 sortOrder={order?.sortOrder}
                 onSort={sort.onSort}
+                onRowClick={rowClick.onRowClick}
+                onRowDoubleClick={rowClick.onRowDoubleClick}
+                rowHref={rowClick.rowHref}
                 emptyState={{
                   title: L.list.empty(L.list.kinds[kind]),
                   description: create ? L.list.emptyHint : L.list.emptyReadOnly,
@@ -368,6 +451,25 @@ export default function SuspensionRegisterListPage() {
             onPageChange={(next) => setParam('page', next > 1 ? String(next) : null)}
           />
         </>
+      )}
+
+      {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
+      {deleting && (
+        <DeleteEntryDialog
+          id={deleting}
+          onClose={closeDelete}
+          onReload={() => {
+            closeDelete();
+            refresh();
+          }}
+          onDone={(code) => {
+            closeDelete();
+            // The same place of the list, with the notice the form leaves after a delete (AC-70).
+            navigate({ search: location.search }, { replace: true, state: { stayEntryDeleted: { code } } });
+            qc.removeQueries({ queryKey: STAY_QUERY_KEYS.detail(deleting) });
+            refresh();
+          }}
+        />
       )}
     </ListPageShell>
   );

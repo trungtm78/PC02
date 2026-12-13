@@ -10,16 +10,27 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { stayRegisterApi } from '@/features/stay-register/api';
 import { STAY_SAVED_ROW_CLASS, listSearchFor, stayListSearchKey } from '@/features/stay-register/formModel';
 import { api } from '@/lib/api';
-import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
+import type { StayEntryDetail, StayListItem, StayListQuery } from '@/features/stay-register/types';
+import { datLaiCauHinhGiaoDienChoCaKiem } from '@/hooks/useCauHinhGiaoDien';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import SuspensionRegisterListPage from '../SuspensionRegisterListPage';
 
-// The choices of the filter panel (teams, directories, articles, officers) are read through `api`.
-vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
+// The choices of the filter panel (teams, directories, articles, officers) are read through `api`; the column layout
+// and the row density a person keeps have their own two clients.
+const layouts = vi.hoisted(() => ({ list: vi.fn(), luu: vi.fn(), datLai: vi.fn() }));
+const densities = vi.hoisted(() => ({ list: vi.fn(), luu: vi.fn() }));
+vi.mock('@/lib/api', () => ({
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  userTableLayoutsApi: layouts,
+  matDoDongApi: densities,
+}));
 vi.mock('@/features/stay-register/api', async (orig) => {
   const real = await orig<typeof import('@/features/stay-register/api')>();
-  return { ...real, stayRegisterApi: { list: vi.fn() } };
+  return {
+    ...real,
+    stayRegisterApi: { list: vi.fn(), get: vi.fn(), deletionImpact: vi.fn(), remove: vi.fn(), restore: vi.fn() },
+  };
 });
 const held = vi.hoisted(() => ({ value: null as string[] | null }));
 vi.mock('@/hooks/usePermission', () => ({ usePermission: () => ({ permissions: held.value }) }));
@@ -32,8 +43,9 @@ const list = vi.mocked(stayRegisterApi.list);
 const get = vi.mocked(api.get);
 const { INCIDENT, CASE } = StayRecordKind;
 
-/** The columns of AC-02, written from the SPEC: one tab per kind of record. */
+/** The columns of AC-02, written from the SPEC: one tab per kind of record, after the column of the actions (AC-03). */
 const INCIDENT_COLUMNS = [
+  'Thao tác',
   'Mã',
   'Điều luật',
   'Tội danh',
@@ -79,6 +91,10 @@ function item(over: Partial<StayListItem> = {}): StayListItem {
     legalBasisClause: 'điểm a khoản 1 Điều 229',
     legalBasisContent: 'Chưa xác định được bị can',
     limitationEndsOn: '2031-12-29T00:00:00.000Z',
+    limitationMode: 'AUTO',
+    alert: null,
+    can: { edit: true, delete: true, restore: true },
+    incidentId: 'inc1',
     custodyOfficerName: null,
     note: 'Chờ giám định',
     crime: { articleNo: 173, name: 'Tội trộm cắp tài sản' },
@@ -123,8 +139,17 @@ function answer(q: StayListQuery) {
   return Promise.resolve({ items: all.slice((page - 1) * 20, page * 20), total: all.length, page, pageSize: 20 });
 }
 
-/** The choices of the filter panel, as their routes answer them. */
+/** What the administrator set for a click on a row of the register; `null` = nothing kept, the default of the code. */
+let rowClick: string | null;
+
+/** The choices of the filter panel, the screen settings and the incident of the restore, as their routes answer them. */
 function choices(url: string, config?: { params?: { type?: string } }) {
+  if (url === '/settings/giao-dien') {
+    return Promise.resolve({ data: { success: true, data: rowClick ? { BAM_DONG_SO_TAM_DINH_CHI: rowClick } : {} } });
+  }
+  if (url === '/incidents/inc1') {
+    return Promise.resolve({ data: { data: { id: 'inc1', code: 'VV-2026-00007', investigatorId: 'u1' } } });
+  }
   if (url === '/teams/options') return Promise.resolve({ data: [{ id: 't1', name: 'Đội 2' }] });
   if (url === '/directories') {
     const name = config?.params?.type === 'STAY_FILE_STATUS' ? 'Kiểm diện' : 'Chuyển Viện kiểm sát';
@@ -139,14 +164,14 @@ function choices(url: string, config?: { params?: { type?: string } }) {
   return Promise.resolve({ data: [] });
 }
 
-function refusal(status: number) {
+function refusal(status: number, code?: string) {
   const headers = new AxiosHeaders();
   return new AxiosError('refused', 'ERR', undefined, null, {
     status,
     statusText: '',
     headers,
     config: { headers },
-    data: {},
+    data: code ? { code } : {},
   });
 }
 
@@ -190,6 +215,7 @@ function open(entry: string | { pathname: string; search?: string; state: unknow
           />
           <Route path="/so-tam-dinh-chi/new" element={<Where />} />
           <Route path="/so-tam-dinh-chi/:id" element={<RecordStub />} />
+          <Route path="/so-tam-dinh-chi/:id/edit" element={<Where />} />
           <Route path="/dashboard" element={<Where />} />
         </Routes>
       </MemoryRouter>
@@ -223,6 +249,14 @@ beforeEach(() => {
   list.mockImplementation(answer);
   get.mockReset();
   get.mockImplementation(choices);
+  rowClick = null;
+  datLaiCauHinhGiaoDienChoCaKiem();
+  layouts.list.mockReset().mockResolvedValue({ data: {} });
+  layouts.luu.mockReset().mockResolvedValue({ data: {} });
+  layouts.datLai.mockReset().mockResolvedValue({ data: { deleted: 1 } });
+  densities.list.mockReset().mockResolvedValue({ data: {} });
+  densities.luu.mockReset().mockResolvedValue({ data: {} });
+  localStorage.clear();
 });
 
 describe('the list of the suspension register', () => {
@@ -264,8 +298,10 @@ describe('the list of the suspension register', () => {
     ];
     open();
     const bare = await row('bare');
-    // Every cell but the code, the status and the three days kept (receipt, occurrence, decision).
-    expect(within(bare).getAllByText('—').length).toBe(INCIDENT_COLUMNS.length - 5);
+    // Every cell but the actions, the code, the status, the limitation (said in words) and the three days kept
+    // (receipt, occurrence, decision).
+    expect(within(bare).getAllByText('—').length).toBe(INCIDENT_COLUMNS.length - 7);
+    expect(within(bare).getByText(L.list.limitation.insufficient)).toBeInTheDocument();
     expect(within(await row('typed')).getByText('Lý Quốc Bảo')).toBeInTheDocument();
   });
 
@@ -744,18 +780,18 @@ describe('the filter panel (AC-06)', () => {
 describe('the order of the list (AC-03, AC-07)', () => {
   const header = (name: string) => screen.getByRole('columnheader', { name: new RegExp(name) });
 
-  it('a click on a column is written on the address and sent; a second turns it, a third takes it back', async () => {
+  it('a click on a column sorts it ascending, a second descending, a third takes it back (SDC-01-05)', async () => {
     open('/so-tam-dinh-chi?stdc_page=2');
     await row('e1');
     const click = () => fireEvent.click(within(header('QĐ TĐC')).getByRole('button'));
     click();
-    await waitFor(() => expect(where()).toContain('stdc_sort=decisionDate&stdc_dir=desc'));
+    await waitFor(() => expect(where()).toContain('stdc_sort=decisionDate&stdc_dir=asc'));
     expect(where()).not.toContain('stdc_page');
-    await waitFor(() => expect(lastQuery()).toMatchObject({ sortBy: 'decisionDate', sortOrder: 'desc' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sortBy: 'decisionDate', sortOrder: 'asc' }));
     await row('e1');
-    expect(header('QĐ TĐC')).toHaveAttribute('aria-sort', 'descending');
+    expect(header('QĐ TĐC')).toHaveAttribute('aria-sort', 'ascending');
     click();
-    await waitFor(() => expect(lastQuery()).toMatchObject({ sortOrder: 'asc' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sortOrder: 'desc' }));
     await row('e1');
     click();
     await waitFor(() => expect(where()).toBe('/so-tam-dinh-chi'));
@@ -882,5 +918,282 @@ describe('a refusal to read the register (403)', () => {
     open();
     await screen.findByRole('alert');
     expect(screen.queryByTestId('stay-create')).not.toBeInTheDocument();
+  });
+});
+
+describe('the limitation cell of a row (AC-05)', () => {
+  it('shows the day with the level in words, and the words of a date that cannot exist', async () => {
+    rows.INCIDENT = [
+      item({ id: 'near', alert: { level: 'RED', timeLeft: { kind: 'REMAINING', months: 2, days: 3 } } }),
+      item({ id: 'na', limitationMode: 'NOT_APPLICABLE', limitationEndsOn: null }),
+    ];
+    open();
+    const near = await row('near');
+    expect(within(near).getByText('29/12/2031')).toBeInTheDocument();
+    expect(within(near).getByText('Đỏ · còn 2 tháng 3 ngày')).toHaveAttribute('data-level', 'RED');
+    expect(within(await row('na')).getByText('Không áp dụng')).toBeInTheDocument();
+  });
+});
+
+describe('the actions of a row (AC-03)', () => {
+  const actionsOf = async (id: string) =>
+    within(await row(id))
+      .queryAllByRole('button')
+      .map((button) => button.getAttribute('data-testid'))
+      .filter((testid) => testid?.startsWith('btn-'));
+
+  it('are the first column, pinned at the left', async () => {
+    open();
+    await row('e1');
+    const [first] = screen.getAllByRole('columnheader');
+    expect(first).toHaveTextContent('Thao tác');
+    expect(first.className).toContain('sticky');
+  });
+
+  it('offer what the server says of the row: a refused edit is locked with its reason, the rest is not offered', async () => {
+    rows.INCIDENT = [item(), item({ id: 'other', can: { edit: false, delete: false, restore: false } })];
+    open();
+    expect(await actionsOf('e1')).toEqual(['btn-view-e1', 'btn-edit-e1', 'btn-restore-e1', 'btn-delete-e1']);
+    expect(await actionsOf('other')).toEqual(['btn-view-other', 'btn-edit-other']);
+    expect(screen.getByTestId('btn-edit-e1')).toBeEnabled();
+    expect(screen.getByTestId('btn-edit-other')).toBeDisabled();
+    expect(screen.getByTestId('btn-edit-other')).toHaveAttribute('title', L.list.actions.editLocked);
+  });
+
+  it('offer no edit to a person without the permission to edit', async () => {
+    held.value = ['read:SuspensionEntry'];
+    rows.INCIDENT = [item({ can: { edit: false, delete: false, restore: false } })];
+    open();
+    expect(await actionsOf('e1')).toEqual(['btn-view-e1']);
+  });
+
+  it.each([
+    ['btn-view-e1', '/so-tam-dinh-chi/e1'],
+    ['btn-edit-e1', '/so-tam-dinh-chi/e1/edit'],
+  ])('%s opens its screen', async (testid, address) => {
+    open();
+    await row('e1');
+    fireEvent.click(screen.getByTestId(testid));
+    expect(screen.getByTestId('where')).toHaveTextContent(address);
+  });
+});
+
+describe('delete from a row (AC-70)', () => {
+  const STAMP = '2026-09-09T00:00:00.000Z';
+  const impact = vi.mocked(stayRegisterApi.deletionImpact);
+  const remove = vi.mocked(stayRegisterApi.remove);
+  const deletion = { id: 'e1', code: 'TDC-2026-00001', accusedCount: 0, reviewCount: 1 };
+
+  beforeEach(() => {
+    impact.mockReset().mockResolvedValue({ ...deletion, updatedAt: STAMP });
+    remove.mockReset();
+  });
+
+  const openDialog = async () => {
+    open('/so-tam-dinh-chi?stdc_sort=decisionDate&stdc_dir=desc');
+    await row('e1');
+    fireEvent.click(screen.getByTestId('btn-delete-e1'));
+    await screen.findByText(L.form.remove.message(deletion.code, 0, 1));
+  };
+
+  it('names what goes with the entry, deletes with the stamp of that count, and keeps the list as it was', async () => {
+    remove.mockImplementation(() => {
+      rows.INCIDENT = [];
+      return Promise.resolve(deletion);
+    });
+    await openDialog();
+    expect(where()).toBe('/so-tam-dinh-chi?stdc_sort=decisionDate&stdc_dir=desc');
+    fireEvent.click(screen.getByTestId('stay-delete-confirm'));
+    expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.deleted(deletion.code));
+    expect(remove).toHaveBeenCalledWith('e1', STAMP);
+    await waitFor(() => expect(screen.queryByTestId('stay-row-e1')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(where()).toBe('/so-tam-dinh-chi?stdc_sort=decisionDate&stdc_dir=desc');
+  });
+
+  it('cancel deletes nothing', async () => {
+    await openDialog();
+    fireEvent.click(screen.getByRole('button', { name: L.form.remove.cancel }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+    expect(where()).toBe('/so-tam-dinh-chi?stdc_sort=decisionDate&stdc_dir=desc');
+  });
+
+  it('a refusal is said in the dialog; an entry changed meanwhile offers to read the list again', async () => {
+    remove.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    await openDialog();
+    fireEvent.click(screen.getByTestId('stay-delete-confirm'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.errors.STAY_ENTRY_CHANGED);
+    const before = list.mock.calls.length;
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: L.form.changed.reload }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('a count that cannot be read is said, and nothing can be confirmed', async () => {
+    impact.mockReset().mockRejectedValue(refusal(403));
+    open();
+    await row('e1');
+    fireEvent.click(screen.getByTestId('btn-delete-e1'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.forbidden);
+    expect(screen.getByTestId('stay-delete-confirm')).toBeDisabled();
+  });
+});
+
+describe('restore from a row (S-06 from S-01)', () => {
+  const get_ = vi.mocked(stayRegisterApi.get);
+  const restore = vi.mocked(stayRegisterApi.restore);
+  const detail = {
+    ...item(),
+    previousStatus: 'DANG_XAC_MINH',
+    decisionDate: '2026-03-15T00:00:00.000Z',
+    updatedAt: '2026-09-09T00:00:00.000Z',
+    accused: [],
+  } as unknown as StayEntryDetail;
+
+  beforeEach(() => {
+    get_.mockReset().mockResolvedValue(detail);
+    restore.mockReset().mockResolvedValue({
+      incident: { id: 'inc1', code: 'VV-2026-00007' },
+      status: 'DANG_XAC_MINH',
+    } as never);
+  });
+
+  const press = async () => {
+    open();
+    await row('e1');
+    fireEvent.click(screen.getByTestId('btn-restore-e1'));
+  };
+
+  it('opens the restore dialog on the entry as it is now, and reads the list again once it is restored', async () => {
+    await press();
+    await screen.findByTestId('restore-target-sentence');
+    expect(get_).toHaveBeenCalledWith('e1');
+    fireEvent.change(screen.getByTestId('restore-decision-number'), { target: { value: 'QĐ-9' } });
+    fireEvent.change(screen.getByTestId('restore-decision-date'), { target: { value: '2026-04-01' } });
+    fireEvent.change(screen.getByTestId('restore-basis'), { target: { value: 'Đã xác định được bị can' } });
+    fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    await screen.findByTestId('restore-done');
+    expect(restore).toHaveBeenCalledWith('e1', expect.objectContaining({ expectedUpdatedAt: detail.updatedAt }));
+    const before = list.mock.calls.length;
+    fireEvent.click(screen.getByTestId('btn-restore-close'));
+    expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+    expect(where()).toBe('/so-tam-dinh-chi');
+  });
+
+  it('closed without restoring, the list is not read again', async () => {
+    await press();
+    await screen.findByTestId('restore-target-sentence');
+    const before = list.mock.calls.length;
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
+    expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+    expect(list.mock.calls.length).toBe(before);
+  });
+
+  it('an entry changed meanwhile: "load again" closes the dialog and reads the list again', async () => {
+    restore.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    await press();
+    await screen.findByTestId('restore-target-sentence');
+    fireEvent.change(screen.getByTestId('restore-decision-number'), { target: { value: 'QĐ-9' } });
+    fireEvent.change(screen.getByTestId('restore-decision-date'), { target: { value: '2026-04-01' } });
+    fireEvent.change(screen.getByTestId('restore-basis'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    fireEvent.click(await screen.findByTestId('btn-restore-reload'));
+    expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+  });
+
+  it('an entry that cannot be read is said, with a way to try again', async () => {
+    get_.mockReset().mockRejectedValueOnce(refusal(500)).mockResolvedValue(detail);
+    await press();
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.list.actions.restoreLoadFailed);
+    fireEvent.click(screen.getByRole('button', { name: L.list.retry }));
+    expect(await screen.findByTestId('restore-dialog')).toBeInTheDocument();
+  });
+});
+
+describe('a click on a row does what the administrator set for this register (M-08)', () => {
+  const cellOf = async (id: string) => within(await row(id)).getByText('Mất xe máy tại chợ');
+  const settingRead = () => waitFor(() => expect(get).toHaveBeenCalledWith('/settings/giao-dien'));
+
+  it('nothing set: the row opens the entry', async () => {
+    open();
+    fireEvent.click(await cellOf('e1'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1');
+  });
+
+  it('"SUA": the edit screen for a row the person may edit, the entry itself for another', async () => {
+    rowClick = 'SUA';
+    rows.INCIDENT = [item(), item({ id: 'other', can: { edit: false, delete: false, restore: false } })];
+    const view = open();
+    await settingRead();
+    await waitFor(async () => expect(await row('e1')).toHaveClass('cursor-pointer'));
+    fireEvent.click(await cellOf('e1'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1/edit');
+    view.unmount();
+
+    open();
+    fireEvent.click(await cellOf('other'));
+    expect(screen.getByTestId('where').textContent).toBe('/so-tam-dinh-chi/other');
+  });
+
+  it('"KHONG": the row opens nothing', async () => {
+    rowClick = 'KHONG';
+    open();
+    await settingRead();
+    await waitFor(async () => expect(await row('e1')).not.toHaveClass('cursor-pointer'));
+    fireEvent.click(await cellOf('e1'));
+    expect(where()).toBe('/so-tam-dinh-chi');
+  });
+
+  it('a button inside the row is its own: the accused are listed and the row does not open', async () => {
+    vi.mocked(stayRegisterApi.get)
+      .mockReset()
+      .mockResolvedValue({ accused: [{ id: 'a1', fullName: 'Trần Văn B', birthYear: 1990 }] } as never);
+    open('/so-tam-dinh-chi?stdc_loai=CASE');
+    await row('c1');
+    fireEvent.click(within(screen.getByTestId('stay-row-c1')).getByTestId('stay-accused-count'));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Trần Văn B')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByText('Trần Văn B'));
+    expect(where()).toBe('/so-tam-dinh-chi?stdc_loai=CASE');
+  });
+});
+
+describe('the columns and the row density a person keeps (AC-03)', () => {
+  it('a column hidden by this person is not drawn; the actions and the code cannot be hidden', async () => {
+    layouts.list.mockResolvedValue({ data: { 'stay-suspension': { note: { hidden: true } } } });
+    open();
+    await row('e1');
+    await waitFor(() => expect(headers()).toEqual(INCIDENT_COLUMNS.filter((name) => name !== 'Ghi chú')));
+    fireEvent.click(screen.getByTestId('btn-column-picker'));
+    expect(screen.getByTestId('column-toggle-status')).toBeInTheDocument();
+    expect(screen.queryByTestId('column-toggle-code')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('column-toggle-actions')).not.toBeInTheDocument();
+  });
+
+  it('a column switched off in the picker is kept for this register', async () => {
+    open();
+    await row('e1');
+    fireEvent.click(screen.getByTestId('btn-column-picker'));
+    fireEvent.click(within(screen.getByTestId('column-toggle-note')).getByRole('checkbox'));
+    await waitFor(() => expect(layouts.luu).toHaveBeenCalledWith('stay-suspension', { note: { hidden: true } }));
+  });
+
+  it('a tag of a hidden column shows the column again', async () => {
+    layouts.list.mockResolvedValue({ data: { 'stay-suspension': { note: { hidden: true } } } });
+    open();
+    await row('e1');
+    await waitFor(() => expect(headers()).not.toContain('Ghi chú'));
+    fireEvent.change(searchInput(), { target: { value: 'Ghi chú: giám định' } });
+    fireEvent.keyDown(searchInput(), { key: 'Enter' });
+    await waitFor(() => expect(layouts.luu).toHaveBeenCalledWith('stay-suspension', { note: { hidden: false } }));
+  });
+
+  it('the row density chosen is kept for this register', async () => {
+    open();
+    await row('e1');
+    fireEvent.click(within(screen.getByTestId('chon-mat-do')).getByRole('button', { name: 'Gọn' }));
+    await waitFor(() => expect(densities.luu).toHaveBeenCalledWith('stay-suspension', 'gon'));
   });
 });

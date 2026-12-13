@@ -37,6 +37,8 @@ export const BANG_HOP_LE = new Set([
   'processing-calendar-years',
   // Hồ sơ phân công phường/xã (WardAssignmentListPage.tsx): chọn cột, độ rộng, thứ tự cột.
   'ward-assignments',
+  // Sổ tạm đình chỉ (SuspensionRegisterListPage.tsx): column choice, widths, order, row density.
+  'stay-suspension',
 ]);
 
 /**

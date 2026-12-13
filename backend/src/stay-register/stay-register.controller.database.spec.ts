@@ -80,6 +80,9 @@ run(
     const errorCode = (body: unknown) =>
       (body as { error: { code: string } }).error.code;
 
+    const rowOf = (body: unknown, entryId: string) =>
+      (body as { items: { id: string }[] }).items.find((x) => x.id === entryId);
+
     const count = (register: 'SUSPENSION' | 'DISCONTINUATION') =>
       db.stayEntry.count({ where: { register, assignedTeamId: id.team } });
 
@@ -294,6 +297,13 @@ run(
       const before = await count('DISCONTINUATION');
       const who = as('readsDiscontinuation');
       await who.get(`${BASE}/${entry.id}`).expect(200);
+      // Its row in the list says so before anything is tried.
+      const listed = await who
+        .get(`${BASE}?register=DISCONTINUATION&recordKind=CASE`)
+        .expect(200);
+      expect(rowOf(listed.body, entry.id)).toMatchObject({
+        can: { edit: false, delete: false, restore: false },
+      });
       await who
         .patch(`${BASE}/${entry.id}`)
         .send({ expectedUpdatedAt: entry.updatedAt, note: 'x' })
@@ -384,9 +394,11 @@ run(
       const page = await who
         .get(`${BASE}?register=SUSPENSION&recordKind=CASE`)
         .expect(200);
-      expect(
-        (page.body as { items: { id: string }[] }).items.map((x) => x.id),
-      ).toContain(entryId);
+      // A case typed by hand, in force, of their own team: theirs to edit and delete, nothing to restore here.
+      expect(rowOf(page.body, entryId)).toMatchObject({
+        can: { edit: true, delete: true, restore: false },
+      });
+      expect(rowOf(page.body, entryId)).toHaveProperty('alert');
       await who.get(`${BASE}/${entryId}`).expect(200);
       const edited = await who
         .patch(`${BASE}/${entryId}`)

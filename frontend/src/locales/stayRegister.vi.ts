@@ -65,6 +65,36 @@ export const stayRegister = {
       note: 'Ghi chú',
     },
     crime: (articleNo: number, name: string) => `Điều ${articleNo} · ${name}`,
+    /** The actions column; a button locked on a row says why. */
+    actions: {
+      column: 'Thao tác',
+      view: 'Xem chi tiết',
+      edit: 'Sửa',
+      delete: 'Xoá',
+      restore: 'Phục hồi',
+      editLocked: 'Bản ghi ngoài phạm vi bạn được sửa.',
+      sheetTitle: (code: string) => `Thao tác với ${code}`,
+      restoreLoadFailed: 'Không mở được hộp thoại Phục hồi',
+      close: 'Đóng',
+    },
+    /** The "Thời hiệu" column (AC-05): the words beside the date. A level is never said by its colour alone. */
+    limitation: {
+      notApplicable: 'Không áp dụng',
+      insufficient: 'Chưa đủ dữ liệu',
+      provisional: 'Tạm tính',
+      lastDay: 'hôm nay là ngày cuối',
+      remaining: (months: number, days: number) =>
+        `còn ${[months ? `${months} tháng` : '', days ? `${days} ngày` : ''].filter(Boolean).join(' ')}`,
+      overdue: (days: number) => `Đã hết ${days} ngày`,
+    },
+    /** "Số bị can": the list behind the number. */
+    accused: {
+      show: (count: number, code: string) => `Xem ${count} bị can của bản ghi ${code}`,
+      title: (code: string) => `Bị can của bản ghi ${code}`,
+      birthYear: (year: number) => `Năm sinh ${year}`,
+      birthYearUnknown: 'Chưa rõ năm sinh',
+      loading: 'Đang tải danh sách bị can…',
+    },
     /** No filter is set and the list still shows entries in effect only: the register may hold ended ones. */
     empty: (kind: string) => `Sổ chưa có bản ghi ${kind} nào đang hiệu lực`,
     emptyHint:

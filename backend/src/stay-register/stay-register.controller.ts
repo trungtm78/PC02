@@ -55,8 +55,10 @@ import {
   STAY_SETTINGS_TRANSACTION,
   StayLimitationService,
 } from './stay-limitation.service';
+import { describeStayRows } from './stay-list-rows';
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
+import { readStaySettings } from './stay-settings';
 
 type Action =
   | 'read'
@@ -113,14 +115,29 @@ export class StayRegisterController {
     this.governance = new CaseGovernanceService(prisma);
   }
 
+  /** A page of the list, each row with its limitation alert and what this person may do with it (`can`). */
   @Get()
   @ofEitherRegister('read')
   async list(
     @Query() query: ListStayEntriesQueryDto,
     @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
   ) {
+    const scope = scopeOf(req);
     await this.assertHolds(user, query.register, 'read');
-    return this.queries.list({ id: user.id }, query);
+    const page = await this.queries.list({ id: user.id }, query);
+    const items = await describeStayRows(page.items, query.register, scope, {
+      holds: (subject, action) =>
+        this.governance.hasEntityPermission(
+          this.prisma,
+          user.id,
+          subject,
+          action,
+        ),
+      alertThresholds: async () =>
+        (await readStaySettings(this.prisma)).alertThresholds,
+    });
+    return { ...page, items };
   }
 
   /** The numbers of the cards and of the kinds of record, under the list's own condition (AC-04). Before `:id`. */

@@ -1,4 +1,7 @@
-/** The columns of the suspension register (AC-02), declared once: the two kinds of record differ in three of them. */
+/**
+ * The columns of the suspension register (AC-02), declared once: the two kinds of record differ in three of them.
+ * Every column but the code can be hidden (AC-03). The first click on a header sorts ascending (SDC-01-05).
+ */
 import { Link } from 'react-router-dom';
 import { DateCell, SummaryCell, type ColumnDef } from '@/components/shared/ListPageShell';
 import { A11Y_FOCUS_RING } from '@/constants/styles';
@@ -6,6 +9,8 @@ import { hoTen } from '@/lib/hoTen';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
+import { AccusedCountCell } from './components/AccusedCountCell';
+import { LimitationCell } from './components/LimitationCell';
 import { STAY_PATHS } from './menu';
 import type { StayListItem } from './types';
 
@@ -39,7 +44,7 @@ function legalBasis(clause: string | null, content: string | null) {
 type Column = ColumnDef<StayListItem>;
 
 /** The server's sort key of a column (`STAY_SORT_FIELDS`) and the search tags over it (`TIM_KIEM_SO_TAM_DINH_CHI`). */
-type Behaviour = Pick<Column, 'sortKey' | 'sortFirst' | 'timKiem'>;
+type Behaviour = Pick<Column, 'sortKey' | 'timKiem'>;
 
 const column = (
   key: keyof typeof L.list.columns,
@@ -53,13 +58,15 @@ const column = (
   cellClassName: CELL,
   render,
   ...behaviour,
+  ...(behaviour.sortKey && { sortFirst: 'asc' as const }),
+  ...(key !== 'code' && { optional: 'show' as const }),
 });
 
 export function suspensionColumns(recordKind: StayRecordKind): Column[] {
   const ofCases = recordKind === StayRecordKind.CASE;
   const paths = STAY_PATHS[StayRegisterKind.SUSPENSION];
   return [
-    column('code', '10rem', { sortKey: 'code', sortFirst: 'asc', timKiem: 'ma' }, (r) => (
+    column('code', '10rem', { sortKey: 'code', timKiem: 'ma' }, (r) => (
       <Link
         to={paths.view(r.id)}
         aria-label={L.list.open(r.code)}
@@ -84,11 +91,7 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
     ),
     ...(ofCases
       ? [
-          column('accusedCount', '6rem', { timKiem: 'biCan' }, (r) => (
-            <span data-testid="stay-accused-count" className="tabular-nums">
-              {r._count.accused}
-            </span>
-          )),
+          column('accusedCount', '6rem', { timKiem: 'biCan' }, (r) => <AccusedCountCell entry={r} />),
           column(
             'prosecutionDecision',
             '9rem',
@@ -110,8 +113,8 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
     column('legalBasis', '16rem', { timKiem: ['canCuDieuLuat', 'canCuNoiDung'] }, (r) =>
       legalBasis(r.legalBasisClause, r.legalBasisContent),
     ),
-    column('limitationEndsOn', '8rem', { sortKey: 'limitationEndsOn', sortFirst: 'asc', timKiem: 'thoiHieu' }, (r) => (
-      <DateCell value={r.limitationEndsOn} />
+    column('limitationEndsOn', '12rem', { sortKey: 'limitationEndsOn', timKiem: 'thoiHieu' }, (r) => (
+      <LimitationCell row={r} />
     )),
     column('fileStatus', '10rem', { timKiem: 'tinhTrangHoSo' }, (r) => text(r.fileStatus?.name)),
     column('resolutionResult', '12rem', { timKiem: 'ketQuaGiaiQuyet' }, (r) => text(r.resolutionResult?.name)),

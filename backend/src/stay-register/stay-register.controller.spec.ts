@@ -326,6 +326,13 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     queries.list.mock.calls.length +
     queries.listStats.mock.calls.length;
 
+  const listPage = (items: object[]) => ({
+    items,
+    total: items.length,
+    page: 1,
+    pageSize: 20,
+  });
+
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [StayRegisterController],
@@ -346,6 +353,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
             rolePermission: {
               findMany: () => Promise.resolve(rolePermissions()),
             },
+            systemSetting: { findMany: () => Promise.resolve([]) },
             user: {
               findUnique: () =>
                 Promise.resolve({
@@ -394,6 +402,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     signedIn = { id: 'u-1', role: 'OFFICER', roleId: 'role-1' };
     resolveScope.mockResolvedValue(scope);
     for (const f of Object.values(services)) f.mockResolvedValue({ ok: true });
+    queries.list.mockResolvedValue(listPage([]));
     queries.detail.mockResolvedValue({ id: 'e1', register: 'SUSPENSION' });
   });
 
@@ -491,7 +500,33 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         archived: true,
       },
     );
-    expect(res.body).toEqual({ ok: true });
+    expect(res.body).toEqual(listPage([]));
+  });
+
+  it('list says of each row its limitation alert and what this person may do with it (AC-05)', async () => {
+    held = ['read:SuspensionEntry', 'edit:SuspensionEntry'];
+    resolveScope.mockResolvedValue(null);
+    queries.list.mockResolvedValue(
+      listPage([
+        {
+          id: 'e1',
+          register: 'SUSPENSION',
+          recordKind: 'CASE',
+          status: 'ACTIVE',
+          limitationMode: 'BY_OCCURRENCE',
+          limitationEndsOn: new Date('2000-03-01T00:00:00.000Z'),
+        },
+      ]),
+    );
+    const res = await request(http())
+      .get(`${BASE}?register=SUSPENSION&recordKind=CASE`)
+      .expect(200);
+    const [row] = (res.body as { items: object[] }).items;
+    expect(row).toMatchObject({
+      id: 'e1',
+      alert: { level: 'EXPIRED', timeLeft: { kind: 'OVERDUE' } },
+      can: { edit: true, delete: false, restore: false },
+    });
   });
 
   it('list reads archived=false as false', async () => {

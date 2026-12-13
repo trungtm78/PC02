@@ -150,8 +150,27 @@ export interface StayListQuery extends StayListFilters {
   sortOrder?: 'asc' | 'desc';
 }
 
-/** A row of the list: the entry, the names behind its ids, its accused count and the last review that counts. */
+/** The limitation alert of a row (BR-10), judged by the server: the level and the time left or overdue. */
+export interface StayAlert {
+  level: StayAlertLevel;
+  timeLeft: { kind: 'REMAINING'; months: number; days: number } | { kind: 'OVERDUE'; days: number };
+}
+
+/** What the person may do with one row, as the server answers it (the commands check it again). */
+export interface StayRowCan {
+  edit: boolean;
+  delete: boolean;
+  restore: boolean;
+}
+
+/**
+ * A row of the list: the entry, the names behind its ids, its accused count, the last review that counts, its limitation
+ * alert and what the person may do with it.
+ */
 export type StayListItem = StayEntry & {
+  /** `null` for a row that has no level: ended, not computed, not applicable. */
+  alert: StayAlert | null;
+  can: StayRowCan;
   crime: { articleNo: number; name: string } | null;
   fileStatus: { name: string } | null;
   resolutionResult: { name: string } | null;
