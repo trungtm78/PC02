@@ -365,4 +365,62 @@ EXCEPTION WHEN OTHERS THEN
   RETURN NEW;
 END $$;
 
+-- ── stay_entries (so-tam-dinh-chi) ──
+CREATE OR REPLACE FUNCTION pc02_dat_tim_kiem_stay_entries() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW."crime_abbreviation_bd" := ' ' || f_bo_dau(NEW."crimeAbbreviation");
+  NEW."content_bd" := ' ' || f_bo_dau(NEW."content");
+  NEW."assignment_decision_number_bd" := ' ' || f_bo_dau(NEW."assignmentDecisionNumber");
+  NEW."prosecution_decision_number_bd" := ' ' || f_bo_dau(NEW."prosecutionDecisionNumber");
+  NEW."decision_number_bd" := ' ' || f_bo_dau(NEW."decisionNumber");
+  NEW."legal_basis_clause_bd" := ' ' || f_bo_dau(NEW."legalBasisClause");
+  NEW."legal_basis_content_bd" := ' ' || f_bo_dau(NEW."legalBasisContent");
+  NEW."custody_officer_name_bd" := ' ' || f_bo_dau(NEW."custodyOfficerName");
+  NEW."note_bd" := ' ' || f_bo_dau(NEW."note");
+  NEW."tim_kiem_bd" := ' ' || f_bo_dau(concat_ws(' ', NEW."code", NEW."crimeAbbreviation", NEW."content", NEW."assignmentDecisionNumber", NEW."prosecutionDecisionNumber", NEW."decisionNumber", NEW."legalBasisClause", NEW."legalBasisContent", NEW."custodyOfficerName", NEW."note"));
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'pc02_dat_tim_kiem_stay_entries: %', SQLERRM;
+  NEW."crime_abbreviation_bd" := NULL;
+  NEW."content_bd" := NULL;
+  NEW."assignment_decision_number_bd" := NULL;
+  NEW."prosecution_decision_number_bd" := NULL;
+  NEW."decision_number_bd" := NULL;
+  NEW."legal_basis_clause_bd" := NULL;
+  NEW."legal_basis_content_bd" := NULL;
+  NEW."custody_officer_name_bd" := NULL;
+  NEW."note_bd" := NULL;
+  NEW."tim_kiem_bd" := NULL;
+  RETURN NEW;
+END $$;
+
+-- ── stay_entry_accused (bi-can-so-tam-dinh-chi) ──
+CREATE OR REPLACE FUNCTION pc02_dat_tim_kiem_stay_entry_accused() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW."full_name_bd" := ' ' || f_bo_dau(NEW."fullName");
+  NEW."tim_kiem_bd" := ' ' || f_bo_dau(concat_ws(' ', NEW."fullName"));
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'pc02_dat_tim_kiem_stay_entry_accused: %', SQLERRM;
+  NEW."full_name_bd" := NULL;
+  NEW."tim_kiem_bd" := NULL;
+  RETURN NEW;
+END $$;
+
+-- ── teams (to-cong-tac) ──
+CREATE OR REPLACE FUNCTION pc02_dat_tim_kiem_teams() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW."name_bd" := ' ' || f_bo_dau(NEW."name");
+  NEW."tim_kiem_bd" := ' ' || f_bo_dau(concat_ws(' ', NEW."code", NEW."name"));
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  RAISE WARNING 'pc02_dat_tim_kiem_teams: %', SQLERRM;
+  NEW."name_bd" := NULL;
+  NEW."tim_kiem_bd" := NULL;
+  RETURN NEW;
+END $$;
+
 COMMIT;

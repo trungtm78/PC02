@@ -24,6 +24,7 @@ const TEP_CANH = [
   'petitions/bulk/petitions.bulk.service.ts',
   'incidents/bulk/incidents.bulk.service.ts',
   'cases/bulk/cases.bulk.service.ts',
+  'stay-register/stay-entry-query.service.ts',
   'common/tim-kiem/dieu-kien.ts',
   'common/tim-kiem/bo-tim-kiem.ts',
 ];

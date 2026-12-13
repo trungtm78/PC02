@@ -10,7 +10,10 @@
 -- together, whatever flags psql is given (autocommit, no ON_ERROR_STOP, inside an outer transaction or not).
 --
 -- What it removes: the nine register tables, the columns `incidents.capDoToiPham`, `incidents.ngayXayRa`,
--- `crimes.defaultSeverity`, and the `stay-register` row of `feature_flags`.
+-- `crimes.defaultSeverity`, the `stay-register` row of `feature_flags`, and the "search every column" shadows of the
+-- registers (migration 20261213130000_tim_kiem_stay_register): the team columns, trigger and trigger functions. The
+-- records of that search migration and of every newer one are removed too: each search migration re-creates the
+-- triggers of all tables, so applying this one again after a newer one would leave the older definitions in place.
 -- What it keeps: every enum type and enum value (PostgreSQL cannot drop an enum value that rows may still use; the
 -- migration creates them only when missing, so it applies again after this script).
 --
@@ -56,15 +59,25 @@ BEGIN
         "stay_entries",
         "stay_import_batches";
 
+    -- The trigger on teams goes before the columns it sets, or every later write to a team would fail.
+    DROP TRIGGER IF EXISTS pc02_tim_kiem_teams ON "teams";
+    DROP FUNCTION IF EXISTS
+        pc02_dat_tim_kiem_stay_entries(),
+        pc02_dat_tim_kiem_stay_entry_accused(),
+        pc02_dat_tim_kiem_teams();
+    ALTER TABLE "teams" DROP COLUMN IF EXISTS "name_bd", DROP COLUMN IF EXISTS "tim_kiem_bd";
+
     ALTER TABLE "incidents" DROP COLUMN "capDoToiPham", DROP COLUMN "ngayXayRa";
 
     ALTER TABLE "crimes" DROP COLUMN "defaultSeverity";
 
     DELETE FROM "feature_flags" WHERE "key" = 'stay-register';
 
-    -- Prisma's record of the migration: without it `prisma migrate deploy` applies the migration again. A database
+    -- Prisma's records of the migrations: without them `prisma migrate deploy` applies them again. A database
     -- built by `prisma db push` has no such table.
     IF to_regclass('public._prisma_migrations') IS NOT NULL THEN
-        DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261211100000_stay_register';
+        DELETE FROM "_prisma_migrations"
+         WHERE "migration_name" = '20261211100000_stay_register'
+            OR ("migration_name" >= '20261213130000' AND "migration_name" LIKE '%\_tim\_kiem\_%');
     END IF;
 END $$;

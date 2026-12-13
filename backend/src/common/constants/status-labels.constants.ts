@@ -5,6 +5,7 @@ import {
   IncidentStatus,
   PetitionStatus,
   ProposalStatus,
+  StayEntryStatus,
 } from '@prisma/client';
 
 export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
@@ -88,4 +89,14 @@ export const CAP_DO_TOI_PHAM_LABEL: Record<CapDoToiPham, string> = {
   [CapDoToiPham.NGHIEM_TRONG]: 'Nghiêm trọng',
   [CapDoToiPham.RAT_NGHIEM_TRONG]: 'Rất nghiêm trọng',
   [CapDoToiPham.DAC_BIET_NGHIEM_TRONG]: 'Đặc biệt nghiêm trọng',
+};
+
+/** "Trạng thái" of an entry of the suspension / discontinuation registers (SPEC section 4). */
+export const STAY_ENTRY_STATUS_LABEL: Record<StayEntryStatus, string> = {
+  [StayEntryStatus.ACTIVE]: 'Đang hiệu lực',
+  [StayEntryStatus.RESTORED]: 'Đã phục hồi',
+  [StayEntryStatus.EXPIRED]: 'Hết thời hiệu',
+  [StayEntryStatus.MOVED_TO_DISCONTINUATION]: 'Chuyển đình chỉ',
+  [StayEntryStatus.MERGED]: 'Đã gộp',
+  [StayEntryStatus.RECONCILED]: 'Đóng do đối soát',
 };

@@ -2,6 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
+import { installTriggerSection } from '../common/testing/install-trigger-section';
+import { thuMucMigrationTimKiemMoiNhat } from '../common/tim-kiem/sinh/tep-sinh';
 import {
   openScratchDatabase,
   type ScratchDatabase,
@@ -44,6 +46,8 @@ const ROLLBACK = path.join(
   '../../scripts/rollback/stay-register-down.sql',
 );
 const CONSTRAINT_MARKER = '-- Rules Prisma cannot express';
+/** The migration that added the "search every column" shadows of the registers. */
+const SEARCH_MIGRATION = '20261213130000_tim_kiem_stay_register';
 
 const STAY_TABLES = [
   'stay_entries',
@@ -608,6 +612,75 @@ run('stay register schema on PostgreSQL', () => {
           await failureCode(insertEntry({ register: 'DISCONTINUATION' })),
         ).toBe('23514 stay_entries_discontinuation_takes_cases');
       });
+    });
+  });
+
+  describe('rollback of the search shadows of the registers (AC-03, AC-88)', () => {
+    beforeAll(async () => {
+      // The newest search migration: installing an older one would put older triggers back for every other suite.
+      await installTriggerSection(
+        pg,
+        thuMucMigrationTimKiemMoiNhat() as string,
+        'pc02_dat_tim_kiem_stay_entries',
+        '',
+      );
+    });
+
+    it('removes the team columns, the trigger and the functions, so teams can still be written, and forgets the search migrations from this one on', async () => {
+      await pg.query('BEGIN');
+      try {
+        await pg.query(`DELETE FROM stay_entries`);
+        await pg.query(`DELETE FROM stay_import_batches`);
+        await pg.query(
+          `UPDATE incidents SET "capDoToiPham" = NULL, "ngayXayRa" = NULL
+            WHERE "capDoToiPham" IS NOT NULL OR "ngayXayRa" IS NOT NULL`,
+        );
+        // A database built by `db push` has no migration table; the rollback cleans the one of a deployed database.
+        await pg.query(`CREATE TABLE IF NOT EXISTS _prisma_migrations (
+          id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, migration_name varchar(255) NOT NULL,
+          started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0,
+          finished_at timestamptz, logs text, rolled_back_at timestamptz)`);
+        const older = '20261128000000_tim_kiem_ho_so_phan_cong';
+        const newer = '20990101000000_tim_kiem_later';
+        const unrelated = '20990101000001_something_else';
+        for (const name of [
+          older,
+          '20261211100000_stay_register',
+          SEARCH_MIGRATION,
+          newer,
+          unrelated,
+        ])
+          await pg.query(
+            `INSERT INTO _prisma_migrations (id, checksum, migration_name) VALUES ($1, 'x', $2)`,
+            [randomUUID(), `${name}`],
+          );
+
+        await pg.query(rollbackSql);
+
+        const left = await pg.query(
+          `SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'teams' AND column_name IN ('name_bd', 'tim_kiem_bd')`,
+        );
+        expect(left.rows).toEqual([]);
+        const functions = await pg.query(
+          `SELECT proname FROM pg_proc WHERE proname IN
+             ('pc02_dat_tim_kiem_teams', 'pc02_dat_tim_kiem_stay_entries', 'pc02_dat_tim_kiem_stay_entry_accused')`,
+        );
+        expect(functions.rows).toEqual([]);
+        await pg.query(`UPDATE teams SET name = name || ' ' WHERE id = $1`, [
+          id.team,
+        ]);
+        const records = await pg.query<{ migration_name: string }>(
+          `SELECT migration_name FROM _prisma_migrations WHERE migration_name = ANY($1) ORDER BY 1`,
+          [[older, SEARCH_MIGRATION, newer, unrelated]],
+        );
+        expect(records.rows.map((r) => r.migration_name)).toEqual([
+          older,
+          unrelated,
+        ]);
+      } finally {
+        await pg.query('ROLLBACK');
+      }
     });
   });
 

@@ -294,6 +294,31 @@ run(
       expect(stored.updatedAt.toISOString()).toBe(entry.updatedAt);
     });
 
+    it('the search tags reach the list through the route and only narrow it (AC-03)', async () => {
+      const wanted = await entryOf('SUSPENSION');
+      await entryOf('SUSPENSION');
+      const { code } = await db.stayEntry.findUniqueOrThrow({
+        where: { id: wanted.id },
+      });
+      const search = (who: string, register: string, tk: string | string[]) =>
+        as(who).get(BASE).query({ register, recordKind: 'CASE', tk });
+      const ids = (body: unknown) =>
+        (body as { items: { id: string }[] }).items.map((x) => x.id);
+
+      for (const tk of [
+        `ma~${code}`,
+        `*~${code}`,
+        [`*~${tag}`, `ma~${code}`],
+      ]) {
+        const page = await search('both', 'SUSPENSION', tk).expect(200);
+        expect(ids(page.body)).toEqual([wanted.id]);
+      }
+      // A column that cannot be searched is refused, never ignored (which would list everything).
+      await search('both', 'SUSPENSION', 'code~x').expect(400);
+      // A search gives nothing of a register the person does not hold.
+      await search('suspensionOnly', 'DISCONTINUATION', `*~${tag}`).expect(403);
+    });
+
     it('in the register they hold, the same person creates, lists, reads, edits and deletes', async () => {
       const who = as('readsDiscontinuation');
       const created = await who.post(BASE).send(form('SUSPENSION')).expect(201);

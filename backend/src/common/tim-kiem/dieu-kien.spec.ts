@@ -789,3 +789,38 @@ describe('thẻ "*" gồm Người nhập (tiền giải)', () => {
     expect(JSON.stringify(nhanh('Nguyễn'))).toContain('hoTenBd');
   });
 });
+
+/*
+  A `@db.Date` column holds a calendar day. A Vietnam-time range [17:00 of the day before, 17:00) is cut to its UTC
+  dates by the database adapter, so it finds the day BEFORE the one typed. Such a column is compared by UTC days.
+*/
+describe('date-only column (chiNgay)', () => {
+  const field = {
+    key: 'decisionDate',
+    nhan: 'Decision date',
+    kieu: 'ngay' as const,
+    cot: 'decisionDate',
+    chiNgay: true,
+  };
+
+  it.each([
+    ['15/03/2026', '2026-03-15', '2026-03-16'],
+    ['2026-03-15', '2026-03-15', '2026-03-16'],
+    ['03/2026', '2026-03-01', '2026-04-01'],
+    ['2026', '2026-01-01', '2027-01-01'],
+    ['31/12/2026', '2026-12-31', '2027-01-01'],
+  ])('%s is the UTC days from %s to before %s', (typed, from, before) => {
+    expect(dieuKienNgay(field, 'decisionDate', typed)).toEqual([
+      {
+        decisionDate: {
+          gte: new Date(`${from}T00:00:00.000Z`),
+          lt: new Date(`${before}T00:00:00.000Z`),
+        },
+      },
+    ]);
+  });
+
+  it('a value that is not a date gives no condition', () => {
+    expect(dieuKienNgay(field, 'decisionDate', 'abc')).toEqual([]);
+  });
+});

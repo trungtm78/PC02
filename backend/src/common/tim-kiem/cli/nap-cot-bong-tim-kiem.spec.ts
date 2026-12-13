@@ -42,6 +42,9 @@ const TEN_BANG = [
   'exchanges',
   'crimes',
   'ward_assignments',
+  'stay_entries',
+  'stay_entry_accused',
+  'teams',
 ] as const;
 type TenBang = (typeof TEN_BANG)[number];
 
@@ -131,6 +134,10 @@ describe('napCotBongTimKiem', () => {
       'crimes',
       // 17/11/2026: the list of ward assignment requests.
       'ward_assignments',
+      // 13/12/2026: the suspension / discontinuation registers, their accused, and the teams that keep them.
+      'stay_entries',
+      'stay_entry_accused',
+      'teams',
     ]);
   });
 
@@ -262,7 +269,7 @@ describe('kiemCotBongChuaNap', () => {
     const { prisma } = gia({ cases: { lech: [0], ids: [], lechMau: true } });
     expect(await kiemCotBongChuaNap(prisma as never)).toEqual(['cases']);
     const cau = prisma.$queryRawUnsafe.mock.calls.map((c) => c[0]);
-    expect(cau).toHaveLength(32);
+    expect(cau).toHaveLength(38);
   });
 
   it('mọi bảng đã nạp → danh sách rỗng', async () => {

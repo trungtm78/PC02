@@ -1,9 +1,10 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { installTriggerSection } from '../common/testing/install-trigger-section';
+import { thuMucMigrationTimKiemMoiNhat } from '../common/tim-kiem/sinh/tep-sinh';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { AuthzService } from '../authz/authz.service';
 import { AuthzScopeService } from '../authz/authz-scope.service';
@@ -30,6 +31,9 @@ import {
  *   an entry linked to a record is seen only by a person who can read that record too (a restricted case included);
  *   holding one register gives nothing of the other; holding nothing gives nothing, whatever it is combined with.
  * Out of reach and not there answer the same: "not found".
+ *
+ * Search (AC-03, UAT group "tags"): typed without accents, in lower case, any part of a value finds the row; a team
+ * never finds the entries of another team.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -749,6 +753,300 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       expect(page.items.map((r) => r.code)).toEqual(
         expect.arrayContaining([`${tag}-SUSPENSION-in-A-by-mate`]),
       );
+    });
+  });
+
+  describe('searching every column (AC-03)', () => {
+    const word = tag.replace('-', '');
+    /** Entry codes (without the tag) the searcher finds with these tags, in the SUSPENSION register, cases. */
+    const found = async (
+      tk: string | string[],
+      who = 'searcher',
+    ): Promise<string[]> => {
+      const page = await service.list(reader(who), {
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        tk,
+      });
+      expect(page.total).toBe(page.items.length);
+      return page.items.map((r) => r.code.slice(`${tag}-`.length)).sort();
+    };
+    const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+    beforeAll(async () => {
+      await installTriggerSection(
+        pg,
+        thuMucMigrationTimKiemMoiNhat() as string,
+        'pc02_dat_tim_kiem_stay_entries',
+        '',
+      );
+      const team = async (key: string, name: string) => {
+        id[key] = (
+          await db.team.create({ data: { code: `${tag}-${key}`, name } })
+        ).id;
+      };
+      await team('S', `${tag} Đội Điều tra Trọng án`);
+      await team('T', `${tag} Đội Kinh tế`);
+      const officer = async (
+        key: string,
+        teamKey: string,
+        name: { lastName?: string; firstName?: string } = {},
+      ) => {
+        id[key] = (
+          await db.user.create({
+            data: {
+              username: `${tag}-${key}`,
+              passwordHash: 'x',
+              roleId: id.role,
+              isActive: true,
+              ...name,
+            },
+          })
+        ).id;
+        await db.userTeam.create({
+          data: { userId: id[key], teamId: id[teamKey] },
+        });
+      };
+      await officer('searcher', 'S');
+      await officer('keeper', 'S', {
+        lastName: 'Huỳnh',
+        firstName: 'Thị Ngọc Ánh',
+      });
+      await db.userPermissionOverride.create({
+        data: {
+          userId: id.searcher,
+          permissionId: (
+            await db.permission.findUniqueOrThrow({
+              where: {
+                action_subject: {
+                  action: 'read',
+                  subject: 'SuspensionEntry',
+                },
+              },
+            })
+          ).id,
+          effect: 'GRANT',
+          reach: 'TEAM',
+          reason: `${tag} spec`,
+        },
+      });
+      await authz.refresh();
+
+      id.crime = (
+        await db.crime.create({
+          data: {
+            code: `${word}D999`,
+            name: 'Tội cưỡng đoạt tài sản',
+            articleNo: 999,
+            chapter: 'XVI',
+          },
+        })
+      ).id;
+      const directory = async (key: string, type: string, name: string) => {
+        id[key] = (
+          await db.directory.create({
+            data: { type, code: `${tag}-${key}`, name },
+          })
+        ).id;
+      };
+      await directory('fileStatus', 'STAY_FILE_STATUS', 'Đã niêm phong');
+      await directory(
+        'result',
+        'STAY_RESOLUTION_RESULT',
+        'Chuyển viện kiểm sát',
+      );
+
+      const make = async (
+        name: string,
+        data: Partial<Prisma.StayEntryUncheckedCreateInput>,
+        accused: string[] = [],
+      ) => {
+        const row = await db.stayEntry.create({
+          data: {
+            code: `${tag}-${name}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            source: 'MANUAL',
+            ...data,
+          },
+        });
+        await db.stayEntryAccused.createMany({
+          data: accused.map((fullName, position) => ({
+            entryId: row.id,
+            fullName,
+            position: position + 1,
+          })),
+        });
+      };
+      const full: Partial<Prisma.StayEntryUncheckedCreateInput> = {
+        crimeId: id.crime,
+        crimeAbbreviation: 'CĐTS',
+        content: 'Đối tượng đe dọa chủ tiệm vàng ở chợ Bến Thành',
+        severity: 'DAC_BIET_NGHIEM_TRONG',
+        receivedOn: day('2026-01-05'),
+        occurredOn: day('2025-12-30'),
+        assignmentDecisionNumber: 'PC-771/QĐ',
+        assignmentDecisionDate: day('2026-01-06'),
+        prosecutionDecisionNumber: 'KT-882/QĐ',
+        prosecutionDecisionDate: day('2026-01-07'),
+        decisionNumber: 'TDC-993/QĐ',
+        decisionDate: day('2026-03-15'),
+        legalBasisClause: 'điểm a khoản 1 Điều 229',
+        legalBasisContent: 'Chưa xác định được bị can ở đâu',
+        limitationEndsOn: day('2031-12-29'),
+        fileStatusId: id.fileStatus,
+        resolutionResultId: id.result,
+        note: 'Chờ giám định thương tích',
+      };
+      await make(
+        'find-1',
+        { ...full, assignedTeamId: id.S, custodyOfficerId: id.keeper },
+        ['Đặng Văn Khôi', 'Trương Thị Mỹ'],
+      );
+      // The control row: other words everywhere, decision the day BEFORE, officer typed as free text.
+      await make(
+        'find-2',
+        {
+          assignedTeamId: id.S,
+          content: 'Đánh bạc',
+          decisionDate: day('2026-03-14'),
+          receivedOn: day('2026-01-04'),
+          custodyOfficerName: 'Lý Quốc Bảo',
+          severity: 'IT_NGHIEM_TRONG',
+        },
+        ['Mai Văn Lực'],
+      );
+      // Same words as find-1, kept by the other team.
+      await make('find-other', { ...full, assignedTeamId: id.T }, [
+        'Đặng Văn Khôi',
+      ]);
+    });
+
+    afterAll(async () => {
+      await db.stayEntry.deleteMany({
+        where: { code: { startsWith: `${tag}-find-` } },
+      });
+      await db.directory.deleteMany({
+        where: { code: { startsWith: tag } },
+      });
+      await db.crime.deleteMany({ where: { code: { startsWith: word } } });
+    });
+
+    it.each([
+      ['the code', 'find-1', ['find-1']],
+      ['the article number of the crime', 'd999', ['find-1']],
+      ['the name of the crime', 'cuong doat', ['find-1']],
+      ['the short name of the crime', 'cdts', ['find-1']],
+      ['the content', 'cho ben thanh', ['find-1']],
+      ['a part of a word of the content', 'iem van', ['find-1']],
+      ['the gravity', 'dac biet nghiem trong', ['find-1']],
+      ['the assignment decision number', 'pc-771', ['find-1']],
+      ['the prosecution decision number', 'kt-882', ['find-1']],
+      ['the suspension decision number', 'tdc-993', ['find-1']],
+      ['the clause of the legal basis', 'khoan 1 dieu 229', ['find-1']],
+      ['the content of the legal basis', 'chua xac dinh', ['find-1']],
+      ['the file condition', 'niem phong', ['find-1']],
+      ['the result', 'vien kiem sat', ['find-1']],
+      ['the custody team', 'trong an', ['find-1', 'find-2']],
+      ['the custody officer', 'ngoc anh', ['find-1']],
+      ['an officer typed as free text', 'quoc bao', ['find-2']],
+      ['an accused', 'van khoi', ['find-1']],
+      ['another accused of the same entry', 'thi my', ['find-1']],
+      ['the status', 'hieu luc', ['find-1', 'find-2']],
+      ['the note', 'giam dinh', ['find-1']],
+      ['the received day', '05/01/2026', ['find-1']],
+      ['the day it happened', '30/12/2025', ['find-1']],
+      ['the assignment decision day', '06/01/2026', ['find-1']],
+      ['the prosecution decision day', '07/01/2026', ['find-1']],
+      ['the suspension decision day', '15/03/2026', ['find-1']],
+      ['the day before it', '14/03/2026', ['find-2']],
+      ['a month', '03/2026', ['find-1', 'find-2']],
+      ['the last day of the limitation period', '29/12/2031', ['find-1']],
+    ])(
+      '"all columns" finds by %s, typed without accents: "%s"',
+      async (_what, typed, expected) => {
+        expect(await found(`*~${typed}`)).toEqual(expected);
+      },
+    );
+
+    it.each([
+      ['ma', 'FIND-2', ['find-2']],
+      ['dieuLuat', 'd999', ['find-1']],
+      ['toiDanh', 'cdts', ['find-1']],
+      ['noiDung', 'danh bac', ['find-2']],
+      ['phanLoai', 'IT_NGHIEM_TRONG', ['find-2']],
+      // Every date column is a calendar day: the day typed, not the one before.
+      ['ngayTiepNhan', '05/01/2026', ['find-1']],
+      ['ngayXayRa', '30/12/2025', ['find-1']],
+      ['ngayQDPhanCong', '06/01/2026', ['find-1']],
+      ['ngayQDKhoiTo', '07/01/2026', ['find-1']],
+      ['ngayQuyetDinh', '15/03/2026', ['find-1']],
+      ['thoiHieu', '29/12/2031', ['find-1']],
+      ['soQDPhanCong', 'pc-771', ['find-1']],
+      ['soQDKhoiTo', 'kt-882', ['find-1']],
+      ['soQuyetDinh', 'tdc-993', ['find-1']],
+      ['canCuNoiDung', 'chua xac dinh', ['find-1']],
+      ['canCuDieuLuat', 'dieu 229', ['find-1']],
+      ['donViLuuGiu', 'doi dieu tra', ['find-1', 'find-2']],
+      ['canBoQuanLy', 'huynh thi', ['find-1']],
+      ['canBoGhiTay', 'ly quoc', ['find-2']],
+      ['biCan', 'truong thi', ['find-1']],
+      ['trangThai', 'ACTIVE', ['find-1', 'find-2']],
+      ['tinhTrangHoSo', 'niem', ['find-1']],
+      ['ketQuaGiaiQuyet', 'kiem sat', ['find-1']],
+      ['ghiChu', 'thuong tich', ['find-1']],
+    ])('the tag of the column %s: "%s"', async (key, typed, expected) => {
+      expect(await found(`${key}~${typed}`)).toEqual(expected);
+    });
+
+    it('two tags must both hold', async () => {
+      expect(await found(['noiDung~ben thanh', 'biCan~van khoi'])).toEqual([
+        'find-1',
+      ]);
+      expect(await found(['noiDung~danh bac', 'biCan~van khoi'])).toEqual([]);
+    });
+
+    it('team S never finds the entries of team T, by any column (the search is ANDed with the policy)', async () => {
+      for (const typed of ['van khoi', 'ben thanh', 'doi kinh te', 'other'])
+        expect(await found(`*~${typed}`)).not.toContain('find-other');
+      expect(await found('donViLuuGiu~kinh te')).toEqual([]);
+      // Who reaches every team does find it: the row is searchable, it was the policy that kept it out.
+      expect(await found('*~find-other', 'suspensionOnly')).toEqual([
+        'find-other',
+      ]);
+    });
+
+    it('a person who holds nothing finds nothing', async () => {
+      expect(await found('*~ben thanh', 'nobody')).toEqual([]);
+    });
+
+    it('a value with nothing to search for matches nothing, not everything', async () => {
+      expect(await found(`*~${String.fromCharCode(0x301)}`)).toEqual([]);
+    });
+
+    it('a column that is not searchable is refused (400), never silently ignored', async () => {
+      await expect(found('khongCo~x')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('keeps to the tab: archived entries are not found on the live list', async () => {
+      await db.stayEntry.update({
+        where: { code: `${tag}-find-2` },
+        data: {
+          status: 'RESTORED',
+          endedAt: new Date(),
+          archivedAt: new Date(),
+        },
+      });
+      expect(await found('*~danh bac')).toEqual([]);
+      const archived = await service.list(reader('searcher'), {
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        archived: true,
+        tk: '*~danh bac',
+      });
+      expect(archived.total).toBe(1);
     });
   });
 

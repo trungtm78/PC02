@@ -1,6 +1,7 @@
 import { StayRecordKind, StayRegisterKind } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import { TheTimKiem } from '../../common/tim-kiem/the-tim-kiem.decorator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
 
 /** `true` / `false` of a query string; anything else is left as it came, for the validation to refuse. */
@@ -17,6 +18,8 @@ export class ListStayEntriesQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   /** The "Đã lưu trữ" tab. */
   @IsOptional() @Transform(booleanOfQuery) @IsBoolean() archived?: boolean;
+  /** Search tags `key~value`, `*` for every column (so-tam-dinh-chi.khai.ts). */
+  @TheTimKiem() tk?: string[];
 }
 
 /** `DELETE /stay-register/entries/:id`: the entry as the screen last read it (BR-20). */

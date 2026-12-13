@@ -380,6 +380,17 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     );
   });
 
+  it('list passes the search tags on as a list, one tag or several (AC-03)', async () => {
+    holding('read', 'SUSPENSION');
+    const listed = `${BASE}?register=SUSPENSION&recordKind=CASE`;
+    await request(http()).get(`${listed}&tk=*~khoi`).expect(200);
+    await request(http()).get(`${listed}&tk=*~khoi&tk=ma~TDC`).expect(200);
+    expect(queries.list.mock.calls.map((call: unknown[]) => call[1])).toEqual([
+      { register: 'SUSPENSION', recordKind: 'CASE', tk: ['*~khoi'] },
+      { register: 'SUSPENSION', recordKind: 'CASE', tk: ['*~khoi', 'ma~TDC'] },
+    ]);
+  });
+
   it.each([
     'recordKind=CASE',
     'register=SUSPENSION',
@@ -391,6 +402,9 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     'register=SUSPENSION&recordKind=CASE&archived=yes',
     'register=SUSPENSION&recordKind=CASE&teamId=t-2',
     'register=SUSPENSION&register=DISCONTINUATION&recordKind=CASE',
+    `register=SUSPENSION&recordKind=CASE&tk=ma~${'a'.repeat(250)}`,
+    `register=SUSPENSION&recordKind=CASE${'&tk=ma~a'.repeat(21)}`,
+    'register=SUSPENSION&recordKind=CASE&search=khoi',
   ])('list refuses the query %s (400)', async (query) => {
     holding('read', ...REGISTERS);
     await request(http()).get(`${BASE}?${query}`).expect(400);

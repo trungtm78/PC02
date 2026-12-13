@@ -8,6 +8,9 @@ import {
 } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
+import { noiVaoWhere } from '../common/tim-kiem/dieu-kien';
+import { KHAI_TIM_KIEM_SO_TAM_DINH_CHI } from '../common/tim-kiem/khai/so-tam-dinh-chi.khai';
 import type { RecordSubject } from '../common/utils/precise-scope';
 import {
   conditionsFilter,
@@ -146,6 +149,8 @@ export interface StayListQuery {
   page?: number;
   /** The "Đã lưu trữ" tab: archived entries only. Otherwise archived entries are left out (L11). */
   archived?: boolean;
+  /** Search tags `key~value` of `KHAI_TIM_KIEM_SO_TAM_DINH_CHI`, `*` for every column; an unknown key is a 400. */
+  tk?: string | readonly string[];
 }
 
 export interface StayListPage {
@@ -167,16 +172,21 @@ function pageOf(asked: number | undefined): number {
 }
 
 /**
- * Reading the registers: a page of one register and one kind of record, and one entry. Both filter with
- * `stayReadWhere` alone.
+ * Reading the registers: a page of one register and one kind of record, and one entry. What may be seen is decided by
+ * `stayReadWhere` alone; the tab and the search tags only narrow it.
  */
 @Injectable()
 export class StayEntryQueryService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly search: BoTimKiem;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.search = new BoTimKiem(prisma, KHAI_TIM_KIEM_SO_TAM_DINH_CHI);
+  }
 
   /**
    * A page of 20 (AC-03): the nearest limitation date first, entries whose limitation is not computed last, then by
    * code, which is unique, so the order is the same on every request and a row never moves between two pages.
+   * `noiVaoWhere` appends each search tag to the AND of the policy: a search can never show more than the policy.
    */
   async list(reader: StayReader, query: StayListQuery): Promise<StayListPage> {
     const page = pageOf(query.page);
@@ -189,6 +199,10 @@ export class StayEntryQueryService {
         },
       ],
     };
+    noiVaoWhere(
+      where as Record<string, unknown>,
+      await this.search.dieuKien(query),
+    );
     const [items, total] = await Promise.all([
       this.prisma.stayEntry.findMany({
         where,
