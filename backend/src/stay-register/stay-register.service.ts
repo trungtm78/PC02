@@ -1,13 +1,18 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
   IncidentStatus,
+  LyDoTamDinhChiVuAn,
   StayEntryStatus,
   StayLimitationMode,
   StayRecordKind,
   StayRegisterKind,
   StaySource,
   type CapDoToiPham,
+  type Case,
+  type CaseInvestigationPhase,
+  type CaseStatus,
   type Incident,
+  type KetQuaPhucHoiVuAn,
   type KetQuaPhucHoiVuViec,
   type LyDoTamDinhChiVuViec,
   type Prisma,
@@ -31,6 +36,7 @@ import {
   assertDecisionDateNotFuture,
   assertFieldsFilled,
   assertKnownDirectoryEntry,
+  assertOccurredNotFuture,
   assertRequiredOnSave,
   assertSanity,
   counterAfterOpening,
@@ -42,6 +48,7 @@ import {
   type StayRequiredField,
   type StaySanityField,
 } from './stay-entry.rules';
+import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import {
   STAY_AUDIT,
   STAY_CHANGE_KIND,
@@ -145,6 +152,129 @@ export interface RestoreIncidentResult {
   status: IncidentStatus;
   /** False when the request key had already restored this entry: nothing was written this time. */
   applied: boolean;
+}
+
+/**
+ * The decision that suspends or discontinues a case, as the legal action (or the edit of a case not under legal actions)
+ * carries it. Every value is optional: an entry opened from a record is saved however incomplete and flagged (BR-27).
+ */
+export interface CaseStayDecision {
+  number?: string | null;
+  /** The calendar day of the decision, as a date-only value (midnight UTC); read as a day in Việt Nam. */
+  date?: Date | null;
+  /** "Lý do": codes of `LyDoTamDinhChiVuAn` for a suspension; the discontinuation register has no catalogue. */
+  reasonCodes?: readonly string[] | null;
+  /** "Căn cứ": the clause (điểm, khoản, điều) and its content. */
+  legalBasisClause?: string | null;
+  legalBasisContent?: string | null;
+}
+
+/** The register's own cells of the opening (the optional group `register` of the action, AC-27). */
+export interface CaseRegisterFields {
+  /** "Phân loại tội phạm": shared with the case (BR-34); the case's when left out. */
+  severity?: CapDoToiPham | null;
+  /** "Ngày xảy ra": shared with the case (BR-34); the case's when left out. */
+  occurredOn?: Date | null;
+  /** "Đơn vị lưu giữ"; the team holding the case when left out. */
+  assignedTeamId?: string | null;
+  /** "Cán bộ quản lý hồ sơ"; the investigator of the case when left out. */
+  custodyOfficerId?: string | null;
+  /** "Tình trạng hồ sơ" (directory entry). */
+  fileStatusId?: string | null;
+}
+
+/** A person accused, as listed on the entry ("Danh sách bị can"). */
+export interface CaseAccusedInput {
+  fullName: string;
+  birthYear?: number | null;
+  prosecutionDecisionNumber?: string | null;
+  prosecutionDecisionDate?: Date | null;
+  stayDecisionNumber?: string | null;
+  stayDecisionDate?: Date | null;
+  /** The subject of THIS case the person is, when known. */
+  subjectId?: string | null;
+}
+
+export interface OpenForCaseInput {
+  register: StayRegisterKind;
+  /**
+   * The case as the caller read it, under its lock, BEFORE it changes the status: the status and the investigation
+   * phase before are kept on the entry (BR-04). The door reads every other column itself.
+   */
+  caseRecord: Pick<Case, 'id' | 'status' | 'investigationPhase'>;
+  decision: CaseStayDecision;
+  registerFields?: CaseRegisterFields | null;
+  accused?: readonly CaseAccusedInput[] | null;
+  /** Against a command sent twice: the same key gives back the same entry (unique on the entry). */
+  requestKey?: string | null;
+}
+
+export interface OpenForCaseResult {
+  entry: StayEntry;
+  /** False when the request key had already opened this entry: nothing was written this time. */
+  created: boolean;
+  /** The limitation date the case held before this opening wrote the entry's (AC-30); left out on a replay. */
+  recordLimitationBefore?: Date | null;
+}
+
+/** The restoration decision of a case (BR-05). */
+export interface CaseRestoreDecision {
+  number?: string | null;
+  /** The calendar day of the decision, as a date-only value (midnight UTC); read as a day in Việt Nam. */
+  date?: Date | null;
+  basis?: string | null;
+  result?: KetQuaPhucHoiVuAn | null;
+}
+
+export interface CloseForCaseInput {
+  register: StayRegisterKind;
+  caseId: string;
+  /** How the entry ends. Restoration only: the move to the discontinuation register is `moveToDiscontinuation`. */
+  outcome: typeof StayEntryStatus.RESTORED;
+  decision: CaseRestoreDecision;
+}
+
+export interface CloseForCaseResult {
+  entry: StayEntry;
+}
+
+/**
+ * The values of an ACTIVE entry that follow its record (BR-34), and its custody, as they were when it ended
+ * (`endSnapshot`): an ended entry no longer follows the record. Days as `YYYY-MM-DD`.
+ */
+interface EndSnapshot {
+  status: StayEntryStatus;
+  sequenceNo: number;
+  severity: CapDoToiPham | null;
+  occurredOn: string | null;
+  receivedOn: string | null;
+  limitationEndsOn: string | null;
+  limitationMode: StayLimitationMode;
+  assignedTeamId: string | null;
+  custodyOfficerId: string | null;
+}
+
+/** What an opening of a case's entry writes, worked out from the input and the case. */
+interface CaseOpeningValues {
+  decisionNumber: string | null;
+  decisionDate: Date | null;
+  reasonCodes: string[];
+  legalBasisClause: string | null;
+  legalBasisContent: string | null;
+  legacyBasis: string | null;
+  crimeId: string | null;
+  content: string | null;
+  receivedOn: Date | null;
+  occurredOn: Date | null;
+  severity: CapDoToiPham | null;
+  limitationEndsOn: Date | null;
+  limitationMode: StayLimitationMode;
+  assignedTeamId: string | null;
+  custodyOfficerId: string | null;
+  fileStatusId: string | null;
+  accused: Prisma.StayEntryAccusedCreateManyEntryInput[];
+  /** The shared columns of the case the register cells change (BR-34). */
+  caseShared: { capDoToiPham?: CapDoToiPham | null; ngayXayRa?: Date | null };
 }
 
 /**
@@ -266,14 +396,51 @@ function refuseReusedKey(): never {
 }
 
 /**
- * The entry a request key already opened: given back when it is this command's own (the same incident, a suspension
- * opened from it), refused as a reused key otherwise.
+ * An opening of an entry from a record: the register, the source, the record, and where an ACTIVE entry holding the
+ * record's place is looked for (BR-02: the register of an incident; both registers of a case, which is in Tạm đình chỉ
+ * or in Đình chỉ, never both: BR-03).
  */
-function replayOf(sent: StayEntry, incidentId: string): SuspendIncidentResult {
+interface EntryOpening {
+  register: StayRegisterKind;
+  source: StaySource;
+  incidentId: string | null;
+  caseId: string | null;
+  holds: Prisma.StayEntryWhereInput;
+}
+
+function incidentOpening(incidentId: string): EntryOpening {
+  return {
+    register: StayRegisterKind.SUSPENSION,
+    source: StaySource.FROM_INCIDENT,
+    incidentId,
+    caseId: null,
+    holds: { incidentId, register: StayRegisterKind.SUSPENSION },
+  };
+}
+
+function caseOpening(register: StayRegisterKind, caseId: string): EntryOpening {
+  return {
+    register,
+    source: StaySource.FROM_CASE,
+    incidentId: null,
+    caseId,
+    holds: { caseId },
+  };
+}
+
+/**
+ * The entry a request key already opened: given back when it is this command's own (the same record, the same
+ * register, opened from it), refused as a reused key otherwise.
+ */
+function replayOf(
+  sent: StayEntry,
+  opening: EntryOpening,
+): { entry: StayEntry; created: false } {
   if (
-    sent.incidentId !== incidentId ||
-    sent.register !== StayRegisterKind.SUSPENSION ||
-    sent.source !== StaySource.FROM_INCIDENT
+    sent.incidentId !== opening.incidentId ||
+    sent.caseId !== opening.caseId ||
+    sent.register !== opening.register ||
+    sent.source !== opening.source
   ) {
     refuseReusedKey();
   }
@@ -311,14 +478,10 @@ async function restoreReplayOf(
   return null;
 }
 
-/** The ACTIVE suspension entry of the incident, if any. */
-function activeSuspensionOf(tx: Tx, incidentId: string) {
+/** The ACTIVE entry that holds the record's place for `opening`, if any. */
+function activeHolderOf(tx: Tx, opening: EntryOpening) {
   return tx.stayEntry.findFirst({
-    where: {
-      incidentId,
-      register: StayRegisterKind.SUSPENSION,
-      status: StayEntryStatus.ACTIVE,
-    },
+    where: { ...opening.holds, status: StayEntryStatus.ACTIVE },
     select: { id: true, code: true },
   });
 }
@@ -338,16 +501,41 @@ function refuseSecondActive(active: { id: string; code: string }): never {
  */
 async function explainUniqueViolation(
   tx: Tx,
-  incidentId: string,
+  opening: EntryOpening,
   requestKey: string | null,
-): Promise<SuspendIncidentResult | null> {
+): Promise<{ entry: StayEntry; created: false } | null> {
   if (requestKey !== null) {
     const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
-    if (sent) return replayOf(sent, incidentId);
+    if (sent) return replayOf(sent, opening);
   }
-  const active = await activeSuspensionOf(tx, incidentId);
+  const active = await activeHolderOf(tx, opening);
   if (active) refuseSecondActive(active);
   return null;
+}
+
+/**
+ * Opens an entry under a savepoint: a unique violation (the request key, or BR-02 raced by another writer) is turned
+ * into the register's answer AND leaves the caller's transaction usable, with the number of the code given back.
+ */
+async function openUnderSavepoint(
+  tx: Tx,
+  opening: EntryOpening,
+  requestKey: string | null,
+  create: () => Promise<StayEntry>,
+): Promise<StayEntry | { entry: StayEntry; created: false }> {
+  await tx.$executeRawUnsafe('SAVEPOINT stay_entry_open');
+  try {
+    const entry = await create();
+    await tx.$executeRawUnsafe('RELEASE SAVEPOINT stay_entry_open');
+    return entry;
+  } catch (error) {
+    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_entry_open');
+    if (isUniqueViolation(error)) {
+      const explained = await explainUniqueViolation(tx, opening, requestKey);
+      if (explained) return explained;
+    }
+    throw error;
+  }
 }
 
 /**
@@ -384,21 +572,28 @@ function assertUnchanged(
 }
 
 /**
- * The suspension entry of the incident a restoration ends, its row locked after the incident's (the order every
- * command of the door takes): the one `where` picks, or `RECORD_NOT_IN_REGISTER` (the one place that code is raised).
+ * The entry of the record in `register` a closing ends, its row locked after the record's (the order every command of
+ * the door takes): the one `where` picks, or `RECORD_NOT_IN_REGISTER` (the one place that code is raised).
  */
-async function lockedSuspensionEntry(
+async function lockedEntry(
   tx: Tx,
-  incidentId: string,
+  record: StayRecordRef,
+  register: StayRegisterKind,
   where: { id: string } | { status: StayEntryStatus },
 ): Promise<StayEntry> {
   const found = await tx.stayEntry.findFirst({
-    where: { incidentId, register: StayRegisterKind.SUSPENSION, ...where },
+    where: {
+      ...(record.kind === StayRecordKind.INCIDENT
+        ? { incidentId: record.id }
+        : { caseId: record.id }),
+      register,
+      ...where,
+    },
     select: { id: true },
   });
   if (!found) {
     throw new StayRuleError(STAY_ERROR.RECORD_NOT_IN_REGISTER, {
-      recordKind: StayRecordKind.INCIDENT,
+      recordKind: record.kind,
     });
   }
   await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id = ${found.id} FOR NO KEY UPDATE`;
@@ -449,17 +644,18 @@ export class StayRegisterService {
     now: Date = new Date(),
   ): Promise<SuspendIncidentResult> {
     const incident = await lockIncident(tx, input.incidentId);
+    const opening = incidentOpening(incident.id);
 
     // After the lock: a command resent while the first was running reads what the first wrote.
     const requestKey = trimmed(input.requestKey);
     if (requestKey !== null) {
       const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
-      if (sent) return replayOf(sent, incident.id);
+      if (sent) return replayOf(sent, opening);
     }
 
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
 
-    const active = await activeSuspensionOf(tx, incident.id);
+    const active = await activeHolderOf(tx, opening);
     if (active) refuseSecondActive(active);
     assertIncidentTransition(incident.status, IncidentStatus.TAM_DINH_CHI);
 
@@ -489,32 +685,18 @@ export class StayRegisterService {
       existingEntries,
     });
 
-    // Under a savepoint: a unique violation is turned into the register's code AND leaves the caller's transaction
-    // usable, with the number of the code given back.
-    await tx.$executeRawUnsafe('SAVEPOINT stay_entry_open');
-    let entry: StayEntry;
-    try {
-      entry = await this.createSuspensionEntry(tx, {
+    const opened = await openUnderSavepoint(tx, opening, requestKey, () =>
+      this.createSuspensionEntry(tx, {
         incident,
         values,
         sequenceNo,
         requestKey,
         actor,
         now,
-      });
-      await tx.$executeRawUnsafe('RELEASE SAVEPOINT stay_entry_open');
-    } catch (error) {
-      await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_entry_open');
-      if (isUniqueViolation(error)) {
-        const explained = await explainUniqueViolation(
-          tx,
-          incident.id,
-          requestKey,
-        );
-        if (explained) return explained;
-      }
-      throw error;
-    }
+      }),
+    );
+    if ('created' in opened) return opened;
+    const entry = opened;
     const { code } = entry;
 
     await tx.incident.update({
@@ -651,10 +833,12 @@ export class StayRegisterService {
     // The entry the person opened is compared before the incident's status: of two people restoring it, the second is
     // told that it changed, not that the incident is no longer suspended.
     const named = trimmed(input.entryId);
+    const record = { kind: StayRecordKind.INCIDENT, id: incident.id };
+    const suspension = StayRegisterKind.SUSPENSION;
     const opened =
       named === null
         ? null
-        : await lockedSuspensionEntry(tx, incident.id, { id: named });
+        : await lockedEntry(tx, record, suspension, { id: named });
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
     if (opened) assertUnchanged(input.expectedEntryUpdatedAt, opened.updatedAt);
     assertIncidentTransition(
@@ -664,7 +848,7 @@ export class StayRegisterService {
     );
     const entry =
       opened ??
-      (await lockedSuspensionEntry(tx, incident.id, {
+      (await lockedEntry(tx, record, suspension, {
         status: StayEntryStatus.ACTIVE,
       }));
     if (!opened) assertUnchanged(input.expectedEntryUpdatedAt, entry.updatedAt);
@@ -821,6 +1005,229 @@ export class StayRegisterService {
       tx,
     );
     return { entry: ended, status: target, applied: true };
+  }
+
+  /**
+   * Opens the entry of a case in `register` (AC-27, K-03), in the caller's transaction: the execution of a legal action,
+   * or the edit of a case not under legal actions. The case locked, the request key, no ACTIVE entry of the case in
+   * either register (BR-02, BR-03), what was sent checked (BR-27: incomplete is saved and flagged, nonsense is refused),
+   * then the entry (source FROM_CASE, the status AND the investigation phase before (BR-04), "Lần thứ" by BR-07, a code
+   * by BR-25, the accused in order) and the legacy columns of the case the legal actions never wrote (BR-21, AC-30),
+   * with the shared cells the register group changed (BR-34). The status and phase of the case are NOT written here:
+   * the caller moves the case, in the same transaction.
+   *
+   * @param now the clock: "today" of the date checks, and the year of the code of an entry without a decision date.
+   */
+  async openForCase(
+    tx: Tx,
+    input: OpenForCaseInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<OpenForCaseResult> {
+    const record = await lockCase(tx, input.caseRecord.id);
+    const opening = caseOpening(input.register, record.id);
+
+    // After the lock: a command resent while the first was running reads what the first wrote.
+    const requestKey = trimmed(input.requestKey);
+    if (requestKey !== null) {
+      const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
+      if (sent) return replayOf(sent, opening);
+    }
+    const active = await activeHolderOf(tx, opening);
+    if (active) refuseSecondActive(active);
+
+    const values = await caseOpeningValues(tx, record, input, now);
+    const suspension = input.register === StayRegisterKind.SUSPENSION;
+    const sequenceNo = nextSequenceNo({
+      // The case counts its suspensions only; its discontinuations are counted by their entries.
+      recordCounter: suspension ? record.soLanTamDinhChi : 0,
+      existingEntries: await tx.stayEntry.count({
+        where: { caseId: record.id, register: input.register },
+      }),
+    });
+    const previousStatus = input.caseRecord.status;
+    const previousInvestigationPhase = input.caseRecord.investigationPhase;
+
+    const opened = await openUnderSavepoint(tx, opening, requestKey, () =>
+      this.createCaseEntry(tx, {
+        register: input.register,
+        caseId: record.id,
+        record,
+        values,
+        sequenceNo,
+        previousStatus,
+        previousInvestigationPhase,
+        requestKey,
+        actor,
+        now,
+      }),
+    );
+    if ('created' in opened) return opened;
+    const entry = opened;
+
+    const columns = suspension
+      ? {
+          soQuyetDinhTamDinhChi: values.decisionNumber,
+          ngayTamDinhChi: values.decisionDate,
+          lyDoTamDinhChiVuAn: values.reasonCodes as LyDoTamDinhChiVuAn[],
+          canCuTamDinhChiVuAn: values.legacyBasis,
+          soLanTamDinhChi: counterAfterOpening(
+            record.soLanTamDinhChi,
+            sequenceNo,
+          ),
+        }
+      : {
+          soQDDinhChiVuAn: values.decisionNumber,
+          ngayDinhChiVuAn: values.decisionDate,
+        };
+    await tx.case.update({
+      where: { id: record.id },
+      data: {
+        ...values.caseShared,
+        ...columns,
+        // One value with the entry (BR-34, AC-30): no date on the entry is no date on the case either.
+        ngayHetThoiHieu: values.limitationEndsOn,
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.CREATE,
+        newValue: {
+          source: entry.source,
+          sequenceNo,
+          previousStatus,
+          previousInvestigationPhase,
+        },
+        changedById: actor.id,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_CREATED,
+        subject: entrySubjectOf(input.register),
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          register: entry.register,
+          recordKind: entry.recordKind,
+          source: entry.source,
+          caseId: record.id,
+          sequenceNo,
+          previousStatus,
+          previousInvestigationPhase,
+          accusedCount: values.accused.length,
+          recordColumns: [
+            ...Object.keys(values.caseShared),
+            ...Object.keys(columns),
+            'ngayHetThoiHieu',
+          ],
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return {
+      entry,
+      created: true,
+      recordLimitationBefore: record.ngayHetThoiHieu,
+    };
+  }
+
+  /**
+   * Closes the ACTIVE entry of a case in `register` by restoration (BR-05, K-03), in the caller's transaction: the case
+   * locked, then the entry; the decision number, date and basis given, the date neither after today nor before the
+   * decision of the entry. The entry ends RESTORED with the decision, when it ended and the values it ended with
+   * (`endSnapshot`: it no longer follows the case, BR-34); the restoration columns of the case are written (BR-21,
+   * AC-30). The status and phase of the case (back to Đang điều tra, phase Phục hồi) are the caller's to write.
+   *
+   * @param now the clock: "today" of the date checks, and the end of the entry.
+   */
+  async closeForCase(
+    tx: Tx,
+    input: CloseForCaseInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<CloseForCaseResult> {
+    const record = await lockCase(tx, input.caseId);
+    const entry = await lockedEntry(
+      tx,
+      { kind: StayRecordKind.CASE, id: record.id },
+      input.register,
+      { status: StayEntryStatus.ACTIVE },
+    );
+    const endedStatus = transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: true,
+      },
+      'RESTORE',
+    );
+
+    const restoreDecisionNumber = trimmed(input.decision.number);
+    const restoreDecisionDate = calendarDay(input.decision.date);
+    const restoreBasis = trimmed(input.decision.basis);
+    assertFieldsFilled(
+      { restoreDecisionNumber, restoreDecisionDate, restoreBasis },
+      RESTORE_REQUIRED,
+    );
+    // Filled, as just asserted.
+    const decisionDay = restoreDecisionDate as Date;
+    assertDecisionDateNotFuture('restoreDecisionDate', decisionDay, now);
+    assertRestoreNotBeforeSuspension(decisionDay, entry.decisionDate);
+    const restoreResult = input.decision.result ?? null;
+
+    const ended = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        status: endedStatus,
+        restoreDecisionNumber,
+        restoreDecisionDate: decisionDay,
+        restoreBasis,
+        restoreResult,
+        endedAt: now,
+        endSnapshot: endSnapshotOf(entry) as unknown as Prisma.InputJsonObject,
+      },
+    });
+    await tx.case.update({
+      where: { id: record.id },
+      data: {
+        soQuyetDinhPhucHoi: restoreDecisionNumber,
+        ngayPhucHoi: decisionDay,
+        canCuPhucHoiVuAn: restoreBasis,
+        ketQuaPhucHoiVuAn: restoreResult,
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.RESTORE,
+        oldValue: { status: entry.status },
+        newValue: { status: endedStatus },
+        changedById: actor.id,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_RESTORED,
+        subject: entrySubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          caseId: record.id,
+          register: entry.register,
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return { entry: ended };
   }
 
   /**
@@ -1020,6 +1427,257 @@ export class StayRegisterService {
       },
     };
   }
+
+  /** The entry of a case, with its code and its accused; the code's number is taken in the same savepoint as the entry. */
+  private async createCaseEntry(
+    tx: Tx,
+    opening: {
+      register: StayRegisterKind;
+      caseId: string;
+      record: Case;
+      values: CaseOpeningValues;
+      sequenceNo: number;
+      previousStatus: CaseStatus;
+      previousInvestigationPhase: CaseInvestigationPhase | null;
+      requestKey: string | null;
+      actor: StayActor;
+      now: Date;
+    },
+  ): Promise<StayEntry> {
+    const { register, record, values, actor, now } = opening;
+    const flags = entryFlags(StaySource.FROM_CASE, {
+      recordKind: StayRecordKind.CASE,
+      crimeId: values.crimeId,
+      content: values.content,
+      decisionNumber: values.decisionNumber,
+      decisionDate: values.decisionDate,
+      assignedTeamId: values.assignedTeamId,
+    });
+    const code = await nextStayCode(tx, register, values.decisionDate, now);
+    return tx.stayEntry.create({
+      data: {
+        code,
+        register,
+        recordKind: StayRecordKind.CASE,
+        caseId: opening.caseId,
+        source: StaySource.FROM_CASE,
+        sequenceNo: opening.sequenceNo,
+        previousStatus: opening.previousStatus,
+        previousInvestigationPhase: opening.previousInvestigationPhase,
+        crimeId: values.crimeId,
+        content: values.content,
+        receivedOn: values.receivedOn,
+        occurredOn: values.occurredOn,
+        severity: values.severity,
+        limitationEndsOn: values.limitationEndsOn,
+        limitationMode: values.limitationMode,
+        prosecutionDecisionNumber: trimmed(record.soQuyetDinhKhoiTo),
+        prosecutionDecisionDate: calendarDay(record.ngayKhoiTo),
+        decisionNumber: values.decisionNumber,
+        decisionDate: values.decisionDate,
+        reasonCodes: values.reasonCodes,
+        legalBasisClause: values.legalBasisClause,
+        legalBasisContent: values.legalBasisContent,
+        assignedTeamId: values.assignedTeamId,
+        custodyOfficerId: values.custodyOfficerId,
+        fileStatusId: values.fileStatusId,
+        // The action requires the basis: an entry without one is incomplete too.
+        missingInfo:
+          flags.missingInfo ||
+          (values.legalBasisClause === null &&
+            values.legalBasisContent === null),
+        missingDecision: flags.missingDecision,
+        officerUnassigned: values.custodyOfficerId === null,
+        everLinked: true,
+        requestKey: opening.requestKey,
+        createdById: actor.id,
+        accused: { createMany: { data: values.accused } },
+      },
+    });
+  }
+}
+
+/** The audit subject of an entry of `register`. */
+function entrySubjectOf(
+  register: StayRegisterKind,
+): 'SuspensionEntry' | 'DiscontinuationEntry' {
+  return register === StayRegisterKind.SUSPENSION
+    ? 'SuspensionEntry'
+    : 'DiscontinuationEntry';
+}
+
+/** The values an entry ends with (`endSnapshot`). */
+function endSnapshotOf(entry: StayEntry): EndSnapshot {
+  return {
+    status: entry.status,
+    sequenceNo: entry.sequenceNo,
+    severity: entry.severity,
+    occurredOn: dateOnlyText(entry.occurredOn),
+    receivedOn: dateOnlyText(entry.receivedOn),
+    limitationEndsOn: dateOnlyText(entry.limitationEndsOn),
+    limitationMode: entry.limitationMode,
+    assignedTeamId: entry.assignedTeamId,
+    custodyOfficerId: entry.custodyOfficerId,
+  };
+}
+
+/** A date-only column as `YYYY-MM-DD`; `null` for none. */
+function dateOnlyText(value: Date | null): string | null {
+  return value ? value.toISOString().slice(0, 10) : null;
+}
+
+/** Whether a directory item serves records of `kind` (no `metadata.recordKinds` = every kind). */
+function directoryServes(
+  metadata: Prisma.JsonValue,
+  kind: StayRecordKind,
+): boolean {
+  const kinds =
+    metadata !== null &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata)
+      ? metadata.recordKinds
+      : undefined;
+  return !Array.isArray(kinds) || kinds.includes(kind);
+}
+
+/** `known` holds `id` when `find` found it: what `assertKnownDirectoryEntry` reads. Empty is not asked. */
+async function assertFound(
+  field: string,
+  id: string | null,
+  find: (id: string) => Promise<boolean>,
+): Promise<void> {
+  if (id === null) return;
+  assertKnownDirectoryEntry(field, id, (await find(id)) ? [id] : []);
+}
+
+/**
+ * What an opening of `record`'s entry writes (the case read under its lock): the decision sent (nothing inherited from
+ * the case: the columns of an earlier suspension are not this one's), the register group over the case's own values,
+ * the accused. Refused: a team, an officer, a file status, a reason or a subject that does not exist (or not for a
+ * case, or not of this case), an accused without a name, and the nonsense of BR-27 among what was sent.
+ */
+async function caseOpeningValues(
+  tx: Tx,
+  record: Case,
+  input: OpenForCaseInput,
+  now: Date,
+): Promise<CaseOpeningValues> {
+  const { decision } = input;
+  const fields = input.registerFields ?? {};
+  const given: StaySanityField[] = [];
+
+  const decisionNumber = trimmed(decision.number);
+  if (decisionNumber !== null) given.push('decisionNumber');
+  const decisionDate = calendarDay(decision.date);
+  if (decisionDate !== null) given.push('decisionDate');
+  const reasonCodes = [...(decision.reasonCodes ?? [])];
+  if (input.register === StayRegisterKind.SUSPENSION) {
+    const catalogue = Object.values(LyDoTamDinhChiVuAn);
+    for (const code of reasonCodes)
+      assertKnownDirectoryEntry('reasonCodes', code, catalogue);
+  }
+  const legalBasisClause = trimmed(decision.legalBasisClause);
+  const legalBasisContent = trimmed(decision.legalBasisContent);
+
+  const severity = fields.severity ?? record.capDoToiPham;
+  const chosenOccurredOn = calendarDay(fields.occurredOn);
+  if (chosenOccurredOn !== null) {
+    given.push('occurredOn');
+    assertOccurredNotFuture(chosenOccurredOn, now);
+  }
+  const occurredOn = chosenOccurredOn ?? calendarDay(record.ngayXayRa);
+  const receivedOn = calendarDay(record.receiveDate);
+  const caseShared: CaseOpeningValues['caseShared'] = {};
+  if (severity !== record.capDoToiPham) caseShared.capDoToiPham = severity;
+  if (
+    chosenOccurredOn !== null &&
+    dateOnlyText(chosenOccurredOn) !==
+      dateOnlyText(calendarDay(record.ngayXayRa))
+  )
+    caseShared.ngayXayRa = chosenOccurredOn;
+
+  const chosenTeamId = trimmed(fields.assignedTeamId);
+  await assertFound('assignedTeamId', chosenTeamId, async (id) =>
+    Boolean(await tx.team.findUnique({ where: { id }, select: { id: true } })),
+  );
+  const chosenOfficerId = trimmed(fields.custodyOfficerId);
+  await assertFound('custodyOfficerId', chosenOfficerId, async (id) =>
+    Boolean(await tx.user.findUnique({ where: { id }, select: { id: true } })),
+  );
+  const fileStatusId = trimmed(fields.fileStatusId);
+  await assertFound('fileStatusId', fileStatusId, async (id) => {
+    const item = await tx.directory.findFirst({
+      where: { id, type: STAY_DIRECTORY_TYPE.FILE_STATUS, isActive: true },
+      select: { metadata: true },
+    });
+    return item !== null && directoryServes(item.metadata, StayRecordKind.CASE);
+  });
+
+  const accused: Prisma.StayEntryAccusedCreateManyEntryInput[] = [];
+  for (const [index, person] of (input.accused ?? []).entries()) {
+    const fullName = trimmed(person.fullName);
+    assertFieldsFilled({ fullName }, ['fullName']);
+    const subjectId = trimmed(person.subjectId);
+    await assertFound('subjectId', subjectId, async (id) =>
+      Boolean(
+        await tx.subject.findFirst({
+          where: { id, caseId: record.id, deletedAt: null },
+          select: { id: true },
+        }),
+      ),
+    );
+    accused.push({
+      fullName: fullName as string,
+      birthYear: person.birthYear ?? null,
+      prosecutionDecisionNumber: trimmed(person.prosecutionDecisionNumber),
+      prosecutionDecisionDate: calendarDay(person.prosecutionDecisionDate),
+      stayDecisionNumber: trimmed(person.stayDecisionNumber),
+      stayDecisionDate: calendarDay(person.stayDecisionDate),
+      subjectId,
+      position: index + 1,
+    });
+  }
+  if (accused.length > 0) given.push('accused');
+
+  assertSanity(
+    {
+      decisionNumber,
+      decisionDate,
+      receivedOn,
+      occurredOn,
+      accusedBirthYears: accused.map((person) => person.birthYear ?? null),
+    },
+    { today: now, changed: given },
+  );
+
+  const limitation = computeLimitation({
+    severity,
+    occurredOn,
+    receivedOn,
+    years: (await readStaySettings(tx)).limitationYears,
+  });
+  return {
+    decisionNumber,
+    decisionDate,
+    reasonCodes,
+    legalBasisClause,
+    legalBasisContent,
+    legacyBasis: legacyBasisText(legalBasisClause, legalBasisContent),
+    // The crime the case was prosecuted for, once it was; the crime first identified before.
+    crimeId: record.toiDanhChinhKhoiToId ?? record.crimeChinhId,
+    content: trimmed(record.moTaChiTiet) ?? trimmed(record.name),
+    receivedOn,
+    occurredOn,
+    severity,
+    limitationEndsOn: limitation.endsOn,
+    // Not computable: no date, and the mode the rule will take once it is (the schema's default).
+    limitationMode: limitation.mode ?? StayLimitationMode.BY_OCCURRENCE,
+    assignedTeamId: chosenTeamId ?? record.assignedTeamId,
+    custodyOfficerId: chosenOfficerId ?? record.investigatorId,
+    fileStatusId,
+    accused,
+    caseShared,
+  };
 }
 
 /**
@@ -1107,10 +1765,19 @@ export async function writeRecordLimitation(
 async function lockIncident(tx: Tx, incidentId: string): Promise<Incident> {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM "incidents" WHERE id = ${incidentId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
-  if (locked.length === 0) {
-    throw new StayRuleError(STAY_ERROR.RECORD_NOT_FOUND, {
-      recordKind: StayRecordKind.INCIDENT,
-    });
-  }
+  if (locked.length === 0) refuseMissingRecord(StayRecordKind.INCIDENT);
   return tx.incident.findUniqueOrThrow({ where: { id: incidentId } });
+}
+
+/** The case's row, locked as `lockIncident` locks an incident; `RECORD_NOT_FOUND` when absent or deleted. */
+async function lockCase(tx: Tx, caseId: string): Promise<Case> {
+  const locked = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "cases" WHERE id = ${caseId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
+  if (locked.length === 0) refuseMissingRecord(StayRecordKind.CASE);
+  return tx.case.findUniqueOrThrow({ where: { id: caseId } });
+}
+
+/** The record is absent or deleted (the one place that code is raised). */
+function refuseMissingRecord(recordKind: StayRecordKind): never {
+  throw new StayRuleError(STAY_ERROR.RECORD_NOT_FOUND, { recordKind });
 }
