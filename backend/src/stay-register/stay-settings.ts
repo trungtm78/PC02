@@ -176,7 +176,8 @@ export function checkStaySettingValue(
   key: StaySettingKey,
   raw: string,
 ): StaySettingCheck {
-  const text = raw.trim();
+  // The route takes `@Body("value")` unvalidated, so a JSON number or null can arrive: read it as text, never throw.
+  const text = String(raw ?? '').trim();
   if (!/^\d+$/.test(text)) return { ok: false, reason: 'NOT_POSITIVE' };
   const value = Number(text);
   if (value < 1) return { ok: false, reason: 'NOT_POSITIVE' };

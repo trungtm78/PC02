@@ -113,6 +113,15 @@ describe('checkStaySettingValue: one value of one key', () => {
   const years = K.NAM_THOI_HIEU_IT_NGHIEM_TRONG;
   const days = K.NHAC_LAI_HET_THOI_HIEU_NGAY;
 
+  it('never throws on a value that is not a string (the route does not validate the body): a number is read as text, the rest is refused', () => {
+    // `@Body('value')` is not validated, so JSON can carry a number, a boolean, null or an object.
+    expect(checkStaySettingValue(years, 7 as unknown as string)).toEqual({ ok: true, value: 7 });
+    expect(checkStaySettingValue(years, 0 as unknown as string)).toEqual({ ok: false, reason: 'NOT_POSITIVE' });
+    for (const odd of [true, null, undefined, {}, [], 1.5] as unknown[]) {
+      expect(checkStaySettingValue(years, odd as string)).toEqual({ ok: false, reason: 'NOT_POSITIVE' });
+    }
+  });
+
   it('accepts a positive whole number and normalises it (spaces, leading zeros)', () => {
     expect(checkStaySettingValue(years, '6')).toEqual({ ok: true, value: 6 });
     expect(checkStaySettingValue(years, ' 06 ')).toEqual({
