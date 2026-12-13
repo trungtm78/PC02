@@ -631,6 +631,16 @@ export function creatorFilter(
   return options.whenTeamOnly === 'has-creator' ? { createdById: { not: null } } : null;
 }
 
+/**
+ * ONE condition to AND from the conditions `scopeConditions` / `actionConditions` return: `null` = no restriction,
+ * `[]` = the "nothing at all" filter, otherwise their OR. Never hand `OR: []` to Prisma: nested in an AND it matches
+ * every row.
+ */
+export function conditionsFilter(conditions: Record<string, unknown>[] | null): Record<string, unknown> | null {
+  if (conditions === null) return null;
+  return conditions.length === 0 ? { id: NO_ACCESS_SENTINEL } : { OR: conditions };
+}
+
 /** True for the filter the helpers return to say "nothing at all" (so callers need not know how it is spelled). */
 export function isNoAccessFilter(filter: Record<string, unknown> | null | undefined): boolean {
   return !!filter && filter.id === NO_ACCESS_SENTINEL;

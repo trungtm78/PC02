@@ -21,6 +21,7 @@ import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { nextStayCode } from './stay-entry-code';
+import { entryNotFound } from './stay-entry-query.service';
 import {
   assertCanDelete,
   assertKnownDirectoryEntry,
@@ -351,7 +352,7 @@ async function reachableEntry(
     !reaches(entry, scope, 'read', entry.register) ||
     !actsOn(entry)
   ) {
-    throw new StayRuleError(STAY_ERROR.ENTRY_NOT_FOUND);
+    entryNotFound();
   }
   return entry;
 }
