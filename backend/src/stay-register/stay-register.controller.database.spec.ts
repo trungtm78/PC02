@@ -14,9 +14,12 @@ import { dangKyBoLocLoi } from '../common/filters/dang-ky-bo-loc-loi';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TeamsService } from '../teams/teams.service';
+import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
+import { StayLimitationService } from './stay-limitation.service';
 import { StayRegisterController } from './stay-register.controller';
+import { StayReviewService } from './stay-review.service';
 
 /**
  * AC-74 per register, on PostgreSQL with the real services, guards and scope, with permissions by team NOT enforced:
@@ -27,7 +30,7 @@ import { StayRegisterController } from './stay-register.controller';
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
 
-const ACTIONS = ['read', 'write', 'edit', 'delete'] as const;
+const ACTIONS = ['read', 'write', 'edit', 'delete', 'recordReview'] as const;
 const SUBJECTS = ['SuspensionEntry', 'DiscontinuationEntry'] as const;
 const BASE = '/stay-register/entries';
 /** The year of the decisions of this spec: its own, so that no other spec counts the same codes. */
@@ -120,6 +123,16 @@ run(
         })
       ).id;
 
+      id.conclusion = (
+        await db.directory.create({
+          data: {
+            type: STAY_DIRECTORY_TYPE.REVIEW_CONCLUSION,
+            code: `${tag}-KL`,
+            name: `${tag} KL`,
+          },
+        })
+      ).id;
+
       const all = (subject: string) =>
         ACTIONS.map((action) => `${action}:${subject}`);
       const people: Record<string, string[]> = {
@@ -159,6 +172,8 @@ run(
         providers: [
           StayEntryCommandService,
           StayEntryQueryService,
+          StayLimitationService,
+          StayReviewService,
           AuditService,
           { provide: PrismaService, useValue: prisma },
           {
@@ -230,6 +245,7 @@ run(
         where: { role: { name: { startsWith: tag } } },
       });
       await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+      await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
       await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
       await db.$disconnect();
@@ -292,6 +308,46 @@ run(
         where: { id: entry.id },
       });
       expect(stored.updatedAt.toISOString()).toBe(entry.updatedAt);
+    });
+
+    it('records and corrects a review only with "recordReview" of the register of the entry, through the real guards', async () => {
+      const entry = await entryOf('DISCONTINUATION');
+      const body = {
+        expectedUpdatedAt: entry.updatedAt,
+        conclusionId: id.conclusion,
+      };
+      const reviews = `${BASE}/${entry.id}/reviews`;
+      // Neither register right: not found. Read without recordReview: 403.
+      const hidden = await as('suspensionOnly').post(reviews).send(body);
+      expect([hidden.status, errorCode(hidden.body)]).toEqual([
+        404,
+        'STAY_ENTRY_NOT_FOUND',
+      ]);
+      await as('suspensionOnly').get(reviews).expect(404);
+      await as('readsDiscontinuation').post(reviews).send(body).expect(403);
+      expect(
+        await db.stayEntryReview.count({ where: { entryId: entry.id } }),
+      ).toBe(0);
+
+      const made = await as('both').post(reviews).send(body).expect(201);
+      const { review, updatedAt } = made.body as {
+        review: { id: string };
+        updatedAt: string;
+      };
+      await as('readsDiscontinuation')
+        .post(`${reviews}/${review.id}/correction`)
+        .send({ expectedUpdatedAt: updatedAt, content: 'x' })
+        .expect(403);
+      await as('both')
+        .post(`${reviews}/${review.id}/correction`)
+        .send({ expectedUpdatedAt: updatedAt, content: 'x' })
+        .expect(201);
+      const history = await as('readsDiscontinuation').get(reviews).expect(200);
+      expect(
+        (history.body as { items: { corrected: boolean }[] }).items.map(
+          (row) => row.corrected,
+        ),
+      ).toEqual([false, true]);
     });
 
     it('the search tags reach the list through the route and only narrow it (AC-03)', async () => {

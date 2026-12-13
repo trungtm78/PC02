@@ -1758,6 +1758,30 @@ export async function writeRecordLimitation(
 }
 
 /**
+ * The legacy review columns of a record ("đã rà soát" and its date: `daRaSoatVV` / `ngayRaSoatVV` of an incident,
+ * `daRaSoat` / `ngayRaSoat` of a case) set from the latest review that counts of its ACTIVE suspension entry; `null`
+ * when none counts any more (BR-21). Here for the same reason as `writeRecordLimitation`.
+ */
+export async function writeRecordReview(
+  tx: Tx,
+  record: StayRecordRef,
+  reviewedOn: Date | null,
+): Promise<void> {
+  const reviewed = reviewedOn !== null;
+  if (record.kind === StayRecordKind.INCIDENT) {
+    await tx.incident.update({
+      where: { id: record.id },
+      data: { daRaSoatVV: reviewed, ngayRaSoatVV: reviewedOn },
+    });
+    return;
+  }
+  await tx.case.update({
+    where: { id: record.id },
+    data: { daRaSoat: reviewed, ngayRaSoat: reviewedOn },
+  });
+}
+
+/**
  * The incident's row, locked for the rest of the transaction; `RECORD_NOT_FOUND` when absent or deleted. `FOR NO KEY
  * UPDATE`: two commands on the incident still wait for each other, while rows of other tables that merely point at it
  * (a foreign-key check takes KEY SHARE) are not held up.

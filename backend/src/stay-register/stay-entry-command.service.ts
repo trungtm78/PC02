@@ -408,7 +408,10 @@ function refuseChangedEntry(entry: StayEntry): never {
 }
 
 /** BR-20: the entry the person acted on is the one stored, else 409 with the stamp stored now. */
-function assertSameStamp(entry: StayEntry, expected: string | Date): void {
+export function assertSameStamp(
+  entry: StayEntry,
+  expected: string | Date,
+): void {
   if (new Date(expected).getTime() !== entry.updatedAt.getTime())
     refuseChangedEntry(entry);
 }

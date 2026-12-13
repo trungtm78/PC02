@@ -29,6 +29,10 @@ import {
   DeleteStayEntryQueryDto,
   ListStayEntriesQueryDto,
 } from './dto/stay-entry-query.dto';
+import {
+  CorrectStayReviewDto,
+  CreateStayReviewDto,
+} from './dto/stay-review.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import {
@@ -36,8 +40,9 @@ import {
   StayEntryQueryService,
 } from './stay-entry-query.service';
 import type { StayActor } from './stay-register.service';
+import { StayReviewService } from './stay-review.service';
 
-type Action = 'read' | 'write' | 'edit' | 'delete';
+type Action = 'read' | 'write' | 'edit' | 'delete' | 'recordReview';
 
 /** The guard of a route that serves both registers: who holds `action` of neither is refused at the door. */
 const ofEitherRegister = (action: Action) =>
@@ -80,6 +85,7 @@ export class StayRegisterController {
     private readonly commands: StayEntryCommandService,
     private readonly queries: StayEntryQueryService,
     private readonly prisma: PrismaService,
+    private readonly reviews: StayReviewService,
   ) {
     this.governance = new CaseGovernanceService(prisma);
   }
@@ -156,6 +162,42 @@ export class StayRegisterController {
       id,
       query.expectedUpdatedAt,
     );
+  }
+
+  /** The review rows of an entry ("Rà soát"); the read policy inside the review service decides, as for the detail. */
+  @Get(':id/reviews')
+  @ofEitherRegister('read')
+  reviewHistory(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.reviews.history({ id: user.id }, id);
+  }
+
+  /** "Ghi nhận rà soát" (L7). A review row has no edit nor delete route: it is add-only (BR-13). */
+  @Post(':id/reviews')
+  @ofEitherRegister('recordReview')
+  async recordReview(
+    @Param('id') id: string,
+    @Body() body: CreateStayReviewDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'recordReview');
+    return this.reviews.record(actorOf(user, req), scope, id, body);
+  }
+
+  /** "Đính chính": the way to take back a wrong row, by adding one that names it. */
+  @Post(':id/reviews/:reviewId/correction')
+  @ofEitherRegister('recordReview')
+  async correctReview(
+    @Param('id') id: string,
+    @Param('reviewId') reviewId: string,
+    @Body() body: CorrectStayReviewDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'recordReview');
+    return this.reviews.correct(actorOf(user, req), scope, id, reviewId, body);
   }
 
   /** 403 unless the person holds `action` on the resource of `register` (the guard only saw "either register"). */

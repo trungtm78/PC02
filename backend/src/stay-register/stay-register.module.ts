@@ -7,6 +7,7 @@ import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
 import { StayRegisterController } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
+import { StayReviewService } from './stay-review.service';
 import { StayImportController } from './stay-import/stay-import.controller';
 
 /**
@@ -23,6 +24,7 @@ import { StayImportController } from './stay-import/stay-import.controller';
     StayEntryCommandService,
     StayEntryQueryService,
     StayLimitationService,
+    StayReviewService,
   ],
   // StayLimitationService: the case and incident edits keep an ACTIVE entry and its record one value (BR-34).
   exports: [StayRegisterService, StayLimitationService],

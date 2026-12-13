@@ -146,6 +146,15 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     reason:
       'Sets the legacy limitation column to the end date of the ACTIVE entry when either side is edited (BR-21, BR-34); no status.',
   },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'writeRecordReview',
+    writes: { registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Sets the legacy review columns from the reviews of the ACTIVE suspension entry (L7, BR-21); no status.',
+  },
   // ── The incidents module ──
   {
     file: 'incidents/incidents.service.ts',

@@ -28,6 +28,7 @@ import {
   StayEntryQueryService,
 } from './stay-entry-query.service';
 import { StayRegisterController } from './stay-register.controller';
+import { StayReviewService } from './stay-review.service';
 
 /**
  * The routes of the two stay registers (AC-74, AC-81): behind the `stay-register` switch, a permission of the register
@@ -51,7 +52,7 @@ const BASE = '/stay-register/entries';
 interface Route {
   handler: string;
   method: Method;
-  action: 'read' | 'write' | 'edit' | 'delete';
+  action: 'read' | 'write' | 'edit' | 'delete' | 'recordReview';
   path: (register: Register) => string;
   body?: (register: Register) => object;
   status: number;
@@ -61,7 +62,10 @@ interface Route {
     | 'create'
     | 'update'
     | 'deletionImpact'
-    | 'remove';
+    | 'remove'
+    | 'history'
+    | 'record'
+    | 'correct';
 }
 
 const ROUTES: Route[] = [
@@ -115,7 +119,36 @@ const ROUTES: Route[] = [
     status: 200,
     reaches: 'remove',
   },
+  {
+    handler: 'reviewHistory',
+    method: 'get',
+    action: 'read',
+    path: () => `${BASE}/e1/reviews`,
+    status: 200,
+    reaches: 'history',
+  },
+  {
+    handler: 'recordReview',
+    method: 'post',
+    action: 'recordReview',
+    path: () => `${BASE}/e1/reviews`,
+    body: () => ({ expectedUpdatedAt: STAMP, conclusionId: 'd1' }),
+    status: 201,
+    reaches: 'record',
+  },
+  {
+    handler: 'correctReview',
+    method: 'post',
+    action: 'recordReview',
+    path: () => `${BASE}/e1/reviews/r1/correction`,
+    body: () => ({ expectedUpdatedAt: STAMP, content: 'x' }),
+    status: 201,
+    reaches: 'correct',
+  },
 ];
+
+/** The reads of one entry: the read policy inside the services decides them, not the controller. */
+const DECIDED_BY_THE_READ_POLICY = ['detail', 'reviewHistory'];
 
 describe('StayRegisterController: what each route declares', () => {
   const handlerOf = (name: string) =>
@@ -175,7 +208,12 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     deletionImpact: jest.fn(),
   };
   const queries = { list: jest.fn(), detail: jest.fn() };
-  const services = { ...commands, ...queries };
+  const reviews = {
+    history: jest.fn(),
+    record: jest.fn(),
+    correct: jest.fn(),
+  };
+  const services = { ...commands, ...queries, ...reviews };
   const scope = {
     teamIds: ['t-1'],
     userIds: ['u-1'],
@@ -209,8 +247,10 @@ describe('StayRegisterController (HTTP, real guards)', () => {
   };
 
   const reached = () =>
-    Object.values(commands).reduce((n, f) => n + f.mock.calls.length, 0) +
-    queries.list.mock.calls.length;
+    Object.values({ ...commands, ...reviews }).reduce(
+      (n, f) => n + f.mock.calls.length,
+      0,
+    ) + queries.list.mock.calls.length;
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -218,6 +258,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       providers: [
         { provide: StayEntryCommandService, useValue: commands },
         { provide: StayEntryQueryService, useValue: queries },
+        { provide: StayReviewService, useValue: reviews },
         {
           provide: FeatureFlagsService,
           useValue: {
@@ -319,8 +360,10 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       },
     );
 
-    // The detail of one entry is decided by the read policy inside the query service (database spec).
-    it.each(ROUTES.filter((r) => r.handler !== 'detail'))(
+    // The reads of one entry are decided by the read policy inside their service (database specs).
+    it.each(
+      ROUTES.filter((r) => !DECIDED_BY_THE_READ_POLICY.includes(r.handler)),
+    )(
       '$handler refuses a holder of $action of the OTHER register only (403)',
       async (route) => {
         holding(route.action, OTHER[register]);
@@ -333,7 +376,13 @@ describe('StayRegisterController (HTTP, real guards)', () => {
 
   it.each(
     ROUTES.filter((r) =>
-      ['update', 'deletionImpact', 'remove'].includes(r.handler),
+      [
+        'update',
+        'deletionImpact',
+        'remove',
+        'recordReview',
+        'correctReview',
+      ].includes(r.handler),
     ),
   )(
     '$handler answers "not found" with the code of the register when the entry is not readable',
@@ -465,6 +514,46 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     expect(commands.remove).toHaveBeenCalledWith(actor, scope, 'e1', STAMP);
   });
 
+  it('the review routes hand the review service the person, the scope, the ids and the body', async () => {
+    held = ['read:SuspensionEntry', 'recordReview:SuspensionEntry'];
+    const server = http();
+    const body = {
+      expectedUpdatedAt: STAMP,
+      reviewedOn: '2026-12-11',
+      period: 'YEAR',
+      conclusionId: 'd1',
+      content: 'c',
+    };
+    await request(server).get(`${BASE}/e1/reviews`).expect(200);
+    await request(server)
+      .post(`${BASE}/e1/reviews`)
+      .set('User-Agent', 'spec-agent')
+      .send(body)
+      .expect(201);
+    await request(server)
+      .post(`${BASE}/e1/reviews/r1/correction`)
+      .set('User-Agent', 'spec-agent')
+      .send({ expectedUpdatedAt: STAMP, content: 'c' })
+      .expect(201);
+    expect(reviews.history).toHaveBeenCalledWith({ id: 'u-1' }, 'e1');
+    expect(reviews.record).toHaveBeenCalledWith(actor, scope, 'e1', body);
+    expect(reviews.correct).toHaveBeenCalledWith(actor, scope, 'e1', 'r1', {
+      expectedUpdatedAt: STAMP,
+      content: 'c',
+    });
+  });
+
+  it.each(['patch', 'delete'] as const)(
+    'has no route to %s a review row (BR-13: add-only)',
+    async (method) => {
+      held = ['read', 'edit', 'delete', 'recordReview'].flatMap((action) =>
+        REGISTERS.map((r) => `${action}:${SUBJECT[r]}`),
+      );
+      await request(http())[method](`${BASE}/e1/reviews/r1`).expect(404);
+      expect(reached()).toBe(0);
+    },
+  );
+
   it.each<[string, Method, string, object | undefined]>([
     ['a create with no register', 'post', BASE, { recordKind: 'CASE' }],
     [
@@ -504,7 +593,14 @@ describe('StayRegisterController (HTTP, real guards)', () => {
 
   it.each(
     ROUTES.filter((r) =>
-      ['create', 'update', 'deletionImpact', 'remove'].includes(r.handler),
+      [
+        'create',
+        'update',
+        'deletionImpact',
+        'remove',
+        'recordReview',
+        'correctReview',
+      ].includes(r.handler),
     ),
   )(
     '$handler is refused when the request carries no resolved scope: "no scope" is never "no restriction"',

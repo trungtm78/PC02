@@ -139,6 +139,13 @@ export const stayRegister = {
     STAY_ENTRY_DELETE_HAS_LINKS:
       'Bản ghi đang liên kết với bản ghi khác nên không xoá thường được. Lưu trữ bản ghi, hoặc nhờ quản trị viên xoá kèm dữ liệu.',
 
+    STAY_REVIEW_ENTRY_ENDED: 'Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được.',
+    STAY_REVIEW_DATE_IN_FUTURE: 'Ngày rà soát không được sau hôm nay.',
+    STAY_REVIEW_DATE_BEFORE_DECISION: 'Ngày rà soát không được trước ngày quyết định.',
+    STAY_REVIEW_NOT_FOUND: 'Không tìm thấy dòng rà soát cần đính chính. Tải lại bản ghi rồi chọn lại.',
+    STAY_REVIEW_NOT_CORRECTABLE:
+      'Dòng này đã được đính chính hoặc là dòng đính chính. Ghi nhận một lần rà soát mới.',
+
     STAY_SETTING_NOT_POSITIVE: 'Giá trị phải là số nguyên lớn hơn 0.',
     STAY_SETTING_TOO_LARGE: 'Giá trị vượt quá mức cho phép.',
     STAY_SETTING_THRESHOLDS_NOT_DECREASING:

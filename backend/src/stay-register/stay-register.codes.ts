@@ -82,6 +82,18 @@ export const STAY_ERROR = {
    */
   ENTRY_DELETE_HAS_LINKS: 'STAY_ENTRY_DELETE_HAS_LINKS',
 
+  // ── Review of an entry (L7, BR-13) ──
+  /** Only an ACTIVE entry is reviewed (details: `{ status }`; AC-40, BR-29). */
+  REVIEW_ENTRY_ENDED: 'STAY_REVIEW_ENTRY_ENDED',
+  /** The review date is after today (details: `{ field }`). */
+  REVIEW_DATE_IN_FUTURE: 'STAY_REVIEW_DATE_IN_FUTURE',
+  /** The review date is before the decision that opened the entry (details: `{ field, decisionDate }`). */
+  REVIEW_DATE_BEFORE_DECISION: 'STAY_REVIEW_DATE_BEFORE_DECISION',
+  /** The row to correct is not a review of this entry. */
+  REVIEW_NOT_FOUND: 'STAY_REVIEW_NOT_FOUND',
+  /** The row is already corrected, or is itself a correction: record a new review instead. */
+  REVIEW_NOT_CORRECTABLE: 'STAY_REVIEW_NOT_CORRECTABLE',
+
   // ── Settings of the registers (AC-55, BR-08, BR-10, BR-13) ──
   /** A setting that is not a positive whole number (details: `{ field }`, the setting key). */
   SETTING_NOT_POSITIVE: 'STAY_SETTING_NOT_POSITIVE',
@@ -131,6 +143,11 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.DUPLICATE_DECISION]: 409,
   [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
   [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
+  [STAY_ERROR.REVIEW_ENTRY_ENDED]: 409,
+  [STAY_ERROR.REVIEW_DATE_IN_FUTURE]: 400,
+  [STAY_ERROR.REVIEW_DATE_BEFORE_DECISION]: 400,
+  [STAY_ERROR.REVIEW_NOT_FOUND]: 404,
+  [STAY_ERROR.REVIEW_NOT_CORRECTABLE]: 409,
   [STAY_ERROR.SETTING_NOT_POSITIVE]: 400,
   [STAY_ERROR.SETTING_TOO_LARGE]: 400,
   [STAY_ERROR.SETTING_THRESHOLDS_NOT_DECREASING]: 400,
@@ -142,6 +159,8 @@ export const STAY_AUDIT = {
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
   ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
   ENTRY_DELETED: 'STAY_ENTRY_DELETED',
+  ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',
+  ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
 } as const;
 
 /** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
@@ -150,4 +169,8 @@ export const STAY_CHANGE_KIND = {
   RESTORE: 'RESTORE',
   /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */
   UPDATE: 'UPDATE',
+  /** A review row added (`newValue`: its id, day and period). */
+  REVIEW: 'REVIEW',
+  /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
+  REVIEW_CORRECTION: 'REVIEW_CORRECTION',
 } as const;

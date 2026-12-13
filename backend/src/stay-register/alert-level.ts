@@ -61,7 +61,7 @@ function utcDay(date: Date, name: string): Date {
 }
 
 /** `date` plus whole calendar months (negative goes back), keeping the day, cut back to the last day of a shorter month. */
-function addMonthsKeepingDay(date: Date, months: number): Date {
+export function addMonthsKeepingDay(date: Date, months: number): Date {
   const total = date.getUTCFullYear() * 12 + date.getUTCMonth() + months;
   const year = Math.floor(total / 12);
   const monthIndex = total - year * 12;
