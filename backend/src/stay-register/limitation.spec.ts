@@ -154,8 +154,13 @@ describe('computeLimitation', () => {
     it('uses no local-time accessor, so the result cannot depend on the time zone of the process', () => {
       // Jest gives a test its own copy of process.env, so changing TZ inside a test proves nothing. What keeps the
       // function independent of the zone is that it never touches a local getter or setter; this pins exactly that.
-      const source = readFileSync(join(__dirname, 'limitation.ts'), 'utf8').replace(/\/\/.*$/gm, '');
-      expect(source).not.toMatch(/\.(get|set)(FullYear|Month|Date|Hours|Minutes|Seconds|Milliseconds|Day)\(/);
+      const source = readFileSync(
+        join(__dirname, 'limitation.ts'),
+        'utf8',
+      ).replace(/\/\/.*$/gm, '');
+      expect(source).not.toMatch(
+        /\.(get|set)(FullYear|Month|Date|Hours|Minutes|Seconds|Milliseconds|Day)\(/,
+      );
       expect(source).toMatch(/\.getUTCFullYear\(/);
     });
   });

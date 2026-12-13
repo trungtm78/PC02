@@ -4,7 +4,10 @@ import { OcrBinder } from '../ocr-import/binding/ocr-binder';
 import { ProcessingOutboxService } from '../processing-flow/records/processing-outbox.service';
 import { RecordStepAccessService } from '../processing-flow/records/record-step-access.service';
 import { RecordListAlertService } from '../processing-flow/tracking/record-list-alert.service';
-import { STEP_ONLY_WITHHELD, withoutKeys } from '../processing-flow/records/step-projection';
+import {
+  STEP_ONLY_WITHHELD,
+  withoutKeys,
+} from '../processing-flow/records/step-projection';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import {
   assertDeadlineNotManaged,
@@ -897,7 +900,11 @@ export class IncidentsService {
    * only, never by exports or prints.
    */
   private async checkRecordOrStepAccess(
-    record: { id: string; investigatorId?: string | null; assignedTeamId?: string | null },
+    record: {
+      id: string;
+      investigatorId?: string | null;
+      assignedTeamId?: string | null;
+    },
     dataScope: DataScope | null | undefined,
     stepReaderId?: string,
   ): Promise<boolean> {
@@ -905,7 +912,12 @@ export class IncidentsService {
       this.checkRecordInScope(record, dataScope);
       return false;
     } catch (error) {
-      if (error instanceof ForbiddenException && stepReaderId && (await this.stepAccess?.mayOpen('INCIDENT', record.id, stepReaderId))) return true;
+      if (
+        error instanceof ForbiddenException &&
+        stepReaderId &&
+        (await this.stepAccess?.mayOpen('INCIDENT', record.id, stepReaderId))
+      )
+        return true;
       throw error;
     }
   }
@@ -1035,7 +1047,11 @@ export class IncidentsService {
     };
   }
 
-  async getById(id: string, dataScope?: DataScope | null, stepReaderId?: string) {
+  async getById(
+    id: string,
+    dataScope?: DataScope | null,
+    stepReaderId?: string,
+  ) {
     const record = await this.prisma.incident.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -1085,9 +1101,15 @@ export class IncidentsService {
       throw new NotFoundException(`Vụ việc không tồn tại (id: ${id})`);
     }
 
-    const viaStep = await this.checkRecordOrStepAccess(record, dataScope, stepReaderId);
+    const viaStep = await this.checkRecordOrStepAccess(
+      record,
+      dataScope,
+      stepReaderId,
+    );
     // Opened only because a step names the reader's unit: the record, without its petitions, history and links.
-    const shown = viaStep ? withoutKeys(record, STEP_ONLY_WITHHELD.INCIDENT) : record;
+    const shown = viaStep
+      ? withoutKeys(record, STEP_ONLY_WITHHELD.INCIDENT)
+      : record;
 
     return {
       success: true,
@@ -1401,7 +1423,12 @@ export class IncidentsService {
             data: { documentId: rec.id },
           });
           // One outbox row in the same transaction: the flow is applied after the record is saved, never inside it.
-          await this.processingOutbox?.enqueue(tx, 'INCIDENT', rec.id, 'CREATED');
+          await this.processingOutbox?.enqueue(
+            tx,
+            'INCIDENT',
+            rec.id,
+            'CREATED',
+          );
           // Same transaction as the record: saved together with its link to the scans it was filled from, or not at all.
           await this.ocrBinder?.bindIfRequested(tx, dto, {
             entity: 'INCIDENT',
@@ -2468,7 +2495,12 @@ export class IncidentsService {
     this.checkWriteScope(incident, dataScope);
     this.checkReceivedForBusiness(incident);
     // The extension of a record whose flow keeps the deadline happens on the step, not here.
-    await assertExtensionNotManaged(this.deadlineWriter, this.prisma, 'INCIDENT', id);
+    await assertExtensionNotManaged(
+      this.deadlineWriter,
+      this.prisma,
+      'INCIDENT',
+      id,
+    );
 
     // Max-extensions: use snapshot taken at incident creation (frozen). Falls
     // back to current active rule for incidents created before the migration
@@ -3129,7 +3161,12 @@ export class IncidentsService {
             where: { id: caseCodeLogId },
             data: { documentId: caseRecord.id },
           });
-          await this.processingOutbox?.enqueue(tx, 'CASE', caseRecord.id, 'CONVERTED');
+          await this.processingOutbox?.enqueue(
+            tx,
+            'CASE',
+            caseRecord.id,
+            'CONVERTED',
+          );
 
           await tx.incident.update({
             where: {

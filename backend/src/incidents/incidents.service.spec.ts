@@ -2,7 +2,10 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
+import {
+  ordinarySourceFixture,
+  setSourceFixtureScope,
+} from '../case-child-access/test-source-creation-fixture';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
@@ -229,7 +232,9 @@ const mockDeadlineRules = {
 // ─── Test Suite ───────────────────────────────────────────────────────────────
 
 // Scan-intake binder: a stand-in, its own behaviour is tested on PostgreSQL in ocr-import/binding.
-const mockOcrBinder = { bindIfRequested: jest.fn().mockResolvedValue(undefined) };
+const mockOcrBinder = {
+  bindIfRequested: jest.fn().mockResolvedValue(undefined),
+};
 
 // Processing-flow outbox: a stand-in; the row it writes is tested on PostgreSQL in processing-flow/records.
 const mockOutbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
@@ -239,7 +244,15 @@ describe('IncidentsService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
@@ -912,7 +925,9 @@ describe('IncidentsService', () => {
       mockPrisma.incident.findMany.mockResolvedValue([
         candidate({ ngayXayRa: new Date('2018-03-08') }),
       ]);
-      const byOffenceDate = await service.findDuplicateCandidates({ date: '2018-03-08' });
+      const byOffenceDate = await service.findDuplicateCandidates({
+        date: '2018-03-08',
+      });
       expect(byOffenceDate[0]).toMatchObject({ reasons: ['DATE_MATCH'] });
       const asked = mockPrisma.incident.findMany.mock.calls.at(-1)![0].where.OR;
       expect(JSON.stringify(asked)).toContain('"ngayXayRa"');
@@ -920,7 +935,9 @@ describe('IncidentsService', () => {
       mockPrisma.incident.findMany.mockResolvedValue([
         candidate({ fromDate: new Date('2018-03-08') }),
       ]);
-      const byOldColumn = await service.findDuplicateCandidates({ date: '2018-03-08' });
+      const byOldColumn = await service.findDuplicateCandidates({
+        date: '2018-03-08',
+      });
       expect(byOldColumn[0]).toMatchObject({ reasons: ['DATE_MATCH'] });
     });
 
@@ -1026,10 +1043,18 @@ describe('IncidentsService', () => {
     });
 
     it('binds the scan session the form was filled from, inside the same transaction as the record', async () => {
-      mockPrisma.incident.create.mockResolvedValue({ ...mockIncident, id: 'inc-new' });
+      mockPrisma.incident.create.mockResolvedValue({
+        ...mockIncident,
+        id: 'inc-new',
+      });
 
       await service.create(
-        { name: 'Vu viec test', incidentType: 'Hinh su', ocrPhienId: 'sess-1', ocrPhienBan: 'ana-1' } as any,
+        {
+          name: 'Vu viec test',
+          incidentType: 'Hinh su',
+          ocrPhienId: 'sess-1',
+          ocrPhienBan: 'ana-1',
+        } as any,
         'actor-001',
       );
 
@@ -1041,12 +1066,23 @@ describe('IncidentsService', () => {
     });
 
     it('asks for the processing flow inside the same transaction as the new incident', async () => {
-      mockPrisma.incident.create.mockResolvedValue({ ...mockIncident, id: 'inc-new' });
+      mockPrisma.incident.create.mockResolvedValue({
+        ...mockIncident,
+        id: 'inc-new',
+      });
 
-      await service.create({ name: 'Vu viec test', incidentType: 'Hinh su' } as any, 'actor-001');
+      await service.create(
+        { name: 'Vu viec test', incidentType: 'Hinh su' } as any,
+        'actor-001',
+      );
 
       expect(mockOutbox.enqueue).toHaveBeenCalledTimes(1);
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(expect.anything(), 'INCIDENT', 'inc-new', 'CREATED');
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        expect.anything(),
+        'INCIDENT',
+        'inc-new',
+        'CREATED',
+      );
     });
 
     it('does not report success when the outbox row cannot be written', async () => {
@@ -1054,17 +1090,29 @@ describe('IncidentsService', () => {
       mockOutbox.enqueue.mockRejectedValueOnce(new Error('OUTBOX_DOWN'));
 
       await expect(
-        service.create({ name: 'Vu viec test', incidentType: 'Hinh su' } as any, 'actor-001'),
+        service.create(
+          { name: 'Vu viec test', incidentType: 'Hinh su' } as any,
+          'actor-001',
+        ),
       ).rejects.toThrow('OUTBOX_DOWN');
       expect(mockAudit.log).not.toHaveBeenCalled();
     });
 
     it('does not report success when the session cannot be bound', async () => {
       mockPrisma.incident.create.mockResolvedValue(mockIncident);
-      mockOcrBinder.bindIfRequested.mockRejectedValueOnce(new Error('OCR_SESSION_CLOSED'));
+      mockOcrBinder.bindIfRequested.mockRejectedValueOnce(
+        new Error('OCR_SESSION_CLOSED'),
+      );
 
       await expect(
-        service.create({ name: 'Vu viec test', incidentType: 'Hinh su', ocrPhienId: 's' } as any, 'actor-001'),
+        service.create(
+          {
+            name: 'Vu viec test',
+            incidentType: 'Hinh su',
+            ocrPhienId: 's',
+          } as any,
+          'actor-001',
+        ),
       ).rejects.toThrow('OCR_SESSION_CLOSED');
       expect(mockAudit.log).not.toHaveBeenCalled();
     });
@@ -1512,7 +1560,10 @@ describe('IncidentsService', () => {
       it('update whitelist persists capDoToiPham + ngayXayRa', async () => {
         await service.update(
           'inc-001',
-          { capDoToiPham: 'DAC_BIET_NGHIEM_TRONG', ngayXayRa: '2018-03-08' } as any,
+          {
+            capDoToiPham: 'DAC_BIET_NGHIEM_TRONG',
+            ngayXayRa: '2018-03-08',
+          } as any,
           'actor-001',
         );
 
@@ -1532,7 +1583,11 @@ describe('IncidentsService', () => {
       });
 
       it('a key that is absent leaves both columns out of the write', async () => {
-        await service.update('inc-001', { name: 'Updated' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { name: 'Updated' } as any,
+          'actor-001',
+        );
 
         expect(updateData()).not.toHaveProperty('capDoToiPham');
         expect(updateData()).not.toHaveProperty('ngayXayRa');
@@ -1545,7 +1600,11 @@ describe('IncidentsService', () => {
         });
 
         await expect(
-          service.update('inc-001', { ngayXayRa: '2026-02-03' } as any, 'actor-001'),
+          service.update(
+            'inc-001',
+            { ngayXayRa: '2026-02-03' } as any,
+            'actor-001',
+          ),
         ).rejects.toMatchObject({
           response: { code: 'STAY_OCCURRED_AFTER_RECEIPT' },
         });
@@ -1558,7 +1617,11 @@ describe('IncidentsService', () => {
           ngayTiepNhanNguonTin: new Date('2026-02-02'),
         });
 
-        await service.update('inc-001', { ngayXayRa: '2026-02-02' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { ngayXayRa: '2026-02-02' } as any,
+          'actor-001',
+        );
 
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
       });
@@ -1587,7 +1650,11 @@ describe('IncidentsService', () => {
           ngayTiepNhanNguonTin: new Date('2026-02-02'),
         });
 
-        await service.update('inc-001', { name: 'Updated' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { name: 'Updated' } as any,
+          'actor-001',
+        );
 
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
       });
@@ -1599,14 +1666,22 @@ describe('IncidentsService', () => {
           ngayTiepNhanNguonTin: new Date('2026-02-02'),
         });
 
-        await service.update('inc-001', { ngayXayRa: null } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { ngayXayRa: null } as any,
+          'actor-001',
+        );
 
         expect(updateData().ngayXayRa).toBeNull();
       });
 
       it('an offence date in the future is refused with its own code, with or without a receipt date', async () => {
         await expect(
-          service.update('inc-001', { ngayXayRa: '2999-01-01' } as any, 'actor-001'),
+          service.update(
+            'inc-001',
+            { ngayXayRa: '2999-01-01' } as any,
+            'actor-001',
+          ),
         ).rejects.toMatchObject({
           response: { code: 'STAY_OCCURRED_IN_FUTURE' },
         });
@@ -1615,7 +1690,11 @@ describe('IncidentsService', () => {
           ngayTiepNhanNguonTin: new Date('2998-01-01'),
         });
         await expect(
-          service.update('inc-001', { ngayXayRa: '2998-01-01' } as any, 'actor-001'),
+          service.update(
+            'inc-001',
+            { ngayXayRa: '2998-01-01' } as any,
+            'actor-001',
+          ),
         ).rejects.toMatchObject({
           response: { code: 'STAY_OCCURRED_IN_FUTURE' },
         });
@@ -1652,7 +1731,10 @@ describe('IncidentsService', () => {
 
         await service.update(
           'inc-001',
-          { ngayXayRa: '2026-03-02', ngayTiepNhanNguonTin: '2026-02-02' } as any,
+          {
+            ngayXayRa: '2026-03-02',
+            ngayTiepNhanNguonTin: '2026-02-02',
+          } as any,
           'actor-001',
         );
 
@@ -1669,7 +1751,10 @@ describe('IncidentsService', () => {
         await expect(
           service.update(
             'inc-001',
-            { ngayXayRa: '2026-03-01', ngayTiepNhanNguonTin: '2026-02-02' } as any,
+            {
+              ngayXayRa: '2026-03-01',
+              ngayTiepNhanNguonTin: '2026-02-02',
+            } as any,
             'actor-001',
           ),
         ).rejects.toMatchObject({
@@ -1700,11 +1785,19 @@ describe('IncidentsService', () => {
         });
 
         await expect(
-          service.update('inc-001', { ngayXayRa: '2026-06-02' } as any, 'actor-001'),
+          service.update(
+            'inc-001',
+            { ngayXayRa: '2026-06-02' } as any,
+            'actor-001',
+          ),
         ).rejects.toMatchObject({
           response: { code: 'STAY_OCCURRED_AFTER_DETECTED' },
         });
-        await service.update('inc-001', { ngayXayRa: '2026-06-01' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { ngayXayRa: '2026-06-01' } as any,
+          'actor-001',
+        );
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
       });
 
@@ -1715,12 +1808,22 @@ describe('IncidentsService', () => {
           toDate: new Date('2026-06-01T17:00:00Z'),
         });
 
-        await service.update('inc-001', { ngayXayRa: '2026-06-02' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { ngayXayRa: '2026-06-02' } as any,
+          'actor-001',
+        );
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
 
         await expect(
-          service.update('inc-001', { ngayXayRa: '2026-06-03' } as any, 'actor-001'),
-        ).rejects.toMatchObject({ response: { code: 'STAY_OCCURRED_AFTER_DETECTED' } });
+          service.update(
+            'inc-001',
+            { ngayXayRa: '2026-06-03' } as any,
+            'actor-001',
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'STAY_OCCURRED_AFTER_DETECTED' },
+        });
       });
 
       it('an old pair of `fromDate` after `toDate` no longer locks the row when the save does not send fromDate', async () => {
@@ -1730,13 +1833,21 @@ describe('IncidentsService', () => {
           toDate: new Date('2026-06-01'),
         });
 
-        await service.update('inc-001', { name: 'Updated' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { name: 'Updated' } as any,
+          'actor-001',
+        );
 
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
       });
 
       it('with no receipt date, a past offence date is accepted', async () => {
-        await service.update('inc-001', { ngayXayRa: '2000-01-01' } as any, 'actor-001');
+        await service.update(
+          'inc-001',
+          { ngayXayRa: '2000-01-01' } as any,
+          'actor-001',
+        );
 
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
       });
@@ -1934,7 +2045,8 @@ describe('IncidentsService', () => {
         expect.objectContaining({
           action: 'INCIDENT_DELETED',
           metadata: expect.objectContaining({ reason }),
-        }), expect.anything()
+        }),
+        expect.anything(),
       );
     });
 
@@ -2816,7 +2928,7 @@ describe('IncidentsService', () => {
       });
 
       setSourceFixtureScope(mockPrisma, null);
-const result = await service.prosecute(
+      const result = await service.prosecute(
         'inc-001',
         {
           caseName: 'Vu an moi',
@@ -2859,7 +2971,7 @@ const result = await service.prosecute(
       });
 
       setSourceFixtureScope(mockPrisma, null);
-const result = await service.prosecute(
+      const result = await service.prosecute(
         'inc-001',
         {
           caseName: 'Vu an',
@@ -2880,7 +2992,7 @@ const result = await service.prosecute(
       });
 
       setSourceFixtureScope(mockPrisma, null);
-await expect(
+      await expect(
         service.prosecute(
           'inc-001',
           {
@@ -2901,7 +3013,7 @@ await expect(
       });
 
       setSourceFixtureScope(mockPrisma, null);
-await expect(
+      await expect(
         service.prosecute(
           'inc-001',
           {
@@ -2919,7 +3031,7 @@ await expect(
       mockPrisma.incident.findFirst.mockResolvedValue(null);
 
       setSourceFixtureScope(mockPrisma, null);
-await expect(
+      await expect(
         service.prosecute(
           'nonexistent',
           {
@@ -3293,7 +3405,15 @@ await expect(
 describe('IncidentsService.mergeInto — kiểm phạm vi cả vụ việc đích', () => {
   it('đích ngoài phạm vi ghi → 403, không ghi', async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
@@ -3360,7 +3480,15 @@ describe('IncidentsService.prosecute — cấp mã vụ án', () => {
 
   it('cấp mã qua bộ đếm CASE trong CÙNG giao dịch và gắn nhật ký số với vụ án mới, phát case.created', async () => {
     const moduleRef = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
@@ -3394,7 +3522,7 @@ describe('IncidentsService.prosecute — cấp mã vụ án', () => {
     mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(tx));
 
     setSourceFixtureScope(mockPrisma, null);
-await service.prosecute(
+    await service.prosecute(
       'inc-001',
       {
         caseName: 'VA',

@@ -96,11 +96,13 @@ describe('CỔNG: tìm kiếm không phá phạm vi dữ liệu', () => {
    * service phải gọi `noiVaoWhere` ít nhất một lần.
    */
   it('mỗi service gọi noiVaoWhere, và KHÔNG tệp nào còn đường chép tay', () => {
-    const doDuoc = TEP_CANH.filter((t) => t.endsWith('.service.ts')).map((t) => ({
-      tep: t,
-      soGoi: (doc(t).match(/noiVaoWhere\(/g) ?? []).length,
-      soGanDe: ganDe(doc(t), t).length,
-    }));
+    const doDuoc = TEP_CANH.filter((t) => t.endsWith('.service.ts')).map(
+      (t) => ({
+        tep: t,
+        soGoi: (doc(t).match(/noiVaoWhere\(/g) ?? []).length,
+        soGanDe: ganDe(doc(t), t).length,
+      }),
+    );
     expect(doDuoc.filter((d) => d.soGoi === 0)).toEqual([]);
     expect(doDuoc.filter((d) => d.soGanDe > 0)).toEqual([]);
   });
@@ -114,7 +116,7 @@ describe('CỔNG: tìm kiếm không phá phạm vi dữ liệu', () => {
       '  where.AND = [x];',
       '  where.OR = orConditions;',
       '  baseWhere.OR = orConditions;',
-      "  baseWhere.AND = [{ OR: baseWhere.OR }];",
+      '  baseWhere.AND = [{ OR: baseWhere.OR }];',
       '  (where as Prisma.PetitionWhereInput).AND = [x];',
       "  where['AND'] = [x];",
       '  where.AND ??= [];',

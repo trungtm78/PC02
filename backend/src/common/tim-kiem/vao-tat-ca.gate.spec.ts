@@ -61,7 +61,10 @@ describe('Cột ngày sổ sách phải khai vaoTatCa', () => {
       for (const cot of COT_SO_SACH) {
         for (const khoi of khoiChua(than, cot)) {
           if (!khoi.includes("kieu: 'ngay'")) continue;
-          if (!khoi.includes('vaoTatCa: true') && !khoi.includes('vaoTatCa: false'))
+          if (
+            !khoi.includes('vaoTatCa: true') &&
+            !khoi.includes('vaoTatCa: false')
+          )
             thieu.push(`${ten}: ${khoi.replace(/\s+/g, ' ').slice(0, 90)}`);
         }
       }
@@ -92,7 +95,9 @@ describe('Thực thể có nhãn Trạng thái cho "*"', () => {
   it('the three main screens and the stay registers, no more and no less', () => {
     const that = readdirSync(THU_MUC)
       .filter((t) => t.endsWith('.khai.ts'))
-      .filter((t) => /nhanGiaTri:/.test(readFileSync(join(THU_MUC, t), 'utf8')));
+      .filter((t) =>
+        /nhanGiaTri:/.test(readFileSync(join(THU_MUC, t), 'utf8')),
+      );
     expect(that.sort()).toEqual([...CO_NHAN].sort());
   });
 });

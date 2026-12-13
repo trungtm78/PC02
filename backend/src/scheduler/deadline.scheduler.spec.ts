@@ -1,5 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DeadlineScheduler, REMINDER_RESOLVED_STATUSES } from './deadline.scheduler';
+import {
+  DeadlineScheduler,
+  REMINDER_RESOLVED_STATUSES,
+} from './deadline.scheduler';
 import { TRANG_THAI_TAM_DINH_CHI } from '../common/trang-thai/trang-thai-ket-thuc';
 import { PrismaService } from '../prisma/prisma.service';
 import { PushService } from '../push/push.service';
@@ -71,15 +74,25 @@ describe('DeadlineScheduler', () => {
 
   it('notifies investigator when case is overdue', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u1', expect.objectContaining({
-      title: 'Vụ án quá hạn',
-      data: expect.objectContaining({ type: 'case_overdue', id: 'c1' }),
-    }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        title: 'Vụ án quá hạn',
+        data: expect.objectContaining({ type: 'case_overdue', id: 'c1' }),
+      }),
+    );
   });
 
   it('skips when no recipients (both fields null)', async () => {
@@ -90,7 +103,14 @@ describe('DeadlineScheduler', () => {
 
   it('skips already-notified resource within 24h (dedup)', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.overdueNotification.findUnique.mockResolvedValue({
       notifiedAt: new Date(TODAY.getTime() - 3 * 60 * 60 * 1000),
@@ -102,7 +122,14 @@ describe('DeadlineScheduler', () => {
 
   it('notifies again after 24h dedup window expires', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.overdueNotification.findUnique.mockResolvedValue({
       notifiedAt: new Date(TODAY.getTime() - 25 * 60 * 60 * 1000),
@@ -114,122 +141,239 @@ describe('DeadlineScheduler', () => {
 
   it('persists OverdueNotification record after sending', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
 
     await scheduler.checkDeadlines();
 
     expect(mockPrisma.overdueNotification.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { resourceType_resourceId_userId: { resourceType: 'case', resourceId: 'c1', userId: 'u1' } },
+        where: {
+          resourceType_resourceId_userId: {
+            resourceType: 'case',
+            resourceId: 'c1',
+            userId: 'u1',
+          },
+        },
       }),
     );
   });
 
   it('handles incidents and petitions in parallel', async () => {
     mockPrisma.incident.findMany
-      .mockResolvedValueOnce([{ id: 'i1', name: 'Vụ việc A', investigatorId: 'u2', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'i1',
+          name: 'Vụ việc A',
+          investigatorId: 'u2',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.petition.findMany
-      .mockResolvedValueOnce([{ id: 'p1', senderName: 'Nguyễn A', enteredById: 'u3', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'p1',
+          senderName: 'Nguyễn A',
+          enteredById: 'u3',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u2', expect.objectContaining({ title: 'Vụ việc quá hạn' }));
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u3', expect.objectContaining({ title: 'Đơn thư quá hạn' }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u2',
+      expect.objectContaining({ title: 'Vụ việc quá hạn' }),
+    );
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u3',
+      expect.objectContaining({ title: 'Đơn thư quá hạn' }),
+    );
   });
 
   it('notifies near-deadline case with correct type', async () => {
     mockPrisma.case.findMany
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: 'c2', name: 'Vụ án B', investigatorId: 'u1', assignedTeamId: null }]);
+      .mockResolvedValueOnce([
+        {
+          id: 'c2',
+          name: 'Vụ án B',
+          investigatorId: 'u1',
+          assignedTeamId: null,
+        },
+      ]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u1', expect.objectContaining({
-      title: 'Vụ án sắp đến hạn',
-      data: expect.objectContaining({ type: 'case_near_deadline' }),
-    }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        title: 'Vụ án sắp đến hạn',
+        data: expect.objectContaining({ type: 'case_near_deadline' }),
+      }),
+    );
   });
 
   // ─── Team scope ───────────────────────────────────────────────────────────
 
   it('notifies team member when case has assignedTeamId and no investigator', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: null, assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: null,
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.userTeam.findMany.mockResolvedValue([{ userId: 'member1' }]);
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'member1' }]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('member1', expect.objectContaining({
-      title: 'Vụ án quá hạn',
-    }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'member1',
+      expect.objectContaining({
+        title: 'Vụ án quá hạn',
+      }),
+    );
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ userId: 'member1', type: 'CASE_OVERDUE' }),
+        data: expect.objectContaining({
+          userId: 'member1',
+          type: 'CASE_OVERDUE',
+        }),
       }),
     );
   });
 
   it('notifies DataAccessGrant holder (non-expired grant)', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: null, assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: null,
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.userTeam.findMany.mockResolvedValue([]);
-    mockPrisma.dataAccessGrant.findMany.mockResolvedValue([{ granteeId: 'grantee1' }]);
+    mockPrisma.dataAccessGrant.findMany.mockResolvedValue([
+      { granteeId: 'grantee1' },
+    ]);
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'grantee1' }]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('grantee1', expect.any(Object));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'grantee1',
+      expect.any(Object),
+    );
   });
 
   it('excludes ADMIN from team expansion (user.findMany filters them out)', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: null, assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: null,
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
-    mockPrisma.userTeam.findMany.mockResolvedValue([{ userId: 'admin1' }, { userId: 'member1' }]);
+    mockPrisma.userTeam.findMany.mockResolvedValue([
+      { userId: 'admin1' },
+      { userId: 'member1' },
+    ]);
     // Simulate user.findMany filtering out ADMIN — only member1 passes
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'member1' }]);
 
     await scheduler.checkDeadlines();
 
     expect(mockPushService.sendToUser).toHaveBeenCalledTimes(1);
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('member1', expect.any(Object));
-    expect(mockPushService.sendToUser).not.toHaveBeenCalledWith('admin1', expect.any(Object));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'member1',
+      expect.any(Object),
+    );
+    expect(mockPushService.sendToUser).not.toHaveBeenCalledWith(
+      'admin1',
+      expect.any(Object),
+    );
   });
 
   it('notifies ADMIN when they are direct investigatorId (not filtered)', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'admin1', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'admin1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('admin1', expect.any(Object));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'admin1',
+      expect.any(Object),
+    );
   });
 
   it('notifies both investigator and team members, dedupes overlap', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
     // u1 is both investigator and team member — team-expanded excludes u1 (it's directUserId)
-    mockPrisma.userTeam.findMany.mockResolvedValue([{ userId: 'u1' }, { userId: 'u2' }]);
+    mockPrisma.userTeam.findMany.mockResolvedValue([
+      { userId: 'u1' },
+      { userId: 'u2' },
+    ]);
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'u2' }]);
 
     await scheduler.checkDeadlines();
 
     expect(mockPushService.sendToUser).toHaveBeenCalledTimes(2);
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u1', expect.any(Object));
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u2', expect.any(Object));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u1',
+      expect.any(Object),
+    );
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u2',
+      expect.any(Object),
+    );
   });
 
   it('creates DB notification with correct type per recipient', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: null }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
 
     await scheduler.checkDeadlines();
@@ -248,7 +392,14 @@ describe('DeadlineScheduler', () => {
 
   it('notifies incident team member with INCIDENT_OVERDUE type', async () => {
     mockPrisma.incident.findMany
-      .mockResolvedValueOnce([{ id: 'i1', name: 'Vụ việc A', investigatorId: null, assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'i1',
+          name: 'Vụ việc A',
+          investigatorId: null,
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.userTeam.findMany.mockResolvedValue([{ userId: 'member1' }]);
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'member1' }]);
@@ -257,29 +408,40 @@ describe('DeadlineScheduler', () => {
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ type: 'INCIDENT_OVERDUE', userId: 'member1' }),
+        data: expect.objectContaining({
+          type: 'INCIDENT_OVERDUE',
+          userId: 'member1',
+        }),
       }),
     );
   });
 
   it('petition uses enteredById as direct user (mirrors buildPetitionScopeFilter)', async () => {
     mockPrisma.petition.findMany
-      .mockResolvedValueOnce([{
-        id: 'p1',
-        senderName: 'Nguyen A',
-        enteredById: 'officer1',
-        assignedTeamId: null,
-      }])
+      .mockResolvedValueOnce([
+        {
+          id: 'p1',
+          senderName: 'Nguyen A',
+          enteredById: 'officer1',
+          assignedTeamId: null,
+        },
+      ])
       .mockResolvedValueOnce([]);
 
     await scheduler.checkDeadlines();
 
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('officer1', expect.objectContaining({
-      title: 'Đơn thư quá hạn',
-    }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'officer1',
+      expect.objectContaining({
+        title: 'Đơn thư quá hạn',
+      }),
+    );
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ type: 'PETITION_OVERDUE', userId: 'officer1' }),
+        data: expect.objectContaining({
+          type: 'PETITION_OVERDUE',
+          userId: 'officer1',
+        }),
       }),
     );
   });
@@ -301,32 +463,59 @@ describe('DeadlineScheduler', () => {
     nearDeadline.setDate(nearDeadline.getDate() + 3);
     mockPrisma.incident.findMany
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: 'i2', name: 'Vụ việc B', investigatorId: 'u2', assignedTeamId: null, deadline: nearDeadline }]);
+      .mockResolvedValueOnce([
+        {
+          id: 'i2',
+          name: 'Vụ việc B',
+          investigatorId: 'u2',
+          assignedTeamId: null,
+          deadline: nearDeadline,
+        },
+      ]);
 
     await scheduler.checkDeadlines();
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ type: 'INCIDENT_DEADLINE_NEAR', userId: 'u2' }),
+        data: expect.objectContaining({
+          type: 'INCIDENT_DEADLINE_NEAR',
+          userId: 'u2',
+        }),
       }),
     );
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u2', expect.objectContaining({
-      title: 'Vụ việc sắp đến hạn',
-      data: expect.objectContaining({ type: 'incident_near_deadline', daysLeft: '3' }),
-    }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u2',
+      expect.objectContaining({
+        title: 'Vụ việc sắp đến hạn',
+        data: expect.objectContaining({
+          type: 'incident_near_deadline',
+          daysLeft: '3',
+        }),
+      }),
+    );
   });
 
   it('incident near-deadline dayStr is "hôm nay" when daysLeft is 0', async () => {
     const sameDay = new Date(TODAY);
     mockPrisma.incident.findMany
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: 'i3', name: 'Vụ việc C', investigatorId: 'u2', assignedTeamId: null, deadline: sameDay }]);
+      .mockResolvedValueOnce([
+        {
+          id: 'i3',
+          name: 'Vụ việc C',
+          investigatorId: 'u2',
+          assignedTeamId: null,
+          deadline: sameDay,
+        },
+      ]);
 
     await scheduler.checkDeadlines();
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ message: expect.stringContaining('hôm nay') }),
+        data: expect.objectContaining({
+          message: expect.stringContaining('hôm nay'),
+        }),
       }),
     );
   });
@@ -338,24 +527,48 @@ describe('DeadlineScheduler', () => {
     nearDeadline.setDate(nearDeadline.getDate() + 2);
     mockPrisma.petition.findMany
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: 'p2', senderName: 'Nguyễn B', enteredById: 'u3', assignedTeamId: null, deadline: nearDeadline }]);
+      .mockResolvedValueOnce([
+        {
+          id: 'p2',
+          senderName: 'Nguyễn B',
+          enteredById: 'u3',
+          assignedTeamId: null,
+          deadline: nearDeadline,
+        },
+      ]);
 
     await scheduler.checkDeadlines();
 
     expect(mockPrisma.notification.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ type: 'PETITION_DEADLINE_NEAR', userId: 'u3' }),
+        data: expect.objectContaining({
+          type: 'PETITION_DEADLINE_NEAR',
+          userId: 'u3',
+        }),
       }),
     );
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u3', expect.objectContaining({
-      title: 'Đơn thư sắp đến hạn',
-      data: expect.objectContaining({ type: 'petition_near_deadline', daysLeft: '2' }),
-    }));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u3',
+      expect.objectContaining({
+        title: 'Đơn thư sắp đến hạn',
+        data: expect.objectContaining({
+          type: 'petition_near_deadline',
+          daysLeft: '2',
+        }),
+      }),
+    );
   });
 
   it('expired grant holder excluded (dataAccessGrant.findMany returns empty)', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: null, assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: null,
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.userTeam.findMany.mockResolvedValue([]);
     mockPrisma.dataAccessGrant.findMany.mockResolvedValue([]);
@@ -368,33 +581,56 @@ describe('DeadlineScheduler', () => {
 
   it('per-user dedup: skips u1 (recent) but notifies u2 (fresh)', async () => {
     mockPrisma.case.findMany
-      .mockResolvedValueOnce([{ id: 'c1', name: 'Vụ án A', investigatorId: 'u1', assignedTeamId: 't1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Vụ án A',
+          investigatorId: 'u1',
+          assignedTeamId: 't1',
+        },
+      ])
       .mockResolvedValueOnce([]);
     mockPrisma.userTeam.findMany.mockResolvedValue([{ userId: 'u2' }]);
     mockPrisma.user.findMany.mockResolvedValue([{ id: 'u2' }]);
-    mockPrisma.overdueNotification.findUnique.mockImplementation(({ where }) => {
-      if (where.resourceType_resourceId_userId.userId === 'u1') {
-        return Promise.resolve({ notifiedAt: new Date(TODAY.getTime() - 3 * 60 * 60 * 1000) });
-      }
-      return Promise.resolve(null);
-    });
+    mockPrisma.overdueNotification.findUnique.mockImplementation(
+      ({ where }) => {
+        if (where.resourceType_resourceId_userId.userId === 'u1') {
+          return Promise.resolve({
+            notifiedAt: new Date(TODAY.getTime() - 3 * 60 * 60 * 1000),
+          });
+        }
+        return Promise.resolve(null);
+      },
+    );
 
     await scheduler.checkDeadlines();
 
     expect(mockPushService.sendToUser).toHaveBeenCalledTimes(1);
-    expect(mockPushService.sendToUser).toHaveBeenCalledWith('u2', expect.any(Object));
-    expect(mockPushService.sendToUser).not.toHaveBeenCalledWith('u1', expect.any(Object));
+    expect(mockPushService.sendToUser).toHaveBeenCalledWith(
+      'u2',
+      expect.any(Object),
+    );
+    expect(mockPushService.sendToUser).not.toHaveBeenCalledWith(
+      'u1',
+      expect.any(Object),
+    );
   });
 
   describe('which statuses a query leaves out', () => {
     const exclusions = (model: 'case' | 'incident' | 'petition') =>
-      mockPrisma[model].findMany.mock.calls.map(([args]: [{ where: { status: { notIn: string[] } } }]) => args.where.status.notIn);
+      mockPrisma[model].findMany.mock.calls.map(
+        ([args]: [{ where: { status: { notIn: string[] } } }]) =>
+          args.where.status.notIn,
+      );
 
     it('a case and an incident: suspended is left out as PAUSED (shared group), the resolved list does not carry it', async () => {
       await scheduler.checkDeadlines();
       for (const kind of ['case', 'incident'] as const) {
         const [overdue, near] = exclusions(kind);
-        expect(overdue).toEqual([...REMINDER_RESOLVED_STATUSES[kind], ...TRANG_THAI_TAM_DINH_CHI[kind]]);
+        expect(overdue).toEqual([
+          ...REMINDER_RESOLVED_STATUSES[kind],
+          ...TRANG_THAI_TAM_DINH_CHI[kind],
+        ]);
         expect(near).toEqual(overdue);
         expect(REMINDER_RESOLVED_STATUSES[kind]).not.toContain('TAM_DINH_CHI');
         expect(overdue).toContain('TAM_DINH_CHI');

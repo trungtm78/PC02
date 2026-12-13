@@ -1,4 +1,7 @@
-import {ordinaryCaseAuthorityFixture,ordinaryCaseActorFixture} from './governance/case-ordinary-test.fixture';
+import {
+  ordinaryCaseAuthorityFixture,
+  ordinaryCaseActorFixture,
+} from './governance/case-ordinary-test.fixture';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
@@ -51,11 +54,25 @@ import { CaseSourceCreationService } from '../case-child-access/case-source-crea
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 // Ordinary Case unit fixtures carry real active actor/Case permissions; governance capabilities remain absent.
-const currentActor={id:'actor-001',isActive:true,canDispatch:true,role:{name:'ADMIN',permissions:[{permission:{subject:'Case',action:'write',conditions:null}},{permission:{subject:'Case',action:'restore',conditions:null}},{permission:{subject:'Case',action:'read',conditions:null}},{permission:{subject:'Case',action:'edit',conditions:null}}]}};
+const currentActor = {
+  id: 'actor-001',
+  isActive: true,
+  canDispatch: true,
+  role: {
+    name: 'ADMIN',
+    permissions: [
+      { permission: { subject: 'Case', action: 'write', conditions: null } },
+      { permission: { subject: 'Case', action: 'restore', conditions: null } },
+      { permission: { subject: 'Case', action: 'read', conditions: null } },
+      { permission: { subject: 'Case', action: 'edit', conditions: null } },
+    ],
+  },
+};
 const mockCase = {
   id: 'case-001',
-  sensitivity:'NORMAL',
-  intakeStage:null,governanceRevision:0,
+  sensitivity: 'NORMAL',
+  intakeStage: null,
+  governanceRevision: 0,
   name: 'Vụ án tham nhũng',
   crime: 'Tham nhũng',
   status: CaseStatus.TIEP_NHAN,
@@ -90,11 +107,12 @@ const mockPetition = {
   updatedAt: new Date(),
 };
 
-const mockPrisma = {...ordinaryCaseAuthorityFixture(),
-  $queryRaw:jest.fn().mockResolvedValue([]),
-  featureFlag:{findUnique:jest.fn().mockResolvedValue({enabled:false})},
-  caseHandoff:{findFirst:jest.fn().mockResolvedValue(null)},
-  caseEvidenceHold:{count:jest.fn().mockResolvedValue(0)},
+const mockPrisma = {
+  ...ordinaryCaseAuthorityFixture(),
+  $queryRaw: jest.fn().mockResolvedValue([]),
+  featureFlag: { findUnique: jest.fn().mockResolvedValue({ enabled: false }) },
+  caseHandoff: { findFirst: jest.fn().mockResolvedValue(null) },
+  caseEvidenceHold: { count: jest.fn().mockResolvedValue(0) },
   case: {
     findMany: jest.fn(),
     groupBy: jest.fn(),
@@ -202,7 +220,9 @@ const mockCaseSourceCreation = {
         context: {
           enabled: boolean;
           scope: DataScope | null;
-          prepare(data: Prisma.CaseUncheckedCreateInput): Promise<Prisma.CaseUncheckedCreateInput>;
+          prepare(
+            data: Prisma.CaseUncheckedCreateInput,
+          ): Promise<Prisma.CaseUncheckedCreateInput>;
         },
       ) => Promise<Record<string, unknown>>,
     ) =>
@@ -240,7 +260,9 @@ function findAuditAction(
 // ─── Test Suite ───────────────────────────────────────────────────────────────
 
 // Scan-intake binder: a stand-in, its own behaviour is tested on PostgreSQL in ocr-import/binding.
-const mockOcrBinder = { bindIfRequested: jest.fn().mockResolvedValue(undefined) };
+const mockOcrBinder = {
+  bindIfRequested: jest.fn().mockResolvedValue(undefined),
+};
 
 // Processing-flow outbox: a stand-in; the row it writes is tested on PostgreSQL in processing-flow/records.
 const mockOutbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
@@ -269,8 +291,14 @@ describe('CasesService', () => {
     service = module.get<CasesService>(CasesService);
     jest.clearAllMocks();
     mockPrisma.user.findUnique.mockResolvedValue(currentActor);
-    mockPrisma.team.findFirst.mockResolvedValue({id:'team-001',isActive:true});
-    mockPrisma.userTeam.findFirst.mockResolvedValue({teamId:'team-001',userId:'user-001'});
+    mockPrisma.team.findFirst.mockResolvedValue({
+      id: 'team-001',
+      isActive: true,
+    });
+    mockPrisma.userTeam.findFirst.mockResolvedValue({
+      teamId: 'team-001',
+      userId: 'user-001',
+    });
     mockPrisma.$queryRaw.mockResolvedValue([]);
     // Mặc định giao dịch chạy thẳng trên chính mock (update vụ án đi qua $transaction từ 19/09/2026). Ca nào
     // cần hành vi khác thì tự đặt lại.
@@ -302,7 +330,11 @@ describe('CasesService', () => {
     });
 
     it('rechecks delegation duplicates before creating a new record', async () => {
-      mockPrisma.case.findFirst.mockResolvedValue({...mockCase,id:'existing-1',sensitivity:'NORMAL'});
+      mockPrisma.case.findFirst.mockResolvedValue({
+        ...mockCase,
+        id: 'existing-1',
+        sensitivity: 'NORMAL',
+      });
       mockPrisma.case.findMany.mockResolvedValue([
         {
           id: 'existing-1',
@@ -347,7 +379,10 @@ describe('CasesService', () => {
       expect(mockPrisma.case.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            AND: [{ OR: [{ assignedTeamId: { in: ['delegation-team'] } }] },{sensitivity:'NORMAL',id:{notIn:[]}}],
+            AND: [
+              { OR: [{ assignedTeamId: { in: ['delegation-team'] } }] },
+              { sensitivity: 'NORMAL', id: { notIn: [] } },
+            ],
           }),
         }),
       );
@@ -498,7 +533,7 @@ describe('CasesService', () => {
       expect(where.caseCode).toBeUndefined();
       expect(where.sttCu).toBeUndefined();
       expect(where.createdById).toBeUndefined();
-      expect(where.AND).toEqual([{sensitivity:'NORMAL',id:{notIn:[]}}]);
+      expect(where.AND).toEqual([{ sensitivity: 'NORMAL', id: { notIn: [] } }]);
     });
 
     it('trả về tóm tắt nội dung — cột hệ cũ mà danh sách Vụ án đang thiếu', async () => {
@@ -965,7 +1000,13 @@ describe('CasesService', () => {
   describe('create', () => {
     it('should create case without petition when no petitionType', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: { create: jest.fn().mockResolvedValue(mockCase) },
         incident: {
           findFirst: jest.fn().mockResolvedValue(null),
@@ -1008,7 +1049,11 @@ describe('CasesService', () => {
     // STT generation moved out of cases.service.create flow; generateStt() still exists for direct Petition creation.
 
     it('should throw BadRequestException for invalid investigatorId', async () => {
-      mockPrisma.user.findUnique.mockImplementation(async({where}:any)=>where.id==='invalid-user'?null:ordinaryCaseActorFixture('actor-001'));
+      mockPrisma.user.findUnique.mockImplementation(async ({ where }: any) =>
+        where.id === 'invalid-user'
+          ? null
+          : ordinaryCaseActorFixture('actor-001'),
+      );
 
       await expect(
         service.create(
@@ -1024,15 +1069,35 @@ describe('CasesService', () => {
 
     it('binds the scan session the form was filled from, inside the same transaction as the case', async () => {
       const tx = {
-        user: mockPrisma.user, caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion, caseGovernanceGrant: mockPrisma.caseGovernanceGrant, $queryRaw: mockPrisma.$queryRaw, featureFlag: mockPrisma.featureFlag, caseHandoff: mockPrisma.caseHandoff, caseEvidenceHold: mockPrisma.caseEvidenceHold,
-        case: { create: jest.fn().mockResolvedValue({ ...mockCase, id: 'case-new' }) },
-        incident: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null), create: jest.fn(), update: jest.fn() },
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
+        case: {
+          create: jest.fn().mockResolvedValue({ ...mockCase, id: 'case-new' }),
+        },
+        incident: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn(),
+          update: jest.fn(),
+        },
         documentNumberLog: { update: jest.fn().mockResolvedValue({}) },
       };
-      mockPrisma.$transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx));
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+      );
 
       await service.create(
-        { name: 'Test', caseProvenance: CaseProvenance.DIRECT_DISCOVERY, ocrPhienId: 'sess-1', ocrPhienBan: 'ana-1' },
+        {
+          name: 'Test',
+          caseProvenance: CaseProvenance.DIRECT_DISCOVERY,
+          ocrPhienId: 'sess-1',
+          ocrPhienBan: 'ana-1',
+        },
         'actor-001',
       );
 
@@ -1045,52 +1110,119 @@ describe('CasesService', () => {
 
     it('asks for the processing flow inside the same transaction as a case saved from scratch', async () => {
       const tx = {
-        user: mockPrisma.user, caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion, caseGovernanceGrant: mockPrisma.caseGovernanceGrant, $queryRaw: mockPrisma.$queryRaw, featureFlag: mockPrisma.featureFlag, caseHandoff: mockPrisma.caseHandoff, caseEvidenceHold: mockPrisma.caseEvidenceHold,
-        case: { create: jest.fn().mockResolvedValue({ ...mockCase, id: 'case-new' }) },
-        incident: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null), create: jest.fn(), update: jest.fn() },
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
+        case: {
+          create: jest.fn().mockResolvedValue({ ...mockCase, id: 'case-new' }),
+        },
+        incident: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn(),
+          update: jest.fn(),
+        },
         documentNumberLog: { update: jest.fn().mockResolvedValue({}) },
       };
-      mockPrisma.$transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx));
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+      );
 
-      await service.create({ name: 'Test', caseProvenance: CaseProvenance.DIRECT_DISCOVERY }, 'actor-001');
+      await service.create(
+        { name: 'Test', caseProvenance: CaseProvenance.DIRECT_DISCOVERY },
+        'actor-001',
+      );
 
       expect(mockOutbox.enqueue).toHaveBeenCalledTimes(1);
-      expect(mockOutbox.enqueue).toHaveBeenCalledWith(tx, 'CASE', 'case-new', 'CREATED');
+      expect(mockOutbox.enqueue).toHaveBeenCalledWith(
+        tx,
+        'CASE',
+        'case-new',
+        'CREATED',
+      );
     });
 
     it('does not create the case when the outbox row cannot be written', async () => {
       const tx = {
-        user: mockPrisma.user, caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion, caseGovernanceGrant: mockPrisma.caseGovernanceGrant, $queryRaw: mockPrisma.$queryRaw, featureFlag: mockPrisma.featureFlag, caseHandoff: mockPrisma.caseHandoff, caseEvidenceHold: mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: { create: jest.fn().mockResolvedValue(mockCase) },
-        incident: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null), create: jest.fn(), update: jest.fn() },
+        incident: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn(),
+          update: jest.fn(),
+        },
         documentNumberLog: { update: jest.fn().mockResolvedValue({}) },
       };
-      mockPrisma.$transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx));
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+      );
       mockOutbox.enqueue.mockRejectedValueOnce(new Error('OUTBOX_DOWN'));
 
       await expect(
-        service.create({ name: 'Test', caseProvenance: CaseProvenance.DIRECT_DISCOVERY }, 'actor-001'),
+        service.create(
+          { name: 'Test', caseProvenance: CaseProvenance.DIRECT_DISCOVERY },
+          'actor-001',
+        ),
       ).rejects.toThrow('OUTBOX_DOWN');
     });
 
     it('does not create the case when the session cannot be bound', async () => {
       const tx = {
-        user: mockPrisma.user, caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion, caseGovernanceGrant: mockPrisma.caseGovernanceGrant, $queryRaw: mockPrisma.$queryRaw, featureFlag: mockPrisma.featureFlag, caseHandoff: mockPrisma.caseHandoff, caseEvidenceHold: mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: { create: jest.fn().mockResolvedValue(mockCase) },
-        incident: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null), create: jest.fn(), update: jest.fn() },
+        incident: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn(),
+          update: jest.fn(),
+        },
         documentNumberLog: { update: jest.fn().mockResolvedValue({}) },
       };
-      mockPrisma.$transaction.mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx));
-      mockOcrBinder.bindIfRequested.mockRejectedValueOnce(new Error('OCR_SESSION_CLOSED'));
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (t: unknown) => Promise<unknown>) => fn(tx),
+      );
+      mockOcrBinder.bindIfRequested.mockRejectedValueOnce(
+        new Error('OCR_SESSION_CLOSED'),
+      );
 
       await expect(
-        service.create({ name: 'Test', caseProvenance: CaseProvenance.DIRECT_DISCOVERY, ocrPhienId: 's' }, 'actor-001'),
+        service.create(
+          {
+            name: 'Test',
+            caseProvenance: CaseProvenance.DIRECT_DISCOVERY,
+            ocrPhienId: 's',
+          },
+          'actor-001',
+        ),
       ).rejects.toThrow('OCR_SESSION_CLOSED');
     });
 
     it('should set default status to TIEP_NHAN', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: { create: jest.fn().mockResolvedValue(mockCase) },
         incident: {
           findFirst: jest.fn().mockResolvedValue(null),
@@ -1132,7 +1264,13 @@ describe('CasesService', () => {
      */
     it('dùng docType CASE cho ủy thác — một không gian mã thì một bộ đếm', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: {
           create: jest.fn().mockResolvedValue({
             ...mockCase,
@@ -1173,7 +1311,13 @@ describe('CasesService', () => {
 
     it('uses CASE docType for non-UTDT provenance', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: { create: jest.fn().mockResolvedValue(mockCase) },
         incident: {
           findFirst: jest.fn().mockResolvedValue(null),
@@ -1227,7 +1371,13 @@ describe('CasesService', () => {
       mockPrisma.$transaction.mockImplementation(
         (fn: (tx: unknown) => Promise<unknown>) => {
           const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+            user: mockPrisma.user,
+            caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+            caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+            $queryRaw: mockPrisma.$queryRaw,
+            featureFlag: mockPrisma.featureFlag,
+            caseHandoff: mockPrisma.caseHandoff,
+            caseEvidenceHold: mockPrisma.caseEvidenceHold,
             case: { create: jest.fn().mockResolvedValue(newCase) },
             petition: {
               findFirst: jest.fn().mockResolvedValue(existingPetition),
@@ -1273,7 +1423,13 @@ describe('CasesService', () => {
       mockPrisma.$transaction.mockImplementation(
         (fn: (tx: unknown) => Promise<unknown>) => {
           const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+            user: mockPrisma.user,
+            caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+            caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+            $queryRaw: mockPrisma.$queryRaw,
+            featureFlag: mockPrisma.featureFlag,
+            caseHandoff: mockPrisma.caseHandoff,
+            caseEvidenceHold: mockPrisma.caseEvidenceHold,
             case: { create: jest.fn() },
             petition: {
               findFirst: jest.fn().mockResolvedValue(null), // not found OR out of scope
@@ -1309,7 +1465,13 @@ describe('CasesService', () => {
       mockPrisma.$transaction.mockImplementation(
         (fn: (tx: unknown) => Promise<unknown>) => {
           const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+            user: mockPrisma.user,
+            caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+            caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+            $queryRaw: mockPrisma.$queryRaw,
+            featureFlag: mockPrisma.featureFlag,
+            caseHandoff: mockPrisma.caseHandoff,
+            caseEvidenceHold: mockPrisma.caseEvidenceHold,
             case: {
               create: jest
                 .fn()
@@ -1344,7 +1506,13 @@ describe('CasesService', () => {
 
     it('DIRECT_DISCOVERY: terminal historical registration preserves an unknown resolution date', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: {
           create: jest.fn().mockResolvedValue({
             ...mockCase,
@@ -1389,7 +1557,13 @@ describe('CasesService', () => {
     // PR-M2: field-parity Case mới (ghiChuKhac/toiDanhKhacIds) + fix rớt-data soKLDT/soQDDieuTraLai ở create.
     it('persists ghiChuKhac/toiDanhKhacIds + KLĐT/điều-tra-lại fields khi create (chống rớt-data)', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: {
           create: jest.fn().mockResolvedValue({
             ...mockCase,
@@ -1439,7 +1613,13 @@ describe('CasesService', () => {
     // Consolidate epic: CREATE phải map field-parity intake + cột native N (trước đây RỚT ở create).
     it('persists field-parity intake + cột native N khi create (P1 chống rớt-data)', async () => {
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: {
           create: jest.fn().mockResolvedValue({
             ...mockCase,
@@ -1502,8 +1682,11 @@ describe('CasesService', () => {
 
       function buildBranch3Tx(caseOverrides: Record<string, any> = {}) {
         return {
-          team:mockPrisma.team,userTeam:mockPrisma.userTeam,
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,
+          team: mockPrisma.team,
+          userTeam: mockPrisma.userTeam,
+          user: mockPrisma.user,
+          caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+          caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
           case: {
             create: jest.fn().mockResolvedValue({
               ...mockCase,
@@ -1542,7 +1725,11 @@ describe('CasesService', () => {
 
         expect(result.success).toBe(true);
         expect(tx.incident.create).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('creates no Incident when TRANSFERRED + incidentType present', async () => {
@@ -1562,7 +1749,11 @@ describe('CasesService', () => {
 
         expect(result.success).toBe(true);
         expect(tx.incident.create).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('should NOT auto-create when Tab Vụ việc is empty (no incident fields)', async () => {
@@ -1595,7 +1786,13 @@ describe('CasesService', () => {
         mockPrisma.$transaction.mockImplementation(
           (fn: (tx: unknown) => Promise<unknown>) => {
             const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+              user: mockPrisma.user,
+              caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+              caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+              $queryRaw: mockPrisma.$queryRaw,
+              featureFlag: mockPrisma.featureFlag,
+              caseHandoff: mockPrisma.caseHandoff,
+              caseEvidenceHold: mockPrisma.caseEvidenceHold,
               case: {
                 create: jest
                   .fn()
@@ -1631,7 +1828,13 @@ describe('CasesService', () => {
 
       it('keeps short Case name without synthesizing a prefixed Incident', async () => {
         const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+          user: mockPrisma.user,
+          caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+          caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+          $queryRaw: mockPrisma.$queryRaw,
+          featureFlag: mockPrisma.featureFlag,
+          caseHandoff: mockPrisma.caseHandoff,
+          caseEvidenceHold: mockPrisma.caseEvidenceHold,
           case: {
             create: jest.fn().mockResolvedValue({
               ...mockCase,
@@ -1666,14 +1869,24 @@ describe('CasesService', () => {
         );
 
         expect(tx.incident.create).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('should rollback when $transaction callback throws', async () => {
         mockPrisma.$transaction.mockImplementation(
           (fn: (tx: unknown) => Promise<unknown>) => {
             const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+              user: mockPrisma.user,
+              caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+              caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+              $queryRaw: mockPrisma.$queryRaw,
+              featureFlag: mockPrisma.featureFlag,
+              caseHandoff: mockPrisma.caseHandoff,
+              caseEvidenceHold: mockPrisma.caseEvidenceHold,
               case: {
                 create: jest.fn().mockRejectedValue(new Error('DB error')),
               },
@@ -1721,7 +1934,11 @@ describe('CasesService', () => {
         );
 
         expect(tx.incident.create).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('does not assign an implicit Incident team', async () => {
@@ -1741,7 +1958,11 @@ describe('CasesService', () => {
         );
 
         expect(tx.incident.create).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('does not manufacture Incident authorship', async () => {
@@ -1760,7 +1981,11 @@ describe('CasesService', () => {
         );
 
         expect(tx.incident.create).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('does not infer an Incident link from ordinary Case creation', async () => {
@@ -1779,7 +2004,11 @@ describe('CasesService', () => {
         );
 
         expect(tx.incident.update).not.toHaveBeenCalled();
-        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith('INCIDENT',expect.anything(),expect.anything());
+        expect(mockDocNums.commitWithTx).not.toHaveBeenCalledWith(
+          'INCIDENT',
+          expect.anything(),
+          expect.anything(),
+        );
       });
 
       it('does not emit phantom Incident creation audit', async () => {
@@ -2061,7 +2290,13 @@ describe('CasesService', () => {
         // v0.31.0.2 codex P1 fix: tx.case.findFirst returns _count for in-tx re-check
         // v0.43: linkedIncidents removed from in-tx count (SetNull, not blocker)
         const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+          user: mockPrisma.user,
+          caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+          caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+          $queryRaw: mockPrisma.$queryRaw,
+          featureFlag: mockPrisma.featureFlag,
+          caseHandoff: mockPrisma.caseHandoff,
+          caseEvidenceHold: mockPrisma.caseEvidenceHold,
           case: {
             findFirst: jest.fn().mockResolvedValue({
               ...baseCase,
@@ -2160,7 +2395,8 @@ describe('CasesService', () => {
     it('BE-6: linkedIncidents không còn là blocker — xóa Case thành công + SetNull INSIDE $transaction', async () => {
       setupBasicCase({ linkedIncidents: [{ id: 'i1' }] });
       // Override $transaction with distinct innerTx to verify writes happen INSIDE transaction
-      const innerTx = {...mockPrisma,
+      const innerTx = {
+        ...mockPrisma,
         case: {
           findFirst: jest.fn().mockResolvedValue({
             ...mockCase,
@@ -2192,7 +2428,8 @@ describe('CasesService', () => {
 
     it('BE-6b: Case có linkedIncidentId (Branch-2) — clear Case.linkedIncidentId INSIDE transaction', async () => {
       setupBasicCase({ linkedIncidentId: 'inc-src-001', linkedIncidents: [] });
-      const innerTx = {...mockPrisma,
+      const innerTx = {
+        ...mockPrisma,
         case: {
           findFirst: jest.fn().mockResolvedValue({
             ...mockCase,
@@ -2266,7 +2503,13 @@ describe('CasesService', () => {
       setupBasicCase();
       mockPrisma.$transaction.mockImplementationOnce(async (cb: any) => {
         const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+          user: mockPrisma.user,
+          caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+          caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+          $queryRaw: mockPrisma.$queryRaw,
+          featureFlag: mockPrisma.featureFlag,
+          caseHandoff: mockPrisma.caseHandoff,
+          caseEvidenceHold: mockPrisma.caseEvidenceHold,
           case: {
             findFirst: jest.fn().mockResolvedValue({
               ...mockCase,
@@ -2450,7 +2693,13 @@ describe('CasesService', () => {
         capDoToiPham: CapDoToiPham.RAT_NGHIEM_TRONG,
       };
       const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+        user: mockPrisma.user,
+        caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+        caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+        $queryRaw: mockPrisma.$queryRaw,
+        featureFlag: mockPrisma.featureFlag,
+        caseHandoff: mockPrisma.caseHandoff,
+        caseEvidenceHold: mockPrisma.caseEvidenceHold,
         case: { create: jest.fn().mockResolvedValue(withSeverity) },
         incident: {
           findFirst: jest.fn().mockResolvedValue(null),
@@ -2460,7 +2709,10 @@ describe('CasesService', () => {
         },
         documentNumberLog: { update: jest.fn().mockResolvedValue({}) },
       };
-      mockPrisma.user.findUnique.mockResolvedValue({...currentActor, id: 'user-001' });
+      mockPrisma.user.findUnique.mockResolvedValue({
+        ...currentActor,
+        id: 'user-001',
+      });
       mockPrisma.$transaction.mockImplementation(
         (fn: (tx: unknown) => Promise<unknown>) => fn(tx),
       );
@@ -2492,7 +2744,10 @@ describe('CasesService', () => {
         capDoToiPham: CapDoToiPham.DAC_BIET_NGHIEM_TRONG,
       };
       mockPrisma.case.findFirst.mockResolvedValue(existing);
-      mockPrisma.user.findUnique.mockResolvedValue({...currentActor, id: 'user-001' });
+      mockPrisma.user.findUnique.mockResolvedValue({
+        ...currentActor,
+        id: 'user-001',
+      });
       mockPrisma.case.update.mockResolvedValue(updated);
 
       const result = await service.update(
@@ -2557,7 +2812,11 @@ describe('CasesService', () => {
         await service.update('case-001', { name: 'Edited' }, 'actor-001');
 
         const callArgs = mockPrisma.case.update.mock.calls[0][0];
-        expect(callArgs.where).toMatchObject({updatedAt:mockCase.updatedAt,status:mockCase.status,deletedAt:null});
+        expect(callArgs.where).toMatchObject({
+          updatedAt: mockCase.updatedAt,
+          status: mockCase.status,
+          deletedAt: null,
+        });
       });
 
       it('CG10 translates stale server snapshot P2025 to 409 without transport version', async () => {
@@ -2566,7 +2825,7 @@ describe('CasesService', () => {
 
         await expect(
           service.update('case-001', { name: 'Edited' }, 'actor-001'),
-        ).rejects.toMatchObject({ status:409 });
+        ).rejects.toMatchObject({ status: 409 });
       });
     });
   });
@@ -2797,9 +3056,15 @@ describe('CasesService', () => {
       mockPrisma.case.findFirst.mockResolvedValue(deleted);
       mockPrisma.$transaction.mockImplementation(async (cb: any) => {
         const tx = {
-          user:mockPrisma.user,caseFieldDefinitionVersion:mockPrisma.caseFieldDefinitionVersion,caseGovernanceGrant:mockPrisma.caseGovernanceGrant,$queryRaw:mockPrisma.$queryRaw,featureFlag:mockPrisma.featureFlag,caseHandoff:mockPrisma.caseHandoff,caseEvidenceHold:mockPrisma.caseEvidenceHold,
+          user: mockPrisma.user,
+          caseFieldDefinitionVersion: mockPrisma.caseFieldDefinitionVersion,
+          caseGovernanceGrant: mockPrisma.caseGovernanceGrant,
+          $queryRaw: mockPrisma.$queryRaw,
+          featureFlag: mockPrisma.featureFlag,
+          caseHandoff: mockPrisma.caseHandoff,
+          caseEvidenceHold: mockPrisma.caseEvidenceHold,
           case: {
-            findFirst:jest.fn().mockResolvedValue(deleted),
+            findFirst: jest.fn().mockResolvedValue(deleted),
             update: jest
               .fn()
               .mockResolvedValue({ ...deleted, deletedAt: null }),
@@ -2948,8 +3213,14 @@ describe('CasesService — điều phối viên chỉ xem + phân công', () => 
     service = module.get<CasesService>(CasesService);
     jest.clearAllMocks();
     mockPrisma.user.findUnique.mockResolvedValue(currentActor);
-    mockPrisma.team.findFirst.mockResolvedValue({id:'team-001',isActive:true});
-    mockPrisma.userTeam.findFirst.mockResolvedValue({teamId:'team-001',userId:'user-001'});
+    mockPrisma.team.findFirst.mockResolvedValue({
+      id: 'team-001',
+      isActive: true,
+    });
+    mockPrisma.userTeam.findFirst.mockResolvedValue({
+      teamId: 'team-001',
+      userId: 'user-001',
+    });
     mockPrisma.$queryRaw.mockResolvedValue([]);
   });
 
@@ -3016,7 +3287,8 @@ describe('CasesService — điều phối viên chỉ xem + phân công', () => 
 
   it('bù TĐC trong phạm vi → ghi và ghi nhật ký', async () => {
     mockPrisma.case.findFirst.mockResolvedValue({
-      id: 'c1',sensitivity:'NORMAL',
+      id: 'c1',
+      sensitivity: 'NORMAL',
       investigatorId: 'u1',
       assignedTeamId: 't1',
       lyDoTamDinhChiVuAn: [],
@@ -3059,8 +3331,14 @@ describe('CasesService — cán bộ phường và hồ sơ chưa giao tổ', ()
     const service = module.get<CasesService>(CasesService);
     jest.clearAllMocks();
     mockPrisma.user.findUnique.mockResolvedValue(currentActor);
-    mockPrisma.team.findFirst.mockResolvedValue({id:'team-001',isActive:true});
-    mockPrisma.userTeam.findFirst.mockResolvedValue({teamId:'team-001',userId:'user-001'});
+    mockPrisma.team.findFirst.mockResolvedValue({
+      id: 'team-001',
+      isActive: true,
+    });
+    mockPrisma.userTeam.findFirst.mockResolvedValue({
+      teamId: 'team-001',
+      userId: 'user-001',
+    });
     mockPrisma.$queryRaw.mockResolvedValue([]);
     mockPrisma.case.findFirst.mockResolvedValue({
       id: 'c0',

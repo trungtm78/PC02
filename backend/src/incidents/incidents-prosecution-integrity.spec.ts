@@ -2,7 +2,10 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
+import {
+  ordinarySourceFixture,
+  setSourceFixtureScope,
+} from '../case-child-access/test-source-creation-fixture';
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers have an any return type. */
 import { Test } from '@nestjs/testing';
 import { BadRequestException, ConflictException } from '@nestjs/common';
@@ -85,7 +88,9 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
   const audit = { log: jest.fn().mockResolvedValue(undefined) };
   /** The register's door (Task 15): Tạm đình chỉ goes through it; what it writes is proven by the database specs. */
   const door = {
-    suspendIncident: jest.fn().mockResolvedValue({ entry: { id: 'e1', code: 'TDC-2026-00001' } }),
+    suspendIncident: jest
+      .fn()
+      .mockResolvedValue({ entry: { id: 'e1', code: 'TDC-2026-00001' } }),
   };
   let service: IncidentsService;
   it.each(['extend', 'transfer', 'merge'] as const)(
@@ -129,7 +134,12 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
     tx.incident.findFirst.mockResolvedValue(source);
     audit.log.mockResolvedValue(undefined);
     const module = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(db) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(db) },
+      providers: [
+        { provide: CaseChildAccessService, useValue: ordinaryChildFixture(db) },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(db),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: db },
         { provide: AuditService, useValue: audit },
@@ -180,7 +190,7 @@ describe('AC-04/05: khởi tố và liên kết hồ sơ', () => {
 
   it('lưu số/ngày quyết định, tổ và các thông tin nguồn trong Case', async () => {
     setSourceFixtureScope(db, null);
-await service.prosecute(source.id, input, 'actor-1');
+    await service.prosecute(source.id, input, 'actor-1');
     expect(tx.case.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -215,7 +225,7 @@ await service.prosecute(source.id, input, 'actor-1');
       status: IncidentStatus.PHUC_HOI_NGUON_TIN,
     });
     setSourceFixtureScope(db, null);
-await service.prosecute(source.id, input, 'actor-1');
+    await service.prosecute(source.id, input, 'actor-1');
     expect(tx.incidentStatusHistory.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -371,7 +381,7 @@ await service.prosecute(source.id, input, 'actor-1');
 
   it('giữ snapshot nguồn, không lấy hạn nguồn tin làm hạn vụ án', async () => {
     setSourceFixtureScope(db, null);
-await service.prosecute(source.id, input, 'actor-1');
+    await service.prosecute(source.id, input, 'actor-1');
     const call = tx.case.create.mock.calls[0] as unknown as [
       { data: Record<string, unknown> },
     ];
@@ -392,7 +402,7 @@ await service.prosecute(source.id, input, 'actor-1');
     'từ chối ngày quyết định thiếu (%s) trước transaction',
     async (date) => {
       setSourceFixtureScope(db, null);
-await expect(
+      await expect(
         service.prosecute(
           source.id,
           { ...input, prosecutionDate: date } as ProsecuteIncidentDto,
@@ -407,7 +417,7 @@ await expect(
     'từ chối ngày quyết định không thật (%s)',
     async (date) => {
       setSourceFixtureScope(db, null);
-await expect(
+      await expect(
         service.prosecute(
           source.id,
           { ...input, prosecutionDate: date } as ProsecuteIncidentDto,
@@ -420,7 +430,7 @@ await expect(
 
   it.each(['', '   '])('từ chối số quyết định rỗng (%s)', async (decision) => {
     setSourceFixtureScope(db, null);
-await expect(
+    await expect(
       service.prosecute(
         source.id,
         { ...input, prosecutionDecision: decision },
@@ -432,7 +442,7 @@ await expect(
 
   it('audit khởi tố dùng cùng transaction client', async () => {
     setSourceFixtureScope(db, null);
-await service.prosecute(source.id, input, 'actor-1');
+    await service.prosecute(source.id, input, 'actor-1');
     expect(audit.log).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'INCIDENT_PROSECUTED' }),
       tx,
@@ -449,7 +459,7 @@ await service.prosecute(source.id, input, 'actor-1');
         }),
       );
       setSourceFixtureScope(db, null);
-await expect(
+      await expect(
         service.prosecute(
           source.id,
           { ...input, expectedUpdatedAt: timestamp },
@@ -474,7 +484,7 @@ await expect(
     const error = new Error('Audit unavailable');
     audit.log.mockRejectedValueOnce(error);
     setSourceFixtureScope(db, null);
-await expect(service.prosecute(source.id, input, 'actor-1')).rejects.toBe(
+    await expect(service.prosecute(source.id, input, 'actor-1')).rejects.toBe(
       error,
     );
   });

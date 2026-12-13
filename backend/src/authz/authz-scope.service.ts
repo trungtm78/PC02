@@ -1,4 +1,9 @@
-import { Injectable, OnApplicationBootstrap, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
   RECORD_SUBJECTS,
@@ -21,14 +26,23 @@ const WRITE = (subject: RecordSubject) => `edit:${subject}`;
 const WARD_INTAKE = 'intake:WardAssignment';
 /** The scoped actions of a subject (`SCOPED_ACTIONS`); the old subjects have none. */
 const actionsOf = (subject: RecordSubject): readonly ScopedAction[] =>
-  (SCOPED_ACTIONS as Partial<Record<RecordSubject, readonly ScopedAction[]>>)[subject] ?? [];
+  (SCOPED_ACTIONS as Partial<Record<RecordSubject, readonly ScopedAction[]>>)[
+    subject
+  ] ?? [];
 
 const toPrecise = (scope: RecordScope): PreciseScope =>
   scope.all
     ? { all: true, own: false, exactTeamIds: [], tree: null }
-    : { all: false, own: scope.own, exactTeamIds: [...scope.exactTeamIds], tree: scope.tree ? { ...scope.tree } : null };
+    : {
+        all: false,
+        own: scope.own,
+        exactTeamIds: [...scope.exactTeamIds],
+        tree: scope.tree ? { ...scope.tree } : null,
+      };
 
-const teamsOf = (scope: PreciseScope): string[] => [...new Set([...scope.exactTeamIds, ...(scope.tree?.teamIds ?? [])])];
+const teamsOf = (scope: PreciseScope): string[] => [
+  ...new Set([...scope.exactTeamIds, ...(scope.tree?.teamIds ?? [])]),
+];
 
 /**
  * The record scope and the permission keys of a person as permissions by team give them. Answers ONLY when the mode
@@ -45,7 +59,9 @@ const teamsOf = (scope: PreciseScope): string[] => [...new Set([...scope.exactTe
  * measured like a change (data access grants count only when they allow changing), and never borrowed from `edit`.
  */
 @Injectable()
-export class AuthzScopeService implements Enforcement, OnApplicationBootstrap, OnModuleDestroy {
+export class AuthzScopeService
+  implements Enforcement, OnApplicationBootstrap, OnModuleDestroy
+{
   /** What was registered before this one took over; put back when this one's application closes. */
   private previous: Enforcement | null = null;
   private registered = false;
@@ -77,7 +93,8 @@ export class AuthzScopeService implements Enforcement, OnApplicationBootstrap, O
   private enforced(now: Date): AuthzSnapshot | null {
     const state = this.authz.state(now.getTime());
     if (state === 'OFF') return null;
-    if (state === 'UNAVAILABLE') throw new ServiceUnavailableException({ code: 'AUTHZ_UNAVAILABLE' });
+    if (state === 'UNAVAILABLE')
+      throw new ServiceUnavailableException({ code: 'AUTHZ_UNAVAILABLE' });
     return this.authz.cached();
   }
 
@@ -87,7 +104,10 @@ export class AuthzScopeService implements Enforcement, OnApplicationBootstrap, O
     return this.authz.effectiveIn(snapshot, userId, now);
   }
 
-  scopeOf(userId: string, now: Date = new Date()): DataScope | null | undefined {
+  scopeOf(
+    userId: string,
+    now: Date = new Date(),
+  ): DataScope | null | undefined {
     const snapshot = this.enforced(now);
     if (!snapshot) return undefined;
     const effective = this.effectiveOf(snapshot, userId, now);
@@ -96,13 +116,27 @@ export class AuthzScopeService implements Enforcement, OnApplicationBootstrap, O
     const subjects = {} as PreciseScopes['subjects'];
     for (const subject of RECORD_SUBJECTS) {
       const entry: SubjectScopes = {
-        read: toPrecise(recordScope(snapshot.org, effective, READ(subject), 'read')),
-        write: toPrecise(recordScope(snapshot.org, effective, WRITE(subject), 'write')),
+        read: toPrecise(
+          recordScope(snapshot.org, effective, READ(subject), 'read'),
+        ),
+        write: toPrecise(
+          recordScope(snapshot.org, effective, WRITE(subject), 'write'),
+        ),
       };
       const actions = actionsOf(subject);
       if (actions.length > 0) {
         entry.actions = Object.fromEntries(
-          actions.map((action) => [action, toPrecise(recordScope(snapshot.org, effective, `${action}:${subject}`, 'write'))]),
+          actions.map((action) => [
+            action,
+            toPrecise(
+              recordScope(
+                snapshot.org,
+                effective,
+                `${action}:${subject}`,
+                'write',
+              ),
+            ),
+          ]),
         );
       }
       subjects[subject] = entry;
@@ -113,25 +147,40 @@ export class AuthzScopeService implements Enforcement, OnApplicationBootstrap, O
       teamIds: teamsOf(cases.read),
       userIds: [...new Set([userId, ...(cases.read.tree?.userIds ?? [])])],
       writableTeamIds: teamsOf(cases.write),
-      writableUserIds: [...new Set([userId, ...(cases.write.tree?.userIds ?? [])])],
+      writableUserIds: [
+        ...new Set([userId, ...(cases.write.tree?.userIds ?? [])]),
+      ],
       canDispatch: effective.canDispatch,
       isWardOfficer: effective.wardTeamId !== null,
       wardTeamId: effective.wardTeamId,
-      precise: { userId, subjects, ...(effective.grants.has(WARD_INTAKE) ? { wardIntake: true as const } : {}) },
+      precise: {
+        userId,
+        subjects,
+        ...(effective.grants.has(WARD_INTAKE)
+          ? { wardIntake: true as const }
+          : {}),
+      },
     };
   }
 
-  holdersOf(permission: string, now: Date = new Date()): readonly string[] | undefined {
+  holdersOf(
+    permission: string,
+    now: Date = new Date(),
+  ): readonly string[] | undefined {
     const snapshot = this.enforced(now);
     if (!snapshot) return undefined;
     const holders: string[] = [];
     for (const userId of snapshot.users.keys()) {
-      if (this.authz.effectiveIn(snapshot, userId, now).grants.has(permission)) holders.push(userId);
+      if (this.authz.effectiveIn(snapshot, userId, now).grants.has(permission))
+        holders.push(userId);
     }
     return holders;
   }
 
-  unconditionalKeysOf(userId: string, now: Date = new Date()): readonly string[] | undefined {
+  unconditionalKeysOf(
+    userId: string,
+    now: Date = new Date(),
+  ): readonly string[] | undefined {
     const snapshot = this.enforced(now);
     if (!snapshot) return undefined;
     const effective = this.effectiveOf(snapshot, userId, now);
@@ -139,13 +188,21 @@ export class AuthzScopeService implements Enforcement, OnApplicationBootstrap, O
   }
 
   /** What a person holds, or nothing when the configuration does not know them (switched off, removed). */
-  keysOrNone(userId: string, now: Date = new Date()): readonly string[] | undefined {
+  keysOrNone(
+    userId: string,
+    now: Date = new Date(),
+  ): readonly string[] | undefined {
     const snapshot = this.enforced(now);
     if (!snapshot) return undefined;
-    return snapshot.users.has(userId) ? this.authz.effectiveIn(snapshot, userId, now).keys : [];
+    return snapshot.users.has(userId)
+      ? this.authz.effectiveIn(snapshot, userId, now).keys
+      : [];
   }
 
-  keysOf(userId: string, now: Date = new Date()): readonly string[] | undefined {
+  keysOf(
+    userId: string,
+    now: Date = new Date(),
+  ): readonly string[] | undefined {
     const snapshot = this.enforced(now);
     if (!snapshot) return undefined;
     return this.effectiveOf(snapshot, userId, now).keys;

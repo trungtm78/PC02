@@ -26,7 +26,10 @@ export async function installTriggerSection(
   markerFunction: string,
   marker = MARKER,
 ): Promise<void> {
-  const sql = readFileSync(join(__dirname, '../../../prisma/migrations', migration, 'migration.sql'), 'utf8');
+  const sql = readFileSync(
+    join(__dirname, '../../../prisma/migrations', migration, 'migration.sql'),
+    'utf8',
+  );
   const at = sql.indexOf(marker);
   if (at < 0) throw new Error(`${migration} lost its TRIGGER-SECTION marker`);
   const section = sql.slice(at);
@@ -43,7 +46,9 @@ export async function installTriggerSection(
     if (installed.rows[0]?.comment === fingerprint) return;
     await pg.query(section);
     // The name comes from the spec itself, never from input; it is quoted as an identifier all the same.
-    await pg.query(`COMMENT ON FUNCTION "${markerFunction.replace(/"/g, '""')}"() IS '${fingerprint}'`);
+    await pg.query(
+      `COMMENT ON FUNCTION "${markerFunction.replace(/"/g, '""')}"() IS '${fingerprint}'`,
+    );
   } finally {
     await pg.query('SELECT pg_advisory_unlock($1)', [INSTALL_LOCK]);
   }

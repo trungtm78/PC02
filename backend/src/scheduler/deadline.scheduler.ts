@@ -28,7 +28,11 @@ export const MAX_NOT_IN_IDS = 5000;
  * suspended record is paused, not resolved (see `PAUSED_STATUSES`).
  */
 export const REMINDER_RESOLVED_STATUSES = {
-  case: [CaseStatus.DINH_CHI, CaseStatus.DA_LUU_TRU, CaseStatus.DA_KET_LUAN] as CaseStatus[],
+  case: [
+    CaseStatus.DINH_CHI,
+    CaseStatus.DA_LUU_TRU,
+    CaseStatus.DA_KET_LUAN,
+  ] as CaseStatus[],
   incident: [
     IncidentStatus.DA_GIAI_QUYET,
     IncidentStatus.DA_CHUYEN_VU_AN,
@@ -41,7 +45,11 @@ export const REMINDER_RESOLVED_STATUSES = {
     IncidentStatus.DA_NHAP_VU_KHAC,
     IncidentStatus.PHAN_LOAI_DAN_SU,
   ] as IncidentStatus[],
-  petition: [PetitionStatus.DA_GIAI_QUYET, PetitionStatus.DA_CHUYEN_VU_VIEC, PetitionStatus.DA_CHUYEN_VU_AN] as PetitionStatus[],
+  petition: [
+    PetitionStatus.DA_GIAI_QUYET,
+    PetitionStatus.DA_CHUYEN_VU_VIEC,
+    PetitionStatus.DA_CHUYEN_VU_AN,
+  ] as PetitionStatus[],
 } as const;
 
 /**
@@ -56,9 +64,16 @@ const PAUSED_STATUSES = {
   incident: TRANG_THAI_TAM_DINH_CHI.incident,
 } as const;
 
-const NOT_REMINDED_CASE_STATUSES: CaseStatus[] = [...REMINDER_RESOLVED_STATUSES.case, ...PAUSED_STATUSES.case];
-const NOT_REMINDED_INCIDENT_STATUSES: IncidentStatus[] = [...REMINDER_RESOLVED_STATUSES.incident, ...PAUSED_STATUSES.incident];
-const NOT_REMINDED_PETITION_STATUSES: PetitionStatus[] = REMINDER_RESOLVED_STATUSES.petition;
+const NOT_REMINDED_CASE_STATUSES: CaseStatus[] = [
+  ...REMINDER_RESOLVED_STATUSES.case,
+  ...PAUSED_STATUSES.case,
+];
+const NOT_REMINDED_INCIDENT_STATUSES: IncidentStatus[] = [
+  ...REMINDER_RESOLVED_STATUSES.incident,
+  ...PAUSED_STATUSES.incident,
+];
+const NOT_REMINDED_PETITION_STATUSES: PetitionStatus[] =
+  REMINDER_RESOLVED_STATUSES.petition;
 
 @Injectable()
 export class DeadlineScheduler {
@@ -77,7 +92,10 @@ export class DeadlineScheduler {
    * be noise. `null` (nothing excluded: the queries are exactly the old ones) while the switch is off, when no writer is
    * wired, or when either lookup fails: a duplicate reminder is better than a missed one.
    */
-  private async managedExclusions(): Promise<Record<RecordKind, string[]> | null> {
+  private async managedExclusions(): Promise<Record<
+    RecordKind,
+    string[]
+  > | null> {
     if (!this.flags || !this.deadlineWriter) return null;
     try {
       if (!(await this.flags.isEnabled(REMINDERS_SWITCH))) return null;
@@ -88,7 +106,10 @@ export class DeadlineScheduler {
       ]);
       return { CASE: cases, INCIDENT: incidents, PETITION: petitions };
     } catch (err) {
-      this.logger.error('DeadlineScheduler: failed to read the records with a managed deadline, reminding about all of them', err);
+      this.logger.error(
+        'DeadlineScheduler: failed to read the records with a managed deadline, reminding about all of them',
+        err,
+      );
       return null;
     }
   }
@@ -99,11 +120,16 @@ export class DeadlineScheduler {
    * query would fail and that kind's reminders would be lost). A long list is applied in memory by `survivors`.
    */
   private leaveOut(ids: string[] | undefined): { id?: { notIn: string[] } } {
-    return ids && ids.length > 0 && ids.length <= MAX_NOT_IN_IDS ? { id: { notIn: ids } } : {};
+    return ids && ids.length > 0 && ids.length <= MAX_NOT_IN_IDS
+      ? { id: { notIn: ids } }
+      : {};
   }
 
   /** The rows left after a long exclusion list (see `leaveOut`); a short list was already applied by the query. These queries have no `take`, so a plain filter is complete. */
-  private survivors<T extends { id: string }>(rows: T[], ids: string[] | undefined): T[] {
+  private survivors<T extends { id: string }>(
+    rows: T[],
+    ids: string[] | undefined,
+  ): T[] {
     if (!ids || ids.length <= MAX_NOT_IN_IDS) return rows;
     const leftOut = new Set(ids);
     return rows.filter((row) => !leftOut.has(row.id));
@@ -121,7 +147,10 @@ export class DeadlineScheduler {
         where: { key: 'CANH_BAO_SAP_HAN' },
       });
     } catch (err) {
-      this.logger.error('DeadlineScheduler: failed to read CANH_BAO_SAP_HAN setting, using default 7', err);
+      this.logger.error(
+        'DeadlineScheduler: failed to read CANH_BAO_SAP_HAN setting, using default 7',
+        err,
+      );
     }
     const warnDays = parseInt(thresholdSetting?.value ?? '7', 10);
     const safeWarnDays = Number.isNaN(warnDays) ? 7 : warnDays;
@@ -152,7 +181,10 @@ export class DeadlineScheduler {
   ): Promise<string[]> {
     const chosen = await this.membersAndGrantees(assignedTeamId, directUserId);
     // Under permissions by team a notice names a record only to somebody who may open it.
-    return readersOf(chosen, subject, { assignedTeamId, ownerId: directUserId });
+    return readersOf(chosen, subject, {
+      assignedTeamId,
+      ownerId: directUserId,
+    });
   }
 
   private async membersAndGrantees(
@@ -202,20 +234,36 @@ export class DeadlineScheduler {
     return directUserId ? [directUserId] : [];
   }
 
-  private async checkCases(today: Date, inWarnDays: Date, leaveOutIds?: string[]) {
+  private async checkCases(
+    today: Date,
+    inWarnDays: Date,
+    leaveOutIds?: string[],
+  ) {
     const overdue = await this.prisma.case.findMany({
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { lt: today },
         status: { notIn: NOT_REMINDED_CASE_STATUSES },
         deletedAt: null,
-        OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
+        OR: [
+          { investigatorId: { not: null } },
+          { assignedTeamId: { not: null } },
+        ],
       },
-      select: { id: true, name: true, investigatorId: true, assignedTeamId: true },
+      select: {
+        id: true,
+        name: true,
+        investigatorId: true,
+        assignedTeamId: true,
+      },
     });
 
     for (const c of this.survivors(overdue, leaveOutIds)) {
-      const recipients = await this.getTeamRecipients(c.assignedTeamId, c.investigatorId, 'Case');
+      const recipients = await this.getTeamRecipients(
+        c.assignedTeamId,
+        c.investigatorId,
+        'Case',
+      );
       for (const userId of recipients) {
         if (await this.isDuped('case', c.id, userId)) continue;
         await this.markNotified('case', c.id, userId);
@@ -243,15 +291,30 @@ export class DeadlineScheduler {
         deadline: { gte: today, lte: inWarnDays },
         status: { notIn: NOT_REMINDED_CASE_STATUSES },
         deletedAt: null,
-        OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
+        OR: [
+          { investigatorId: { not: null } },
+          { assignedTeamId: { not: null } },
+        ],
       },
-      select: { id: true, name: true, investigatorId: true, assignedTeamId: true, deadline: true },
+      select: {
+        id: true,
+        name: true,
+        investigatorId: true,
+        assignedTeamId: true,
+        deadline: true,
+      },
     });
 
     for (const c of this.survivors(near, leaveOutIds)) {
-      const daysLeft = c.deadline ? differenceInDays(startOfDay(c.deadline), startOfDay(today)) : 0;
+      const daysLeft = c.deadline
+        ? differenceInDays(startOfDay(c.deadline), startOfDay(today))
+        : 0;
       const dayStr = daysLeft <= 0 ? 'hôm nay' : `còn ${daysLeft} ngày`;
-      const recipients = await this.getTeamRecipients(c.assignedTeamId, c.investigatorId, 'Case');
+      const recipients = await this.getTeamRecipients(
+        c.assignedTeamId,
+        c.investigatorId,
+        'Case',
+      );
       for (const userId of recipients) {
         if (await this.isDuped('case_near', c.id, userId)) continue;
         await this.markNotified('case_near', c.id, userId);
@@ -268,26 +331,47 @@ export class DeadlineScheduler {
         await this.pushService.sendToUser(userId, {
           title: 'Vụ án sắp đến hạn',
           body: `${c.name} sắp đến hạn giải quyết`,
-          data: { type: 'case_near_deadline', id: c.id, link: `/cases/${c.id}`, daysLeft: String(daysLeft) },
+          data: {
+            type: 'case_near_deadline',
+            id: c.id,
+            link: `/cases/${c.id}`,
+            daysLeft: String(daysLeft),
+          },
         });
       }
     }
   }
 
-  private async checkIncidents(today: Date, inWarnDays: Date, leaveOutIds?: string[]) {
+  private async checkIncidents(
+    today: Date,
+    inWarnDays: Date,
+    leaveOutIds?: string[],
+  ) {
     const overdue = await this.prisma.incident.findMany({
       where: {
         ...this.leaveOut(leaveOutIds),
         deadline: { lt: today },
         status: { notIn: NOT_REMINDED_INCIDENT_STATUSES },
         deletedAt: null,
-        OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
+        OR: [
+          { investigatorId: { not: null } },
+          { assignedTeamId: { not: null } },
+        ],
       },
-      select: { id: true, name: true, investigatorId: true, assignedTeamId: true },
+      select: {
+        id: true,
+        name: true,
+        investigatorId: true,
+        assignedTeamId: true,
+      },
     });
 
     for (const inc of this.survivors(overdue, leaveOutIds)) {
-      const recipients = await this.getTeamRecipients(inc.assignedTeamId, inc.investigatorId, 'Incident');
+      const recipients = await this.getTeamRecipients(
+        inc.assignedTeamId,
+        inc.investigatorId,
+        'Incident',
+      );
       for (const userId of recipients) {
         if (await this.isDuped('incident', inc.id, userId)) continue;
         await this.markNotified('incident', inc.id, userId);
@@ -304,7 +388,11 @@ export class DeadlineScheduler {
         await this.pushService.sendToUser(userId, {
           title: 'Vụ việc quá hạn',
           body: `${inc.name} đã quá hạn xử lý`,
-          data: { type: 'incident_overdue', id: inc.id, link: `/incidents/${inc.id}` },
+          data: {
+            type: 'incident_overdue',
+            id: inc.id,
+            link: `/incidents/${inc.id}`,
+          },
         });
       }
     }
@@ -315,15 +403,30 @@ export class DeadlineScheduler {
         deadline: { gte: today, lte: inWarnDays },
         status: { notIn: NOT_REMINDED_INCIDENT_STATUSES },
         deletedAt: null,
-        OR: [{ investigatorId: { not: null } }, { assignedTeamId: { not: null } }],
+        OR: [
+          { investigatorId: { not: null } },
+          { assignedTeamId: { not: null } },
+        ],
       },
-      select: { id: true, name: true, investigatorId: true, assignedTeamId: true, deadline: true },
+      select: {
+        id: true,
+        name: true,
+        investigatorId: true,
+        assignedTeamId: true,
+        deadline: true,
+      },
     });
 
     for (const inc of this.survivors(near, leaveOutIds)) {
-      const daysLeft = inc.deadline ? differenceInDays(startOfDay(inc.deadline), startOfDay(today)) : 0;
+      const daysLeft = inc.deadline
+        ? differenceInDays(startOfDay(inc.deadline), startOfDay(today))
+        : 0;
       const dayStr = daysLeft <= 0 ? 'hôm nay' : `còn ${daysLeft} ngày`;
-      const recipients = await this.getTeamRecipients(inc.assignedTeamId, inc.investigatorId, 'Incident');
+      const recipients = await this.getTeamRecipients(
+        inc.assignedTeamId,
+        inc.investigatorId,
+        'Incident',
+      );
       for (const userId of recipients) {
         if (await this.isDuped('incident_near', inc.id, userId)) continue;
         await this.markNotified('incident_near', inc.id, userId);
@@ -340,13 +443,22 @@ export class DeadlineScheduler {
         await this.pushService.sendToUser(userId, {
           title: 'Vụ việc sắp đến hạn',
           body: `${inc.name} sắp đến hạn xử lý`,
-          data: { type: 'incident_near_deadline', id: inc.id, link: `/incidents/${inc.id}`, daysLeft: String(daysLeft) },
+          data: {
+            type: 'incident_near_deadline',
+            id: inc.id,
+            link: `/incidents/${inc.id}`,
+            daysLeft: String(daysLeft),
+          },
         });
       }
     }
   }
 
-  private async checkPetitions(today: Date, inWarnDays: Date, leaveOutIds?: string[]) {
+  private async checkPetitions(
+    today: Date,
+    inWarnDays: Date,
+    leaveOutIds?: string[],
+  ) {
     // Petitions: directUserId = enteredById (mirrors buildPetitionScopeFilter ownership).
     const overdue = await this.prisma.petition.findMany({
       where: {
@@ -356,11 +468,20 @@ export class DeadlineScheduler {
         deletedAt: null,
         OR: [{ enteredById: { not: null } }, { assignedTeamId: { not: null } }],
       },
-      select: { id: true, senderName: true, enteredById: true, assignedTeamId: true },
+      select: {
+        id: true,
+        senderName: true,
+        enteredById: true,
+        assignedTeamId: true,
+      },
     });
 
     for (const p of this.survivors(overdue, leaveOutIds)) {
-      const recipients = await this.getTeamRecipients(p.assignedTeamId, p.enteredById, 'Petition');
+      const recipients = await this.getTeamRecipients(
+        p.assignedTeamId,
+        p.enteredById,
+        'Petition',
+      );
       for (const userId of recipients) {
         if (await this.isDuped('petition', p.id, userId)) continue;
         await this.markNotified('petition', p.id, userId);
@@ -377,7 +498,11 @@ export class DeadlineScheduler {
         await this.pushService.sendToUser(userId, {
           title: 'Đơn thư quá hạn',
           body: `Đơn của ${p.senderName} đã quá hạn xử lý`,
-          data: { type: 'petition_overdue', id: p.id, link: `/petitions/${p.id}` },
+          data: {
+            type: 'petition_overdue',
+            id: p.id,
+            link: `/petitions/${p.id}`,
+          },
         });
       }
     }
@@ -390,13 +515,25 @@ export class DeadlineScheduler {
         deletedAt: null,
         OR: [{ enteredById: { not: null } }, { assignedTeamId: { not: null } }],
       },
-      select: { id: true, senderName: true, enteredById: true, assignedTeamId: true, deadline: true },
+      select: {
+        id: true,
+        senderName: true,
+        enteredById: true,
+        assignedTeamId: true,
+        deadline: true,
+      },
     });
 
     for (const p of this.survivors(near, leaveOutIds)) {
-      const daysLeft = p.deadline ? differenceInDays(startOfDay(p.deadline), startOfDay(today)) : 0;
+      const daysLeft = p.deadline
+        ? differenceInDays(startOfDay(p.deadline), startOfDay(today))
+        : 0;
       const dayStr = daysLeft <= 0 ? 'hôm nay' : `còn ${daysLeft} ngày`;
-      const recipients = await this.getTeamRecipients(p.assignedTeamId, p.enteredById, 'Petition');
+      const recipients = await this.getTeamRecipients(
+        p.assignedTeamId,
+        p.enteredById,
+        'Petition',
+      );
       for (const userId of recipients) {
         if (await this.isDuped('petition_near', p.id, userId)) continue;
         await this.markNotified('petition_near', p.id, userId);
@@ -413,23 +550,40 @@ export class DeadlineScheduler {
         await this.pushService.sendToUser(userId, {
           title: 'Đơn thư sắp đến hạn',
           body: `Đơn của ${p.senderName} sắp đến hạn xử lý`,
-          data: { type: 'petition_near_deadline', id: p.id, link: `/petitions/${p.id}`, daysLeft: String(daysLeft) },
+          data: {
+            type: 'petition_near_deadline',
+            id: p.id,
+            link: `/petitions/${p.id}`,
+            daysLeft: String(daysLeft),
+          },
         });
       }
     }
   }
 
-  private async isDuped(resourceType: string, resourceId: string, userId: string): Promise<boolean> {
+  private async isDuped(
+    resourceType: string,
+    resourceId: string,
+    userId: string,
+  ): Promise<boolean> {
     const since = subHours(new Date(), 24);
     const existing = await this.prisma.overdueNotification.findUnique({
-      where: { resourceType_resourceId_userId: { resourceType, resourceId, userId } },
+      where: {
+        resourceType_resourceId_userId: { resourceType, resourceId, userId },
+      },
     });
     return existing ? existing.notifiedAt > since : false;
   }
 
-  private async markNotified(resourceType: string, resourceId: string, userId: string) {
+  private async markNotified(
+    resourceType: string,
+    resourceId: string,
+    userId: string,
+  ) {
     await this.prisma.overdueNotification.upsert({
-      where: { resourceType_resourceId_userId: { resourceType, resourceId, userId } },
+      where: {
+        resourceType_resourceId_userId: { resourceType, resourceId, userId },
+      },
       create: { resourceType, resourceId, userId },
       update: { notifiedAt: new Date() },
     });

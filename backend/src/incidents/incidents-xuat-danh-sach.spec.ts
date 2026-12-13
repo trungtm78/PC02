@@ -2,7 +2,10 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
+import {
+  ordinarySourceFixture,
+  setSourceFixtureScope,
+} from '../case-child-access/test-source-creation-fixture';
 import { PassThrough } from 'stream';
 import * as ExcelJS from 'exceljs';
 import { BadRequestException } from '@nestjs/common';
@@ -76,7 +79,15 @@ describe('IncidentsService.xuatDanhSach', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: audit },
@@ -137,9 +148,13 @@ describe('IncidentsService.xuatDanhSach', () => {
   it('writes the gravity class as the label the list shows, and the offence date as a Vietnamese day (AC-26)', () => {
     const doc = (key: string, row: Record<string, unknown>) =>
       KHAI_COT_XUAT_VU_VIEC.find((c) => c.key === key)!.doc(row as never);
-    expect(doc('capDoToiPham', { capDoToiPham: 'DAC_BIET_NGHIEM_TRONG' })).toBe('Đặc biệt nghiêm trọng');
+    expect(doc('capDoToiPham', { capDoToiPham: 'DAC_BIET_NGHIEM_TRONG' })).toBe(
+      'Đặc biệt nghiêm trọng',
+    );
     expect(doc('capDoToiPham', { capDoToiPham: null })).toBe('');
-    expect(doc('ngayXayRa', { ngayXayRa: new Date('2018-03-08') })).toBe('8/3/2018');
+    expect(doc('ngayXayRa', { ngayXayRa: new Date('2018-03-08') })).toBe(
+      '8/3/2018',
+    );
     expect(doc('ngayXayRa', { ngayXayRa: null })).toBe('');
   });
 
@@ -251,7 +266,9 @@ describe('IncidentsService.xuatDanhSach', () => {
     const headers = sheet.getRow(7).values as unknown[];
     const row = sheet.getRow(8).values as unknown[];
     expect(row[headers.indexOf('Mã định danh')]).toBe('incident-1');
-    expect(headers).not.toEqual(expect.arrayContaining(['metadata', 'legacyRaw', 'documents']));
+    expect(headers).not.toEqual(
+      expect.arrayContaining(['metadata', 'legacyRaw', 'documents']),
+    );
     expect((await docSheet(1)).name).toBe('Tài liệu');
     expect((await docSheet(1)).getRow(8).getCell(2).value).toBe('incident-1');
     const countWhere = (
@@ -269,7 +286,10 @@ describe('IncidentsService.xuatDanhSach', () => {
       countWhere,
       { id: { in: ['incident-1'] }, deletedAt: null },
     ]);
-    expect(hydrate.select).toMatchObject({ metadata: true, documents: { where: { deletedAt: null } } });
+    expect(hydrate.select).toMatchObject({
+      metadata: true,
+      documents: { where: { deletedAt: null } },
+    });
     const auditCall = (
       audit.log.mock.calls[0] as unknown as [
         { action: string; metadata: { kind: string; soDong: number } },

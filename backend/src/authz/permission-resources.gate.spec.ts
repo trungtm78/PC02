@@ -10,7 +10,11 @@ import {
   RequirePermissions,
 } from '../auth/decorators/permissions.decorator';
 import { SEED_PERMISSIONS } from '../../prisma/seed-permissions';
-import { RECORD_SUBJECTS, SCOPED_ACTIONS, type RecordSubject } from '../common/utils/precise-scope';
+import {
+  RECORD_SUBJECTS,
+  SCOPED_ACTIONS,
+  type RecordSubject,
+} from '../common/utils/precise-scope';
 import { ownerFieldOf } from '../common/utils/scope-filter.util';
 import {
   allowedDepths,
@@ -34,11 +38,15 @@ jest.mock('otplib', () => ({
   generateSecret: jest.fn().mockReturnValue('JBSWY3DPEHPK3PXP'),
   generateURI: jest
     .fn()
-    .mockReturnValue('otpauth://totp/PC02:user@test.com?secret=JBSWY3DPEHPK3PXP&issuer=PC02'),
+    .mockReturnValue(
+      'otpauth://totp/PC02:user@test.com?secret=JBSWY3DPEHPK3PXP&issuer=PC02',
+    ),
   verify: jest.fn().mockResolvedValue({ valid: true }),
   generate: jest.fn().mockResolvedValue('123456'),
 }));
-jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:image/png;base64,fake') }));
+jest.mock('qrcode', () => ({
+  toDataURL: jest.fn().mockResolvedValue('data:image/png;base64,fake'),
+}));
 
 /**
  * GATE: the catalogue a person sets team permissions from is the same set the guards check.
@@ -66,11 +74,17 @@ function pairsAskedBy(cls: ControllerClass): string[] {
     ...((Reflect.getMetadata(ANY_PERMISSIONS_KEY, target) ?? []) as Rule[]),
   ];
   const rules = read(cls);
-  for (let p: object | null = cls.prototype; p && p !== Object.prototype; p = Object.getPrototypeOf(p) as object | null) {
+  for (
+    let p: object | null = cls.prototype;
+    p && p !== Object.prototype;
+    p = Object.getPrototypeOf(p) as object | null
+  ) {
     for (const name of Object.getOwnPropertyNames(p)) {
       const d = Object.getOwnPropertyDescriptor(p, name);
-      if (name === 'constructor' || !d || typeof d.value !== 'function') continue;
-      if (Reflect.getMetadata(METHOD_METADATA, d.value as object) === undefined) continue;
+      if (name === 'constructor' || !d || typeof d.value !== 'function')
+        continue;
+      if (Reflect.getMetadata(METHOD_METADATA, d.value as object) === undefined)
+        continue;
       rules.push(...read(d.value as object));
     }
   }
@@ -84,21 +98,29 @@ function everyRoutePair(): { pairs: Set<string>; classes: number } {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require(file) as Record<string, unknown>;
     for (const value of Object.values(mod)) {
-      if (typeof value !== 'function' || Reflect.getMetadata(PATH_METADATA, value) === undefined) continue;
+      if (
+        typeof value !== 'function' ||
+        Reflect.getMetadata(PATH_METADATA, value) === undefined
+      )
+        continue;
       classes += 1;
-      for (const pair of pairsAskedBy(value as ControllerClass)) pairs.add(pair);
+      for (const pair of pairsAskedBy(value as ControllerClass))
+        pairs.add(pair);
     }
   }
   return { pairs, classes };
 }
 
 const seeded = SEED_PERMISSIONS.map((p) => `${p.action}:${p.subject}`);
-const catalogued = PERMISSION_RESOURCES.flatMap((r) => pairsOf(r).map((pair) => ({ pair, resource: r.key })));
+const catalogued = PERMISSION_RESOURCES.flatMap((r) =>
+  pairsOf(r).map((pair) => ({ pair, resource: r.key })),
+);
 
 describe('GATE: the permission catalogue is what the guards check', () => {
   it('every seeded permission belongs to exactly one resource', () => {
     const owners = new Map<string, string[]>();
-    for (const { pair, resource } of catalogued) owners.set(pair, [...(owners.get(pair) ?? []), resource]);
+    for (const { pair, resource } of catalogued)
+      owners.set(pair, [...(owners.get(pair) ?? []), resource]);
     expect(seeded.filter((p) => !owners.has(p))).toEqual([]);
     expect([...owners].filter(([, o]) => o.length > 1)).toEqual([]);
   });
@@ -122,7 +144,10 @@ describe('GATE: the permission catalogue is what the guards check', () => {
     @RequirePermissions({ action: 'read', subject: 'ClassLevel' })
     class Sample {
       @Get('a')
-      @RequirePermissions({ action: 'read', subject: 'Case' }, { subject: 'Nowhere', action: 'second' })
+      @RequirePermissions(
+        { action: 'read', subject: 'Case' },
+        { subject: 'Nowhere', action: 'second' },
+      )
       a() {}
 
       @Get('b')
@@ -132,8 +157,17 @@ describe('GATE: the permission catalogue is what the guards check', () => {
       notARoute() {}
     }
     const asked = pairsAskedBy(Sample);
-    expect(asked.sort()).toEqual(['any:Nowhere', 'read:Case', 'read:ClassLevel', 'second:Nowhere']);
-    expect(asked.filter((p) => !resourceOfPermission(p)).sort()).toEqual(['any:Nowhere', 'read:ClassLevel', 'second:Nowhere']);
+    expect(asked.sort()).toEqual([
+      'any:Nowhere',
+      'read:Case',
+      'read:ClassLevel',
+      'second:Nowhere',
+    ]);
+    expect(asked.filter((p) => !resourceOfPermission(p)).sort()).toEqual([
+      'any:Nowhere',
+      'read:ClassLevel',
+      'second:Nowhere',
+    ]);
   });
 
   it('every menu permission of the frontend is in the catalogue', () => {
@@ -142,7 +176,9 @@ describe('GATE: the permission catalogue is what the guards check', () => {
     for (const feature of fs.readdirSync(features)) {
       const menu = path.join(features, feature, 'menu.ts');
       if (!fs.existsSync(menu)) continue;
-      for (const list of fs.readFileSync(menu, 'utf8').matchAll(/quyen:\s*\[([^\]]*)\]/g)) {
+      for (const list of fs
+        .readFileSync(menu, 'utf8')
+        .matchAll(/quyen:\s*\[([^\]]*)\]/g)) {
         for (const item of list[1].matchAll(/'([^']+)'/g)) quyen.add(item[1]);
       }
     }
@@ -158,7 +194,8 @@ describe('the catalogue is well formed', () => {
     expect(new Set(keys).size).toBe(keys.length);
     for (const r of PERMISSION_RESOURCES) {
       expect(RESOURCE_GROUPS).toContain(r.group);
-      for (const capability of Object.keys(r.basic)) expect(BASIC_CAPABILITIES).toContain(capability);
+      for (const capability of Object.keys(r.basic))
+        expect(BASIC_CAPABILITIES).toContain(capability);
       expect(pairsOf(r).length).toBeGreaterThan(0);
     }
   });
@@ -166,8 +203,12 @@ describe('the catalogue is well formed', () => {
   it('a pair is not both a basic capability and an extra of its resource, and sensitive pairs are its own', () => {
     for (const r of PERMISSION_RESOURCES) {
       const basic = new Set(Object.values(r.basic));
-      expect(Object.values(r.extras ?? {}).filter((p) => basic.has(p))).toEqual([]);
-      expect((r.sensitive ?? []).filter((p) => !pairsOf(r).includes(p))).toEqual([]);
+      expect(Object.values(r.extras ?? {}).filter((p) => basic.has(p))).toEqual(
+        [],
+      );
+      expect(
+        (r.sensitive ?? []).filter((p) => !pairsOf(r).includes(p)),
+      ).toEqual([]);
     }
   });
 
@@ -177,15 +218,31 @@ describe('the catalogue is well formed', () => {
       expect(resourceByKey(r.recordScope.resource)).toBeDefined();
       expect(scopeSubjectOf(r)).toBeDefined();
     }
-    expect(scopeSubjectOf(resourceByKey('documents') as PermissionResource)).toBe('Case');
-    expect(scopeSubjectOf(resourceByKey('petitions') as PermissionResource)).toBe('Petition');
-    expect(scopeSubjectOf(resourceByKey('users') as PermissionResource)).toBeUndefined();
+    expect(
+      scopeSubjectOf(resourceByKey('documents') as PermissionResource),
+    ).toBe('Case');
+    expect(
+      scopeSubjectOf(resourceByKey('petitions') as PermissionResource),
+    ).toBe('Petition');
+    expect(
+      scopeSubjectOf(resourceByKey('users') as PermissionResource),
+    ).toBeUndefined();
   });
 
   it('a parent chain that loops ends instead of hanging', () => {
-    const loop: PermissionResource = { key: 'documents', group: 'business', basic: {}, recordScope: { kind: 'parent', resource: 'documents' } };
+    const loop: PermissionResource = {
+      key: 'documents',
+      group: 'business',
+      basic: {},
+      recordScope: { kind: 'parent', resource: 'documents' },
+    };
     expect(scopeSubjectOf(loop)).toBeUndefined();
-    const orphan: PermissionResource = { key: 'x', group: 'business', basic: {}, recordScope: { kind: 'parent', resource: 'nowhere' } };
+    const orphan: PermissionResource = {
+      key: 'x',
+      group: 'business',
+      basic: {},
+      recordScope: { kind: 'parent', resource: 'nowhere' },
+    };
     expect(scopeSubjectOf(orphan)).toBeUndefined();
   });
 
@@ -197,9 +254,14 @@ describe('the catalogue is well formed', () => {
   });
 
   it('GATE: every record subject of the scope filters is one resource of the catalogue, with the same owner field', () => {
-    const own = PERMISSION_RESOURCES.flatMap((r) => (r.recordScope?.kind === 'own' ? [r.recordScope] : []));
-    expect([...own.map((s) => s.subject)].sort()).toEqual([...RECORD_SUBJECTS].sort());
-    for (const s of own) expect(s.ownerField).toBe(ownerFieldOf(s.subject as RecordSubject));
+    const own = PERMISSION_RESOURCES.flatMap((r) =>
+      r.recordScope?.kind === 'own' ? [r.recordScope] : [],
+    );
+    expect([...own.map((s) => s.subject)].sort()).toEqual(
+      [...RECORD_SUBJECTS].sort(),
+    );
+    for (const s of own)
+      expect(s.ownerField).toBe(ownerFieldOf(s.subject as RecordSubject));
   });
 
   it('the stay registers: two business resources, four basic pairs and five extras each, owned by the custody officer', () => {
@@ -216,16 +278,35 @@ describe('the catalogue is well formed', () => {
     ] as const) {
       const resource = resourceByKey(key) as PermissionResource;
       expect(resource.group).toBe('business');
-      expect(resource.basic).toEqual({ view: `read:${subject}`, create: `write:${subject}`, edit: `edit:${subject}`, delete: `delete:${subject}` });
-      expect(resource.extras).toEqual(Object.fromEntries(Object.entries(extraActions).map(([k, action]) => [k, `${action}:${subject}`])));
-      expect(resource.recordScope).toEqual({ kind: 'own', subject, ownerField: 'custodyOfficerId' });
+      expect(resource.basic).toEqual({
+        view: `read:${subject}`,
+        create: `write:${subject}`,
+        edit: `edit:${subject}`,
+        delete: `delete:${subject}`,
+      });
+      expect(resource.extras).toEqual(
+        Object.fromEntries(
+          Object.entries(extraActions).map(([k, action]) => [
+            k,
+            `${action}:${subject}`,
+          ]),
+        ),
+      );
+      expect(resource.recordScope).toEqual({
+        kind: 'own',
+        subject,
+        ownerField: 'custodyOfficerId',
+      });
       expect(pairsOf(resource)).toHaveLength(9);
-      for (const pair of pairsOf(resource)) expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
+      for (const pair of pairsOf(resource))
+        expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
     }
   });
 
   it('GATE: every scoped action of a subject is a pair of the catalogue that can be limited to records', () => {
-    const declared = Object.entries(SCOPED_ACTIONS).flatMap(([subject, actions]) => (actions ?? []).map((a) => `${a}:${subject}`));
+    const declared = Object.entries(SCOPED_ACTIONS).flatMap(
+      ([subject, actions]) => (actions ?? []).map((a) => `${a}:${subject}`),
+    );
     expect(declared.length).toBeGreaterThan(0);
     for (const pair of declared) {
       expect(resourceOfPermission(pair)).toBeDefined();
@@ -236,7 +317,8 @@ describe('the catalogue is well formed', () => {
   it('the ward assignment: its own record subject, every pair at every depth, cross-unit matching marked sensitive', () => {
     const ward = resourceByKey('wardAssignments') as PermissionResource;
     expect(scopeSubjectOf(ward)).toBe('WardAssignment');
-    for (const pair of pairsOf(ward)) expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
+    for (const pair of pairsOf(ward))
+      expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
     expect(isSensitivePermission('matchSubjects:WardAssignment')).toBe(true);
     expect(isSensitivePermission('review:WardAssignment')).toBe(false);
   });
@@ -244,24 +326,42 @@ describe('the catalogue is well formed', () => {
   it('GATE: every resource and every extra of the real catalogue has a label on the screen', () => {
     // Read from the locale file itself: the frontend's own gate checks a hand-written copy of the catalogue, which a
     // resource added here does not reach.
-    const locale = fs.readFileSync(path.resolve(SRC, '../../frontend/src/locales/permissions.vi.ts'), 'utf8');
+    const locale = fs.readFileSync(
+      path.resolve(SRC, '../../frontend/src/locales/permissions.vi.ts'),
+      'utf8',
+    );
     const labels = (table: string): Map<string, string> => {
       const start = locale.indexOf(`\n  ${table}: {`);
       expect(start).toBeGreaterThan(-1);
       const body = locale.slice(start, locale.indexOf('\n  }', start));
-      return new Map([...body.matchAll(/^\s+(\w+):\s*'([^']*)'/gm)].map((m) => [m[1], m[2]]));
+      return new Map(
+        [...body.matchAll(/^\s+(\w+):\s*'([^']*)'/gm)].map((m) => [m[1], m[2]]),
+      );
     };
     const resources = labels('resources');
     const extras = labels('extras');
     expect(resources.size).toBeGreaterThan(15);
-    expect(PERMISSION_RESOURCES.map((r) => r.key).filter((k) => !resources.get(k))).toEqual([]);
-    expect(PERMISSION_RESOURCES.flatMap((r) => Object.keys(r.extras ?? {})).filter((k) => !extras.get(k))).toEqual([]);
+    expect(
+      PERMISSION_RESOURCES.map((r) => r.key).filter((k) => !resources.get(k)),
+    ).toEqual([]);
+    expect(
+      PERMISSION_RESOURCES.flatMap((r) => Object.keys(r.extras ?? {})).filter(
+        (k) => !extras.get(k),
+      ),
+    ).toEqual([]);
   });
 
   it('depths are ordered from none to all', () => {
     expect(PERMISSION_DEPTHS.map(depthRank)).toEqual([0, 1, 2, 3, 4, 5]);
     // "Exactly the team + one's own" reaches all of OWN and of TEAM, and the whole team reaches all of it.
-    expect([...PERMISSION_DEPTHS]).toEqual(['NONE', 'OWN', 'TEAM', 'TEAM_OWN', 'TEAM_TREE', 'ALL']);
+    expect([...PERMISSION_DEPTHS]).toEqual([
+      'NONE',
+      'OWN',
+      'TEAM',
+      'TEAM_OWN',
+      'TEAM_TREE',
+      'ALL',
+    ]);
   });
 
   it('knows which grants need a reason', () => {

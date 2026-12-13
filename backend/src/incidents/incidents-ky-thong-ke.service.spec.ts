@@ -2,7 +2,10 @@ import { CaseChildAccessService } from '../case-child-access/case-child-access.s
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
+import {
+  ordinarySourceFixture,
+  setSourceFixtureScope,
+} from '../case-child-access/test-source-creation-fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { IncidentsService } from './incidents.service';
@@ -37,10 +40,21 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
       tuNgay: '2026-08-01',
       denNgay: '2026-08-31',
     };
-    const settings = { getValue: jest.fn(), getKyThongKe: jest.fn().mockResolvedValue(ky) };
+    const settings = {
+      getValue: jest.fn(),
+      getKyThongKe: jest.fn().mockResolvedValue(ky),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: { log: jest.fn() } },
@@ -90,10 +104,21 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
       tuNgay: '2026-07-01',
       denNgay: '2026-09-30',
     };
-    const settings = { getValue: jest.fn(), getKyThongKe: jest.fn().mockResolvedValue(ky) };
+    const settings = {
+      getValue: jest.fn(),
+      getKyThongKe: jest.fn().mockResolvedValue(ky),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: { log: jest.fn() } },

@@ -529,7 +529,9 @@ describe('dieuKienNgay — hai nhánh rời nhau, không đếm trùng', () => {
 
   it('chữ không phải ngày → rỗng, không dựng điều kiện rác', () => {
     expect(dieuKienNgay(truongCoEdtf, 'petitionDate', 'abc')).toEqual([]);
-    expect(dieuKienNgay(truongCoEdtf, 'petitionDate', '31/02/2026')).toEqual([]);
+    expect(dieuKienNgay(truongCoEdtf, 'petitionDate', '31/02/2026')).toEqual(
+      [],
+    );
   });
 });
 
@@ -578,7 +580,8 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
   */
   const nhanh = (tk: string[]): unknown[] => {
     const ds = dkDu(tk);
-    const mot = ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
+    const mot =
+      ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
     return mot && Object.keys(mot).length === 1 && Array.isArray(mot.OR)
       ? (mot.OR as unknown[])
       : ds;
@@ -626,9 +629,9 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
 
   it('gõ tháng/năm → nhánh EDTF dùng tiền tố tháng, KHÔNG rò khoảng ngày vào cột chữ', () => {
     const ds = nhanh(['*~09/2026']);
-    const edtf = ds.find(
-      (x) => (x as { OR?: unknown[] }).OR,
-    ) as { OR: Record<string, unknown>[] };
+    const edtf = ds.find((x) => (x as { OR?: unknown[] }).OR) as {
+      OR: Record<string, unknown>[];
+    };
     expect(edtf.OR[1]).toEqual({
       petitionDate: null,
       ngayVietDonEdtf: { startsWith: '2026-09' },
@@ -637,9 +640,9 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
 
   it('chữ không phải ngày → KHÔNG sinh nhánh ngày nào', () => {
     const ds = nhanh(['*~Nguyễn']);
-    expect(
-      ds.filter((x) => JSON.stringify(x).includes('ngayDeXuat')),
-    ).toEqual([]);
+    expect(ds.filter((x) => JSON.stringify(x).includes('ngayDeXuat'))).toEqual(
+      [],
+    );
   });
 
   it('gõ nhãn trạng thái (không dấu, chuỗi con) → lọc bằng MÃ enum', () => {
@@ -674,7 +677,10 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
 describe('nhánh "*" — hàng rào', () => {
   const dung = (t: Partial<TruongTimKiem>[]): KhaiThucThe => ({
     ...KHAI,
-    truong: [{ key: 'stt', nhan: 'STT', kieu: 'ma', cot: 'stt' }, ...t] as never,
+    truong: [
+      { key: 'stt', nhan: 'STT', kieu: 'ma', cot: 'stt' },
+      ...t,
+    ] as never,
   });
   const dk = (khai: KhaiThucThe, v: string) =>
     JSON.stringify(
@@ -719,7 +725,12 @@ describe('nhánh "*" — hàng rào', () => {
         cot: 'createdAt',
         vaoTatCa: false,
       },
-      { key: 'ngayDeXuat', nhan: 'Ngày đề xuất', kieu: 'ngay', cot: 'ngayDeXuat' },
+      {
+        key: 'ngayDeXuat',
+        nhan: 'Ngày đề xuất',
+        kieu: 'ngay',
+        cot: 'ngayDeXuat',
+      },
     ]);
     expect(dk(khai, '12/09/2026')).not.toContain('createdAt');
     expect(dk(khai, '12/09/2026')).toContain('ngayDeXuat');
@@ -752,7 +763,8 @@ describe('thẻ "*" gồm Người nhập (tiền giải)', () => {
     });
   const nhanh = (...a: Parameters<typeof dk>) => {
     const ds = dk(...a);
-    const mot = ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
+    const mot =
+      ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
     return mot && Object.keys(mot).length === 1 && Array.isArray(mot.OR)
       ? (mot.OR as unknown[])
       : ds;

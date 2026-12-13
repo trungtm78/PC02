@@ -16,7 +16,12 @@ import * as ts from 'typescript';
  * `teamIds`, a DTO) is listed below, line by line, with what the object is. A listed line that no longer exists
  * fails the gate: the list cannot rot.
  */
-const FIELDS = new Set(['teamIds', 'userIds', 'writableTeamIds', 'writableUserIds']);
+const FIELDS = new Set([
+  'teamIds',
+  'userIds',
+  'writableTeamIds',
+  'writableUserIds',
+]);
 const SRC = path.resolve(__dirname, '../..');
 
 /** Files (or folders, ending in `/`) that own the lists: they define the scope or translate it. */
@@ -87,19 +92,34 @@ interface Read {
 
 /** Every read of one of the four fields in one source file. */
 export function readsOf(fileName: string, text: string): Read[] {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+  );
   const lines = text.split(/\r?\n/);
   const reads: Read[] = [];
   const add = (node: ts.Node, why: string) => {
-    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+    const line = source.getLineAndCharacterOfPosition(
+      node.getStart(source),
+    ).line;
     reads.push({ line: line + 1, text: lines[line].trim(), why });
   };
   /** `const key = 'teamIds'` anywhere in the file: a computed read through it is a read of the field. */
   const constants = new Map<string, string>();
   const collect = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
       const value = unwrap(node.initializer);
-      if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) constants.set(node.name.text, value.text);
+      if (
+        ts.isStringLiteral(value) ||
+        ts.isNoSubstitutionTemplateLiteral(value)
+      )
+        constants.set(node.name.text, value.text);
     }
     ts.forEachChild(node, collect);
   };
@@ -107,8 +127,11 @@ export function readsOf(fileName: string, text: string): Read[] {
   function unwrap(node: ts.Expression): ts.Expression {
     let inner = node;
     while (
-      ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isTypeAssertionExpression(inner) ||
-      ts.isNonNullExpression(inner) || ts.isSatisfiesExpression(inner)
+      ts.isParenthesizedExpression(inner) ||
+      ts.isAsExpression(inner) ||
+      ts.isTypeAssertionExpression(inner) ||
+      ts.isNonNullExpression(inner) ||
+      ts.isSatisfiesExpression(inner)
     ) {
       inner = inner.expression;
     }
@@ -116,13 +139,19 @@ export function readsOf(fileName: string, text: string): Read[] {
   }
   collect(source);
   /** The field a name stands for: an identifier, a string, a computed string, or a constant that holds one. */
-  const fieldOf = (name: ts.Node | undefined, resolveIdentifier = false): string | null => {
+  const fieldOf = (
+    name: ts.Node | undefined,
+    resolveIdentifier = false,
+  ): string | null => {
     if (!name) return null;
     const raw = ts.isComputedPropertyName(name) ? name.expression : name;
     const inner = ts.isExpression(raw) ? unwrap(raw) : raw;
-    if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) return FIELDS.has(inner.text) ? inner.text : null;
+    if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner))
+      return FIELDS.has(inner.text) ? inner.text : null;
     if (!ts.isIdentifier(inner)) return null;
-    const text = resolveIdentifier ? (constants.get(inner.text) ?? inner.text) : inner.text;
+    const text = resolveIdentifier
+      ? (constants.get(inner.text) ?? inner.text)
+      : inner.text;
     return FIELDS.has(text) ? text : null;
   };
   /** `({ teamIds, userIds: people } = scope)`: an object literal that is being assigned TO takes fields out. */
@@ -131,8 +160,11 @@ export function readsOf(fileName: string, text: string): Read[] {
       if (ts.isSpreadAssignment(property)) continue;
       const field = fieldOf(property.name);
       if (field) add(property, `destructures .${field}`);
-      const nested = ts.isPropertyAssignment(property) ? property.initializer : null;
-      if (nested && ts.isObjectLiteralExpression(nested)) assignmentTargets(nested);
+      const nested = ts.isPropertyAssignment(property)
+        ? property.initializer
+        : null;
+      if (nested && ts.isObjectLiteralExpression(nested))
+        assignmentTargets(nested);
     }
   };
 
@@ -143,7 +175,10 @@ export function readsOf(fileName: string, text: string): Read[] {
       // `scope[key]`: the key is looked up among the file's string constants.
       const field = fieldOf(node.argumentExpression, true);
       if (field) add(node.argumentExpression, `reads ['${field}']`);
-    } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    } else if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent)
+    ) {
       // `const { teamIds } = scope`, `{ writableUserIds: people }`, a destructured parameter.
       const field = fieldOf(node.propertyName ?? node.name);
       if (field) add(node, `destructures .${field}`);
@@ -153,7 +188,10 @@ export function readsOf(fileName: string, text: string): Read[] {
       ts.isObjectLiteralExpression(node.left)
     ) {
       assignmentTargets(node.left);
-    } else if ((ts.isForOfStatement(node) || ts.isForInStatement(node)) && ts.isObjectLiteralExpression(node.initializer)) {
+    } else if (
+      (ts.isForOfStatement(node) || ts.isForInStatement(node)) &&
+      ts.isObjectLiteralExpression(node.initializer)
+    ) {
       // `for ({ teamIds: ids } of scopes)`.
       assignmentTargets(node.initializer);
     }
@@ -169,7 +207,8 @@ export function judge(
   owners: string[],
   otherObjects: string[],
 ): { offences: string[]; stale: string[] } {
-  const owned = (file: string) => owners.some((o) => (o.endsWith('/') ? file.startsWith(o) : file === o));
+  const owned = (file: string) =>
+    owners.some((o) => (o.endsWith('/') ? file.startsWith(o) : file === o));
   const used = new Set<string>();
   const offences: string[] = [];
   for (const { file, reads } of found) {
@@ -187,21 +226,36 @@ function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) return sourceFiles(p);
-    return e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') && !e.name.endsWith('.d.ts') ? [p] : [];
+    return e.name.endsWith('.ts') &&
+      !e.name.endsWith('.spec.ts') &&
+      !e.name.endsWith('.d.ts')
+      ? [p]
+      : [];
   });
 }
 
 describe('GATE: no service reads the lists of a scope itself', () => {
   const files = sourceFiles(SRC);
-  const relative = (file: string) => path.relative(SRC, file).replace(/\\/g, '/');
-  const found = files.map((file) => ({ file: relative(file), reads: readsOf(file, fs.readFileSync(file, 'utf8')) }));
+  const relative = (file: string) =>
+    path.relative(SRC, file).replace(/\\/g, '/');
+  const found = files.map((file) => ({
+    file: relative(file),
+    reads: readsOf(file, fs.readFileSync(file, 'utf8')),
+  }));
 
   it('the scan visits the source, and sees the reads of the helpers themselves', () => {
     // A scan that visited nothing, or a detector that sees nothing, would be green for the wrong reason.
     expect(files.length).toBeGreaterThanOrEqual(300);
-    const helpers = found.find((f) => f.file === 'common/utils/scope-filter.util.ts');
+    const helpers = found.find(
+      (f) => f.file === 'common/utils/scope-filter.util.ts',
+    );
     expect(helpers?.reads.map((r) => r.why)).toEqual(
-      expect.arrayContaining(['reads .teamIds', 'reads .userIds', 'reads .writableTeamIds', 'reads .writableUserIds']),
+      expect.arrayContaining([
+        'reads .teamIds',
+        'reads .userIds',
+        'reads .writableTeamIds',
+        'reads .writableUserIds',
+      ]),
     );
   });
 
@@ -213,7 +267,12 @@ describe('GATE: no service reads the lists of a scope itself', () => {
     expect(judge(found, OWNERS, OTHER_OBJECTS).stale).toEqual([]);
     expect(new Set(OTHER_OBJECTS).size).toBe(OTHER_OBJECTS.length);
     for (const owner of OWNERS) {
-      expect({ owner, exists: found.some((f) => (owner.endsWith('/') ? f.file.startsWith(owner) : f.file === owner)) }).toEqual({ owner, exists: true });
+      expect({
+        owner,
+        exists: found.some((f) =>
+          owner.endsWith('/') ? f.file.startsWith(owner) : f.file === owner,
+        ),
+      }).toEqual({ owner, exists: true });
     }
   });
 
@@ -221,29 +280,65 @@ describe('GATE: no service reads the lists of a scope itself', () => {
 
   it.each([
     [`const teams = scope.teamIds;`, ['reads .teamIds']],
-    [`if (dataScope.writableUserIds.includes(id)) run();`, ['reads .writableUserIds']],
-    [`const where = { teamId: { in: req.dataScope.writableTeamIds } };`, ['reads .writableTeamIds']],
+    [
+      `if (dataScope.writableUserIds.includes(id)) run();`,
+      ['reads .writableUserIds'],
+    ],
+    [
+      `const where = { teamId: { in: req.dataScope.writableTeamIds } };`,
+      ['reads .writableTeamIds'],
+    ],
     [`const people = scope?.userIds ?? [];`, ['reads .userIds']],
     [`const teams = scope!.teamIds;`, ['reads .teamIds']],
     [`const teams = (scope as DataScope).teamIds;`, ['reads .teamIds']],
     [`const teams = scope['teamIds'];`, [`reads ['teamIds']`]],
-    [`const teams = scope?.["writableTeamIds"];`, [`reads ['writableTeamIds']`]],
+    [
+      `const teams = scope?.["writableTeamIds"];`,
+      [`reads ['writableTeamIds']`],
+    ],
     ['const teams = scope[`userIds`];', [`reads ['userIds']`]],
-    [`const key = 'teamIds' as const; const ids = scope[key];`, [`reads ['teamIds']`]],
+    [
+      `const key = 'teamIds' as const; const ids = scope[key];`,
+      [`reads ['teamIds']`],
+    ],
     [`const ids = scope[('teamIds')];`, [`reads ['teamIds']`]],
-    [`const ids = scope['writableUserIds' as const];`, [`reads ['writableUserIds']`]],
+    [
+      `const ids = scope['writableUserIds' as const];`,
+      [`reads ['writableUserIds']`],
+    ],
     [`for ({ teamIds: ids } of [scope]) use(ids);`, ['destructures .teamIds']],
     [`const { teamIds } = scope;`, ['destructures .teamIds']],
-    [`const { userIds, teamIds, isWardOfficer } = dataScope;`, ['destructures .userIds', 'destructures .teamIds']],
-    [`const { writableUserIds: people } = scope;`, ['destructures .writableUserIds']],
+    [
+      `const { userIds, teamIds, isWardOfficer } = dataScope;`,
+      ['destructures .userIds', 'destructures .teamIds'],
+    ],
+    [
+      `const { writableUserIds: people } = scope;`,
+      ['destructures .writableUserIds'],
+    ],
     [`const { 'teamIds': teams } = scope;`, ['destructures .teamIds']],
     [`const { ['teamIds']: teams } = scope;`, ['destructures .teamIds']],
     [`const { teamIds = [] } = scope ?? {};`, ['destructures .teamIds']],
-    [`const { precise, ...rest } = scope; const { req: { dataScope: { userIds } } } = ctx;`, ['destructures .userIds']],
-    [`function f({ teamIds }: DataScope) { return teamIds; }`, ['destructures .teamIds']],
-    [`const f = ({ writableTeamIds: teams }: DataScope) => teams;`, ['destructures .writableTeamIds']],
-    [`let teamIds: string[]; ({ teamIds } = scope);`, ['destructures .teamIds']],
-    [`let teams: string[]; ({ teamIds: teams } = scope);`, ['destructures .teamIds']],
+    [
+      `const { precise, ...rest } = scope; const { req: { dataScope: { userIds } } } = ctx;`,
+      ['destructures .userIds'],
+    ],
+    [
+      `function f({ teamIds }: DataScope) { return teamIds; }`,
+      ['destructures .teamIds'],
+    ],
+    [
+      `const f = ({ writableTeamIds: teams }: DataScope) => teams;`,
+      ['destructures .writableTeamIds'],
+    ],
+    [
+      `let teamIds: string[]; ({ teamIds } = scope);`,
+      ['destructures .teamIds'],
+    ],
+    [
+      `let teams: string[]; ({ teamIds: teams } = scope);`,
+      ['destructures .teamIds'],
+    ],
   ])('sees: %s', (body, expected) => {
     expect(whys(body)).toEqual(expected);
   });
@@ -273,8 +368,16 @@ describe('GATE: no service reads the lists of a scope itself', () => {
 
   describe('judging', () => {
     const sample = [
-      { file: 'a/service.ts', reads: [{ line: 7, text: 'return scope.teamIds;', why: 'reads .teamIds' }] },
-      { file: 'owner/deep/engine.ts', reads: [{ line: 1, text: 'x.userIds', why: 'reads .userIds' }] },
+      {
+        file: 'a/service.ts',
+        reads: [
+          { line: 7, text: 'return scope.teamIds;', why: 'reads .teamIds' },
+        ],
+      },
+      {
+        file: 'owner/deep/engine.ts',
+        reads: [{ line: 1, text: 'x.userIds', why: 'reads .userIds' }],
+      },
     ];
 
     it('a read nobody vouched for is an offence with its file and line', () => {
@@ -285,21 +388,36 @@ describe('GATE: no service reads the lists of a scope itself', () => {
     });
 
     it('a listed line passes; the same text in another file does not', () => {
-      expect(judge(sample, ['owner/'], ['a/service.ts::return scope.teamIds;'])).toEqual({ offences: [], stale: [] });
-      const elsewhere = judge(sample, ['owner/'], ['b/service.ts::return scope.teamIds;']);
+      expect(
+        judge(sample, ['owner/'], ['a/service.ts::return scope.teamIds;']),
+      ).toEqual({ offences: [], stale: [] });
+      const elsewhere = judge(
+        sample,
+        ['owner/'],
+        ['b/service.ts::return scope.teamIds;'],
+      );
       expect(elsewhere.offences).toHaveLength(1);
       expect(elsewhere.stale).toEqual(['b/service.ts::return scope.teamIds;']);
     });
 
     it('an entry that matches no line is stale, also when it points into an owner', () => {
-      expect(judge(sample, ['owner/'], ['a/service.ts::return scope.teamIds;', 'a/service.ts::gone();', 'owner/deep/engine.ts::x.userIds']).stale).toEqual([
-        'a/service.ts::gone();',
-        'owner/deep/engine.ts::x.userIds',
-      ]);
+      expect(
+        judge(
+          sample,
+          ['owner/'],
+          [
+            'a/service.ts::return scope.teamIds;',
+            'a/service.ts::gone();',
+            'owner/deep/engine.ts::x.userIds',
+          ],
+        ).stale,
+      ).toEqual(['a/service.ts::gone();', 'owner/deep/engine.ts::x.userIds']);
     });
 
     it('an owner is a whole file or a folder, never a prefix of a name', () => {
-      expect(judge(sample, ['owner/deep/engine.ts', 'a/serv'], []).offences).toHaveLength(1);
+      expect(
+        judge(sample, ['owner/deep/engine.ts', 'a/serv'], []).offences,
+      ).toHaveLength(1);
     });
   });
 });

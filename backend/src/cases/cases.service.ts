@@ -3,7 +3,10 @@ import { OcrBinder } from '../ocr-import/binding/ocr-binder';
 import { ProcessingOutboxService } from '../processing-flow/records/processing-outbox.service';
 import { RecordStepAccessService } from '../processing-flow/records/record-step-access.service';
 import { RecordListAlertService } from '../processing-flow/tracking/record-list-alert.service';
-import { STEP_ONLY_WITHHELD, withoutKeys } from '../processing-flow/records/step-projection';
+import {
+  STEP_ONLY_WITHHELD,
+  withoutKeys,
+} from '../processing-flow/records/step-projection';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { assertDeadlineNotManaged } from '../processing-flow/records/deadline-managed.guard';
 import {
@@ -507,19 +510,29 @@ export class CasesService {
   private get governance(): CaseGovernanceService {
     return new CaseGovernanceService(this.prisma);
   }
-  private async authorizeRead(id: string, actorId?: string, stepReaderId?: string, onStepAccess?: () => void) {
+  private async authorizeRead(
+    id: string,
+    actorId?: string,
+    stepReaderId?: string,
+    onStepAccess?: () => void,
+  ) {
     if (actorId)
       return this.governance.assertCaseReadable(
         this.prisma,
         id,
         { actorId },
         undefined,
-        stepReaderId ? { stepAssignee: async () => {
-                const granted = (await this.stepAccess?.mayOpen('CASE', id, stepReaderId)) ?? false;
+        stepReaderId
+          ? {
+              stepAssignee: async () => {
+                const granted =
+                  (await this.stepAccess?.mayOpen('CASE', id, stepReaderId)) ??
+                  false;
                 if (granted) onStepAccess?.();
                 return granted;
               },
-            } : undefined,
+            }
+          : undefined,
       );
     const record = await this.prisma.case.findFirst({
       where: { id, deletedAt: null },
@@ -1427,7 +1440,14 @@ export class CasesService {
     try {
       this.checkRecordInScope(record, dataScope);
     } catch (error) {
-      if (!(error instanceof ForbiddenException && stepReaderId && (await this.stepAccess?.mayOpen('CASE', id, stepReaderId)))) throw error;
+      if (
+        !(
+          error instanceof ForbiddenException &&
+          stepReaderId &&
+          (await this.stepAccess?.mayOpen('CASE', id, stepReaderId))
+        )
+      )
+        throw error;
       viaStep = true;
     }
 
@@ -1449,7 +1469,9 @@ export class CasesService {
     return {
       success: true,
       data: {
-        ...(viaStep ? withoutKeys(serialized, STEP_ONLY_WITHHELD.CASE) : serialized),
+        ...(viaStep
+          ? withoutKeys(serialized, STEP_ONLY_WITHHELD.CASE)
+          : serialized),
         utdtReplyConflict:
           record.caseType === CaseType.UY_THAC_DIEU_TRA
             ? hasUtdtReplyConflict(record)
@@ -1970,7 +1992,12 @@ export class CasesService {
               data: { documentId: newCase.id },
             });
             // A case made from a petition: one outbox row in the same transaction.
-            await this.processingOutbox?.enqueue(tx, 'CASE', newCase.id, 'CONVERTED');
+            await this.processingOutbox?.enqueue(
+              tx,
+              'CASE',
+              newCase.id,
+              'CONVERTED',
+            );
             await this.ocrBinder?.bindIfRequested(tx, dto, {
               entity: 'CASE',
               recordId: newCase.id,
@@ -2088,8 +2115,7 @@ export class CasesService {
                 ...custom,
                 moTaChiTiet: dto.moTaChiTiet ?? incident.description,
                 crimeChinhId: dto.crimeChinhId ?? incident.crimeChinhId,
-                donViGiaiQuyet:
-                  dto.donViGiaiQuyet ?? incident.donViGiaiQuyet,
+                donViGiaiQuyet: dto.donViGiaiQuyet ?? incident.donViGiaiQuyet,
                 metadata: {
                   ...custom.metadata,
                   incidentSourceSnapshot: incidentSourceSnapshot(incident),
@@ -2105,7 +2131,12 @@ export class CasesService {
               data: { documentId: newCase.id },
             });
             // A case made from an incident: one outbox row in the same transaction.
-            await this.processingOutbox?.enqueue(tx, 'CASE', newCase.id, 'CONVERTED');
+            await this.processingOutbox?.enqueue(
+              tx,
+              'CASE',
+              newCase.id,
+              'CONVERTED',
+            );
             await this.ocrBinder?.bindIfRequested(tx, dto, {
               entity: 'CASE',
               recordId: newCase.id,
@@ -2253,7 +2284,12 @@ export class CasesService {
           data: { documentId: caseRecord.id },
         });
         // A case saved from scratch: one outbox row in the same transaction.
-        await this.processingOutbox?.enqueue(tx, 'CASE', caseRecord.id, 'CREATED');
+        await this.processingOutbox?.enqueue(
+          tx,
+          'CASE',
+          caseRecord.id,
+          'CREATED',
+        );
         await this.ocrBinder?.bindIfRequested(tx, dto, {
           entity: 'CASE',
           recordId: caseRecord.id,

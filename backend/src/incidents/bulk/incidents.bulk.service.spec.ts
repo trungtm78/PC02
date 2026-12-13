@@ -37,7 +37,9 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
   beforeEach(async () => {
     mockPrisma = {
       userTeam: {
-        findFirst: jest.fn().mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
       },
       user: {
         findFirst: jest.fn().mockResolvedValue({ id: 'inv-1', isActive: true }),
@@ -62,14 +64,20 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
     };
 
     mockAudit = {
-      logBulkHeader: jest.fn().mockResolvedValue({ bulkOperationId: 'bulk-inc-1' }),
+      logBulkHeader: jest
+        .fn()
+        .mockResolvedValue({ bulkOperationId: 'bulk-inc-1' }),
       logBulkItem: jest.fn().mockResolvedValue(undefined),
       completeBulk: jest.fn().mockResolvedValue(undefined),
       log: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
@@ -100,7 +108,9 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
   it('rejects with 400 khi investigator không active hoặc không tồn tại', async () => {
     mockPrisma.user.findFirst.mockResolvedValue(null);
 
-    await expect(service.bulkAssign(baseInput)).rejects.toThrow(BadRequestException);
+    await expect(service.bulkAssign(baseInput)).rejects.toThrow(
+      BadRequestException,
+    );
     expect(mockAudit.logBulkHeader).not.toHaveBeenCalled();
   });
 
@@ -297,7 +307,11 @@ describe('IncidentsBulkService.bulkExport — v0.48 B4', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
@@ -403,13 +417,19 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
       ),
     };
     mockAudit = {
-      logBulkHeader: jest.fn().mockResolvedValue({ bulkOperationId: 'b-inc-del-1' }),
+      logBulkHeader: jest
+        .fn()
+        .mockResolvedValue({ bulkOperationId: 'b-inc-del-1' }),
       logBulkItem: jest.fn().mockResolvedValue(undefined),
       completeBulk: jest.fn().mockResolvedValue(undefined),
       log: jest.fn(),
     };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },
@@ -436,7 +456,10 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
   it('skips status ≠ TIEP_NHAN với INELIGIBLE (match previewDelete invariant)', async () => {
     const inProg = eligibleInc('inc-2');
     inProg.status = 'DANG_XAC_MINH';
-    mockPrisma.incident.findMany.mockResolvedValue([eligibleInc('inc-1'), inProg]);
+    mockPrisma.incident.findMany.mockResolvedValue([
+      eligibleInc('inc-1'),
+      inProg,
+    ]);
 
     const result = await service.bulkDelete(baseInput);
     expect(result.succeeded.map((s) => s.id)).toEqual(['inc-1']);
@@ -465,7 +488,9 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
   });
 
   it('rejects empty + > 100 ids', async () => {
-    await expect(service.bulkDelete({ ...baseInput, ids: [] })).rejects.toThrow(BadRequestException);
+    await expect(service.bulkDelete({ ...baseInput, ids: [] })).rejects.toThrow(
+      BadRequestException,
+    );
     await expect(
       service.bulkDelete({
         ...baseInput,
@@ -484,8 +509,18 @@ describe('IncidentsBulkService.bulkRestore — v0.50 PR3', () => {
     mockPrisma = {
       incident: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'inc-1', deletedAt: new Date(Date.now() - 60_000), name: 'V1', code: 'I1' },
-          { id: 'inc-2', deletedAt: new Date(Date.now() - 60_000), name: 'V2', code: 'I2' },
+          {
+            id: 'inc-1',
+            deletedAt: new Date(Date.now() - 60_000),
+            name: 'V1',
+            code: 'I1',
+          },
+          {
+            id: 'inc-2',
+            deletedAt: new Date(Date.now() - 60_000),
+            name: 'V2',
+            code: 'I2',
+          },
         ]),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
@@ -497,12 +532,18 @@ describe('IncidentsBulkService.bulkRestore — v0.50 PR3', () => {
       ),
     };
     mockAudit = {
-      logBulkHeader: jest.fn().mockResolvedValue({ bulkOperationId: 'b-inc-r-1' }),
+      logBulkHeader: jest
+        .fn()
+        .mockResolvedValue({ bulkOperationId: 'b-inc-r-1' }),
       logBulkItem: jest.fn().mockResolvedValue(undefined),
       completeBulk: jest.fn().mockResolvedValue(undefined),
     };
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma),
+        },
         IncidentsBulkService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: mockAudit },

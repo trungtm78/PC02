@@ -115,10 +115,19 @@ describe('checkStaySettingValue: one value of one key', () => {
 
   it('never throws on a value that is not a string (the route does not validate the body): a number is read as text, the rest is refused', () => {
     // `@Body('value')` is not validated, so JSON can carry a number, a boolean, null or an object.
-    expect(checkStaySettingValue(years, 7 as unknown as string)).toEqual({ ok: true, value: 7 });
-    expect(checkStaySettingValue(years, 0 as unknown as string)).toEqual({ ok: false, reason: 'NOT_POSITIVE' });
+    expect(checkStaySettingValue(years, 7 as unknown as string)).toEqual({
+      ok: true,
+      value: 7,
+    });
+    expect(checkStaySettingValue(years, 0 as unknown as string)).toEqual({
+      ok: false,
+      reason: 'NOT_POSITIVE',
+    });
     for (const odd of [true, null, undefined, {}, [], 1.5] as unknown[]) {
-      expect(checkStaySettingValue(years, odd as string)).toEqual({ ok: false, reason: 'NOT_POSITIVE' });
+      expect(checkStaySettingValue(years, odd as string)).toEqual({
+        ok: false,
+        reason: 'NOT_POSITIVE',
+      });
     }
   });
 

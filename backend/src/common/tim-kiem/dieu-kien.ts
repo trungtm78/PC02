@@ -410,8 +410,7 @@ function nhanhNguoi(
   idNguoi?: IdNguoiTienGiai,
 ): DieuKien[] {
   if (quaQuanHe) return [dieuKienNguoi(truong, giaTri)];
-  if (!idNguoi || !idNguoi.has(giaTri))
-    return [dieuKienNguoi(truong, giaTri)];
+  if (!idNguoi || !idNguoi.has(giaTri)) return [dieuKienNguoi(truong, giaTri)];
   const id = idNguoi.get(giaTri);
   if (id === null) return [dieuKienNguoi(truong, giaTri)];
   // Rỗng = không cán bộ nào mang tên ấy. Bỏ hẳn nhánh; `{ in: [] }` là mệnh đề không bao giờ đúng.
@@ -444,7 +443,9 @@ function luaChonTatCa(
 ): DieuKien[] {
   const nguoi = khai.truong
     .filter((t) => t.kieu === 'nguoi')
-    .flatMap((t) => nhanhNguoi(t, giaTri, khai.tatCaGomNguoi === true, idNguoi));
+    .flatMap((t) =>
+      nhanhNguoi(t, giaTri, khai.tatCaGomNguoi === true, idNguoi),
+    );
   // `tatCaGomQuanHe`: thêm các trường quan hệ đang hiện trên bảng (tội danh chính, bị can…).
   for (const k of khai.tatCaGomQuanHe ?? []) {
     const t = timTruong(khai, k);

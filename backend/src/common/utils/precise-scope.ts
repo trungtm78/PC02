@@ -15,7 +15,11 @@ export interface PreciseScope {
   /** Records assigned to exactly these teams. */
   exactTeamIds: string[];
   /** "As today": records assigned to these teams, records owned by these people, and unassigned ones if said so. */
-  tree: { teamIds: string[]; userIds: string[]; includeUnassigned: boolean } | null;
+  tree: {
+    teamIds: string[];
+    userIds: string[];
+    includeUnassigned: boolean;
+  } | null;
 }
 
 /**
@@ -25,7 +29,14 @@ export interface PreciseScope {
  * `stay_entries`, told apart by its `register` column): their team is the custody team, their owner the custody officer.
  * Each subject is one resource of the permission catalogue (gate: `permission-resources.gate.spec.ts`).
  */
-export const RECORD_SUBJECTS = ['Case', 'Incident', 'Petition', 'WardAssignment', 'SuspensionEntry', 'DiscontinuationEntry'] as const;
+export const RECORD_SUBJECTS = [
+  'Case',
+  'Incident',
+  'Petition',
+  'WardAssignment',
+  'SuspensionEntry',
+  'DiscontinuationEntry',
+] as const;
 export type RecordSubject = (typeof RECORD_SUBJECTS)[number];
 
 /**
@@ -37,13 +48,21 @@ export type RecordSubject = (typeof RECORD_SUBJECTS)[number];
  * adjusting the limitation period, importing, exporting in full) are granted on their own in the same way, and so is
  * deleting an entry: the template "Sổ: cán bộ" deletes only the entries the officer keeps while editing the team's.
  */
-const REGISTER_ACTIONS = ['restore', 'recordReview', 'adjustLimitation', 'import', 'exportFull', 'delete'] as const;
+const REGISTER_ACTIONS = [
+  'restore',
+  'recordReview',
+  'adjustLimitation',
+  'import',
+  'exportFull',
+  'delete',
+] as const;
 export const SCOPED_ACTIONS = {
   WardAssignment: ['review', 'matchSubjects'],
   SuspensionEntry: REGISTER_ACTIONS,
   DiscontinuationEntry: REGISTER_ACTIONS,
 } as const satisfies Partial<Record<RecordSubject, readonly string[]>>;
-export type ScopedAction = (typeof SCOPED_ACTIONS)[keyof typeof SCOPED_ACTIONS][number];
+export type ScopedAction =
+  (typeof SCOPED_ACTIONS)[keyof typeof SCOPED_ACTIONS][number];
 
 /**
  * Subjects whose records are reached by their TEAM, never by who entered them: being a member of a team does not
@@ -53,7 +72,12 @@ export type ScopedAction = (typeof SCOPED_ACTIONS)[keyof typeof SCOPED_ACTIONS][
  * the same way (SPEC BR-18: the team of an entry is its custody team). "Own records only" (OWN) remains a grant of its
  * own.
  */
-export const TEAM_BOUND_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['WardAssignment', 'SuspensionEntry', 'DiscontinuationEntry']);
+export const TEAM_BOUND_SUBJECTS: ReadonlySet<RecordSubject> =
+  new Set<RecordSubject>([
+    'WardAssignment',
+    'SuspensionEntry',
+    'DiscontinuationEntry',
+  ]);
 
 /**
  * Subjects whose records WITHOUT a team are reached by the reach ALL alone (SPEC BR-28, G-07): an entry of a stay
@@ -61,11 +85,14 @@ export const TEAM_BOUND_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSub
  * "unassigned records" of the old subjects (a TEAM_TREE reach brings them) and the person's own records (OWN) do not
  * bring such an entry: its custody officer reaches it once it has a custody team.
  */
-export const TEAM_REQUIRED_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['SuspensionEntry', 'DiscontinuationEntry']);
+export const TEAM_REQUIRED_SUBJECTS: ReadonlySet<RecordSubject> =
+  new Set<RecordSubject>(['SuspensionEntry', 'DiscontinuationEntry']);
 
 /** A precise scope with its reach through people removed: what a team-bound subject is reached by. */
 export function teamBound(scope: PreciseScope): PreciseScope {
-  return scope.tree ? { ...scope, tree: { ...scope.tree, userIds: [] } } : scope;
+  return scope.tree
+    ? { ...scope, tree: { ...scope.tree, userIds: [] } }
+    : scope;
 }
 
 /** The reach of one subject: for seeing, for changing, and for each scoped action it has (absent = nothing). */
@@ -88,17 +115,29 @@ export interface PreciseScopes {
   wardIntake?: true;
 }
 
-export const NOTHING: PreciseScope = { all: false, own: false, exactTeamIds: [], tree: null };
+export const NOTHING: PreciseScope = {
+  all: false,
+  own: false,
+  exactTeamIds: [],
+  tree: null,
+};
 
 /** The Prisma conditions (to be OR-ed) a precise scope allows; `null` = no restriction; `[]` = nothing at all. */
-export function preciseConditions(scope: PreciseScope, userId: string, ownerField: string): Record<string, unknown>[] | null {
+export function preciseConditions(
+  scope: PreciseScope,
+  userId: string,
+  ownerField: string,
+): Record<string, unknown>[] | null {
   if (scope.all) return null;
   const conditions: Record<string, unknown>[] = [];
   if (scope.own) conditions.push({ [ownerField]: userId });
-  if (scope.exactTeamIds.length > 0) conditions.push({ assignedTeamId: { in: scope.exactTeamIds } });
+  if (scope.exactTeamIds.length > 0)
+    conditions.push({ assignedTeamId: { in: scope.exactTeamIds } });
   if (scope.tree) {
-    if (scope.tree.userIds.length > 0) conditions.push({ [ownerField]: { in: scope.tree.userIds } });
-    if (scope.tree.teamIds.length > 0) conditions.push({ assignedTeamId: { in: scope.tree.teamIds } });
+    if (scope.tree.userIds.length > 0)
+      conditions.push({ [ownerField]: { in: scope.tree.userIds } });
+    if (scope.tree.teamIds.length > 0)
+      conditions.push({ assignedTeamId: { in: scope.tree.teamIds } });
     if (scope.tree.includeUnassigned) conditions.push({ assignedTeamId: null });
   }
   return conditions;
@@ -112,10 +151,19 @@ export function preciseAllows(
 ): boolean {
   if (scope.all) return true;
   if (scope.own && !!record.ownerId && record.ownerId === userId) return true;
-  if (record.assignedTeamId && scope.exactTeamIds.includes(record.assignedTeamId)) return true;
+  if (
+    record.assignedTeamId &&
+    scope.exactTeamIds.includes(record.assignedTeamId)
+  )
+    return true;
   if (scope.tree) {
-    if (record.ownerId && scope.tree.userIds.includes(record.ownerId)) return true;
-    if (record.assignedTeamId && scope.tree.teamIds.includes(record.assignedTeamId)) return true;
+    if (record.ownerId && scope.tree.userIds.includes(record.ownerId))
+      return true;
+    if (
+      record.assignedTeamId &&
+      scope.tree.teamIds.includes(record.assignedTeamId)
+    )
+      return true;
     if (!record.assignedTeamId && scope.tree.includeUnassigned) return true;
   }
   return false;
@@ -125,8 +173,16 @@ export function preciseAllows(
  * Whether a record known only by who created it (no team, no parent record) is within a precise scope: the person's
  * own, or a person's of the teams they reach "as today". "Exactly the team" says nothing about such a record.
  */
-export function preciseAllowsCreator(scope: PreciseScope, userId: string, createdById: string): boolean {
+export function preciseAllowsCreator(
+  scope: PreciseScope,
+  userId: string,
+  createdById: string,
+): boolean {
   if (scope.all) return true;
-  if (createdById === userId && (scope.own || scope.exactTeamIds.length > 0 || scope.tree !== null)) return true;
+  if (
+    createdById === userId &&
+    (scope.own || scope.exactTeamIds.length > 0 || scope.tree !== null)
+  )
+    return true;
   return scope.tree?.userIds.includes(createdById) ?? false;
 }
