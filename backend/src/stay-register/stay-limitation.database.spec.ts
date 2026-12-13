@@ -1624,6 +1624,76 @@ run(
         });
       });
 
+      /**
+       * An incident in Tạm đình chỉ from before the register (no entry), restored by the legacy route `PATCH
+       * /incidents/:id/status` to Phục hồi nguồn tin (BR-31), which opens a legacy entry first. The clock is the real
+       * one there: every limitation of this suite's years has long run out.
+       */
+      const legacySuspended = (
+        over: Partial<Prisma.IncidentUncheckedCreateInput>,
+      ) =>
+        makeIncident({
+          status: S.TAM_DINH_CHI,
+          soQuyetDinhTamDinhChiVV: `${tag}-legacy/QĐ`,
+          ngayTamDinhChiVV: day('1972-03-10'),
+          ...over,
+        });
+      const restoreByLegacyRoute = (incidentId: string) =>
+        incidents.updateStatus(
+          incidentId,
+          {
+            status: S.PHUC_HOI_NGUON_TIN,
+            decisionNumber: `${tag}-PH/QĐ`,
+            decisionDate: '1972-06-01',
+          } as never,
+          id.officer,
+        );
+
+      it('the legacy route: an incident without an entry whose classification and day of the offence have run out is refused, and nothing is written', async () => {
+        const incidentId = await legacySuspended({
+          capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+          ngayXayRa: day(`${1971 - years.IT_NGHIEM_TRONG}-01-15`),
+        });
+        const before = await incidentOf(incidentId);
+
+        expect(await refusal(restoreByLegacyRoute(incidentId))).toEqual({
+          status: 409,
+          code: 'STAY_RESTORE_LIMITATION_EXPIRED',
+          details: [{ limitationEndsOn: '1971-01-15' }],
+        });
+        // The entry opened for the restoration went with the refusal; the incident is as it was (BR-28: no date pushed).
+        expect(await incidentOf(incidentId)).toEqual(before);
+        expect(
+          await scratch.db.stayEntry.count({ where: { incidentId } }),
+        ).toBe(0);
+        expect(
+          await scratch.db.incidentStatusHistory.count({
+            where: { incidentId },
+          }),
+        ).toBe(0);
+      });
+
+      it('the legacy route: without a classification nothing is computed, a past date typed on the incident does not block, and it stays as typed', async () => {
+        const incidentId = await legacySuspended({
+          ngayXayRa: day('1966-01-15'),
+          ngayHetThoiHieuVV: day('1980-01-01'),
+        });
+
+        await restoreByLegacyRoute(incidentId);
+
+        const after = await incidentOf(incidentId);
+        expect(after.status).toBe(S.DA_PHAN_CONG);
+        expect(iso(after.ngayHetThoiHieuVV)).toBe('1980-01-01');
+        const [entry] = await scratch.db.stayEntry.findMany({
+          where: { incidentId },
+        });
+        expect(entry).toMatchObject({
+          source: 'LEGACY',
+          status: 'RESTORED',
+          limitationEndsOn: null,
+        });
+      });
+
       it('"Không áp dụng thời hiệu" has no end, so it is restored', async () => {
         const incidentId = await expiredIncident();
         const { entry } = await suspend(incidentId);

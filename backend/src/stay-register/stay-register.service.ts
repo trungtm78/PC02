@@ -32,7 +32,7 @@ import {
 import { congNgay } from '../incidents/tinh-thoi-han';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
-import { computeLimitation } from './limitation';
+import { computeLimitation, type LimitationYears } from './limitation';
 import { nextStayCode } from './stay-entry-code';
 import {
   assertDecisionDateNotFuture,
@@ -605,15 +605,27 @@ async function lockedEntry(
 /**
  * An entry whose limitation has run out (the level "Đã hết thời hiệu": today in Việt Nam after its last day) is not
  * restored, whichever register and door (BR-32, AC-91): a person with `adjustLimitation` sets a later date by hand
- * first. "Không áp dụng thời hiệu" and an entry without a date have no end. The one place that code is raised.
+ * first. "Không áp dụng thời hiệu" has no end. An entry that holds no date (one loaded from legacy data is not computed,
+ * BR-28, nor is the one the legacy route opens just before restoring) is judged by the rule's date of its own values
+ * (`years`: the settings), for this check ONLY: nothing is written on the entry or the record. Neither date computable
+ * (no classification, no day): no end. The date typed on the record itself does not count (docs/decisions.md). The
+ * one place that code is raised.
  */
-function assertLimitationNotExpired(entry: StayEntry, now: Date): void {
-  const endsOn = entry.limitationEndsOn;
-  if (
-    endsOn === null ||
-    entry.limitationMode === StayLimitationMode.NOT_APPLICABLE
-  )
-    return;
+function assertLimitationNotExpired(
+  entry: StayEntry,
+  now: Date,
+  years: LimitationYears,
+): void {
+  if (entry.limitationMode === StayLimitationMode.NOT_APPLICABLE) return;
+  const endsOn =
+    entry.limitationEndsOn ??
+    computeLimitation({
+      severity: entry.severity,
+      occurredOn: entry.occurredOn,
+      receivedOn: entry.receivedOn,
+      years,
+    }).endsOn;
+  if (endsOn === null) return;
   if (
     alertLevelOf(endsOn, todayInVietnam(now)).level === StayAlertLevel.EXPIRED
   )
@@ -838,6 +850,8 @@ export class StayRegisterService {
       SETTINGS_KEY.THOI_HAN_PHUC_HOI,
     );
     const incident = await lockIncident(tx, input.incidentId);
+    // The years of the limitation, read before anything is written: they judge an entry that holds no date (BR-32).
+    const { limitationYears } = await readStaySettings(tx);
 
     const requestKey = trimmed(input.requestKey);
     if (requestKey !== null) {
@@ -883,7 +897,7 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
-    assertLimitationNotExpired(entry, now);
+    assertLimitationNotExpired(entry, now, limitationYears);
 
     const restoreDecisionNumber = trimmed(input.restoreDecisionNumber);
     const restoreDecisionDate = calendarDay(input.restoreDecisionDate);
@@ -1190,7 +1204,11 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
-    assertLimitationNotExpired(entry, now);
+    assertLimitationNotExpired(
+      entry,
+      now,
+      (await readStaySettings(tx)).limitationYears,
+    );
 
     const restoreDecisionNumber = trimmed(input.decision.number);
     const restoreDecisionDate = calendarDay(input.decision.date);

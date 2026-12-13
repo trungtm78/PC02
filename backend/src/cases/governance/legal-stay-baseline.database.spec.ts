@@ -1398,6 +1398,38 @@ run(
         });
       });
 
+      it('RESTORE_SUSPENDED of a case whose limitation has run out is refused at execution, and the execution writes nothing (BR-32, AC-91)', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        // Any number of years of the settings ends long before today, counted from 1990.
+        await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId, {
+          register: { severity: 'IT_NGHIEM_TRONG', occurredOn: '1990-01-01' },
+        });
+        const requestId = await draft(
+          caseId,
+          documentId,
+          'RESTORE_SUSPENDED',
+          target.caseId,
+        );
+        await submit(caseId, requestId);
+        await review(caseId, requestId, true);
+        const written = await footprint(caseId);
+
+        await expect(
+          legal.execute(
+            caseId,
+            requestId,
+            await version(caseId, requestId),
+            asAuthor(),
+          ),
+        ).rejects.toMatchObject({ code: 'STAY_RESTORE_LIMITATION_EXPIRED' });
+        expect(await footprint(caseId)).toEqual(written);
+        expect((await requestOf(requestId)).status).toBe('APPROVED');
+      });
+
       it('a limitation date typed on the case before is replaced by the entry and offered back to the executor as a suggestion', async () => {
         const { caseId, documentId } = await fixture(
           'DANG_DIEU_TRA',
