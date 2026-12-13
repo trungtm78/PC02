@@ -265,7 +265,7 @@ describe("StatusTransitionModalProvider", () => {
     expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
   });
 
-  it("closing the suspension dialog without saving changes nothing and refreshes nothing", async () => {
+  it("Huỷ on the suspension dialog goes back to the choice of the target; closing it changes nothing", async () => {
     const onSuccess = vi.fn();
     renderWithQC(
       <StatusTransitionModalProvider>
@@ -278,8 +278,48 @@ describe("StatusTransitionModalProvider", () => {
     });
     fireEvent.click(await screen.findByTestId("btn-suspend-cancel"));
     expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("status-transition-modal")).toBeInTheDocument();
+    expect((screen.getByTestId("status-transition-select") as HTMLSelectElement).value).toBe("");
+    // Back to S-10, then closed with its close button: nothing is left open, nothing written.
+    fireEvent.change(screen.getByTestId("status-transition-select"), {
+      target: { value: "TAM_DINH_CHI" },
+    });
+    fireEvent.click(await screen.findByTestId("btn-suspend-x"));
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("status-transition-modal")).not.toBeInTheDocument();
     expect(patchMock).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("opened straight on Tạm đình chỉ (the row's button), S-10 opens alone and Huỷ closes it", async () => {
+    function Straight() {
+      const m = useStatusTransitionModal();
+      return (
+        <button
+          data-testid="open-suspend"
+          onClick={() =>
+            m.open({
+              recordId: "I1",
+              currentStatus: "DANG_XAC_MINH",
+              currentUpdatedAt: "2026-01-01T00:00:00Z",
+              target: "TAM_DINH_CHI",
+            })
+          }
+        >
+          suspend
+        </button>
+      );
+    }
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Straight />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-suspend").click());
+    expect(screen.queryByTestId("status-transition-modal")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("btn-suspend-cancel"));
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("status-transition-modal")).not.toBeInTheDocument();
   });
 
   it("cancel closes modal without API call", () => {

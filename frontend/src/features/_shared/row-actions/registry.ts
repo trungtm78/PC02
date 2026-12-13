@@ -32,6 +32,8 @@ export interface StatusTransitionOpenArgs {
   recordId: string;
   currentStatus: string;
   currentUpdatedAt?: string;
+  /** Opens straight on this target (the row action "Tạm đình chỉ" opens S-10). */
+  target?: 'TAM_DINH_CHI';
   onSuccess?: () => void;
 }
 

@@ -31,8 +31,27 @@ const INCIDENT = {
   ngayXayRa: '2026-01-20T00:00:00.000Z',
   capDoToiPham: 'NGHIEM_TRONG',
   assignedTeamId: 'team-1',
+  investigatorId: 'u-cb1',
   investigator: { id: 'u-cb1', firstName: 'Văn Một', lastName: 'Nguyễn', username: 'cb1' },
 };
+
+/** The custody the person may choose (`GET /incidents/:id/suspension-choices`): their own team and team 2. */
+const CHOICES = {
+  units: [
+    { id: 'team-1', name: 'Tổ 1' },
+    { id: 'team-2', name: 'Tổ 2' },
+  ],
+  officers: [
+    { id: 'u-cb1', firstName: 'Văn Một', lastName: 'Nguyễn', username: 'cb1' },
+    { id: 'u-cb2', firstName: 'Thị Hai', lastName: 'Trần', username: 'cb2' },
+  ],
+};
+
+/** The directory "Tình trạng hồ sơ": one item serving incidents, one only cases. */
+const FILE_STATUSES = [
+  { id: 'fs-1', name: 'Kiểm diện', metadata: { recordKinds: ['INCIDENT', 'CASE'] } },
+  { id: 'fs-2', name: 'Chỉ của Vụ án', metadata: { recordKinds: ['CASE'] } },
+];
 
 const SUSPENDED = {
   success: true,
@@ -66,10 +85,12 @@ const refusal = (status: number, code: string, details: Record<string, unknown>[
     response: { status, data: { success: false, error: { code, message: code, details } } },
   });
 
-function serveIncident(incident: Record<string, unknown> = INCIDENT) {
+function serveIncident(incident: Record<string, unknown> = INCIDENT, choices: unknown = CHOICES) {
   vi.mocked(api.get).mockImplementation((url: string) => {
     if (url === '/incidents/inc-1') return Promise.resolve({ data: { success: true, data: incident } });
-    if (url === '/teams/options') return Promise.resolve({ data: [{ id: 'team-1', name: 'Tổ 1' }] });
+    if (url === '/incidents/inc-1/suspension-choices')
+      return choices instanceof Error ? Promise.reject(choices) : Promise.resolve({ data: choices });
+    if (url === '/directories') return Promise.resolve({ data: { data: FILE_STATUSES } });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
 }
@@ -79,6 +100,7 @@ interface Options {
   switchOn?: boolean;
   onSuspended?: () => void;
   onClose?: () => void;
+  onCancel?: () => void;
   expectedUpdatedAt?: string;
 }
 
@@ -87,6 +109,7 @@ function renderDialog({
   switchOn = true,
   onSuspended = vi.fn(),
   onClose = vi.fn(),
+  onCancel,
   expectedUpdatedAt = '2026-12-10T01:00:00.000Z',
 }: Options = {}) {
   authStore.setProfile(profile(permissions));
@@ -110,11 +133,18 @@ function renderDialog({
         incidentId="inc-1"
         expectedUpdatedAt={expectedUpdatedAt}
         onClose={onClose}
+        onCancel={onCancel}
         onSuspended={onSuspended}
       />,
     ),
   );
-  return { onSuspended, onClose };
+  return { onSuspended, onClose, queryClient };
+}
+
+/** Picks `value` in the type-to-search box `testId`. */
+async function pick(testId: string, value: string) {
+  fireEvent.click(screen.getByTestId(`${testId}-trigger`));
+  fireEvent.click(await screen.findByTestId(`${testId}-option-${value}`));
 }
 
 const loaded = () => screen.findByTestId('suspend-decision-number');
@@ -151,10 +181,24 @@ describe('SuspendIncidentDialog: what is filled in before anything is typed (AC-
   it('shows the class and the offence date of the incident, the team holding it and its investigator', async () => {
     renderDialog();
     await loaded();
-    expect(screen.getByTestId('suspend-severity')).toHaveTextContent('Nghiêm trọng');
-    expect(screen.getByTestId('suspend-occurred-on')).toHaveTextContent('20/01/2026');
-    await waitFor(() => expect(screen.getByTestId('suspend-custody-team')).toHaveTextContent('Tổ 1'));
-    expect(screen.getByTestId('suspend-custody-officer')).toHaveTextContent('Nguyễn Văn Một');
+    expect(screen.getByTestId('suspend-severity-trigger')).toHaveTextContent('Nghiêm trọng');
+    expect((screen.getByTestId('suspend-occurred-on') as HTMLInputElement).value).toBe('2026-01-20');
+    await waitFor(() => expect(screen.getByTestId('suspend-custody-team-trigger')).toHaveTextContent('Tổ 1'));
+    expect(screen.getByTestId('suspend-custody-officer-trigger')).toHaveTextContent('Nguyễn Văn Một');
+    expect(screen.getByTestId('suspend-file-status-trigger')).toHaveTextContent('Gõ để tìm…');
+  });
+
+  it('every choice is a type-to-search box: the units the person may choose, the officers, the file statuses of incidents', async () => {
+    renderDialog();
+    await loaded();
+    fireEvent.click(screen.getByTestId('suspend-custody-team-trigger'));
+    fireEvent.change(await screen.findByTestId('suspend-custody-team-search'), { target: { value: 'to 2' } });
+    expect(screen.getByTestId('suspend-custody-team-option-team-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-custody-team-option-team-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('suspend-file-status-trigger'));
+    expect(await screen.findByTestId('suspend-file-status-option-fs-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-file-status-option-fs-2')).toBeNull();
+    expect(screen.getByTestId('suspend-incident-dialog').querySelector('select, option, datalist')).toBeNull();
   });
 
   it('leaves the decision empty and marked required; never inherits an earlier decision of the incident', async () => {
@@ -172,34 +216,58 @@ describe('SuspendIncidentDialog: what is filled in before anything is typed (AC-
     expect(date.value).toBe('');
     expect((screen.getByTestId('suspend-basis-clause') as HTMLInputElement).value).toBe('');
     expect(screen.queryByTestId('suspend-reasons-chip-CHUA_CO_KET_QUA_GIAM_DINH')).toBeNull();
-    for (const required of [number, date, screen.getByTestId('suspend-basis-clause')]) {
+    for (const required of [
+      number,
+      date,
+      screen.getByTestId('suspend-basis-clause'),
+      screen.getByTestId('suspend-reasons-trigger'),
+    ]) {
       expect(required).toHaveAttribute('aria-required', 'true');
     }
+    // The mark is not glued into the name of the cell.
+    expect(screen.getByTestId('suspend-reasons-trigger')).toHaveAttribute('aria-label', 'Lý do tạm đình chỉ');
   });
 
   it('says what is missing on the incident instead of a blank cell', async () => {
-    serveIncident({ ...INCIDENT, ngayXayRa: null, capDoToiPham: null, assignedTeamId: null, investigator: null });
+    serveIncident({
+      ...INCIDENT,
+      ngayXayRa: null,
+      capDoToiPham: null,
+      assignedTeamId: null,
+      investigatorId: null,
+      investigator: null,
+    });
     renderDialog();
     await loaded();
-    expect(screen.getByTestId('suspend-severity')).toHaveTextContent('Chưa có');
-    expect(screen.getByTestId('suspend-occurred-on')).toHaveTextContent('Chưa có');
-    expect(screen.getByTestId('suspend-custody-team')).toHaveTextContent('Vụ việc chưa giao tổ');
-    expect(screen.getByTestId('suspend-custody-officer')).toHaveTextContent('Vụ việc chưa phân công điều tra viên');
+    expect(screen.getByTestId('suspend-severity-trigger')).toHaveTextContent('Chưa phân loại');
+    expect((screen.getByTestId('suspend-occurred-on') as HTMLInputElement).value).toBe('');
+    expect(screen.getByTestId('suspend-custody-team-trigger')).toHaveTextContent('Vụ việc chưa giao tổ');
+    expect(screen.getByTestId('suspend-custody-officer-trigger')).toHaveTextContent(
+      'Vụ việc chưa phân công điều tra viên',
+    );
   });
 
-  it('names the team as "the team holding the incident" when the list of teams cannot be read', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) =>
-      url === '/incidents/inc-1'
-        ? Promise.resolve({ data: { success: true, data: INCIDENT } })
-        : Promise.reject(refusal(403, 'FORBIDDEN')),
-    );
+  it('the choices cannot be read: the defaults alone, said so, and the suspension can still be saved', async () => {
+    serveIncident(INCIDENT, refusal(403, 'FORBIDDEN'));
     renderDialog();
     await loaded();
-    await waitFor(() => expect(screen.getByTestId('suspend-custody-team')).toHaveTextContent('Tổ đang giữ Vụ việc'));
+    await waitFor(() =>
+      expect(screen.getByTestId('suspend-custody-hint')).toHaveTextContent('Không tải được danh sách đơn vị và cán bộ'),
+    );
+    expect(screen.getByTestId('suspend-custody-team-trigger')).toHaveTextContent('Tổ đang giữ Vụ việc');
+    expect(screen.getByTestId('suspend-custody-officer-trigger')).toHaveTextContent('Nguyễn Văn Một');
+    await fillValid();
+    await save();
+    const body = vi.mocked(api.patch).mock.calls[0][1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('assignedTeamId');
+    expect(body).not.toHaveProperty('custodyOfficerId');
   });
 
   it('a failed read of the incident is said, with a retry, and nothing can be saved', async () => {
-    vi.mocked(api.get).mockRejectedValueOnce(refusal(500, 'BOOM'));
+    const usual = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string, ...rest: unknown[]) =>
+      url === '/incidents/inc-1' ? Promise.reject(refusal(500, 'BOOM')) : usual(url, ...(rest as [])),
+    );
     renderDialog();
     expect(await screen.findByTestId('suspend-load-failed')).toBeInTheDocument();
     expect(screen.queryByTestId('btn-suspend-save')).toBeNull();
@@ -255,6 +323,33 @@ describe('SuspendIncidentDialog: a cell left wrong is refused next to it, nothin
     expect(api.patch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['after the receipt', INCIDENT, '2026-02-03', 'Ngày xảy ra không được sau ngày tiếp nhận.'],
+    ['in the future, with no receipt to compare', { ...INCIDENT, ngayTiepNhanNguonTin: null }, '2026-12-12', 'Ngày xảy ra không được sau hôm nay.'],
+    [
+      'after the detection date',
+      { ...INCIDENT, toDate: '2026-01-21T00:00:00.000Z' },
+      '2026-01-25',
+      'Ngày xảy ra không được sau Ngày phát hiện của Vụ việc.',
+    ],
+  ])('an offence day changed to one %s is refused next to it', async (_, incident, day, words) => {
+    serveIncident(incident);
+    renderDialog();
+    await fillValid();
+    fireEvent.change(screen.getByTestId('suspend-occurred-on'), { target: { value: day } });
+    await save();
+    expect(screen.getByTestId('suspend-occurred-on-error')).toHaveTextContent(words);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('an offence day left as the incident has it is not judged again (an old, inconsistent pair is not the person\'s doing)', async () => {
+    serveIncident({ ...INCIDENT, ngayXayRa: '2026-03-01T00:00:00.000Z' });
+    renderDialog();
+    await fillValid();
+    await save();
+    expect(api.patch).toHaveBeenCalledTimes(1);
+  });
+
   it('a number longer than the register keeps (50) is refused before sending', async () => {
     renderDialog();
     await fillValid();
@@ -303,6 +398,54 @@ describe('SuspendIncidentDialog: saving (L1 step 3, AC-24)', () => {
     expect(body).not.toHaveProperty('legalBasisContent');
     expect(body).not.toHaveProperty('note');
     expect(body).not.toHaveProperty('canCu');
+    // The cells taken from the incident and left as they were are not sent: the legacy body.
+    for (const untouched of ['capDoToiPham', 'ngayXayRa', 'assignedTeamId', 'custodyOfficerId', 'fileStatusId']) {
+      expect(body).not.toHaveProperty(untouched);
+    }
+  });
+
+  it('sends the class, the offence day, the unit, the officer and the file status the person changed (SDC-03-01)', async () => {
+    renderDialog();
+    await fillValid();
+    await pick('suspend-severity', 'DAC_BIET_NGHIEM_TRONG');
+    fireEvent.change(screen.getByTestId('suspend-occurred-on'), { target: { value: '2018-03-08' } });
+    await pick('suspend-custody-team', 'team-2');
+    await pick('suspend-custody-officer', 'u-cb2');
+    await pick('suspend-file-status', 'fs-1');
+    await save();
+    expect(api.patch).toHaveBeenCalledWith(
+      '/incidents/inc-1/status',
+      expect.objectContaining({
+        capDoToiPham: 'DAC_BIET_NGHIEM_TRONG',
+        ngayXayRa: '2018-03-08',
+        assignedTeamId: 'team-2',
+        custodyOfficerId: 'u-cb2',
+        fileStatusId: 'fs-1',
+      }),
+    );
+  });
+
+  it('emptying the class and the day sends them as null; emptying the unit or the officer goes back to the default', async () => {
+    renderDialog();
+    await fillValid();
+    fireEvent.click(screen.getByTestId('suspend-severity-clear'));
+    fireEvent.change(screen.getByTestId('suspend-occurred-on'), { target: { value: '' } });
+    await pick('suspend-custody-team', 'team-2');
+    fireEvent.click(screen.getByTestId('suspend-custody-team-clear'));
+    expect(screen.getByTestId('suspend-custody-team-trigger')).toHaveTextContent('Tổ 1');
+    await save();
+    const body = vi.mocked(api.patch).mock.calls[0][1] as Record<string, unknown>;
+    expect(body).toHaveProperty('capDoToiPham', null);
+    expect(body).toHaveProperty('ngayXayRa', null);
+    expect(body).not.toHaveProperty('assignedTeamId');
+  });
+
+  it('the register lists are read again after the suspension', async () => {
+    const { queryClient } = renderDialog();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await fillValid();
+    await save();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['stay-register'] });
   });
 
   it('without a stamp from the opener, the stamp of the incident as the dialog read it is sent', async () => {
@@ -414,7 +557,7 @@ describe('SuspendIncidentDialog: what the server refuses (AC-25)', () => {
     await fillValid();
     await save();
     expect(await screen.findByTestId('suspend-error')).toHaveTextContent(
-      'Hồ sơ đã được người khác thay đổi. Tải lại rồi thực hiện lại.',
+      'Hồ sơ đã thay đổi: có người khác vừa sửa. Tải lại rồi thực hiện lại.',
     );
     expect(onSuspended).not.toHaveBeenCalled();
     expect((screen.getByTestId('suspend-decision-number') as HTMLInputElement).value).toBe(' 150/QĐ-TĐC ');
@@ -434,6 +577,16 @@ describe('SuspendIncidentDialog: what the server refuses (AC-25)', () => {
     expect(screen.queryByTestId('suspend-error')).toBeNull();
   });
 
+  it('a unit refused by the server as out of reach is said next to the unit', async () => {
+    vi.mocked(api.patch).mockRejectedValue(refusal(403, 'STAY_CUSTODY_OUT_OF_REACH', [{ field: 'assignedTeamId' }]));
+    renderDialog();
+    await fillValid();
+    await pick('suspend-custody-team', 'team-2');
+    await save();
+    expect(screen.getByTestId('suspend-custody-team')).toHaveTextContent('nằm ngoài phạm vi bạn được ghi');
+    expect(screen.queryByTestId('suspend-error')).toBeNull();
+  });
+
   it('a refusal without a code of the register is said by its status, never with the text of the server', async () => {
     vi.mocked(api.patch).mockRejectedValue(
       Object.assign(new Error('x'), {
@@ -446,5 +599,45 @@ describe('SuspendIncidentDialog: what the server refuses (AC-25)', () => {
     await save();
     expect(await screen.findByTestId('suspend-error')).toHaveTextContent('Bạn không có quyền thực hiện thao tác này.');
     expect(screen.queryByText('Forbidden resource')).toBeNull();
+  });
+});
+
+describe('SuspendIncidentDialog: keyboard and the way back', () => {
+  it('Escape closes the dialog', async () => {
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.keyDown(screen.getByTestId('suspend-decision-number'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape in an open list closes the list only', async () => {
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.click(screen.getByTestId('suspend-severity-trigger'));
+    fireEvent.keyDown(await screen.findByTestId('suspend-severity-search'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Tab stays inside the dialog: from the last control to the first, and back with Shift+Tab', async () => {
+    renderDialog();
+    await loaded();
+    const save = screen.getByTestId('btn-suspend-save');
+    const first = screen.getByTestId('btn-suspend-x');
+    save.focus();
+    fireEvent.keyDown(save, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(save);
+  });
+
+  it('Huỷ goes back where the dialog was opened from when that is given; the close button closes', async () => {
+    const onCancel = vi.fn();
+    const { onClose } = renderDialog({ onCancel });
+    await loaded();
+    fireEvent.click(screen.getByTestId('btn-suspend-cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('btn-suspend-x'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -9,6 +9,7 @@ import {
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { IncidentHandoffPanel } from "@/features/incidents/IncidentHandoffPanel";
 import { canProsecuteIncident } from "@/features/incidents/incident-business-readiness";
+import { canSuspendIncident } from "@/features/incidents/row-actions";
 import { api } from "@/lib/api";
 import { extractApiError, loiXungDot } from "@/lib/api-errors";
 import {
@@ -54,7 +55,6 @@ import { useFormShortcuts } from "@/hooks/useFormShortcuts";
 import { useFormErrorNavigation } from "@/hooks/useFormErrorNavigation";
 import { useDeleteResourceModalSafe } from "@/features/_shared/modals/DeleteResourceModalContext";
 import { IncidentStatus } from "@/shared/enums/generated";
-import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
 import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
 import { RegisterLinkBanner } from "@/features/stay-register/components/RegisterLinkBanner";
 import { stayRegister as stayRegisterTexts } from "@/locales/stayRegister.vi";
@@ -896,14 +896,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               recordStatus}
           </span>
           {id &&
-            quyenGhi === true &&
             canEdit(PERMISSION_RESOURCE.INCIDENTS) &&
-            (!recordIntakeStage || recordIntakeStage === "DA_NHAN") &&
-            (
-              (INCIDENT_VALID_TRANSITIONS as Record<string, readonly string[]>)[
-                recordStatus
-              ] ?? []
-            ).includes(IncidentStatus.TAM_DINH_CHI) && (
+            // The rule of the list's row action: received, writable (unsaid = as before), a status that may be suspended.
+            canSuspendIncident({
+              status: recordStatus,
+              intakeStage: recordIntakeStage,
+              quyenGhi,
+            }) && (
               <button
                 type="button"
                 data-testid="btn-suspend-incident"

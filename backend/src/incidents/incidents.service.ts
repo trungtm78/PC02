@@ -53,6 +53,10 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRegisterService } from '../stay-register/stay-register.service';
+import {
+  assertCustodyInReach,
+  unitChoosable,
+} from '../stay-register/stay-entry-command.service';
 import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -290,6 +294,34 @@ export type DongDanhSachVuViec = Prisma.IncidentGetPayload<{
  * Whether a date the form sends differs from the stored one. `undefined` is not sent, so not changed; an empty cell is
  * `null`. Two values on the same calendar day in Việt Nam are the same day (a stored time of day does not count).
  */
+/**
+ * The custody the dialog S-10 chose for the entry, against the person's reach of changing an entry of the suspension
+ * register, by the rule of the register's own commands (AC-106): a unit other than the incident's must be reached by
+ * TEAM, and the entry as it will be must stay within reach. The defaults (the incident's team and investigator) are
+ * not a choice: they are checked by nobody, as for the legacy body.
+ */
+function assertSuspensionCustodyInReach(
+  existing: Incident,
+  dto: UpdateStatusDto,
+  dataScope: DataScope | null | undefined,
+): void {
+  const team = dto.assignedTeamId?.trim() || null;
+  const officer = dto.custodyOfficerId?.trim() || null;
+  const unitChosen = team !== null && team !== existing.assignedTeamId;
+  const officerChosen = officer !== null && officer !== existing.investigatorId;
+  if (!unitChosen && !officerChosen) return;
+  assertCustodyInReach(
+    {
+      assignedTeamId: team ?? existing.assignedTeamId,
+      custodyOfficerId: officer ?? existing.investigatorId,
+    },
+    dataScope,
+    StayRegisterKind.SUSPENSION,
+    unitChosen,
+    'custodyOfficerId',
+  );
+}
+
 function offenceDayChanged(
   incoming: string | null | undefined,
   stored: Date | null | undefined,
@@ -2030,6 +2062,19 @@ export class IncidentsService {
     }
     const allowed = VALID_TRANSITIONS[existing.status] ?? [];
     if (!allowed.includes(dto.status)) {
+      // A suspension racing another one: the register's door names what happened (the incident changed since the
+      // person read it, or it already has its entry) before the transition table would refuse it generically (AC-25).
+      if (
+        dto.status === IncidentStatus.TAM_DINH_CHI &&
+        (await this.suspensionRaced(existing, dto))
+      )
+        return this.suspendThroughRegister(
+          existing,
+          dto,
+          actorId,
+          meta,
+          dataScope,
+        );
       throw new BadRequestException(
         `Không thể chuyển từ trạng thái ${existing.status} sang ${dto.status}`,
       );
@@ -2045,7 +2090,13 @@ export class IncidentsService {
 
     // Into and out of Tạm đình chỉ only through the register's one door (BR-03, BR-31), whatever its switch (BR-26).
     if (dto.status === IncidentStatus.TAM_DINH_CHI)
-      return this.suspendThroughRegister(existing, dto, actorId, meta);
+      return this.suspendThroughRegister(
+        existing,
+        dto,
+        actorId,
+        meta,
+        dataScope,
+      );
     if (dto.status === IncidentStatus.PHUC_HOI_NGUON_TIN)
       return this.restoreThroughRegister(existing, dto, actorId, meta);
 
@@ -2159,6 +2210,75 @@ export class IncidentsService {
     };
   }
 
+  /**
+   * What the dialog S-10 offers for the custody of the entry (L1 step 2): the units the person may choose (the team
+   * holding the incident, the default, and every working team the person reaches by team for changing an entry of the
+   * suspension register), and the officers of those units with the investigator. Whatever the register's switch
+   * (BR-26); the person must be able to write the incident.
+   */
+  async suspensionChoices(id: string, dataScope?: DataScope | null) {
+    const existing = await this.prisma.incident.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, assignedTeamId: true, investigatorId: true },
+    });
+    if (!existing)
+      throw new NotFoundException(`Vụ việc không tồn tại (id: ${id})`);
+    this.checkWriteScope(existing, dataScope);
+    const teams = await this.prisma.team.findMany({
+      where: {
+        OR: [
+          { status: 'ACTIVE', wardId: null },
+          ...(existing.assignedTeamId ? [{ id: existing.assignedTeamId }] : []),
+        ],
+      },
+      select: { id: true, name: true },
+      orderBy: [{ level: 'asc' }, { order: 'asc' }, { name: 'asc' }],
+    });
+    const units = teams.filter(
+      (team) =>
+        team.id === existing.assignedTeamId ||
+        unitChoosable(team.id, dataScope, StayRegisterKind.SUSPENSION),
+    );
+    const officers = await this.prisma.user.findMany({
+      where: {
+        OR: [
+          {
+            isActive: true,
+            userTeams: { some: { teamId: { in: units.map((u) => u.id) } } },
+          },
+          ...(existing.investigatorId ? [{ id: existing.investigatorId }] : []),
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, username: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { username: 'asc' }],
+    });
+    return { units, officers };
+  }
+
+  /**
+   * Whether a suspension refused by the transition table was raced by another one: the stamp the person read is no
+   * longer the incident's, or the incident already has its ACTIVE entry. The door then names it (record changed,
+   * already in the register).
+   */
+  private async suspensionRaced(
+    existing: Incident,
+    dto: UpdateStatusDto,
+  ): Promise<boolean> {
+    if (
+      dto.expectedUpdatedAt !== undefined &&
+      new Date(dto.expectedUpdatedAt).getTime() !== existing.updatedAt.getTime()
+    )
+      return true;
+    const active = await this.prisma.stayEntry.count({
+      where: {
+        incidentId: existing.id,
+        register: StayRegisterKind.SUSPENSION,
+        status: StayEntryStatus.ACTIVE,
+      },
+    });
+    return active > 0;
+  }
+
   /** The register's one door; built by the container always (no `@Optional`), so that BR-26 cannot be skipped. */
   private get door(): StayRegisterService {
     if (!this.stayRegister) {
@@ -2180,6 +2300,7 @@ export class IncidentsService {
     dto: UpdateStatusDto,
     actorId: string,
     meta?: { ipAddress?: string; userAgent?: string },
+    dataScope?: DataScope | null,
   ) {
     const actor = {
       id: actorId,
@@ -2206,6 +2327,13 @@ export class IncidentsService {
       dto.lyDoTamDinhChiVuViec ?? stored?.lyDoTamDinhChiVuViec ?? [];
     if (reasons.length === 0)
       throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
+    // The cells of the dialog S-10. The offence day is judged as an edit of the incident judges it, when it changes.
+    if (offenceDayChanged(dto.ngayXayRa, existing.ngayXayRa)) {
+      const occurredOn = dto.ngayXayRa ? new Date(dto.ngayXayRa) : null;
+      this.assertOffenceDateSane(occurredOn, existing.ngayTiepNhanNguonTin);
+      this.assertOccurredNotAfterDetected(occurredOn, existing.toDate);
+    }
+    assertSuspensionCustodyInReach(existing, dto, dataScope);
 
     const { record, entry, previousManualLimitation, recordLimitationBefore } =
       await this.prisma.$transaction(async (tx) => {
@@ -2222,6 +2350,16 @@ export class IncidentsService {
             reasonCodes: dto.lyDoTamDinhChiVuViec,
             legalBasisClause: dto.legalBasisClause ?? dto.canCu,
             legalBasisContent: dto.legalBasisContent,
+            assignedTeamId: dto.assignedTeamId,
+            custodyOfficerId: dto.custodyOfficerId,
+            fileStatusId: dto.fileStatusId,
+            severity: dto.capDoToiPham,
+            occurredOn:
+              dto.ngayXayRa === undefined
+                ? undefined
+                : dto.ngayXayRa
+                  ? new Date(dto.ngayXayRa)
+                  : null,
             note: dto.note,
           },
           actor,

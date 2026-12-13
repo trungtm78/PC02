@@ -418,6 +418,22 @@ export function assertSameStamp(
 }
 
 /**
+ * Whether the person may CHOOSE `teamId` as the custody unit of an entry of `register`: reached as a unit, by team,
+ * never through being the officer oneself (the rule below). What a list of units to choose from offers.
+ */
+export function unitChoosable(
+  teamId: string | null,
+  scope: Scope,
+  register: StayRegisterKind,
+): boolean {
+  return reachesForChange(
+    { assignedTeamId: teamId, custodyOfficerId: null },
+    scope,
+    register,
+  );
+}
+
+/**
  * The custody unit and officer of an entry must leave it within the person's reach of changing (matrix of section 2:
  * "đơn vị mới phải trong phạm vi ghi của người sửa"; AC-106). Two questions:
  * - a unit being CHOSEN (`unitChosen`: every create, an edit that changes it) must be a unit the person reaches as a
@@ -427,7 +443,7 @@ export function assertSameStamp(
  * - the entry as it will be (unit and officer) must stay within the reach of changing.
  * `field` names the cell that moved it when the unit is not the cause.
  */
-function assertCustodyInReach(
+export function assertCustodyInReach(
   values: Pick<EntryValues, 'assignedTeamId' | 'custodyOfficerId'>,
   scope: Scope,
   register: StayRegisterKind,
@@ -435,12 +451,7 @@ function assertCustodyInReach(
   field: 'assignedTeamId' | 'custodyOfficerId',
 ): void {
   const unitReached =
-    !unitChosen ||
-    reachesForChange(
-      { assignedTeamId: values.assignedTeamId, custodyOfficerId: null },
-      scope,
-      register,
-    );
+    !unitChosen || unitChoosable(values.assignedTeamId, scope, register);
   if (!unitReached || !reachesForChange(values, scope, register))
     throw new StayRuleError(STAY_ERROR.CUSTODY_OUT_OF_REACH, {
       field: unitReached ? field : 'assignedTeamId',

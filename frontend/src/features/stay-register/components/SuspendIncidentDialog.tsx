@@ -3,19 +3,22 @@
  * door that opens the register entry in the same transaction (BR-03). It does not depend on the register's switch
  * (BR-26): only the link to the entry does (BR-39).
  *
- * What the incident holds is shown as it is (its class and offence date are the incident's own cells, read by the
- * register); the custody unit and officer are the defaults the door takes: the team holding the incident and its
- * investigator. The decision, a reason and the basis are required HERE, although the older API does not require the
- * basis (AC-23). An earlier decision stored on the incident is never offered: it belongs to the earlier suspension.
+ * The cells of L1 step 2. What the incident holds is filled in: its class of offence and offence day (the incident's
+ * own cells: changed here, the incident is changed with the status, BR-34), the custody unit (the team holding the
+ * incident) and officer (its investigator). The units offered are the ones the person may choose for the register
+ * (`GET /incidents/:id/suspension-choices`). The decision, a reason and the basis are required HERE, although the older
+ * API does not require the basis (AC-23). An earlier decision stored on the incident is never offered: it belongs to
+ * the earlier suspension. Only what the person changed is sent: the body of an untouched cell is the legacy body.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { formatVNDate, toDateInput, today } from '@/lib/dates';
+import { toDateInput, today } from '@/lib/dates';
 import { hoTen, type NguoiDungCoTen } from '@/lib/hoTen';
 import { useCatalog } from '@/hooks/useCatalog';
+import { FKSelect, type FKOption } from '@/components/FKSelect';
 import { MultiFKSelect } from '@/components/MultiFKSelect';
 import {
   A11Y_FOCUS_RING,
@@ -26,27 +29,40 @@ import {
   TEXTAREA_BASE,
   getInputClass,
 } from '@/constants/styles';
-import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
-import { CapDoToiPham, IncidentStatus, StayRegisterKind } from '@/shared/enums/generated';
+import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
+import { CapDoToiPham, IncidentStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { STAY_QUERY_KEYS } from '../api';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
+import { STAY_FORM_DIRECTORY, useStayDirectory } from '../useStayChoices';
 import { useCanOpenRegister } from '../useRegisterLink';
 
 const T = L.suspendIncident;
 const SUSPENSION_REASONS = 'LY_DO_TAM_DINH_CHI_VU_VIEC';
 /** The longest decision number the register keeps (`DECISION_NUMBER_MAX_LENGTH` of `stay-entry.rules.ts`). */
 const DECISION_NUMBER_MAX_LENGTH = 50;
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** The cells of the incident the dialog reads (`GET /incidents/:id`). */
 interface IncidentForSuspension {
   id: string;
   updatedAt: string;
   ngayTiepNhanNguonTin?: string | null;
+  /** "Ngày phát hiện". */
+  toDate?: string | null;
   ngayXayRa?: string | null;
   capDoToiPham?: CapDoToiPham | null;
   assignedTeamId?: string | null;
+  investigatorId?: string | null;
   investigator?: NguoiDungCoTen | null;
+}
+
+/** What the dialog may offer for the custody (`IncidentsService.suspensionChoices`). */
+interface SuspensionChoices {
+  units: { id: string; name: string }[];
+  officers: (NguoiDungCoTen & { id: string })[];
 }
 
 /** What `PATCH /incidents/:id/status` answers for a suspension (`IncidentsService.suspendThroughRegister`). */
@@ -61,7 +77,16 @@ export interface SuspendIncidentResponse {
   };
 }
 
-type Cell = 'decisionNumber' | 'decisionDate' | 'reasons' | 'basisClause' | 'basisContent';
+type Cell =
+  | 'decisionNumber'
+  | 'decisionDate'
+  | 'reasons'
+  | 'basisClause'
+  | 'basisContent'
+  | 'occurredOn'
+  | 'teamId'
+  | 'officerId'
+  | 'fileStatusId';
 type CellErrors = Partial<Record<Cell, string>>;
 
 /** The cells the server names in `details[].field`, as the cells of this dialog. */
@@ -71,6 +96,10 @@ const CELL_OF_SERVER_FIELD: Record<string, Cell> = {
   reasonCodes: 'reasons',
   legalBasisClause: 'basisClause',
   legalBasisContent: 'basisContent',
+  occurredOn: 'occurredOn',
+  assignedTeamId: 'teamId',
+  custodyOfficerId: 'officerId',
+  fileStatusId: 'fileStatusId',
 };
 
 interface Values {
@@ -79,21 +108,35 @@ interface Values {
   reasons: string[];
   basisClause: string;
   basisContent: string;
+  severity: string;
+  occurredOn: string;
+  teamId: string;
+  officerId: string;
+  fileStatusId: string;
   note: string;
 }
 
-const EMPTY: Values = {
-  decisionNumber: '',
-  decisionDate: '',
-  reasons: [],
-  basisClause: '',
-  basisContent: '',
-  note: '',
-};
+/** The values the incident gives the dialog before anything is typed. */
+function initialValues(incident: IncidentForSuspension): Values {
+  return {
+    decisionNumber: '',
+    decisionDate: '',
+    reasons: [],
+    basisClause: '',
+    basisContent: '',
+    severity: incident.capDoToiPham ?? '',
+    occurredOn: toDateInput(incident.ngayXayRa),
+    teamId: incident.assignedTeamId ?? '',
+    officerId: incident.investigatorId ?? '',
+    fileStatusId: '',
+    note: '',
+  };
+}
 
 /** The refusals the dialog gives before sending (the server checks the same again). */
-function checkValues(values: Values, receivedOn: string): CellErrors {
+function checkValues(values: Values, incident: IncidentForSuspension): CellErrors {
   const found: CellErrors = {};
+  const receivedOn = toDateInput(incident.ngayTiepNhanNguonTin);
   const number = values.decisionNumber.trim();
   if (!number) found.decisionNumber = T.required;
   else if ([...number].length > DECISION_NUMBER_MAX_LENGTH)
@@ -104,12 +147,25 @@ function checkValues(values: Values, receivedOn: string): CellErrors {
     found.decisionDate = L.errors.STAY_DECISION_DATE_BEFORE_RECEIPT;
   if (values.reasons.length === 0) found.reasons = T.requiredReason;
   if (!values.basisClause.trim()) found.basisClause = T.required;
+  // The offence day, when changed, as an edit of the incident judges it (the receipt first, else today; then detection).
+  const occurred = values.occurredOn;
+  if (occurred && occurred !== toDateInput(incident.ngayXayRa)) {
+    const detectedOn = toDateInput(incident.toDate);
+    if (receivedOn && occurred > receivedOn) found.occurredOn = L.errors.STAY_OCCURRED_AFTER_RECEIPT;
+    else if (!receivedOn && occurred > today()) found.occurredOn = L.errors.STAY_OCCURRED_IN_FUTURE;
+    else if (detectedOn && occurred > detectedOn) found.occurredOn = L.errors.STAY_OCCURRED_AFTER_DETECTED;
+  }
   return found;
 }
 
-function bodyOf(values: Values, expectedUpdatedAt: string) {
+/** The body of the status door: the dialog's own cells, and of the others only what the person changed. */
+function bodyOf(values: Values, incident: IncidentForSuspension, expectedUpdatedAt: string) {
   const content = values.basisContent.trim();
   const note = values.note.trim();
+  const severityChanged = values.severity !== (incident.capDoToiPham ?? '');
+  const occurredChanged = values.occurredOn !== toDateInput(incident.ngayXayRa);
+  const teamChanged = values.teamId !== '' && values.teamId !== (incident.assignedTeamId ?? '');
+  const officerChanged = values.officerId !== '' && values.officerId !== (incident.investigatorId ?? '');
   return {
     status: IncidentStatus.TAM_DINH_CHI,
     decisionNumber: values.decisionNumber.trim(),
@@ -117,26 +173,14 @@ function bodyOf(values: Values, expectedUpdatedAt: string) {
     lyDoTamDinhChiVuViec: values.reasons,
     legalBasisClause: values.basisClause.trim(),
     ...(content && { legalBasisContent: content }),
+    ...(severityChanged && { capDoToiPham: (values.severity || null) as CapDoToiPham | null }),
+    ...(occurredChanged && { ngayXayRa: values.occurredOn || null }),
+    ...(teamChanged && { assignedTeamId: values.teamId }),
+    ...(officerChanged && { custodyOfficerId: values.officerId }),
+    ...(values.fileStatusId && { fileStatusId: values.fileStatusId }),
     ...(note && { note }),
     expectedUpdatedAt,
   };
-}
-
-/** The team holding the incident, by name when the list of teams can be read. */
-function useTeamName(teamId: string | null | undefined): string | null {
-  const teams = useQuery({
-    queryKey: ['teams', 'options', 'by-id'],
-    queryFn: async () => {
-      const res = await api.get('/teams/options');
-      const rows: { id: string; name: string }[] = Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
-      return rows;
-    },
-    enabled: Boolean(teamId),
-    retry: false,
-    staleTime: 10 * 60 * 1000,
-  });
-  if (!teamId) return null;
-  return teams.data?.find((team) => team.id === teamId)?.name ?? T.teamOfRecord;
 }
 
 function TextField({
@@ -174,16 +218,20 @@ function TextField({
   );
 }
 
-/** A value taken from the incident: read, not typed. */
-function FromRecord({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
-  return (
-    <div>
-      <span className={LABEL_BASE}>{label}</span>
-      <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800" data-testid={testId}>
-        {children}
-      </p>
-    </div>
-  );
+/** Keeps Tab and Shift+Tab inside `panel`. */
+function trapTab(event: KeyboardEvent<HTMLDivElement>, panel: HTMLDivElement | null) {
+  if (event.key !== 'Tab' || !panel) return;
+  const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 export interface SuspendIncidentDialogProps {
@@ -193,15 +241,26 @@ export interface SuspendIncidentDialogProps {
    * (BR-20). Left out, the stamp of the incident as the dialog reads it.
    */
   expectedUpdatedAt?: string | null;
+  /** Closes the dialog: the close button, Escape, and the notice's Close. */
   onClose: () => void;
+  /** "Huỷ": back to where the dialog was opened from; `onClose` when left out. */
+  onCancel?: () => void;
   /** The incident is suspended (the notice stays open until the person closes it). */
   onSuspended?: (response: SuspendIncidentResponse) => void;
 }
 
-export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, onSuspended }: SuspendIncidentDialogProps) {
+export function SuspendIncidentDialog({
+  incidentId,
+  expectedUpdatedAt,
+  onClose,
+  onCancel,
+  onSuspended,
+}: SuspendIncidentDialogProps) {
   const titleId = useId();
+  const queryClient = useQueryClient();
   const canOpenRegister = useCanOpenRegister(StayRegisterKind.SUSPENSION);
   const { options: reasonCatalog } = useCatalog(SUSPENSION_REASONS);
+  const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, StayRecordKind.INCIDENT);
   const incidentQ = useQuery({
     queryKey: ['incidents', incidentId, 'for-suspension'],
     queryFn: async () => {
@@ -211,29 +270,45 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
     retry: false,
     staleTime: 0,
   });
+  const choicesQ = useQuery({
+    queryKey: ['incidents', incidentId, 'suspension-choices'],
+    queryFn: async () => {
+      const res = await api.get<SuspensionChoices>(
+        `/incidents/${encodeURIComponent(incidentId)}/suspension-choices`,
+      );
+      return res.data;
+    },
+    retry: false,
+    staleTime: 0,
+  });
   const incident = incidentQ.data;
-  const teamName = useTeamName(incident?.assignedTeamId);
 
-  const [values, setValues] = useState<Values>(EMPTY);
+  const [values, setValues] = useState<Values | null>(null);
   const [cellErrors, setCellErrors] = useState<CellErrors>({});
   const [failure, setFailure] = useState<StayExplainedError | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<SuspendIncidentResponse['stayEntry'] | null>(null);
   const sending = useRef(false);
   const numberRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
+  // Filled from the incident once, when it is read: a later read never overwrites what the person typed.
   useEffect(() => {
-    if (incident) numberRef.current?.focus();
-  }, [incident]);
+    if (incident && values === null) setValues(initialValues(incident));
+  }, [incident, values]);
+  const ready = incident !== undefined && values !== null;
+  useEffect(() => {
+    if (ready) numberRef.current?.focus();
+  }, [ready]);
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
-    setValues((prev) => ({ ...prev, [key]: value }));
+    setValues((prev) => (prev ? { ...prev, [key]: value } : prev));
     if (key in cellErrors) setCellErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
   const save = async () => {
-    if (!incident || sending.current) return;
-    const found = checkValues(values, toDateInput(incident.ngayTiepNhanNguonTin));
+    if (!incident || !values || sending.current) return;
+    const found = checkValues(values, incident);
     setCellErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) return;
@@ -242,9 +317,11 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
     try {
       const res = await api.patch<SuspendIncidentResponse>(
         `/incidents/${encodeURIComponent(incidentId)}/status`,
-        bodyOf(values, expectedUpdatedAt ?? incident.updatedAt),
+        bodyOf(values, incident, expectedUpdatedAt ?? incident.updatedAt),
       );
       setDone(res.data.stayEntry);
+      // The register has a new entry: its lists are read again wherever they are shown.
+      void queryClient.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
       onSuspended?.(res.data);
     } catch (error) {
       const explained = explainStayError(error);
@@ -261,8 +338,32 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
     }
   };
 
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // An open list of a choice box takes its own Escape (it stops it): this one closes the dialog.
+    if (event.key === 'Escape' && !saving) {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    trapTab(event, panelRef.current);
+  };
+
   const reasonOptions = reasonCatalog.map((option) => ({ value: option.code, label: option.label }));
-  const officer = hoTen(incident?.investigator);
+  // Without the list of choices (not read, or not of its shape), the defaults alone: still a suspension that can be saved.
+  const choices =
+    choicesQ.data && Array.isArray(choicesQ.data.units) && Array.isArray(choicesQ.data.officers)
+      ? choicesQ.data
+      : undefined;
+  const unitOptions: FKOption[] = choices
+    ? choices.units.map((unit) => ({ value: unit.id, label: unit.name }))
+    : incident?.assignedTeamId
+      ? [{ value: incident.assignedTeamId, label: T.teamOfRecord }]
+      : [];
+  const officerOptions: FKOption[] = choices
+    ? choices.officers.map((officer) => ({ value: officer.id, label: hoTen(officer) }))
+    : incident?.investigatorId
+      ? [{ value: incident.investigatorId, label: hoTen(incident.investigator) || incident.investigatorId }]
+      : [];
 
   return (
     <div
@@ -270,15 +371,17 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      onKeyDown={onKeyDown}
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl">
+      <div ref={panelRef} className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4">
           <h2 id={titleId} className="text-lg font-semibold text-slate-900">
             {T.title}
           </h2>
           <button
             type="button"
+            data-testid="btn-suspend-x"
             onClick={onClose}
             disabled={saving}
             className={`rounded p-1 hover:bg-slate-100 ${A11Y_FOCUS_RING}`}
@@ -321,7 +424,7 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
                 {T.retry}
               </button>
             </div>
-          ) : !incident ? (
+          ) : !incident || !values ? (
             <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
               {T.loading}
@@ -357,7 +460,8 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
               </TextField>
               <div className="md:col-span-2" data-testid="suspend-reasons-field">
                 <MultiFKSelect
-                  label={`${T.fields.reasons} *`}
+                  label={T.fields.reasons}
+                  required
                   values={values.reasons}
                   onChange={(next) => set('reasons', next)}
                   options={reasonOptions}
@@ -398,20 +502,70 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
                 </TextField>
               </div>
 
-              <FromRecord label={T.fields.severity} testId="suspend-severity">
-                {incident.capDoToiPham ? CAP_DO_TOI_PHAM_LABEL[incident.capDoToiPham] : T.notSet}
-              </FromRecord>
-              <FromRecord label={T.fields.occurredOn} testId="suspend-occurred-on">
-                {incident.ngayXayRa ? formatVNDate(incident.ngayXayRa) : T.notSet}
-              </FromRecord>
-              <p className="text-xs text-slate-500 md:col-span-2">{T.fromRecord}</p>
-              <FromRecord label={T.fields.custodyTeam} testId="suspend-custody-team">
-                {teamName ?? T.noTeam}
-              </FromRecord>
-              <FromRecord label={T.fields.custodyOfficer} testId="suspend-custody-officer">
-                {officer || T.noOfficer}
-              </FromRecord>
-              <p className="text-xs text-slate-500 md:col-span-2">{T.custodyDefault}</p>
+              <FKSelect
+                label={T.fields.severity}
+                value={values.severity}
+                onChange={(next) => set('severity', next)}
+                options={CAP_DO_TOI_PHAM_OPTIONS}
+                placeholder={T.severityNone}
+                disabled={saving}
+                testId="suspend-severity"
+              />
+              <TextField label={T.fields.occurredOn} testId="suspend-occurred-on" error={cellErrors.occurredOn}>
+                {(aria) => (
+                  <input
+                    {...aria}
+                    type="date"
+                    data-testid="suspend-occurred-on"
+                    className={getInputClass(Boolean(cellErrors.occurredOn))}
+                    value={values.occurredOn}
+                    max={today()}
+                    onChange={(e) => set('occurredOn', e.target.value)}
+                    disabled={saving}
+                  />
+                )}
+              </TextField>
+              <p className="text-xs text-slate-500 md:col-span-2">{T.recordCellsHint}</p>
+
+              <FKSelect
+                label={T.fields.custodyTeam}
+                value={values.teamId}
+                // Emptied, the unit goes back to the default: the team holding the incident.
+                onChange={(next) => set('teamId', next || (incident.assignedTeamId ?? ''))}
+                options={unitOptions}
+                placeholder={incident.assignedTeamId ? T.pick : T.noTeam}
+                loading={choicesQ.isLoading}
+                error={cellErrors.teamId}
+                disabled={saving}
+                testId="suspend-custody-team"
+              />
+              <FKSelect
+                label={T.fields.custodyOfficer}
+                value={values.officerId}
+                onChange={(next) => set('officerId', next || (incident.investigatorId ?? ''))}
+                options={officerOptions}
+                placeholder={incident.investigatorId ? T.pick : T.noOfficer}
+                loading={choicesQ.isLoading}
+                error={cellErrors.officerId}
+                disabled={saving}
+                testId="suspend-custody-officer"
+              />
+              <p className="text-xs text-slate-500 md:col-span-2" data-testid="suspend-custody-hint">
+                {choicesQ.isError ? T.choicesFailed : T.custodyHint}
+              </p>
+              <div className="md:col-span-2">
+                <FKSelect
+                  label={T.fields.fileStatus}
+                  value={values.fileStatusId}
+                  onChange={(next) => set('fileStatusId', next)}
+                  options={fileStatuses.options}
+                  placeholder={T.pick}
+                  loading={fileStatuses.isLoading}
+                  error={cellErrors.fileStatusId}
+                  disabled={saving}
+                  testId="suspend-file-status"
+                />
+              </div>
 
               <div className="md:col-span-2">
                 <TextField label={T.fields.note} testId="suspend-note">
@@ -462,12 +616,12 @@ export function SuspendIncidentDialog({ incidentId, expectedUpdatedAt, onClose, 
                 type="button"
                 data-testid="btn-suspend-cancel"
                 className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                onClick={onClose}
+                onClick={onCancel ?? onClose}
                 disabled={saving}
               >
                 {T.cancel}
               </button>
-              {incident && (
+              {ready && (
                 <button
                   type="button"
                   data-testid="btn-suspend-save"

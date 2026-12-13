@@ -7,6 +7,7 @@ import {
   Matches,
 } from 'class-validator';
 import {
+  CapDoToiPham,
   IncidentStatus,
   KetQuaPhucHoiVuViec,
   LyDoKhongKhoiTo,
@@ -54,6 +55,29 @@ export class UpdateStatusDto {
   @IsOptional() @IsString() @MaxLength(500) legalBasisClause?: string;
   /** Suspension: the content of the basis. */
   @IsOptional() @IsString() @MaxLength(5000) legalBasisContent?: string;
+  /**
+   * Suspension, dialog S-10: "Đơn vị lưu giữ". Left out (or the team holding the incident), that team; another one
+   * must be within the person's reach of changing an entry of the register, by team.
+   */
+  @IsOptional() @IsString() @MaxLength(64) assignedTeamId?: string;
+  /** Suspension, dialog S-10: "Cán bộ quản lý hồ sơ"; the investigator when left out. */
+  @IsOptional() @IsString() @MaxLength(64) custodyOfficerId?: string;
+  /** Suspension, dialog S-10: "Tình trạng hồ sơ" (directory `STAY_FILE_STATUS`). */
+  @IsOptional() @IsString() @MaxLength(64) fileStatusId?: string;
+  /**
+   * Suspension, dialog S-10: the class of the offence and its day, the incident's own cells (BR-34), checked as an
+   * edit of the incident checks them. Left out, untouched; `null` empties.
+   */
+  @IsOptional()
+  @IsCatalogValue('CAP_DO_TOI_PHAM', {
+    message:
+      'capDoToiPham phải là IT_NGHIEM_TRONG, NGHIEM_TRONG, RAT_NGHIEM_TRONG hoặc DAC_BIET_NGHIEM_TRONG',
+  })
+  capDoToiPham?: CapDoToiPham | null;
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsNgayThat({ message: 'Ngày xảy ra không đúng định dạng' })
+  ngayXayRa?: string | null;
   /** Restoration: its basis; takes the place of `canCu` when both are sent. Left out, it stays empty (BR-31). */
   @IsOptional() @IsString() @MaxLength(5000) restoreBasis?: string;
   /** Restoration: "Kết quả phục hồi". */

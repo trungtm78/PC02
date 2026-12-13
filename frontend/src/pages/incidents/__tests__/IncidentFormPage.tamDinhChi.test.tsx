@@ -36,6 +36,7 @@ const VERIFYING = {
   ngayXayRa: '2026-01-20T00:00:00.000Z',
   capDoToiPham: 'NGHIEM_TRONG',
   assignedTeamId: 'team-1',
+  investigatorId: 'u-cb1',
   investigator: { id: 'u-cb1', firstName: 'Văn Một', lastName: 'Nguyễn', username: 'cb1' },
   metadata: {},
 };
@@ -134,9 +135,9 @@ describe('IncidentFormPage: "Tạm đình chỉ" opens S-10 (L1, AC-23)', () => 
     await screen.findByTestId('suspend-decision-number');
     // The form's read, then the dialog's own.
     expect(incidentCalls()).toHaveLength(2);
-    expect(screen.getByTestId('suspend-severity')).toHaveTextContent('Nghiêm trọng');
-    expect(screen.getByTestId('suspend-occurred-on')).toHaveTextContent('20/01/2026');
-    expect(screen.getByTestId('suspend-custody-officer')).toHaveTextContent('Nguyễn Văn Một');
+    expect(screen.getByTestId('suspend-severity-trigger')).toHaveTextContent('Nghiêm trọng');
+    expect((screen.getByTestId('suspend-occurred-on') as HTMLInputElement).value).toBe('2026-01-20');
+    expect(screen.getByTestId('suspend-custody-officer-trigger')).toHaveTextContent('Nguyễn Văn Một');
 
     fireEvent.change(screen.getByTestId('suspend-decision-number'), { target: { value: '150/QĐ-TĐC' } });
     fireEvent.change(screen.getByTestId('suspend-decision-date'), { target: { value: '2026-12-10' } });
@@ -187,6 +188,14 @@ describe('IncidentFormPage: "Tạm đình chỉ" opens S-10 (L1, AC-23)', () => 
     serve({ ...VERIFYING, quyenGhi: false });
     await renderForm();
     expect(screen.queryByTestId('btn-suspend-incident')).toBeNull();
+  });
+
+  it('a record that does not say whether it is writable keeps the button (as before: the server decides)', async () => {
+    const unsaid: Record<string, unknown> = { ...VERIFYING };
+    delete unsaid.quyenGhi;
+    serve(unsaid);
+    await renderForm();
+    expect(screen.getByTestId('btn-suspend-incident')).toBeInTheDocument();
   });
 
   it('no button on a status that cannot go to Tạm đình chỉ (still being received)', async () => {

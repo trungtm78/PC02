@@ -53,10 +53,12 @@ export function StatusTransitionModalProvider({
   const [decisionDate, setDecisionDate] = useState("");
   const [canCu, setCanCu] = useState("");
   const [transferUnit, setTransferUnit] = useState("");
-  // The incident handed to the suspension dialog (S-10) when the target is Tạm đình chỉ.
-  const [suspending, setSuspending] = useState<StatusTransitionArgs | null>(
-    null,
-  );
+  // The incident handed to the suspension dialog (S-10) when the target is Tạm đình chỉ, and whether it came from the
+  // choice of a target (then "Huỷ" goes back to it) or straight from a "Tạm đình chỉ" button.
+  const [suspending, setSuspending] = useState<{
+    args: StatusTransitionArgs;
+    fromChoice: boolean;
+  } | null>(null);
 
   const lifecycle = useModalLifecycle<
     StatusTransitionArgs,
@@ -103,6 +105,10 @@ export function StatusTransitionModalProvider({
   const open = useCallback(
     (args: StatusTransitionArgs) => {
       reset();
+      if (args.target === "TAM_DINH_CHI") {
+        setSuspending({ args, fromChoice: false });
+        return;
+      }
       lifecycle.open(args);
     },
     [lifecycle, reset],
@@ -247,7 +253,7 @@ export function StatusTransitionModalProvider({
                   value={targetStatus}
                   onChange={(e) => {
                     if (e.target.value === "TAM_DINH_CHI" && lifecycle.args) {
-                      setSuspending(lifecycle.args);
+                      setSuspending({ args: lifecycle.args, fromChoice: true });
                       close();
                       return;
                     }
@@ -353,10 +359,19 @@ export function StatusTransitionModalProvider({
       )}
       {suspending && (
         <SuspendIncidentDialog
-          incidentId={suspending.recordId}
-          expectedUpdatedAt={suspending.currentUpdatedAt}
-          onSuspended={() => suspending.onSuccess?.()}
+          incidentId={suspending.args.recordId}
+          expectedUpdatedAt={suspending.args.currentUpdatedAt}
+          onSuspended={() => suspending.args.onSuccess?.()}
           onClose={() => setSuspending(null)}
+          // From the choice of a target, "Huỷ" goes back to it; the close button and Escape close.
+          onCancel={
+            suspending.fromChoice
+              ? () => {
+                  setSuspending(null);
+                  open(suspending.args);
+                }
+              : undefined
+          }
         />
       )}
     </StatusTransitionContext.Provider>

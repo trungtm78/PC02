@@ -408,6 +408,13 @@ export class IncidentsController {
     });
   }
 
+  /** GET /api/v1/incidents/:id/suspension-choices: the custody units and officers the dialog S-10 offers (L1). */
+  @Get(':id/suspension-choices')
+  @RequirePermissions({ action: 'edit', subject: 'Incident' })
+  suspensionChoices(@Param('id') id: string, @Req() req: ScopedRequest) {
+    return this.incidentsService.suspensionChoices(id, req.dataScope);
+  }
+
   // PATCH /api/v1/incidents/:id/status — Đổi trạng thái
   @Patch(':id/status')
   @RequirePermissions({ action: 'edit', subject: 'Incident' })

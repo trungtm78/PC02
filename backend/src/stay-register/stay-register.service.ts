@@ -93,6 +93,16 @@ export interface SuspendIncidentInput {
   assignedTeamId?: string | null;
   /** "Cán bộ quản lý hồ sơ"; the investigator of the incident when left out. */
   custodyOfficerId?: string | null;
+  /** "Tình trạng hồ sơ" (directory `STAY_FILE_STATUS`, an entry serving incidents); none when left out. */
+  fileStatusId?: string | null;
+  /**
+   * The class of the offence and its day, as the dialog sent them. They are the incident's own cells (one value,
+   * BR-34): given (`null` empties), they are written on the incident with the status, and the entry and its
+   * limitation are computed from them; left out, the incident's. The caller has checked them as an edit of the
+   * incident is checked.
+   */
+  severity?: CapDoToiPham | null;
+  occurredOn?: Date | null;
   /** The note of the status history row. */
   note?: string | null;
 }
@@ -325,10 +335,13 @@ interface SuspensionValues {
   legacyBasis: string | null;
   assignedTeamId: string | null;
   custodyOfficerId: string | null;
+  fileStatusId: string | null;
   content: string | null;
   receivedOn: Date | null;
   occurredOn: Date | null;
   severity: CapDoToiPham | null;
+  /** The class and the offence day sent to replace the incident's (written on it with the status). */
+  recordCells: { capDoToiPham?: CapDoToiPham | null; ngayXayRa?: Date | null };
   /** The limitation by the rule (BR-08): an opening is never set by hand, nor inherits the hand of the time before. */
   limitationEndsOn: Date | null;
   limitationMode: StayLimitationMode;
@@ -754,6 +767,9 @@ export class StayRegisterService {
         ),
         // One value with the entry (BR-34, AC-30): no date on the entry is no date on the record either.
         ngayHetThoiHieuVV: values.limitationEndsOn,
+        // The class and the offence day the dialog sent (left out: undefined, not written).
+        capDoToiPham: values.recordCells.capDoToiPham,
+        ngayXayRa: values.recordCells.ngayXayRa,
         ...machMocGiaiQuyet(
           'incident',
           incident.status,
@@ -1358,6 +1374,7 @@ export class StayRegisterService {
         legalBasisContent: values.legalBasisContent,
         assignedTeamId: values.assignedTeamId,
         custodyOfficerId: values.custodyOfficerId,
+        fileStatusId: values.fileStatusId,
         // The dialog requires the basis (AC-23): an entry without one is incomplete too.
         missingInfo:
           flags.missingInfo ||
@@ -1441,11 +1458,33 @@ export class StayRegisterService {
     }
     const assignedTeamId = chosenTeamId ?? incident.assignedTeamId;
     const custodyOfficerId = chosenOfficerId ?? incident.investigatorId;
+    const fileStatusId = trimmed(input.fileStatusId);
+    await assertFound('fileStatusId', fileStatusId, async (id) => {
+      const item = await tx.directory.findFirst({
+        where: { id, type: STAY_DIRECTORY_TYPE.FILE_STATUS, isActive: true },
+        select: { metadata: true },
+      });
+      return (
+        item !== null && directoryServes(item.metadata, StayRecordKind.INCIDENT)
+      );
+    });
 
+    const recordCells: SuspensionValues['recordCells'] = {
+      ...(input.severity !== undefined && { capDoToiPham: input.severity }),
+      ...(input.occurredOn !== undefined && {
+        ngayXayRa: calendarDay(input.occurredOn),
+      }),
+    };
     const content = trimmed(incident.description) ?? trimmed(incident.name);
     const receivedOn = calendarDay(incident.ngayTiepNhanNguonTin);
-    const occurredOn = calendarDay(incident.ngayXayRa);
-    const severity = incident.capDoToiPham;
+    const occurredOn =
+      recordCells.ngayXayRa !== undefined
+        ? recordCells.ngayXayRa
+        : calendarDay(incident.ngayXayRa);
+    const severity =
+      recordCells.capDoToiPham !== undefined
+        ? recordCells.capDoToiPham
+        : incident.capDoToiPham;
     const limitation = computeLimitation({
       severity,
       occurredOn,
@@ -1463,10 +1502,12 @@ export class StayRegisterService {
       legacyBasis,
       assignedTeamId,
       custodyOfficerId,
+      fileStatusId,
       content,
       receivedOn,
       occurredOn,
       severity,
+      recordCells,
       limitationEndsOn: limitation.endsOn,
       // Not computable: no date, and the mode the rule will take once it is (the schema's default).
       limitationMode: limitation.mode ?? StayLimitationMode.BY_OCCURRENCE,
