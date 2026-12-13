@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-13T23:19+07:00 | Milestone: M1/13 | Task: 41/118 xong (1-21, 25-32, 35, 47, 61, 62, 75, 93, 99, 108); vòng sửa: 22, 23, 32, 36; đang làm: 79
+Cập nhật: 2026-12-13T23:58+07:00 | Milestone: M1/13 | Task: 50/118 xong (1-23, 25-32, 35, 36, 47, 61, 62, 75, 79, 80, 93, 99, 108); đang làm: 24, 37, 48, 63, 109
 Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 0
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
