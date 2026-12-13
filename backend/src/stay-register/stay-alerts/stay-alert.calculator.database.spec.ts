@@ -7,6 +7,7 @@ import {
 import { DEFAULT_STAY_SETTINGS, type StaySettings } from '../stay-settings';
 import {
   calculateStayAlerts,
+  LEVEL_UPDATE_CHUNK,
   type StayAlertItem,
 } from './stay-alert.calculator';
 
@@ -354,7 +355,7 @@ run('calculateStayAlerts on PostgreSQL', () => {
       expect((await reload(entry.id)).alertGeneration).toBe(1);
     });
 
-    it('a repeat not yet sent stays due (the sender failed), and missed weeks come as one item with the current number', async () => {
+    it('a repeat not yet sent stays due (the sender failed), and missed weeks come as one item, the next number', async () => {
       const entry = await toldExpired();
       expect(await itemsOf([entry], vn('2026-12-08'))).toHaveLength(1);
       // Nothing was marked: still due the next day.
@@ -366,15 +367,80 @@ run('calculateStayAlerts on PostgreSQL', () => {
           repeatSequence: 1,
         },
       ]);
-      // 22 days after the first bell: one item, number 3.
+      // 22 days after the last bell: one item, the one after it.
       expect(await itemsOf([entry], vn('2026-12-23'))).toEqual([
         {
           entryId: entry.id,
           levelGeneration: 1,
           level: 'EXPIRED',
-          repeatSequence: 3,
+          repeatSequence: 1,
         },
       ]);
+    });
+
+    it('counts from the LAST repeat sent, so a changed reminder setting applies from it', async () => {
+      const entry = await toldExpired();
+      const [first] = await itemsOf([entry], vn('2026-12-08'));
+      await markSent(first, vn('2026-12-08', '07:00'));
+      // From 7 to 3 days: due 3 days after the last bell (11/12), not on a grid counted from the first one.
+      const everyThree = { ...SPEC_SETTINGS, reminderRepeatDays: 3 };
+      expect(await itemsOf([entry], vn('2026-12-10'), everyThree)).toEqual([]);
+      expect(await itemsOf([entry], vn('2026-12-11'), everyThree)).toEqual([
+        {
+          entryId: entry.id,
+          levelGeneration: 1,
+          level: 'EXPIRED',
+          repeatSequence: 2,
+        },
+      ]);
+      // A recipient told repeat 0 late (added after the first bell) does not move the count of the repeats.
+      const late = await scratch.db.user.create({
+        data: {
+          username: `${tag}-late-${randomUUID().slice(0, 6)}`,
+          passwordHash: 'x',
+          roleId: (
+            await scratch.db.user.findUniqueOrThrow({
+              where: { id: recipientId },
+            })
+          ).roleId,
+        },
+      });
+      try {
+        await scratch.db.stayAlertSent.create({
+          data: {
+            entryId: entry.id,
+            levelGeneration: 1,
+            level: 'EXPIRED',
+            recipientId: late.id,
+            repeatSequence: 0,
+            sentAt: vn('2026-12-14'),
+          },
+        });
+        expect(await itemsOf([entry], vn('2026-12-15'))).toEqual([
+          {
+            entryId: entry.id,
+            levelGeneration: 1,
+            level: 'EXPIRED',
+            repeatSequence: 2,
+          },
+        ]);
+      } finally {
+        await scratch.db.stayAlertSent.deleteMany({
+          where: { recipientId: late.id },
+        });
+        await scratch.db.user.delete({ where: { id: late.id } });
+      }
+    });
+
+    it('refuses a reminder setting below one day', async () => {
+      const entry = await seeded('2026-11-30');
+      await expect(
+        itemsOf([entry], vn('2026-12-01'), {
+          ...SPEC_SETTINGS,
+          reminderRepeatDays: 0,
+        }),
+      ).rejects.toThrow(RangeError);
+      expect((await reload(entry.id)).alertGeneration).toBe(0);
     });
 
     it('counts the days of the reminder setting', async () => {
@@ -400,14 +466,40 @@ run('calculateStayAlerts on PostgreSQL', () => {
       expect(await itemsOf([entry], vn('2026-12-08'))).toEqual([]);
     });
 
-    it('repeats nothing that was never told to anyone (no mark of the generation)', async () => {
+    it('a generation nobody could be told (no mark) stays due as repeat 0 on every pass, until someone is told (AC-105, AC-111)', async () => {
       const entry = await seeded('2026-11-30');
-      expect(await itemsOf([entry], vn('2026-12-01'))).toHaveLength(1);
-      expect(await itemsOf([entry], vn('2026-12-08'))).toEqual([]);
+      const bell = {
+        entryId: entry.id,
+        levelGeneration: 1,
+        level: 'EXPIRED',
+        repeatSequence: 0,
+      };
+      expect(await itemsOf([entry], vn('2026-12-01'))).toEqual([bell]);
+      // No officer, no leader: nothing marked. The same day and the days after, the bell is still due.
+      expect(await itemsOf([entry], vn('2026-12-01', '23:59'))).toEqual([bell]);
+      expect(await itemsOf([entry], vn('2026-12-03'))).toEqual([bell]);
+      // An officer is assigned on 03/12 and told: the repeats count from that bell.
+      await markSent(bell as StayAlertItem, vn('2026-12-03'));
+      expect(await itemsOf([entry], vn('2026-12-03', '23:59'))).toEqual([]);
+      expect(await itemsOf([entry], vn('2026-12-09'))).toEqual([]);
+      expect(await itemsOf([entry], vn('2026-12-10'))).toEqual([
+        { ...bell, repeatSequence: 1 },
+      ]);
+      expect((await reload(entry.id)).alertGeneration).toBe(1);
     });
 
     it('counts from the bell of the current generation, not from a mark of an older one', async () => {
       const entry = await toldExpired();
+      // Generation 1 also had a repeat, on 04/12 (written as the sender would on a reminder of 3 days).
+      await markSent(
+        {
+          entryId: entry.id,
+          levelGeneration: 1,
+          level: 'EXPIRED',
+          repeatSequence: 1,
+        },
+        vn('2026-12-04'),
+      );
       // Corrected out of EXPIRED and back on 05/12: generation 3, told that day.
       await setEndsOn(entry, '2030-01-01');
       expect(await itemsOf([entry], vn('2026-12-05'))).toEqual([]);
@@ -461,6 +553,57 @@ run('calculateStayAlerts on PostgreSQL', () => {
       },
     );
 
+    it('an entry made ACTIVE again (undone restoration) is compared with the level it told before it ended', async () => {
+      const sameLevel = await seeded('2026-11-30', {
+        status: 'RESTORED',
+        endedAt: day('2026-06-01'),
+        alertGeneration: 2,
+        alertedLevel: 'EXPIRED',
+      });
+      const heavier = await seeded('2026-11-30', {
+        status: 'RESTORED',
+        endedAt: day('2026-06-01'),
+        alertGeneration: 2,
+        alertedLevel: 'RED',
+      });
+      // The bell of generation 2 of the first was sent before the restoration, a week ago.
+      await markSent(
+        {
+          entryId: sameLevel.id,
+          levelGeneration: 2,
+          level: 'EXPIRED',
+          repeatSequence: 0,
+        },
+        vn('2026-12-05'),
+      );
+      expect((await pass([sameLevel, heavier], today)).items).toEqual([]);
+
+      await scratch.db.stayEntry.updateMany({
+        where: { id: { in: [sameLevel.id, heavier.id] } },
+        data: { status: 'ACTIVE', endedAt: null },
+      });
+      const result = await pass([sameLevel, heavier], today);
+      // Same level: no new generation, and its last bell was 5 days ago, under the 7 days of a repeat: nothing.
+      // Heavier: a new generation, told.
+      expect(result.items).toEqual([
+        {
+          entryId: heavier.id,
+          levelGeneration: 3,
+          level: 'EXPIRED',
+          repeatSequence: 0,
+        },
+      ]);
+      expect(await reload(sameLevel.id)).toMatchObject({ alertGeneration: 2 });
+      expect((await pass([sameLevel], vn('2026-12-12'))).items).toEqual([
+        {
+          entryId: sameLevel.id,
+          levelGeneration: 2,
+          level: 'EXPIRED',
+          repeatSequence: 1,
+        },
+      ]);
+    });
+
     it('an entry of the discontinuation register gives no item, even expired', async () => {
       const entry = await seeded('2026-11-30', {
         register: 'DISCONTINUATION',
@@ -509,6 +652,74 @@ run('calculateStayAlerts on PostgreSQL', () => {
         alertGeneration: 0,
         alertedLevel: 'NONE',
       });
+    });
+
+    it('raises the generations of more entries than one bulk update holds, each to its own level', async () => {
+      const count = LEVEL_UPDATE_CHUNK + 5;
+      const prefix = `${tag}-bulk-`;
+      await scratch.db.stayEntry.createMany({
+        data: Array.from({ length: count }, (_, i) => ({
+          code: `${prefix}${String(i).padStart(5, '0')}`,
+          register: 'SUSPENSION' as const,
+          recordKind: 'INCIDENT' as const,
+          source: 'MANUAL' as const,
+          limitationMode: 'MANUAL' as const,
+          // Even rows are RED on 10/12/2026, odd rows have run out.
+          limitationEndsOn: day(i % 2 === 0 ? '2027-02-28' : '2026-11-30'),
+        })),
+      });
+      const entries = await scratch.db.stayEntry.findMany({
+        where: { code: { startsWith: prefix } },
+        orderBy: { code: 'asc' },
+      });
+      expect(entries).toHaveLength(count);
+      // Counts the round trips: one read of the entries, one UPDATE per chunk.
+      const calls = { reads: 0, updates: 0 };
+      const counted = new Proxy(scratch.db, {
+        get(target, key) {
+          if (key === '$queryRaw') {
+            return (...args: Parameters<typeof target.$queryRaw>) => {
+              calls.updates += 1;
+              return target.$queryRaw(...args);
+            };
+          }
+          if (key === 'stayEntry') {
+            return new Proxy(target.stayEntry, {
+              get(delegate, method) {
+                if (method === 'findMany') calls.reads += 1;
+                return Reflect.get(delegate, method) as unknown;
+              },
+            });
+          }
+          return Reflect.get(target, key) as unknown;
+        },
+      });
+      const result = await calculateStayAlerts(counted, vn('2026-12-10'), {
+        entryIds: entries.map((entry) => entry.id),
+        settings: SPEC_SETTINGS,
+      });
+      expect(calls).toEqual({ reads: 1, updates: 2 });
+      expect(result.levelChanges).toBe(count);
+      expect(result.items).toHaveLength(count);
+      const levelOf = new Map(
+        result.items.map((item) => [item.entryId, item.level]),
+      );
+      entries.forEach((entry, i) =>
+        expect(levelOf.get(entry.id)).toBe(i % 2 === 0 ? 'RED' : 'EXPIRED'),
+      );
+      const stored = await scratch.db.stayEntry.groupBy({
+        by: ['alertGeneration', 'alertedLevel'],
+        where: { code: { startsWith: prefix } },
+        _count: true,
+      });
+      expect(
+        stored
+          .map((row) => [row.alertGeneration, row.alertedLevel, row._count])
+          .sort(),
+      ).toEqual([
+        [1, 'EXPIRED', (count - 1) / 2],
+        [1, 'RED', (count + 1) / 2],
+      ]);
     });
 
     it('two passes at once raise the generation once and tell the level once', async () => {
