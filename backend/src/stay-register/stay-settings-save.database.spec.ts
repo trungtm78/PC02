@@ -21,9 +21,10 @@ import { STAY_SETTING_DESCRIPTORS, readStaySettings } from './stay-settings';
  * background job); a change of the thresholds moves levels only (they are computed at read time). The number the
  * screen announces before the save is the number of levels that actually move.
  *
- * Every test runs in a transaction that is ROLLED BACK at its end: the ten settings rows and the stay entries are shared
- * by every suite of the scratch database, and a save recomputes all auto-computed entries, so nothing of this suite is
- * ever committed. The suite also takes its turn on the settings rows (`stay-settings`), like `stay-settings.database.spec`.
+ * A test runs in a transaction that is ROLLED BACK at its end: the ten settings rows and the stay entries are shared by
+ * every suite of the scratch database, and a save recomputes all auto-computed entries. The two-connection case is the
+ * exception: it commits rows of its own and removes them. The suite also takes its turn on the settings rows
+ * (`stay-settings`), like `stay-settings.database.spec`.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -219,6 +220,8 @@ run('saving the stay register settings on PostgreSQL', () => {
     await rolledBack(async (tx) => {
       await defaults(tx);
       const { admin, incident, entries } = await fixtures(tx);
+      // A database session away from UTC, so that a stamp written as local time shows up (CI runs in UTC).
+      await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh'`);
 
       const saved = await limitation.saveSettings(
         tx,

@@ -535,6 +535,7 @@ describe('IncidentsBulkService.bulkRestore — v0.50 PR3', () => {
       ),
     };
     mockAudit = {
+      log: jest.fn().mockResolvedValue(undefined),
       logBulkHeader: jest
         .fn()
         .mockResolvedValue({ bulkOperationId: 'b-inc-r-1' }),
