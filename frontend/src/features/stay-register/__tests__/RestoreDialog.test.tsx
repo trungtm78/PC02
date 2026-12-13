@@ -1,0 +1,322 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { RestoreDialog, type RestoreDialogProps } from '../components/RestoreDialog';
+import { restoreTargetOf } from '../restoreTarget';
+
+/**
+ * S-06 (L5): "Phục hồi" of an entry linked to an incident. AC-37: the sentence "Hồ sơ … sẽ trở về trạng thái …" before
+ * anything is confirmed; the number, day and basis required next to their cells; a day before the suspension or after
+ * today refused next to the day; two people restoring: the second is told the entry changed and offered to reload.
+ * AC-32/AC-33: where the incident goes back to. AC-38: an unknown status before is chosen. S-06: "Đã phục hồi, hồ sơ …
+ * trở về trạng thái …" with a link to the incident.
+ */
+vi.mock('@/lib/api', () => ({
+  api: { get: vi.fn(), post: vi.fn() },
+}));
+
+// The type-to-search boxes scroll their highlighted row into view; jsdom has no such method.
+Element.prototype.scrollIntoView = vi.fn();
+
+const INCIDENT = {
+  id: 'inc-1',
+  code: '2026-00042',
+  status: 'TAM_DINH_CHI',
+  investigatorId: 'u-cb1',
+};
+const ENTRY = {
+  id: 'e-1',
+  incidentId: 'inc-1',
+  previousStatus: 'DANG_XAC_MINH',
+  decisionDate: '2026-03-03T00:00:00.000Z',
+  updatedAt: '2026-12-10T01:00:00.000Z',
+};
+const RESTORED = {
+  entry: { ...ENTRY, status: 'RESTORED' },
+  status: 'DANG_XAC_MINH',
+  applied: true,
+  incident: { id: 'inc-1', code: '2026-00042' },
+};
+
+const refusal = (status: number, code: string, details: Record<string, unknown>[] = []) =>
+  Object.assign(new Error(code), {
+    isAxiosError: true,
+    response: {
+      status,
+      data: { success: false, error: { code, message: code, details } },
+    },
+  });
+
+function serveIncident(incident: Record<string, unknown> | Error = INCIDENT) {
+  vi.mocked(api.get).mockImplementation((url: string) => {
+    if (url !== '/incidents/inc-1') return Promise.reject(new Error(`unexpected GET ${url}`));
+    return incident instanceof Error
+      ? Promise.reject(incident)
+      : Promise.resolve({ data: { success: true, data: incident } });
+  });
+}
+
+function renderDialog(entry: Partial<RestoreDialogProps['entry']> = {}) {
+  const props = { onClose: vi.fn(), onRestored: vi.fn(), onReload: vi.fn() };
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/so-tam-dinh-chi/e-1']}>
+        <Routes>
+          <Route path="/so-tam-dinh-chi/:id" element={<RestoreDialog entry={{ ...ENTRY, ...entry }} {...props} />} />
+          <Route path="/vu-viec/:id" element={<div data-testid="incident-page" />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return props;
+}
+
+const loaded = () => screen.findByTestId('restore-decision-number');
+
+async function fillValid(date = '2026-12-10') {
+  await loaded();
+  fireEvent.change(screen.getByTestId('restore-decision-number'), {
+    target: { value: ' 12/QĐ-PH ' },
+  });
+  fireEvent.change(screen.getByTestId('restore-decision-date'), {
+    target: { value: date },
+  });
+  fireEvent.change(screen.getByTestId('restore-basis'), {
+    target: { value: ' đã bắt được đối tượng ' },
+  });
+}
+
+const confirm = () =>
+  act(async () => {
+    fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+  });
+
+beforeEach(() => {
+  // "Today" in Việt Nam is 11/12/2026 (the clock of the locked scenarios).
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-11T02:00:00.000Z'));
+  serveIncident();
+  vi.mocked(api.post).mockResolvedValue({ data: RESTORED });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+describe('restoreTargetOf: where the incident goes back to (BR-05)', () => {
+  it.each([
+    ['DANG_XAC_MINH', false, 'DANG_XAC_MINH'],
+    ['DA_PHAN_CONG', true, 'DA_PHAN_CONG'],
+    ['QUA_HAN', true, 'DA_PHAN_CONG'],
+    ['QUA_HAN', false, 'DANG_XAC_MINH'],
+    ['PHUC_HOI_NGUON_TIN', true, 'DA_PHAN_CONG'],
+    ['PHUC_HOI_NGUON_TIN', false, 'DANG_XAC_MINH'],
+    [null, true, null],
+    ['DA_GIAI_QUYET', true, null],
+  ])('before %s, investigator %s → %s', (before, hasInvestigator, target) => {
+    expect(restoreTargetOf(before, hasInvestigator)).toBe(target);
+  });
+});
+
+describe('RestoreDialog: before confirming (AC-37)', () => {
+  it('says which incident goes back to which status, and marks the three cells required', async () => {
+    renderDialog();
+    await loaded();
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent(
+      'Hồ sơ 2026-00042 sẽ trở về trạng thái Đang xác minh.',
+    );
+    for (const testId of ['restore-decision-number', 'restore-decision-date', 'restore-basis'])
+      expect(screen.getByTestId(testId)).toHaveAttribute('aria-required', 'true');
+    expect(screen.queryByTestId('restore-target-trigger')).toBeNull();
+    expect(screen.getByTestId('restore-dialog').querySelector('select, option, datalist')).toBeNull();
+  });
+
+  it('an incident suspended from Quá hạn goes back to Đã phân công when it has an investigator (AC-33)', async () => {
+    renderDialog({ previousStatus: 'QUA_HAN' });
+    await loaded();
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent('sẽ trở về trạng thái Đã phân công');
+  });
+
+  it('an unknown status before is chosen, Đã phân công only with an investigator (AC-38)', async () => {
+    serveIncident({ ...INCIDENT, investigatorId: null });
+    renderDialog({ previousStatus: null });
+    await fillValid();
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent('Không rõ trạng thái của hồ sơ 2026-00042');
+    await confirm();
+    expect(screen.getByTestId('restore-target-field')).toHaveTextContent('Chọn trạng thái hồ sơ sẽ trở về.');
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('restore-target-trigger'));
+    expect(screen.queryByTestId('restore-target-option-DA_PHAN_CONG')).toBeNull();
+    fireEvent.click(await screen.findByTestId('restore-target-option-DANG_XAC_MINH'));
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent('sẽ trở về trạng thái Đang xác minh');
+    await confirm();
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
+      chosenStatus: 'DANG_XAC_MINH',
+    });
+  });
+
+  it('names every missing cell next to it and sends nothing', async () => {
+    renderDialog();
+    await loaded();
+    fireEvent.change(screen.getByTestId('restore-basis'), {
+      target: { value: 'kept' },
+    });
+    await confirm();
+    expect(screen.getByTestId('restore-decision-number-error')).toHaveTextContent('Bắt buộc nhập ô này.');
+    expect(screen.getByTestId('restore-decision-date-error')).toHaveTextContent('Bắt buộc nhập ô này.');
+    expect(screen.queryByTestId('restore-basis-error')).toBeNull();
+    expect((screen.getByTestId('restore-basis') as HTMLTextAreaElement).value).toBe('kept');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2026-03-02', 'không được trước ngày quyết định tạm đình chỉ 03/03/2026'],
+    ['2026-12-12', 'không được sau hôm nay'],
+  ])('refuses the day %s next to the day', async (date, message) => {
+    renderDialog();
+    await fillValid(date);
+    await confirm();
+    expect(screen.getByTestId('restore-decision-date-error')).toHaveTextContent(message);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('refuses a decision number longer than 50 characters', async () => {
+    renderDialog();
+    await fillValid();
+    fireEvent.change(screen.getByTestId('restore-decision-number'), {
+      target: { value: 'x'.repeat(51) },
+    });
+    await confirm();
+    expect(screen.getByTestId('restore-decision-number-error')).toHaveTextContent('không được dài quá 50');
+  });
+
+  it('accepts the day of the suspension decision itself and today', async () => {
+    renderDialog();
+    await fillValid('2026-03-03');
+    await confirm();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RestoreDialog: confirming', () => {
+  it('sends the decision with the stamp of the entry and one request key, then says where the incident went (S-06)', async () => {
+    const { onRestored } = renderDialog();
+    await fillValid();
+    fireEvent.click(screen.getByTestId('restore-result-trigger'));
+    fireEvent.click(await screen.findByTestId('restore-result-option-QUYET_DINH_KHOI_TO'));
+    await confirm();
+    expect(api.post).toHaveBeenCalledWith('/stay-register/entries/e-1/restore', {
+      expectedUpdatedAt: ENTRY.updatedAt,
+      requestKey: expect.any(String) as string,
+      restoreDecisionNumber: '12/QĐ-PH',
+      restoreDecisionDate: '2026-12-10',
+      restoreBasis: 'đã bắt được đối tượng',
+      restoreResult: 'QUYET_DINH_KHOI_TO',
+    });
+    expect(screen.getByTestId('restore-done')).toHaveTextContent(
+      'Đã phục hồi, hồ sơ 2026-00042 trở về trạng thái Đang xác minh.',
+    );
+    expect(onRestored).toHaveBeenCalledWith(RESTORED);
+    fireEvent.click(screen.getByTestId('restore-record-link'));
+    expect(await screen.findByTestId('incident-page')).toBeInTheDocument();
+  });
+
+  it('sends the same request key again after a failure', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(500, 'INTERNAL'));
+    renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-error')).toBeInTheDocument();
+    await confirm();
+    const [first, second] = vi
+      .mocked(api.post)
+      .mock.calls.map((call) => (call[1] as { requestKey: string }).requestKey);
+    expect(second).toBe(first);
+  });
+
+  it('a refusal about a cell is shown next to that cell', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refusal(400, 'STAY_RESTORE_DATE_BEFORE_DECISION', [{ field: 'restoreDecisionDate' }]),
+    );
+    renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-decision-date-error')).toHaveTextContent(
+      'Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ.',
+    );
+    expect(screen.queryByTestId('restore-done')).toBeNull();
+  });
+
+  it('a refusal about the status to go back to is shown next to the choice', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, 'STAY_RESTORE_TARGET_NOT_ALLOWED'));
+    renderDialog({ previousStatus: null });
+    await fillValid();
+    fireEvent.click(screen.getByTestId('restore-target-trigger'));
+    fireEvent.click(await screen.findByTestId('restore-target-option-DA_PHAN_CONG'));
+    await confirm();
+    expect(screen.getByTestId('restore-target-field')).toHaveTextContent('không trở về được trạng thái đã chọn');
+  });
+
+  it('two people restoring: the second is told the entry changed and offered to reload (409, E-08)', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_ENTRY_CHANGED'));
+    const { onReload } = renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-error')).toHaveTextContent('Bản ghi đã được người khác thay đổi');
+    fireEvent.click(screen.getByTestId('btn-restore-reload'));
+    expect(onReload).toHaveBeenCalled();
+  });
+
+  it('an expired entry is refused in words, with no reload offered (AC-91)', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_RESTORE_LIMITATION_EXPIRED'));
+    renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-error')).toHaveTextContent('đã hết thời hiệu');
+    expect(screen.queryByTestId('btn-restore-reload')).toBeNull();
+  });
+});
+
+describe('RestoreDialog: around the form', () => {
+  it('says the incident could not be read, and reads it again on Thử lại', async () => {
+    serveIncident(new Error('down'));
+    renderDialog();
+    expect(await screen.findByTestId('restore-load-failed')).toBeInTheDocument();
+    expect(screen.queryByTestId('btn-restore-confirm')).toBeNull();
+    serveIncident();
+    fireEvent.click(screen.getByTestId('btn-restore-retry'));
+    expect(await screen.findByTestId('restore-decision-number')).toBeInTheDocument();
+  });
+
+  it('closes on Escape, on Huỷ and on the cross, and on Đóng once done', async () => {
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.keyDown(screen.getByTestId('restore-dialog'), { key: 'Escape' });
+    fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
+    expect(onClose).toHaveBeenCalledTimes(3);
+    await fillValid();
+    await confirm();
+    fireEvent.click(screen.getByTestId('btn-restore-close'));
+    expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps Tab inside the dialog', async () => {
+    renderDialog();
+    await loaded();
+    const dialog = screen.getByTestId('restore-dialog');
+    const confirmButton = screen.getByTestId('btn-restore-confirm');
+    confirmButton.focus();
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByTestId('btn-restore-x'));
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(confirmButton);
+    await waitFor(() => expect(dialog).toBeInTheDocument());
+  });
+});

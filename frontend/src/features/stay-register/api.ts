@@ -14,6 +14,8 @@ import type {
   StayEntryFields,
   StayListPage,
   StayListQuery,
+  StayRestoreInput,
+  StayRestoreResult,
 } from './types';
 
 const BASE = '/stay-register/entries';
@@ -30,6 +32,8 @@ export const stayRegisterApi = {
   deletionImpact: (id: string) => api.get<StayEntryDeletionImpact>(`${at(id)}/deletion-impact`).then(data),
   remove: (id: string, expectedUpdatedAt: string) =>
     api.delete<StayEntryDeletion>(at(id), { params: { expectedUpdatedAt } }).then(data),
+  /** "Phục hồi" (S-06): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
+  restore: (id: string, body: StayRestoreInput) => api.post<StayRestoreResult>(`${at(id)}/restore`, body).then(data),
 };
 
 export const STAY_QUERY_KEYS = {

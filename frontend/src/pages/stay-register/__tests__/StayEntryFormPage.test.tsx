@@ -14,7 +14,15 @@ vi.mock('@/features/stay-register/api', async (orig) => {
   const real = await orig<typeof import('@/features/stay-register/api')>();
   return {
     ...real,
-    stayRegisterApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), deletionImpact: vi.fn(), remove: vi.fn() },
+    stayRegisterApi: {
+      list: vi.fn(),
+      get: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      deletionImpact: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
+    },
   };
 });
 vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
@@ -792,5 +800,103 @@ describe('fix round 2', () => {
     await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent('Đội 1'));
     press('Escape');
     expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => {
+  const LINKED = { source: StaySource.FROM_INCIDENT, incidentId: 'i1', everLinked: true, previousStatus: 'DANG_XAC_MINH' };
+  const RESTORER = ['read:SuspensionEntry', 'edit:SuspensionEntry', 'restore:SuspensionEntry', 'edit:Incident'];
+
+  function serveIncident() {
+    const lookups = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: unknown) =>
+      url === '/incidents/i1'
+        ? { data: { success: true, data: { id: 'i1', code: '2026-00042', investigatorId: null } } }
+        : lookups(url, config as never),
+    );
+  }
+
+  it('offers "Phục hồi" on an entry in force linked to an incident, to a holder of restore and of the incident edit', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail(LINKED));
+    serveIncident();
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    expect(await screen.findByTestId('restore-target-sentence')).toHaveTextContent(
+      'Hồ sơ 2026-00042 sẽ trở về trạng thái Đang xác minh.',
+    );
+  });
+
+  it.each<[string, Partial<StayEntryDetail>, string[]]>([
+    ['without restore', LINKED, ['read:SuspensionEntry', 'edit:Incident']],
+    ['without the right to change incidents', LINKED, ['read:SuspensionEntry', 'restore:SuspensionEntry']],
+    ['on an entry not linked to an incident', { incidentId: null }, RESTORER],
+    ['on a restored entry', { ...LINKED, status: 'RESTORED' }, RESTORER],
+    ['on an archived entry', { ...LINKED, archivedAt: '2026-12-01T00:00:00.000Z' }, RESTORER],
+  ])('has no "Phục hồi" %s', async (_name, over, permissions) => {
+    held.permissions = permissions;
+    stay.get.mockResolvedValue(detail(over));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+  });
+
+  it('closing the dialog after the restoration reads the entry again, which stays open (S-06)', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail(LINKED));
+    stay.restore.mockResolvedValue({
+      entry: detail({ ...LINKED, status: 'RESTORED' }),
+      status: 'DANG_XAC_MINH',
+      applied: true,
+      incident: { id: 'i1', code: '2026-00042' },
+    });
+    serveIncident();
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    await screen.findByTestId('restore-decision-number');
+    type('restore-decision-number', '12/QĐ-PH');
+    type('restore-decision-date', '2026-03-10');
+    type('restore-basis', 'đã bắt được đối tượng');
+    stay.get.mockResolvedValue(detail({ ...LINKED, status: 'RESTORED', updatedAt: '2026-03-11T01:00:00.000Z' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    });
+    expect(await screen.findByTestId('restore-done')).toHaveTextContent('Đã phục hồi, hồ sơ 2026-00042');
+    expect(stay.get).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('btn-restore-close'));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument());
+    expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1');
+  });
+
+  it('a restored entry in edit mode locks every cell but the note, and says so (AC-40)', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail({ ...LINKED, status: 'RESTORED' }));
+    stay.update.mockResolvedValue(detail({ ...LINKED, status: 'RESTORED' }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    expect(await screen.findByTestId('stay-restored-note-only')).toHaveTextContent(L.form.restoredNoteOnly);
+    for (const cell of ['stay-content', 'stay-decisionNumber', 'stay-legalBasisClause', 'stay-crimeAbbreviation'])
+      expect(screen.getByTestId(cell)).toHaveAttribute('readonly');
+    expect(screen.getByTestId('stay-decisionDate')).toHaveAttribute('readonly');
+    for (const choice of ['stay-severity', 'stay-assignedTeamId', 'stay-crimeId'])
+    {
+      const trigger = screen.getByTestId(`${choice}-trigger`);
+      expect(trigger.getAttribute('aria-disabled') === 'true' || trigger.hasAttribute('disabled')).toBe(true);
+    }
+    expect(screen.getByTestId('stay-note')).not.toHaveAttribute('readonly');
+    type('stay-note', 'đã lưu hồ sơ giấy tại kho');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stay-save'));
+    });
+    expect(stay.update).toHaveBeenCalledWith('e1', { note: 'đã lưu hồ sơ giấy tại kho' }, '2026-03-03T01:00:00.000Z');
+  });
+
+  it('an entry in force in edit mode keeps every cell open', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail(LINKED));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('stay-restored-note-only')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stay-content')).not.toHaveAttribute('readonly');
   });
 });

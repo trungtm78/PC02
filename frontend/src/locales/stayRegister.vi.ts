@@ -136,6 +136,9 @@ export const stayRegister = {
       saveAnyway: 'Vẫn lưu',
       back: 'Quay lại sửa',
     },
+    /** A restored entry (AC-40): read-only but for the note. */
+    restoredNoteOnly: 'Bản ghi đã phục hồi: chỉ còn sửa được Ghi chú, các ô khác giữ nguyên.',
+    restore: 'Phục hồi',
     remove: {
       title: 'Xoá bản ghi',
       counting: 'Đang đếm dữ liệu đi kèm…',
@@ -192,6 +195,8 @@ export const stayRegister = {
       'Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ.',
     STAY_RESTORE_LIMITATION_EXPIRED:
       'Bản ghi đã hết thời hiệu nên không phục hồi được. Người có quyền sửa thời hiệu cần sửa ngày hết thời hiệu kèm lý do trước.',
+    STAY_RESTORE_RECORD_UNSUPPORTED:
+      'Ở sổ chỉ phục hồi được bản ghi gắn Vụ việc. Bản ghi gắn Vụ án phục hồi bằng hành động pháp lý trong form Vụ án; bản ghi chưa gắn hồ sơ phải gắn hoặc tạo hồ sơ gốc trước.',
 
     STAY_REQUIRED_FIELD_MISSING: 'Chưa nhập đủ các ô bắt buộc.',
     STAY_DATE_INVALID: 'Ngày không hợp lệ.',
@@ -223,6 +228,7 @@ export const stayRegister = {
       'Bản ghi đang liên kết với bản ghi khác nên không xoá thường được. Lưu trữ bản ghi, hoặc nhờ quản trị viên xoá kèm dữ liệu.',
     STAY_LIMITATION_ENTRY_ENDED:
       'Bản ghi đã kết thúc nên giữ nguyên thời hiệu lúc kết thúc, không sửa được nữa.',
+    STAY_ENTRY_RESTORED_NOTE_ONLY: 'Bản ghi đã phục hồi chỉ còn sửa được Ghi chú.',
 
     STAY_REVIEW_ENTRY_ENDED: 'Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được.',
     STAY_REVIEW_DATE_IN_FUTURE: 'Ngày rà soát không được sau hôm nay.',
@@ -287,6 +293,44 @@ export const stayRegister = {
     done: (code: string) => `Đã tạm đình chỉ, mã sổ ${code}`,
     openEntry: (code: string) => `Mở bản ghi ${code}`,
     entryCode: (code: string) => `Mã bản ghi: ${code}`,
+  },
+
+  /** S-06: "Phục hồi" of an entry linked to an incident (L5, AC-32, AC-37, AC-38). */
+  restore: {
+    title: 'Phục hồi',
+    loading: 'Đang tải thông tin Vụ việc…',
+    loadFailed: 'Không tải được thông tin Vụ việc nên chưa phục hồi được. Chưa có gì được ghi.',
+    retry: 'Thử lại',
+    willReturn: (code: string, status: string) => `Hồ sơ ${code} sẽ trở về trạng thái ${status}.`,
+    unknownBefore: (code: string) =>
+      `Không rõ trạng thái của hồ sơ ${code} trước khi tạm đình chỉ. Chọn trạng thái hồ sơ sẽ trở về.`,
+    fields: {
+      decisionNumber: 'Số QĐ phục hồi',
+      decisionDate: 'Ngày QĐ phục hồi',
+      basis: 'Căn cứ phục hồi',
+      result: 'Kết quả phục hồi',
+      target: 'Trạng thái trở về',
+    },
+    results: {
+      QUYET_DINH_KHOI_TO: 'Quyết định khởi tố vụ án hình sự',
+      QUYET_DINH_KHONG_KHOI_TO: 'Quyết định không khởi tố vụ án hình sự',
+      TAM_DINH_CHI_LAI: 'Tạm đình chỉ lại',
+      DANG_XAC_MINH: 'Đang xác minh',
+      CHUYEN_CO_QUAN_KHAC: 'Chuyển cơ quan khác',
+    } as Record<string, string>,
+    pick: 'Gõ để tìm…',
+    required: 'Bắt buộc nhập ô này.',
+    requiredTarget: 'Chọn trạng thái hồ sơ sẽ trở về.',
+    dateInFuture: 'Ngày quyết định phục hồi không được sau hôm nay.',
+    dateBeforeSuspension: (date: string) =>
+      `Ngày quyết định phục hồi không được trước ngày quyết định tạm đình chỉ ${date}.`,
+    confirm: 'Xác nhận phục hồi',
+    saving: 'Đang phục hồi…',
+    cancel: 'Huỷ',
+    close: 'Đóng',
+    reload: 'Tải lại bản ghi',
+    done: (code: string, status: string) => `Đã phục hồi, hồ sơ ${code} trở về trạng thái ${status}.`,
+    openRecord: (code: string) => `Mở hồ sơ ${code}`,
   },
 
   /** The link from a record to its entry (BR-39): shown only to a reader of the register, with the switch on. */

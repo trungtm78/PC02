@@ -57,6 +57,7 @@ interface Route {
     | 'write'
     | 'edit'
     | 'delete'
+    | 'restore'
     | 'recordReview'
     | 'adjustLimitation';
   path: (register: Register) => string;
@@ -72,6 +73,7 @@ interface Route {
     | 'history'
     | 'record'
     | 'correct'
+    | 'restore'
     | 'adjustLimitation';
 }
 
@@ -151,6 +153,20 @@ const ROUTES: Route[] = [
     body: () => ({ expectedUpdatedAt: STAMP, content: 'x' }),
     status: 201,
     reaches: 'correct',
+  },
+  {
+    handler: 'restore',
+    method: 'post',
+    action: 'restore',
+    path: () => `${BASE}/e1/restore`,
+    body: () => ({
+      expectedUpdatedAt: STAMP,
+      restoreDecisionNumber: '12/QĐ-PH',
+      restoreDecisionDate: '2026-12-10',
+      restoreBasis: 'b',
+    }),
+    status: 200,
+    reaches: 'restore',
   },
   {
     handler: 'setLimitationByHand',
@@ -252,6 +268,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     remove: jest.fn(),
     deletionImpact: jest.fn(),
     adjustLimitation: jest.fn(),
+    restore: jest.fn(),
   };
   const queries = { list: jest.fn(), detail: jest.fn() };
   const reviews = {
@@ -428,6 +445,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'remove',
         'recordReview',
         'correctReview',
+        'restore',
         ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
@@ -703,6 +721,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'remove',
         'recordReview',
         'correctReview',
+        'restore',
         ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
@@ -715,6 +734,66 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       expect(reached()).toBe(0);
     },
   );
+
+  describe('restore (L5, S-06)', () => {
+    const body = {
+      expectedUpdatedAt: STAMP,
+      requestKey: 'k-1',
+      restoreDecisionNumber: '12/QĐ-PH',
+      restoreDecisionDate: '2026-12-10',
+      restoreBasis: 'Đã bắt được đối tượng',
+      restoreResult: 'DANG_XAC_MINH',
+      chosenStatus: 'DA_PHAN_CONG',
+    };
+    const restoring = (sent: object = body) =>
+      request(http())
+        .post(`${BASE}/e1/restore`)
+        .set('User-Agent', 'spec-agent')
+        .send(sent);
+    const linkedToAnIncident = () =>
+      queries.detail.mockResolvedValue({
+        id: 'e1',
+        register: 'SUSPENSION',
+        incidentId: 'i-1',
+      });
+
+    it('hands the command service the actor, the scope, the id and the decision', async () => {
+      held = ['restore:SuspensionEntry', 'edit:Incident'];
+      linkedToAnIncident();
+      await restoring().expect(200);
+      expect(commands.restore).toHaveBeenCalledWith(actor, scope, 'e1', body);
+    });
+
+    it('an entry linked to an incident needs the right to change incidents too (403 without it)', async () => {
+      holding('restore', 'SUSPENSION');
+      linkedToAnIncident();
+      await restoring().expect(403);
+      expect(reached()).toBe(0);
+    });
+
+    it.each<[string, object]>([
+      ['no stamp', { restoreDecisionNumber: '1' }],
+      [
+        'a decision date that is no day',
+        { ...body, restoreDecisionDate: '2026-02-30' },
+      ],
+      [
+        'a decision date with a time',
+        { ...body, restoreDecisionDate: '2026-12-10T00:00:00Z' },
+      ],
+      ['a result outside the catalogue', { ...body, restoreResult: 'XYZ' }],
+      [
+        'a status to go back to that is not one',
+        { ...body, chosenStatus: 'DA_GIAI_QUYET' },
+      ],
+      ['an unknown cell', { ...body, decisionNumber: '1' }],
+    ])('refuses %s (400)', async (_name, sent) => {
+      held = ['restore:SuspensionEntry', 'edit:Incident'];
+      linkedToAnIncident();
+      await restoring(sent).expect(400);
+      expect(reached()).toBe(0);
+    });
+  });
 
   it("passes an administrator's scope (null) on as it is", async () => {
     holding('delete', 'SUSPENSION');

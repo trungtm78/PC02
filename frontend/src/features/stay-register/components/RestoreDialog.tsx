@@ -1,0 +1,469 @@
+/**
+ * S-06, "Phục hồi" of an entry linked to an incident (L5): `POST /stay-register/entries/:id/restore`, the register's
+ * door sending the incident back to the status it had before (BR-05) in the same transaction.
+ *
+ * Before anything is confirmed the dialog says where the incident goes back to (AC-37), by the rule of the server
+ * (`incidentRestoreTarget`): the status before when it was Đang xác minh or Đã phân công; Đã phân công or Đang xác minh
+ * by the investigator when it was Quá hạn or Phục hồi nguồn tin; otherwise the person chooses (AC-38). The decision
+ * number, day and basis are required; the day is neither after today nor before the suspension decision. A refusal is
+ * shown next to its cell; an entry changed meanwhile offers to load it again. Done: "Đã phục hồi, hồ sơ … trở về trạng
+ * thái …" with a link to the incident (S-06), and the form behind stays on the entry, now read-only.
+ */
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { FKSelect } from '@/components/FKSelect';
+import {
+  A11Y_FOCUS_RING,
+  BTN_OUTLINE_SLATE,
+  BTN_PRIMARY,
+  FIELD_ERROR_TEXT,
+  LABEL_BASE,
+  TEXTAREA_BASE,
+  getInputClass,
+} from '@/constants/styles';
+import { api } from '@/lib/api';
+import { formatVNDate, toDateInput, today } from '@/lib/dates';
+import { randomUUID } from '@/lib/uuid';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { IncidentStatus, KetQuaPhucHoiVuViec } from '@/shared/enums/generated';
+import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
+import { stayRegisterApi } from '../api';
+import { explainStayError, type StayExplainedError } from '../errors';
+import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
+import type { StayEntryDetail, StayRestoreResult } from '../types';
+
+const T = L.restore;
+/** The longest decision number the register keeps (`DECISION_NUMBER_MAX_LENGTH` of `stay-entry.rules.ts`). */
+const DECISION_NUMBER_MAX_LENGTH = 50;
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const RESULT_OPTIONS = Object.values(KetQuaPhucHoiVuViec).map((value) => ({
+  value,
+  label: T.results[value],
+}));
+
+/** The cells of the incident the dialog reads (`GET /incidents/:id`). */
+interface IncidentForRestore {
+  id: string;
+  code: string;
+  investigatorId?: string | null;
+}
+
+type Cell = 'decisionNumber' | 'decisionDate' | 'basis' | 'target';
+type CellErrors = Partial<Record<Cell, string>>;
+
+/** The cells the server names in `details[].field`, as the cells of this dialog. */
+const CELL_OF_SERVER_FIELD: Record<string, Cell> = {
+  restoreDecisionNumber: 'decisionNumber',
+  restoreDecisionDate: 'decisionDate',
+  restoreBasis: 'basis',
+};
+/** Codes about the status to go back to: shown next to the choice. */
+const TARGET_CODES = new Set(['STAY_RESTORE_TARGET_REQUIRED', 'STAY_RESTORE_TARGET_NOT_ALLOWED']);
+
+interface Values {
+  decisionNumber: string;
+  decisionDate: string;
+  basis: string;
+  result: string;
+  target: string;
+}
+
+const EMPTY: Values = {
+  decisionNumber: '',
+  decisionDate: '',
+  basis: '',
+  result: '',
+  target: '',
+};
+
+/** The refusals the dialog gives before sending (the server checks the same again). */
+function checkValues(values: Values, suspendedOn: string, choosing: boolean): CellErrors {
+  const found: CellErrors = {};
+  const number = values.decisionNumber.trim();
+  if (!number) found.decisionNumber = T.required;
+  else if ([...number].length > DECISION_NUMBER_MAX_LENGTH)
+    found.decisionNumber = L.errors.STAY_DECISION_NUMBER_TOO_LONG;
+  if (!values.decisionDate) found.decisionDate = T.required;
+  else if (values.decisionDate > today()) found.decisionDate = T.dateInFuture;
+  else if (suspendedOn && values.decisionDate < suspendedOn)
+    found.decisionDate = T.dateBeforeSuspension(formatVNDate(suspendedOn));
+  if (!values.basis.trim()) found.basis = T.required;
+  if (choosing && !values.target) found.target = T.requiredTarget;
+  return found;
+}
+
+function Field({
+  label,
+  testId,
+  error,
+  children,
+}: {
+  label: string;
+  testId: string;
+  error?: string;
+  children: (props: {
+    id: string;
+    'aria-invalid'?: true;
+    'aria-describedby'?: string;
+    'aria-required': true;
+  }) => ReactNode;
+}) {
+  const id = useId();
+  const errorId = error ? `${id}-error` : undefined;
+  return (
+    <div>
+      <label className={LABEL_BASE} htmlFor={id}>
+        {label} <span className="text-red-500">*</span>
+      </label>
+      {children({
+        id,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': errorId,
+        'aria-required': true,
+      })}
+      {error && (
+        <p className={FIELD_ERROR_TEXT} id={errorId} data-testid={`${testId}-error`}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Keeps Tab and Shift+Tab inside `panel`. */
+function trapTab(event: KeyboardEvent<HTMLDivElement>, panel: HTMLDivElement | null) {
+  if (event.key !== 'Tab' || !panel) return;
+  const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+export interface RestoreDialogProps {
+  /** The entry as the form read it: its stamp is sent, its suspension day bounds the restoration day. */
+  entry: Pick<StayEntryDetail, 'id' | 'incidentId' | 'previousStatus' | 'decisionDate' | 'updatedAt'>;
+  /** Closes the dialog (the close button, Escape, Huỷ, and Đóng once done). */
+  onClose: () => void;
+  /** The entry is restored: the screen behind reads it again (the notice stays until the person closes it). */
+  onRestored: (result: StayRestoreResult) => void;
+  /** The entry changed meanwhile: the screen behind loads it again. */
+  onReload: () => void;
+}
+
+export function RestoreDialog({ entry, onClose, onRestored, onReload }: RestoreDialogProps) {
+  const titleId = useId();
+  const incidentId = entry.incidentId ?? '';
+  const incidentQ = useQuery({
+    queryKey: ['incidents', incidentId, 'for-restore'],
+    queryFn: async () => {
+      const res = await api.get<{ data: IncidentForRestore }>(`/incidents/${encodeURIComponent(incidentId)}`);
+      return res.data.data;
+    },
+    retry: false,
+    staleTime: 0,
+  });
+  const incident = incidentQ.data;
+
+  const [values, setValues] = useState<Values>(EMPTY);
+  const [cellErrors, setCellErrors] = useState<CellErrors>({});
+  const [failure, setFailure] = useState<StayExplainedError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<StayRestoreResult | null>(null);
+  // One key for every confirmation of this dialog: a confirmation sent twice restores once.
+  const [requestKey] = useState(randomUUID);
+  const sending = useRef(false);
+  const numberRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const ready = incident !== undefined;
+  useEffect(() => {
+    if (ready) numberRef.current?.focus();
+  }, [ready]);
+
+  const hasInvestigator = !!incident?.investigatorId;
+  const ruled = restoreTargetOf(entry.previousStatus, hasInvestigator);
+  const choosing = ruled === null;
+  const target = ruled ?? (values.target || null);
+  const targetOptions = [IncidentStatus.DANG_XAC_MINH, ...(hasInvestigator ? [IncidentStatus.DA_PHAN_CONG] : [])].map(
+    (value) => ({ value, label: INCIDENT_STATUS_LABEL[value] }),
+  );
+  const suspendedOn = toDateInput(entry.decisionDate);
+
+  const set = <K extends keyof Values>(key: K, value: Values[K]) => {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    if (key in cellErrors) setCellErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  const save = async () => {
+    if (!incident || sending.current) return;
+    const found = checkValues(values, suspendedOn, choosing);
+    setCellErrors(found);
+    setFailure(null);
+    if (Object.keys(found).length > 0) return;
+    sending.current = true;
+    setSaving(true);
+    try {
+      const result = await stayRegisterApi.restore(entry.id, {
+        expectedUpdatedAt: entry.updatedAt,
+        requestKey,
+        restoreDecisionNumber: values.decisionNumber.trim(),
+        restoreDecisionDate: values.decisionDate,
+        restoreBasis: values.basis.trim(),
+        ...(values.result && {
+          restoreResult: values.result as KetQuaPhucHoiVuViec,
+        }),
+        ...(choosing && { chosenStatus: values.target as RestoreTarget }),
+      });
+      setDone(result);
+      onRestored(result);
+    } catch (error) {
+      const explained = explainStayError(error);
+      const named: CellErrors = {};
+      for (const detail of explained.details) {
+        const cell = typeof detail.field === 'string' ? CELL_OF_SERVER_FIELD[detail.field] : undefined;
+        if (cell) named[cell] = explained.message;
+      }
+      if (explained.code && TARGET_CODES.has(explained.code)) named.target = explained.message;
+      if (Object.keys(named).length > 0) setCellErrors(named);
+      else setFailure(explained);
+    } finally {
+      sending.current = false;
+      setSaving(false);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // An open list of a choice box takes its own Escape (it stops it): this one closes the dialog.
+    if (event.key === 'Escape' && !saving) {
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    trapTab(event, panelRef.current);
+  };
+
+  const statusLabel = (status: string) => INCIDENT_STATUS_LABEL[status as IncidentStatus] ?? status;
+
+  return (
+    <div
+      data-testid="restore-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={onKeyDown}
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4"
+    >
+      <div ref={panelRef} className="flex max-h-[90vh] w-full max-w-xl flex-col rounded-lg bg-white shadow-xl">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4">
+          <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+            {T.title}
+          </h2>
+          <button
+            type="button"
+            data-testid="btn-restore-x"
+            onClick={onClose}
+            disabled={saving}
+            className={`rounded p-1 hover:bg-slate-100 ${A11Y_FOCUS_RING}`}
+            aria-label={T.close}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto px-6 py-4">
+          {done ? (
+            <div
+              role="status"
+              data-testid="restore-done"
+              className="flex items-start gap-2 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div className="space-y-1">
+                <p className="font-medium">{T.done(done.incident.code, statusLabel(done.status))}</p>
+                <Link
+                  to={`/vu-viec/${encodeURIComponent(done.incident.id)}`}
+                  data-testid="restore-record-link"
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  {T.openRecord(done.incident.code)}
+                </Link>
+              </div>
+            </div>
+          ) : incidentQ.isError ? (
+            <div
+              role="alert"
+              data-testid="restore-load-failed"
+              className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            >
+              <p>{T.loadFailed}</p>
+              <button
+                type="button"
+                data-testid="btn-restore-retry"
+                onClick={() => void incidentQ.refetch()}
+                className={`mt-2 ${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+              >
+                {T.retry}
+              </button>
+            </div>
+          ) : !incident ? (
+            <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {T.loading}
+            </p>
+          ) : (
+            <div className="space-y-4">
+              <p
+                data-testid="restore-target-sentence"
+                className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
+              >
+                {target ? T.willReturn(incident.code, statusLabel(target)) : T.unknownBefore(incident.code)}
+              </p>
+              {choosing && (
+                <div data-testid="restore-target-field">
+                  <FKSelect
+                    label={T.fields.target}
+                    required
+                    value={values.target}
+                    onChange={(next) => set('target', next)}
+                    options={targetOptions}
+                    placeholder={T.pick}
+                    error={cellErrors.target}
+                    disabled={saving}
+                    testId="restore-target"
+                  />
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field
+                  label={T.fields.decisionNumber}
+                  testId="restore-decision-number"
+                  error={cellErrors.decisionNumber}
+                >
+                  {(aria) => (
+                    <input
+                      {...aria}
+                      ref={numberRef}
+                      data-testid="restore-decision-number"
+                      className={getInputClass(Boolean(cellErrors.decisionNumber))}
+                      value={values.decisionNumber}
+                      onChange={(e) => set('decisionNumber', e.target.value)}
+                      disabled={saving}
+                    />
+                  )}
+                </Field>
+                <Field label={T.fields.decisionDate} testId="restore-decision-date" error={cellErrors.decisionDate}>
+                  {(aria) => (
+                    <input
+                      {...aria}
+                      type="date"
+                      data-testid="restore-decision-date"
+                      className={getInputClass(Boolean(cellErrors.decisionDate))}
+                      value={values.decisionDate}
+                      min={suspendedOn || undefined}
+                      max={today()}
+                      onChange={(e) => set('decisionDate', e.target.value)}
+                      disabled={saving}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Field label={T.fields.basis} testId="restore-basis" error={cellErrors.basis}>
+                {(aria) => (
+                  <textarea
+                    {...aria}
+                    data-testid="restore-basis"
+                    className={TEXTAREA_BASE}
+                    rows={3}
+                    value={values.basis}
+                    onChange={(e) => set('basis', e.target.value)}
+                    maxLength={5000}
+                    disabled={saving}
+                  />
+                )}
+              </Field>
+              <FKSelect
+                label={T.fields.result}
+                value={values.result}
+                onChange={(next) => set('result', next)}
+                options={RESULT_OPTIONS}
+                placeholder={T.pick}
+                disabled={saving}
+                testId="restore-result"
+              />
+
+              {failure && (
+                <div
+                  role="alert"
+                  data-testid="restore-error"
+                  className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <p>{failure.message}</p>
+                    {failure.conflict && (
+                      <button
+                        type="button"
+                        data-testid="btn-restore-reload"
+                        className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                        onClick={onReload}
+                      >
+                        {T.reload}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
+          {done ? (
+            <button
+              type="button"
+              data-testid="btn-restore-close"
+              className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
+              onClick={onClose}
+            >
+              {T.close}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-testid="btn-restore-cancel"
+                className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                onClick={onClose}
+                disabled={saving}
+              >
+                {T.cancel}
+              </button>
+              {ready && (
+                <button
+                  type="button"
+                  data-testid="btn-restore-confirm"
+                  className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
+                  onClick={() => void save()}
+                  disabled={saving}
+                >
+                  {saving ? T.saving : T.confirm}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

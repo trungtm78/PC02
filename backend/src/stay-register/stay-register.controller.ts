@@ -31,6 +31,7 @@ import {
 } from './dto/adjust-limitation.dto';
 import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
 import { ListStayEntriesQueryDto } from './dto/list-stay-entries.dto';
+import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
 import { DeleteStayEntryQueryDto } from './dto/stay-entry-query.dto';
 import {
   CorrectStayReviewDto,
@@ -50,6 +51,7 @@ type Action =
   | 'write'
   | 'edit'
   | 'delete'
+  | 'restore'
   | 'recordReview'
   | 'adjustLimitation';
 
@@ -207,6 +209,35 @@ export class StayRegisterController {
     const scope = scopeOf(req);
     await this.assertHoldsOnEntry(user, id, 'recordReview');
     return this.reviews.correct(actorOf(user, req), scope, id, reviewId, body);
+  }
+
+  /**
+   * "Phục hồi" (L5, S-06): `restore` of the entry's register and, for an entry linked to an incident, the right to change
+   * incidents ("restore + sửa được hồ sơ gốc"); how far both reach is the command's.
+   */
+  @Post(':id/restore')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('restore')
+  async restore(
+    @Param('id') id: string,
+    @Body() body: RestoreStayEntryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    const entry = await this.queries.detail({ id: user.id }, id);
+    await this.assertHolds(user, entry.register, 'restore');
+    if (entry.incidentId) {
+      const editsIncidents = await this.governance.hasEntityPermission(
+        this.prisma,
+        user.id,
+        'Incident',
+        'edit',
+      );
+      if (!editsIncidents)
+        throw new ForbiddenException('Insufficient permissions');
+    }
+    return this.commands.restore(actorOf(user, req), scope, id, body);
   }
 
   /** "Sửa tay" the last day of the limitation, with a reason (BR-09, AC-47). */

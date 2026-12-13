@@ -1,5 +1,7 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import {
+  IncidentStatus,
+  KetQuaPhucHoiVuViec,
   LyDoTamDinhChiVuAn,
   LyDoTamDinhChiVuViec,
   Prisma,
@@ -44,7 +46,11 @@ import {
   STAY_CHANGE_KIND,
   STAY_ERROR,
 } from './stay-register.codes';
-import { isUniqueViolation, type StayActor } from './stay-register.service';
+import {
+  isUniqueViolation,
+  StayRegisterService,
+  type StayActor,
+} from './stay-register.service';
 import { StayRuleError } from './stay-errors';
 import {
   sameRecordLink,
@@ -97,6 +103,29 @@ export interface CreateStayEntryInput extends StayEntryFields {
 export interface UpdateStayEntryInput extends StayEntryFields {
   /** The `updatedAt` of the entry the person acted on (BR-20). */
   expectedUpdatedAt: string | Date;
+}
+
+/** "Phục hồi" from the register (L5, S-06): the restoration decision, as the dialog sends it. */
+export interface RestoreStayEntryInput {
+  /** The `updatedAt` of the entry the person acted on (E-08). */
+  expectedUpdatedAt: string | Date;
+  requestKey?: string | null;
+  restoreDecisionNumber?: string | null;
+  /** A calendar day `YYYY-MM-DD`. */
+  restoreDecisionDate?: string | null;
+  restoreBasis?: string | null;
+  restoreResult?: KetQuaPhucHoiVuViec | null;
+  /** Where the incident goes back to when its status before is unknown (AC-38). */
+  chosenStatus?: string | null;
+}
+
+/** What a restoration did: the entry, the status the incident went back to, and the incident to link to. */
+export interface RestoreStayEntryResult {
+  entry: StayEntry;
+  status: IncidentStatus;
+  /** False when the request key had already restored this entry. */
+  applied: boolean;
+  incident: { id: string; code: string };
 }
 
 export interface CreateStayEntryResult {
@@ -371,7 +400,7 @@ async function reachableEntry(
   actor: StayActor,
   scope: Scope,
   id: string,
-  command: 'change' | 'delete' | 'adjustLimitation',
+  command: 'change' | 'delete' | 'adjustLimitation' | 'restore',
   lock: boolean,
 ): Promise<StayEntry> {
   if (lock)
@@ -406,6 +435,23 @@ function refuseChangedEntry(entry: StayEntry): never {
   throw new StayRuleError(STAY_ERROR.ENTRY_CHANGED, {
     updatedAt: entry.updatedAt.toISOString(),
   });
+}
+
+/**
+ * BR-05, AC-40: a restored entry keeps every cell but the note. The cells changed otherwise are refused, one detail
+ * each (the one place that code is raised).
+ */
+function assertRestoredKeepsCells(
+  entry: StayEntry,
+  changed: readonly EntryField[],
+): void {
+  if (entry.status !== StayEntryStatus.RESTORED) return;
+  const refused = changed.filter((field) => field !== 'note');
+  if (refused.length > 0)
+    throw new StayRuleError(
+      STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY,
+      ...refused.map((field) => ({ field })),
+    );
 }
 
 /** BR-20: the entry the person acted on is the one stored, else 409 with the stamp stored now. */
@@ -473,6 +519,7 @@ export class StayEntryCommandService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayDoor?: StayRegisterService,
   ) {}
 
   /** The limitation of the registers (the module provides it; a service built by hand makes its own, stateless). */
@@ -630,6 +677,7 @@ export class StayEntryCommandService {
         (field) => field in given && !sameValue(given[field], entry[field]),
       );
       if (changed.length === 0) return entry;
+      assertRestoredKeepsCells(entry, changed);
       const after: EntryValues = {
         ...pick(entry, ENTRY_FIELDS),
         ...pick(given as EntryValues, changed),
@@ -736,6 +784,85 @@ export class StayEntryCommandService {
         entry.limitationEndsOn,
       );
       return updated;
+    });
+  }
+
+  /**
+   * "Phục hồi" from the register (L5, S-06, BR-05) in one transaction: the entry within the reach of `restore` and
+   * readable; an entry linked to an incident only (a case's entry is restored through its case, an entry without a
+   * record needs one first, BR-17); the incident one the person may change ("restore + sửa được hồ sơ gốc"). The door
+   * (`StayRegisterService.restoreIncident`) then compares the entry's stamp, checks the decision and writes everything.
+   */
+  async restore(
+    actor: StayActor,
+    scope: Scope,
+    id: string,
+    input: RestoreStayEntryInput,
+    now: Date = new Date(),
+  ): Promise<RestoreStayEntryResult> {
+    const door = this.stayDoor;
+    if (!door)
+      throw new Error(
+        'StayEntryCommandService.restore needs the register door (StayRegisterService)',
+      );
+    return this.prisma.$transaction(async (tx) => {
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'restore',
+        false,
+      );
+      // Read before the door locks anything (it reads its versioned rule first, on another connection): a person acting
+      // on an entry restored meanwhile is told the ENTRY changed. Two confirmations at the very same moment meet again
+      // under the door's lock, which compares the same stamp.
+      assertSameStamp(entry, input.expectedUpdatedAt);
+      if (entry.incidentId === null)
+        throw new StayRuleError(STAY_ERROR.RESTORE_RECORD_UNSUPPORTED, {
+          recordKind: entry.recordKind,
+          linked: entry.caseId !== null,
+        });
+      const incident = await tx.incident.findUnique({
+        where: { id: entry.incidentId },
+        select: { assignedTeamId: true, investigatorId: true },
+      });
+      // A deleted or missing incident is the door's to refuse (`STAY_RECORD_NOT_FOUND`).
+      if (
+        incident &&
+        !recordInScope(
+          {
+            assignedTeamId: incident.assignedTeamId,
+            ownerId: incident.investigatorId,
+          },
+          scope,
+          'write',
+          'Incident',
+        )
+      )
+        throw new ForbiddenException('Insufficient permissions');
+      const restored = await door.restoreIncident(
+        tx,
+        {
+          incidentId: entry.incidentId,
+          entryId: entry.id,
+          expectedEntryUpdatedAt: input.expectedUpdatedAt,
+          requestKey: input.requestKey,
+          restoreDecisionNumber: input.restoreDecisionNumber,
+          restoreDecisionDate: dayOf(input.restoreDecisionDate),
+          restoreBasis: input.restoreBasis,
+          restoreResult: input.restoreResult,
+          chosenStatus: input.chosenStatus,
+        },
+        actor,
+        now,
+      );
+      const { code } = await tx.incident.findUniqueOrThrow({
+        where: { id: entry.incidentId },
+        select: { code: true },
+      });
+      return { ...restored, incident: { id: entry.incidentId, code } };
     });
   }
 

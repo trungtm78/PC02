@@ -5,6 +5,8 @@
  */
 import type {
   CapDoToiPham,
+  IncidentStatus,
+  KetQuaPhucHoiVuViec,
   StayEntryStatus,
   StayLimitationMode,
   StayRecordKind,
@@ -189,4 +191,26 @@ export interface StayEntryDeletion {
 /** What the confirmation of a delete names, with the stamp the delete must then carry. */
 export interface StayEntryDeletionImpact extends StayEntryDeletion {
   updatedAt: string;
+}
+
+/** "Phục hồi" (S-06): the decision, as the dialog sends it. Days `YYYY-MM-DD`. */
+export interface StayRestoreInput {
+  /** The entry as the screen read it. */
+  expectedUpdatedAt: string;
+  /** The same for every confirmation of one dialog, so a confirmation sent twice restores once. */
+  requestKey: string;
+  restoreDecisionNumber: string;
+  restoreDecisionDate: string;
+  restoreBasis: string;
+  restoreResult?: KetQuaPhucHoiVuViec;
+  /** Only when the status before is unknown (AC-38). */
+  chosenStatus?: IncidentStatus;
+}
+
+export interface StayRestoreResult {
+  entry: StayEntry;
+  /** The status the incident went back to. */
+  status: IncidentStatus;
+  applied: boolean;
+  incident: { id: string; code: string };
 }

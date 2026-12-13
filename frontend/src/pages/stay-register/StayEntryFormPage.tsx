@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, AlertTriangle, Loader2, Save, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { CheDoXemProvider } from '@/components/form/CheDoXem';
 import { CrimeSelect } from '@/components/CrimeSelect';
 import { FKSelect } from '@/components/FKSelect';
@@ -27,6 +27,7 @@ import {
   TEXTAREA_BASE,
 } from '@/constants/styles';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
+import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
@@ -166,7 +167,10 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const resource = stayResourceOf(register);
   const { permissions } = usePermission();
   // Unknown until the profile is loaded: shown, the server still refuses.
-  const may = (action: 'edit' | 'delete') => permissions === null || permissions.includes(`${action}:${resource}`);
+  const may = (action: 'edit' | 'delete' | 'restore') => permissions === null || permissions.includes(`${action}:${resource}`);
+  // BR-05, AC-40: a restored entry keeps every cell but the note (the server refuses the others).
+  const restored = detail?.status === StayEntryStatus.RESTORED;
+  const editable = (field: StayFormField) => editing && (!restored || field === 'note');
 
   const teams = useStayTeams();
   /** The person's own unit, when the list of custody units offers it: never a default the select cannot show. */
@@ -182,6 +186,9 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const [banner, setBanner] = useState<Banner>(null);
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  // Set once the dialog restored the entry: closing it reads the entry again, now read-only (S-06 "ở lại bản ghi").
+  const restoredHere = useRef(false);
   const [busy, setBusy] = useState(false);
   // One key for the saves of one new entry: the server answers a repeat with the entry the first one created. F8 (a new
   // entry) takes a new key. `sentUnderKey` holds every version of the data sent under the key that may have been stored
@@ -213,6 +220,18 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     !detail.everLinked &&
     detail.status === StayEntryStatus.ACTIVE &&
     !detail.archivedAt;
+  // S-06 here restores an entry linked to an incident, still in force; restoring changes the incident too (section 2:
+  // "restore + sửa được hồ sơ gốc").
+  const canRestore =
+    !!detail &&
+    mode === 'view' &&
+    register === StayRegisterKind.SUSPENSION &&
+    detail.recordKind === StayRecordKind.INCIDENT &&
+    !!detail.incidentId &&
+    detail.status === StayEntryStatus.ACTIVE &&
+    !detail.archivedAt &&
+    may('restore') &&
+    (permissions === null || permissions.includes('edit:Incident'));
 
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
   const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`));
@@ -326,6 +345,17 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     );
   const actions = (at: '' | '-bottom') => (
     <>
+      {canRestore && (
+        <button
+          type="button"
+          data-testid={`stay-restore${at}`}
+          className={`${BTN_SECONDARY} flex items-center gap-2`}
+          onClick={() => setRestoring(true)}
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          {L.form.restore}
+        </button>
+      )}
       {canDelete && (
         <button type="button" data-testid={`stay-delete${at}`} className={`${BTN_DANGER} flex items-center gap-2`} disabled={busy} onClick={() => setDeleting(true)}>
           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -342,7 +372,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     const props = {
       'data-testid': `stay-${field}`,
       value: form[field],
-      readOnly: !editing,
+      readOnly: !editable(field),
       onChange: (e: { target: { value: string } }) => set(field, e.target.value as never),
       'aria-invalid': errors[field] ? true : undefined,
       maxLength: STAY_MAX_LENGTH[field],
@@ -360,7 +390,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         data-testid={`stay-${field}`}
         className={`${INPUT_BASE} max-w-[12rem]`}
         value={form[field]}
-        readOnly={!editing}
+        readOnly={!editable(field)}
         aria-invalid={errors[field] ? true : undefined}
         onChange={(e) => set(field, e.target.value as never)}
       />
@@ -380,7 +410,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         value={form[field]}
         options={options}
         loading={extra.loading}
-        disabled={extra.disabled}
+        disabled={extra.disabled || (editing && !editable(field))}
         onChange={(value) => set(field, value as never)}
       />
       {extra.hint && <p className="mt-1 text-xs text-slate-600">{extra.hint}</p>}
@@ -423,6 +453,15 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       {mode === 'view' && canEdit && (
         <p data-testid="stay-viewing" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
           {L.form.viewing}
+        </p>
+      )}
+      {editing && restored && (
+        <p
+          data-testid="stay-restored-note-only"
+          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
+        >
+          <Info className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          {L.form.restoredNoteOnly}
         </p>
       )}
       {banner?.kind === 'conflict' && (
@@ -495,6 +534,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
                 required
                 error={errors.crimeId}
                 value={form.crimeId}
+                disabled={editing && !editable('crimeId')}
                 currentLabel={storedCrime}
                 onChange={(value) => set('crimeId', value)}
                 onChangeCrime={(crime) => {
@@ -587,6 +627,23 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         >
           <p className="text-sm">{duplicate.code ? L.form.duplicate.message(duplicate.code) : L.form.duplicate.hidden}</p>
         </Modal>
+      )}
+      {restoring && detail && (
+        <RestoreDialog
+          entry={detail}
+          onClose={() => {
+            setRestoring(false);
+            // Read again only now: a new stamp starts the form again, which would take the notice away with the dialog.
+            if (restoredHere.current) void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+          }}
+          onRestored={() => {
+            restoredHere.current = true;
+          }}
+          onReload={() => {
+            setRestoring(false);
+            reload();
+          }}
+        />
       )}
       {deleting && detail && (
         <DeleteDialog

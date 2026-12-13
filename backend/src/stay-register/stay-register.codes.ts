@@ -34,6 +34,11 @@ export const STAY_ERROR = {
    * with `adjustLimitation` sets a later date by hand, with a reason.
    */
   RESTORE_LIMITATION_EXPIRED: 'STAY_RESTORE_LIMITATION_EXPIRED',
+  /**
+   * The register restores here only an entry linked to an incident (details: `{ recordKind, linked }`): an entry of a
+   * case is restored through its case, an entry without a record needs one first (BR-17).
+   */
+  RESTORE_RECORD_UNSUPPORTED: 'STAY_RESTORE_RECORD_UNSUPPORTED',
 
   // ── What is filled in (BR-27, AC-79) ──
   /** A required cell is empty (details: one `{ field }` per cell). */
@@ -88,6 +93,8 @@ export const STAY_ERROR = {
   ENTRY_DELETE_HAS_LINKS: 'STAY_ENTRY_DELETE_HAS_LINKS',
   /** The limitation of an entry that has ended is the one it ended with: not set by hand any more (details: `{ status }`). */
   LIMITATION_ENTRY_ENDED: 'STAY_LIMITATION_ENTRY_ENDED',
+  /** A restored entry keeps every cell but the note (BR-05, AC-40; details: one `{ field }` per cell refused). */
+  ENTRY_RESTORED_NOTE_ONLY: 'STAY_ENTRY_RESTORED_NOTE_ONLY',
 
   // ── Review of an entry (L7, BR-13) ──
   /** Only an ACTIVE entry is reviewed (details: `{ status }`; AC-40, BR-29). */
@@ -129,6 +136,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
   [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,
   [STAY_ERROR.RESTORE_LIMITATION_EXPIRED]: 409,
+  [STAY_ERROR.RESTORE_RECORD_UNSUPPORTED]: 409,
   [STAY_ERROR.REQUIRED_FIELD_MISSING]: 400,
   [STAY_ERROR.DATE_INVALID]: 400,
   [STAY_ERROR.DECISION_DATE_IN_FUTURE]: 400,
@@ -152,6 +160,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
   [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
   [STAY_ERROR.LIMITATION_ENTRY_ENDED]: 409,
+  [STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY]: 409,
   [STAY_ERROR.REVIEW_ENTRY_ENDED]: 409,
   [STAY_ERROR.REVIEW_DATE_IN_FUTURE]: 400,
   [STAY_ERROR.REVIEW_DATE_BEFORE_DECISION]: 400,
