@@ -5,6 +5,7 @@ const { existsSync } = require('node:fs');
 const { join } = require('node:path');
 const { batches } = require('./batches.cjs');
 const { changedFiles, sideFiles } = require('./changed.cjs');
+const { upperDrive } = require('./drive.cjs');
 
 const mode = process.argv[2];
 if (mode !== 'lint' && mode !== 'test') {
@@ -12,7 +13,7 @@ if (mode !== 'lint' && mode !== 'test') {
   process.exit(2);
 }
 
-const root = join(__dirname, '..', '..');
+const root = upperDrive(join(__dirname, '..', '..'));
 // The tools are run by their own entry script with node, not through npx and a shell: on Windows a shell command line
 // stops at 8 191 characters, which a branch of some two hundred changed files passes.
 const bins = {
