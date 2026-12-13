@@ -63,7 +63,8 @@ export type LimitationResult =
       missing: LimitationGap[];
     };
 
-function daysInMonthUtc(year: number, monthIndex: number): number {
+/** Number of days of a month (`monthIndex` 0 to 11) of a year, from the calendar itself; shared with the alert levels. */
+export function daysInMonthUtc(year: number, monthIndex: number): number {
   // Day 0 of the next month is the last day of this one; leap years come out of the calendar itself.
   const probe = new Date(0);
   probe.setUTCFullYear(year, monthIndex + 1, 0);
