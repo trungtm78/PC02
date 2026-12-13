@@ -231,9 +231,14 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+/** A request key that another command already used: `REQUEST_KEY_REUSED` (the one place that code is raised). */
+function refuseReusedKey(): never {
+  throw new StayRuleError(STAY_ERROR.REQUEST_KEY_REUSED);
+}
+
 /**
  * The entry a request key already opened: given back when it is this command's own (the same incident, a suspension
- * opened from it), `REQUEST_KEY_REUSED` otherwise. The one place that code is raised.
+ * opened from it), refused as a reused key otherwise.
  */
 function replayOf(sent: StayEntry, incidentId: string): SuspendIncidentResult {
   if (
@@ -241,9 +246,40 @@ function replayOf(sent: StayEntry, incidentId: string): SuspendIncidentResult {
     sent.register !== StayRegisterKind.SUSPENSION ||
     sent.source !== StaySource.FROM_INCIDENT
   ) {
-    throw new StayRuleError(STAY_ERROR.REQUEST_KEY_REUSED);
+    refuseReusedKey();
   }
   return { entry: sent, created: false };
+}
+
+/**
+ * The restoration a request key already did (L5, AC-16): given back when it is this command's own (the same incident,
+ * still restored by it); refused as a reused key when the key restored another incident or opened an entry. `null` when
+ * the key is new. The caller holds the key's advisory lock, so two commands with one key never both find it new.
+ */
+async function restoreReplayOf(
+  tx: Tx,
+  requestKey: string,
+  incidentId: string,
+): Promise<RestoreIncidentResult | null> {
+  const done = await tx.stayEntry.findFirst({
+    where: { recordSnapshot: { path: ['requestKey'], equals: requestKey } },
+  });
+  if (done) {
+    if (
+      done.incidentId !== incidentId ||
+      done.status !== StayEntryStatus.RESTORED
+    ) {
+      refuseReusedKey();
+    }
+    const { restoredTo } = done.recordSnapshot as unknown as RestoreSnapshot;
+    return { entry: done, status: restoredTo, applied: false };
+  }
+  const opened = await tx.stayEntry.findUnique({
+    where: { requestKey },
+    select: { id: true },
+  });
+  if (opened) refuseReusedKey();
+  return null;
 }
 
 /** The ACTIVE suspension entry of the incident, if any. */
@@ -557,22 +593,19 @@ export class StayRegisterService {
     actor: StayActor,
     now: Date = new Date(),
   ): Promise<RestoreIncidentResult> {
+    // The versioned rule is read BEFORE any row is locked: it is a read of its own connection, and taking a second
+    // connection of the pool while holding the incident's lock is how a busy pool starves.
+    const rule = await this.deadlineRules.getActive(
+      SETTINGS_KEY.THOI_HAN_PHUC_HOI,
+    );
     const incident = await lockIncident(tx, input.incidentId);
 
     const requestKey = trimmed(input.requestKey);
     if (requestKey !== null) {
-      const done = await tx.stayEntry.findFirst({
-        where: {
-          incidentId: incident.id,
-          status: StayEntryStatus.RESTORED,
-          recordSnapshot: { path: ['requestKey'], equals: requestKey },
-        },
-      });
-      if (done) {
-        const { restoredTo } =
-          done.recordSnapshot as unknown as RestoreSnapshot;
-        return { entry: done, status: restoredTo, applied: false };
-      }
+      // Commands sent with the same key wait for each other, whatever incident they name.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stay-restore:${requestKey}`}))`;
+      const replay = await restoreReplayOf(tx, requestKey, incident.id);
+      if (replay) return replay;
     }
 
     // The entry the person opened is compared before the incident's status: of two people restoring it, the second is
@@ -630,7 +663,12 @@ export class StayRegisterService {
       REGISTER_RESTORE_TRANSITIONS,
     );
 
-    const deadline = await this.restoredDeadline(tx, incident.id, decisionDay);
+    const deadline = await this.restoredDeadline(
+      tx,
+      incident.id,
+      decisionDay,
+      rule,
+    );
     const restoreResult = input.restoreResult ?? null;
     await tx.incident.update({
       where: { id: incident.id },
@@ -741,13 +779,14 @@ export class StayRegisterService {
 
   /**
    * The deadline of an incident restored on `decisionDay` (BR-30): the day plus the days of the active version of the
-   * versioned rule `THOI_HAN_PHUC_HOI`; nothing when the incident's processing flow keeps its deadline (the flow moves
-   * it, AC-R07).
+   * versioned rule `THOI_HAN_PHUC_HOI` (`rule`, read before the locks); nothing when the incident's processing flow keeps
+   * its deadline (the flow moves it, AC-R07). No active version is an error only when a deadline is to be written.
    */
   private async restoredDeadline(
     tx: Tx,
     incidentId: string,
     decisionDay: Date,
+    rule: { id: string; value: number } | null,
   ): Promise<{
     written: boolean;
     value: Date | null;
@@ -756,9 +795,6 @@ export class StayRegisterService {
     if (await this.deadlineWriter.isManaged(tx, 'INCIDENT', incidentId)) {
       return { written: false, value: null, ruleVersionId: null };
     }
-    const rule = await this.deadlineRules.getActive(
-      SETTINGS_KEY.THOI_HAN_PHUC_HOI,
-    );
     if (!rule) {
       throw new InternalServerErrorException(
         `No active version of the deadline rule ${SETTINGS_KEY.THOI_HAN_PHUC_HOI}: check the migration and the seed`,
@@ -926,9 +962,10 @@ export class StayRegisterService {
 
 /**
  * The status history of a restoration (K-04): the marker row Tạm đình chỉ → Phục hồi nguồn tin, then, exactly 1 ms
- * later, Phục hồi nguồn tin → the status before. The instants are given, not left to the database, so the two rows can
- * never share one; the marker is also placed after the incident's latest row, whatever the clocks of the server and the
- * database say. Returns the ids, marker first. The transition path only the register's door writes.
+ * later, Phục hồi nguồn tin → the status before. The instants are given, so the two rows can never share one. They are
+ * taken from the DATABASE clock (`clock_timestamp()`), the clock every other row of the history is stamped with by
+ * default, so a row written later cannot sort before them; and the marker is never earlier than the incident's latest
+ * row + 1 ms. Returns the ids, marker first. The transition path only the register's door writes.
  */
 async function writeRestoreHistory(
   tx: Tx,
@@ -942,8 +979,10 @@ async function writeRestoreHistory(
     orderBy: { createdAt: 'desc' },
     select: { createdAt: true },
   });
+  const [{ databaseNow }] = await tx.$queryRaw<{ databaseNow: Date }[]>`
+    SELECT clock_timestamp() AS "databaseNow"`;
   const markerAt = new Date(
-    Math.max(Date.now(), (latest?.createdAt.getTime() ?? 0) + 1),
+    Math.max(databaseNow.getTime(), (latest?.createdAt.getTime() ?? 0) + 1),
   );
   const marker = await tx.incidentStatusHistory.create({
     data: {

@@ -9,7 +9,10 @@ import {
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import {
+  dropOwnDeadlineRules,
   openScratchDatabase,
+  ownActiveDeadlineRules,
+  replaceOwnDeadlineRule,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
@@ -58,6 +61,8 @@ const MIGRATION = path.join(
 const CONSTRAINT_MARKER = '-- Rules Prisma cannot express';
 
 const S = IncidentStatus;
+/** Every row of this suite carries a tag with this prefix; no other suite uses it, so a leftover is this suite's. */
+const TAG_PREFIX = 'stay-door-';
 const OWN_YEAR = 2096;
 /** The year of the decision of an earlier suspension set up by hand: no code of that year may ever be issued. */
 const EARLIER_YEAR = 2091;
@@ -98,7 +103,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
   let scratch: ScratchDatabase;
   let service: StayRegisterService;
   let incidents: IncidentsService;
-  const tag = `sid-${randomUUID().slice(0, 8)}`;
+  const tag = `${TAG_PREFIX}${randomUUID().slice(0, 8)}`;
   const id: Record<string, string> = {};
   let n = 0;
 
@@ -232,24 +237,20 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
         },
       })
     ).id;
-    // The versioned rule of the deadline after restoration (BR-30), as the seed makes it: 30 days. The scratch database
-    // has no seed, so the suite brings its own active version and removes it after.
+    // The versioned rule of the deadline after restoration (BR-30), as the seed makes it: 30 days. The active version is
+    // one answer for the whole database, so the suite takes the shared turn on it (a session advisory lock on its own
+    // connection: released when the suite ends, also when it crashes), sweeps what an earlier run of THIS suite left
+    // behind (only rows carrying its tag prefix; nobody else's), then ADDS its own version effective later than any
+    // other. Nothing of another suite is changed or deleted.
     id.restoreRule = (
-      await db.deadlineRuleVersion.create({
-        data: {
-          ruleKey: 'THOI_HAN_PHUC_HOI',
-          value: 30,
-          label: `${tag} restore deadline`,
-          legalBasis: 'Điều 149 BLTTHS 2015',
-          documentType: 'BLTTHS',
-          documentNumber: '101/2015/QH13',
-          documentIssuer: 'Quốc hội',
-          reason: tag,
-          status: 'active',
-          effectiveFrom: new Date('2020-01-01T00:00:00.000Z'),
-        },
-      })
-    ).id;
+      await ownActiveDeadlineRules(scratch, tag, { THOI_HAN_PHUC_HOI: 30 })
+    ).THOI_HAN_PHUC_HOI.id;
+    await db.deadlineRuleVersion.deleteMany({
+      where: {
+        ruleKey: 'THOI_HAN_PHUC_HOI',
+        reason: { startsWith: TAG_PREFIX, not: tag },
+      },
+    });
     const audit = new AuditService(db as never);
     const deadlineRules = new DeadlineRulesService(
       db as never,
@@ -307,7 +308,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       await db.procFlowStep.deleteMany({ where: { version: { flow } } });
       await db.procFlowVersion.deleteMany({ where: { flow } });
       await db.procFlow.deleteMany({ where: flow });
-      await db.deadlineRuleVersion.deleteMany({ where: { reason: tag } });
+      await dropOwnDeadlineRules(scratch, tag);
       await db.incidentStatusHistory.deleteMany({
         where: { incidentId: { in: mine } },
       });
@@ -1607,17 +1608,18 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
 
     it('the number of days is the active version of THOI_HAN_PHUC_HOI, not a constant: 45 days gives 45 days', async () => {
       const { incidentId } = await suspendedByHand();
-      await scratch.db.deadlineRuleVersion.update({
-        where: { id: id.restoreRule },
-        data: { value: 45 },
-      });
+      // A later version of the suite's own (under the shared turn), deleted right after; a crash leaves it to the
+      // suite's own afterAll and to the sweep of the next run, never to anybody else.
+      const replaced = await replaceOwnDeadlineRule(
+        scratch,
+        tag,
+        'THOI_HAN_PHUC_HOI',
+        45,
+      );
       try {
         await restore({ incidentId, ...RESTORE });
       } finally {
-        await scratch.db.deadlineRuleVersion.update({
-          where: { id: id.restoreRule },
-          data: { value: 30 },
-        });
+        await replaced.undo();
       }
       expect((await stored(incidentId)).deadline?.toISOString()).toBe(
         '2096-05-16T00:00:00.000Z',
@@ -1627,21 +1629,24 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
     it('no active version of THOI_HAN_PHUC_HOI: the restoration fails loud and writes nothing, never a guessed deadline', async () => {
       const { incidentId } = await suspendedByHand();
       const before = await footprint(incidentId);
-      await scratch.db.deadlineRuleVersion.update({
-        where: { id: id.restoreRule },
-        data: { status: 'superseded' },
-      });
-      let failure: unknown;
-      try {
-        failure = await restore({ incidentId, ...RESTORE }).catch(
-          (e: unknown) => e,
-        );
-      } finally {
-        await scratch.db.deadlineRuleVersion.update({
-          where: { id: id.restoreRule },
-          data: { status: 'active' },
-        });
-      }
+      // A database without any active version cannot be made on the shared scratch database without touching other
+      // suites' rows: the rules source answers as `DeadlineRulesService.getActive` does then (null). Everything else is
+      // real.
+      const withoutRule = new StayRegisterService(
+        new AuditService(scratch.db as never),
+        { getActive: () => Promise.resolve(null) } as never,
+        new RecordDeadlineWriter(scratch.db as never, {} as never),
+      );
+      const failure = await scratch.db
+        .$transaction((tx) =>
+          withoutRule.restoreIncident(
+            tx,
+            { incidentId, ...RESTORE },
+            actor(),
+            NOW,
+          ),
+        )
+        .catch((e: unknown) => e);
       expect((failure as { getStatus(): number }).getStatus()).toBe(500);
       expect(await footprint(incidentId)).toEqual(before);
     });
@@ -2010,6 +2015,89 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
         applied: false,
       });
       expect(await footprint(incidentId)).toEqual(afterFirst);
+    });
+
+    it('the same request key sent twice at the same time: one restoration, one change row, both given the same entry and status', async () => {
+      const { incidentId, entry } = await suspendedByHand();
+      const key = `${tag}-restore-twin`;
+      const [a, b] = await Promise.allSettled([
+        restore({ incidentId, ...RESTORE, requestKey: key }),
+        restore({ incidentId, ...RESTORE, requestKey: key }),
+      ]);
+      expect([a.status, b.status]).toEqual(['fulfilled', 'fulfilled']);
+      const [ra, rb] = [a, b].map(
+        (o) =>
+          (
+            o as PromiseFulfilledResult<{
+              entry: StayEntry;
+              status: string;
+              applied: boolean;
+            }>
+          ).value,
+      );
+      expect(ra.entry.id).toBe(entry.id);
+      expect(rb.entry.id).toBe(entry.id);
+      expect(ra.status).toBe(rb.status);
+      expect([ra.applied, rb.applied].sort()).toEqual([false, true]);
+      expect(
+        (await changesOf(entry.id)).filter((c) => c.kind === 'RESTORE'),
+      ).toHaveLength(1);
+      expect(await historyOf(incidentId)).toHaveLength(2);
+    });
+
+    it('a request key that restored another incident is refused as reused, nothing written', async () => {
+      const key = `${tag}-restore-other`;
+      await restore({
+        incidentId: (await suspendedByHand()).incidentId,
+        ...RESTORE,
+        requestKey: key,
+      });
+      const { incidentId } = await suspendedByHand();
+      const before = await footprint(incidentId);
+      expect(
+        await refusal(restore({ incidentId, ...RESTORE, requestKey: key })),
+      ).toEqual({
+        status: 409,
+        code: STAY_ERROR.REQUEST_KEY_REUSED,
+        details: [],
+      });
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('a request key that opened an entry is refused as reused for a restoration', async () => {
+      const key = `${tag}-opened-then-restore`;
+      const { incidentId } = await suspendedByHand({
+        entry: { requestKey: key },
+      });
+      const before = await footprint(incidentId);
+      expect(
+        (await refusal(restore({ incidentId, ...RESTORE, requestKey: key })))
+          .code,
+      ).toBe(STAY_ERROR.REQUEST_KEY_REUSED);
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('one request key for two incidents at the same time: one is restored, the other refused as reused', async () => {
+      const key = `${tag}-restore-race`;
+      const first = await suspendedByHand();
+      const second = await suspendedByHand();
+      const outcomes = await Promise.allSettled([
+        restore({ incidentId: first.incidentId, ...RESTORE, requestKey: key }),
+        restore({ incidentId: second.incidentId, ...RESTORE, requestKey: key }),
+      ]);
+      const lost = outcomes.filter(
+        (o): o is PromiseRejectedResult => o.status === 'rejected',
+      );
+      expect(lost).toHaveLength(1);
+      expect(
+        (lost[0].reason as { getResponse(): { code: string } }).getResponse()
+          .code,
+      ).toBe(STAY_ERROR.REQUEST_KEY_REUSED);
+      const statuses = [
+        (await stored(first.incidentId)).status,
+        (await stored(second.incidentId)).status,
+      ].sort();
+      expect(statuses).toEqual([S.DANG_XAC_MINH, S.TAM_DINH_CHI].sort());
     });
 
     it.each([
