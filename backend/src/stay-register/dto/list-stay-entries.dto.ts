@@ -20,6 +20,8 @@ import {
   MaxLength,
   Min,
   MinLength,
+  registerDecorator,
+  type ValidationArguments,
 } from 'class-validator';
 import { TheTimKiem } from '../../common/tim-kiem/the-tim-kiem.decorator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
@@ -81,6 +83,32 @@ function Day(): PropertyDecorator {
 }
 
 /**
+ * The end of a range of days, not before its start `fromKey` (a reversed range is a 400, never a silent empty list).
+ * Days `YYYY-MM-DD` compare as text; a missing or malformed bound is left to its own checks.
+ */
+function NotBefore(fromKey: string): PropertyDecorator {
+  return (target: object, propertyName: string | symbol) => {
+    registerDecorator({
+      name: 'notBefore',
+      target: target.constructor,
+      propertyName: propertyName as string,
+      options: {
+        message: ({ property }) =>
+          `${property}: the end of the range is before its start ${fromKey}`,
+      },
+      validator: {
+        validate: (to: unknown, args: ValidationArguments) => {
+          const from = (args.object as Record<string, unknown>)[fromKey];
+          return (
+            typeof from !== 'string' || typeof to !== 'string' || from <= to
+          );
+        },
+      },
+    });
+  };
+}
+
+/**
  * `GET /stay-register/entries`: one register and one kind of record, a page at a time (AC-03), with the filters of
  * AC-06 and the sorting of AC-03/AC-05. Every field is a key of the URL, so the screen keeps the state there (AC-07).
  * Without a status the list shows the ACTIVE entries; without a sort, the nearest limitation date first.
@@ -119,10 +147,10 @@ export class ListStayEntriesQueryDto {
   @ManyIds() importBatchId?: string[];
   /** "Khoảng ngày QĐ". */
   @Day() decisionDateFrom?: string;
-  @Day() decisionDateTo?: string;
+  @Day() @NotBefore('decisionDateFrom') decisionDateTo?: string;
   /** "Khoảng ngày hết thời hiệu". */
   @Day() limitationEndsFrom?: string;
-  @Day() limitationEndsTo?: string;
+  @Day() @NotBefore('limitationEndsFrom') limitationEndsTo?: string;
   /** "Có/chưa gắn hồ sơ gốc". */
   @YesNo() linked?: boolean;
   /** "Chưa tính được thời hiệu". */

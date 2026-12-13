@@ -13,7 +13,7 @@ import {
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
-import { noiVaoWhere } from '../common/tim-kiem/dieu-kien';
+import { docThe, noiVaoWhere } from '../common/tim-kiem/dieu-kien';
 import { KHAI_TIM_KIEM_SO_TAM_DINH_CHI } from '../common/tim-kiem/khai/so-tam-dinh-chi.khai';
 import { buildListOrderBy } from '../common/utils/list-sort.util';
 import type { RecordSubject } from '../common/utils/precise-scope';
@@ -227,33 +227,71 @@ export interface StayListQuery {
 }
 
 /**
- * What a row of the list leaves out: the snapshots, the request key, the bookkeeping of the bell and the search shadows
- * are for the server only; a row carries what the list and the form read.
+ * A row of the list, named column by column: what the list and the form read (`StayListItem` of
+ * `frontend/src/features/stay-register/types.ts`). A column added to the table does not travel until it is named here,
+ * so the snapshots, the request key, the bookkeeping of the bell and the search shadows stay on the server. Beside the
+ * columns (AC-02): the names behind the ids, the number of accused and the last review that counts (BR-13: neither
+ * corrected nor itself a correction).
  */
-const LIST_ROW_OMIT = {
-  endSnapshot: true,
-  recordSnapshot: true,
-  mergeSnapshot: true,
-  requestKey: true,
-  alertGeneration: true,
-  alertedLevel: true,
-  crimeAbbreviationBd: true,
-  contentBd: true,
-  assignmentDecisionNumberBd: true,
-  prosecutionDecisionNumberBd: true,
-  decisionNumberBd: true,
-  legalBasisClauseBd: true,
-  legalBasisContentBd: true,
-  custodyOfficerNameBd: true,
-  noteBd: true,
-  timKiemBd: true,
-} satisfies Prisma.StayEntryOmit;
-
-/**
- * What a row of the list shows beside the columns of the entry (AC-02): the names behind its ids, the number of its
- * accused and the last review that counts (BR-13: neither corrected nor itself a correction).
- */
-const LIST_ROW_RELATIONS = {
+const LIST_ROW_SELECT = {
+  id: true,
+  code: true,
+  register: true,
+  recordKind: true,
+  incidentId: true,
+  caseId: true,
+  source: true,
+  importBatchId: true,
+  sequenceNo: true,
+  status: true,
+  previousStatus: true,
+  previousInvestigationPhase: true,
+  crimeId: true,
+  crimeAbbreviation: true,
+  content: true,
+  receivedOn: true,
+  occurredOn: true,
+  severity: true,
+  assignmentDecisionNumber: true,
+  assignmentDecisionDate: true,
+  prosecutionDecisionNumber: true,
+  prosecutionDecisionDate: true,
+  decisionNumber: true,
+  decisionDate: true,
+  reasonCodes: true,
+  legalBasisClause: true,
+  legalBasisContent: true,
+  limitationEndsOn: true,
+  limitationMode: true,
+  limitationAdjustReason: true,
+  fileStatusId: true,
+  resolutionResultId: true,
+  assignedTeamId: true,
+  custodyOfficerId: true,
+  custodyOfficerName: true,
+  missingInfo: true,
+  missingDecision: true,
+  officerUnassigned: true,
+  divergesFromRecord: true,
+  everLinked: true,
+  expiryConfirmed: true,
+  note: true,
+  restoreDecisionNumber: true,
+  restoreDecisionDate: true,
+  restoreBasis: true,
+  restoreResult: true,
+  expiryDecisionNumber: true,
+  expiryDecisionDate: true,
+  expiryResult: true,
+  expiryReason: true,
+  endedAt: true,
+  previousEntryId: true,
+  mergedIntoId: true,
+  archivedAt: true,
+  archivedById: true,
+  createdById: true,
+  createdAt: true,
+  updatedAt: true,
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },
   resolutionResult: { select: { name: true } },
@@ -268,11 +306,10 @@ const LIST_ROW_RELATIONS = {
     select: { reviewedOn: true },
   },
   _count: { select: { accused: true } },
-} satisfies Prisma.StayEntryInclude;
+} satisfies Prisma.StayEntrySelect;
 
 export type StayListItem = Prisma.StayEntryGetPayload<{
-  include: typeof LIST_ROW_RELATIONS;
-  omit: typeof LIST_ROW_OMIT;
+  select: typeof LIST_ROW_SELECT;
 }>;
 
 export interface StayListPage {
@@ -388,17 +425,35 @@ function dayRange(
   };
 }
 
-/** The filters of several values that match a column of the entry as it is. */
-const VALUE_FILTERS = [
-  'severity',
-  'source',
-  'crimeId',
-  'assignedTeamId',
-  'custodyOfficerId',
-  'fileStatusId',
-  'resolutionResultId',
-] as const satisfies readonly (keyof StayListQuery &
-  keyof Prisma.StayEntryWhereInput)[];
+/**
+ * The search tags that decide the status themselves: a tag on the status ("Trạng thái"), and a tag on the code, which
+ * names an entry whatever its status (the row pinned after a save). Read from the declaration of the search, so a
+ * renamed key follows.
+ */
+const TAGS_DECIDING_STATUS: ReadonlySet<string> = new Set(
+  KHAI_TIM_KIEM_SO_TAM_DINH_CHI.truong
+    .filter(
+      (field) =>
+        'cot' in field && (field.cot === 'status' || field.cot === 'code'),
+    )
+    .map((field) => field.key),
+);
+
+/**
+ * The default status of the list (AC-03): ACTIVE, unless a status is chosen, the tab is "Đã lưu trữ" (its entries are
+ * all ended), or a search tag decides the status itself (`TAGS_DECIDING_STATUS`; ANDing ACTIVE to "Trạng thái: Đã phục
+ * hồi" would always give nothing).
+ */
+function statusOf(
+  query: StayListQuery,
+): Prisma.StayEntryWhereInput['status'] | undefined {
+  const chosen = oneOf(query.status);
+  if (chosen) return chosen;
+  if (query.archived) return undefined;
+  const tags = docThe(query.tk, KHAI_TIM_KIEM_SO_TAM_DINH_CHI);
+  if (tags.some((tag) => TAGS_DECIDING_STATUS.has(tag.key))) return undefined;
+  return StayEntryStatus.ACTIVE;
+}
 
 /** "Chưa gán cán bộ hoặc cán bộ đã ngừng": no account, a name typed as written (BR-37), or a locked account. */
 const OFFICER_MISSING: Prisma.StayEntryWhereInput = {
@@ -420,25 +475,28 @@ async function filterConditions(
     levels: readonly StayAlertLevel[],
   ) => Promise<Prisma.StayEntryWhereInput>,
 ): Promise<Prisma.StayEntryWhereInput[]> {
-  const columns: Record<string, unknown> = {
+  // A key left `undefined` is no condition for Prisma.
+  const columns: Prisma.StayEntryWhereInput = {
     recordKind: query.recordKind,
     archivedAt: query.archived ? { not: null } : null,
+    status: statusOf(query),
+    incidentId: query.incidentId,
+    severity: oneOf(query.severity),
+    source: oneOf(query.source),
+    crimeId: oneOf(query.crimeId),
+    assignedTeamId: oneOf(query.assignedTeamId),
+    custodyOfficerId: oneOf(query.custodyOfficerId),
+    fileStatusId: oneOf(query.fileStatusId),
+    resolutionResultId: oneOf(query.resolutionResultId),
+    decisionDate: dayRange(query.decisionDateFrom, query.decisionDateTo),
+    limitationEndsOn: dayRange(
+      query.limitationEndsFrom,
+      query.limitationEndsTo,
+    ),
   };
-  const status = oneOf(query.status);
-  if (status) columns.status = status;
-  else if (!query.archived) columns.status = StayEntryStatus.ACTIVE;
-  if (query.incidentId !== undefined) columns.incidentId = query.incidentId;
-  for (const key of VALUE_FILTERS) {
-    const values = oneOf<string>(query[key]);
-    if (values) columns[key] = values;
-  }
-  const decided = dayRange(query.decisionDateFrom, query.decisionDateTo);
-  if (decided) columns.decisionDate = decided;
-  const ends = dayRange(query.limitationEndsFrom, query.limitationEndsTo);
-  if (ends) columns.limitationEndsOn = ends;
 
   const conditions: Prisma.StayEntryWhereInput[] = [
-    columns as Prisma.StayEntryWhereInput,
+    columns,
     ...yesNo(query.linked, {
       OR: [{ incidentId: { not: null } }, { caseId: { not: null } }],
     }),
@@ -537,8 +595,7 @@ export class StayEntryQueryService {
     const [items, total] = await Promise.all([
       this.prisma.stayEntry.findMany({
         where,
-        include: LIST_ROW_RELATIONS,
-        omit: LIST_ROW_OMIT,
+        select: LIST_ROW_SELECT,
         orderBy,
         skip: (page - 1) * STAY_PAGE_SIZE,
         take: STAY_PAGE_SIZE,

@@ -102,6 +102,23 @@ describe('ListStayEntriesQueryDto', () => {
       expect((await parsed({ [key]: wrong })).failed).toEqual([key]);
   });
 
+  it.each([
+    ['decisionDateFrom', 'decisionDateTo'],
+    ['limitationEndsFrom', 'limitationEndsTo'],
+  ])(
+    'a range whose start %s is after its end %s is refused; one day, or one bound alone, is a range',
+    async (from, to) => {
+      expect(
+        (await parsed({ [from]: '2027-03-02', [to]: '2027-03-01' })).failed,
+      ).toEqual([to]);
+      expect(
+        (await parsed({ [from]: '2027-03-01', [to]: '2027-03-01' })).failed,
+      ).toEqual([]);
+      expect((await parsed({ [to]: '2027-03-01' })).failed).toEqual([]);
+      expect((await parsed({ [from]: '2027-03-01' })).failed).toEqual([]);
+    },
+  );
+
   it('sorts by a column of the list only, in either direction', async () => {
     expect(
       (await parsed({ sortBy: 'decisionDate', sortOrder: 'desc' })).failed,

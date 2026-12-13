@@ -1265,20 +1265,31 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       ])
         expect(keys).not.toContain(internal);
       expect(keys.filter((key) => key.endsWith('Bd'))).toEqual([]);
-      // What the list and the form read is still there.
-      for (const read of [
-        'id',
-        'code',
-        'status',
-        'limitationEndsOn',
-        'limitationMode',
-        'decisionNumber',
-        'custodyOfficerName',
-        'missingInfo',
-        'archivedAt',
-        'updatedAt',
-      ])
-        expect(keys).toContain(read);
+      // Exactly what the list and the form read (frontend/src/features/stay-register/types.ts, `StayListItem`): a new
+      // column of the table travels only once it is named here and in the select of the list.
+      expect(keys.sort()).toEqual(
+        [
+          ...['id', 'code', 'register', 'recordKind', 'incidentId', 'caseId'],
+          ...['source', 'importBatchId', 'sequenceNo', 'status'],
+          ...['previousStatus', 'previousInvestigationPhase', 'crimeId'],
+          ...['crimeAbbreviation', 'content', 'receivedOn', 'occurredOn'],
+          ...['severity', 'assignmentDecisionNumber', 'assignmentDecisionDate'],
+          ...['prosecutionDecisionNumber', 'prosecutionDecisionDate'],
+          ...['decisionNumber', 'decisionDate', 'reasonCodes'],
+          ...['legalBasisClause', 'legalBasisContent', 'limitationEndsOn'],
+          ...['limitationMode', 'limitationAdjustReason', 'fileStatusId'],
+          ...['resolutionResultId', 'assignedTeamId', 'custodyOfficerId'],
+          ...['custodyOfficerName', 'missingInfo', 'missingDecision'],
+          ...['officerUnassigned', 'divergesFromRecord', 'everLinked'],
+          ...['expiryConfirmed', 'note', 'restoreDecisionNumber'],
+          ...['restoreDecisionDate', 'restoreBasis', 'restoreResult'],
+          ...['expiryDecisionNumber', 'expiryDecisionDate', 'expiryResult'],
+          ...['expiryReason', 'endedAt', 'previousEntryId', 'mergedIntoId'],
+          ...['archivedAt', 'archivedById', 'createdById', 'createdAt'],
+          ...['updatedAt', 'crime', 'fileStatus', 'resolutionResult'],
+          ...['assignedTeam', 'custodyOfficer', 'reviews', '_count'],
+        ].sort(),
+      );
     });
   });
 
@@ -1291,6 +1302,8 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
    */
   describe('filters, sorting and the default view (AC-03, AC-05, AC-06)', () => {
     const prefix = `${tag}-flt-`;
+    /** In the note of every entry of this block: the tag that keeps a list to them, without naming a code. */
+    const marker = `${tag.replace(/-/g, '')}flt`;
     /** 23:59 in Vietnam on 15/01/2027. */
     const NOW = new Date('2027-01-15T16:59:00.000Z');
     const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -1310,7 +1323,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         register: 'SUSPENSION',
         recordKind: 'INCIDENT',
         ...query,
-        tk: [`ma~${prefix}`, ...[query.tk ?? []].flat()],
+        tk: [`ghiChu~${marker}`, ...[query.tk ?? []].flat()],
       };
       const names: string[] = [];
       for (let page = 1; ; page++) {
@@ -1544,6 +1557,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         const created = await db.stayEntry.create({
           data: {
             code: `${prefix}${name}`,
+            note: marker,
             register: 'SUSPENSION',
             recordKind: 'INCIDENT',
             source: 'MANUAL',
@@ -1591,6 +1605,38 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         sorted([...DEFAULT_VIEW, 'restored']),
       );
       expect(await listed({ archived: true })).toEqual(['archived']);
+    });
+
+    it('a search tag on the status decides the status itself: the default ACTIVE does not empty it', async () => {
+      expect(await listed({ tk: ['trangThai~RESTORED'] })).toEqual([
+        'restored',
+      ]);
+      expect(await listed({ tk: ['trangThai~EXPIRED'] })).toEqual([
+        'expired-status',
+      ]);
+      expect(sorted(await listed({ tk: ['trangThai~ACTIVE'] }))).toEqual(
+        sorted(DEFAULT_VIEW),
+      );
+      // A status filter given as well still holds: both must.
+      expect(
+        await listed({ status: ['EXPIRED'], tk: ['trangThai~RESTORED'] }),
+      ).toEqual([]);
+    });
+
+    it('a search by code finds the entry whatever its status (the row pinned after a save), still not an archived one on the live list', async () => {
+      expect(await listed({ tk: [`ma~${prefix}restored`] })).toEqual([
+        'restored',
+      ]);
+      expect(await listed({ tk: [`ma~${prefix}expired-status`] })).toEqual([
+        'expired-status',
+      ]);
+      expect(await listed({ tk: [`ma~${prefix}archived`] })).toEqual([]);
+      // A search on another column keeps the default view.
+      expect(await listed({ tk: ['noiDung~cuop giat'] })).toEqual([
+        'officer-stopped',
+        'officer-typed',
+        'team-g',
+      ]);
     });
 
     it('the kind of record and the register keep to themselves', async () => {
