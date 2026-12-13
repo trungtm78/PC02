@@ -1,0 +1,515 @@
+import 'reflect-metadata';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  GUARDS_METADATA,
+  METHOD_METADATA,
+  PATH_METADATA,
+} from '@nestjs/common/constants';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import {
+  ANY_PERMISSIONS_KEY,
+  PERMISSIONS_KEY,
+} from '../auth/decorators/permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { DataScopeInterceptor } from '../auth/interceptors/data-scope.interceptor';
+import { UnitScopeService } from '../auth/services/unit-scope.service';
+import { dangKyBoLocLoi } from '../common/filters/dang-ky-bo-loc-loi';
+import { FEATURE_FLAG_KEY } from '../feature-flags/decorators/feature-flag.decorator';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
+import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
+import { PrismaService } from '../prisma/prisma.service';
+import { StayEntryCommandService } from './stay-entry-command.service';
+import {
+  entryNotFound,
+  StayEntryQueryService,
+} from './stay-entry-query.service';
+import { StayRegisterController } from './stay-register.controller';
+
+/**
+ * The routes of the two stay registers (AC-74, AC-81): behind the `stay-register` switch, a permission of the register
+ * actually addressed on every route, and the services given the person and the scope of the request. The guards, the
+ * scope interceptor, the validation pipe and the error filters are the real ones; the services are replaced.
+ */
+type Method = 'get' | 'post' | 'patch' | 'delete';
+type Register = 'SUSPENSION' | 'DISCONTINUATION';
+const SUBJECT: Record<Register, string> = {
+  SUSPENSION: 'SuspensionEntry',
+  DISCONTINUATION: 'DiscontinuationEntry',
+};
+const OTHER: Record<Register, Register> = {
+  SUSPENSION: 'DISCONTINUATION',
+  DISCONTINUATION: 'SUSPENSION',
+};
+const REGISTERS: Register[] = ['SUSPENSION', 'DISCONTINUATION'];
+const STAMP = '2026-12-13T03:00:00.000Z';
+const BASE = '/stay-register/entries';
+
+interface Route {
+  handler: string;
+  method: Method;
+  action: 'read' | 'write' | 'edit' | 'delete';
+  path: (register: Register) => string;
+  body?: (register: Register) => object;
+  status: number;
+  reaches:
+    | 'list'
+    | 'detail'
+    | 'create'
+    | 'update'
+    | 'deletionImpact'
+    | 'remove';
+}
+
+const ROUTES: Route[] = [
+  {
+    handler: 'list',
+    method: 'get',
+    action: 'read',
+    path: (r) => `${BASE}?register=${r}&recordKind=CASE`,
+    status: 200,
+    reaches: 'list',
+  },
+  {
+    handler: 'detail',
+    method: 'get',
+    action: 'read',
+    path: () => `${BASE}/e1`,
+    status: 200,
+    reaches: 'detail',
+  },
+  {
+    handler: 'create',
+    method: 'post',
+    action: 'write',
+    path: () => BASE,
+    body: (r) => ({ register: r, recordKind: 'CASE' }),
+    status: 201,
+    reaches: 'create',
+  },
+  {
+    handler: 'update',
+    method: 'patch',
+    action: 'edit',
+    path: () => `${BASE}/e1`,
+    body: () => ({ expectedUpdatedAt: STAMP, note: 'x' }),
+    status: 200,
+    reaches: 'update',
+  },
+  {
+    handler: 'deletionImpact',
+    method: 'get',
+    action: 'delete',
+    path: () => `${BASE}/e1/deletion-impact`,
+    status: 200,
+    reaches: 'deletionImpact',
+  },
+  {
+    handler: 'remove',
+    method: 'delete',
+    action: 'delete',
+    path: () => `${BASE}/e1?expectedUpdatedAt=${STAMP}`,
+    status: 200,
+    reaches: 'remove',
+  },
+];
+
+describe('StayRegisterController: what each route declares', () => {
+  const handlerOf = (name: string) =>
+    Object.getOwnPropertyDescriptor(StayRegisterController.prototype, name)!
+      .value as object;
+
+  it('sits at stay-register/entries, behind sign-in, the feature switch and the permission guard', () => {
+    expect(Reflect.getMetadata(PATH_METADATA, StayRegisterController)).toBe(
+      'stay-register/entries',
+    );
+    expect(
+      Reflect.getMetadata(GUARDS_METADATA, StayRegisterController),
+    ).toEqual([JwtAuthGuard, FeatureFlagGuard, PermissionsGuard]);
+    expect(Reflect.getMetadata(FEATURE_FLAG_KEY, StayRegisterController)).toBe(
+      'stay-register',
+    );
+  });
+
+  it.each(ROUTES)(
+    '$handler asks for $action of either register, then of the register addressed',
+    ({ handler, action }) => {
+      const any = (
+        Reflect.getMetadata(ANY_PERMISSIONS_KEY, handlerOf(handler)) as {
+          action: string;
+          subject: string;
+        }[]
+      )
+        .map((rule) => `${rule.action}:${rule.subject}`)
+        .sort();
+      expect(any).toEqual([
+        `${action}:DiscontinuationEntry`,
+        `${action}:SuspensionEntry`,
+      ]);
+      expect(
+        Reflect.getMetadata(PERMISSIONS_KEY, handlerOf(handler)),
+      ).toBeUndefined();
+    },
+  );
+
+  it('has no route beyond these', () => {
+    const routes = Object.getOwnPropertyNames(StayRegisterController.prototype)
+      .filter((name) => name !== 'constructor')
+      .filter(
+        (name) =>
+          Reflect.getMetadata(METHOD_METADATA, handlerOf(name)) !== undefined,
+      );
+    expect(routes.sort()).toEqual(ROUTES.map((r) => r.handler).sort());
+  });
+});
+
+describe('StayRegisterController (HTTP, real guards)', () => {
+  let app: INestApplication;
+  const commands = {
+    create: jest.fn(),
+    update: jest.fn(),
+    remove: jest.fn(),
+    deletionImpact: jest.fn(),
+  };
+  const queries = { list: jest.fn(), detail: jest.fn() };
+  const services = { ...commands, ...queries };
+  const scope = {
+    teamIds: ['t-1'],
+    userIds: ['u-1'],
+    writableTeamIds: ['t-1'],
+    writableUserIds: ['u-1'],
+  };
+  const resolveScope = jest.fn();
+  let switchedOn = true;
+  let held: string[] = [];
+  let signedIn: { id: string; role?: string; roleId: string } = {
+    id: 'u-1',
+    role: 'OFFICER',
+    roleId: 'role-1',
+  };
+
+  const rolePermissions = () =>
+    held.map((key) => {
+      const [action, subject] = key.split(':');
+      return { permission: { action, subject, conditions: null } };
+    });
+
+  const http = () => app.getHttpServer() as App;
+
+  const holding = (action: string, ...registers: Register[]) => {
+    held = registers.map((r) => `${action}:${SUBJECT[r]}`);
+  };
+
+  const send = (route: Route, register: Register) => {
+    const sent = request(http())[route.method](route.path(register));
+    return route.body ? sent.send(route.body(register)) : sent;
+  };
+
+  const reached = () =>
+    Object.values(commands).reduce((n, f) => n + f.mock.calls.length, 0) +
+    queries.list.mock.calls.length;
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [StayRegisterController],
+      providers: [
+        { provide: StayEntryCommandService, useValue: commands },
+        { provide: StayEntryQueryService, useValue: queries },
+        {
+          provide: FeatureFlagsService,
+          useValue: {
+            isEnabled: (key: string) =>
+              Promise.resolve(key === 'stay-register' && switchedOn),
+          },
+        },
+        {
+          provide: PrismaService,
+          useValue: {
+            rolePermission: {
+              findMany: () => Promise.resolve(rolePermissions()),
+            },
+            user: {
+              findUnique: () =>
+                Promise.resolve({
+                  id: signedIn.id,
+                  isActive: true,
+                  role: { permissions: rolePermissions() },
+                }),
+            },
+          },
+        },
+        { provide: UnitScopeService, useValue: { resolveScope } },
+        { provide: APP_INTERCEPTOR, useClass: DataScopeInterceptor },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: {
+          switchToHttp(): { getRequest(): { user?: unknown } };
+        }) => {
+          context.switchToHttp().getRequest().user = signedIn;
+          return true;
+        },
+      })
+      .compile();
+    app = module.createNestApplication();
+    // As main.ts sets them.
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    dangKyBoLocLoi(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    switchedOn = true;
+    held = [];
+    signedIn = { id: 'u-1', role: 'OFFICER', roleId: 'role-1' };
+    resolveScope.mockResolvedValue(scope);
+    for (const f of Object.values(services)) f.mockResolvedValue({ ok: true });
+    queries.detail.mockResolvedValue({ id: 'e1', register: 'SUSPENSION' });
+  });
+
+  const entryIn = (register: Register) =>
+    queries.detail.mockResolvedValue({ id: 'e1', register });
+
+  it.each(ROUTES)(
+    '$handler is not there while the switch is off (404), whatever the person holds',
+    async (route) => {
+      switchedOn = false;
+      holding(route.action, ...REGISTERS);
+      await send(route, 'SUSPENSION').expect(404);
+      expect(reached()).toBe(0);
+      expect(queries.detail).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(ROUTES)(
+    '$handler refuses a person who holds $action of neither register (403)',
+    async (route) => {
+      held = ['read', 'write', 'edit', 'delete']
+        .filter((action) => action !== route.action)
+        .flatMap((action) => REGISTERS.map((r) => `${action}:${SUBJECT[r]}`));
+      await send(route, 'SUSPENSION').expect(403);
+      expect(reached()).toBe(0);
+      expect(queries.detail).not.toHaveBeenCalled();
+    },
+  );
+
+  describe.each(REGISTERS)('the %s register', (register) => {
+    it.each(ROUTES)(
+      '$handler is served to a holder of $action of that register',
+      async (route) => {
+        holding(route.action, register);
+        entryIn(register);
+        await send(route, register).expect(route.status);
+        expect(services[route.reaches]).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    // The detail of one entry is decided by the read policy inside the query service (database spec).
+    it.each(ROUTES.filter((r) => r.handler !== 'detail'))(
+      '$handler refuses a holder of $action of the OTHER register only (403)',
+      async (route) => {
+        holding(route.action, OTHER[register]);
+        entryIn(register);
+        await send(route, register).expect(403);
+        expect(reached()).toBe(0);
+      },
+    );
+  });
+
+  it.each(
+    ROUTES.filter((r) =>
+      ['update', 'deletionImpact', 'remove'].includes(r.handler),
+    ),
+  )(
+    '$handler answers "not found" with the code of the register when the entry is not readable',
+    async (route) => {
+      holding(route.action, ...REGISTERS);
+      queries.detail.mockImplementation(() =>
+        Promise.resolve().then(entryNotFound),
+      );
+      const res = await send(route, 'SUSPENSION').expect(404);
+      expect((res.body as { error: { code: string } }).error.code).toBe(
+        'STAY_ENTRY_NOT_FOUND',
+      );
+      expect(reached()).toBe(0);
+    },
+  );
+
+  it('list hands the query service the reader by id only, and the filters as typed values', async () => {
+    holding('read', 'SUSPENSION');
+    const res = await request(http())
+      .get(
+        `${BASE}?register=SUSPENSION&recordKind=INCIDENT&page=3&archived=true`,
+      )
+      .expect(200);
+    expect(queries.list).toHaveBeenCalledWith(
+      { id: 'u-1' },
+      {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        page: 3,
+        archived: true,
+      },
+    );
+    expect(res.body).toEqual({ ok: true });
+  });
+
+  it('list reads archived=false as false', async () => {
+    holding('read', 'SUSPENSION');
+    await request(http())
+      .get(`${BASE}?register=SUSPENSION&recordKind=CASE&archived=false`)
+      .expect(200);
+    expect(queries.list).toHaveBeenCalledWith(
+      { id: 'u-1' },
+      { register: 'SUSPENSION', recordKind: 'CASE', archived: false },
+    );
+  });
+
+  it.each([
+    'recordKind=CASE',
+    'register=SUSPENSION',
+    'register=OTHER&recordKind=CASE',
+    'register=SUSPENSION&recordKind=PETITION',
+    'register=SUSPENSION&recordKind=CASE&page=0',
+    'register=SUSPENSION&recordKind=CASE&page=1.5',
+    'register=SUSPENSION&recordKind=CASE&page=abc',
+    'register=SUSPENSION&recordKind=CASE&archived=yes',
+    'register=SUSPENSION&recordKind=CASE&teamId=t-2',
+    'register=SUSPENSION&register=DISCONTINUATION&recordKind=CASE',
+  ])('list refuses the query %s (400)', async (query) => {
+    holding('read', ...REGISTERS);
+    await request(http()).get(`${BASE}?${query}`).expect(400);
+    expect(queries.list).not.toHaveBeenCalled();
+  });
+
+  it('detail asks the query service as the person signed in', async () => {
+    holding('read', 'SUSPENSION');
+    await request(http()).get(`${BASE}/e1`).expect(200);
+    expect(queries.detail).toHaveBeenCalledWith({ id: 'u-1' }, 'e1');
+  });
+
+  const actor = expect.objectContaining({
+    id: 'u-1',
+    ipAddress: expect.any(String) as string,
+    userAgent: 'spec-agent',
+  }) as object;
+
+  it('create hands the command service the actor, the scope of the request and the body', async () => {
+    holding('write', 'DISCONTINUATION');
+    const body = {
+      register: 'DISCONTINUATION',
+      recordKind: 'CASE',
+      content: 'c',
+      requestKey: 'k-1',
+      confirmDuplicate: true,
+    };
+    await request(http())
+      .post(BASE)
+      .set('User-Agent', 'spec-agent')
+      .send(body)
+      .expect(201);
+    expect(commands.create).toHaveBeenCalledWith(actor, scope, body);
+    expect(resolveScope).toHaveBeenCalledWith('u-1', 'OFFICER', false);
+  });
+
+  it('update, deletion impact and delete hand the command service the actor, the scope, the id and the stamp', async () => {
+    held = ['edit:SuspensionEntry', 'delete:SuspensionEntry'];
+    const server = http();
+    await request(server)
+      .patch(`${BASE}/e1`)
+      .set('User-Agent', 'spec-agent')
+      .send({ expectedUpdatedAt: STAMP, note: null })
+      .expect(200);
+    await request(server)
+      .get(`${BASE}/e1/deletion-impact`)
+      .set('User-Agent', 'spec-agent')
+      .expect(200);
+    await request(server)
+      .delete(`${BASE}/e1?expectedUpdatedAt=${STAMP}`)
+      .set('User-Agent', 'spec-agent')
+      .expect(200);
+    expect(commands.update).toHaveBeenCalledWith(actor, scope, 'e1', {
+      expectedUpdatedAt: STAMP,
+      note: null,
+    });
+    expect(commands.deletionImpact).toHaveBeenCalledWith(actor, scope, 'e1');
+    expect(commands.remove).toHaveBeenCalledWith(actor, scope, 'e1', STAMP);
+  });
+
+  it.each<[string, Method, string, object | undefined]>([
+    ['a create with no register', 'post', BASE, { recordKind: 'CASE' }],
+    [
+      'a create with an unknown cell',
+      'post',
+      BASE,
+      { register: 'SUSPENSION', recordKind: 'CASE', code: 'TDC-1' },
+    ],
+    [
+      'a create naming a record',
+      'post',
+      BASE,
+      { register: 'SUSPENSION', recordKind: 'CASE', caseId: 'c-1' },
+    ],
+    ['an edit without the stamp', 'patch', `${BASE}/e1`, { note: 'x' }],
+    [
+      'an edit moving the entry to the other register',
+      'patch',
+      `${BASE}/e1`,
+      { expectedUpdatedAt: STAMP, register: 'DISCONTINUATION' },
+    ],
+    ['a delete without the stamp', 'delete', `${BASE}/e1`, undefined],
+    [
+      'a delete with a stamp that is no date',
+      'delete',
+      `${BASE}/e1?expectedUpdatedAt=now`,
+      undefined,
+    ],
+  ])('refuses %s (400)', async (_name, method, path, body) => {
+    held = ['write', 'edit', 'delete'].flatMap((action) =>
+      REGISTERS.map((r) => `${action}:${SUBJECT[r]}`),
+    );
+    const sent = request(http())[method](path);
+    await (body ? sent.send(body) : sent).expect(400);
+    expect(reached()).toBe(0);
+  });
+
+  it.each(
+    ROUTES.filter((r) =>
+      ['create', 'update', 'deletionImpact', 'remove'].includes(r.handler),
+    ),
+  )(
+    '$handler is refused when the request carries no resolved scope: "no scope" is never "no restriction"',
+    async (route) => {
+      holding(route.action, ...REGISTERS);
+      resolveScope.mockResolvedValue(undefined);
+      await send(route, 'SUSPENSION').expect(403);
+      expect(reached()).toBe(0);
+    },
+  );
+
+  it("passes an administrator's scope (null) on as it is", async () => {
+    holding('delete', 'SUSPENSION');
+    resolveScope.mockResolvedValue(null);
+    await request(http()).get(`${BASE}/e1/deletion-impact`).expect(200);
+    expect(commands.deletionImpact).toHaveBeenCalledWith(
+      expect.anything(),
+      null,
+      'e1',
+    );
+  });
+});

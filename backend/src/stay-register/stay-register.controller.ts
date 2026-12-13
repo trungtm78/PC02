@@ -1,0 +1,188 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { StayRegisterKind } from '@prisma/client';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequireAnyPermissions } from '../auth/decorators/permissions.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import type { ScopedRequest } from '../auth/interfaces/scoped-request.interface';
+import type { DataScope } from '../auth/services/unit-scope.service';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { FeatureFlag } from '../feature-flags/decorators/feature-flag.decorator';
+import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
+import {
+  DeleteStayEntryQueryDto,
+  ListStayEntriesQueryDto,
+} from './dto/stay-entry-query.dto';
+import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
+import { StayEntryCommandService } from './stay-entry-command.service';
+import {
+  registerSubjectOf,
+  StayEntryQueryService,
+} from './stay-entry-query.service';
+import type { StayActor } from './stay-register.service';
+
+type Action = 'read' | 'write' | 'edit' | 'delete';
+
+/** The guard of a route that serves both registers: who holds `action` of neither is refused at the door. */
+const ofEitherRegister = (action: Action) =>
+  RequireAnyPermissions(
+    { action, subject: 'SuspensionEntry' },
+    { action, subject: 'DiscontinuationEntry' },
+  );
+
+/**
+ * The scope the request interceptor resolved: null for an administrator, a scope for everybody else. A request that
+ * reached here without one is refused: the record helpers read "no scope" as "no restriction".
+ */
+function scopeOf(req: ScopedRequest): DataScope | null {
+  if (req.dataScope === undefined)
+    throw new ForbiddenException('Insufficient permissions');
+  return req.dataScope;
+}
+
+function actorOf(user: { id: string }, req: ScopedRequest): StayActor {
+  return {
+    id: user.id,
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+  };
+}
+
+/**
+ * The entries of the two stay registers. Behind the `stay-register` switch (404 while it is off; the status doors keep
+ * opening and closing entries, BR-26). Each register is a permission resource of its own (AC-74): the guard asks for
+ * the action on either one, then the route asks for it on the register actually addressed, which is named by the
+ * request or is the one of the entry. How far the permission reaches is the services'.
+ */
+@Controller('stay-register/entries')
+@UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
+@FeatureFlag('stay-register')
+export class StayRegisterController {
+  private readonly governance: CaseGovernanceService;
+
+  constructor(
+    private readonly commands: StayEntryCommandService,
+    private readonly queries: StayEntryQueryService,
+    private readonly prisma: PrismaService,
+  ) {
+    this.governance = new CaseGovernanceService(prisma);
+  }
+
+  @Get()
+  @ofEitherRegister('read')
+  async list(
+    @Query() query: ListStayEntriesQueryDto,
+    @CurrentUser() user: { id: string },
+  ) {
+    await this.assertHolds(user, query.register, 'read');
+    return this.queries.list({ id: user.id }, query);
+  }
+
+  /** The read policy inside the query service decides: it gives nothing of a register the person does not read. */
+  @Get(':id')
+  @ofEitherRegister('read')
+  detail(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.queries.detail({ id: user.id }, id);
+  }
+
+  @Post()
+  @ofEitherRegister('write')
+  async create(
+    @Body() body: CreateStayEntryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHolds(user, body.register, 'write');
+    return this.commands.create(actorOf(user, req), scope, body);
+  }
+
+  @Patch(':id')
+  @ofEitherRegister('edit')
+  async update(
+    @Param('id') id: string,
+    @Body() body: UpdateStayEntryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'edit');
+    return this.commands.update(actorOf(user, req), scope, id, body);
+  }
+
+  /** What the confirmation of a delete names (AC-70). */
+  @Get(':id/deletion-impact')
+  @ofEitherRegister('delete')
+  async deletionImpact(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'delete');
+    return this.commands.deletionImpact(actorOf(user, req), scope, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('delete')
+  async remove(
+    @Param('id') id: string,
+    @Query() query: DeleteStayEntryQueryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'delete');
+    return this.commands.remove(
+      actorOf(user, req),
+      scope,
+      id,
+      query.expectedUpdatedAt,
+    );
+  }
+
+  /** 403 unless the person holds `action` on the resource of `register` (the guard only saw "either register"). */
+  private async assertHolds(
+    user: { id: string },
+    register: StayRegisterKind,
+    action: Action,
+  ): Promise<void> {
+    const held = await this.governance.hasEntityPermission(
+      this.prisma,
+      user.id,
+      registerSubjectOf(register),
+      action,
+    );
+    if (!held) throw new ForbiddenException('Insufficient permissions');
+  }
+
+  /**
+   * The same for a route that names an entry. The entry is read first, under the read policy: a person who may not see
+   * it (no `read` of its register, or out of reach) is told "not found" and learns nothing from the 403.
+   */
+  private async assertHoldsOnEntry(
+    user: { id: string },
+    id: string,
+    action: Action,
+  ): Promise<void> {
+    const { register } = await this.queries.detail({ id: user.id }, id);
+    await this.assertHolds(user, register, action);
+  }
+}

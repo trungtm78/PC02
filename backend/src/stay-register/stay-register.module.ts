@@ -5,6 +5,7 @@ import { ProcessingFlowModule } from '../processing-flow/processing-flow.module'
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
+import { StayRegisterController } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
 import { StayImportController } from './stay-import/stay-import.controller';
 
@@ -16,7 +17,7 @@ import { StayImportController } from './stay-import/stay-import.controller';
  */
 @Module({
   imports: [AuditModule, DeadlineRulesModule, ProcessingFlowModule],
-  controllers: [StayImportController],
+  controllers: [StayImportController, StayRegisterController],
   providers: [
     StayRegisterService,
     StayEntryCommandService,
