@@ -56,6 +56,7 @@ import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
 import { tinhThoiHan, tinhHanSauGiaHan } from './tinh-thoi-han';
 import { laNgayThat } from '../common/validators/is-ngay-that.validator';
 import {
+  assertOccurredNotAfterDetected,
   assertOccurredNotFuture,
   assertSanity,
 } from '../stay-register/stay-entry.rules';
@@ -355,7 +356,12 @@ export class IncidentsService {
       });
     if (date)
       fuzzyOr.push({
-        OR: [{ ngayDeXuat: date }, { fromDate: date }, { toDate: date }],
+        OR: [
+          { ngayDeXuat: date },
+          { ngayXayRa: date },
+          { fromDate: date },
+          { toDate: date },
+        ],
       });
     if (exactOr.length === 0 && fuzzyOr.length === 0) return [];
 
@@ -380,6 +386,7 @@ export class IncidentsService {
       sdtNguoiToGiac: true,
       description: true,
       ngayDeXuat: true,
+      ngayXayRa: true,
       fromDate: true,
       toDate: true,
       diaChiXayRa: true,
@@ -461,9 +468,12 @@ export class IncidentsService {
         }
         if (
           date &&
-          [candidate.ngayDeXuat, candidate.fromDate, candidate.toDate].some(
-            (value) => value?.toISOString().slice(0, 10) === dateText,
-          )
+          [
+            candidate.ngayDeXuat,
+            candidate.ngayXayRa,
+            candidate.fromDate,
+            candidate.toDate,
+          ].some((value) => value?.toISOString().slice(0, 10) === dateText)
         ) {
           reasons.push('DATE_MATCH');
           score += 15;
@@ -1681,16 +1691,22 @@ export class IncidentsService {
     assertOccurredNotFuture(occurredOn, today);
   }
 
-  /** The offence date is not after the detection date ("Ngày phát hiện"): the check the form's "Từ ngày ≤ Đến ngày" was. */
+  /**
+   * The offence date is not after the detection date ("Ngày phát hiện"): the check the form's "Từ ngày ≤ Đến ngày" was.
+   * Compared as calendar days in Việt Nam by the rule, and (as above) not for a legacy year under 1000.
+   */
   private assertOccurredNotAfterDetected(
     occurredOn: Date | null,
     detectedOn: Date | null,
   ): void {
-    if (occurredOn && detectedOn && occurredOn > detectedOn) {
-      throw new BadRequestException(
-        'Ngày xảy ra không được sau Ngày phát hiện',
-      );
-    }
+    if (
+      !occurredOn ||
+      !detectedOn ||
+      occurredOn.getUTCFullYear() < 1000 ||
+      detectedOn.getUTCFullYear() < 1000
+    )
+      return;
+    assertOccurredNotAfterDetected(occurredOn, detectedOn);
   }
 
   async updateResult(

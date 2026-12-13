@@ -16,8 +16,11 @@
 --
 -- It REFUSES to run (and changes nothing) once people have typed data in that the removal would lose:
 --   - an entry entered by hand (MANUAL) or imported from a workbook (EXCEL), or any review row (F13);
---   - an incident with a crime gravity (`capDoToiPham`) or an offence day (`ngayXayRa`) — both are typed on the
---     incident form and exist nowhere else.
+--   - an incident with a crime gravity (`capDoToiPham`), which is typed on the incident form and exists nowhere else;
+--   - an incident with an offence day (`ngayXayRa`) that is NOT a copy of `fromDate`: migration
+--     20261213110000_incident_offence_date_backfill copied `fromDate` into `ngayXayRa`, and `fromDate` stays after this
+--     script, so an offence day equal to `fromDate` loses nothing. One typed with no `fromDate`, or a different one,
+--     exists nowhere else and stops it.
 -- Entries opened from a record's status change and entries loaded from existing records can be rebuilt from the
 -- records, so they do not stop it. `crimes.defaultSeverity` does not stop it either: it is catalogue data an
 -- administrator or the seed sets and can set again. Once the registers are in use, the way back is to turn the
@@ -33,9 +36,11 @@ BEGIN
 
     SELECT count(*) INTO typed_in FROM "stay_entries" WHERE "source" IN ('MANUAL', 'EXCEL');
     SELECT count(*) INTO reviews FROM "stay_entry_reviews";
-    SELECT count(*) INTO incidents FROM "incidents" WHERE "capDoToiPham" IS NOT NULL OR "ngayXayRa" IS NOT NULL;
+    SELECT count(*) INTO incidents FROM "incidents"
+     WHERE "capDoToiPham" IS NOT NULL
+        OR ("ngayXayRa" IS NOT NULL AND "ngayXayRa" IS DISTINCT FROM "fromDate");
     IF typed_in > 0 OR reviews > 0 OR incidents > 0 THEN
-        RAISE EXCEPTION 'STAY_REGISTER_IN_USE: % register entries entered by hand or imported, % review rows, % incidents with a crime gravity or an offence day',
+        RAISE EXCEPTION 'STAY_REGISTER_IN_USE: % register entries entered by hand or imported, % review rows, % incidents with a crime gravity or an offence day that `fromDate` does not hold',
             typed_in, reviews, incidents
             USING HINT = 'Turn the stay-register feature flag off instead (the data stays) and export the registers in full first.';
     END IF;

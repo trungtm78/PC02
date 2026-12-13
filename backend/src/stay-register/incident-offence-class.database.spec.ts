@@ -306,12 +306,22 @@ run(
       expect((await stored(id)).ngayXayRa).toBeNull();
     });
 
-    it('an offence date after the detection date is refused', async () => {
-      const id = await make({ toDate: new Date('2026-06-01T00:00:00Z') });
+    it('an offence date after the detection date is refused with its code; the same Vietnamese day is not, whatever time of day the legacy import stored', async () => {
+      const id = await make({ toDate: new Date('2026-06-01T17:00:00Z') });
 
       await expect(
-        edit(id, formBody({ toDate: '2026-06-01', ngayXayRa: '2026-06-02' })),
-      ).rejects.toThrow('Ngày xảy ra không được sau Ngày phát hiện');
+        edit(id, formBody({ toDate: '2026-06-02', ngayXayRa: '2026-06-03' })),
+      ).rejects.toMatchObject({
+        response: { code: 'STAY_OCCURRED_AFTER_DETECTED' },
+      });
+      // 17:00 UTC on 1 June is midnight on 2 June in Việt Nam: the same day as the typed 2 June.
+      await edit(
+        id,
+        formBody({ toDate: '2026-06-02', ngayXayRa: '2026-06-02' }),
+      );
+      expect((await stored(id)).ngayXayRa?.toISOString().slice(0, 10)).toBe(
+        '2026-06-02',
+      );
     });
 
     /**

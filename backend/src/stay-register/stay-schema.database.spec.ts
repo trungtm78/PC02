@@ -481,7 +481,14 @@ run('stay register schema on PostgreSQL', () => {
 
     it.each([
       ['a crime gravity', `"capDoToiPham" = 'NGHIEM_TRONG'`],
-      ['an offence day', `"ngayXayRa" = TIMESTAMP '2020-05-01 00:00:00'`],
+      [
+        'an offence day with no fromDate behind it',
+        `"fromDate" = NULL, "ngayXayRa" = TIMESTAMP '2020-05-01 00:00:00'`,
+      ],
+      [
+        'an offence day that differs from fromDate',
+        `"fromDate" = TIMESTAMP '2019-01-01 00:00:00', "ngayXayRa" = TIMESTAMP '2020-05-01 00:00:00'`,
+      ],
     ])(
       'refuses while an incident holds %s typed on the incident form (the column would be dropped)',
       async (_what, assignment) => {
@@ -495,6 +502,22 @@ run('stay register schema on PostgreSQL', () => {
         });
       },
     );
+
+    it('an offence day equal to fromDate (the backfill copy) does not stop it: fromDate keeps the value', async () => {
+      await inRolledBackTransaction(async () => {
+        await pg.query(
+          `UPDATE incidents SET "fromDate" = TIMESTAMP '2020-05-01 00:00:00', "ngayXayRa" = "fromDate" WHERE id = $1`,
+          [id.incident1],
+        );
+        expect(await rollbackFailure()).toBeNull();
+      });
+    });
+
+    it('with an empty register and no typed incident data it is allowed', async () => {
+      await inRolledBackTransaction(async () => {
+        expect(await rollbackFailure()).toBeNull();
+      });
+    });
 
     it('a crime default severity does not stop it: catalogue data that can be set again', async () => {
       await inRolledBackTransaction(async () => {

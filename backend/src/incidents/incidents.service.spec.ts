@@ -878,6 +878,37 @@ describe('IncidentsService', () => {
       );
     });
 
+    it('matches on the offence date too: a new incident has no fromDate, only ngayXayRa (fromDate still counts for old rows)', async () => {
+      const candidate = (over: Record<string, unknown>) => ({
+        id: 'existing-1',
+        code: 'VV-2026-1',
+        name: 'Khác',
+        benVu: null,
+        cmndNguoiToGiac: null,
+        sdtNguoiToGiac: null,
+        description: null,
+        ngayDeXuat: new Date('2026-01-01'),
+        ngayXayRa: null,
+        fromDate: null,
+        toDate: null,
+        diaChiXayRa: null,
+        ...over,
+      });
+      mockPrisma.incident.findMany.mockResolvedValue([
+        candidate({ ngayXayRa: new Date('2018-03-08') }),
+      ]);
+      const byOffenceDate = await service.findDuplicateCandidates({ date: '2018-03-08' });
+      expect(byOffenceDate[0]).toMatchObject({ reasons: ['DATE_MATCH'] });
+      const asked = mockPrisma.incident.findMany.mock.calls.at(-1)![0].where.OR;
+      expect(JSON.stringify(asked)).toContain('"ngayXayRa"');
+
+      mockPrisma.incident.findMany.mockResolvedValue([
+        candidate({ fromDate: new Date('2018-03-08') }),
+      ]);
+      const byOldColumn = await service.findDuplicateCandidates({ date: '2018-03-08' });
+      expect(byOldColumn[0]).toMatchObject({ reasons: ['DATE_MATCH'] });
+    });
+
     it('does not award content or location matches when the candidate fields are empty', async () => {
       mockPrisma.incident.findMany.mockResolvedValue([
         {
@@ -1655,9 +1686,26 @@ describe('IncidentsService', () => {
 
         await expect(
           service.update('inc-001', { ngayXayRa: '2026-06-02' } as any, 'actor-001'),
-        ).rejects.toThrow('Ngày xảy ra không được sau Ngày phát hiện');
+        ).rejects.toMatchObject({
+          response: { code: 'STAY_OCCURRED_AFTER_DETECTED' },
+        });
         await service.update('inc-001', { ngayXayRa: '2026-06-01' } as any, 'actor-001');
         expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('a detection date stored at 17:00 UTC (midnight in Việt Nam, as a legacy import stores it) is the same day as the typed one', async () => {
+        mockPrisma.incident.findFirst.mockResolvedValue({
+          ...mockIncident,
+          // 00:00 on 2 June in Việt Nam.
+          toDate: new Date('2026-06-01T17:00:00Z'),
+        });
+
+        await service.update('inc-001', { ngayXayRa: '2026-06-02' } as any, 'actor-001');
+        expect(mockPrisma.incident.update).toHaveBeenCalledTimes(1);
+
+        await expect(
+          service.update('inc-001', { ngayXayRa: '2026-06-03' } as any, 'actor-001'),
+        ).rejects.toMatchObject({ response: { code: 'STAY_OCCURRED_AFTER_DETECTED' } });
       });
 
       it('an old pair of `fromDate` after `toDate` no longer locks the row when the save does not send fromDate', async () => {

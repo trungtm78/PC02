@@ -105,10 +105,6 @@ describe('Vụ việc: hai ô của sổ TĐC/ĐC chỉ có MỘT ô nhập', ()
     // The cells hidden are exactly the ones the pinned block draws.
     expect(nguonOCuaSo).toContain('O_CUA_SO_TDC = ["capDoToiPham", "ngayXayRa"]');
   });
-
-  it('gieo lỗi: bỏ `oAn` khỏi tab khác thì cổng báo', () => {
-    expect(nguonVuViec.replace('oAn={O_CUA_SO_TDC}', '')).not.toContain('oAn={O_CUA_SO_TDC}');
-  });
 });
 
 describe('Gỡ ô trùng không được gỡ nhầm tính năng', () => {

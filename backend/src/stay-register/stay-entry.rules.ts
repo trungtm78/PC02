@@ -479,6 +479,21 @@ export function assertOccurredNotFuture(
     });
 }
 
+/**
+ * The day an offence happened is not after the day it was detected (calendar days in Việt Nam, so a stored 17:00 UTC and
+ * a typed 00:00 UTC of the same day are equal). Either empty: nothing to compare.
+ */
+export function assertOccurredNotAfterDetected(
+  occurredOn: Date | null | undefined,
+  detectedOn: Date | null | undefined,
+): void {
+  if (!occurredOn || !detectedOn) return;
+  if (civilDay('occurredOn', occurredOn) > civilDay('detectedOn', detectedOn))
+    throw new StayRuleError(STAY_ERROR.OCCURRED_AFTER_DETECTED, {
+      field: 'occurredOn',
+    });
+}
+
 /** A directory cell must name an entry that exists: `known` is the set of ids the service found. Empty is not asked. */
 export function assertKnownDirectoryEntry(
   field: string,

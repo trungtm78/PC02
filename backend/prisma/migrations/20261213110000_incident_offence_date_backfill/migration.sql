@@ -5,8 +5,9 @@
 -- Idempotent: only rows with no `ngayXayRa` and a `fromDate` are touched, so a second run changes nothing and a value
 -- typed since is never overwritten. `fromDate` stays as it is (other code and the legacy import still read it).
 --
--- Rollback note: `scripts/rollback/stay-register-down.sql` drops `incidents.ngayXayRa`; nothing is lost by that,
--- because the values copied here came from `fromDate`, which is untouched.
+-- Rollback note: `scripts/rollback/stay-register-down.sql` drops `incidents.ngayXayRa`. A value equal to `fromDate`
+-- (every one this migration copied) loses nothing, because `fromDate` is untouched, so the script does not count it as
+-- typed data; an offence day that differs from `fromDate`, or has no `fromDate`, was typed afterwards and still stops it.
 UPDATE "incidents"
 SET "ngayXayRa" = "fromDate"
 WHERE "ngayXayRa" IS NULL

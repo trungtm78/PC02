@@ -38,6 +38,8 @@ export const STAY_ERROR = {
   OCCURRED_AFTER_RECEIPT: 'STAY_OCCURRED_AFTER_RECEIPT',
   /** The offence date is after today: it cannot have happened yet (details: `{ field }`). */
   OCCURRED_IN_FUTURE: 'STAY_OCCURRED_IN_FUTURE',
+  /** The offence date is after the detection date ("Ngày phát hiện") of the same incident (details: `{ field }`). */
+  OCCURRED_AFTER_DETECTED: 'STAY_OCCURRED_AFTER_DETECTED',
   /** A birth year outside 1900 to this year (details: `{ field, position }`, the position counted from 1). */
   BIRTH_YEAR_OUT_OF_RANGE: 'STAY_BIRTH_YEAR_OUT_OF_RANGE',
   DECISION_NUMBER_TOO_LONG: 'STAY_DECISION_NUMBER_TOO_LONG',
@@ -88,6 +90,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT]: 400,
   [STAY_ERROR.OCCURRED_AFTER_RECEIPT]: 400,
   [STAY_ERROR.OCCURRED_IN_FUTURE]: 400,
+  [STAY_ERROR.OCCURRED_AFTER_DETECTED]: 400,
   [STAY_ERROR.BIRTH_YEAR_OUT_OF_RANGE]: 400,
   [STAY_ERROR.DECISION_NUMBER_TOO_LONG]: 400,
   [STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN]: 400,

@@ -279,6 +279,7 @@ describe('IncidentFormPage: one input for each cell, and what the server refuses
   it.each([
     ['STAY_OCCURRED_AFTER_RECEIPT', 'Ngày tội phạm xảy ra không được sau ngày tiếp nhận nguồn tin'],
     ['STAY_OCCURRED_IN_FUTURE', 'Ngày tội phạm xảy ra không được sau hôm nay (chưa có ngày tiếp nhận để so)'],
+    ['STAY_OCCURRED_AFTER_DETECTED', 'Ngày tội phạm xảy ra không được sau Ngày phát hiện'],
   ])('a server refusal %s is said in Vietnamese next to the date, not as a bare code', async (code, words) => {
     const refusal = Object.assign(new Error('Bad Request'), {
       isAxiosError: true,
