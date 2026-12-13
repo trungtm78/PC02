@@ -15,7 +15,12 @@ import ts from 'typescript';
 const SRC = path.resolve(__dirname, '..', '..');
 
 const MODELS = new Set(['petition', 'incident', 'case']);
-const CREATING_METHODS = new Set(['create', 'createMany', 'createManyAndReturn', 'upsert']);
+const CREATING_METHODS = new Set([
+  'create',
+  'createMany',
+  'createManyAndReturn',
+  'upsert',
+]);
 
 /** Files (relative to `src`, with forward slashes) that create records without asking for a flow, and why. */
 const ALLOWLIST: Record<string, string> = {
@@ -32,8 +37,13 @@ const ALLOWLIST: Record<string, string> = {
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sourceFiles(full);
-    return entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts') && !entry.name.endsWith('.d.ts') ? [full] : [];
+    if (entry.isDirectory())
+      return entry.name === 'node_modules' ? [] : sourceFiles(full);
+    return entry.name.endsWith('.ts') &&
+      !entry.name.endsWith('.spec.ts') &&
+      !entry.name.endsWith('.d.ts')
+      ? [full]
+      : [];
   });
 }
 
@@ -41,7 +51,11 @@ function sourceFiles(dir: string): string[] {
 function isRecordCreation(node: ts.Node): boolean {
   if (!ts.isCallExpression(node)) return false;
   const method = node.expression;
-  if (!ts.isPropertyAccessExpression(method) || !CREATING_METHODS.has(method.name.text)) return false;
+  if (
+    !ts.isPropertyAccessExpression(method) ||
+    !CREATING_METHODS.has(method.name.text)
+  )
+    return false;
   const model = method.expression;
   return ts.isPropertyAccessExpression(model) && MODELS.has(model.name.text);
 }
@@ -50,14 +64,24 @@ function isRecordCreation(node: ts.Node): boolean {
 function isEnqueueCall(node: ts.Node): boolean {
   if (!ts.isCallExpression(node)) return false;
   const method = node.expression;
-  if (!ts.isPropertyAccessExpression(method) || method.name.text !== 'enqueue') return false;
+  if (!ts.isPropertyAccessExpression(method) || method.name.text !== 'enqueue')
+    return false;
   const owner = method.expression;
-  const ownerName = ts.isPropertyAccessExpression(owner) ? owner.name.text : ts.isIdentifier(owner) ? owner.text : '';
+  const ownerName = ts.isPropertyAccessExpression(owner)
+    ? owner.name.text
+    : ts.isIdentifier(owner)
+      ? owner.text
+      : '';
   return ownerName === 'processingOutbox';
 }
 
 function scan(file: string): { creations: number; enqueues: number } {
-  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(
+    file,
+    fs.readFileSync(file, 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+  );
   let creations = 0;
   let enqueues = 0;
   const visit = (node: ts.Node): void => {
@@ -69,7 +93,8 @@ function scan(file: string): { creations: number; enqueues: number } {
   return { creations, enqueues };
 }
 
-const relative = (file: string): string => path.relative(SRC, file).split(path.sep).join('/');
+const relative = (file: string): string =>
+  path.relative(SRC, file).split(path.sep).join('/');
 
 describe('Every path that creates a petition, an incident or a case asks for its processing flow', () => {
   const found = sourceFiles(SRC)
@@ -78,33 +103,49 @@ describe('Every path that creates a petition, an incident or a case asks for its
 
   it('sees the creation paths at all (a gate that finds nothing proves nothing)', () => {
     const files = found.map((entry) => entry.file);
-    expect(files).toEqual(expect.arrayContaining([
-      'petitions/petitions.service.ts',
-      'incidents/incidents.service.ts',
-      'cases/cases.service.ts',
-      'cases/governance/legal-workflow.service.ts',
-      'xlsx-imports/commit.service.ts',
-      'legacy-migration/legacy-migration.service.ts',
-    ]));
+    expect(files).toEqual(
+      expect.arrayContaining([
+        'petitions/petitions.service.ts',
+        'incidents/incidents.service.ts',
+        'cases/cases.service.ts',
+        'cases/governance/legal-workflow.service.ts',
+        'xlsx-imports/commit.service.ts',
+        'legacy-migration/legacy-migration.service.ts',
+      ]),
+    );
   });
 
   it('every file that creates a record calls processingOutbox.enqueue, or is on the allowlist', () => {
     const missing = found
       .filter((entry) => entry.enqueues === 0 && !(entry.file in ALLOWLIST))
-      .map((entry) => `${entry.file} creates a record (${entry.creations}x) but never calls processingOutbox.enqueue`);
+      .map(
+        (entry) =>
+          `${entry.file} creates a record (${entry.creations}x) but never calls processingOutbox.enqueue`,
+      );
     expect(missing).toEqual([]);
   });
 
   it('every allowlisted file still creates a record, and says why it may skip the flow', () => {
     const creating = new Set(found.map((entry) => entry.file));
     const stale = Object.keys(ALLOWLIST).filter((file) => !creating.has(file));
-    expect(stale.map((file) => `${file} is allowlisted but no longer creates a record: remove it`)).toEqual([]);
-    const unexplained = Object.entries(ALLOWLIST).filter(([, reason]) => reason.trim().length < 20);
-    expect(unexplained.map(([file]) => `${file} has no real reason`)).toEqual([]);
+    expect(
+      stale.map(
+        (file) =>
+          `${file} is allowlisted but no longer creates a record: remove it`,
+      ),
+    ).toEqual([]);
+    const unexplained = Object.entries(ALLOWLIST).filter(
+      ([, reason]) => reason.trim().length < 20,
+    );
+    expect(unexplained.map(([file]) => `${file} has no real reason`)).toEqual(
+      [],
+    );
   });
 
   it('an allowlisted file does not also enqueue (then it would not need the entry)', () => {
-    const redundant = found.filter((entry) => entry.file in ALLOWLIST && entry.enqueues > 0).map((entry) => entry.file);
+    const redundant = found
+      .filter((entry) => entry.file in ALLOWLIST && entry.enqueues > 0)
+      .map((entry) => entry.file);
     expect(redundant).toEqual([]);
   });
 });

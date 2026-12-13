@@ -1168,7 +1168,14 @@ export class CaseGovernanceService {
         'Case',
       );
     } catch (error) {
-      if (!(error instanceof ForbiddenException && options?.stepAssignee && (await options.stepAssignee()))) throw error;
+      if (
+        !(
+          error instanceof ForbiddenException &&
+          options?.stepAssignee &&
+          (await options.stepAssignee())
+        )
+      )
+        throw error;
     }
     await this.sensitive(tx, record, user);
     return record;
