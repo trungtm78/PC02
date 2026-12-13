@@ -4,6 +4,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authStore, type AuthUser } from '@/stores/auth.store';
 import { api } from '@/lib/api';
+import { stayRegister } from '@/locales/stayRegister.vi';
 
 /**
  * AC-26: the incident form has a "Phân loại tội phạm" box (type-to-search, four levels) and a "Ngày tội phạm xảy ra"
@@ -303,5 +304,43 @@ describe('IncidentFormPage: one input for each cell, and what the server refuses
     // Editing the date takes the refusal away.
     fireEvent.change(screen.getByTestId('field-ngayXayRa'), { target: { value: '2026-02-01' } });
     await waitFor(() => expect(screen.queryByTestId('field-ngayXayRa-loi')).toBeNull());
+  });
+});
+
+describe('IncidentFormPage: a save the suspension register refuses is said in its words (BR-27, BR-34)', () => {
+  it('shows the sentence of the code, never the code or the field list', async () => {
+    await renderForm('/vu-viec/new');
+    fireEvent.change(screen.getByTestId('field-name'), { target: { value: 'Vụ việc bị từ chối' } });
+    const refusal = {
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          success: false,
+          code: 'STAY_DECISION_DATE_BEFORE_RECEIPT',
+          error: {
+            code: 'STAY_DECISION_DATE_BEFORE_RECEIPT',
+            message: 'STAY_DECISION_DATE_BEFORE_RECEIPT',
+            details: [{ field: 'decisionDate' }],
+          },
+        },
+      },
+    };
+    // Only the save is refused: the form also posts before it (the duplicate check).
+    vi.mocked(api.post).mockImplementation((url: string) =>
+      url === '/incidents'
+        ? Promise.reject(refusal)
+        : Promise.resolve({ data: { success: true, data: { id: 'x' } } }),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save-top'));
+    });
+
+    expect(await screen.findByText(stayRegister.errors.STAY_DECISION_DATE_BEFORE_RECEIPT!)).toBeInTheDocument();
+    expect(screen.queryByText(/decisionDate|STAY_/)).not.toBeInTheDocument();
+    vi.mocked(api.post).mockImplementation(() =>
+      Promise.resolve({ data: { success: true, data: { id: 'inc-1' } } }),
+    );
   });
 });

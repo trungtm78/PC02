@@ -104,6 +104,8 @@ export const STAY_ERROR = {
   LIMITATION_ENTRY_ENDED: 'STAY_LIMITATION_ENTRY_ENDED',
   /** A restored entry keeps every cell but the note (BR-05, AC-40; details: one `{ field }` per cell refused). */
   ENTRY_RESTORED_NOTE_ONLY: 'STAY_ENTRY_RESTORED_NOTE_ONLY',
+  /** The case is under legal governance: only a legal action changes these cells (BR-20; one `{ field }` each). */
+  DECISION_GOVERNED_BY_CASE: 'STAY_DECISION_GOVERNED_BY_CASE',
 
   // ── Review of an entry (L7, BR-13) ──
   /** Only an ACTIVE entry is reviewed (details: `{ status }`; AC-40, BR-29). */
@@ -172,6 +174,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
   [STAY_ERROR.LIMITATION_ENTRY_ENDED]: 409,
   [STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY]: 409,
+  [STAY_ERROR.DECISION_GOVERNED_BY_CASE]: 409,
   [STAY_ERROR.REVIEW_ENTRY_ENDED]: 409,
   [STAY_ERROR.REVIEW_DATE_IN_FUTURE]: 400,
   [STAY_ERROR.REVIEW_DATE_BEFORE_DECISION]: 400,

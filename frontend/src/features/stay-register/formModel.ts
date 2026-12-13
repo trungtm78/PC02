@@ -24,6 +24,7 @@ export interface StayFormState {
   prosecutionDecisionDate: string;
   decisionNumber: string;
   decisionDate: string;
+  reasonCodes: string[];
   legalBasisClause: string;
   legalBasisContent: string;
   fileStatusId: string;
@@ -34,6 +35,8 @@ export interface StayFormState {
 }
 
 export type StayFormField = keyof StayFormState;
+/** The cells that hold one value (typed, or chosen from a list): all but the reasons. */
+export type StayTextField = Exclude<StayFormField, 'reasonCodes'>;
 /** Every cell but the kind of record, which is chosen once, when the entry is created. */
 type StayCell = Exclude<StayFormField, 'recordKind'>;
 
@@ -50,6 +53,7 @@ const CELLS: readonly StayCell[] = [
   'prosecutionDecisionDate',
   'decisionNumber',
   'decisionDate',
+  'reasonCodes',
   'legalBasisClause',
   'legalBasisContent',
   'fileStatusId',
@@ -77,8 +81,18 @@ const KIND_OF_CELL: Partial<Record<StayFormField, StayRecordKind>> = {
   prosecutionDecisionDate: StayRecordKind.CASE,
 };
 
-/** Whether the form shows a cell for this kind of record ('' = not chosen yet: the cells of both kinds are hidden). */
-export function isShown(field: StayFormField, kind: StayRecordKind | ''): boolean {
+/** The catalogue of the reasons of a suspension, per kind of record (the server checks against the same codes). */
+export const STAY_REASON_CATALOG: Record<StayRecordKind, string> = {
+  [StayRecordKind.INCIDENT]: 'LY_DO_TAM_DINH_CHI_VU_VIEC',
+  [StayRecordKind.CASE]: 'LY_DO_TAM_DINH_CHI_VU_AN',
+};
+
+/**
+ * Whether the form shows a cell for this kind of record ('' = not chosen yet: the cells of both kinds are hidden). The
+ * reasons are a cell of the suspension register only: the discontinuation register has no catalogue of them.
+ */
+export function isShown(field: StayFormField, kind: StayRecordKind | '', register?: StayRegisterKind): boolean {
+  if (field === 'reasonCodes') return kind !== '' && register !== StayRegisterKind.DISCONTINUATION;
   const only = KIND_OF_CELL[field];
   return only === undefined || only === kind;
 }
@@ -109,6 +123,7 @@ export function emptyStayForm(register: StayRegisterKind, defaults: { assignedTe
     prosecutionDecisionDate: '',
     decisionNumber: '',
     decisionDate: '',
+    reasonCodes: [],
     legalBasisClause: '',
     legalBasisContent: '',
     fileStatusId: '',
@@ -138,6 +153,7 @@ export function formFromEntry(e: StayEntry): StayFormState {
     prosecutionDecisionDate: day(e.prosecutionDecisionDate),
     decisionNumber: str(e.decisionNumber),
     decisionDate: day(e.decisionDate),
+    reasonCodes: [...(e.reasonCodes ?? [])],
     legalBasisClause: str(e.legalBasisClause),
     legalBasisContent: str(e.legalBasisContent),
     fileStatusId: str(e.fileStatusId),
@@ -151,8 +167,9 @@ export function formFromEntry(e: StayEntry): StayFormState {
 /** The cells this kind of record shows. */
 const cellsOf = (kind: StayRecordKind | '') => CELLS.filter((cell) => isShown(cell, kind));
 
-/** The wire value of a cell: blank is "empty". */
-function wire(cell: StayCell, value: string): string | null {
+/** The wire value of a cell: blank is "empty"; the reasons are the list as chosen. */
+function wire(cell: StayCell, value: string | string[]): string | string[] | null {
+  if (Array.isArray(value)) return value;
   if (blank(value)) return null;
   return cell === 'content' || cell === 'note' || cell === 'legalBasisContent' ? value : value.trim();
 }
@@ -172,16 +189,22 @@ export function toCreateInput(
   const cells = input as unknown as Record<string, unknown>;
   for (const cell of cellsOf(form.recordKind)) {
     const value = wire(cell, form[cell]);
-    if (value !== null) cells[cell] = value;
+    if (value !== null && value.length > 0) cells[cell] = value;
   }
   return input;
 }
 
+/** Whether a cell holds what it held: the reasons are a set, whatever the order they were chosen in. */
+function sameCell(before: string | string[], now: string | string[]): boolean {
+  if (!Array.isArray(before) || !Array.isArray(now)) return before === now;
+  return before.length === now.length && before.every((code) => now.includes(code));
+}
+
 /** An edit: only the cells changed since the form opened (an emptied one as `null`); nothing else is touched. */
 export function changedFields(start: StayFormState, form: StayFormState): StayEntryFields {
-  const out: Record<string, string | null> = {};
+  const out: Record<string, string | string[] | null> = {};
   for (const cell of cellsOf(form.recordKind)) {
-    if (form[cell] !== start[cell]) out[cell] = wire(cell, form[cell]);
+    if (!sameCell(start[cell], form[cell])) out[cell] = wire(cell, form[cell]);
   }
   return out as StayEntryFields;
 }

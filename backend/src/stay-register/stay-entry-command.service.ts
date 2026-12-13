@@ -31,12 +31,14 @@ import {
 import {
   assertCanDelete,
   assertDecisionDateNotFuture,
+  assertGovernedCellsKept,
   assertKnownDirectoryEntry,
   assertRegisterAcceptsRecord,
   assertRequiredOnSave,
   assertSanity,
   duplicateKey,
   entryFlags,
+  isCaseUnderGovernance,
   STAY_REQUIRED_FIELDS,
   type StayRequiredField,
   type StaySanityField,
@@ -49,6 +51,7 @@ import {
 import {
   isUniqueViolation,
   StayRegisterService,
+  writeRecordDecision,
   type StayActor,
 } from './stay-register.service';
 import { StayRuleError } from './stay-errors';
@@ -678,6 +681,18 @@ export class StayEntryCommandService {
       );
       if (changed.length === 0) return entry;
       assertRestoredKeepsCells(entry, changed);
+      if (entry.caseId !== null) {
+        // Read under the lock of the case taken above: an adoption committed before it is seen.
+        const linked = await tx.case.findUniqueOrThrow({
+          where: { id: entry.caseId },
+          select: {
+            governanceRuleVersionId: true,
+            fieldDefinitionVersionId: true,
+            governanceRevision: true,
+          },
+        });
+        if (isCaseUnderGovernance(linked)) assertGovernedCellsKept(changed);
+      }
       const after: EntryValues = {
         ...pick(entry, ENTRY_FIELDS),
         ...pick(given as EntryValues, changed),
@@ -784,6 +799,9 @@ export class StayEntryCommandService {
         },
         tx,
       );
+      // BR-21: the decision columns of the record follow its current entry, in force or not.
+      const written = await writeRecordDecision(tx, updated, changed);
+      if (written) await this.auditRecordWrite(tx, actor, entry.id, written);
       // An ACTIVE linked entry shares its classification, days and limitation with its record (BR-34).
       await this.limitation.pushToRecord(
         tx,
@@ -794,6 +812,28 @@ export class StayEntryCommandService {
       );
       return updated;
     });
+  }
+
+  /** One line of metadata on the record an edit at the register wrote (BR-24), as the shared cells are audited. */
+  private auditRecordWrite(
+    tx: Tx,
+    actor: StayActor,
+    entryId: string,
+    written: NonNullable<Awaited<ReturnType<typeof writeRecordDecision>>>,
+  ): Promise<unknown> {
+    const incident = written.record.kind === StayRecordKind.INCIDENT;
+    return this.audit.log(
+      {
+        userId: actor.id,
+        action: incident ? 'INCIDENT_UPDATED' : 'CASE_UPDATED',
+        subject: incident ? 'Incident' : 'Case',
+        subjectId: written.record.id,
+        metadata: { fields: written.columns, origin: 'REGISTER', entryId },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
   }
 
   /**
@@ -840,24 +880,6 @@ export class StayEntryCommandService {
           recordKind: entry.recordKind,
           linked: entry.caseId !== null,
         });
-      const incident = await tx.incident.findUnique({
-        where: { id: entry.incidentId },
-        select: { assignedTeamId: true, investigatorId: true },
-      });
-      // A deleted or missing incident is the door's to refuse (`STAY_RECORD_NOT_FOUND`).
-      if (
-        incident &&
-        !recordInScope(
-          {
-            assignedTeamId: incident.assignedTeamId,
-            ownerId: incident.investigatorId,
-          },
-          scope,
-          'write',
-          'Incident',
-        )
-      )
-        throw new ForbiddenException('Insufficient permissions');
       // "Số QĐ phục hồi" over 50 characters, as the register refuses any decision number (AC-79), next to its cell.
       assertSanity(
         { decisionNumber: input.restoreDecisionNumber },
@@ -879,6 +901,31 @@ export class StayEntryCommandService {
           restoreBasis: input.restoreBasis,
           restoreResult: input.restoreResult,
           chosenStatus: input.chosenStatus,
+          // Judged on the rows as they are once the door holds the incident: an assignment committed since the read
+          // above counts. The entry is locked here too (record, then entry: the door's order).
+          assertReach: async (locked) => {
+            await reachableEntry(
+              this.prisma,
+              tx,
+              actor,
+              scope,
+              id,
+              'restore',
+              true,
+            );
+            if (
+              !recordInScope(
+                {
+                  assignedTeamId: locked.assignedTeamId,
+                  ownerId: locked.investigatorId,
+                },
+                scope,
+                'write',
+                'Incident',
+              )
+            )
+              throw new ForbiddenException('Insufficient permissions');
+          },
         },
         actor,
         now,

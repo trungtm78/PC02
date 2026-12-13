@@ -12,6 +12,7 @@ import { canProsecuteIncident } from "@/features/incidents/incident-business-rea
 import { canSuspendIncident } from "@/features/incidents/row-actions";
 import { api } from "@/lib/api";
 import { extractApiError, loiXungDot } from "@/lib/api-errors";
+import { stayCodeMessage } from "@/features/stay-register/errors";
 import {
   AlertCircle,
   Calendar,
@@ -657,7 +658,9 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           setErrors([dateReason]);
           document.getElementById("field-ngayXayRa")?.focus();
         } else {
-          setErrors(refused.messages);
+          // The edit also reaches the linked entry of the registers, which may refuse it: said in its words.
+          const ofRegisters = refused.code ? stayCodeMessage(refused.code) : undefined;
+          setErrors(ofRegisters ? [ofRegisters] : refused.messages);
         }
       }
       return { ok: false, id: null };

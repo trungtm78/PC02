@@ -11,6 +11,7 @@ import { caseDraftKey, clearCaseDraft, decodeCaseDraft, encodeCaseDraft, keepEdi
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { loiXungDot } from "@/lib/api-errors";
+import { stayCodeMessage } from "@/features/stay-register/errors";
 import { documentNumbersApi } from "@/features/document-numbers/api";
 import { BangChiXem } from "@/components/shared/BangChiXem";
 import { FormActionBar } from "@/components/shared/FormActionBar";
@@ -597,6 +598,12 @@ function CaseFormPage() {
       if (status === 409 && response?.data?.code === 'DUPLICATE_REVIEW_REQUIRED') {
         setShowPreSaveSummary(false);
         await duplicateReviewRef.current?.verify();
+        return;
+      }
+      // The edit also reaches the linked entry of the registers, which may refuse it: said in its words.
+      const ofRegisters = response?.data?.code ? stayCodeMessage(response.data.code) : undefined;
+      if (ofRegisters) {
+        alert(ofRegisters);
         return;
       }
       if (status === 409) {

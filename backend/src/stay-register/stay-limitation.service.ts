@@ -15,7 +15,7 @@ import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { alertLevelOf, todayInVietnam } from './alert-level';
 import { computeLimitation, type LimitationYears } from './limitation';
 import { registerSubjectOf } from './stay-entry-query.service';
-import { assertFieldsFilled } from './stay-entry.rules';
+import { assertFieldsFilled, assertSanity } from './stay-entry.rules';
 import {
   STAY_AUDIT,
   STAY_CHANGE_KIND,
@@ -212,6 +212,7 @@ const FOLLOWED_FIELDS = [
 type FollowedField = (typeof FOLLOWED_FIELDS)[number];
 
 const SHARED_FIELDS = ['receivedOn', 'occurredOn', 'severity'] as const;
+const SHARED_DAYS = ['receivedOn', 'occurredOn'] as const;
 
 /**
  * The limitation an entry stores for `values` (BR-08, BR-09): the rule's date and mode, unless the date was set by hand
@@ -838,6 +839,19 @@ export class StayLimitationService {
       };
       const changed = FOLLOWED_FIELDS.filter(
         (field) => !sameValue(entry[field], after[field]),
+      );
+      // BR-27: days the register would refuse to save on this entry are not taken from the record either; the caller's
+      // transaction rolls the record's write back with it.
+      assertSanity(
+        {
+          decisionDate: entry.decisionDate,
+          receivedOn: after.receivedOn,
+          occurredOn: after.occurredOn,
+        },
+        {
+          today: new Date(),
+          changed: SHARED_DAYS.filter((field) => changed.includes(field)),
+        },
       );
       if (changed.length > 0) {
         await tx.stayEntry.update({

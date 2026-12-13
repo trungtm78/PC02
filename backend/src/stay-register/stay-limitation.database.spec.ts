@@ -43,6 +43,7 @@ import {
   type LimitationCommand,
 } from './stay-limitation.service';
 import { StayRegisterController } from './stay-register.controller';
+import { STAY_ERROR } from './stay-register.codes';
 import { StayRegisterService } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
 
@@ -504,6 +505,31 @@ run(
           entry: expected,
           record: expected,
         });
+      });
+
+      it('a day of receipt that the linked entry could not be saved with is refused, the record unchanged (BR-27)', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId, '1972-03-10');
+        const before = await entryOf(entry.id);
+
+        // After the suspension decision of 10/03/1972.
+        await expect(
+          editIncident(incidentId, { ngayTiepNhanNguonTin: '1972-04-01' }),
+        ).rejects.toMatchObject({
+          code: STAY_ERROR.DECISION_DATE_BEFORE_RECEIPT,
+        });
+        // Before the day of the offence of 08/03/1970.
+        await expect(
+          editIncident(incidentId, { ngayTiepNhanNguonTin: '1970-01-01' }),
+        ).rejects.toMatchObject({ code: STAY_ERROR.OCCURRED_AFTER_RECEIPT });
+
+        expect(iso((await incidentOf(incidentId)).ngayTiepNhanNguonTin)).toBe(
+          '1971-02-01',
+        );
+        expect(await entryOf(entry.id)).toEqual(before);
       });
 
       it('changing the day of receipt on the record changes it on the entry', async () => {

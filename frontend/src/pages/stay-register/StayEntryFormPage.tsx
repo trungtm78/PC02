@@ -14,6 +14,7 @@ import { AlertCircle, AlertTriangle, Info, Loader2, RotateCcw, Save, Trash2 } fr
 import { CheDoXemProvider } from '@/components/form/CheDoXem';
 import { CrimeSelect } from '@/components/CrimeSelect';
 import { FKSelect } from '@/components/FKSelect';
+import { MultiFKSelect } from '@/components/MultiFKSelect';
 import { FormActionBar } from '@/components/shared/FormActionBar';
 import { Modal } from '@/components/shared/Modal';
 import {
@@ -32,6 +33,7 @@ import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
   STAY_MAX_LENGTH,
+  STAY_REASON_CATALOG,
   changedFields,
   createSignature,
   duplicateOf,
@@ -47,10 +49,12 @@ import {
   type StayFormField,
   type StayFormState,
   type StayListHandoff,
+  type StayTextField,
 } from '@/features/stay-register/formModel';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayEntryDetail } from '@/features/stay-register/types';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayTeams } from '@/features/stay-register/useStayChoices';
+import { useCatalog } from '@/hooks/useCatalog';
 import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { useOfficerOptions } from '@/hooks/useOfficerOptions';
@@ -82,6 +86,7 @@ const FIELD_ORDER: readonly StayFormField[] = [
   'prosecutionDecisionDate',
   'decisionNumber',
   'decisionDate',
+  'reasonCodes',
   'legalBasisClause',
   'legalBasisContent',
   'fileStatusId',
@@ -211,6 +216,8 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   }, [ownTeam]);
   const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, form.recordKind);
   const results = useStayDirectory(STAY_FORM_DIRECTORY.RESOLUTION_RESULT, form.recordKind);
+  // A legal catalogue, built in: before a kind is chosen the cell is hidden, so either will do.
+  const reasons = useCatalog(STAY_REASON_CATALOG[form.recordKind || StayRecordKind.INCIDENT]);
 
   const canEdit = !!detail && may('edit');
   const canDelete =
@@ -368,7 +375,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const editAction = (at: '' | '-bottom') =>
     mode === 'view' && canEdit ? { label: L.form.edit, testId: `stay-edit${at}`, onClick: () => navigate(paths.edit(detail.id)) } : undefined;
 
-  const text = (field: StayFormField, multiline = false) => {
+  const text = (field: StayTextField, multiline = false) => {
     const props = {
       'data-testid': `stay-${field}`,
       value: form[field],
@@ -383,7 +390,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       </Cell>
     );
   };
-  const date = (field: StayFormField) => (
+  const date = (field: StayTextField) => (
     <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]}>
       <input
         type="date"
@@ -397,7 +404,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     </Cell>
   );
   const choice = (
-    field: StayFormField,
+    field: StayTextField,
     options: Option[],
     extra: { loading?: boolean; disabled?: boolean; failed?: boolean; retry?: () => void; hint?: string } = {},
   ) => (
@@ -427,7 +434,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     </div>
   );
   /** The option lists, each with the stored value when the list no longer offers it (AC-11 view and edit). */
-  const stored = (field: StayFormField) => (form[field] === start[field] ? start[field] : '');
+  const stored = (field: StayTextField) => (form[field] === start[field] ? start[field] : '');
   // Only a stored entry has values of its own to keep showing; a new form offers what the lists offer.
   const teamOptions = detail ? withStored(teams.data ?? [], stored('assignedTeamId'), detail.assignedTeam?.name) : (teams.data ?? []);
   const officerOptions = detail
@@ -436,7 +443,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const fileStatusOptions = detail ? withStored(fileStatuses.options, stored('fileStatusId'), detail.fileStatus?.name) : fileStatuses.options;
   const resultOptions = detail ? withStored(results.options, stored('resolutionResultId'), detail.resolutionResult?.name) : results.options;
   const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
-  const shown = (field: StayFormField) => isShown(field, form.recordKind);
+  const shown = (field: StayFormField) => isShown(field, form.recordKind, register);
 
   return (
     // Not a form element: the shortcuts are the page's; the key handler is the "next error" shortcut.
@@ -521,9 +528,11 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
                 value={form.recordKind}
                 options={KIND_OPTIONS}
                 disabled={!isNew || register === StayRegisterKind.DISCONTINUATION}
-                // "Kết quả giải quyết" is a list per kind of record: a result of the other kind would be refused.
+                // "Kết quả giải quyết" and the reasons are lists per kind of record: one of the other kind would be refused.
                 onChange={(value) =>
-                  setForm((f) => (value === f.recordKind ? f : { ...f, recordKind: value as StayRecordKind | '', resolutionResultId: '' }))
+                  setForm((f) =>
+                    value === f.recordKind ? f : { ...f, recordKind: value as StayRecordKind | '', resolutionResultId: '', reasonCodes: [] },
+                  )
                 }
               />
             </div>
@@ -588,6 +597,19 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
             {shown('prosecutionDecisionDate') && date('prosecutionDecisionDate')}
             {text('decisionNumber')}
             {date('decisionDate')}
+            {shown('reasonCodes') && (
+              <div className="md:col-span-2" data-testid="stay-field-reasonCodes">
+                <MultiFKSelect
+                  testId="stay-reasonCodes"
+                  label={F.reasonCodes}
+                  values={form.reasonCodes}
+                  options={reasons.options.map((option) => ({ value: option.code, label: option.label }))}
+                  error={errors.reasonCodes}
+                  disabled={!editable('reasonCodes')}
+                  onChange={(value) => set('reasonCodes', value)}
+                />
+              </div>
+            )}
             {text('legalBasisClause')}
           </div>
           {text('legalBasisContent', true)}

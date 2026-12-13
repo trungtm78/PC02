@@ -58,6 +58,13 @@ import {
 } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { openLegacySuspensionIfMissing } from './stay-legacy-entry';
+import {
+  caseDiscontinuationColumns,
+  caseSuspensionColumns,
+  incidentSuspensionColumns,
+  legacyBasisText,
+  type DecisionCells,
+} from './stay-record-columns';
 import { readStaySettings } from './stay-settings';
 import { assertEntryUnchanged } from './stay-entry-stamp';
 
@@ -148,6 +155,8 @@ export interface RestoreIncidentInput {
   restoreResult?: KetQuaPhucHoiVuViec | null;
   /** Where the incident goes back to when its status before is unknown (AC-38): Đang xác minh or Đã phân công. */
   chosenStatus?: string | null;
+  /** The caller's right to restore, asked of the incident once it is locked and before anything is written. */
+  assertReach?: (incident: Incident) => Promise<void>;
   /** The legacy status door (BR-31): a body without a basis is still taken, the basis left empty. */
   basisOptional?: boolean;
   /**
@@ -394,17 +403,6 @@ export function calendarDay(value: Date | null | undefined): Date | null {
   if (value === null || value === undefined) return null;
   const day = ngayVN(value);
   return day === '' ? value : new Date(`${day}T00:00:00.000Z`);
-}
-
-/** The basis as the single legacy column holds it: the clause and its content, the blank ones left out. */
-function legacyBasisText(
-  clause: string | null,
-  content: string | null,
-): string | null {
-  const parts = [clause, content].filter(
-    (part): part is string => part !== null,
-  );
-  return parts.length > 0 ? parts.join(': ') : null;
 }
 
 /** Codes the database reports a unique violation with: Prisma's, and PostgreSQL's through the driver adapter. */
@@ -788,10 +786,12 @@ export class StayRegisterService {
       where: { id: incident.id },
       data: {
         status: IncidentStatus.TAM_DINH_CHI,
-        soQuyetDinhTamDinhChiVV: values.decisionNumber,
-        ngayTamDinhChiVV: values.legacyDecisionDate,
-        lyDoTamDinhChiVuViec: values.reasonCodes,
-        canCuTamDinhChi: values.legacyBasis,
+        ...incidentSuspensionColumns({
+          decisionNumber: values.decisionNumber,
+          decisionDate: values.legacyDecisionDate,
+          reasonCodes: values.reasonCodes,
+          basisText: values.legacyBasis,
+        }),
         soLanTamDinhChiVV: counterAfterOpening(
           incident.soLanTamDinhChiVV,
           sequenceNo,
@@ -908,6 +908,7 @@ export class StayRegisterService {
       SETTINGS_KEY.THOI_HAN_PHUC_HOI,
     );
     const incident = await lockIncident(tx, input.incidentId);
+    await input.assertReach?.(incident);
     // The years of the limitation, read before anything is written: they judge an entry that holds no date (BR-32).
     const { limitationYears } = await readStaySettings(tx);
 
@@ -1336,21 +1337,21 @@ export class StayRegisterService {
     const entry = opened;
     const linked = previousEntryId === null ? {} : { previousEntryId };
 
+    const cells = {
+      decisionNumber: values.decisionNumber,
+      decisionDate: values.decisionDate,
+      reasonCodes: values.reasonCodes as LyDoTamDinhChiVuAn[],
+      basisText: values.legacyBasis,
+    };
     const columns = suspension
       ? {
-          soQuyetDinhTamDinhChi: values.decisionNumber,
-          ngayTamDinhChi: values.decisionDate,
-          lyDoTamDinhChiVuAn: values.reasonCodes as LyDoTamDinhChiVuAn[],
-          canCuTamDinhChiVuAn: values.legacyBasis,
+          ...caseSuspensionColumns(cells),
           soLanTamDinhChi: counterAfterOpening(
             record.soLanTamDinhChi,
             sequenceNo,
           ),
         }
-      : {
-          soQDDinhChiVuAn: values.decisionNumber,
-          ngayDinhChiVuAn: values.decisionDate,
-        };
+      : caseDiscontinuationColumns(cells);
     await tx.case.update({
       where: { id: record.id },
       data: {
@@ -2144,6 +2145,76 @@ export async function writeRecordReview(
     where: { id: record.id },
     data: { daRaSoat: reviewed, ngayRaSoat: reviewedOn },
   });
+}
+
+/**
+ * The decision of `entry`, as just edited at the register (`changed`: the cells that edit changed), written on its
+ * record (BR-21, AC-30): `PUT /incidents/:id` ignores these columns (BR-40), so nothing else can correct them. Only the
+ * record's CURRENT entry of the register writes: the one opened last among those that still stand (not merged away, not
+ * closed by reconciliation); an older one is history (BR-34, AC-123). Here for the same reason as
+ * `writeRecordLimitation`.
+ *
+ * @returns the record and the columns written; `null` when the edit writes none.
+ */
+export async function writeRecordDecision(
+  tx: Tx,
+  entry: StayEntry,
+  changed: readonly string[],
+): Promise<{ record: StayRecordRef; columns: string[] } | null> {
+  const record: StayRecordRef | null = entry.incidentId
+    ? { kind: StayRecordKind.INCIDENT, id: entry.incidentId }
+    : entry.caseId
+      ? { kind: StayRecordKind.CASE, id: entry.caseId }
+      : null;
+  if (record === null) return null;
+  const incident = record.kind === StayRecordKind.INCIDENT;
+
+  const cells: DecisionCells = {
+    ...(changed.includes('decisionNumber') && {
+      decisionNumber: entry.decisionNumber,
+    }),
+    ...(changed.includes('decisionDate') && {
+      decisionDate: entry.decisionDate,
+    }),
+    ...(changed.includes('reasonCodes') && { reasonCodes: entry.reasonCodes }),
+    ...((changed.includes('legalBasisClause') ||
+      changed.includes('legalBasisContent')) && {
+      basisText: legacyBasisText(
+        entry.legalBasisClause,
+        entry.legalBasisContent,
+      ),
+    }),
+  };
+  // The reasons are codes of the catalogue of the record's kind, as the edit checked them.
+  const incidentData = incidentSuspensionColumns(
+    cells as DecisionCells<LyDoTamDinhChiVuViec>,
+  );
+  const caseData =
+    entry.register === StayRegisterKind.SUSPENSION
+      ? caseSuspensionColumns(cells as DecisionCells<LyDoTamDinhChiVuAn>)
+      : caseDiscontinuationColumns(cells);
+  const columns = Object.keys(incident ? incidentData : caseData);
+  if (columns.length === 0) return null;
+
+  const current = await tx.stayEntry.findFirst({
+    where: {
+      ...(incident ? { incidentId: record.id } : { caseId: record.id }),
+      register: entry.register,
+      status: {
+        notIn: [StayEntryStatus.MERGED, StayEntryStatus.RECONCILED],
+      },
+    },
+    orderBy: [{ sequenceNo: 'desc' }, { createdAt: 'desc' }],
+    select: { id: true },
+  });
+  if (current?.id !== entry.id) return null;
+
+  if (incident) {
+    await tx.incident.update({ where: { id: record.id }, data: incidentData });
+  } else {
+    await tx.case.update({ where: { id: record.id }, data: caseData });
+  }
+  return { record, columns };
 }
 
 /**

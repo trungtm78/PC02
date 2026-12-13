@@ -349,6 +349,16 @@ describe('lifecycle of an entry (SPEC 7.2)', () => {
       }
     });
 
+    it('a restored entry is told to archive it, linked or not (AC-71)', () => {
+      for (const everLinked of [true, false]) {
+        expect(
+          thrown(() =>
+            assertCanDelete({ ...hand, status: RESTORED, everLinked }, 'PLAIN'),
+          ).code,
+        ).toBe(STAY_ERROR.DELETE_NOT_ACTIVE);
+      }
+    });
+
     it('a plain delete refuses an entry that came from a record, a legacy load, or has ended', () => {
       for (const source of [
         StaySource.FROM_INCIDENT,

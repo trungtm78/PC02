@@ -15,6 +15,11 @@ import {
   type StatusWriterEntry,
   type WriteCounts,
 } from './stay-status-writers.allowlist';
+import {
+  caseDiscontinuationColumns,
+  caseSuspensionColumns,
+  incidentSuspensionColumns,
+} from './stay-record-columns';
 
 /**
  * GATE: one door into and out of Tạm đình chỉ (SPEC BR-03, BR-40, BR-41, AC-116).
@@ -177,6 +182,20 @@ function enclosingFunction(node: ts.Node): string {
 const KNOWN_RETURNS: Readonly<Record<string, readonly string[]>> = {
   /** The resolution date, closed or reopened with the status (`common/trang-thai/trang-thai-ket-thuc.ts`). */
   machMocGiaiQuyet: ['ngayGiaiQuyet'],
+  /** The legacy columns of the cells of an entry (`stay-register/stay-record-columns.ts`). */
+  incidentSuspensionColumns: [
+    'soQuyetDinhTamDinhChiVV',
+    'ngayTamDinhChiVV',
+    'lyDoTamDinhChiVuViec',
+    'canCuTamDinhChi',
+  ],
+  caseSuspensionColumns: [
+    'soQuyetDinhTamDinhChi',
+    'ngayTamDinhChi',
+    'lyDoTamDinhChiVuAn',
+    'canCuTamDinhChiVuAn',
+  ],
+  caseDiscontinuationColumns: ['soQDDinhChiVuAn', 'ngayDinhChiVuAn'],
 };
 
 /** The body a variable is looked up in: the nearest function, else the file. */
@@ -951,6 +970,23 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
         }
       }
       expect([...keys]).toEqual([...KNOWN_RETURNS.machMocGiaiQuyet]);
+      const cells = {
+        decisionNumber: null,
+        decisionDate: null,
+        reasonCodes: [],
+        basisText: null,
+      };
+      for (const [name, helper] of Object.entries({
+        incidentSuspensionColumns,
+        caseSuspensionColumns,
+        caseDiscontinuationColumns,
+      })) {
+        expect([name, Object.keys(helper(cells))]).toEqual([
+          name,
+          KNOWN_RETURNS[name],
+        ]);
+        expect(Object.keys(helper({}))).toEqual([]);
+      }
     });
 
     it('sees the writers at all: the legacy status door, the register door and the creation of an incident', () => {

@@ -109,3 +109,9 @@ describe('explainStayError', () => {
     expect(explainStayError(new Error('boom'))).toEqual({ message: L.unknownError, conflict: false, details: [] });
   });
 });
+
+describe('a delete that is refused invites to archive (AC-71)', () => {
+  it.each(['STAY_DELETE_EVER_LINKED', 'STAY_DELETE_NOT_ACTIVE'] as const)('%s', (code) => {
+    expect(L.errors[code]).toMatch(/lưu trữ/i);
+  });
+});

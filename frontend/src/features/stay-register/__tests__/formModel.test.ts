@@ -316,3 +316,33 @@ describe('the signature of a new entry', () => {
     expect(createSignature(filled(), SUSPENSION)).not.toBe(createSignature(filled({ content: 'khác' }), SUSPENSION));
   });
 });
+
+describe('"Lý do": the reasons of a suspension, several allowed (SPEC 7.1)', () => {
+  const stored = entry({ reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH'] });
+
+  it('is read from the entry, empty on a new form', () => {
+    expect(formFromEntry(stored).reasonCodes).toEqual(['CHUA_CO_KET_QUA_GIAM_DINH']);
+    expect(emptyStayForm(SUSPENSION, {}).reasonCodes).toEqual([]);
+  });
+
+  it('is sent by a new entry only when something is chosen', () => {
+    const blankForm = { ...emptyStayForm(SUSPENSION, {}), recordKind: INCIDENT };
+    expect(toCreateInput(blankForm, SUSPENSION, { requestKey: 'k' })).not.toHaveProperty('reasonCodes');
+    expect(toCreateInput({ ...blankForm, reasonCodes: ['BAT_KHA_KHANG'] }, SUSPENSION, { requestKey: 'k' }).reasonCodes).toEqual([
+      'BAT_KHA_KHANG',
+    ]);
+  });
+
+  it('is sent by an edit only when the choice changed, an emptied one as an empty list', () => {
+    const start = formFromEntry(stored);
+    expect(changedFields(start, { ...start, reasonCodes: [...start.reasonCodes] })).toEqual({});
+    expect(changedFields(start, { ...start, reasonCodes: ['BAT_KHA_KHANG'] })).toEqual({ reasonCodes: ['BAT_KHA_KHANG'] });
+    expect(changedFields(start, { ...start, reasonCodes: [] })).toEqual({ reasonCodes: [] });
+  });
+
+  it('has no cell in the discontinuation register, which has no catalogue of reasons', () => {
+    expect(isShown('reasonCodes', CASE, DISCONTINUATION)).toBe(false);
+    expect(isShown('reasonCodes', CASE, SUSPENSION)).toBe(true);
+    expect(isShown('reasonCodes', '', SUSPENSION)).toBe(false);
+  });
+});

@@ -169,21 +169,56 @@ const HAND_ENTERED: readonly StaySource[] = [
  * BR-19: nothing that was ever linked is deleted. A plain delete is further for an ACTIVE entry typed by hand or
  * imported from Excel; the administrator's delete with data reaches an unlinked entry in any status, of any source.
  * The administrator's right itself, and the typing back of the code, are the service's.
+ * An ended entry deleted plainly is refused as ended first, linked or not: that refusal invites to archive it (AC-71).
  */
 export function assertCanDelete(
   entry: { source: StaySource; status: StayEntryStatus; everLinked: boolean },
   mode: DeleteMode,
 ): void {
-  if (entry.everLinked) throw new StayRuleError(STAY_ERROR.DELETE_EVER_LINKED);
-  if (mode === 'WITH_DATA') return;
-  if (!HAND_ENTERED.includes(entry.source))
-    throw new StayRuleError(STAY_ERROR.DELETE_SOURCE_NOT_HAND_ENTERED, {
-      source: entry.source,
-    });
-  if (entry.status !== ACTIVE)
+  const plain = mode === 'PLAIN';
+  if (plain && entry.status !== ACTIVE)
     throw new StayRuleError(STAY_ERROR.DELETE_NOT_ACTIVE, {
       status: entry.status,
     });
+  if (entry.everLinked) throw new StayRuleError(STAY_ERROR.DELETE_EVER_LINKED);
+  if (plain && !HAND_ENTERED.includes(entry.source))
+    throw new StayRuleError(STAY_ERROR.DELETE_SOURCE_NOT_HAND_ENTERED, {
+      source: entry.source,
+    });
+}
+
+// ── Cells of a case under legal governance (BR-20) ──────────────────────────────────────────────────────────────
+
+/** Whether a case was taken under legal governance: the same three marks `PUT /cases/:id` reads (`cases.service.ts`). */
+export function isCaseUnderGovernance(record: {
+  governanceRuleVersionId: string | null;
+  fieldDefinitionVersionId: string | null;
+  governanceRevision: number;
+}): boolean {
+  return (
+    !!record.governanceRuleVersionId ||
+    !!record.fieldDefinitionVersionId ||
+    record.governanceRevision > 0
+  );
+}
+
+/** Number, date and grounds (reasons and basis) of the decision: a legal action changes them, not the register. */
+const GOVERNED_CELLS: ReadonlySet<string> = new Set([
+  'decisionNumber',
+  'decisionDate',
+  'reasonCodes',
+  'legalBasisClause',
+  'legalBasisContent',
+]);
+
+/** Refuses the cells among `changed` that the register may not change on an entry of a governed case. */
+export function assertGovernedCellsKept(changed: readonly string[]): void {
+  const refused = changed.filter((field) => GOVERNED_CELLS.has(field));
+  if (refused.length > 0)
+    throw new StayRuleError(
+      STAY_ERROR.DECISION_GOVERNED_BY_CASE,
+      ...refused.map((field) => ({ field })),
+    );
 }
 
 // ── Where a restored incident goes back to (BR-05) ──────────────────────────────────────────────────────────────

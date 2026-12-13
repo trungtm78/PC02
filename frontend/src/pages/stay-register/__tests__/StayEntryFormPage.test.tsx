@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { stayRegisterApi } from '@/features/stay-register/api';
 import type { StayEntryDetail } from '@/features/stay-register/types';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { CATALOG_LEGAL } from '@/shared/catalog/catalog.generated';
 import { StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
 import StayEntryFormPage from '../StayEntryFormPage';
 
@@ -898,5 +899,66 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     await screen.findByTestId('stay-form');
     expect(screen.queryByTestId('stay-restored-note-only')).not.toBeInTheDocument();
     expect(screen.getByTestId('stay-content')).not.toHaveAttribute('readonly');
+  });
+});
+
+describe('"Lý do" on the form (SPEC L3, 7.1)', () => {
+  const reasonsOf = (key: 'LY_DO_TAM_DINH_CHI_VU_VIEC' | 'LY_DO_TAM_DINH_CHI_VU_AN') => CATALOG_LEGAL[key];
+
+  it('a new incident entry chooses several reasons of the incident catalogue and saves them', async () => {
+    stay.create.mockResolvedValue({ entry: { id: 'e9', code: 'TDC-2026-00009' }, created: true } as never);
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    const [first, second] = reasonsOf('LY_DO_TAM_DINH_CHI_VU_VIEC');
+    await choose('stay-reasonCodes', first.code);
+    fireEvent.click(screen.getByTestId(`stay-reasonCodes-option-${second.code}`));
+    fireEvent.click(screen.getByTestId('stay-save'));
+    await waitFor(() => expect(stay.create).toHaveBeenCalled());
+    expect(stay.create.mock.calls[0][0].reasonCodes).toEqual([first.code, second.code]);
+  });
+
+  it('a case entry offers the case catalogue, and changing the kind empties the choice', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    const incidentReason = reasonsOf('LY_DO_TAM_DINH_CHI_VU_VIEC')[0];
+    const caseReason = reasonsOf('LY_DO_TAM_DINH_CHI_VU_AN')[0];
+    await choose('stay-recordKind', INCIDENT);
+    await choose('stay-reasonCodes', incidentReason.code);
+    expect(screen.getByTestId(`stay-reasonCodes-chip-${incidentReason.code}`)).toBeInTheDocument();
+    // A click elsewhere closes the open list (it listens to the mouse going down).
+    fireEvent.mouseDown(document.body);
+    await choose('stay-recordKind', CASE);
+    expect(screen.queryByTestId(`stay-reasonCodes-chip-${incidentReason.code}`)).not.toBeInTheDocument();
+    await choose('stay-reasonCodes', caseReason.code);
+    expect(screen.getByTestId(`stay-reasonCodes-chip-${caseReason.code}`)).toHaveTextContent(caseReason.label);
+  });
+
+  it('reading an entry shows its reasons and lets nothing be changed; editing sends the new choice', async () => {
+    const [first, second] = reasonsOf('LY_DO_TAM_DINH_CHI_VU_VIEC');
+    stay.get.mockResolvedValue(detail({ reasonCodes: [first.code] }));
+    stay.update.mockResolvedValue({ id: 'e1' } as never);
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId(`stay-reasonCodes-chip-${first.code}`)).toHaveTextContent(first.label);
+    expect(screen.getByTestId('stay-reasonCodes-trigger')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByTestId(`stay-reasonCodes-chip-remove-${first.code}`)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('stay-edit'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1/edit'));
+    await choose('stay-reasonCodes', second.code);
+    fireEvent.click(screen.getByTestId('stay-save'));
+    await waitFor(() => expect(stay.update).toHaveBeenCalled());
+    expect(stay.update.mock.calls[0][1]).toEqual({ reasonCodes: [first.code, second.code] });
+  });
+
+  it('a restored entry keeps its reasons locked', async () => {
+    const [first] = reasonsOf('LY_DO_TAM_DINH_CHI_VU_VIEC');
+    stay.get.mockResolvedValue(detail({ reasonCodes: [first.code], status: 'RESTORED' }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    expect(await screen.findByTestId('stay-reasonCodes-trigger')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('the discontinuation register has no cell for reasons', async () => {
+    renderAt('/so-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    expect(screen.queryByTestId('stay-field-reasonCodes')).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ForbiddenException } from '@nestjs/common';
 import { IncidentStatus, type Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
@@ -471,6 +472,35 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
       });
       expect(changes.map((c) => c.field)).toEqual(['note']);
     });
+  });
+
+  it('judges the right to change the incident on the locked row: an assignment committed just before the lock refuses it', async () => {
+    const incidentId = await make();
+    const { entry } = await suspend(incidentId);
+    // Another person moves the incident out of reach after the command read it and before the door locks it.
+    const spy = jest
+      .spyOn(door, 'restoreIncident')
+      .mockImplementationOnce(async (...args) => {
+        await scratch.db.incident.update({
+          where: { id: incidentId },
+          data: { assignedTeamId: id.B },
+        });
+        // The once-only replacement is spent: this is the door itself.
+        return door.restoreIncident(...args);
+      });
+
+    await expect(
+      restore(entry.id, entry.updatedAt, {}, changesA()),
+    ).rejects.toThrow(ForbiddenException);
+
+    spy.mockRestore();
+    expect((await incidentOf(incidentId)).status).toBe(S.TAM_DINH_CHI);
+    expect((await entryOf(entry.id)).status).toBe('ACTIVE');
+    expect(
+      (await historyOf(incidentId)).filter(
+        (row) => row.toStatus === S.PHUC_HOI_NGUON_TIN,
+      ),
+    ).toHaveLength(0);
   });
 
   it('restores here only an entry linked to an incident', async () => {
