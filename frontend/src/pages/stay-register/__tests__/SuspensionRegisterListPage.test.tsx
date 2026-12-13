@@ -117,7 +117,8 @@ let rows: Record<StayRecordKind, StayListItem[]>;
 function answer(q: StayListQuery) {
   // The search by code (`ma~…`) the list uses to pin an entry just saved; any other tag finds nothing here.
   const byCode = q.tk?.length === 1 && q.tk[0].startsWith('ma~') ? q.tk[0].slice(3) : null;
-  const all = byCode !== null ? rows[q.recordKind].filter((r) => r.code === byCode) : q.tk?.length ? [] : rows[q.recordKind];
+  const all =
+    byCode !== null ? rows[q.recordKind].filter((r) => r.code === byCode) : q.tk?.length ? [] : rows[q.recordKind];
   const page = q.page ?? 1;
   return Promise.resolve({ items: all.slice((page - 1) * 20, page * 20), total: all.length, page, pageSize: 20 });
 }
@@ -130,7 +131,9 @@ function choices(url: string, config?: { params?: { type?: string } }) {
     return Promise.resolve({ data: { data: [{ id: `d-${config?.params?.type}`, name }] } });
   }
   if (url.startsWith('/crimes'))
-    return Promise.resolve({ data: { data: [{ id: 'cr1', code: '173', name: 'Tội trộm cắp tài sản', articleNo: 173 }] } });
+    return Promise.resolve({
+      data: { data: [{ id: 'cr1', code: '173', name: 'Tội trộm cắp tài sản', articleNo: 173 }] },
+    });
   if (url === '/admin/users')
     return Promise.resolve({ data: { data: [{ id: 'u1', firstName: 'An', lastName: 'Nguyễn Văn' }], total: 1 } });
   return Promise.resolve({ data: [] });
@@ -155,7 +158,9 @@ function Where() {
 function RecordStub() {
   const navigate = useNavigate();
   const back = () =>
-    navigate('/so-tam-dinh-chi' + listSearchFor(sessionStorage.getItem(stayListSearchKey('SUSPENSION')) ?? '', INCIDENT));
+    navigate(
+      '/so-tam-dinh-chi' + listSearchFor(sessionStorage.getItem(stayListSearchKey('SUSPENSION')) ?? '', INCIDENT),
+    );
   return (
     <>
       <Where />
@@ -327,7 +332,10 @@ describe('the three empty states of the list are three different answers (AC-09,
     rows = { INCIDENT: [], CASE: [] };
     open();
     const state = await emptyState();
-    expect(state).toHaveTextContent('Sổ chưa có bản ghi Vụ việc nào');
+    // Only ACTIVE entries are listed by default: the register may hold ended ones.
+    expect(state).toHaveTextContent('Sổ không có bản ghi Vụ việc nào đang hiệu lực');
+    expect(state).not.toHaveTextContent('chưa có bản ghi');
+    expect(state).toHaveTextContent('Trạng thái bản ghi');
     fireEvent.click(within(state).getByRole('button', { name: L.list.create }));
     expect(await screen.findByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/new');
   });
@@ -392,6 +400,8 @@ describe('the create button follows the write permission of the register', () =>
     open();
     const state = await screen.findByTestId('list-page-shell-table-empty');
     expect(state).toHaveTextContent(L.list.emptyReadOnly);
+    expect(state).toHaveTextContent('đang hiệu lực');
+    expect(state).toHaveTextContent('Trạng thái bản ghi');
     expect(screen.queryByTestId('stay-create')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: L.list.create })).not.toBeInTheDocument();
   });
@@ -400,7 +410,11 @@ describe('the create button follows the write permission of the register', () =>
 describe('back from the form (AC-16, AC-70)', () => {
   it('says the entry was saved and highlights its row', async () => {
     rows.INCIDENT = [item(), item({ id: 'e2', code: 'TDC-2026-00042' })];
-    open({ pathname: '/so-tam-dinh-chi', search: '?stdc_loai=INCIDENT', state: { stayEntrySaved: { id: 'e2', code: 'TDC-2026-00042' } } });
+    open({
+      pathname: '/so-tam-dinh-chi',
+      search: '?stdc_loai=INCIDENT',
+      state: { stayEntrySaved: { id: 'e2', code: 'TDC-2026-00042' } },
+    });
     expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.saved('TDC-2026-00042'));
     expect(await row('e2')).toHaveClass(STAY_SAVED_ROW_CLASS);
     expect(await row('e1')).not.toHaveClass(STAY_SAVED_ROW_CLASS);
@@ -415,7 +429,11 @@ describe('back from the form (AC-16, AC-70)', () => {
     rows.INCIDENT = Array.from({ length: 25 }, (_, i) =>
       item({ id: `r${i + 1}`, code: `TDC-2026-${String(i + 1).padStart(5, '0')}` }),
     );
-    open({ pathname: '/so-tam-dinh-chi', search: '?stdc_loai=INCIDENT', state: { stayEntrySaved: { id: 'r25', code: 'TDC-2026-00025' } } });
+    open({
+      pathname: '/so-tam-dinh-chi',
+      search: '?stdc_loai=INCIDENT',
+      state: { stayEntrySaved: { id: 'r25', code: 'TDC-2026-00025' } },
+    });
     const pinned = await row('r25');
     expect(pinned).toHaveClass(STAY_SAVED_ROW_CLASS);
     expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.savedPinned('TDC-2026-00025'));
@@ -424,14 +442,19 @@ describe('back from the form (AC-16, AC-70)', () => {
     expect(ids).toHaveLength(21);
   });
 
-  it('a saved entry pinned because the search tags leave it out is said so, not blamed on the order', async () => {
+  it('a saved entry pinned under filters is not said to fail them: it may match and sit on another page', async () => {
+    rows.INCIDENT = Array.from({ length: 25 }, (_, i) =>
+      item({ id: `r${i + 1}`, code: `TDC-2026-${String(i + 1).padStart(5, '0')}` }),
+    );
     open({
       pathname: '/so-tam-dinh-chi',
-      search: '?stdc_loai=INCIDENT&stdc_tk=noiDung~xyz',
-      state: { stayEntrySaved: { id: 'e1', code: 'TDC-2026-00001' } },
+      search: '?stdc_loai=INCIDENT&stdc_canh_bao=RED',
+      state: { stayEntrySaved: { id: 'r25', code: 'TDC-2026-00025' } },
     });
-    expect(await row('e1')).toHaveClass(STAY_SAVED_ROW_CLASS);
-    expect(screen.getByTestId('stay-list-notice')).toHaveTextContent(L.list.savedPinnedFiltered('TDC-2026-00001'));
+    expect(await row('r25')).toHaveClass(STAY_SAVED_ROW_CLASS);
+    const notice = screen.getByTestId('stay-list-notice');
+    expect(notice).toHaveTextContent('không nằm ở trang đầu của danh sách đang xem (do bộ lọc hoặc thứ tự sắp xếp)');
+    expect(notice).not.toHaveTextContent('không khớp');
   });
 
   it('keeps where the list is, for the form to come back to it (I-4)', async () => {
@@ -468,7 +491,10 @@ const press = (key: string, code: string, extra: Record<string, boolean> = { alt
   fireEvent.keyDown(document.body, { key, code, ...extra });
 /** The query of the last page asked for one kind of record. */
 const lastQuery = (kind: StayRecordKind = INCIDENT) =>
-  list.mock.calls.map(([q]) => q).filter((q) => q.recordKind === kind).at(-1);
+  list.mock.calls
+    .map(([q]) => q)
+    .filter((q) => q.recordKind === kind)
+    .at(-1);
 const choose = (testId: string, value: string) => {
   fireEvent.click(screen.getByTestId(`${testId}-trigger`));
   fireEvent.click(screen.getByTestId(`${testId}-option-${value}`));
@@ -575,12 +601,27 @@ describe('the filter panel (AC-06)', () => {
     ]) {
       expect(screen.getByTestId(`${id}-trigger`)).toBeInTheDocument();
     }
-    for (const id of ['filter-gan-ho-so', 'filter-chua-tinh', 'filter-thieu-qd', 'filter-thieu-tt', 'filter-thieu-can-bo', 'filter-chua-co-don-vi']) {
+    for (const id of [
+      'filter-gan-ho-so',
+      'filter-chua-tinh',
+      'filter-thieu-qd',
+      'filter-thieu-tt',
+      'filter-thieu-can-bo',
+      'filter-chua-co-don-vi',
+    ]) {
       expect(screen.getByTestId(`${id}-trigger`)).toBeInTheDocument();
     }
     expect(container.querySelector('select, datalist')).toBeNull();
     // No list of import batches yet: the box appears only when the address already names one.
     expect(screen.queryByTestId('filter-luot-nhap-trigger')).not.toBeInTheDocument();
+  });
+
+  it('says what an empty status box means: entries in effect only, unlike the other boxes', async () => {
+    open();
+    await row('e1');
+    expect(screen.getByTestId('filter-status-trigger')).toHaveTextContent('Mặc định: Đang hiệu lực');
+    expect(screen.getByTestId('filter-status-trigger')).not.toHaveTextContent('Tất cả');
+    expect(screen.getByTestId('filter-canh-bao-trigger')).toHaveTextContent('— Tất cả —');
   });
 
   it('names the choices as their routes give them', async () => {
@@ -622,8 +663,12 @@ describe('the filter panel (AC-06)', () => {
   });
 
   it('nothing for the filters: "no result", not an empty register, and its button clears them all', async () => {
-    list.mockImplementation((q) => (q.severity ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }) : answer(q)));
-    open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_phan_loai=NGHIEM_TRONG&stdc_tk=noiDung~x&stdc_page=3&stdc_sort=code&stdc_dir=asc');
+    list.mockImplementation((q) =>
+      q.severity ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }) : answer(q),
+    );
+    open(
+      '/so-tam-dinh-chi?stdc_loai=CASE&stdc_phan_loai=NGHIEM_TRONG&stdc_tk=noiDung~x&stdc_page=3&stdc_sort=code&stdc_dir=asc',
+    );
     const state = await screen.findByTestId('list-page-shell-table-empty-filtered');
     fireEvent.click(within(state).getByRole('button', { name: 'Xóa bộ lọc' }));
     await row('c1');
@@ -663,13 +708,21 @@ describe('the filter panel (AC-06)', () => {
     open('/so-tam-dinh-chi?stdc_qd_tu=2026-03-02&stdc_qd_den=2026-03-01');
     await row('e1');
     expect(lastQuery()).toEqual({ register: 'SUSPENSION', recordKind: INCIDENT });
-    expect(screen.getByRole('alert')).toHaveTextContent(L.list.filters.reversed.decisionDate);
+    // Once, and outside the panel, which is closed when the screen opens.
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(L.list.filters.reversed.decisionDate);
+    expect(screen.getByTestId('list-page-shell-toolbar')).not.toContainElement(alert);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Xóa lọc' }));
+    await waitFor(() => expect(where()).toBe('/so-tam-dinh-chi'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('an import batch named in the address is sent, shown and can be taken away', async () => {
     open('/so-tam-dinh-chi?stdc_luot_nhap=batch-000123');
     await waitFor(() => expect(lastQuery()).toMatchObject({ importBatchId: ['batch-000123'] }));
-    expect(screen.getByTestId('filter-luot-nhap-chip-batch-000123')).toHaveTextContent(L.list.filters.batch('batch-000123'));
+    expect(screen.getByTestId('filter-luot-nhap-chip-batch-000123')).toHaveTextContent(
+      L.list.filters.batch('batch-000123'),
+    );
     fireEvent.click(screen.getByTestId('filter-luot-nhap-chip-remove-batch-000123'));
     apply();
     await row('e1');
@@ -737,10 +790,21 @@ describe('a record opened and left again keeps the list as it was (AC-07, QR-24)
     fireEvent.click(within(await row('p20')).getByRole('link', { name: L.list.open('TDC-2026-20') }));
     fireEvent.click(await screen.findByRole('button', { name: way }));
     await row('p20');
-    for (const part of ['stdc_status=ACTIVE&stdc_status=RESTORED', 'stdc_tk=noiDung~x', 'stdc_sort=decisionDate', 'stdc_dir=desc', 'stdc_page=2']) {
+    for (const part of [
+      'stdc_status=ACTIVE&stdc_status=RESTORED',
+      'stdc_tk=noiDung~x',
+      'stdc_sort=decisionDate',
+      'stdc_dir=desc',
+      'stdc_page=2',
+    ]) {
       expect(where()).toContain(part);
     }
-    expect(lastQuery()).toMatchObject({ page: 2, status: ['ACTIVE', 'RESTORED'], sortBy: 'decisionDate', tk: ['noiDung~x'] });
+    expect(lastQuery()).toMatchObject({
+      page: 2,
+      status: ['ACTIVE', 'RESTORED'],
+      sortBy: 'decisionDate',
+      tk: ['noiDung~x'],
+    });
   });
 });
 
@@ -777,7 +841,9 @@ describe('the rows stay while the next ones are read, never those of the other k
   });
 
   it('an empty result being replaced is "loading", not "the register has nothing"', async () => {
-    list.mockImplementation((q) => (q.severity ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }) : answer(q)));
+    list.mockImplementation((q) =>
+      q.severity ? Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }) : answer(q),
+    );
     open('/so-tam-dinh-chi?stdc_phan_loai=NGHIEM_TRONG');
     await screen.findByTestId('list-page-shell-table-empty-filtered');
     const release = holdAnswers();

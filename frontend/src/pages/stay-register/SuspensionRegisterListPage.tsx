@@ -27,7 +27,12 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { explainStayError } from '@/features/stay-register/errors';
 import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
-import { STAY_LIST_FILTERS, reversedRanges, stayFilterQuery, type StayFilterValue } from '@/features/stay-register/list-filters';
+import {
+  STAY_LIST_FILTERS,
+  reversedRanges,
+  stayFilterQuery,
+  type StayFilterValue,
+} from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
@@ -77,6 +82,7 @@ export default function SuspensionRegisterListPage() {
   useEffect(() => {
     sessionStorage.setItem(stayListSearchKey(REGISTER), location.search);
   }, [location.search]);
+  // 'stdc' is written literally here and below: the gate `xoaLocGhiUrlCuoi` reads both prefixes from the source.
   const url = useListPageUrlState('stdc');
   const { setParam, setParams } = url;
   const { permissions } = usePermission();
@@ -85,6 +91,7 @@ export default function SuspensionRegisterListPage() {
   const otherKind = kind === StayRecordKind.CASE ? StayRecordKind.INCIDENT : StayRecordKind.CASE;
   const page = Math.max(1, url.getNumberParam('page', 1));
   const search = useTheTimKiem({ prefix: PREFIX, khai: TIM_KIEM_SO_TAM_DINH_CHI, giaTriChon: TAG_VALUES });
+  // Literal for the same gate: the two prefixes must be one, or "Xóa lọc" misses the panel's keys.
   const listFilters = useListFilters<StayFilterValue>({ prefix: 'stdc', registry: STAY_LIST_FILTERS });
   const applied = listFilters.applied;
   const filterQuery = stayFilterQuery(applied);
@@ -159,6 +166,8 @@ export default function SuspensionRegisterListPage() {
 
   const choices = useStayFilterChoices();
   const reversed = reversedRanges(listFilters.draft);
+  // A range of the address is said outside the panel, which is closed when the screen opens; the panel says the rest.
+  const reversedInAddress = reversedRanges(applied);
   // No list of import batches to choose from: the box only shows the batches the address already names.
   const batches = applied.importBatchId ?? [];
   const showBatches = batches.length > 0 || !!listFilters.draft.importBatchId?.length;
@@ -202,20 +211,25 @@ export default function SuspensionRegisterListPage() {
       />
 
       {(handoff.stayEntrySaved || handoff.stayEntryDeleted) && (
-        <div role="status" data-testid="stay-list-notice" className="mx-6 mt-2 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+        <div
+          role="status"
+          data-testid="stay-list-notice"
+          className="mx-6 mt-2 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800"
+        >
           <CheckCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
           {handoff.stayEntrySaved
             ? pinned
-              ? activeFilterCount > 0
-                ? L.list.savedPinnedFiltered(handoff.stayEntrySaved.code)
-                : L.list.savedPinned(handoff.stayEntrySaved.code)
+              ? L.list.savedPinned(handoff.stayEntrySaved.code)
               : L.list.saved(handoff.stayEntrySaved.code)
             : L.list.deleted(handoff.stayEntryDeleted?.code ?? '')}
         </div>
       )}
 
       {denied ? (
-        <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
+        <div
+          role="alert"
+          className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4"
+        >
           <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-600" aria-hidden="true" />
           <p className="flex-1 text-sm text-red-700">{L.list.forbidden}</p>
           <Link to="/dashboard" className={`text-sm font-medium text-blue-700 hover:underline ${A11Y_FOCUS_RING}`}>
@@ -266,13 +280,19 @@ export default function SuspensionRegisterListPage() {
               }}
               hiddenKeys={showBatches ? undefined : ['importBatchId']}
             >
-              {reversed.map((range) => (
-                <p key={range} role="alert" className="mt-3 text-sm text-red-700">
-                  {L.list.filters.reversed[range]}
-                </p>
-              ))}
+              {reversed
+                .filter((range) => !reversedInAddress.includes(range))
+                .map((range) => (
+                  <p key={range} role="alert" className="mt-3 text-sm text-red-700">
+                    {L.list.filters.reversed[range]}
+                  </p>
+                ))}
               {choices.failed && (
-                <div data-testid="stay-filter-options-failed" role="alert" className="mt-3 flex items-center gap-3 text-sm text-red-700">
+                <div
+                  data-testid="stay-filter-options-failed"
+                  role="alert"
+                  className="mt-3 flex items-center gap-3 text-sm text-red-700"
+                >
                   <span>{L.form.optionsFailed}</span>
                   <button type="button" className={BTN_SECONDARY} onClick={choices.retry}>
                     {L.form.retry}
@@ -281,6 +301,17 @@ export default function SuspensionRegisterListPage() {
               )}
             </Filters>
           </ListPageShell.Toolbar>
+
+          {reversedInAddress.length > 0 && (
+            <div role="alert" className="mx-6 mt-2 flex flex-wrap items-center gap-3 text-sm text-red-700">
+              {reversedInAddress.map((range) => (
+                <p key={range}>{L.list.filters.reversed[range]}</p>
+              ))}
+              <button type="button" className={BTN_SECONDARY} onClick={handleResetFilters}>
+                {L.list.clearFilters}
+              </button>
+            </div>
+          )}
 
           {listQ.isError ? (
             <div role="alert" className="m-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
@@ -304,7 +335,9 @@ export default function SuspensionRegisterListPage() {
               className={listQ.isPlaceholderData ? 'opacity-60' : undefined}
             >
               <ListPageShell.Table<StayListItem>
-                state={waiting ? 'loading' : items.length > 0 ? 'ready' : activeFilterCount > 0 ? 'empty-filtered' : 'empty'}
+                state={
+                  waiting ? 'loading' : items.length > 0 ? 'ready' : activeFilterCount > 0 ? 'empty-filtered' : 'empty'
+                }
                 fixedLayout
                 xuongDong
                 columns={columns}

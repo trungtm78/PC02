@@ -60,7 +60,9 @@ describe('stay register routes', () => {
 
   beforeEach(() => {
     // What a list screen reads once it is open: an empty page.
-    vi.mocked(api.get).mockReset().mockResolvedValue({ data: { items: [], total: 0, page: 1, pageSize: 20 } });
+    vi.mocked(api.get)
+      .mockReset()
+      .mockResolvedValue({ data: { items: [], total: 0, page: 1, pageSize: 20 } });
   });
 
   it.each(SCREENS)('%s opens its screen while the switch is on', async (path, title) => {

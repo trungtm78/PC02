@@ -79,7 +79,8 @@ const several = (key: Several, urlKey: string, testid: string) =>
   field(key, 'multiFkSelect', urlKey, testid, CODES[key]);
 
 export const STAY_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().registerMany([
-  several('status', 'status', 'filter-status'),
+  // Left empty, this box does not mean "all" as the others do: it says what the list then shows.
+  { ...several('status', 'status', 'filter-status'), placeholder: F.statusDefault },
   several('alertLevel', 'canh_bao', 'filter-canh-bao'),
   several('severity', 'phan_loai', 'filter-phan-loai'),
   // The choices of the next five are read from the server by the screen (`dynamicOptions`).

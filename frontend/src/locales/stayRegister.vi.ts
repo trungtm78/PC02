@@ -65,23 +65,27 @@ export const stayRegister = {
       note: 'Ghi chú',
     },
     crime: (articleNo: number, name: string) => `Điều ${articleNo} · ${name}`,
-    empty: (kind: string) => `Sổ chưa có bản ghi ${kind} nào`,
-    emptyHint: 'Bấm "Tạo mới" để thêm bản ghi đầu tiên.',
-    emptyReadOnly: 'Chưa có bản ghi nào trong phạm vi bạn được xem. Bản ghi mới do người có quyền thêm nhập vào.',
+    /** No filter is set and the list still shows entries in effect only: the register may hold ended ones. */
+    empty: (kind: string) => `Sổ không có bản ghi ${kind} nào đang hiệu lực`,
+    emptyHint:
+      'Bấm "Tạo mới" để thêm bản ghi. Muốn xem bản ghi đã kết thúc, chọn ở ô "Trạng thái bản ghi" trong bộ lọc.',
+    emptyReadOnly:
+      'Không có bản ghi đang hiệu lực trong phạm vi bạn được xem. Muốn xem bản ghi đã kết thúc, chọn ở ô "Trạng thái bản ghi" trong bộ lọc. Bản ghi mới do người có quyền thêm nhập vào.',
     loadFailed: 'Không tải được danh sách. Dữ liệu trong sổ không bị ảnh hưởng.',
     retry: 'Thử lại',
     /** After a save from the form (S-02 → S-01): the row is highlighted. */
     saved: (code: string) => `Đã lưu bản ghi ${code}`,
     deleted: (code: string) => `Đã xoá bản ghi ${code}`,
-    /** The saved entry is not on page 1 by the order of the register: it is pinned on top of it. */
+    /**
+     * The saved entry is not on page 1 of what is on screen: it is pinned on top of it. Which of the two keeps it away is
+     * not known (it may fail a filter, or match and sit on another page), so neither is asserted.
+     */
     savedPinned: (code: string) =>
-      `Đã lưu bản ghi ${code}. Bản ghi được ghim ở đầu trang này để dễ thấy; theo thứ tự của sổ, bản ghi nằm ở trang khác.`,
-    /** The saved entry does not match the search tags in force: it is pinned on top, and the tags are named as the cause. */
-    savedPinnedFiltered: (code: string) =>
-      `Đã lưu bản ghi ${code}. Bản ghi không khớp thẻ tìm kiếm hoặc bộ lọc đang áp nên được ghim ở đầu trang này để dễ thấy.`,
+      `Đã lưu bản ghi ${code}. Bản ghi không nằm ở trang đầu của danh sách đang xem (do bộ lọc hoặc thứ tự sắp xếp) nên được ghim ở đầu trang này để dễ thấy.`,
     /** A refusal to read the register: what is missing and who can give it. */
     forbidden: 'Bạn không có quyền xem sổ này. Nhờ quản trị hệ thống cấp quyền xem sổ.',
     refresh: 'Tải lại',
+    clearFilters: 'Xóa lọc',
     searchPlaceholder: 'Tìm trong sổ (gõ rồi chọn cột)…',
     /** The filter panel (AC-06). */
     filters: {
@@ -107,6 +111,8 @@ export const stayRegister = {
         officerMissing: 'Chưa gán cán bộ hoặc cán bộ đã ngừng',
         noTeam: 'Chưa có đơn vị lưu giữ',
       },
+      /** An empty status box is not "all": the server then lists the entries in effect (AC-03). */
+      statusDefault: '— Mặc định: Đang hiệu lực —',
       yes: 'Có',
       no: 'Không',
       linkedYes: 'Đã gắn hồ sơ gốc',
