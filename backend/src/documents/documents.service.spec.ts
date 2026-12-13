@@ -56,8 +56,13 @@ describe('DocumentsService', () => {
     caseCustodyEvent: { findFirst: jest.fn().mockResolvedValue(null) },
     caseEvidenceHold: { findFirst: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn(),
-    $transaction: jest.fn(async (fn: any) => fn(mockPrismaService)),
+    $transaction: jest.fn(),
   };
+  // Set after the declaration: a transaction hands the same client to its work, and referring to the object inside its
+  // own initialiser would leave the whole mock untyped.
+  mockPrismaService.$transaction.mockImplementation(
+    (work: (tx: object) => unknown) => work(mockPrismaService),
+  );
 
   const mockAuditService = {
     log: jest.fn().mockResolvedValue(undefined),
@@ -165,7 +170,7 @@ describe('DocumentsService', () => {
         }),
       );
       expect(mockPrismaService.document.count).toHaveBeenCalledWith({
-        where: expect.objectContaining({ wardAssignmentId: null }),
+        where: expect.objectContaining({ wardAssignmentId: null }) as unknown,
       });
     });
 
