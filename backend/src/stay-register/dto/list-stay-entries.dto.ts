@@ -7,6 +7,7 @@ import {
   StaySource,
 } from '@prisma/client';
 import { applyDecorators } from '@nestjs/common';
+import { OmitType } from '@nestjs/mapped-types';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -168,3 +169,14 @@ export class ListStayEntriesQueryDto {
   @IsOptional() @IsIn(STAY_SORT_FIELDS) sortBy?: string;
   @IsOptional() @IsIn(['asc', 'desc']) sortOrder?: 'asc' | 'desc';
 }
+
+/**
+ * `GET /stay-register/entries/list-stats` (AC-04): the filters and search tags of the list, without the page nor the
+ * order. The filters the cards stand for (tab, status, alert level, linked) are taken too: each card replaces them, and
+ * the two kinds of record count the list as it is filtered now.
+ */
+export class ListStayStatsQueryDto extends OmitType(ListStayEntriesQueryDto, [
+  'page',
+  'sortBy',
+  'sortOrder',
+] as const) {}

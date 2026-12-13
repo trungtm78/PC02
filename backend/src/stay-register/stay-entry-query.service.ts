@@ -5,9 +5,9 @@ import {
   StayEntryStatus,
   StayImportRowAction,
   StayLimitationMode,
+  StayRecordKind,
   StayRegisterKind,
   type CapDoToiPham,
-  type StayRecordKind,
   type StaySource,
 } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
@@ -532,6 +532,60 @@ async function filterConditions(
 }
 
 /**
+ * What the cards of the list stand for (AC-04): clicking a card sets these filters of the list to the card's and
+ * leaves every other filter and search tag as it is. Absent from a card is "not filtered" (for `archived`, the live
+ * list).
+ */
+export const STAY_CARD_DIMENSIONS = [
+  'archived',
+  'status',
+  'alertLevel',
+  'linked',
+] as const;
+
+export type StayCardFilter = Pick<
+  StayListQuery,
+  (typeof STAY_CARD_DIMENSIONS)[number]
+>;
+
+/**
+ * The cards of the suspension register, in the order of AC-04, each as the filter of the list it stands for.
+ * "Sắp hết thời hiệu" and "Đã hết thời hiệu" are the alert levels of BR-10 (Xanh+Vàng+Đỏ, and "Đã hết thời hiệu"),
+ * which only ACTIVE entries have; "Chưa gắn hồ sơ gốc" keeps the default status of the list. "Quá kỳ rà soát" has no
+ * filter yet: the overdue-review condition of BR-13 comes with its own filter (Task 77), until then the card answers 0
+ * and is still shown.
+ */
+export const STAY_CARDS = [
+  { key: 'active', filter: { status: [StayEntryStatus.ACTIVE] } },
+  {
+    key: 'expiringSoon',
+    filter: {
+      alertLevel: [
+        StayAlertLevel.GREEN,
+        StayAlertLevel.YELLOW,
+        StayAlertLevel.RED,
+      ],
+    },
+  },
+  { key: 'expired', filter: { alertLevel: [StayAlertLevel.EXPIRED] } },
+  { key: 'reviewOverdue', filter: null },
+  { key: 'unlinked', filter: { linked: false } },
+  { key: 'restored', filter: { status: [StayEntryStatus.RESTORED] } },
+  { key: 'archived', filter: { archived: true } },
+] as const satisfies readonly {
+  key: string;
+  filter: StayCardFilter | null;
+}[];
+
+export type StayCardKey = (typeof STAY_CARDS)[number]['key'];
+
+/** `GET /stay-register/entries/list-stats`: the cards with their numbers and filters, and the two kinds of record. */
+export interface StayListStats {
+  cards: { key: StayCardKey; count: number; filter: StayCardFilter | null }[];
+  recordKinds: Record<StayRecordKind, number>;
+}
+
+/**
  * Reading the registers: a page of one register and one kind of record, and one entry. What may be seen is decided by
  * `stayReadWhere` alone; the tab and the search tags only narrow it.
  */
@@ -553,23 +607,81 @@ export class StayEntryQueryService {
     query: StayListQuery,
     now: Date = new Date(),
   ): Promise<Prisma.StayEntryWhereInput> {
+    return this.whereWithin(
+      await stayReadWhere(this.prisma, reader, query.register),
+      await this.search.dieuKien(query),
+      query,
+      now,
+      async () => (await readStaySettings(this.prisma)).alertThresholds,
+    );
+  }
+
+  /**
+   * The condition of the list once the policy (`readable`) and the search tags of `query` (`search`) are known: the
+   * one place the list and the cards build it, so a card cannot count otherwise than the list shows.
+   */
+  private async whereWithin(
+    readable: Prisma.StayEntryWhereInput,
+    search: readonly Record<string, unknown>[],
+    query: StayListQuery,
+    now: Date,
+    thresholds: () => Promise<AlertThresholds>,
+  ): Promise<Prisma.StayEntryWhereInput> {
     const where: Prisma.StayEntryWhereInput = {
       AND: [
-        await stayReadWhere(this.prisma, reader, query.register),
+        readable,
         ...(await filterConditions(query, async (levels) =>
-          alertLevelWhere(
-            levels,
-            todayInVietnam(now),
-            (await readStaySettings(this.prisma)).alertThresholds,
-          ),
+          alertLevelWhere(levels, todayInVietnam(now), await thresholds()),
         )),
       ],
     };
-    noiVaoWhere(
-      where as Record<string, unknown>,
-      await this.search.dieuKien(query),
-    );
+    noiVaoWhere(where as Record<string, unknown>, search);
     return where;
+  }
+
+  /**
+   * The numbers of the cards (AC-04) and of the two kinds of record (AC-02), in one answer. Each card counts the list
+   * of `query` with the card's filter in place of what the cards stand for (`STAY_CARD_DIMENSIONS`), so its number is
+   * the number of rows the list shows when it is clicked; a kind of record counts the list as it is filtered now,
+   * with that kind. The policy, the search tags and the thresholds are read once and shared by every count, which
+   * therefore never counts an entry the person may not see (AC-75).
+   */
+  async listStats(
+    reader: StayReader,
+    query: StayListQuery,
+    now: Date = new Date(),
+  ): Promise<StayListStats> {
+    const readable = await stayReadWhere(this.prisma, reader, query.register);
+    const search = await this.search.dieuKien(query);
+    let settings: Promise<AlertThresholds> | undefined;
+    const thresholds = () =>
+      (settings ??= readStaySettings(this.prisma).then(
+        (read) => read.alertThresholds,
+      ));
+    const count = async (asked: StayListQuery) =>
+      this.prisma.stayEntry.count({
+        where: await this.whereWithin(readable, search, asked, now, thresholds),
+      });
+    const others: StayListQuery = { ...query };
+    for (const dimension of STAY_CARD_DIMENSIONS) delete others[dimension];
+    const [cards, incidents, cases] = await Promise.all([
+      Promise.all(
+        STAY_CARDS.map(async ({ key, filter }) => ({
+          key,
+          count: filter ? await count({ ...others, ...filter }) : 0,
+          filter,
+        })),
+      ),
+      count({ ...query, recordKind: StayRecordKind.INCIDENT }),
+      count({ ...query, recordKind: StayRecordKind.CASE }),
+    ]);
+    return {
+      cards,
+      recordKinds: {
+        [StayRecordKind.INCIDENT]: incidents,
+        [StayRecordKind.CASE]: cases,
+      },
+    };
   }
 
   /**

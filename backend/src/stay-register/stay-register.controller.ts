@@ -30,7 +30,10 @@ import {
   RecomputeLimitationDto,
 } from './dto/adjust-limitation.dto';
 import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
-import { ListStayEntriesQueryDto } from './dto/list-stay-entries.dto';
+import {
+  ListStayEntriesQueryDto,
+  ListStayStatsQueryDto,
+} from './dto/list-stay-entries.dto';
 import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
 import { DeleteStayEntryQueryDto } from './dto/stay-entry-query.dto';
 import {
@@ -109,6 +112,17 @@ export class StayRegisterController {
   ) {
     await this.assertHolds(user, query.register, 'read');
     return this.queries.list({ id: user.id }, query);
+  }
+
+  /** The numbers of the cards and of the kinds of record, under the list's own condition (AC-04). Before `:id`. */
+  @Get('list-stats')
+  @ofEitherRegister('read')
+  async listStats(
+    @Query() query: ListStayStatsQueryDto,
+    @CurrentUser() user: { id: string },
+  ) {
+    await this.assertHolds(user, query.register, 'read');
+    return this.queries.listStats({ id: user.id }, query);
   }
 
   /** The read policy inside the query service decides: it gives nothing of a register the person does not read. */

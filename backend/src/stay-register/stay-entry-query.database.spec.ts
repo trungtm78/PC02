@@ -16,7 +16,9 @@ import {
   STAY_PAGE_SIZE,
   StayEntryQueryService,
   stayReadWhere,
+  type StayCardFilter,
   type StayListQuery,
+  type StayListStats,
   type StayReader,
 } from './stay-entry-query.service';
 
@@ -1867,6 +1869,188 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         [],
       );
       expect(await listed({ officerMissing: true }, 'nobody')).toEqual([]);
+    });
+
+    /**
+     * The cards of AC-04: each one is a filter of the list (`filter`), and its number is the number of rows the list
+     * shows when it is clicked with the other filters on. Clicking a card replaces what the cards stand for (the tab
+     * "Đã lưu trữ", the status, the alert level, linked or not) and keeps every other filter and search tag.
+     * "Quá kỳ rà soát" is listed with 0 and no filter until its condition exists (Task 77): the card is not hidden.
+     */
+    describe('the cards (AC-04, AC-75)', () => {
+      const CARD_KEYS = [
+        'active',
+        'expiringSoon',
+        'expired',
+        'reviewOverdue',
+        'unlinked',
+        'restored',
+        'archived',
+      ];
+      const stats = (query: Partial<StayListQuery> = {}, who = 'filterAll') =>
+        service.listStats(
+          reader(who),
+          {
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            ...query,
+            tk: [`ghiChu~${marker}`, ...[query.tk ?? []].flat()],
+          },
+          NOW,
+        );
+      const counts = (served: StayListStats) =>
+        Object.fromEntries(served.cards.map((card) => [card.key, card.count]));
+      /** The query of the list once a card is clicked: the card's filter instead of what the cards stand for. */
+      const clicked = (
+        query: Partial<StayListQuery>,
+        filter: StayCardFilter,
+      ): Partial<StayListQuery> => {
+        const rest: Partial<StayListQuery> = { ...query };
+        delete rest.archived;
+        delete rest.status;
+        delete rest.alertLevel;
+        delete rest.linked;
+        return { ...rest, ...filter };
+      };
+      /** At 23:59 on 15/01/2027, read off the fixtures of this block (SPEC BR-10, AC-03, AC-04). */
+      const BY_THE_SPEC = {
+        active: 22,
+        expiringSoon: 8,
+        expired: 1,
+        reviewOverdue: 0,
+        unlinked: 21,
+        restored: 1,
+        archived: 1,
+      };
+
+      it('counts each card as the SPEC defines it, in the order of AC-04, and the two kinds of record', async () => {
+        const served = await stats();
+        expect(served.cards.map((card) => card.key)).toEqual(CARD_KEYS);
+        expect(counts(served)).toEqual(BY_THE_SPEC);
+        expect(served.recordKinds).toEqual({ INCIDENT: 22, CASE: 1 });
+      });
+
+      it('each card is the filter that lists its rows: "Đã hết thời hiệu" is the alert level, not the ended status', async () => {
+        const filterOf = (key: string) =>
+          stats().then(
+            (served) => served.cards.find((card) => card.key === key)!.filter,
+          );
+        expect(await listed(clicked({}, (await filterOf('expired'))!))).toEqual(
+          ['expired'],
+        );
+        expect(
+          sorted(await listed(clicked({}, (await filterOf('expiringSoon'))!))),
+        ).toEqual(
+          sorted([
+            'red-today',
+            'red-edge',
+            'yellow-edge',
+            'month-end',
+            'after-month-end',
+            'yellow-end',
+            'green',
+            'green-end',
+          ]),
+        );
+        expect(
+          await listed(clicked({}, (await filterOf('restored'))!)),
+        ).toEqual(['restored']);
+        expect(
+          await listed(clicked({}, (await filterOf('archived'))!)),
+        ).toEqual(['archived']);
+        expect(
+          await listed(clicked({}, (await filterOf('unlinked'))!)),
+        ).toEqual(without('other-attrs'));
+      });
+
+      it('"Quá kỳ rà soát" answers 0 and no filter until its condition exists (Task 77); the card is still there', async () => {
+        const served = await stats();
+        expect(
+          served.cards.find((card) => card.key === 'reviewOverdue'),
+        ).toEqual({ key: 'reviewOverdue', count: 0, filter: null });
+      });
+
+      it.each<[string, () => Partial<StayListQuery>]>([
+        ['no other filter', () => ({})],
+        [
+          'a filter and a search tag',
+          () => ({ officerMissing: true, tk: ['noiDung~cuop giat'] }),
+        ],
+        [
+          'a range of limitation dates and a team',
+          () => ({
+            limitationEndsFrom: '2027-01-01',
+            limitationEndsTo: '2027-12-31',
+            assignedTeamId: [id.F],
+          }),
+        ],
+        [
+          'filters the cards stand for, already chosen (a card replaces them)',
+          () => ({
+            status: ['RESTORED'],
+            alertLevel: ['RED'],
+            linked: true,
+            archived: true,
+          }),
+        ],
+        [
+          'a search tag that decides the status itself',
+          () => ({ tk: ['trangThai~RESTORED'] }),
+        ],
+      ])(
+        'with %s, every card counts exactly the rows the list shows when it is clicked',
+        async (_what, queryOf) => {
+          const query = queryOf();
+          const served = await stats(query);
+          for (const card of served.cards) {
+            const rows = card.filter
+              ? (await listed(clicked(query, card.filter))).length
+              : 0;
+            expect({ key: card.key, count: card.count }).toEqual({
+              key: card.key,
+              count: rows,
+            });
+          }
+          for (const kind of ['INCIDENT', 'CASE'] as const)
+            expect({ kind, count: served.recordKinds[kind] }).toEqual({
+              kind,
+              count: (await listed({ ...query, recordKind: kind })).length,
+            });
+        },
+      );
+
+      it('a card replaces the filters the cards stand for: chosen ones do not change its number', async () => {
+        const chosen = await stats({
+          status: ['RESTORED'],
+          alertLevel: ['RED'],
+          linked: true,
+          archived: true,
+        });
+        expect(counts(chosen)).toEqual(BY_THE_SPEC);
+        // The two kinds of record count the list as it is filtered now.
+        expect(chosen.recordKinds).toEqual({ INCIDENT: 0, CASE: 0 });
+      });
+
+      it('never counts an entry the reader may not see (AC-75)', async () => {
+        // Team F at reach TEAM: not the entry of team G, not the one without a team.
+        const team = await stats({}, 'filterTeam');
+        expect(counts(team)).toEqual({
+          ...BY_THE_SPEC,
+          active: 20,
+          unlinked: 19,
+        });
+        expect(team.recordKinds).toEqual({ INCIDENT: 20, CASE: 1 });
+        for (const card of team.cards)
+          if (card.filter)
+            expect({ key: card.key, count: card.count }).toEqual({
+              key: card.key,
+              count: (await listed(clicked({}, card.filter), 'filterTeam'))
+                .length,
+            });
+        const nobody = await stats({}, 'nobody');
+        expect(nobody.cards.every((card) => card.count === 0)).toBe(true);
+        expect(nobody.recordKinds).toEqual({ INCIDENT: 0, CASE: 0 });
+      });
     });
 
     describe('sorting by a column, empty values last (AC-03, AC-05)', () => {

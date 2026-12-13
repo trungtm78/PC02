@@ -65,6 +65,7 @@ interface Route {
   status: number;
   reaches:
     | 'list'
+    | 'listStats'
     | 'detail'
     | 'create'
     | 'update'
@@ -85,6 +86,14 @@ const ROUTES: Route[] = [
     path: (r) => `${BASE}?register=${r}&recordKind=CASE`,
     status: 200,
     reaches: 'list',
+  },
+  {
+    handler: 'listStats',
+    method: 'get',
+    action: 'read',
+    path: (r) => `${BASE}/list-stats?register=${r}&recordKind=CASE`,
+    status: 200,
+    reaches: 'listStats',
   },
   {
     handler: 'detail',
@@ -270,7 +279,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     adjustLimitation: jest.fn(),
     restore: jest.fn(),
   };
-  const queries = { list: jest.fn(), detail: jest.fn() };
+  const queries = { list: jest.fn(), listStats: jest.fn(), detail: jest.fn() };
   const reviews = {
     history: jest.fn(),
     record: jest.fn(),
@@ -313,7 +322,9 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     Object.values({ ...commands, ...reviews }).reduce(
       (n, f) => n + f.mock.calls.length,
       0,
-    ) + queries.list.mock.calls.length;
+    ) +
+    queries.list.mock.calls.length +
+    queries.listStats.mock.calls.length;
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -523,6 +534,40 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     holding('read', ...REGISTERS);
     await request(http()).get(`${BASE}?${query}`).expect(400);
     expect(queries.list).not.toHaveBeenCalled();
+  });
+
+  it('list-stats hands the query service the reader by id only, and the filters and tags of the list as typed values (AC-04)', async () => {
+    holding('read', 'SUSPENSION');
+    const res = await request(http())
+      .get(
+        `${BASE}/list-stats?register=SUSPENSION&recordKind=INCIDENT&archived=true&status=RESTORED&linked=false&tk=*~khoi`,
+      )
+      .expect(200);
+    expect(queries.listStats).toHaveBeenCalledWith(
+      { id: 'u-1' },
+      {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        archived: true,
+        status: ['RESTORED'],
+        linked: false,
+        tk: ['*~khoi'],
+      },
+    );
+    expect(queries.detail).not.toHaveBeenCalled();
+    expect(res.body).toEqual({ ok: true });
+  });
+
+  it.each([
+    'recordKind=CASE',
+    'register=SUSPENSION&recordKind=CASE&page=2',
+    'register=SUSPENSION&recordKind=CASE&sortBy=code',
+    'register=SUSPENSION&recordKind=CASE&alertLevel=PURPLE',
+    'register=SUSPENSION&recordKind=CASE&decisionDateFrom=2026-03-02&decisionDateTo=2026-03-01',
+  ])('list-stats refuses the query %s (400)', async (query) => {
+    holding('read', ...REGISTERS);
+    await request(http()).get(`${BASE}/list-stats?${query}`).expect(400);
+    expect(queries.listStats).not.toHaveBeenCalled();
   });
 
   it('detail asks the query service as the person signed in', async () => {
