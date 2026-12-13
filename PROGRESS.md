@@ -1,9 +1,9 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T05:58+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 51/118 xong (1-32, 34-38, 47-50, 61-63, 75, 79, 80, 93, 99, 108, 109); Task 34 còn chờ chạy ca CSDL; đang làm: 51, 64, 110, vá lỗ hổng mốc 1
-PostgreSQL 18 đang khôi phục sau khi máy khởi động lại (~05:18): kết quả ca CSDL lấy trong lúc đó không dùng được, chạy lại khi `pg_isready` đạt; KHÔNG khởi động lại máy chủ.
-Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 0
+Cập nhật: 2026-12-14T06:29+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 52/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108, 109); đang làm: 51, 111, phần sửa của 110, chuẩn bị UAT mốc 1
+Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
+Quyết định thay blocker chờ duyệt: 3 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
 
@@ -30,6 +30,12 @@ File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts
 ## Giả định nghiệp vụ chờ duyệt
 | Điểm mơ hồ | Diễn giải đã chọn | Căn cứ trong SPEC.md hoặc research | Ảnh hưởng nếu sai |
 | --- | --- | --- | --- |
+| Sửa bản ghi ở sổ ghi ngược xuống hồ sơ gốc có cần quyền sửa hồ sơ gốc không | Không: chỉ cần quyền sửa sổ trên đơn vị lưu giữ | SPEC mục 2 (Sửa bản ghi: `edit`); BR-21 | Người chỉ được xem Vụ việc vẫn đổi được số, ngày, lý do, căn cứ trên hồ sơ |
+| Vụ án đã nhận quản trị: ô "Lý do" có khoá cùng số, ngày, căn cứ không | Khoá cả năm ô quyết định | BR-20 chỉ nêu số, ngày, căn cứ | Lý do không sửa được ở sổ dù chủ dự án muốn cho sửa |
+| Nhập Excel: cùng một Vụ án nhưng để trống số quyết định TĐC | Mỗi dòng thành một bản ghi riêng, không gộp | AC-61, AC-66 | Một vụ thành nhiều bản ghi trong sổ |
+| Nhập Excel: hai bị can khác nhau chỉ ở dấu, cùng năm sinh | Coi là trùng và chặn dòng sau | AC-61 | Hai người thật bị coi là một, phải nhập tay |
+| Nhập Excel sheet Vụ án: khi nào gộp hai dòng | Chỉ gộp khi hai dòng có cùng số và ngày quyết định khởi tố | AC-66 | Dòng thiếu số hoặc ngày không được gộp |
+| Phân công điều tra viên cho Vụ việc đang ở trạng thái hết thời hiệu | Giữ hành vi hiện có: Vụ việc chuyển sang Đang xác minh | Hành vi đã ghim ở mốc 1 | Hồ sơ rời sổ Tạm đình chỉ chỉ vì được phân công |
 
 ## Backlog đề xuất
 | Nội dung tăng scope | Lý do | Số task ước lượng |
@@ -65,7 +71,7 @@ Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend �
 # LƯU TRỮ — các lượt trước
 
 # ACTIVE EPIC (16/11/2026): ward assignment requests ("Hồ sơ phân công Công an cấp phường/xã")
-Cập nhật: 2026-11-17 00:15 | Milestone: M2–M5 in ONE integrated PR (deadline 05:00) | Task: integration branch `feat/ward-assignments-integration`
+Cập nhật: 2026-12-14T06:29+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 52/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108, 109); đang làm: 51, 111, phần sửa của 110, chuẩn bị UAT mốc 1
 Spec = TOP section of the plan file `C:\Users\Than Minh Trung\.claude\plans\t-i-m-n-h-nh-danh-twinkling-acorn.md`; inside it the section "SỬA ĐỔI SAU /plan-eng-review (16/11/2026)" WINS over anything above it (decisions A1–A15, Q1–Q2, P1–P2, R1–R8, C1–C8; order PR 0–8; tasks T1–T14). Requirement files: `docs/Requirements/trinh phân công.xlsx`, `docs/Requirements/YCĐT 1949A CAP.Vườn Lài 321.docx` (folder git-ignored). Protocol: the AUTONOMOUS EXECUTION PROTOCOL the owner pasted 16/11 (no stopping to ask; DoD of 6 points; review + Codex per task; UAT 100% at the end).
 
 ## Milestones
