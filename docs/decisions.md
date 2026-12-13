@@ -31,3 +31,4 @@
 ## Sổ tạm đình chỉ — quyết định kỹ thuật
 
 - 11/12/2026 — Phục hồi Vụ việc mà trạng thái trước KHÔNG thuộc {Đang xác minh, Đã phân công, Quá hạn, Phục hồi nguồn tin} (không có, hoặc giá trị lạ như Tiếp nhận, Đã giải quyết) được coi là không rõ: hộp thoại bắt người dùng chọn Đang xác minh, hoặc Đã phân công chỉ khi có ĐTV (AC-38). Lý do: đoán một trạng thái kết thúc rồi phục hồi về đó sẽ đóng đúng hồ sơ đang mở lại. Cài ở `incidentRestoreTarget` (`backend/src/stay-register/stay-entry.rules.ts`).
+- Nhập Excel của sổ: năm hai chữ số ("dd/mm/yy") được đọc là 20yy, trừ khi 20yy lớn hơn năm hiện tại theo giờ Việt Nam thì đọc là 19yy (mọi ngày trong sổ là ngày đã xảy ra; dữ liệu mẫu từ 1999 đến 2026). Hệ quả: một ngày tương lai gõ hai chữ số bị đọc thành năm cũ và lọt qua kiểm "ngày tương lai"; xem trước nhập phải hiện cảnh báo cho mọi ô ngày chỉ có hai chữ số năm (Task 63). Đặc tả AC-57 chỉ nêu "dd/mm/yyyy". (Task 61, 13/12/2026)
