@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { SETTINGS_KEY } from '../../common/constants/settings-keys.constants';
@@ -17,6 +18,7 @@ import {
 } from './stay-alert.calculator';
 import {
   composeStayAlertNotices,
+  stayAlertsAddressable,
   STAY_ALERT_DIGEST_ABOVE,
   stayAlertNotices,
   stayAlertRecipients,
@@ -122,8 +124,11 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
   const perm: Record<string, string> = {};
   let n = 0;
 
-  /** The real client, except that the mode row says ENFORCE (the scratch database is shared; it is not written). */
-  const enforced = (client: PrismaClient): PrismaClient =>
+  /** The real client, except that the mode row says `mode` (the scratch database is shared; it is not written). */
+  const inMode = (
+    client: PrismaClient,
+    mode: 'ENFORCE' | 'OFF',
+  ): PrismaClient =>
     new Proxy(client, {
       get(target, property, receiver) {
         if (property !== 'systemSetting')
@@ -134,7 +139,7 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
               return Reflect.get(setting, method, settingReceiver) as unknown;
             return (args: { where: { key: string } }) =>
               args.where.key === SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO
-                ? Promise.resolve({ key: args.where.key, value: 'ENFORCE' })
+                ? Promise.resolve({ key: args.where.key, value: mode })
                 : setting.findUnique(args as never);
           },
         });
@@ -274,6 +279,8 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
     await grant('stableLeader', 'read:SuspensionEntry', 'TEAM');
     await grant('otherLeader', 'read:SuspensionEntry', 'ALL');
     await grant('digestLeader', 'read:SuspensionEntry', 'TEAM');
+    // Reads every case, but a restricted one only with a grant of its own (none here).
+    await grant('digestLeader', 'read:Case', 'ALL');
     // `unreadingLeader` holds nothing of the register: marked leader, but may not open its entries.
     await db.user.updateMany({
       where: { id: { in: [id.lockedOfficer, id.lockedLeader] } },
@@ -293,6 +300,7 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
       });
     id.normalCase = (await kase('normal', 'NORMAL')).id;
     id.restrictedCase = (await kase('restricted', 'RESTRICTED')).id;
+    id.restrictedCaseOfD = (await kase('restricted-of-D', 'RESTRICTED')).id;
     id.incidentU = (
       await db.incident.create({
         data: {
@@ -308,7 +316,7 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
     ).id;
 
     AuthzService.enforceAvailable = true;
-    authz = new AuthzService(enforced(db) as never);
+    authz = new AuthzService(inMode(db, 'ENFORCE') as never);
     scopes = new AuthzScopeService(authz);
     await authz.refresh();
     scopes.onApplicationBootstrap();
@@ -467,6 +475,54 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
     );
   });
 
+  it('enforcement registered but its mode is OFF: nobody is told, and the bells are said not addressable', async () => {
+    const entryId = await entry();
+    const off = new AuthzService(inMode(db, 'OFF') as never);
+    await off.refresh();
+    expect(off.state()).toBe('OFF');
+    const offScopes = new AuthzScopeService(off);
+    setEnforcement(offScopes);
+    try {
+      expect(stayAlertsAddressable('SUSPENSION')).toBe(false);
+      expect(await recipientsOf(entryId)).toEqual([]);
+      expect(
+        await stayAlertNotices(prisma(), db, [
+          { entryId, levelGeneration: 1, level: 'RED', repeatSequence: 0 },
+        ]),
+      ).toEqual([]);
+    } finally {
+      setEnforcement(scopes);
+      off.onModuleDestroy();
+    }
+    expect(stayAlertsAddressable('SUSPENSION')).toBe(true);
+  });
+
+  it('permissions UNAVAILABLE: the error is thrown, not read as "nobody to tell" (the pass must be taken back)', async () => {
+    const entryId = await entry();
+    // Never loaded, mode never read: the state of a configuration that cannot be trusted.
+    const unavailable = new AuthzService(db as never);
+    expect(unavailable.state()).toBe('UNAVAILABLE');
+    setEnforcement(new AuthzScopeService(unavailable));
+    try {
+      expect(() => stayAlertsAddressable('SUSPENSION')).toThrow(
+        ServiceUnavailableException,
+      );
+      await expect(
+        stayAlertRecipients(prisma(), db, [entryId]),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(
+        stayAlertNotices(prisma(), db, [
+          { entryId, levelGeneration: 1, level: 'RED', repeatSequence: 0 },
+        ]),
+      ).rejects.toMatchObject({
+        response: { code: 'AUTHZ_UNAVAILABLE' },
+      });
+    } finally {
+      setEnforcement(scopes);
+      unavailable.onModuleDestroy();
+    }
+  });
+
   it('nothing to tell: no query, no recipient', async () => {
     expect(await stayAlertRecipients(prisma(), db, [])).toEqual(new Map());
     expect(await stayAlertNotices(prisma(), db, [])).toEqual([]);
@@ -522,6 +578,29 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
       expect(new Set(digest.items.map((told) => told.level))).toEqual(
         new Set(['EXPIRED']),
       );
+    });
+
+    it('6 entries of one leader, one linked to a restricted case: counted after the read check, 5 notices one each', async () => {
+      const ids = await expiredOfD(5);
+      const restricted = await entry({
+        assignedTeamId: id.D,
+        custodyOfficerId: null,
+        officerUnassigned: true,
+        recordKind: 'CASE',
+        caseId: id.restrictedCaseOfD,
+        everLinked: true,
+        decisionDate: new Date('2020-01-01T00:00:00.000Z'),
+        limitationEndsOn: new Date('2021-01-01T00:00:00.000Z'),
+        limitationMode: 'MANUAL',
+      });
+      const notices = await noticesOfPass([...ids, restricted]);
+      expect(notices).toHaveLength(5);
+      expect(notices.every((notice) => notice.kind === 'LEVEL')).toBe(true);
+      expect(
+        notices
+          .map((notice) => (notice.kind === 'LEVEL' ? notice.item.entryId : ''))
+          .sort(),
+      ).toEqual([...ids].sort());
     });
 
     it('3 entries change level: 3 notices, one per entry', async () => {

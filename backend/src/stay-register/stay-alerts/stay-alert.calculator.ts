@@ -33,6 +33,11 @@ import { readStaySettings, type StaySettings } from '../stay-settings';
  * - turns the items into notices with `stayAlertNotices` (`stay-alert.recipients.ts`) in that same transaction: the
  *   recipients are checked against the read policy at that moment, and more than 5 entries for one recipient become
  *   one summary notice;
+ * - does NOT run this pass at all unless `stayAlertsAddressable` is true (permissions by team ENFORCED): this pass
+ *   consumes the levels it reports, and while nothing is enforced nobody may be told, so they would be lost. When the
+ *   configuration is unavailable that call throws (and `stayAlertNotices` throws too): let it take the transaction back;
+ * - gives the transaction a timeout far above Prisma's 5 s default: the recipients cost a few queries per person (the
+ *   read policy reloads the person and builds the case policy: about 6–7 queries) on top of the pass itself;
  * - writes each mark `(entryId, levelGeneration, recipientId, repeatSequence)` with ON CONFLICT DO NOTHING and tells
  *   only the recipients whose mark was new: the repeat-0 item of an unmarked generation comes back on every pass;
  * - writes the marks also for the entries it folds into a summary notification (L9.4), one per entry and recipient,

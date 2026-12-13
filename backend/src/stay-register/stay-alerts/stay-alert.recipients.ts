@@ -1,4 +1,5 @@
 import type { StayRegisterKind } from '@prisma/client';
+import { enforcement } from '../../authz/enforcement';
 import { readersOf } from '../../authz/record-readers';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { registerSubjectOf, stayReadWhere } from '../stay-entry-query.service';
@@ -22,6 +23,11 @@ import type { StayAlertDb, StayAlertItem } from './stay-alert.calculator';
  *
  * Inactive people are left out BEFORE the policy is built: it refuses them (403). One locked between that read and the
  * policy makes the pass fail and be taken back whole; the next pass leaves them out.
+ *
+ * When the permission configuration cannot be trusted (`AUTHZ_UNAVAILABLE`) the error is THROWN, before anybody is
+ * filtered: `readersOf` would swallow it and answer "nobody", and a pass that committed on that answer would have
+ * raised the level generations with nobody told, losing those bells for good. Thrown, the whole pass is taken back
+ * and the next one tells them.
  */
 
 /** More entries than this for one recipient in one pass: one summary notice instead of one each (L9.4, BR-38). */
@@ -30,7 +36,14 @@ export const STAY_ALERT_DIGEST_ABOVE = 5;
 /** Entry ids per query, well under the bind-parameter limit of the driver. */
 export const RECIPIENT_QUERY_CHUNK = 5000;
 
-/** What to tell one person: one entry's bell, or a summary of the entries of the pass ("N bản ghi đổi mức cảnh báo"). */
+/**
+ * What to tell one person: one entry's bell, or a summary of the entries of the pass.
+ *
+ * NOTE for the text of the summary (Task 81, Task 82): its items are not all level changes. A repeat of "Đã hết thời
+ * hiệu" (`repeatSequence > 0`) counts towards the threshold too, so the text must not say every item "đổi mức": name
+ * the changes and the repeats apart (e.g. "N bản ghi đổi mức cảnh báo, M bản ghi vẫn đã hết thời hiệu"), or use a
+ * wording true of both (docs/decisions.md).
+ */
 export type StayAlertNotice =
   | { kind: 'LEVEL'; recipientId: string; item: StayAlertItem }
   | { kind: 'DIGEST'; recipientId: string; items: StayAlertItem[] };
@@ -73,6 +86,20 @@ async function readEntries(
     );
   }
   return entries;
+}
+
+/**
+ * Whether bells of the register can be addressed now (call it BEFORE the calculator: a pass run while this is false
+ * would consume the levels with nobody told).
+ * - permissions by team ENFORCED: true;
+ * - not enforced (no enforcement registered, or its mode is not ENFORCE): false, nobody may be told about an entry of a
+ *   register (`readersOf`: a register has no recipients rule from before permissions by team);
+ * - it cannot be told (`AUTHZ_UNAVAILABLE`): THROWS, so that the caller's transaction is taken back.
+ */
+export function stayAlertsAddressable(register: StayRegisterKind): boolean {
+  const current = enforcement();
+  if (!current) return false;
+  return current.holdersOf(`read:${registerSubjectOf(register)}`) !== undefined;
 }
 
 /** The active members marked leader of each of these teams. */
@@ -132,6 +159,12 @@ export async function stayAlertRecipients(
   const recipients = new Map<string, string[]>();
   if (entryIds.length === 0) return recipients;
   const entries = await readEntries(db, entryIds);
+  for (const register of new Set(entries.map((entry) => entry.register))) {
+    if (!stayAlertsAddressable(register)) {
+      for (const entry of entries) recipients.set(entry.id, []);
+      return recipients;
+    }
+  }
   const leaders = await leadersOf(db, [
     ...new Set(
       entries.flatMap((entry) =>
