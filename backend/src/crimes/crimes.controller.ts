@@ -19,7 +19,7 @@ import { UpdateCrimeDefaultSeverityDto } from './dto/update-crime-default-severi
 
 // Master tội danh BLHS 2015 — mọi user đã đăng nhập đọc được; chỉ mức mặc định theo điều luật sửa được, bằng quyền sửa Danh mục.
 @Controller('crimes')
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard)
 export class CrimesController {
   constructor(private readonly crimesService: CrimesService) {}
 
@@ -35,6 +35,7 @@ export class CrimesController {
 
   /** Sets or clears (`null`) the default gravity of one article; the same permission as editing a directory item. */
   @Patch(':id/default-severity')
+  @UseGuards(PermissionsGuard)
   @RequirePermissions({ action: 'write', subject: 'Directory' })
   updateDefaultSeverity(
     @Param('id') id: string,
