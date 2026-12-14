@@ -1,22 +1,39 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { StayEntry, StayRegisterKind } from '@prisma/client';
+import type {
+  StayEntry,
+  StayEntryStatus,
+  StayRegisterKind,
+} from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { ROLE_NAMES } from '../common/constants/role.constants';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   bulkForbidden,
   bulkRefusalOf,
   type BulkRefusal,
 } from './stay-bulk-refusal';
-import { reachableEntry } from './stay-entry-command.service';
+import {
+  assertNoEntryLinks,
+  reachableEntry,
+} from './stay-entry-command.service';
 import {
   registerSubjectOf,
   StayEntryQueryService,
 } from './stay-entry-query.service';
-import { assertCanArchive, assertCanUnarchive } from './stay-entry.rules';
+import {
+  assertCanArchive,
+  assertCanDelete,
+  assertCanUnarchive,
+} from './stay-entry.rules';
 import { assertSameStamp } from './stay-entry-stamp';
-import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
+import { StayRuleError } from './stay-errors';
+import {
+  STAY_AUDIT,
+  STAY_CHANGE_KIND,
+  STAY_ERROR,
+} from './stay-register.codes';
 import type { StayActor } from './stay-register.service';
 
 /** One row of a bulk command: the entry and the stamp the screen last read it with (BR-20). */
@@ -33,6 +50,35 @@ export interface BulkArchiveResult {
 export interface BulkUnarchiveResult {
   unarchived: { id: string; code: string }[];
   refused: BulkRefusal[];
+}
+
+/** The rows that go with an entry deleted with its data (counts only: the screen names them, the audit keeps them). */
+export interface StayEntryDataCounts {
+  accusedCount: number;
+  reviewCount: number;
+  changeCount: number;
+  importRowCount: number;
+  alertCount: number;
+}
+
+/** What the confirmation of a delete with data names (AC-72), with the stamp the delete must then carry. */
+export interface StayEntryDataDeletionImpact extends StayEntryDataCounts {
+  id: string;
+  code: string;
+  status: StayEntryStatus;
+  updatedAt: Date;
+}
+
+/** What a delete with data took away. */
+export interface StayEntryDataDeletion extends StayEntryDataCounts {
+  id: string;
+  code: string;
+}
+
+/** The body of a delete with data: the code typed back, and the stamp the screen last read the entry with (BR-20). */
+export interface DeleteWithDataCommand {
+  confirmCode: string;
+  expectedUpdatedAt: string | Date;
 }
 
 /**
@@ -158,6 +204,130 @@ export class StayLifecycleService {
   }
 
   /**
+   * What the confirmation of a delete with data names (AC-72): the code and the rows that go with the entry. Refused
+   * here already for anyone but the administrator and for an entry that may not be deleted at all.
+   */
+  async deletionWithDataImpact(
+    actor: StayActor,
+    scope: DataScope | null | undefined,
+    id: string,
+  ): Promise<StayEntryDataDeletionImpact> {
+    await this.assertAdministrator(actor);
+    const entry = await reachableEntry(
+      this.prisma,
+      this.prisma,
+      actor,
+      scope,
+      id,
+      'delete',
+      false,
+    );
+    assertCanDelete(withLinkFlag(entry), 'WITH_DATA');
+    await assertNoEntryLinks(this.prisma, entry);
+    return {
+      id: entry.id,
+      code: entry.code,
+      status: entry.status,
+      ...(await this.dataOf(this.prisma, entry.id)),
+      updatedAt: entry.updatedAt,
+    };
+  }
+
+  /**
+   * "Xoá kèm dữ liệu" (BR-19, AC-72): the administrator deletes an entry that was never linked to a record, in any status
+   * and of any source, after typing its code back. ONE transaction. The rows that name the entry go first and the entry
+   * last, written out in that order (the schema would take most of them by CASCADE, but the delete does not rest on how
+   * a foreign key happens to be declared, and the order is what a test on PostgreSQL pins). The links between entries
+   * are RESTRICT, so an entry other entries point to is refused beforehand (`ENTRY_DELETE_HAS_LINKS`). The audit line
+   * keeps the code and the counts, no content (BR-24).
+   */
+  async deleteWithData(
+    actor: StayActor,
+    scope: DataScope | null | undefined,
+    id: string,
+    command: DeleteWithDataCommand,
+  ): Promise<StayEntryDataDeletion> {
+    await this.assertAdministrator(actor);
+    return this.prisma.$transaction(async (tx) => {
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'delete',
+        true,
+      );
+      assertSameStamp(entry, command.expectedUpdatedAt);
+      assertCanDelete(withLinkFlag(entry), 'WITH_DATA');
+      await assertNoEntryLinks(tx, entry);
+      if (command.confirmCode.trim() !== entry.code)
+        throw new StayRuleError(STAY_ERROR.DELETE_CODE_MISMATCH);
+
+      const counts = await this.dataOf(tx, entry.id);
+      const own = { entryId: entry.id };
+      await tx.stayAlertSent.deleteMany({ where: own });
+      await tx.stayEntryReview.deleteMany({ where: own });
+      await tx.stayEntryAccused.deleteMany({ where: own });
+      await tx.stayEntryChange.deleteMany({ where: own });
+      await tx.stayImportBatchRow.deleteMany({ where: own });
+      await tx.stayEntry.delete({ where: { id: entry.id } });
+
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: STAY_AUDIT.ENTRY_DELETED_WITH_DATA,
+          subject: registerSubjectOf(entry.register),
+          subjectId: entry.id,
+          metadata: {
+            code: entry.code,
+            register: entry.register,
+            recordKind: entry.recordKind,
+            status: entry.status,
+            source: entry.source,
+            ...counts,
+          },
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+      return { id: entry.id, code: entry.code, ...counts };
+    });
+  }
+
+  /** The delete with data is the administrator's alone: the role is read from the database, not from the request. */
+  private async assertAdministrator(actor: StayActor): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: actor.id },
+      select: { isActive: true, role: { select: { name: true } } },
+    });
+    if (!user?.isActive || user.role.name !== ROLE_NAMES.ADMIN)
+      throw new StayRuleError(STAY_ERROR.DELETE_WITH_DATA_ADMIN_ONLY);
+  }
+
+  private async dataOf(
+    client: Pick<
+      PrismaService,
+      | 'stayEntryAccused'
+      | 'stayEntryReview'
+      | 'stayEntryChange'
+      | 'stayImportBatchRow'
+      | 'stayAlertSent'
+    >,
+    entryId: string,
+  ): Promise<StayEntryDataCounts> {
+    const own = { where: { entryId } };
+    return {
+      accusedCount: await client.stayEntryAccused.count(own),
+      reviewCount: await client.stayEntryReview.count(own),
+      changeCount: await client.stayEntryChange.count(own),
+      importRowCount: await client.stayImportBatchRow.count(own),
+      alertCount: await client.stayAlertSent.count(own),
+    };
+  }
+
+  /**
    * `command` for each row in the order given, an id named twice once. The read policy first (an entry the person may not
    * see is "not found", as for the command alone), then the right to `edit` the register of the row, then the command.
    */
@@ -226,4 +396,16 @@ export class StayLifecycleService {
       tx,
     );
   }
+}
+
+/**
+ * The entry as the delete rules see it: an entry that points to an incident or a case counts as linked even when its
+ * flag was never set (BR-19), so the one refusal `DELETE_EVER_LINKED` serves both.
+ */
+function withLinkFlag(entry: StayEntry): StayEntry {
+  return {
+    ...entry,
+    everLinked:
+      entry.everLinked || entry.incidentId !== null || entry.caseId !== null,
+  };
 }

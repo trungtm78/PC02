@@ -72,8 +72,11 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
   const tag = `slc-${randomUUID().slice(0, 8)}`;
   const id: Record<string, string> = {};
   let n = 0;
+  /** Permissions this spec added to the shared ADMIN role (and the role itself when it had to be made): removed after. */
+  const adminGrants: string[] = [];
+  let adminRoleMade: string | null = null;
 
-  const actor = (who: 'officer' | 'editor' = 'officer') => ({
+  const actor = (who: 'officer' | 'editor' | 'admin' = 'officer') => ({
     id: id[who],
     ipAddress: '10.0.0.9',
     userAgent: 'jest',
@@ -193,8 +196,36 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
           data: { code: `${tag}-${team}`, name: `${tag} Tổ ${team}` },
         })
       ).id;
+    // The administrator: the role every installation has, with the rights to read both registers (the read policy stands
+    // for the delete with data as for any command). What this spec adds to the role it takes away again.
+    let adminRole = await db.role.findUnique({ where: { name: 'ADMIN' } });
+    if (!adminRole) {
+      adminRole = await db.role.create({ data: { name: 'ADMIN' } });
+      adminRoleMade = adminRole.id;
+    }
+    for (const [action, subject] of READS) {
+      const permission = await permissionId(action, subject);
+      const held = await db.rolePermission.findFirst({
+        where: { roleId: adminRole.id, permissionId: permission },
+      });
+      if (!held) {
+        await db.rolePermission.create({
+          data: { roleId: adminRole.id, permissionId: permission },
+        });
+        adminGrants.push(permission);
+      }
+    }
+    id.admin = (
+      await db.user.create({
+        data: {
+          username: `${tag}-admin`,
+          passwordHash: 'x',
+          roleId: adminRole.id,
+        },
+      })
+    ).id;
     await db.userTeam.createMany({
-      data: ['officer', 'editor'].flatMap((who) =>
+      data: ['officer', 'editor', 'admin'].flatMap((who) =>
         ['A', 'B'].map((team) => ({ userId: id[who], teamId: id[team] })),
       ),
     });
@@ -231,6 +262,9 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
         where: { id: { in: entries }, mergedIntoId: { not: null } },
       });
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
+      await db.stayImportBatch.deleteMany({
+        where: { createdById: { in: userIds } },
+      });
       await db.case.deleteMany({ where: { name: { startsWith: tag } } });
       await db.userTeam.deleteMany({
         where: { user: { username: { startsWith: tag } } },
@@ -238,6 +272,15 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
       await db.role.deleteMany({ where: { name: { startsWith: tag } } });
+      if (adminGrants.length > 0)
+        await db.rolePermission.deleteMany({
+          where: {
+            permissionId: { in: adminGrants },
+            role: { name: 'ADMIN' },
+          },
+        });
+      if (adminRoleMade)
+        await db.role.deleteMany({ where: { id: adminRoleMade } });
     } finally {
       await scratch.close();
     }
@@ -530,6 +573,387 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
         [entry.id, STAY_ERROR.BULK_FORBIDDEN],
       ]);
       expect((await reload(entry.id)).archivedAt).toBeNull();
+    });
+  });
+  describe('delete with data (the administrator, AC-72, BR-19)', () => {
+    /** What an entry carries that goes with it: every kind of row that names it. */
+    const withData = async (
+      over: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+    ) => {
+      const entry = await seeded(over);
+      const batch = await scratch.db.stayImportBatch.create({
+        data: {
+          kind: 'EXCEL',
+          register: entry.register,
+          createdById: id.admin,
+        },
+      });
+      await scratch.db.stayImportBatchRow.create({
+        data: { batchId: batch.id, entryId: entry.id, action: 'ADDED' },
+      });
+      await scratch.db.stayEntryAccused.createMany({
+        data: [
+          { entryId: entry.id, fullName: `${tag} Nguyen Van A`, position: 1 },
+          { entryId: entry.id, fullName: `${tag} Tran Thi B`, position: 2 },
+        ],
+      });
+      const first = await scratch.db.stayEntryReview.create({
+        data: {
+          entryId: entry.id,
+          reviewedOn: new Date('2026-04-01T00:00:00.000Z'),
+          period: 'MONTH',
+          content: `${tag} review text`,
+          createdById: id.admin,
+        },
+      });
+      // A correction names the row it corrects: the one reference between two rows of the same entry.
+      await scratch.db.stayEntryReview.create({
+        data: {
+          entryId: entry.id,
+          reviewedOn: new Date('2026-04-02T00:00:00.000Z'),
+          period: 'MONTH',
+          correctsReviewId: first.id,
+          createdById: id.admin,
+        },
+      });
+      await scratch.db.stayEntryChange.createMany({
+        data: [
+          { entryId: entry.id, kind: 'CREATE', changedById: id.admin },
+          {
+            entryId: entry.id,
+            kind: 'UPDATE',
+            field: 'content',
+            changedById: id.admin,
+          },
+          { entryId: entry.id, kind: 'ARCHIVE', changedById: id.admin },
+        ],
+      });
+      await scratch.db.stayAlertSent.createMany({
+        data: [
+          {
+            entryId: entry.id,
+            levelGeneration: 1,
+            level: 'GREEN',
+            recipientId: id.officer,
+          },
+          {
+            entryId: entry.id,
+            levelGeneration: 2,
+            level: 'RED',
+            recipientId: id.officer,
+          },
+        ],
+      });
+      return entry;
+    };
+
+    const rowsOf = async (entryId: string) => ({
+      entry: await scratch.db.stayEntry.count({ where: { id: entryId } }),
+      accused: await scratch.db.stayEntryAccused.count({ where: { entryId } }),
+      reviews: await scratch.db.stayEntryReview.count({ where: { entryId } }),
+      changes: await scratch.db.stayEntryChange.count({ where: { entryId } }),
+      batchRows: await scratch.db.stayImportBatchRow.count({
+        where: { entryId },
+      }),
+      alerts: await scratch.db.stayAlertSent.count({ where: { entryId } }),
+    });
+    const ALL_THERE = {
+      entry: 1,
+      accused: 2,
+      reviews: 2,
+      changes: 3,
+      batchRows: 1,
+      alerts: 2,
+    };
+    const ALL_GONE = {
+      entry: 0,
+      accused: 0,
+      reviews: 0,
+      changes: 0,
+      batchRows: 0,
+      alerts: 0,
+    };
+
+    const command = (entry: StayEntry, confirmCode: string = entry.code) => ({
+      confirmCode,
+      expectedUpdatedAt: entry.updatedAt,
+    });
+
+    it('says before what goes with the entry: the accused, the reviews, the history, the batch rows, the alert marks', async () => {
+      const entry = await withData({ status: 'RESTORED', endedAt: new Date() });
+      const impact = await service.deletionWithDataImpact(
+        actor('admin'),
+        undefined,
+        entry.id,
+      );
+      expect(impact).toEqual({
+        id: entry.id,
+        code: entry.code,
+        status: 'RESTORED',
+        accusedCount: 2,
+        reviewCount: 2,
+        changeCount: 3,
+        importRowCount: 1,
+        alertCount: 2,
+        updatedAt: entry.updatedAt,
+      });
+      expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+    });
+
+    it.each(['ACTIVE', ...ENDED] as StayEntryStatus[])(
+      'deletes an entry %s with every row that names it, in one transaction, children before the entry',
+      async (status) => {
+        const entry = await withData({
+          status,
+          ...(status === 'ACTIVE' ? {} : { endedAt: new Date() }),
+          ...(status === 'MERGED' ? { mergedIntoId: (await seeded()).id } : {}),
+          // An entry the registers loaded from the records: the plain delete would refuse its source.
+          source: 'LEGACY',
+        });
+        const bystander = await withData();
+
+        const done = await service.deleteWithData(
+          actor('admin'),
+          undefined,
+          entry.id,
+          command(entry),
+        );
+
+        expect(done).toEqual({
+          id: entry.id,
+          code: entry.code,
+          accusedCount: 2,
+          reviewCount: 2,
+          changeCount: 3,
+          importRowCount: 1,
+          alertCount: 2,
+        });
+        expect(await rowsOf(entry.id)).toEqual(ALL_GONE);
+        // Nothing of another entry went with it.
+        expect(await rowsOf(bystander.id)).toEqual(ALL_THERE);
+      },
+    );
+
+    it('writes one audit line of metadata: the code, the kind and the counts, never a name or a text of the entry (BR-24)', async () => {
+      const entry = await withData();
+      await service.deleteWithData(
+        actor('admin'),
+        undefined,
+        entry.id,
+        command(entry),
+      );
+
+      const lines = await auditsOf(entry.id);
+      expect(lines).toHaveLength(1);
+      expect(lines[0].action).toBe(STAY_AUDIT.ENTRY_DELETED_WITH_DATA);
+      expect(lines[0].subject).toBe('SuspensionEntry');
+      expect(lines[0].userId).toBe(id.admin);
+      expect(lines[0].metadata).toEqual({
+        code: entry.code,
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        status: 'ACTIVE',
+        source: 'MANUAL',
+        accusedCount: 2,
+        reviewCount: 2,
+        changeCount: 3,
+        importRowCount: 1,
+        alertCount: 2,
+      });
+      const text = JSON.stringify(lines[0]);
+      expect(text).not.toContain('Nguyen Van A');
+      expect(text).not.toContain('review text');
+      expect(text).not.toContain(entry.content ?? 'no content');
+    });
+
+    it('refuses a code typed wrong, or not typed, and deletes nothing (AC-72)', async () => {
+      const entry = await withData();
+      for (const typed of [
+        '',
+        `${entry.code}-x`,
+        entry.code.slice(1),
+        `${tag}-e0`,
+      ]) {
+        const refused = await refusal(
+          service.deleteWithData(
+            actor('admin'),
+            undefined,
+            entry.id,
+            command(entry, typed),
+          ),
+        );
+        expect([refused.status, refused.code]).toEqual([
+          400,
+          STAY_ERROR.DELETE_CODE_MISMATCH,
+        ]);
+      }
+      expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+      expect(await auditsOf(entry.id)).toEqual([]);
+    });
+
+    it('refuses a person who is not the administrator, even one who may edit the register, and deletes nothing (AC-72)', async () => {
+      const entry = await withData();
+      for (const who of ['editor', 'officer'] as const) {
+        const refused = await refusal(
+          service.deleteWithData(actor(who), teamA(), entry.id, command(entry)),
+        );
+        expect([refused.status, refused.code]).toEqual([
+          403,
+          STAY_ERROR.DELETE_WITH_DATA_ADMIN_ONLY,
+        ]);
+        const impact = await refusal(
+          service.deletionWithDataImpact(actor(who), teamA(), entry.id),
+        );
+        expect([impact.status, impact.code]).toEqual([
+          403,
+          STAY_ERROR.DELETE_WITH_DATA_ADMIN_ONLY,
+        ]);
+      }
+      expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+    });
+
+    it('refuses an entry that was ever linked to a record, in any status (BR-19)', async () => {
+      const everLinked = await withData({
+        everLinked: true,
+        status: 'RESTORED',
+        endedAt: new Date(),
+      });
+      const kase = await scratch.db.case.create({
+        data: {
+          name: `${tag} linked case`,
+          assignedTeamId: id.A,
+          createdById: id.officer,
+          investigatorId: id.officer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          sensitivity: 'NORMAL',
+        },
+      });
+      const linked = await withData({ caseId: kase.id });
+      for (const entry of [everLinked, linked]) {
+        const refused = await refusal(
+          service.deleteWithData(
+            actor('admin'),
+            undefined,
+            entry.id,
+            command(entry),
+          ),
+        );
+        expect([refused.status, refused.code]).toEqual([
+          409,
+          STAY_ERROR.DELETE_EVER_LINKED,
+        ]);
+        const impact = await refusal(
+          service.deletionWithDataImpact(actor('admin'), undefined, entry.id),
+        );
+        expect(impact.code).toBe(STAY_ERROR.DELETE_EVER_LINKED);
+        expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+      }
+    });
+
+    it('refuses an entry another entry points to, or one that points to another, and deletes nothing', async () => {
+      const target = await withData();
+      const merged = await seeded({
+        status: 'MERGED',
+        endedAt: new Date(),
+        mergedIntoId: target.id,
+      });
+      const continued = await withData({
+        status: 'MOVED_TO_DISCONTINUATION',
+        endedAt: new Date(),
+      });
+      const continues = await withData({
+        register: 'DISCONTINUATION',
+        previousEntryId: continued.id,
+      });
+
+      const asTarget = await refusal(
+        service.deleteWithData(
+          actor('admin'),
+          undefined,
+          target.id,
+          command(target),
+        ),
+      );
+      expect(asTarget.code).toBe(STAY_ERROR.ENTRY_DELETE_HAS_LINKS);
+      expect(asTarget.details).toEqual([{ link: 'mergedFrom' }]);
+      const asPrevious = await refusal(
+        service.deleteWithData(
+          actor('admin'),
+          undefined,
+          continued.id,
+          command(continued),
+        ),
+      );
+      expect(asPrevious.details).toEqual([{ link: 'continuedBy' }]);
+      const asContinuation = await refusal(
+        service.deleteWithData(
+          actor('admin'),
+          undefined,
+          continues.id,
+          command(continues),
+        ),
+      );
+      expect(asContinuation.details).toEqual([{ link: 'previousEntry' }]);
+
+      for (const entry of [target, continued, continues])
+        expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+      expect(await reload(merged.id)).toMatchObject({
+        mergedIntoId: target.id,
+      });
+    });
+
+    it('refuses a stale stamp (409) and an entry out of the reach of the person (404)', async () => {
+      const entry = await withData();
+      const stale = await refusal(
+        service.deleteWithData(actor('admin'), undefined, entry.id, {
+          confirmCode: entry.code,
+          expectedUpdatedAt: new Date(entry.updatedAt.getTime() - 60_000),
+        }),
+      );
+      expect([stale.status, stale.code]).toEqual([
+        409,
+        STAY_ERROR.ENTRY_CHANGED,
+      ]);
+      const outside = await refusal(
+        service.deleteWithData(
+          actor('admin'),
+          {
+            teamIds: [id.B],
+            userIds: [],
+            writableTeamIds: [id.B],
+            writableUserIds: [],
+          },
+          entry.id,
+          command(entry),
+        ),
+      );
+      expect([outside.status, outside.code]).toEqual([
+        404,
+        STAY_ERROR.ENTRY_NOT_FOUND,
+      ]);
+      expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+    });
+
+    it('is one transaction: a failure after the rows are gone (the audit line) brings every one of them back', async () => {
+      const entry = await withData();
+      const audit = new AuditService(scratch.db as never);
+      jest.spyOn(audit, 'log').mockRejectedValueOnce(new Error('audit down'));
+      const failing = new StayLifecycleService(
+        scratch.db as never,
+        audit,
+        queries,
+      );
+
+      await expect(
+        failing.deleteWithData(
+          actor('admin'),
+          undefined,
+          entry.id,
+          command(entry),
+        ),
+      ).rejects.toThrow('audit down');
+
+      expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
     });
   });
 });

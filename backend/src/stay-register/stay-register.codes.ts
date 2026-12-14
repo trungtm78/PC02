@@ -21,6 +21,10 @@ export const STAY_ERROR = {
   DELETE_SOURCE_NOT_HAND_ENTERED: 'STAY_DELETE_SOURCE_NOT_HAND_ENTERED',
   /** A plain delete is for an entry still ACTIVE. */
   DELETE_NOT_ACTIVE: 'STAY_DELETE_NOT_ACTIVE',
+  /** The delete with data is the administrator's alone (BR-19, AC-72). */
+  DELETE_WITH_DATA_ADMIN_ONLY: 'STAY_DELETE_WITH_DATA_ADMIN_ONLY',
+  /** The code typed back to confirm the delete with data is not the code of the entry (AC-72). */
+  DELETE_CODE_MISMATCH: 'STAY_DELETE_CODE_MISMATCH',
 
   // ── Restoring an incident (BR-05, AC-38) ──
   /** The status before is unknown and the person has not chosen where the incident goes back to. */
@@ -191,6 +195,8 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.DELETE_EVER_LINKED]: 409,
   [STAY_ERROR.DELETE_SOURCE_NOT_HAND_ENTERED]: 409,
   [STAY_ERROR.DELETE_NOT_ACTIVE]: 409,
+  [STAY_ERROR.DELETE_WITH_DATA_ADMIN_ONLY]: 403,
+  [STAY_ERROR.DELETE_CODE_MISMATCH]: 400,
   [STAY_ERROR.RESTORE_TARGET_REQUIRED]: 400,
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
   [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,
@@ -255,6 +261,8 @@ export const STAY_AUDIT = {
   ENTRY_MOVED_TO_DISCONTINUATION: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
   ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
   ENTRY_DELETED: 'STAY_ENTRY_DELETED',
+  /** An entry deleted with its data by the administrator (BR-19): who, the code, the counts that went; never a value. */
+  ENTRY_DELETED_WITH_DATA: 'STAY_ENTRY_DELETED_WITH_DATA',
   /** A date set by hand, "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09). */
   ENTRY_LIMITATION_ADJUSTED: 'STAY_ENTRY_LIMITATION_ADJUSTED',
   ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',

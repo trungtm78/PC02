@@ -56,6 +56,8 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   'xlsx-imports/xlsx-imports.service.ts::if (actor.role !== ROLE_NAMES.ADMIN) {',
   'xlsx-imports/xlsx-imports.service.ts::if (actor.role !== ROLE_NAMES.ADMIN && log.uploadedById !== actor.id) {',
   'xlsx-imports/xlsx-imports.service.ts::where: actor.role === ROLE_NAMES.ADMIN ? {} : { uploadedById: actor.id },',
+  // The delete of a stay register entry together with its data (BR-19, AC-72) is the administrator's alone: the SPEC names the role, not a permission.
+  'stay-register/stay-lifecycle.service.ts::if (!user?.isActive || user.role.name !== ROLE_NAMES.ADMIN)',
   // Document numbers: an administrator sees and exports the log of everybody, anybody else their own.
   'document-numbers/document-numbers.controller.ts::const ADMIN_ROLES: string[] = [ROLE_NAMES.ADMIN, ROLE_NAMES.SUPER_ADMIN];',
   'document-numbers/document-numbers.controller.ts::if (log.userId !== user.id && !ADMIN_ROLES.includes(user.role)) {',

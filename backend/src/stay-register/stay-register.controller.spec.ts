@@ -73,6 +73,8 @@ interface Route {
     | 'update'
     | 'deletionImpact'
     | 'remove'
+    | 'deletionWithDataImpact'
+    | 'deleteWithData'
     | 'history'
     | 'record'
     | 'correct'
@@ -141,6 +143,23 @@ const ROUTES: Route[] = [
     path: () => `${BASE}/e1?expectedUpdatedAt=${STAMP}`,
     status: 200,
     reaches: 'remove',
+  },
+  {
+    handler: 'deletionWithDataImpact',
+    method: 'get',
+    action: 'delete',
+    path: () => `${BASE}/e1/deletion-with-data-impact`,
+    status: 200,
+    reaches: 'deletionWithDataImpact',
+  },
+  {
+    handler: 'removeWithData',
+    method: 'delete',
+    action: 'delete',
+    path: () => `${BASE}/e1/with-data`,
+    body: () => ({ confirmCode: 'TDC-2026-00001', expectedUpdatedAt: STAMP }),
+    status: 200,
+    reaches: 'deleteWithData',
   },
   {
     handler: 'reviewHistory',
@@ -315,7 +334,12 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     record: jest.fn(),
     correct: jest.fn(),
   };
-  const lifecycle = { archive: jest.fn(), unarchive: jest.fn() };
+  const lifecycle = {
+    archive: jest.fn(),
+    unarchive: jest.fn(),
+    deletionWithDataImpact: jest.fn(),
+    deleteWithData: jest.fn(),
+  };
   const services = { ...commands, ...queries, ...reviews, ...lifecycle };
   const scope = {
     teamIds: ['t-1'],
@@ -518,6 +542,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'update',
         'deletionImpact',
         'remove',
+        'deletionWithDataImpact',
+        'removeWithData',
         'recordReview',
         'correctReview',
         'restore',
@@ -690,6 +716,45 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     expect(commands.create).toHaveBeenCalledWith(actor, scope, body);
     expect(resolveScope).toHaveBeenCalledWith('u-1', 'OFFICER', false);
   });
+
+  it('the delete with data hands the lifecycle service the actor, the scope, the id, the code typed back and the stamp', async () => {
+    held = ['delete:SuspensionEntry'];
+    const server = http();
+    await request(server)
+      .get(`${BASE}/e1/deletion-with-data-impact`)
+      .set('User-Agent', 'spec-agent')
+      .expect(200);
+    expect(lifecycle.deletionWithDataImpact).toHaveBeenCalledWith(
+      actor,
+      scope,
+      'e1',
+    );
+    await request(server)
+      .delete(`${BASE}/e1/with-data`)
+      .set('User-Agent', 'spec-agent')
+      .send({ confirmCode: 'TDC-2026-00001', expectedUpdatedAt: STAMP })
+      .expect(200);
+    expect(lifecycle.deleteWithData).toHaveBeenCalledWith(actor, scope, 'e1', {
+      confirmCode: 'TDC-2026-00001',
+      expectedUpdatedAt: STAMP,
+    });
+  });
+
+  it.each([
+    ['no code', { expectedUpdatedAt: STAMP }],
+    ['no stamp', { confirmCode: 'TDC-2026-00001' }],
+    ['a code that is not text', { confirmCode: 7, expectedUpdatedAt: STAMP }],
+  ])(
+    'the delete with data refuses a body with %s (400)',
+    async (_name, body) => {
+      held = ['delete:SuspensionEntry'];
+      await request(http())
+        .delete(`${BASE}/e1/with-data`)
+        .send(body)
+        .expect(400);
+      expect(lifecycle.deleteWithData).not.toHaveBeenCalled();
+    },
+  );
 
   it('update, deletion impact and delete hand the command service the actor, the scope, the id and the stamp', async () => {
     held = ['edit:SuspensionEntry', 'delete:SuspensionEntry'];
@@ -899,6 +964,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'update',
         'deletionImpact',
         'remove',
+        'deletionWithDataImpact',
+        'removeWithData',
         'recordReview',
         'correctReview',
         'restore',

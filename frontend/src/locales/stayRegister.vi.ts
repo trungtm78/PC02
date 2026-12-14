@@ -444,6 +444,8 @@ export const stayRegister = {
     STAY_RECORD_NOT_IN_REGISTER: 'Hồ sơ không có bản ghi đang hiệu lực trong sổ.',
     STAY_RECORD_NOT_RECEIVED:
       'Hồ sơ đang chờ xác nhận nhận (vừa được giao cho tổ khác hoặc chưa được nhận). Chỉ thực hiện được sau khi hồ sơ được xác nhận nhận.',
+    STAY_DELETE_WITH_DATA_ADMIN_ONLY: 'Chỉ quản trị viên được xoá kèm dữ liệu. Bản ghi đã kết thúc thì lưu trữ để ẩn khỏi sổ.',
+    STAY_DELETE_CODE_MISMATCH: 'Mã gõ lại không khớp với mã của bản ghi. Gõ đúng mã để xác nhận xoá.',
 
     STAY_DISCONTINUE_CASE_NOT_SUSPENDED:
       'Vụ án không ở trạng thái Tạm đình chỉ nên không dùng được hành động này.',

@@ -35,6 +35,7 @@ import {
   RecomputeLimitationDto,
 } from './dto/adjust-limitation.dto';
 import { CreateStayEntryDto } from './dto/create-stay-entry.dto';
+import { DeleteStayEntryWithDataDto } from './dto/delete-stay-entry-with-data.dto';
 import {
   ListStayEntriesQueryDto,
   ListStayStatsQueryDto,
@@ -259,6 +260,40 @@ export class StayRegisterController {
       id,
       query.expectedUpdatedAt,
     );
+  }
+
+  /**
+   * What the confirmation of a delete with data names (AC-72): the code and the rows that go with the entry. The
+   * administrator alone; the service reads the role.
+   */
+  @Get(':id/deletion-with-data-impact')
+  @ofEitherRegister('delete')
+  async deletionWithDataImpact(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'delete');
+    return this.lifecycle.deletionWithDataImpact(actorOf(user, req), scope, id);
+  }
+
+  /**
+   * "Xoá kèm dữ liệu" (BR-19, AC-72): the administrator deletes an entry never linked to a record, in any status, with
+   * the code typed back; the accused, reviews, history, batch rows and alert marks go with it.
+   */
+  @Delete(':id/with-data')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('delete')
+  async removeWithData(
+    @Param('id') id: string,
+    @Body() body: DeleteStayEntryWithDataDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'delete');
+    return this.lifecycle.deleteWithData(actorOf(user, req), scope, id, body);
   }
 
   /**
