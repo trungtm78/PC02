@@ -12,8 +12,10 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import type { PrismaService } from '../prisma/prisma.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
 import { computeLimitation, type LimitationYears } from './limitation';
+import { stayCaseMask } from './stay-case-mask';
 import { registerSubjectOf } from './stay-entry-query.service';
 import { assertFieldsFilled, assertSanity } from './stay-entry.rules';
 import {
@@ -253,6 +255,23 @@ function historyValue(
   if (value === null || value === undefined) return Prisma.DbNull;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return value as Prisma.InputJsonValue;
+}
+
+/** Which cells of `entry` the person editing its record may not read (the field policy of a case). */
+async function hiddenFromEditor(
+  tx: Tx,
+  actorId: string,
+  entry: Pick<StayEntry, 'register' | 'caseId'>,
+): Promise<(cell: string) => boolean> {
+  // `tx` reads everything the mask asks: the service is only what the case policy is built from.
+  const mask = await stayCaseMask(
+    tx as unknown as PrismaService,
+    actorId,
+    entry.register,
+    [entry.caseId],
+    tx,
+  );
+  return (cell) => mask.hides(entry.caseId, cell);
 }
 
 /** The record an entry is linked to, if any. */
@@ -841,12 +860,14 @@ export class StayLimitationService {
         (field) => !sameValue(entry[field], after[field]),
       );
       // BR-27: days the register would refuse to save on this entry are not taken from the record either; the caller's
-      // transaction rolls the record's write back with it.
+      // transaction rolls the record's write back with it. Not compared with a day the person editing the record may not
+      // read: the refusal would tell it.
+      const unseen = await hiddenFromEditor(tx, actor.id, entry);
       assertSanity(
         {
-          decisionDate: entry.decisionDate,
+          decisionDate: unseen('decisionDate') ? null : entry.decisionDate,
           receivedOn: after.receivedOn,
-          occurredOn: after.occurredOn,
+          occurredOn: unseen('occurredOn') ? null : after.occurredOn,
         },
         {
           today: new Date(),
@@ -1009,6 +1030,37 @@ export class StayLimitationService {
       endsOn: previous.limitationEndsOn?.toISOString().slice(0, 10) ?? null,
       mode: previous.limitationMode as PreviousManualLimitation['mode'],
       reason: previous.limitationAdjustReason,
+    };
+  }
+
+  /**
+   * What a command on a record that opened an entry suggests to the person `readerId`: a limitation set by hand the
+   * time before (`previousManualLimitation`) and the date the record held (`previousRecordLimitation`). Both are
+   * limitations of the record: neither for who may not read it (the field policy of a case, BR-18).
+   */
+  async openingSuggestions(
+    tx: Tx,
+    opened: { entry: StayEntry; recordLimitationBefore?: Date | null },
+    readerId: string,
+  ): Promise<{
+    previousManualLimitation: PreviousManualLimitation | null;
+    previousRecordLimitation: { date: string } | null;
+  }> {
+    const unseen = await hiddenFromEditor(tx, readerId, opened.entry);
+    if (unseen('limitationEndsOn'))
+      return {
+        previousManualLimitation: null,
+        previousRecordLimitation: null,
+      };
+    return {
+      previousManualLimitation: await this.previousManualLimitation(
+        tx,
+        opened.entry,
+      ),
+      previousRecordLimitation: previousRecordLimitation(
+        opened.recordLimitationBefore,
+        opened.entry,
+      ),
     };
   }
 

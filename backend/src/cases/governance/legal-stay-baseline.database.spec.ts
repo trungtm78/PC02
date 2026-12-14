@@ -2268,6 +2268,68 @@ run(
         });
       });
 
+      it('no earlier limitation is suggested to an executor who may not read it (BR-18)', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+        await through(caseId, documentId, 'RESTORE_SUSPENDED', target.caseId);
+        const [first] = await entriesOf(caseId);
+        await scratch.db.stayEntry.update({
+          where: { id: first.id },
+          data: {
+            limitationMode: 'MANUAL',
+            limitationEndsOn: new Date('2045-05-05T00:00:00.000Z'),
+            limitationAdjustReason: 'Synthetic adjustment',
+          },
+        });
+        const code = `${tag}-limitation-restricted`;
+        const definition = await scratch.db.caseFieldDefinitionVersion.create({
+          data: {
+            code,
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            authorId: id.author,
+            contentHash: code,
+            definition: {
+              fields: [],
+              fieldPolicies: [
+                { key: 'ngayHetThoiHieu', sensitivity: 'RESTRICTED' },
+              ],
+            },
+          },
+        });
+        await scratch.db.case.update({
+          where: { id: caseId },
+          data: {
+            fieldDefinitionVersionId: definition.id,
+            ngayHetThoiHieu: new Date('2040-01-01T00:00:00.000Z'),
+          },
+        });
+        try {
+          const { result } = await through(
+            caseId,
+            documentId,
+            'SUSPEND_RESTORED',
+            target.caseId,
+          );
+          expect(answered(result)).toMatchObject({
+            previousManualLimitation: null,
+            previousRecordLimitation: null,
+          });
+        } finally {
+          await scratch.db.case.update({
+            where: { id: caseId },
+            data: { fieldDefinitionVersionId: null },
+          });
+          await scratch.db.caseFieldDefinitionVersion.delete({
+            where: { id: definition.id },
+          });
+        }
+      });
+
       it('the door refusing what the group names refuses the submission, and later the execution takes back everything: case, decision, history, request, entry', async () => {
         const { caseId, documentId } = await fixture(
           'DANG_DIEU_TRA',

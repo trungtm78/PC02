@@ -43,6 +43,7 @@ import {
   STAY_REQUIRED_FIELDS,
   type StayRequiredField,
   type StaySanityField,
+  type StaySanityInput,
 } from './stay-entry.rules';
 import {
   STAY_AUDIT,
@@ -300,6 +301,25 @@ function withoutHidden(
     delete kept[field];
   }
   return kept;
+}
+
+/**
+ * The values the checks of BR-27 compare: nothing for a cell the person may not read. A refusal from comparing with it
+ * would tell the value (it can be found by trying days), so that comparison is not made.
+ */
+function comparable(
+  values: EntryValues,
+  mask: StayCaseMask,
+  caseId: string | null,
+): StaySanityInput {
+  const seen = <F extends EntryField>(field: F): EntryValues[F] | null =>
+    mask.hides(caseId, field) ? null : values[field];
+  return {
+    decisionNumber: values.decisionNumber,
+    decisionDate: seen('decisionDate'),
+    receivedOn: values.receivedOn,
+    occurredOn: seen('occurredOn'),
+  };
 }
 
 /** A cell for a history row: a day as `YYYY-MM-DD`, nothing as SQL NULL. */
@@ -593,15 +613,15 @@ export class StayEntryCommandService {
       assertOtherDecisionDates(all, OTHER_DECISION_DATES, now);
       await assertReferences(tx, input.register, input.recordKind, all);
       assertCustodyInReach(all, scope, input.register, true, 'assignedTeamId');
-      if (input.confirmDuplicate !== true)
-        await refuseDuplicate(
-          this.prisma,
-          tx,
-          { id: actor.id },
-          input.register,
-          input.recordKind,
-          all,
-        );
+      const untold = await judgeDuplicates(
+        this.prisma,
+        tx,
+        { id: actor.id },
+        input.register,
+        input.recordKind,
+        all,
+        input.confirmDuplicate === true,
+      );
       // BR-08: computed from the entry's own cells (an entry typed by hand is not linked to a record).
       const limitation = await this.limitation.limitationFor(tx, all, null);
 
@@ -651,6 +671,7 @@ export class StayEntryCommandService {
             source: entry.source,
             register: entry.register,
             recordKind: entry.recordKind,
+            ...untold,
           },
           changedById: actor.id,
         },
@@ -666,6 +687,7 @@ export class StayEntryCommandService {
             register: entry.register,
             recordKind: entry.recordKind,
             source: entry.source,
+            ...untold,
           },
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
@@ -705,17 +727,14 @@ export class StayEntryCommandService {
       if (!sameRecordLink(lockedLink, entry)) refuseChangedEntry(entry);
       assertSameStamp(entry, input.expectedUpdatedAt);
 
-      const given = withoutHidden(
-        givenValues(input),
-        await stayCaseMask(
-          this.prisma,
-          actor.id,
-          entry.register,
-          [entry.caseId],
-          tx,
-        ),
-        entry.caseId,
+      const mask = await stayCaseMask(
+        this.prisma,
+        actor.id,
+        entry.register,
+        [entry.caseId],
+        tx,
       );
+      const given = withoutHidden(givenValues(input), mask, entry.caseId);
       const changed = ENTRY_FIELDS.filter(
         (field) => field in given && !sameValue(given[field], entry[field]),
       );
@@ -744,8 +763,9 @@ export class StayEntryCommandService {
         values: requiredOf(entry.recordKind, after),
         missingInfo: entry.missingInfo,
         changed: changed.filter(isRequiredField),
+        unseen: (field) => mask.hides(entry.caseId, field),
       });
-      assertSanity(after, {
+      assertSanity(comparable(after, mask, entry.caseId), {
         today: now,
         changed: changed.filter(isSanityField),
       });
@@ -1001,6 +1021,18 @@ export class StayEntryCommandService {
         true,
       );
       if (!sameRecordLink(lockedLink, entry)) refuseChangedEntry(entry);
+      const mask = await stayCaseMask(
+        this.prisma,
+        actor.id,
+        entry.register,
+        [entry.caseId],
+        tx,
+      );
+      // Each command writes over the limitation: not for who may not read it, or what it is computed from.
+      if (mask.hides(entry.caseId, 'limitationEndsOn'))
+        throw new ForbiddenException(
+          'Protected native field write: limitationEndsOn',
+        );
       assertSameStamp(entry, command.expectedUpdatedAt);
       return this.limitation.adjust(tx, entry, command, actor);
     });
@@ -1198,21 +1230,27 @@ export function duplicateLockName(key: string): string {
 /**
  * BR-15 for a form: an entry of the same register and kind of record with the same decision (number without spaces nor
  * case, date, custody unit) refuses the save with the entry that has it, or without naming it when the person may not
- * read it. Every status counts: a decision already recorded is the same decision.
+ * read it, unless the person confirmed ("Vẫn lưu"). Every status counts: a decision already recorded is the same
+ * decision.
+ *
+ * An entry that hides one of the three cells from the person (the field policy of its case) is not a match FOR THEM:
+ * saying anything would confirm a guess of the hidden value. The save goes on, and the ids of such entries are given
+ * back as `duplicateOf`, which the new entry's history row and audit line keep for those who may read them.
  *
  * Two saves of the same decision at the same moment would both look before either wrote: the lookup runs under a
  * transaction-scoped advisory lock on the key, so the second waits for the first to commit and then finds its entry.
  */
-async function refuseDuplicate(
+async function judgeDuplicates(
   prisma: PrismaService,
   tx: Tx,
   reader: StayReader,
   register: StayRegisterKind,
   recordKind: StayRecordKind,
   values: EntryValues,
-): Promise<void> {
+  confirmed: boolean,
+): Promise<{ duplicateOf?: string[] }> {
   const key = duplicateKey({ register, recordKind, ...values });
-  if (key === null) return;
+  if (key === null) return {};
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${duplicateLockName(key)}))`;
   const candidates = await tx.stayEntry.findMany({
     where: {
@@ -1236,20 +1274,7 @@ async function refuseDuplicate(
     orderBy: { createdAt: 'asc' },
   });
   const same = candidates.filter((c) => duplicateKey(c) === key);
-  if (same.length === 0) return;
-  // The ACTIVE one first: it is the one the person most likely means.
-  same.sort(
-    (a, b) =>
-      Number(b.status === StayEntryStatus.ACTIVE) -
-      Number(a.status === StayEntryStatus.ACTIVE),
-  );
-  const readable = await readableEntryIds(
-    prisma,
-    tx,
-    reader,
-    register,
-    same.map((c) => c.id),
-  );
+  if (same.length === 0) return {};
   const mask = await stayCaseMask(
     prisma,
     reader.id,
@@ -1257,14 +1282,31 @@ async function refuseDuplicate(
     same.map((c) => c.caseId),
     tx,
   );
-  // An entry that hides one of the matching cells is not named: naming it would confirm the hidden value.
-  const visible = same.find(
-    (c) =>
-      readable.has(c.id) &&
-      !DUPLICATE_CELLS.some((cell) => mask.hides(c.caseId, cell)),
-  );
-  throw new StayRuleError(
-    STAY_ERROR.DUPLICATE_DECISION,
-    visible ? { entryId: visible.id, code: visible.code } : { visible: false },
-  );
+  const matchHidden = (c: (typeof same)[number]) =>
+    DUPLICATE_CELLS.some((cell) => mask.hides(c.caseId, cell));
+  const told = same.filter((c) => !matchHidden(c));
+  const untold = same.filter(matchHidden).map((c) => c.id);
+  if (told.length > 0 && !confirmed) {
+    // The ACTIVE one first: it is the one the person most likely means.
+    told.sort(
+      (a, b) =>
+        Number(b.status === StayEntryStatus.ACTIVE) -
+        Number(a.status === StayEntryStatus.ACTIVE),
+    );
+    const readable = await readableEntryIds(
+      prisma,
+      tx,
+      reader,
+      register,
+      told.map((c) => c.id),
+    );
+    const visible = told.find((c) => readable.has(c.id));
+    throw new StayRuleError(
+      STAY_ERROR.DUPLICATE_DECISION,
+      visible
+        ? { entryId: visible.id, code: visible.code }
+        : { visible: false },
+    );
+  }
+  return untold.length > 0 ? { duplicateOf: untold } : {};
 }

@@ -190,18 +190,12 @@ export class StayReviewService {
       const reviewedOn = input.reviewedOn
         ? new Date(`${input.reviewedOn}T00:00:00.000Z`)
         : today;
-      const mask = await stayCaseMask(
-        this.prisma,
-        actor.id,
-        entry.register,
-        [entry.caseId],
-        tx,
-      );
       assertReviewDate(
         reviewedOn,
-        entry.decisionDate,
+        (await this.hidesDecisionDate(tx, actor.id, entry))
+          ? null
+          : entry.decisionDate,
         today,
-        !mask.hides(entry.caseId, 'decisionDate'),
       );
       const conclusionId = trimmed(input.conclusionId);
       assertFieldsFilled({ conclusionId }, ['conclusionId']);
@@ -288,7 +282,13 @@ export class StayReviewService {
     const corrected = correctedReviewIds(rows);
     return {
       items: rows.map((row) => ({ ...row, corrected: corrected.has(row.id) })),
-      ...(await this.state(this.prisma, entry, latestValidReview(rows), now)),
+      ...(await this.state(
+        this.prisma,
+        reader.id,
+        entry,
+        latestValidReview(rows),
+        now,
+      )),
     };
   }
 
@@ -343,22 +343,44 @@ export class StayReviewService {
     return found > 0;
   }
 
+  private async hidesDecisionDate(
+    client: Tx,
+    readerId: string,
+    entry: StayEntry,
+  ): Promise<boolean> {
+    const mask = await stayCaseMask(
+      this.prisma,
+      readerId,
+      entry.register,
+      [entry.caseId],
+      client,
+    );
+    return mask.hides(entry.caseId, 'decisionDate');
+  }
+
   private async state(
     client: Tx,
+    readerId: string,
     entry: StayEntry,
     latest: StayReviewRow | null,
     now: Date,
   ): Promise<StayReviewState> {
     const { reviewPeriodMonths } = await readStaySettings(client);
     const lastReviewedOn = latest?.reviewedOn ?? null;
+    // Without a review the period runs from the decision day: no flag for who may not read that day.
+    const unknown =
+      lastReviewedOn === null &&
+      (await this.hidesDecisionDate(client, readerId, entry));
     return {
       lastReviewedOn,
-      overdue: isReviewOverdue(
-        entry,
-        lastReviewedOn,
-        reviewPeriodMonths,
-        todayInVietnam(now),
-      ),
+      overdue:
+        !unknown &&
+        isReviewOverdue(
+          entry,
+          lastReviewedOn,
+          reviewPeriodMonths,
+          todayInVietnam(now),
+        ),
     };
   }
 
@@ -419,7 +441,7 @@ export class StayReviewService {
     return {
       review,
       updatedAt,
-      ...(await this.state(tx, entry, latest, now)),
+      ...(await this.state(tx, actor.id, entry, latest, now)),
     };
   }
 }

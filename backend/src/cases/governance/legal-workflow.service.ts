@@ -65,10 +65,7 @@ import {
   type LegalActionPlan,
 } from './legal-action.validation';
 import { StayRegisterService } from '../../stay-register/stay-register.service';
-import {
-  StayLimitationService,
-  previousRecordLimitation,
-} from '../../stay-register/stay-limitation.service';
+import { StayLimitationService } from '../../stay-register/stay-limitation.service';
 type Tx = Prisma.TransactionClient;
 /** What a rule version says of an action; `undefined` when it does not name it (a draft may not be well formed). */
 function namedAction(
@@ -1443,12 +1440,11 @@ export class LegalWorkflowService {
       code: opened.entry.code,
       register: opened.entry.register,
       ...(previousEntry ? { previousEntry } : {}),
-      previousManualLimitation:
-        await this.stayLimitation.previousManualLimitation(tx, opened.entry),
-      previousRecordLimitation: previousRecordLimitation(
-        opened.recordLimitationBefore,
-        opened.entry,
-      ),
+      ...(await this.stayLimitation.openingSuggestions(
+        tx,
+        opened,
+        actor.actorId,
+      )),
     };
   }
   async assertRelation(

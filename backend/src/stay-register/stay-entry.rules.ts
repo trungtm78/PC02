@@ -336,6 +336,7 @@ export function assertFieldsFilled(
  *   cells just changed (`changed`, none when omitted): it can be corrected cell by cell, and changing a cell to blank
  *   is still refused (AC-13). Every other entry is held to every cell its source requires. The flag "Thiếu QĐ" alone
  *   (an Excel row without a decision number) is no reason for leniency.
+ * - `unseen` cells are left out of either: the person can neither have changed nor be told of them.
  */
 export function assertRequiredOnSave(input: {
   source: StaySource;
@@ -343,8 +344,12 @@ export function assertRequiredOnSave(input: {
   values: Readonly<Partial<Record<StayRequiredField, unknown>>>;
   missingInfo?: boolean;
   changed?: readonly StayRequiredField[];
+  /** Cells the person may not read: never asked for, a refusal would say that one is empty. */
+  unseen?: (field: StayRequiredField) => boolean;
 }): void {
-  const required = requiredFieldsFor(input.source, input.operation);
+  const required = requiredFieldsFor(input.source, input.operation).filter(
+    (field) => !input.unseen?.(field),
+  );
   const onlyChanged =
     input.operation === 'EDIT' &&
     (input.missingInfo === true || isLenient(input.source));

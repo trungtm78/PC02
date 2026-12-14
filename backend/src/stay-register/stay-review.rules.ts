@@ -84,10 +84,9 @@ export function isReviewOverdue(
 /** A review is dated neither after today nor before the decision that opened the entry (AC-52). */
 export function assertReviewDate(
   reviewedOn: Date,
+  /** Null also when the person may not read it: the refusal would tell it (it can be found by trying days). */
   decisionDate: Date | null,
   todayVn: Date,
-  /** False when the reader may not see the decision date: the refusal then does not quote it. */
-  tellDecisionDate = true,
 ): void {
   if (reviewedOn.getTime() > todayVn.getTime())
     throw new StayRuleError(STAY_ERROR.REVIEW_DATE_IN_FUTURE, {
@@ -96,9 +95,7 @@ export function assertReviewDate(
   if (decisionDate !== null && reviewedOn.getTime() < decisionDate.getTime())
     throw new StayRuleError(STAY_ERROR.REVIEW_DATE_BEFORE_DECISION, {
       field: 'reviewedOn',
-      ...(tellDecisionDate && {
-        decisionDate: decisionDate.toISOString().slice(0, 10),
-      }),
+      decisionDate: decisionDate.toISOString().slice(0, 10),
     });
 }
 

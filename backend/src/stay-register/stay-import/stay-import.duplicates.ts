@@ -32,7 +32,9 @@ import { dayIn, type PreviewRow } from './stay-import.row';
  *
  * Against the register, the first row of a decision carries the entry that has it, if the person may read it by THE
  * read policy of the registers (`stayReadWhere`); if not, only that there is one: nothing of it is sent or stored. An
- * ACTIVE entry is the one the row is about: one out of reach is never passed over for an ended one.
+ * ACTIVE entry is the one the row is about: one out of reach is never passed over for an ended one. An entry that hides
+ * one of the matching cells from the person (the field policy of its case) is no match for them at all, as at a save of
+ * the form: the commit of an import records it on the entry it writes.
  */
 
 /** The entry that has a row's decision, as the person may see it. */
@@ -302,19 +304,15 @@ async function markEntries(
     [...matches.values()].flat().map((candidate) => candidate.caseId),
   );
   for (const [key, same] of matches) {
-    // An entry that hides one of the matching cells is one the person may not be shown for this row.
-    const shown = new Set(
-      same
-        .filter(
-          (candidate) =>
-            readable.has(candidate.id) &&
-            !DUPLICATE_CELLS.some((cell) => mask.hides(candidate.caseId, cell)),
-        )
-        .map((candidate) => candidate.id),
+    // A match on a hidden cell is not told: it would confirm the guess the row makes of the value.
+    const told = same.filter(
+      (candidate) =>
+        !DUPLICATE_CELLS.some((cell) => mask.hides(candidate.caseId, cell)),
     );
+    if (told.length === 0) continue;
     firstRows.get(key)!.duplicate = duplicateOf(
-      same.map((candidate) => mask.apply(candidate)),
-      shown,
+      told.map((candidate) => mask.apply(candidate)),
+      readable,
     );
   }
 }

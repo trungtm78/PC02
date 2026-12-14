@@ -21,16 +21,13 @@ import {
   StayChoicesController,
   StayRegisterController,
 } from './stay-register.controller';
-import type { SheetLayout } from './stay-import/sheet-layout';
-import { STAY_IMPORT_DUPLICATE } from './stay-import/stay-import.codes';
-import { markDuplicates } from './stay-import/stay-import.duplicates';
-import type { PreviewRow } from './stay-import/stay-import.row';
 import { StayReviewService } from './stay-review.service';
 
 /**
  * The cells of a register entry that were copied from a case follow the case's field policy on EVERY read of the
  * register (BR-18), over HTTP on PostgreSQL: the value is stored, and masked for who may not read it on the case screen
- * (no `read_sensitive`, neither as a permission nor granted on that case).
+ * (no `read_sensitive`, neither as a permission nor granted on that case). What the writes may tell or change of a hidden
+ * value is in `stay-case-mask-writes.database.spec.ts`.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -687,107 +684,6 @@ run('Case field policy on the reads of the stay registers', () => {
       }).expect(200);
       expect(res.body).toMatchObject({ severity: 'IT_NGHIEM_TRONG' });
     });
-
-    it('masks the reply of a limitation set by hand', async () => {
-      const row = await caseEntry(true);
-      const res = await request(server())
-        .post(`${BASE}/${row.id}/limitation/manual`)
-        .set('x-user', id.officer)
-        .send({
-          expectedUpdatedAt: row.updatedAt.toISOString(),
-          endsOn: '2085-01-01',
-          reason: 'x',
-        });
-      expect([res.status, res.body]).toEqual([200, res.body]);
-      expect(res.body).toMatchObject({
-        limitationEndsOn: null,
-        content: null,
-        decisionNumber: null,
-      });
-    });
-
-    it('a review dated too early is refused without naming the masked decision date', async () => {
-      const early = (who: string) =>
-        request(server())
-          .post(`${BASE}/${masked.id}/reviews`)
-          .set('x-user', id[who])
-          .send({
-            expectedUpdatedAt: masked.updatedAt.toISOString(),
-            reviewedOn: '2019-04-01',
-            conclusionId: 'x',
-          });
-      const hidden = await early('officer');
-      expect(hidden.status).toBeGreaterThanOrEqual(400);
-      expect(JSON.stringify(hidden.body)).toContain('REVIEW_DATE');
-      expect(JSON.stringify(hidden.body)).not.toContain('2019-05-09');
-      expect(JSON.stringify((await early('sensitive')).body)).toContain(
-        '2019-05-09',
-      );
-    });
-  });
-
-  it('a duplicate warning does not name an entry whose matching cells are masked', async () => {
-    const typed = (who: string) =>
-      request(server()).post(BASE).set('x-user', id[who]).send({
-        register: 'SUSPENSION',
-        recordKind: 'CASE',
-        crimeId: id.crime,
-        content: 'x',
-        decisionNumber: masked.decisionNumber,
-        decisionDate: '2019-05-09',
-        assignedTeamId: id.A,
-      });
-    // The open entry has the same decision: take it out of the way for this question.
-    await db.stayEntry.updateMany({
-      where: { code: { startsWith: tag }, id: { not: masked.id } },
-      data: { decisionNumber: `${tag}-other` },
-    });
-    try {
-      const hidden = await typed('officer');
-      expect(hidden.status).toBe(409);
-      expect(JSON.stringify(hidden.body)).not.toContain(masked.code);
-      expect(JSON.stringify((await typed('sensitive')).body)).toContain(
-        masked.code,
-      );
-
-      // The preview of an import asks the same question.
-      const previewed = async (who: string) => {
-        const row = {
-          rowNumber: 2,
-          entry: {
-            decisionNumber: masked.decisionNumber,
-            decisionDate: '2019-05-09',
-            assignedTeamId: id.A,
-          },
-          accused: null,
-          errors: [],
-          warnings: [],
-          duplicate: null,
-          mergedInto: null,
-          mergedRows: [],
-        } as unknown as PreviewRow;
-        await markDuplicates(db as unknown as PrismaService, [row], {
-          layout: {
-            register: 'SUSPENSION',
-            recordKind: 'CASE',
-          } as SheetLayout,
-          columns: [],
-          actorId: id[who],
-        });
-        return row.duplicate;
-      };
-      const unnamed = await previewed('officer');
-      expect(unnamed?.kind).toBe(STAY_IMPORT_DUPLICATE.OUT_OF_REACH);
-      expectNoSecret(unnamed);
-      expect(await previewed('sensitive')).toMatchObject({
-        entry: { code: masked.code },
-      });
-    } finally {
-      await db.stayEntry.update({
-        where: { id: open.id },
-        data: { decisionNumber: masked.decisionNumber },
-      });
-    }
   });
 
   it('a masked custody officer is not offered for keeping the entry', async () => {
