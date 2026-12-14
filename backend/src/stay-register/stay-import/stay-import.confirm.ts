@@ -12,7 +12,6 @@ import { CaseGovernanceService } from '../../cases/governance/case-governance.se
 import { boDauTiengViet } from '../../common/utils/chuan-hoa-ten.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  ENTRY_FIELDS,
   StayEntryCommandService,
   type StayEntryFields,
 } from '../stay-entry-command.service';
@@ -30,6 +29,19 @@ import {
   STAY_IMPORT_ERROR,
   type StayImportChoice,
 } from './stay-import.codes';
+import {
+  planBulkCreates,
+  writeBulkCreates,
+  type CreatingRow,
+  type PreparedCreate,
+} from './stay-import.bulk';
+import {
+  accusedCells,
+  accusedOf,
+  entryCells,
+  textOf,
+  yearOf,
+} from './stay-import.cells';
 import { StayImportError, refuse } from './stay-import.file';
 import type { StoredImportPreview } from './stay-import.preview';
 import type { PreviewRow, PreviewValue } from './stay-import.row';
@@ -91,8 +103,6 @@ const KEY_CELLS: ReadonlySet<string> = new Set([
   'assignedTeamId',
 ]);
 
-const ENTRY_FIELD_SET: ReadonlySet<string> = new Set(ENTRY_FIELDS);
-
 type Tx = Prisma.TransactionClient;
 
 interface Counts {
@@ -141,14 +151,49 @@ export class StayImportConfirmService {
         const counts: Counts = { added: 0, updated: 0, skipped: 0 };
         const byNumber = new Map(preview.rows.map((r) => [r.rowNumber, r]));
 
+        // The rows that create an entry and raise no question are written together (`stay-import.bulk.ts`); every
+        // other row, and every row the register would refuse, goes one by one through the command of the form.
+        const bulk = await planBulkCreates(tx, {
+          register,
+          recordKind,
+          rows: creatingRows(preview.rows, choices, byNumber),
+          scope: context.scope,
+          now,
+        });
+        const present = await this.entriesStillThere(tx, preview.rows, choices);
+        const clock = { next: Date.now() };
+        let waiting: PreparedCreate[] = [];
+        const flush = async () => {
+          const written = await writeBulkCreates(tx, waiting, {
+            register,
+            recordKind,
+            actor: context.actor,
+            batchId: batch.id,
+            now,
+            clock,
+          });
+          for (const { entryId } of written) {
+            counts.added += 1;
+            touched.set(entryId, StayImportRowAction.ADDED);
+          }
+          waiting = [];
+        };
+
         for (const row of preview.rows) {
           // A row that joins the record of an earlier row is written with it.
           if (row.mergedInto !== null) continue;
+          const prepared = bulk.get(row.rowNumber);
+          if (prepared) {
+            waiting.push(prepared);
+            continue;
+          }
+          // The codes follow the order of the file: what waits is written before a row that is written on its own.
+          await flush();
           const choice = choices.get(row.rowNumber) ?? null;
           try {
             await this.writeRow(
               tx,
-              { preview, row, choice, byNumber, batchId: batch.id },
+              { preview, row, choice, byNumber, batchId: batch.id, present },
               context,
               now,
               touched,
@@ -158,6 +203,7 @@ export class StayImportConfirmService {
             throw refusedRow(row.rowNumber, error);
           }
         }
+        await flush();
 
         if (touched.size > 0)
           await tx.stayImportBatchRow.createMany({
@@ -296,6 +342,28 @@ export class StayImportConfirmService {
     return choices;
   }
 
+  /** The entries the skipped rows name that are still in the register (read once for the whole file). */
+  private async entriesStillThere(
+    tx: Tx,
+    rows: readonly PreviewRow[],
+    choices: ReadonlyMap<number, StayImportChoice>,
+  ): Promise<Set<string>> {
+    const ids = rows.flatMap((row) =>
+      row.mergedInto === null &&
+      choices.get(row.rowNumber) === STAY_IMPORT_CHOICE.SKIP &&
+      row.duplicate !== null &&
+      row.duplicate.kind !== STAY_IMPORT_DUPLICATE.OUT_OF_REACH
+        ? [row.duplicate.entry.id]
+        : [],
+    );
+    if (ids.length === 0) return new Set();
+    const found = await tx.stayEntry.findMany({
+      where: { id: { in: [...new Set(ids)] } },
+      select: { id: true },
+    });
+    return new Set(found.map((entry) => entry.id));
+  }
+
   private async writeRow(
     tx: Tx,
     at: {
@@ -304,32 +372,31 @@ export class StayImportConfirmService {
       choice: StayImportChoice | null;
       byNumber: Map<number, PreviewRow>;
       batchId: string;
+      /** The entries of the skipped rows that are still there. */
+      present: ReadonlySet<string>;
     },
     context: ConfirmStayImportContext,
     now: Date,
     touched: Map<string, StayImportRowAction>,
     counts: Counts,
   ): Promise<void> {
-    const { preview, row, choice, byNumber, batchId } = at;
+    const { preview, row, choice, byNumber, batchId, present } = at;
     const joined = row.mergedRows.length;
 
     if (choice === STAY_IMPORT_CHOICE.SKIP) {
       counts.skipped += 1 + joined;
       const duplicate = row.duplicate;
-      if (duplicate && duplicate.kind !== STAY_IMPORT_DUPLICATE.OUT_OF_REACH) {
-        const still = await tx.stayEntry.findUnique({
-          where: { id: duplicate.entry.id },
-          select: { id: true },
-        });
-        if (still && !touched.has(still.id))
-          touched.set(still.id, StayImportRowAction.SKIPPED);
-      }
+      if (
+        duplicate &&
+        duplicate.kind !== STAY_IMPORT_DUPLICATE.OUT_OF_REACH &&
+        present.has(duplicate.entry.id) &&
+        !touched.has(duplicate.entry.id)
+      )
+        touched.set(duplicate.entry.id, StayImportRowAction.SKIPPED);
       return;
     }
 
-    const accused = [row, ...row.mergedRows.map((n) => byNumber.get(n)!)]
-      .map((r) => r.accused)
-      .filter((a): a is Record<string, PreviewValue> => namesAccused(a));
+    const accused = accusedOf(row, byNumber);
 
     if (choice === STAY_IMPORT_CHOICE.UPDATE) {
       const duplicate = row.duplicate;
@@ -483,55 +550,30 @@ export class StayImportConfirmService {
   }
 }
 
-/** The cells of a row as the entry command takes them: only the cells of the entry, and for an update only the filled. */
-function entryCells(
-  entry: Record<string, PreviewValue>,
-  onlyFilled: boolean,
-): StayEntryFields {
-  const cells: Record<string, PreviewValue> = {};
-  for (const [field, value] of Object.entries(entry)) {
-    if (!ENTRY_FIELD_SET.has(field)) continue;
-    if (onlyFilled && (value === null || value === undefined || value === ''))
-      continue;
-    cells[field] = value;
-  }
-  return cells as StayEntryFields;
+/**
+ * The rows that will create an entry, in the order of the file: a row with no duplicate (`plain`: nobody chose anything
+ * for it) and a row confirmed over an ended entry. A skipped row, an updated one and a row that joins another make none.
+ */
+function creatingRows(
+  rows: readonly PreviewRow[],
+  choices: ReadonlyMap<number, StayImportChoice>,
+  byNumber: ReadonlyMap<number, PreviewRow>,
+): CreatingRow[] {
+  return rows.flatMap((row) => {
+    if (row.mergedInto !== null) return [];
+    const choice = choices.get(row.rowNumber) ?? null;
+    if (
+      choice === STAY_IMPORT_CHOICE.SKIP ||
+      choice === STAY_IMPORT_CHOICE.UPDATE
+    )
+      return [];
+    return [{ row, plain: choice === null, accused: accusedOf(row, byNumber) }];
+  });
 }
-
-const textOf = (value: PreviewValue | undefined): string | null =>
-  typeof value === 'string' && value.trim() !== '' ? value : null;
-
-const yearOf = (value: PreviewValue | undefined): number | null =>
-  typeof value === 'number' ? value : null;
 
 /** An accused is the same person when the name without accents and the year of birth are the same. */
 const accusedKey = (name: string, birthYear: number | null): string =>
   `${boDauTiengViet(name)}|${birthYear ?? ''}`;
-
-/** The row names an accused: the name is there (the preview made it required as soon as another cell is filled). */
-function namesAccused(
-  accused: Record<string, PreviewValue> | null,
-): accused is Record<string, PreviewValue> {
-  return (
-    accused !== null &&
-    typeof accused.fullName === 'string' &&
-    accused.fullName.trim() !== ''
-  );
-}
-
-/** The columns of an accused row, the dates as days. */
-function accusedCells(a: Record<string, PreviewValue>) {
-  const day = (v: PreviewValue | undefined): Date | null =>
-    typeof v === 'string' ? new Date(`${v}T00:00:00.000Z`) : null;
-  return {
-    fullName: a.fullName as string,
-    birthYear: yearOf(a.birthYear),
-    prosecutionDecisionNumber: textOf(a.prosecutionDecisionNumber),
-    prosecutionDecisionDate: day(a.prosecutionDecisionDate),
-    stayDecisionNumber: textOf(a.stayDecisionNumber),
-    stayDecisionDate: day(a.stayDecisionDate),
-  };
-}
 
 /**
  * A row the register refused when it was written, as the one refusal of the import: it names the row and the rule, and

@@ -65,14 +65,46 @@ function codeYear(decisionDate: Date | null | undefined, now: Date): number {
 }
 
 /**
+ * Moves the counter of (`register`, `year`) up by `count` and returns the last number now given, inside the caller's
+ * transaction. One atomic `INSERT … ON CONFLICT (register, year) DO UPDATE … RETURNING`, under a savepoint so that a
+ * lost serialization conflict or deadlock is tried again (up to `MAX_ATTEMPTS`) without losing the caller's transaction.
+ * The numbers given are `last - count + 1 … last`.
+ */
+async function takeNumbers(
+  tx: Prisma.TransactionClient,
+  register: StayRegisterKind,
+  year: number,
+  count: number,
+): Promise<number> {
+  for (let attempt = 1; ; attempt++) {
+    await tx.$executeRawUnsafe('SAVEPOINT stay_code_counter');
+    try {
+      const rows = await tx.$queryRaw<Array<{ lastNumber: number }>>`
+        INSERT INTO "stay_code_counters" ("id", "register", "year", "lastNumber", "updatedAt")
+        VALUES (gen_random_uuid()::text, ${register}::"StayRegisterKind", ${year}, ${count}::int, NOW())
+        ON CONFLICT ("register", "year")
+        DO UPDATE SET "lastNumber" = "stay_code_counters"."lastNumber" + ${count}::int, "updatedAt" = NOW()
+        RETURNING "lastNumber"`;
+      await tx.$executeRawUnsafe('RELEASE SAVEPOINT stay_code_counter');
+      return rows[0].lastNumber;
+    } catch (error) {
+      if (!isSerializationConflict(error) || attempt >= MAX_ATTEMPTS) {
+        throw error;
+      }
+      await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_code_counter');
+    }
+  }
+}
+
+const codeOf = (register: StayRegisterKind, year: number, number: number) =>
+  `${PREFIX[register]}-${year}-${String(number).padStart(NUMBER_DIGITS, '0')}`;
+
+/**
  * Gives the next code of `register` for the year of `decisionDate`, inside the caller's transaction `tx`.
  *
- * One atomic `INSERT … ON CONFLICT (register, year) DO UPDATE … RETURNING`: the first call of a (register, year)
- * makes the row at 1, the next ones add 1 under the row lock. The statement runs under a savepoint, so a lost
- * serialization conflict or deadlock is tried again (up to `MAX_ATTEMPTS`) without losing the caller's transaction;
- * under READ COMMITTED (the default) the second attempt reads the committed row and succeeds. Under REPEATABLE READ or
- * SERIALIZABLE the snapshot is fixed, the conflict returns, and the error surfaces: the caller runs the whole
- * transaction again (`isSerializationConflict` tells it when).
+ * The first call of a (register, year) makes the row at 1, the next ones add 1 under the row lock (see `takeNumbers`).
+ * Under REPEATABLE READ or SERIALIZABLE the snapshot is fixed, the conflict returns, and the error surfaces: the caller
+ * runs the whole transaction again (`isSerializationConflict` tells it when).
  *
  * @param now the clock, only to date an entry that has no decision date (default: the machine clock).
  */
@@ -83,24 +115,33 @@ export async function nextStayCode(
   now: Date = new Date(),
 ): Promise<string> {
   const year = codeYear(decisionDate, now);
+  return codeOf(register, year, await takeNumbers(tx, register, year, 1));
+}
 
-  for (let attempt = 1; ; attempt++) {
-    await tx.$executeRawUnsafe('SAVEPOINT stay_code_counter');
-    try {
-      const rows = await tx.$queryRaw<Array<{ lastNumber: number }>>`
-        INSERT INTO "stay_code_counters" ("id", "register", "year", "lastNumber", "updatedAt")
-        VALUES (gen_random_uuid()::text, ${register}::"StayRegisterKind", ${year}, 1, NOW())
-        ON CONFLICT ("register", "year")
-        DO UPDATE SET "lastNumber" = "stay_code_counters"."lastNumber" + 1, "updatedAt" = NOW()
-        RETURNING "lastNumber"`;
-      await tx.$executeRawUnsafe('RELEASE SAVEPOINT stay_code_counter');
-      const number = String(rows[0].lastNumber).padStart(NUMBER_DIGITS, '0');
-      return `${PREFIX[register]}-${year}-${number}`;
-    } catch (error) {
-      if (!isSerializationConflict(error) || attempt >= MAX_ATTEMPTS) {
-        throw error;
-      }
-      await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_code_counter');
-    }
+/**
+ * The codes of a whole group of entries at once (the Excel import): one statement per year instead of one per entry.
+ * `decisionDates` is the group in the order it will be written; the code of each is returned in that order, and within a
+ * year the numbers follow that order without a gap. The numbers are taken inside the caller's transaction, so a
+ * transaction that rolls back takes them back with it.
+ */
+export async function nextStayCodes(
+  tx: Prisma.TransactionClient,
+  register: StayRegisterKind,
+  decisionDates: ReadonlyArray<Date | null | undefined>,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const years = decisionDates.map((date) => codeYear(date, now));
+  const wanted = new Map<number, number>();
+  for (const year of years) wanted.set(year, (wanted.get(year) ?? 0) + 1);
+  // Years in ascending order: two groups at the same moment meet the counter rows in the same order.
+  const next = new Map<number, number>();
+  for (const year of [...wanted.keys()].sort((a, b) => a - b)) {
+    const count = wanted.get(year) as number;
+    next.set(year, (await takeNumbers(tx, register, year, count)) - count + 1);
   }
+  return years.map((year) => {
+    const number = next.get(year) as number;
+    next.set(year, number + 1);
+    return codeOf(register, year, number);
+  });
 }

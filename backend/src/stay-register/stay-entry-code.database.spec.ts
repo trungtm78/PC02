@@ -3,7 +3,11 @@ import {
   openScratchDatabase,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
-import { nextStayCode, isSerializationConflict } from './stay-entry-code';
+import {
+  nextStayCode,
+  nextStayCodes,
+  isSerializationConflict,
+} from './stay-entry-code';
 
 /**
  * The code of a register entry, ON REAL POSTGRESQL (SPEC BR-25, K-07, E-12, AC-16, AC-118).
@@ -431,6 +435,57 @@ run('stay entry code on PostgreSQL', () => {
         expect(isSerializationConflict(failed.reason)).toBe(true);
       }
       expect(await lastNumber('SUSPENSION', OLD_YEAR)).toBe(codes.length);
+    });
+  });
+
+  describe('a group of codes at once (the Excel import)', () => {
+    it('gives the numbers of each year in the order of the group, with no gap, and moves the counter once per year', async () => {
+      await seedCounter('SUSPENSION', OLD_YEAR, 7);
+      const codes = await scratch.db.$transaction((tx) =>
+        nextStayCodes(tx, 'SUSPENSION', [
+          dateOnly('1999-05-01'),
+          dateOnly('2098-05-01'),
+          dateOnly('1999-06-01'),
+          dateOnly('2098-07-01'),
+          dateOnly('1999-08-01'),
+        ]),
+      );
+      expect(codes).toEqual([
+        'TDC-1999-00008',
+        'TDC-2098-00001',
+        'TDC-1999-00009',
+        'TDC-2098-00002',
+        'TDC-1999-00010',
+      ]);
+      expect(await lastNumber('SUSPENSION', OLD_YEAR)).toBe(10);
+      expect(await lastNumber('SUSPENSION', FAR_YEAR)).toBe(2);
+      // The next single code follows the group.
+      expect(await issue('SUSPENSION', dateOnly('1999-01-01'))).toBe(
+        'TDC-1999-00011',
+      );
+    });
+
+    it('takes its numbers back when the transaction rolls back', async () => {
+      await seedCounter('DISCONTINUATION', OLD_YEAR, 3);
+      await expect(
+        scratch.db.$transaction(async (tx) => {
+          await nextStayCodes(tx, 'DISCONTINUATION', [
+            dateOnly('1999-01-01'),
+            dateOnly('1999-01-02'),
+          ]);
+          throw new Error('rolled back');
+        }),
+      ).rejects.toThrow('rolled back');
+      expect(await lastNumber('DISCONTINUATION', OLD_YEAR)).toBe(3);
+    });
+
+    it('gives nothing, and writes nothing, for an empty group', async () => {
+      expect(
+        await scratch.db.$transaction((tx) =>
+          nextStayCodes(tx, 'SUSPENSION', []),
+        ),
+      ).toEqual([]);
+      expect(await lastNumber('SUSPENSION', OLD_YEAR)).toBeNull();
     });
   });
 });

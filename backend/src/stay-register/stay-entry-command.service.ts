@@ -264,10 +264,10 @@ export const ENTRY_FIELDS = [
   'custodyOfficerId',
   'note',
 ] as const satisfies readonly (keyof StayEntryFields & keyof StayEntry)[];
-type EntryField = (typeof ENTRY_FIELDS)[number];
+export type EntryField = (typeof ENTRY_FIELDS)[number];
 
 /** The cells as the entry stores them. */
-type EntryValues = { [F in EntryField]: StayEntry[F] };
+export type EntryValues = { [F in EntryField]: StayEntry[F] };
 
 const DAY_FIELDS: ReadonlySet<EntryField> = new Set([
   'receivedOn',
@@ -289,7 +289,7 @@ const SANITY_FIELDS: readonly StaySanityField[] = [
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The dates of the other decisions an entry names (assignment, prosecution): outside the sanity checks of BR-27. */
-const OTHER_DECISION_DATES = [
+export const OTHER_DECISION_DATES = [
   'assignmentDecisionDate',
   'prosecutionDecisionDate',
 ] as const;
@@ -298,7 +298,7 @@ const OTHER_DECISION_DATES = [
  * The other decision dates among `fields` are days, and not after today: a value that is not a day is refused with the
  * code of the cell (`STAY_DATE_INVALID`) instead of reaching the database.
  */
-function assertOtherDecisionDates(
+export function assertOtherDecisionDates(
   values: Pick<EntryValues, (typeof OTHER_DECISION_DATES)[number]>,
   fields: readonly (typeof OTHER_DECISION_DATES)[number][],
   now: Date,
@@ -328,7 +328,7 @@ function dayOf(value: DayInput): Date | null {
 }
 
 /** A cell as the entry stores it: text trimmed (blank is nothing), a day date-only, reasons without blanks or repeats. */
-function storedValue<F extends EntryField>(
+export function storedValue<F extends EntryField>(
   field: F,
   raw: StayEntryFields[F],
 ): EntryValues[F] {
@@ -418,7 +418,10 @@ const pick = <T extends object, K extends keyof T>(
 ): Pick<T, K> =>
   Object.fromEntries(keys.map((key) => [key, values[key]])) as Pick<T, K>;
 
-const requiredOf = (recordKind: StayRecordKind, values: EntryValues) => ({
+export const requiredOf = (
+  recordKind: StayRecordKind,
+  values: EntryValues,
+) => ({
   recordKind,
   ...pick(values, [
     'crimeId',
@@ -478,7 +481,7 @@ async function readableEntryIds(
  * The reasons of a suspension, per kind of record (the TĐC catalogues of the incidents and of the cases); `null` for
  * the discontinuation register, which has no catalogue of its own yet: its reasons are not checked.
  */
-function reasonCatalogue(
+export function reasonCatalogue(
   register: StayRegisterKind,
   recordKind: StayRecordKind,
 ): readonly string[] | null {
@@ -1743,7 +1746,7 @@ export async function assertNoEntryLinks(
  * Whether a directory item is offered for `recordKind`: an item with `metadata.recordKinds` only for those kinds, one
  * without it (an item an administrator added) for every kind.
  */
-function servesKind(
+export function servesKind(
   metadata: Prisma.JsonValue,
   recordKind: StayRecordKind,
 ): boolean {

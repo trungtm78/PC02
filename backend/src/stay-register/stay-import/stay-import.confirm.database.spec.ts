@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import * as ExcelJS from 'exceljs';
-import type { Prisma, StayRegisterKind } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import {
+  PrismaClient,
+  type Prisma,
+  type StayRegisterKind,
+} from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { takeTurnOnSharedRow } from '../../common/testing/shared-row-turn';
@@ -8,7 +13,10 @@ import {
   openScratchDatabase,
   type ScratchDatabase,
 } from '../../common/testing/scratch-database';
-import { StayEntryCommandService } from '../stay-entry-command.service';
+import {
+  ENTRY_FIELDS,
+  StayEntryCommandService,
+} from '../stay-entry-command.service';
 import {
   STAY_AUDIT,
   STAY_CHANGE_KIND,
@@ -501,18 +509,55 @@ run('the confirmation of an Excel import on PostgreSQL', () => {
       });
       expect(await mine()).toHaveLength(0);
     });
+  });
 
-    /**
-     * NF-02 asks 5,000 rows within 30 seconds. Each row is written by the command of the form (every rule of the
-     * register applies to it), about 16 statements a row: measured on the development machine at ~37 ms a row, so 5,000
-     * rows take ~3 minutes and NF-02 is NOT met (see the report of Task 65). The test below holds the rate to a
-     * generous ceiling so it cannot get worse unseen; `STAY_IMPORT_LOAD_ROWS=5000 STAY_IMPORT_NF02=1` runs NF-02 itself.
-     */
-    it('writes 200 rows in one confirmation at no more than 100 ms a row (rate guard; NF-02 is measured apart)', async () => {
-      const count = Number(process.env.STAY_IMPORT_LOAD_ROWS ?? 200);
-      const rows = Array.from({ length: count }, () => named());
+  /**
+   * NF-02 / AC-86: a file of 2,000 rows is previewed in 20 seconds and confirmed in 30; the file may hold 5,000. The
+   * confirmation writes the new rows in bulk (a handful of statements for the whole file), so the cost of a row is
+   * the cost of its share of a few multi-row statements, not of sixteen statements of its own. The measured rate on
+   * the development machine is in the report of the task; the ceilings below are the SPEC's.
+   */
+  describe('a large file (NF-02, AC-86)', () => {
+    const rowsOf = (count: number) =>
+      Array.from({ length: count }, () => named());
+
+    /** A confirmation service whose database client counts the statements it sends. */
+    const counting = () => {
+      const client = new PrismaClient({
+        adapter: new PrismaPg({ connectionString: url! }),
+        log: [{ emit: 'event', level: 'query' }],
+      });
+      const seen = { statements: 0 };
+      (client as unknown as { $on(event: 'query', run: () => void): void }).$on(
+        'query',
+        () => {
+          seen.statements += 1;
+        },
+      );
+      const audit = new AuditService(client as never);
+      return {
+        seen,
+        service: new StayImportConfirmService(
+          client as never,
+          new StayEntryCommandService(client as never, audit),
+          audit,
+        ),
+        close: () => client.$disconnect(),
+      };
+    };
+
+    const lastNumberOf = async (year: number) =>
+      (
+        await scratch.db.stayCodeCounter.findUnique({
+          where: { register_year: { register: 'SUSPENSION', year } },
+        })
+      )?.lastNumber ?? 0;
+    const codeOf = (year: number, number: number) =>
+      `TDC-${year}-${String(number).padStart(5, '0')}`;
+
+    it('previews 2,000 rows within 20 seconds and confirms them within 30 (AC-86)', async () => {
       const previewStarted = Date.now();
-      const shown = await preview('Vụ việc TĐC', rows);
+      const shown = await preview('Vụ việc TĐC', rowsOf(2000));
       const previewSeconds = (Date.now() - previewStarted) / 1000;
       expect(shown.canConfirm).toBe(true);
 
@@ -520,14 +565,287 @@ run('the confirmation of an Excel import on PostgreSQL', () => {
       const result = await confirm(shown.previewId);
       const seconds = (Date.now() - started) / 1000;
 
-      console.log(
-        `rows=${count} preview=${previewSeconds}s confirm=${seconds}s`,
+      console.log(`rows=2000 preview=${previewSeconds}s confirm=${seconds}s`);
+      expect(result).toMatchObject({ added: 2000, updated: 0, skipped: 0 });
+      expect(await mine()).toHaveLength(2000);
+      expect(previewSeconds).toBeLessThan(20);
+      expect(seconds).toBeLessThan(30);
+    });
+
+    it('confirms 5,000 rows, the most a file may hold, in one transaction at the rate of AC-86', async () => {
+      const shown = await preview('Vụ việc TĐC', rowsOf(5000));
+      expect(shown.canConfirm).toBe(true);
+
+      const started = Date.now();
+      const result = await confirm(shown.previewId);
+      const seconds = (Date.now() - started) / 1000;
+
+      console.log(`rows=5000 confirm=${seconds}s`);
+      expect(result.added).toBe(5000);
+      expect(await mine()).toHaveLength(5000);
+      const batch = await scratch.db.stayImportBatch.findUniqueOrThrow({
+        where: { id: result.batchId },
+        include: { _count: { select: { rows: true } } },
+      });
+      expect(batch).toMatchObject({ addedCount: 5000 });
+      expect(batch._count.rows).toBe(5000);
+      // 30 s for 2,000 rows is 15 ms a row: the same rate for the 5,000 rows of the limit.
+      expect(seconds).toBeLessThan(75);
+    });
+
+    it('sends a number of statements that does not grow with the rows of the file', async () => {
+      const counted = counting();
+      try {
+        const measure = async (count: number) => {
+          const shown = await preview('Vụ việc TĐC', rowsOf(count));
+          counted.seen.statements = 0;
+          await confirm(shown.previewId, [], 'importer', NOW, counted.service);
+          return counted.seen.statements;
+        };
+        const small = await measure(200);
+        const large = await measure(1000);
+
+        console.log(`statements: 200 rows=${small}, 1000 rows=${large}`);
+        // Five times the rows adds only the chunks Prisma cuts a multi-row insert into (bind-value limit), never a
+        // statement per row.
+        expect(large).toBeLessThanOrEqual(small + 12);
+        expect(large).toBeLessThan(100);
+      } finally {
+        await counted.close();
+      }
+    });
+
+    it('gives the codes of the register counter in file order, per year of the decision date, with no gap, a row confirmed over an ended entry included', async () => {
+      const years = [2018, 2019, 2018, 2018, 2019, 2018];
+      const slow = 3; // "Tạo bản ghi mới" over an ended entry: written by the command of the form
+      const number = (i: number) => `${own}-${i}/QĐ`;
+      await seedEntry('ended-in-order', {
+        decisionNumber: number(slow),
+        decisionDate: day(`${years[slow]}-03-03`),
+        content: `${own} ended`,
+        status: 'RESTORED',
+        endedAt: NOW,
+      });
+      const shown = await preview(
+        'Vụ việc TĐC',
+        years.map((year, i) =>
+          named({
+            decisionNumber: number(i),
+            decisionDate: `03/03/${year}`,
+          }),
+        ),
       );
-      expect(result.added).toBe(count);
-      expect(await mine()).toHaveLength(count);
-      const ceiling =
-        process.env.STAY_IMPORT_NF02 === '1' ? (30 * count) / 5000 : count / 10;
-      expect(seconds).toBeLessThan(ceiling);
+      const before = {
+        2018: await lastNumberOf(2018),
+        2019: await lastNumberOf(2019),
+      };
+
+      const result = await confirm(shown.previewId, [
+        { rowNumber: FIRST_DATA_ROW + slow, choice: STAY_IMPORT_CHOICE.CREATE },
+      ]);
+
+      expect(result.added).toBe(6);
+      const written = await scratch.db.stayEntry.findMany({
+        where: { importBatchId: result.batchId },
+      });
+      const codeByRow = years.map(
+        (_, i) => written.find((e) => e.decisionNumber === number(i))?.code,
+      );
+      const taken: Record<number, number> = { ...before };
+      const expected = years.map((year) => codeOf(year, (taken[year] += 1)));
+      expect(codeByRow).toEqual(expected);
+      expect(await lastNumberOf(2018)).toBe(before[2018] + 4);
+      expect(await lastNumberOf(2019)).toBe(before[2019] + 2);
+    });
+
+    it('refuses the whole file and gives the numbers back when a row in the middle of it was recorded since the preview', async () => {
+      const middle = 30;
+      const late = `${own}-middle/QĐ`;
+      const shown = await preview(
+        'Vụ việc TĐC',
+        Array.from({ length: 60 }, (_, i) =>
+          named(i === middle ? { decisionNumber: late } : {}),
+        ),
+      );
+      await seedEntry('middle-late', {
+        decisionNumber: late,
+        decisionDate: day('2026-03-03'),
+        content: `${own} already`,
+      });
+      const counterBefore = await lastNumberOf(2026);
+      const batches = await batchesOfImporter();
+
+      const refused = await refusal(confirm(shown.previewId));
+
+      expect(refused).toMatchObject({
+        status: 409,
+        code: STAY_IMPORT_ERROR.ROW_REFUSED,
+      });
+      expect(refused.details[0]).toMatchObject({
+        rowNumber: FIRST_DATA_ROW + middle,
+        code: STAY_ERROR.DUPLICATE_DECISION,
+      });
+      expect(await mine()).toHaveLength(1);
+      expect(await lastNumberOf(2026)).toBe(counterBefore);
+      expect(await batchesOfImporter()).toBe(batches);
+      expect((await stored(shown.previewId)).usedAt).toBeNull();
+    });
+
+    it('refuses a row whose custody unit stopped working since the preview, as the form does, and writes nothing', async () => {
+      const shown = await preview('Vụ việc TĐC', rowsOf(5));
+      await scratch.db.team.update({
+        where: { id: id.T1 },
+        data: { status: 'INACTIVE' },
+      });
+      try {
+        const refused = await refusal(confirm(shown.previewId));
+
+        expect(refused).toMatchObject({ code: STAY_IMPORT_ERROR.ROW_REFUSED });
+        expect(refused.details[0]).toMatchObject({
+          rowNumber: FIRST_DATA_ROW,
+          code: STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+        });
+        expect(await mine()).toHaveLength(0);
+      } finally {
+        await scratch.db.team.update({
+          where: { id: id.T1 },
+          data: { status: 'ACTIVE' },
+        });
+      }
+    });
+
+    it('writes the entry, its history row and its audit line exactly as the form does (the same cells, the same flags)', async () => {
+      const cells = (name: string, over: Cells = {}): Cells =>
+        named({
+          decisionNumber: `${own}-${name}/QĐ`,
+          content: `${own} ${name}`,
+          occurredOn: '01/02/2026',
+          assignmentDecisionNumber: '12/QĐ-PC',
+          assignmentDecisionDate: '10/02/2026',
+          legalBasisClause: 'Điểm b, Khoản 1, Điều 229',
+          legalBasisContent: 'Chưa xác định được người thực hiện hành vi',
+          custodyOfficer: 'Người Không Có Tài Khoản',
+          crimeAbbreviation: 'Cố ý gây thương tích',
+          note: 'ghi chú',
+          ...over,
+        });
+      const shown = await preview('Vụ việc TĐC', [
+        cells('full'),
+        cells('no-number', { decisionNumber: null as never }),
+        cells('bare', {
+          occurredOn: null as never,
+          assignmentDecisionNumber: null as never,
+          assignmentDecisionDate: null as never,
+          legalBasisClause: null as never,
+          legalBasisContent: null as never,
+          custodyOfficer: null as never,
+          crimeAbbreviation: null as never,
+          note: null as never,
+        }),
+      ]);
+      expect(shown.canConfirm).toBe(true);
+      const payload = (await stored(shown.previewId))
+        .payload as unknown as StoredImportPreview;
+
+      const result = await confirm(shown.previewId);
+      expect(result.added).toBe(3);
+
+      // The same cells through the command of the form, one entry each, in the same transaction shape.
+      const audit = new AuditService(scratch.db as never);
+      const commands = new StayEntryCommandService(scratch.db as never, audit);
+      const ENTRY_CELLS = new Set<string>(ENTRY_FIELDS);
+      for (const [i, row] of payload.rows.entries()) {
+        const cellsOfRow = Object.fromEntries(
+          Object.entries(row.entry).filter(([field]) => ENTRY_CELLS.has(field)),
+        );
+        const twinNumber = row.entry.decisionNumber
+          ? `${row.entry.decisionNumber}-twin`
+          : null;
+        await commands.create(
+          { id: id.importer },
+          scope(),
+          {
+            register: payload.register,
+            recordKind: payload.recordKind,
+            ...cellsOfRow,
+            decisionNumber: twinNumber,
+          } as never,
+          NOW,
+          undefined,
+          {
+            source: 'EXCEL',
+            custodyOfficerName:
+              typeof row.entry.custodyOfficerName === 'string'
+                ? row.entry.custodyOfficerName
+                : null,
+          },
+        );
+        expect(i).toBeLessThan(3);
+      }
+
+      const all = await mine();
+      expect(all).toHaveLength(6);
+      // What differs by nature between the two entries; the shadow columns of search are made by the database from the
+      // code and the number.
+      const DIFFERS = new Set([
+        'id',
+        'code',
+        'decisionNumber',
+        'createdAt',
+        'updatedAt',
+        'importBatchId',
+        'decisionNumberBd',
+        'timKiemBd',
+      ]);
+      const bare = (entry: (typeof all)[number]) =>
+        Object.fromEntries(
+          Object.entries(entry).filter(([field]) => !DIFFERS.has(field)),
+        );
+      for (const name of ['full', 'no-number', 'bare']) {
+        const [imported] = all.filter(
+          (e) => e.content === `${own} ${name}` && e.importBatchId !== null,
+        );
+        const [twin] = all.filter(
+          (e) => e.content === `${own} ${name}` && e.importBatchId === null,
+        );
+        expect(imported).toBeDefined();
+        expect(twin).toBeDefined();
+        expect(bare(imported)).toEqual(bare(twin));
+        expect(imported.importBatchId).toBe(result.batchId);
+
+        const changesOf = async (entryId: string) =>
+          (
+            await scratch.db.stayEntryChange.findMany({ where: { entryId } })
+          ).map(({ kind, field, oldValue, newValue, reason, changedById }) => ({
+            kind,
+            field,
+            oldValue,
+            newValue,
+            reason,
+            changedById,
+          }));
+        expect(await changesOf(imported.id)).toEqual(await changesOf(twin.id));
+
+        const auditOf = async (entry: { id: string; code: string }) =>
+          (
+            await scratch.db.auditLog.findMany({
+              where: { subjectId: entry.id },
+            })
+          ).map(
+            ({ userId, action, subject, metadata, ipAddress, userAgent }) => ({
+              userId,
+              action,
+              subject,
+              metadata: { ...(metadata as object), code: 'x' },
+              ipAddress,
+              userAgent,
+            }),
+          );
+        const lines = await auditOf(imported);
+        expect(lines).toEqual(await auditOf(twin));
+        expect(lines).toHaveLength(1);
+        expect(lines[0].action).toBe(STAY_AUDIT.ENTRY_CREATED);
+      }
     });
   });
 
