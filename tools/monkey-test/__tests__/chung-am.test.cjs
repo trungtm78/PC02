@@ -489,6 +489,23 @@ test('đường báo cáo động: mã thật đến từ biến môi trường,
   }
 });
 
+test('hồ sơ so-tam-dinh-chi đọc được và chỉ dùng hai nhãn của sổ, đều giải được qua API', async () => {
+  const hoSo = JSON.parse(require('node:fs').readFileSync(path.join(__dirname, '..', 'profiles', 'so-tam-dinh-chi.json'), 'utf8'));
+  assert.equal(hoSo.ten, 'so-tam-dinh-chi');
+  const nhan = new Set(hoSo.tuyen.flatMap((d) => [...d.matchAll(/\{([A-Z_]+)\}/g)].map((m) => m[1])));
+  assert.deepEqual([...nhan].sort(), ['DISCONTINUED_ID', 'STAY_ID']);
+  const cu = global.fetch;
+  global.fetch = async () => ({ json: async () => ({ items: [{ id: 'e-1' }] }) });
+  try {
+    for (const d of hoSo.tuyen) {
+      const thuc = await giaiDuong(d, { coSo: 'http://localhost:1' }, null, new Map());
+      assert.ok(thuc && !thuc.includes('{'), d);
+    }
+  } finally {
+    global.fetch = cu;
+  }
+});
+
 test('hồ sơ bao-cao-dong đọc được và chỉ dùng nhãn báo cáo động đã biết', () => {
   const hoSo = JSON.parse(require('node:fs').readFileSync(path.join(__dirname, '..', 'profiles', 'bao-cao-dong.json'), 'utf8'));
   assert.equal(hoSo.ten, 'bao-cao-dong');

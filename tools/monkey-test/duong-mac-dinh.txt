@@ -34,6 +34,8 @@
 /settings/document-numbers
 /settings/document-templates
 /settings/overdue-records
+/so-dinh-chi
+/so-tam-dinh-chi
 /statistics/district
 /to-nhom
 /transfer-return
