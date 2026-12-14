@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { stayRegisterApi } from '@/features/stay-register/api';
 import type { StayEntryDetail, StayLimitationPreview } from '@/features/stay-register/types';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
 import { CATALOG_LEGAL } from '@/shared/catalog/catalog.generated';
 import { StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
 import StayEntryFormPage from '../StayEntryFormPage';
@@ -68,11 +69,14 @@ const LIMITATION_INSUFFICIENT: StayLimitationPreview = {
   missing: ['SEVERITY', 'DATES'],
 };
 
+const REVIEWS_NONE = { items: [], lastReviewedOn: null, overdue: false };
+
 function serveLookups(choices: ReturnType<typeof choicesBody> = choicesBody()) {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url === '/stay-register/choices') return { data: choices };
     if (url.startsWith('/crimes')) return { data: { data: CRIMES } };
     if (url === '/directories') return { data: { data: [{ id: 'fs1', name: 'Kiểm diện' }] } };
+    if (url.endsWith('/reviews')) return { data: REVIEWS_NONE };
     return { data: [] };
   });
 }
@@ -1691,5 +1695,86 @@ describe('the limitation on the form', () => {
     expect(await screen.findByTestId('limitation-date')).toHaveTextContent('01/02/2026');
     expect(screen.getByText(L.limitation.ended)).toBeInTheDocument();
     expect(screen.queryByTestId('limitation-action-manual')).not.toBeInTheDocument();
+  });
+});
+
+describe('the reviews of the entry on its form (S-07, AC-52, AC-54)', () => {
+  const reviewer = ['recordReview:SuspensionEntry'];
+  const person = { id: 'u1', firstName: 'An', lastName: 'Nguyễn', username: 'an' };
+  const row = (over: Record<string, unknown>) => ({
+    id: 'r1',
+    entryId: 'e1',
+    reviewedOn: '2026-12-01T00:00:00.000Z',
+    period: 'MONTH',
+    conclusion: { id: 'k1', name: 'Tiếp tục theo dõi' },
+    content: 'đã kiểm tra',
+    correctsReviewId: null,
+    createdBy: person,
+    createdAt: '2026-12-01T03:00:00.000Z',
+    corrected: false,
+    ...over,
+  });
+  const serveReviews = (body: object) => {
+    const lookups = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: object) =>
+      url.endsWith('/reviews') ? { data: body } : lookups(url, config),
+    );
+  };
+
+  it('shows the latest review that counts, the flag, and the rows with "Đính chính" as their only action', async () => {
+    held.permissions = reviewer;
+    stay.get.mockResolvedValue(detail());
+    serveReviews({ items: [row({})], lastReviewedOn: '2026-12-01T00:00:00.000Z', overdue: true });
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('review-last')).toHaveTextContent('01/12/2026');
+    expect(screen.getByTestId('review-overdue-flag')).toHaveTextContent(stayRegisterReview.list.overdue);
+    expect(within(await screen.findByTestId('review-row')).getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByTestId('review-record')).toBeInTheDocument();
+  });
+
+  it('a corrected row is struck through with "đã đính chính"', async () => {
+    held.permissions = reviewer;
+    stay.get.mockResolvedValue(detail());
+    serveReviews({
+      items: [row({ id: 'r2', correctsReviewId: 'r1', content: 'ghi nhầm' }), row({ corrected: true })],
+      lastReviewedOn: null,
+      overdue: false,
+    });
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('review-corrected-note')).toHaveTextContent(stayRegisterReview.list.corrected);
+  });
+
+  it('without the right to record a review there is no button and no correction, but the rows can be read', async () => {
+    held.permissions = ['read:SuspensionEntry'];
+    stay.get.mockResolvedValue(detail());
+    serveReviews({ items: [row({})], lastReviewedOn: '2026-12-01T00:00:00.000Z', overdue: false });
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('review-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('review-record')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('review-correct')).not.toBeInTheDocument();
+  });
+
+  it('an entry that has ended takes no review: no button, no correction, no overdue flag', async () => {
+    held.permissions = reviewer;
+    stay.get.mockResolvedValue(detail({ status: 'RESTORED' }));
+    serveReviews({ items: [row({})], lastReviewedOn: '2026-12-01T00:00:00.000Z', overdue: false });
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('review-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('review-record')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('review-correct')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('review-overdue-flag')).not.toBeInTheDocument();
+  });
+
+  it('a failed read of the reviews is said and can be tried again, never shown as "no review yet"', async () => {
+    held.permissions = reviewer;
+    stay.get.mockResolvedValue(detail());
+    const lookups = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: object) => {
+      if (url.endsWith('/reviews')) throw new Error('network');
+      return lookups(url, config);
+    });
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('review-load-error')).toHaveTextContent(stayRegisterReview.list.loadFailed);
+    expect(screen.queryByTestId('review-list-empty')).not.toBeInTheDocument();
   });
 });

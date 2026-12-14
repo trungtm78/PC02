@@ -1,11 +1,11 @@
 /**
- * The bar of the rows ticked on a register list (AC-03, AC-53): "Xuất Excel" of the rows ticked and "Xoá". A button is
- * drawn only for a command that exists and that the person holds the right to (QR-17, QR-27); the commands of "Ghi
- * nhận rà soát" and "Lưu trữ" come when their routes do. The server judges each row on its own and says why a row was
+ * The bar of the rows ticked on a register list (AC-03, AC-53): "Xuất Excel" of the rows ticked, "Ghi nhận rà soát"
+ * and "Xoá". A button is drawn only for a command that exists and that the person holds the right to (QR-17, QR-27); the
+ * command of "Lưu trữ" comes when its route does. The server judges each row on its own and says why a row was
  * not done: this bar lists those rows and the others are done all the same.
  */
 import { useState } from 'react';
-import { FileSpreadsheet, Loader2, Trash2, X } from 'lucide-react';
+import { ClipboardCheck, FileSpreadsheet, Loader2, Trash2, X } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { A11Y_FOCUS_RING, BTN_DANGER, BTN_OUTLINE_BLUE, BTN_SECONDARY } from '@/constants/styles';
 import { parseBlobError, triggerDownload } from '@/features/document-templates/export.api';
@@ -13,6 +13,7 @@ import type { UseBulkSelectionResult } from '@/features/_shared/bulk/useBulkSele
 import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
+import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import type { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { STAY_BULK_MAX_ITEMS, stayBulkApi, type StayBulkDeleteResult } from '../bulk.api';
@@ -31,6 +32,8 @@ interface Props {
   columns: string[];
   /** Whether the person holds `delete` of the register; the server asks it again for every row. */
   canDelete: boolean;
+  /** "Ghi nhận rà soát" of the rows ticked; the button is drawn only when the command is given (QR-17). */
+  onReview?: () => void;
   /** Rows were deleted: the list reads again. */
   onChanged: () => void;
 }
@@ -41,7 +44,7 @@ interface Outcome {
   codes: Record<string, string>;
 }
 
-export function BulkBar({ register, recordKind, selection, rows, columns, canDelete, onChanged }: Props) {
+export function BulkBar({ register, recordKind, selection, rows, columns, canDelete, onReview, onChanged }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -142,6 +145,17 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
                 )}
                 {exporting ? T.exporting : T.export}
               </button>
+              {onReview && (
+                <button
+                  type="button"
+                  data-testid="stay-bulk-review"
+                  onClick={onReview}
+                  className={`${BTN_OUTLINE_BLUE} ${A11Y_FOCUS_RING} inline-flex items-center gap-2`}
+                >
+                  <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                  {stayRegisterReview.list.record}
+                </button>
+              )}
               {canDelete && (
                 <button
                   type="button"

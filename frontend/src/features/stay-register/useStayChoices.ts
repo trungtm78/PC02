@@ -16,6 +16,7 @@ import type { StayChoicesResponse } from './types';
 export const STAY_FORM_DIRECTORY = {
   FILE_STATUS: 'STAY_FILE_STATUS',
   RESOLUTION_RESULT: 'STAY_RESOLUTION_RESULT',
+  REVIEW_CONCLUSION: 'STAY_REVIEW_CONCLUSION',
 } as const;
 
 type StayFormDirectory = (typeof STAY_FORM_DIRECTORY)[keyof typeof STAY_FORM_DIRECTORY];

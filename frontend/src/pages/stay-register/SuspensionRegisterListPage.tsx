@@ -52,6 +52,7 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
+import { ReviewDialog } from '@/features/stay-register/components/ReviewDialog';
 import { StayExportButtons } from '@/features/stay-register/components/StayExportButtons';
 import { explainStayError } from '@/features/stay-register/errors';
 import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
@@ -296,6 +297,8 @@ export default function SuspensionRegisterListPage() {
   const canCreate = permissions === null ? !denied : permissions.includes('write:SuspensionEntry');
   const create = canCreate ? () => navigate(PATHS.create) : undefined;
   const refresh = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+  // "Ghi nhận rà soát" of the rows ticked (AC-53): the rows as they were ticked, with the stamps the list read them with.
+  const [reviewing, setReviewing] = useState<StayListItem[] | null>(null);
   const searchArea = useRef<HTMLDivElement>(null);
   useListShortcuts({
     onNew: create,
@@ -634,5 +637,21 @@ export default function SuspensionRegisterListPage() {
         rows={items}
         columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
         canDelete={permissions === null || permissions.includes('delete:SuspensionEntry')}
+        onReview={
+          permissions === null || permissions.includes('recordReview:SuspensionEntry')
+            ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
+            : undefined
+        }
         onChanged={refresh}
       />
+      {reviewing && (
+        <ReviewDialog
+          target={{ kind: 'many', rows: reviewing.map(({ id, code, updatedAt }) => ({ id, code, updatedAt })) }}
+          onClose={() => setReviewing(null)}
+          onDone={() => {
+            // At least one row has its review: the list and its counters read again at once.
+            selection.clear();
+            refresh();
+          }}
+        />
+      )}

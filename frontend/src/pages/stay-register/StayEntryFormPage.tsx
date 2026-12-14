@@ -32,6 +32,7 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { LimitationSection } from '@/features/stay-register/components/LimitationSection';
 import { RestorationSection } from '@/features/stay-register/components/RestorationSection';
+import { ReviewSection } from '@/features/stay-register/components/ReviewSection';
 import { RestoreBlockedNotice } from '@/features/stay-register/components/RestoreBlockedNotice';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
 import { SourceRecordLine } from '@/features/stay-register/components/SourceRecordLine';
@@ -68,6 +69,7 @@ import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
 import { hoTen } from '@/lib/hoTen';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
 import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS, CASE_STATUS_LABEL, INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { authStore } from '@/stores/auth.store';
@@ -706,6 +708,24 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       </CheDoXemProvider>
 
       {detail && (restored || detail.restoreDecisionNumber) && <RestorationSection entry={detail} masked={masked} />}
+
+      {detail && (
+        <section
+          aria-labelledby="stay-section-reviews"
+          data-testid="stay-section-reviews"
+          className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+        >
+          <h2 id="stay-section-reviews" className="text-base font-semibold text-slate-800">
+            {stayRegisterReview.list.title}
+          </h2>
+          <ReviewSection
+            register={register}
+            entry={{ id: detail.id, code: detail.code, status: detail.status, updatedAt: detail.updatedAt }}
+            onReload={reload}
+            onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
+          />
+        </section>
+      )}
 
       {(editing || canEdit || canDelete || canRestore) && (
         <FormActionBar
