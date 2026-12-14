@@ -1,4 +1,10 @@
-import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import {
+  ForbiddenException,
+  forwardRef,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import {
   IncidentIntakeStage,
   IncidentStatus,
@@ -278,7 +284,11 @@ export class StayLinkService {
     @Optional() private readonly alerts?: StayAlertDispatchService,
     @Optional() private readonly door?: StayRegisterService,
     @Optional() private readonly commands?: StayEntryCommandService,
-    @Optional() private readonly records?: StayCaseActionService,
+    // `forwardRef`: the case services load in a cycle with this file (see `StayEntryCommandService`); a class still
+    // undefined when the decorator reads it would be left out silently, and `@Optional()` hides that until a request.
+    @Optional()
+    @Inject(forwardRef(() => StayCaseActionService))
+    private readonly records?: StayCaseActionService,
   ) {}
 
   private get limitation(): StayLimitationService {

@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   Optional,
 } from '@nestjs/common';
@@ -680,7 +682,12 @@ export class StayEntryCommandService {
     @Optional() private readonly stayLimitation?: StayLimitationService,
     @Optional() private readonly stayDoor?: StayRegisterService,
     @Optional() private readonly alerts?: StayAlertDispatchService,
-    @Optional() private readonly caseActions?: StayCaseActionService,
+    // `forwardRef`: the case services this one calls load in a cycle with this file, and the class can still be undefined
+    // when the decorator metadata is written; without it the dependency is silently left out and a restoration of a
+    // case answers 500.
+    @Optional()
+    @Inject(forwardRef(() => StayCaseActionService))
+    private readonly caseActions?: StayCaseActionService,
   ) {}
 
   /**

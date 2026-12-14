@@ -8,6 +8,8 @@ import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { MetricsModule } from '../metrics/metrics.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
+import { StayCaseActionService } from './stay-case-action.service';
+import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayRegisterModule } from './stay-register.module';
 import { StayRegisterService } from './stay-register.service';
 
@@ -44,6 +46,31 @@ describe('StayRegisterModule wiring', () => {
       .useValue({})
       .compile();
     expect(module.get(StayRegisterService)).toBeInstanceOf(StayRegisterService);
+    await module.close();
+  });
+  it('gives the commands of an entry the service that drafts the legal actions of a case (a class loaded in a cycle must still be injected)', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        ThrottlerModule.forRoot({ throttlers: [{ ttl: 60000, limit: 200 }] }),
+        ScheduleModule.forRoot(),
+        EventEmitterModule.forRoot({ global: true }),
+        PrismaModule,
+        FeatureFlagsModule,
+        MetricsModule,
+        AuthzModule,
+        StayRegisterModule,
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({})
+      .compile();
+    // `restoreCase` and `recogniseExpiry` of a case under legal actions throw without it: the dependency is optional, so
+    // an undefined one is not a start-up error, it is a 500 at the first restoration of a case.
+    expect(
+      (module.get(StayEntryCommandService) as unknown as Record<string, unknown>)
+        .caseActions,
+    ).toBeInstanceOf(StayCaseActionService);
     await module.close();
   });
 });
