@@ -73,6 +73,14 @@ describe('StaySettingsSection: the cells (AC-55)', () => {
     fireEvent.click(screen.getByRole('button', { name: T.retry }));
     await screen.findByTestId('stay-setting-KY_RA_SOAT_THANG');
   });
+
+  it('draws no block at all for a person who may not read the settings: no retry that can never work', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(refusal(403, 'FORBIDDEN'));
+    render(<StaySettingsSection />);
+    await waitFor(() => expect(screen.queryByTestId('stay-settings-section')).toBeNull());
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(T.loadFailed)).toBeNull();
+  });
 });
 
 describe('StaySettingsSection: values refused beside their cell (SDC-05-22)', () => {

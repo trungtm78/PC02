@@ -10,6 +10,8 @@
  * the years, how many dates are recomputed), from `POST /stay-register/settings/impact`, which computes the way the
  * save and the list do (QR-21). The save takes effect at once: levels are computed at read time, and a change of the
  * years has recomputed every auto-computed date when the request returns (F16). Then "Đã lưu".
+ *
+ * A person who may not read the settings (403) gets no block at all (SDC-08-01: a "Không" cell shows nothing).
  */
 import { useCallback, useEffect, useId, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
@@ -143,6 +145,7 @@ export function StaySettingsSection() {
   const [stored, setStored] = useState<StaySettingValues | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
   const [errors, setErrors] = useState<CellErrors>({});
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
@@ -156,14 +159,17 @@ export function StaySettingsSection() {
       const values = await staySettingsApi.read();
       setStored(values);
       setDraft(draftOf(values));
-    } catch {
-      setLoadFailed(true);
+    } catch (err) {
+      if (explainStayError(err).status === 403) setForbidden(true);
+      else setLoadFailed(true);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  if (forbidden) return null;
 
   if (loadFailed) {
     return (
