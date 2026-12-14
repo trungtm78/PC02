@@ -33,6 +33,7 @@ import { congNgay } from '../incidents/tinh-thoi-han';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
 import { computeLimitation, type LimitationYears } from './limitation';
+import { caseFieldsFor } from './stay-case-fields';
 import { nextStayCode } from './stay-entry-code';
 import {
   assertDecisionDateNotFuture,
@@ -1916,6 +1917,21 @@ async function assertFound(
 }
 
 /**
+ * The words of the case its entry takes as content: its description, else its name. The content is read by everyone
+ * who reads the register, so a field the case's definition restricts from a person without sensitive access is not
+ * copied (BR-18): the entry then has no content and is flagged incomplete.
+ */
+async function sharedCaseText(tx: Tx, record: Case): Promise<string | null> {
+  const text = await caseFieldsFor(
+    tx,
+    record.fieldDefinitionVersionId,
+    { moTaChiTiet: record.moTaChiTiet, name: record.name },
+    () => Promise.resolve(false),
+  );
+  return trimmed(text.moTaChiTiet) ?? trimmed(text.name);
+}
+
+/**
  * What an opening of `record`'s entry writes (the case read under its lock): the decision sent (nothing inherited from
  * the case: the columns of an earlier suspension are not this one's), the register group over the case's own values,
  * the accused. Refused: a team, an officer, a file status, a reason or a subject that does not exist (or not for a
@@ -2030,7 +2046,7 @@ async function caseOpeningValues(
     legacyBasis: legacyBasisText(legalBasisClause, legalBasisContent),
     // The crime the case was prosecuted for, once it was; the crime first identified before.
     crimeId: record.toiDanhChinhKhoiToId ?? record.crimeChinhId,
-    content: trimmed(record.moTaChiTiet) ?? trimmed(record.name),
+    content: await sharedCaseText(tx, record),
     receivedOn,
     occurredOn,
     severity,

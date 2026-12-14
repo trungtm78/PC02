@@ -346,6 +346,21 @@ describe('describeStayRows: restore asks what the command asks of the incident a
     ).resolves.toBeNull();
   });
 
+  it('refuses it for a decision dated after today, and says so; the day itself restores', async () => {
+    const at = async (decisionDate: string) => {
+      const described = await describeOne({
+        ...linked,
+        decisionDate: day(decisionDate),
+      });
+      return [described.can.restore, described.restoreBlock];
+    };
+    await expect(at('2026-12-11')).resolves.toEqual([true, null]);
+    await expect(at('2026-12-12')).resolves.toEqual([
+      false,
+      { reason: 'DECISION_DATE_IN_FUTURE' },
+    ]);
+  });
+
   it('refuses it once the limitation has run out (AC-91)', async () => {
     await expect(
       canRestore({ limitationEndsOn: day('2026-11-29') }),

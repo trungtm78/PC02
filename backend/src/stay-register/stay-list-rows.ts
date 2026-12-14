@@ -38,12 +38,14 @@ export interface StayRowCan {
 }
 
 /**
- * Why a restoration the person could otherwise make is not offered (SPEC L5): the limitation has run out (BR-32), or
- * the incident is no longer suspended (the entry and its record have diverged), with the status it is in. WIRE FORMAT:
- * the screen words the reason.
+ * Why a restoration the person could otherwise make is not offered (SPEC L5): the limitation has run out (BR-32), the
+ * incident is no longer suspended (the entry and its record have diverged), with the status it is in, or the decision
+ * that suspended is dated after today, so that every restoration date is refused. WIRE FORMAT: the screen words the
+ * reason.
  */
 export type StayRestoreBlock =
   | { reason: 'LIMITATION_EXPIRED' }
+  | { reason: 'DECISION_DATE_IN_FUTURE' }
   | { reason: 'RECORD_NOT_SUSPENDED'; recordStatus: IncidentStatus };
 
 /** What a row is judged from: a row of the list and one entry read by id both carry it. */
@@ -58,6 +60,7 @@ export type StayJudgedRow = Pick<
   | 'incidentId'
   | 'previousEntryId'
   | 'archivedAt'
+  | 'decisionDate'
   | 'assignedTeamId'
   | 'custodyOfficerId'
   | 'severity'
@@ -190,7 +193,7 @@ function reachOf(row: StayJudgedRow) {
 /**
  * The rows a restore is asked for (incident entries in force, linked): `null` where it is offered; the reason where it
  * is not; no key where there is nothing to say (the incident is deleted, or is not one the person may change, which L5
- * does too). Judged in the order of the restore door: the incident's status before the limitation.
+ * does too). Judged in the order of the restore door: the incident's status, the limitation, the dates.
  */
 async function restoreVerdicts(
   rows: readonly StayJudgedRow[],
@@ -230,6 +233,9 @@ async function restoreVerdicts(
       });
     else if (runOut(row, today, years))
       verdicts.set(row.id, { reason: 'LIMITATION_EXPIRED' });
+    // A restoration is dated neither after today nor before the decision that suspended.
+    else if (row.decisionDate !== null && row.decisionDate > today)
+      verdicts.set(row.id, { reason: 'DECISION_DATE_IN_FUTURE' });
     else verdicts.set(row.id, null);
   }
   return verdicts;

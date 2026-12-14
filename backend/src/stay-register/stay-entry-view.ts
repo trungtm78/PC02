@@ -1,5 +1,7 @@
-import { StayRecordKind } from '@prisma/client';
+import { StayRecordKind, type Prisma } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
+import type { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { caseFieldsFor } from './stay-case-fields';
 import type { StayEntryDetail } from './stay-entry-query.service';
 import { describeStayRows, type StayRowReader } from './stay-list-rows';
 
@@ -7,34 +9,61 @@ import { describeStayRows, type StayRowReader } from './stay-list-rows';
 export interface StaySourceRecord {
   kind: StayRecordKind;
   id: string;
-  /** The incident's code, or the case's record code (a case may have none). */
+  /** The incident's code, or the case's record code: `null` when the case has none, or restricts it. */
   code: string | null;
-  name: string;
+  /** `null` when the case restricts it from this person. */
+  name: string | null;
   /** Soft-deleted: still named, but there is no page to link to. */
   deleted: boolean;
 }
 
-function sourceRecordOf({
-  incident,
-  case: caseRecord,
-}: StayEntryDetail): StaySourceRecord | null {
-  const record = incident
-    ? { kind: StayRecordKind.INCIDENT, code: incident.code, row: incident }
-    : caseRecord
-      ? {
-          kind: StayRecordKind.CASE,
-          code: caseRecord.caseCode,
-          row: caseRecord,
-        }
-      : null;
-  if (!record) return null;
-  const { kind, code, row } = record;
+type LinkedCase = NonNullable<StayEntryDetail['case']>;
+
+/** What a person may read of the header of the case of an entry. */
+export type CaseHeader = (
+  record: LinkedCase,
+) => Promise<{ name: string | null; caseCode: string | null }>;
+
+/**
+ * The header of a case as the case screens give it to `actorId` (BR-18): without the fields its definition restricts,
+ * unless the person has sensitive access to that case. That the case itself may be read is the read policy's.
+ */
+export function readableCaseHeader(
+  db: Prisma.TransactionClient,
+  governance: Pick<CaseGovernanceService, 'hasSensitiveAccess'>,
+  actorId: string,
+): CaseHeader {
+  return async ({ id, name, caseCode, fieldDefinitionVersionId }) => {
+    const shown = await caseFieldsFor(
+      db,
+      fieldDefinitionVersionId,
+      { name, caseCode },
+      () => governance.hasSensitiveAccess(db, id, { actorId }),
+    );
+    return { name: shown.name ?? null, caseCode: shown.caseCode ?? null };
+  };
+}
+
+async function sourceRecordOf(
+  { incident, case: caseRecord }: StayEntryDetail,
+  caseHeader: CaseHeader,
+): Promise<StaySourceRecord | null> {
+  if (incident)
+    return {
+      kind: StayRecordKind.INCIDENT,
+      id: incident.id,
+      code: incident.code,
+      name: incident.name,
+      deleted: incident.deletedAt !== null,
+    };
+  if (!caseRecord) return null;
+  const { name, caseCode } = await caseHeader(caseRecord);
   return {
-    kind,
-    id: row.id,
-    code,
-    name: row.name,
-    deleted: row.deletedAt !== null,
+    kind: StayRecordKind.CASE,
+    id: caseRecord.id,
+    code: caseCode,
+    name,
+    deleted: caseRecord.deletedAt !== null,
   };
 }
 
@@ -47,6 +76,7 @@ export async function describeStayEntry(
   entry: StayEntryDetail,
   scope: DataScope | null,
   reader: StayRowReader,
+  caseHeader: CaseHeader,
   now: Date = new Date(),
 ) {
   const [{ can, restoreBlock }] = await describeStayRows(
@@ -64,6 +94,6 @@ export async function describeStayEntry(
     canDelete: can.delete,
     canRestore: can.restore,
     restoreBlock,
-    sourceRecord: sourceRecordOf(entry),
+    sourceRecord: await sourceRecordOf(entry, caseHeader),
   };
 }

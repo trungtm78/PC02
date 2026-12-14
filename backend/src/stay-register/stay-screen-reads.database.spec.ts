@@ -50,6 +50,8 @@ const FAR = day('2090-01-01');
 const PAST = day('2001-01-01');
 
 interface Choices {
+  canCreate: boolean;
+  canEdit: boolean;
   units: { id: string; name: string; writable: boolean }[];
   officers: Record<string, unknown>[];
 }
@@ -163,6 +165,7 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
       'read:Incident',
       'edit:Incident',
       'read:Case',
+      'read_sensitive:CaseGovernance',
     ]) {
       const [action, subject] = key.split(':');
       permission[key] = (
@@ -208,6 +211,24 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
         teams: ['A', 'B'],
       },
       registerOnly: { keys: ['read:SuspensionEntry'], teams: ['A'] },
+      // Adds entries, changes none; and the other way round.
+      creator: {
+        keys: ['read:SuspensionEntry', 'write:SuspensionEntry'],
+        teams: ['A'],
+      },
+      editor: {
+        keys: ['read:SuspensionEntry', 'edit:SuspensionEntry'],
+        teams: ['A'],
+      },
+      // Reads restricted case fields.
+      sensitive: {
+        keys: [
+          'read:SuspensionEntry',
+          'read:Case',
+          'read_sensitive:CaseGovernance',
+        ],
+        teams: ['A'],
+      },
       outsider: { keys: ['read:Incident'], teams: ['A'] },
       wardOfficer: { keys: [], teams: ['police'] },
       locked: { keys: [], teams: ['A'] },
@@ -306,6 +327,7 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
     await db.stayEntry.deleteMany({ where: { code: own } });
     await db.incident.deleteMany({ where: { code: own } });
     await db.case.deleteMany({ where: { name: own } });
+    await db.caseFieldDefinitionVersion.deleteMany({ where: { code: own } });
     await db.userTeam.deleteMany({ where: { user: { username: own } } });
     await db.user.deleteMany({ where: { username: own } });
     await db.rolePermission.deleteMany({ where: { role: { name: own } } });
@@ -319,16 +341,30 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
     it('gives the holder of the register alone the working units, the own one writable for who writes entries', async () => {
       // Not `read:Team`, not `read:User`: the routes of teams and users would refuse this person.
       const body = await choices('officer');
-      // Stopped teams and ward police units are not custody units.
-      expect(ownUnits(body)).toEqual([
-        [id.A, true],
-        [id.B, false],
-      ]);
+      // Stopped teams and ward police units are not custody units; team B is outside this person's reach (AC-75).
+      expect(ownUnits(body)).toEqual([[id.A, true]]);
       expect(Object.keys(body.units[0]).sort()).toEqual([
         'id',
         'name',
         'writable',
       ]);
+    });
+
+    it('says apart whether entries may be added and changed; a unit is writable for either', async () => {
+      for (const [who, canCreate, canEdit] of [
+        ['officer', true, true],
+        ['creator', true, false],
+        ['editor', false, true],
+        ['registerOnly', false, false],
+      ] as const) {
+        const body = await choices(who);
+        expect([who, body.canCreate, body.canEdit]).toEqual([
+          who,
+          canCreate,
+          canEdit,
+        ]);
+        expect(ownUnits(body)).toEqual([[id.A, canCreate || canEdit]]);
+      }
     });
 
     it('gives a person who only reads the register the lists of the filter, no unit writable', async () => {
@@ -340,7 +376,10 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
       expect(body.officers.map((o) => o.id)).toContain(id.officer);
     });
 
-    it('lists the active accounts with their teams and nothing else about them', async () => {
+    it('lists the officers with their teams and nothing else about them', async () => {
+      // Of no unit in reach, but keeping an entry this person reads.
+      await entry({ custodyOfficerId: id.wardOfficer });
+
       const { officers } = await choices('registerOnly');
       const ids = officers.map((o) => o.id);
       expect(ids).toEqual(
@@ -352,6 +391,7 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
         username: `${tag}-leader`,
         firstName: 'leader',
         lastName: tag,
+        isActive: true,
         teams: expect.arrayContaining([
           {
             teamId: id.A,
@@ -395,10 +435,11 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
   describe('GET /stay-register/entries/:id', () => {
     it('offers delete and restore as the row of the list does, and names the source incident', async () => {
       const record = await incident();
-      const row = await entry({ incidentId: record.id, everLinked: false });
+      const row = await entry({ incidentId: record.id, everLinked: true });
       const body = await view('officer', row.id);
+      // A linked entry is never deleted (BR-19).
       expect(body).toMatchObject({
-        canDelete: true,
+        canDelete: false,
         canRestore: true,
         restoreBlock: null,
       });
@@ -413,8 +454,17 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
       expect(body).not.toHaveProperty('incident');
       expect(body).not.toHaveProperty('case');
       expect(await listed('officer', row.id, 'INCIDENT')).toMatchObject({
-        delete: true,
+        delete: false,
         restore: true,
+      });
+      // One never linked, typed by hand: theirs to delete.
+      const unlinked = await entry();
+      expect(await view('officer', unlinked.id)).toMatchObject({
+        canDelete: true,
+        canRestore: false,
+      });
+      expect(await listed('officer', unlinked.id, 'INCIDENT')).toMatchObject({
+        delete: true,
       });
 
       // Who only reads is offered nothing, and no reason: there is no button to replace.
@@ -473,6 +523,96 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
           },
         });
       }
+    });
+
+    it('offers no restore while the decision is dated after today: no restoration date would be accepted', async () => {
+      const record = await incident();
+      const row = await entry({
+        incidentId: record.id,
+        everLinked: true,
+        decisionDate: day('2089-01-01'),
+      });
+      expect(await view('officer', row.id)).toMatchObject({
+        canRestore: false,
+        restoreBlock: { reason: 'DECISION_DATE_IN_FUTURE' },
+      });
+      expect(await listed('officer', row.id, 'INCIDENT')).toMatchObject({
+        restore: false,
+      });
+    });
+
+    /** A case whose pinned field definition restricts `keys`, and an entry of it. */
+    const restrictedCase = async (keys: string[], status = 'PUBLISHED') => {
+      n += 1;
+      const definition = await db.caseFieldDefinitionVersion.create({
+        data: {
+          code: `${tag}-def${n}`,
+          status,
+          publishedAt: status === 'PUBLISHED' ? new Date() : null,
+          authorId: id.officer,
+          contentHash: `${tag}-def${n}`,
+          definition: {
+            fields: [],
+            fieldPolicies: keys.map((key) => ({
+              key,
+              sensitivity: 'RESTRICTED',
+            })),
+          },
+        },
+      });
+      const record = await db.case.create({
+        data: {
+          name: `${tag} secret name ${n}`,
+          caseCode: `${tag}-SECRET-${n}`,
+          assignedTeamId: id.A,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          fieldDefinitionVersionId: definition.id,
+        },
+      });
+      const row = await entry({
+        recordKind: 'CASE',
+        caseId: record.id,
+        everLinked: true,
+      });
+      return { record, row };
+    };
+
+    it.each([
+      ['name', ['name']],
+      ['caseCode', ['caseCode']],
+    ])(
+      'hides the case field restricted by its definition (%s) from who may not read sensitive fields (BR-18)',
+      async (_name, keys) => {
+        const { record, row } = await restrictedCase(keys);
+        const hidden = keys.includes('name') ? record.name : record.caseCode!;
+
+        const res = await get('officer', `${BASE}/${row.id}`).expect(200);
+        expect((res.body as View).sourceRecord).toEqual({
+          kind: 'CASE',
+          id: record.id,
+          code: keys.includes('caseCode') ? null : record.caseCode,
+          name: keys.includes('name') ? null : record.name,
+          deleted: false,
+        });
+        expect(JSON.stringify(res.body)).not.toContain(hidden);
+        expect(res.body).not.toHaveProperty('case');
+
+        expect((await view('sensitive', row.id)).sourceRecord).toMatchObject({
+          code: record.caseCode,
+          name: record.name,
+        });
+      },
+    );
+
+    it('names nothing of a case whose pinned definition cannot be applied', async () => {
+      const { record, row } = await restrictedCase([], 'DRAFT');
+      expect((await view('officer', row.id)).sourceRecord).toEqual({
+        kind: 'CASE',
+        id: record.id,
+        code: null,
+        name: null,
+        deleted: false,
+      });
     });
 
     it('carries the restoration of a restored entry and offers no restore', async () => {

@@ -327,7 +327,16 @@ export interface StayListPage {
 const DETAIL_RELATIONS = {
   accused: { orderBy: { position: 'asc' } },
   incident: { select: { id: true, code: true, name: true, deletedAt: true } },
-  case: { select: { id: true, caseCode: true, name: true, deletedAt: true } },
+  // `fieldDefinitionVersionId`: what the case restricts of its own header is applied before it travels.
+  case: {
+    select: {
+      id: true,
+      caseCode: true,
+      name: true,
+      deletedAt: true,
+      fieldDefinitionVersionId: true,
+    },
+  },
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },
   resolutionResult: { select: { name: true } },

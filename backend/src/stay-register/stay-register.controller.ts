@@ -49,7 +49,7 @@ import { StaySettingsChangeDto } from './dto/stay-settings.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
 import { stayChoices } from './stay-choices';
 import { StayEntryCommandService } from './stay-entry-command.service';
-import { describeStayEntry } from './stay-entry-view';
+import { describeStayEntry, readableCaseHeader } from './stay-entry-view';
 import {
   registerSubjectOf,
   StayEntryQueryService,
@@ -178,7 +178,12 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     const entry = await this.queries.detail({ id: user.id }, id);
-    return describeStayEntry(entry, scope, this.rowReader(user));
+    return describeStayEntry(
+      entry,
+      scope,
+      this.rowReader(user),
+      readableCaseHeader(this.prisma, this.governance, user.id),
+    );
   }
 
   @Post()
@@ -427,7 +432,7 @@ export class StayChoicesController {
       register,
       'read',
     );
-    const [writes, edits] = await Promise.all(
+    const [canCreate, canEdit] = await Promise.all(
       (['write', 'edit'] as const).map((action) =>
         this.governance.hasEntityPermission(
           this.prisma,
@@ -437,7 +442,10 @@ export class StayChoicesController {
         ),
       ),
     );
-    return stayChoices(this.prisma, register, scope, writes || edits);
+    return stayChoices(this.prisma, register, scope, user.id, {
+      canCreate,
+      canEdit,
+    });
   }
 }
 

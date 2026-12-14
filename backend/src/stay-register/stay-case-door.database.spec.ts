@@ -305,6 +305,9 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
       await db.subject.deleteMany({ where: { caseId: { in: mine } } });
       await db.case.deleteMany({ where: { id: { in: mine } } });
+      await db.caseFieldDefinitionVersion.deleteMany({
+        where: { code: { startsWith: tag } },
+      });
       await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
       await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
@@ -596,6 +599,47 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       expect(after.soLanTamDinhChi).toBe(1);
     });
   });
+
+  // BR-18: the entry's content is read by everyone who reads the register, so it takes from the case only what a
+  // person without `read_sensitive` may read under the case's field definition.
+  it.each([
+    ['the description', ['description'], 'name'],
+    ['the description and the name', ['description', 'name'], 'nothing'],
+    ['the name, with no description', ['name'], 'no description'],
+  ])(
+    'copies into the entry no case field its definition restricts: %s',
+    async (_title, keys, expected) => {
+      n += 1;
+      const definition = await scratch.db.caseFieldDefinitionVersion.create({
+        data: {
+          code: `${tag}-def${n}`,
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          authorId: id.officer,
+          contentHash: `${tag}-def${n}`,
+          definition: {
+            fields: [],
+            fieldPolicies: keys.map((key) => ({
+              key,
+              sensitivity: 'RESTRICTED',
+            })),
+          },
+        },
+      });
+      const record = await make({
+        fieldDefinitionVersionId: definition.id,
+        ...(expected === 'no description' && { moTaChiTiet: null }),
+      });
+      const { entry } = await open({
+        register: 'SUSPENSION',
+        caseRecord: record,
+        decision: SUSPENSION_DECISION,
+      });
+      expect([entry.content, entry.missingInfo]).toEqual(
+        expected === 'name' ? [record.name, false] : [null, true],
+      );
+    },
+  );
 
   describe('opening a discontinuation entry (AC-27, AC-30)', () => {
     it('opens a DC entry with the status and phase before and writes the discontinuation columns, leaving the suspension ones alone', async () => {
