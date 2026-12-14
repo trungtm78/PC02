@@ -483,3 +483,193 @@ describe('RestoreDialog: "Tải lại" after somebody else changed the entry', (
     expectTypedKept();
   });
 });
+
+describe('RestoreDialog: an entry that has no record (BR-17, AC-39, V-10)', () => {
+  const NO_RECORD = { id: 'e-1', incidentId: null, previousStatus: null, decisionDate: ENTRY.decisionDate, updatedAt: ENTRY.updatedAt };
+  const MADE = {
+    outcome: 'RESTORED',
+    entry: { ...NO_RECORD, status: 'RESTORED' },
+    record: { kind: 'INCIDENT', id: 'inc-new', code: '2026-00100' },
+    status: 'DANG_XAC_MINH',
+    action: null,
+  };
+
+  function renderUnattached(
+    over: {
+      entry?: Partial<RestoreDialogProps['entry']>;
+      canCreateRecord?: boolean;
+      canAttach?: boolean;
+    } = {},
+  ) {
+    const props = { onClose: vi.fn(), onRestored: vi.fn(), onRestoredNew: vi.fn(), onOutdated: vi.fn(), onAttach: vi.fn() };
+    const { onAttach, ...dialogProps } = props;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/so-tam-dinh-chi/e-1']}>
+          <Routes>
+            <Route
+              path="/so-tam-dinh-chi/:id"
+              element={
+                <RestoreDialog
+                  entry={{ ...NO_RECORD, recordKind: 'INCIDENT', ...over.entry }}
+                  unattached={{ canCreateRecord: over.canCreateRecord ?? true, canAttach: over.canAttach ?? true, onAttach }}
+                  {...dialogProps}
+                />
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return props;
+  }
+
+  async function fillAndConfirm() {
+    fireEvent.click(await screen.findByTestId('restore-choice-new'));
+    await loaded();
+    fireEvent.change(screen.getByTestId('restore-decision-number'), { target: { value: '23/QĐ-PH' } });
+    fireEvent.change(screen.getByTestId('restore-decision-date'), { target: { value: '2026-12-10' } });
+    fireEvent.change(screen.getByTestId('restore-basis'), { target: { value: 'căn cứ' } });
+    await confirm();
+  }
+
+  it('asks how the entry gets its record and chooses nothing for the person; the incident is never read', async () => {
+    renderUnattached();
+    expect(await screen.findByTestId('restore-choice')).toBeInTheDocument();
+    expect(screen.getByTestId('restore-choice-new')).not.toBeChecked();
+    expect(screen.getByTestId('restore-choice-attach')).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /Tạo hồ sơ mới từ bản ghi này/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Gắn hồ sơ có sẵn/ })).toBeInTheDocument();
+    // The decision cells wait for the choice; no incident exists to read.
+    expect(screen.queryByTestId('restore-decision-number')).toBeNull();
+    expect(screen.queryByTestId('restore-target-sentence')).toBeNull();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('refuses a confirmation with no choice, next to the choice, and sends nothing', async () => {
+    renderUnattached();
+    await screen.findByTestId('restore-choice');
+    await confirm();
+    expect(screen.getByTestId('restore-choice-error')).toHaveTextContent(L.restoreUnattached.requiredChoice);
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('restore-choice-new'));
+    expect(screen.queryByTestId('restore-choice-error')).toBeNull();
+  });
+
+  it('hides "Tạo hồ sơ mới" from a person who may not create the record', async () => {
+    renderUnattached({ canCreateRecord: false });
+    await screen.findByTestId('restore-choice');
+    expect(screen.queryByTestId('restore-choice-new')).toBeNull();
+    expect(screen.getByTestId('restore-choice-attach')).toBeInTheDocument();
+  });
+
+  it('offers nothing to confirm to a person who may do neither, and says why', async () => {
+    renderUnattached({ canCreateRecord: false, canAttach: false });
+    expect(await screen.findByTestId('restore-no-choice')).toHaveTextContent(L.restoreUnattached.noChoice);
+    expect(screen.queryByTestId('btn-restore-confirm')).toBeNull();
+  });
+
+  it('"Gắn hồ sơ có sẵn" hands over to the dialog of S-09 without sending anything', async () => {
+    const props = renderUnattached();
+    fireEvent.click(await screen.findByTestId('restore-choice-attach'));
+    expect(screen.queryByTestId('restore-decision-number')).toBeNull();
+    expect(screen.getByTestId('btn-restore-confirm')).toHaveTextContent(L.restoreUnattached.confirmAttach);
+    await confirm();
+    expect(props.onAttach).toHaveBeenCalledTimes(1);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('"Tạo hồ sơ mới" needs the same three cells as any restoration, next to their cells', async () => {
+    renderUnattached();
+    fireEvent.click(await screen.findByTestId('restore-choice-new'));
+    await loaded();
+    await confirm();
+    for (const testId of ['restore-decision-number', 'restore-decision-date', 'restore-basis'])
+      expect(screen.getByTestId(`${testId}-error`)).toHaveTextContent(L.restore.required);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('creates the record and restores in one request, with no status to choose, then links the new incident', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: MADE });
+    const props = renderUnattached();
+    await fillAndConfirm();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    const [url, body] = vi.mocked(api.post).mock.calls[0] as [string, Record<string, unknown>];
+    expect(url).toBe('/stay-register/entries/e-1/restore-new-record');
+    expect(body).toMatchObject({
+      expectedUpdatedAt: ENTRY.updatedAt,
+      restoreDecisionNumber: '23/QĐ-PH',
+      restoreDecisionDate: '2026-12-10',
+      restoreBasis: 'căn cứ',
+    });
+    expect(body).not.toHaveProperty('chosenStatus');
+    expect(screen.getByTestId('restore-done-new')).toHaveTextContent(
+      'Đã tạo hồ sơ 2026-00100 và phục hồi, hồ sơ trở về trạng thái Đang xác minh.',
+    );
+    expect(screen.getByTestId('restore-record-link')).toHaveAttribute('href', '/vu-viec/inc-new');
+    expect(props.onRestoredNew).toHaveBeenCalledTimes(1);
+    expect(props.onRestored).not.toHaveBeenCalled();
+  });
+
+  it('says a case was created and restored, with the link to the case', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: { ...MADE, record: { kind: 'CASE', id: 'case-new', code: 'VA-77' }, status: null },
+    });
+    renderUnattached({ entry: { recordKind: 'CASE' } });
+    await fillAndConfirm();
+    expect(screen.getByTestId('restore-done-new')).toHaveTextContent('Đã tạo Vụ án VA-77 và phục hồi điều tra.');
+    expect(screen.getByTestId('restore-record-link')).toHaveAttribute('href', '/cases/case-new');
+  });
+
+  it('says when the restoration of the new case waits for a legal action', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: { ...MADE, outcome: 'ACTION_DRAFTED', record: { kind: 'CASE', id: 'case-new', code: 'VA-77' }, status: null },
+    });
+    renderUnattached({ entry: { recordKind: 'CASE' } });
+    await fillAndConfirm();
+    expect(screen.getByTestId('restore-done-new')).toHaveTextContent(L.restoreUnattached.doneNewDrafted('VA-77'));
+  });
+
+  it('a refusal of a cell is shown next to it and nothing is reported as made', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refusal(400, 'STAY_RESTORE_DATE_BEFORE_DECISION', [{ field: 'restoreDecisionDate' }]),
+    );
+    renderUnattached();
+    await fillAndConfirm();
+    expect(screen.queryByTestId('restore-done-new')).toBeNull();
+    expect(screen.getByTestId('restore-decision-date-error')).toBeInTheDocument();
+  });
+
+  it('a stale entry offers to read it again, without reading any incident', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_ENTRY_CHANGED'));
+    const props = renderUnattached();
+    await fillAndConfirm();
+    expect(props.onOutdated).toHaveBeenCalled();
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === '/stay-register/entries/e-1'
+        ? Promise.resolve({
+            data: { ...NO_RECORD, updatedAt: '2026-12-11T01:00:00.000Z', canRestoreUnattached: false, restoreBlock: null },
+          })
+        : Promise.reject(new Error(`unexpected GET ${url}`)),
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-reload'));
+    });
+    // The entry was given a record meanwhile: the box no longer offers to restore it this way.
+    expect(await screen.findByTestId('restore-no-longer')).toBeInTheDocument();
+    expect(screen.queryByTestId('btn-restore-confirm')).toBeNull();
+  });
+});
+
+describe('RestoreDialog: an incident entry whose status before is unknown (AC-38)', () => {
+  it('forces the choice of the status to return to, and sends it', async () => {
+    renderDialog({ previousStatus: null });
+    await loaded();
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent(L.restore.unknownBefore('2026-00042'));
+    expect(screen.getByTestId('restore-target-field')).toBeInTheDocument();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-target-field')).toHaveTextContent(L.restore.requiredTarget);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});

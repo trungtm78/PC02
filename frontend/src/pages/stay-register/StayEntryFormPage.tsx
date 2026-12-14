@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertCircle, AlertTriangle, Hourglass, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Hourglass, Info, Link2, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { CheDoXemProvider } from '@/components/form/CheDoXem';
 import { CrimeSelect } from '@/components/CrimeSelect';
 import { FKSelect } from '@/components/FKSelect';
@@ -50,6 +50,7 @@ import { RestorationSection } from '@/features/stay-register/components/Restorat
 import { HistoryTab } from '@/features/stay-register/components/HistoryTab';
 import { ReviewSection } from '@/features/stay-register/components/ReviewSection';
 import { RestoreBlockedNotice } from '@/features/stay-register/components/RestoreBlockedNotice';
+import { AttachRecordDialog } from '@/features/stay-register/components/AttachRecordDialog';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
 import { SourceRecordLine } from '@/features/stay-register/components/SourceRecordLine';
 import { explainStayError } from '@/features/stay-register/errors';
@@ -309,6 +310,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  // "Gắn hồ sơ gốc" / "Gộp" (S-09): an entry with no record is given one.
+  const [attaching, setAttaching] = useState(false);
   // "Ghi nhận hết thời hiệu" from a row of the list arrives with `?recogniseExpiry=1`: the dialog opens once the entry is read.
   const [searchParams, setSearchParams] = useSearchParams();
   const [recognising, setRecognising] = useState(
@@ -354,7 +357,9 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   // The server's verdict, the same as the row of the list: no second copy of the rule here.
   const canEdit = !!detail?.canEdit;
   const canDelete = !!detail?.canDelete;
-  const canRestore = mode === 'view' && !!detail?.canRestore;
+  // An entry with no record is restored through the box that asks how it is given one (BR-17).
+  const canRestore = mode === 'view' && (!!detail?.canRestore || !!detail?.canRestoreUnattached);
+  const canAttach = mode === 'view' && !!detail?.canAttach;
   const canRecogniseExpiry = mode === 'view' && !!detail?.canRecogniseExpiry;
   const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
   // BR-15: asked of the server, which names only what this person may be warned of.
@@ -521,6 +526,17 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
     );
   const actions = (at: '' | '-bottom') => (
     <>
+      {canAttach && (
+        <button
+          type="button"
+          data-testid={`stay-attach${at}`}
+          className={`${BTN_SECONDARY} flex items-center gap-2`}
+          onClick={() => setAttaching(true)}
+        >
+          <Link2 className="h-4 w-4" aria-hidden="true" />
+          {L.attachRecord.action}
+        </button>
+      )}
       {canRestore && (
         <button
           type="button"
@@ -1021,6 +1037,22 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       {restoring && detail && (
         <RestoreDialog
           entry={detail}
+          unattached={
+            detail.canRestoreUnattached
+              ? {
+                  canCreateRecord: detail.canCreateRecord,
+                  canAttach: detail.canAttach,
+                  // The choice "Gắn hồ sơ có sẵn": the dialog of S-09 takes over; once attached the entry is restored as any other.
+                  onAttach: () => {
+                    setRestoring(false);
+                    setAttaching(true);
+                  },
+                }
+              : undefined
+          }
+          onRestoredNew={() => {
+            outdated.current = true;
+          }}
           onClose={() => {
             setRestoring(false);
             // Read again only now: a new stamp starts the form again, which would take the notice away with the dialog.
@@ -1032,6 +1064,25 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           }}
           onOutdated={() => {
             outdated.current = true;
+          }}
+        />
+      )}
+      {attaching && detail && (
+        <AttachRecordDialog
+          entry={detail}
+          onClose={() => {
+            setAttaching(false);
+            // Read again only now: a new stamp starts the form again, which would take the answer away with the dialog.
+            if (outdated.current) void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+            outdated.current = false;
+          }}
+          onDone={() => {
+            outdated.current = true;
+          }}
+          onReload={() => {
+            setAttaching(false);
+            outdated.current = false;
+            reload();
           }}
         />
       )}

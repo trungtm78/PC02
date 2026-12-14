@@ -5,6 +5,9 @@
  */
 import { api } from '@/lib/api';
 import type {
+  StayAttachableRecord,
+  StayAttachInput,
+  StayAttachResult,
   StayCreateInput,
   StayCreateResult,
   StayEntry,
@@ -21,9 +24,13 @@ import type {
   StayListQuery,
   StayListStats,
   StayListStatsQuery,
+  StayMergeComparison,
+  StayMergeInput,
+  StayMergeResult,
   StayRecogniseExpiryInput,
   StayRecogniseExpiryResult,
   StayRestoreInput,
+  StayRestoreNewRecordResult,
   StayRestoreResult,
 } from './types';
 
@@ -47,6 +54,19 @@ export const stayRegisterApi = {
     api.delete<StayEntryDeletion>(at(id), { params: { expectedUpdatedAt } }).then(data),
   /** "Phục hồi" (S-06): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
   restore: (id: string, body: StayRestoreInput) => api.post<StayRestoreResult>(`${at(id)}/restore`, body).then(data),
+  /** "Tạo hồ sơ mới từ bản ghi này" (BR-17): restores an entry that has no record by making one; a stale stamp answers 409. */
+  restoreNewRecord: (id: string, body: Omit<StayRestoreInput, 'chosenStatus'>) =>
+    api.post<StayRestoreNewRecordResult>(`${at(id)}/restore-new-record`, body).then(data),
+  /** The records an entry with no record may be attached to or merged into (AC-18): type-to-search. */
+  attachableRecords: (id: string, q: string) =>
+    api.get<{ items: StayAttachableRecord[] }>(`${at(id)}/attachable-records`, { params: q ? { q } : {} }).then(data),
+  /** What a merge would do, cell by cell (AC-68): nothing is written. */
+  mergeComparison: (id: string, recordId: string) =>
+    api.get<StayMergeComparison>(`${at(id)}/merge-comparison`, { params: { recordId } }).then(data),
+  /** "Gắn hồ sơ gốc" (AC-18): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
+  attach: (id: string, body: StayAttachInput) => api.post<StayAttachResult>(`${at(id)}/attach`, body).then(data),
+  /** "Gộp" (AC-68): both stamps are the ones the comparison showed. */
+  merge: (id: string, body: StayMergeInput) => api.post<StayMergeResult>(`${at(id)}/merge`, body).then(data),
   /** The records the register may take now, within what the person may change (AC-29): type-to-search. */
   eligibleRecords: (query: StayEligibleRecordsQuery) =>
     api.get<{ items: StayEligibleRecord[] }>('/stay-register/eligible-records', { params: query }).then(data),

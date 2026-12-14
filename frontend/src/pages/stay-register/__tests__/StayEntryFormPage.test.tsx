@@ -24,6 +24,11 @@ vi.mock('@/features/stay-register/api', async (orig) => {
       deletionImpact: vi.fn(),
       remove: vi.fn(),
       restore: vi.fn(),
+      restoreNewRecord: vi.fn(),
+      attachableRecords: vi.fn(),
+      mergeComparison: vi.fn(),
+      attach: vi.fn(),
+      merge: vi.fn(),
       previewLimitation: vi.fn(),
       adjustLimitation: vi.fn(),
     },
@@ -179,6 +184,9 @@ function detail(over: Partial<StayEntryDetail> = {}): StayEntryDetail {
     canEdit: true,
     canDelete: true,
     canRestore: false,
+    canAttach: false,
+    canRestoreUnattached: false,
+    canCreateRecord: false,
     restoreBlock: null,
     sourceRecord: null,
     maskedCells: [],
@@ -2476,5 +2484,122 @@ describe('cells the server locks (BR-05, BR-20, BR-34; AC-40, AC-73)', () => {
       fireEvent.click(screen.getByTestId('stay-save'));
     });
     expect(stay.update).toHaveBeenCalledWith('e1', { note: 'bổ sung sau' }, '2026-03-03T01:00:00.000Z');
+  });
+});
+
+describe('an entry that has no record (BR-17, L8, AC-18, AC-39)', () => {
+  const FREE_ENTRY = { canAttach: true, canRestoreUnattached: true, canCreateRecord: true };
+  const HOLDER = [
+    'read:SuspensionEntry',
+    'edit:SuspensionEntry',
+    'restore:SuspensionEntry',
+    'edit:Incident',
+    'write:Incident',
+  ];
+  const CANDIDATE = {
+    kind: INCIDENT,
+    id: 'inc-1',
+    code: '2026-00042',
+    name: 'Trộm cắp',
+    status: 'TAM_DINH_CHI',
+    activeEntry: null,
+  };
+
+  it('offers "Gắn hồ sơ gốc" and "Phục hồi" exactly when the server says so', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('stay-attach')).toBeInTheDocument();
+    expect(screen.getByTestId('stay-restore')).toBeInTheDocument();
+  });
+
+  it('offers neither when the server says no: the client keeps no rule of its own', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail({ canAttach: false, canRestoreUnattached: false }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('stay-attach')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+  });
+
+  it('offers neither on the edit address of the entry: they act on an entry that is only read', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('stay-attach')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+  });
+
+  it('"Phục hồi" asks how the entry gets its record, without reading any incident', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    expect(await screen.findByTestId('restore-choice')).toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.some(([url]) => String(url).startsWith('/incidents/'))).toBe(false);
+  });
+
+  it('"Tạo hồ sơ mới" restores through the new record, and closing reads the entry again (V-10)', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    stay.restoreNewRecord.mockResolvedValue({
+      outcome: 'RESTORED',
+      entry: detail({ status: 'RESTORED' }),
+      record: { kind: INCIDENT, id: 'inc-new', code: '2026-00100' },
+      status: 'DANG_XAC_MINH',
+    });
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    fireEvent.click(await screen.findByTestId('restore-choice-new'));
+    await screen.findByTestId('restore-decision-number');
+    type('restore-decision-number', '23/QĐ-PH');
+    type('restore-decision-date', '2026-03-10');
+    type('restore-basis', 'căn cứ');
+    stay.get.mockResolvedValue(detail({ status: 'RESTORED', updatedAt: '2026-03-11T01:00:00.000Z' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    });
+    expect(await screen.findByTestId('restore-done-new')).toHaveTextContent('2026-00100');
+    expect(stay.restoreNewRecord).toHaveBeenCalledWith(
+      'e1',
+      expect.objectContaining({ restoreDecisionNumber: '23/QĐ-PH', expectedUpdatedAt: '2026-03-03T01:00:00.000Z' }),
+    );
+    expect(stay.get).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('btn-restore-close'));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+  });
+
+  it('"Gắn hồ sơ có sẵn" in the Restore box opens the dialog of S-09 in its place', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    stay.attachableRecords.mockResolvedValue({ items: [CANDIDATE] });
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    fireEvent.click(await screen.findByTestId('restore-choice-attach'));
+    fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    expect(await screen.findByTestId('attach-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+  });
+
+  it('attaches from "Gắn hồ sơ gốc", and closing the dialog reads the entry again', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    stay.attachableRecords.mockResolvedValue({ items: [CANDIDATE] });
+    stay.attach.mockResolvedValue({
+      entry: detail({ incidentId: 'inc-1' }),
+      record: { kind: INCIDENT, id: 'inc-1', code: '2026-00042' },
+    });
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-attach'));
+    fireEvent.click(await screen.findByTestId('attach-pick-inc-1'));
+    stay.get.mockResolvedValue(detail({ incidentId: 'inc-1', canAttach: false, updatedAt: '2026-03-11T01:00:00.000Z' }));
+    fireEvent.click(screen.getByTestId('attach-confirm'));
+    await screen.findByTestId('attach-done');
+    expect(stay.attach).toHaveBeenCalledWith('e1', { recordId: 'inc-1', expectedUpdatedAt: '2026-03-03T01:00:00.000Z' });
+    expect(stay.get).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('attach-close'));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId('stay-attach')).not.toBeInTheDocument());
   });
 });

@@ -6,6 +6,7 @@
 import type {
   CapDoToiPham,
   IncidentStatus,
+  KetQuaPhucHoiVuAn,
   KetQuaPhucHoiVuViec,
   StayAlertLevel,
   StayEntryStatus,
@@ -156,6 +157,12 @@ export interface StayEntryVerdict {
   canDelete: boolean;
   canRestore: boolean;
   restoreBlock: StayRestoreBlock | null;
+  /** "Gắn hồ sơ gốc" (L8): the entry is in force with no record, and the person may change it and the kind of record. */
+  canAttach: boolean;
+  /** The restore box of an entry with no record is offered (BR-17): in force, unlinked, `restore` of the register within reach. */
+  canRestoreUnattached: boolean;
+  /** "Tạo hồ sơ mới từ bản ghi này" is offered too: the person may also create the kind of record the entry is about. */
+  canCreateRecord: boolean;
   /** "Ghi nhận hết thời hiệu" is offered (BR-12): the limitation has run out, or it cannot be computed. */
   canRecogniseExpiry: boolean;
   /** The limitation cannot be computed: the person must say why the entry is recorded (BR-12). */
@@ -380,7 +387,8 @@ export interface StayRestoreInput {
   restoreDecisionNumber: string;
   restoreDecisionDate: string;
   restoreBasis: string;
-  restoreResult?: KetQuaPhucHoiVuViec;
+  /** The catalogue of the column of the record: an incident's (`KetQuaPhucHoiVuViec`) or a case's (`KetQuaPhucHoiVuAn`). */
+  restoreResult?: KetQuaPhucHoiVuViec | KetQuaPhucHoiVuAn;
   /** Only when the status before is unknown (AC-38). */
   chosenStatus?: IncidentStatus;
 }
@@ -444,6 +452,71 @@ export interface StayEligibleRecord {
   actionCode: string | null;
   /** The stamp of the record as read, for the dialog that takes it. */
   updatedAt: string;
+}
+
+/** A record an entry with no record may be attached to, or merged into (`GET /stay-register/entries/:id/attachable-records`, AC-18). */
+export interface StayAttachableRecord {
+  kind: StayRecordKind;
+  id: string;
+  code: string;
+  name: string | null;
+  /** The status of the record, as its own enum names it. */
+  status: string;
+  /** The entry in force of the record: when there is one the entry is merged into it, otherwise attached (BR-16). */
+  activeEntry: { id: string; code: string } | null;
+}
+
+/** What the server does to one cell of a merge (BR-16, AC-68). */
+export type StayMergeOutcome = 'FILL' | 'SAME' | 'KEEP' | 'EMPTY' | 'HIDDEN' | 'GOVERNED';
+
+export interface StayMergeCell {
+  /** The cell, by its server name (`decisionNumber`, `crimeId`, ...). */
+  field: string;
+  outcome: StayMergeOutcome;
+  source: unknown;
+  /** `null` for a cell the person may not read. */
+  target: unknown;
+}
+
+export interface StayMergeComparison {
+  record: { kind: StayRecordKind; id: string; code: string };
+  source: { id: string; code: string; updatedAt: string };
+  target: { id: string; code: string; updatedAt: string };
+  cells: StayMergeCell[];
+  /** The accused of the entry merged in, and whether the entry of the record has the person already. */
+  accused: { fullName: string; birthYear: number | null; duplicate: boolean }[];
+}
+
+export interface StayAttachInput {
+  recordId: string;
+  /** The entry as the screen read it. */
+  expectedUpdatedAt: string;
+}
+
+export interface StayMergeInput extends StayAttachInput {
+  /** The entry of the record as the comparison showed it. */
+  targetExpectedUpdatedAt: string;
+}
+
+export interface StayAttachResult {
+  entry: StayEntry;
+  record: { kind: StayRecordKind; id: string; code: string };
+}
+
+export interface StayMergeResult {
+  /** The entry merged in, now "Đã gộp". */
+  merged: StayEntry;
+  /** The entry of the record. */
+  target: StayEntry;
+}
+
+/** "Tạo hồ sơ mới từ bản ghi này" (BR-17): the record made, and where the restoration stands. */
+export interface StayRestoreNewRecordResult {
+  outcome: 'RESTORED' | 'ACTION_DRAFTED';
+  entry: StayEntry;
+  record: { kind: StayRecordKind; id: string; code: string };
+  /** The status the incident came back to; `null` for a case. */
+  status: string | null;
 }
 
 export interface StayEligibleRecordsQuery {

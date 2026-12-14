@@ -9,6 +9,7 @@ import {
   StayRegisterKind,
   StayReviewPeriod,
   StaySource,
+  type KetQuaPhucHoiVuAn,
   type KetQuaPhucHoiVuViec,
 } from '@/shared/enums/generated';
 
@@ -677,6 +678,14 @@ export const stayRegister = {
       DANG_XAC_MINH: 'Đang xác minh',
       CHUYEN_CO_QUAN_KHAC: 'Chuyển cơ quan khác',
     } satisfies Record<KetQuaPhucHoiVuViec, string>,
+    /** The result of restoring a case (`KetQuaPhucHoiVuAn`), when an entry with no record is restored through a new case. */
+    caseResults: {
+      KET_LUAN_DE_NGHI_TRUY_TO: 'Kết luận điều tra, đề nghị truy tố',
+      DINH_CHI_DIEU_TRA: 'Đình chỉ điều tra',
+      TAM_DINH_CHI_LAI: 'Tạm đình chỉ lại',
+      DANG_DIEU_TRA_XAC_MINH: 'Đang điều tra, xác minh',
+      CHUYEN_CO_QUAN_DIEU_TRA_KHAC: 'Chuyển cơ quan điều tra khác',
+    } satisfies Record<KetQuaPhucHoiVuAn, string>,
     pick: 'Gõ để tìm…',
     required: 'Bắt buộc nhập ô này.',
     requiredTarget: 'Chọn trạng thái hồ sơ sẽ trở về.',
@@ -844,6 +853,94 @@ export const stayRegister = {
     governed: 'Vụ án đã nhận quản trị: mở hành động pháp lý để tạm đình chỉ.',
     close: 'Đóng',
     pick: (code: string) => `Chọn hồ sơ ${code}`,
+  },
+
+  /**
+   * "Gắn hồ sơ gốc" and "Gộp" (L8, S-09, BR-16, AC-18, AC-67, AC-68): the dialog that gives an entry with no record a
+   * record, or merges it into the entry in force of a record that has one.
+   */
+  attachRecord: {
+    action: 'Gắn hồ sơ gốc',
+    title: 'Gắn hồ sơ gốc',
+    hint: {
+      INCIDENT: 'Tìm Vụ việc để gắn bản ghi này vào, theo mã hoặc tên.',
+      CASE: 'Tìm Vụ án để gắn bản ghi này vào, theo mã hoặc tên.',
+    },
+    searchLabel: 'Mã hoặc tên hồ sơ',
+    searchPlaceholder: 'Gõ để tìm…',
+    loading: 'Đang tìm…',
+    typeToSearch: 'Gõ mã hoặc tên để tìm hồ sơ.',
+    kinds: { INCIDENT: 'Vụ việc', CASE: 'Vụ án' },
+    registerStatus: { SUSPENSION: 'Tạm đình chỉ', DISCONTINUATION: 'Đình chỉ' },
+    /** Said when no record fits: the conditions, so that the person knows what to change. */
+    empty: (kind: string, status: string) =>
+      `Không có ${kind} nào nhận được bản ghi này. ${kind} phải ở trạng thái ${status}, nằm trong phạm vi bạn được sửa, chưa giao cho tổ khác và đã được nhận.`,
+    loadFailed: 'Không tìm được hồ sơ. Chưa có gì được ghi.',
+    retry: 'Thử lại',
+    choose: 'Chọn',
+    pick: (code: string) => `Chọn hồ sơ ${code}`,
+    hasEntry: (code: string) => `Đã có bản ghi ${code} đang hiệu lực: bản ghi này sẽ được gộp vào đó.`,
+    noEntry: 'Chưa có bản ghi nào đang hiệu lực: bản ghi này sẽ được gắn vào hồ sơ.',
+    back: 'Chọn hồ sơ khác',
+    close: 'Đóng',
+    cancel: 'Huỷ',
+    reload: 'Tải lại bản ghi',
+    reloadFailed: 'Không tải lại được bản ghi. Bấm Tải lại bản ghi để thử lần nữa.',
+    attachSentence: (entry: string, record: string) =>
+      `Gắn bản ghi ${entry} vào hồ sơ ${record}. Thời hạn tính thời hiệu của hồ sơ sẽ theo bản ghi này.`,
+    confirmAttach: 'Gắn vào hồ sơ',
+    attaching: 'Đang gắn…',
+    attached: (entry: string, record: string) => `Đã gắn bản ghi ${entry} vào hồ sơ ${record}.`,
+    merged: (entry: string, target: string) => `Đã gộp bản ghi ${entry} vào bản ghi ${target}.`,
+    openEntry: (code: string) => `Mở bản ghi ${code}`,
+    openRecord: (code: string) => `Mở hồ sơ ${code}`,
+    compare: {
+      loading: 'Đang so sánh hai bản ghi…',
+      failed: 'Không so sánh được hai bản ghi. Chưa có gì được ghi.',
+      intro: (entry: string, target: string, record: string) =>
+        `Bản ghi ${entry} sẽ được gộp vào bản ghi ${target} của hồ sơ ${record}: ô nào ${target} còn trống thì nhận giá trị của ${entry}, ô đã có giá trị được giữ nguyên.`,
+      caption: 'So sánh từng ô của hai bản ghi',
+      columns: { field: 'Ô', source: 'Bản ghi này', target: 'Bản ghi của hồ sơ', outcome: 'Khi gộp' },
+      outcomes: {
+        FILL: 'Lấy giá trị của bản ghi này',
+        SAME: 'Giống nhau',
+        KEEP: 'Giữ giá trị của hồ sơ',
+        EMPTY: 'Cùng để trống',
+        HIDDEN: 'Bạn không được xem ô này: không đụng tới',
+        GOVERNED: 'Do hành động pháp lý của Vụ án quyết định: không đụng tới',
+      },
+      empty: '—',
+      restricted: 'Không được xem',
+      chosen: 'Đã chọn',
+      accusedTitle: 'Bị can của bản ghi này',
+      accusedAdded: 'sẽ được thêm',
+      accusedDuplicate: 'đã có, không thêm lại',
+      accusedNone: 'Bản ghi này chưa có bị can.',
+      confirm: 'Gộp bản ghi',
+      merging: 'Đang gộp…',
+    },
+  },
+
+  /** "Phục hồi" of an entry that has no record (BR-17, AC-38, AC-39): the person says where the record comes from. */
+  restoreUnattached: {
+    intro: 'Bản ghi này chưa có hồ sơ gốc. Chọn cách có hồ sơ để phục hồi.',
+    choiceLabel: 'Cách có hồ sơ gốc',
+    createNew: 'Tạo hồ sơ mới từ bản ghi này',
+    attachExisting: 'Gắn hồ sơ có sẵn',
+    createNewHint: {
+      INCIDENT: 'Tạo Vụ việc mới từ nội dung bản ghi, rồi phục hồi về trạng thái Đang xác minh.',
+      CASE: 'Tạo Vụ án mới từ nội dung bản ghi, rồi phục hồi điều tra Vụ án.',
+    },
+    attachExistingHint: 'Chọn Vụ việc hoặc Vụ án có sẵn để gắn bản ghi vào; sau khi gắn thì phục hồi như thường.',
+    requiredChoice: 'Chọn cách có hồ sơ gốc.',
+    noChoice: 'Bạn không có quyền tạo hồ sơ mới hay gắn hồ sơ có sẵn cho bản ghi này. Nhờ người có quyền xử lý.',
+    confirmNew: 'Tạo hồ sơ và phục hồi',
+    savingNew: 'Đang tạo hồ sơ và phục hồi…',
+    confirmAttach: 'Chọn hồ sơ để gắn',
+    doneNew: (record: string, status: string) => `Đã tạo hồ sơ ${record} và phục hồi, hồ sơ trở về trạng thái ${status}.`,
+    doneNewCase: (record: string) => `Đã tạo Vụ án ${record} và phục hồi điều tra.`,
+    doneNewDrafted: (record: string) =>
+      `Đã tạo Vụ án ${record}. Việc phục hồi được soạn thành hành động pháp lý chờ duyệt.`,
   },
 
   /** AC-24, AC-27, AC-98: the cells of the register on the form of the legal actions that open or move an entry. */

@@ -10,6 +10,11 @@
  * the newer stamp is the one sent. Done: "Đã phục hồi, hồ sơ … trở về trạng
  * thái …" with a link to the incident (S-06), and the form behind stays on the entry, now read-only.
  *
+ * An entry with no record (BR-17, AC-39) has nothing to read: the box forces a choice first, "Tạo hồ sơ mới từ bản ghi
+ * này" (hidden without the right to create the record: `POST …/restore-new-record`, the server makes the record in
+ * Tạm đình chỉ and restores it in the same step) or "Gắn hồ sơ có sẵn" (the dialog of S-09 opens; once attached the
+ * entry is restored as any other).
+ *
  * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ"), with the words of the suspension dialog.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -30,15 +35,16 @@ import { api } from '@/lib/api';
 import { formatVNDate, toDateInput, today } from '@/lib/dates';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
-import { IncidentStatus, KetQuaPhucHoiVuViec } from '@/shared/enums/generated';
+import { IncidentStatus, KetQuaPhucHoiVuAn, KetQuaPhucHoiVuViec, StayRecordKind } from '@/shared/enums/generated';
 import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { stayRegisterApi } from '../api';
 import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
-import type { StayEntryDetail, StayRestoreResult } from '../types';
+import type { StayEntryDetail, StayRestoreNewRecordResult, StayRestoreResult } from '../types';
 
 const T = L.restore;
+const U = L.restoreUnattached;
 /** The longest decision number the register keeps (`DECISION_NUMBER_MAX_LENGTH` of `stay-entry.rules.ts`). */
 const DECISION_NUMBER_MAX_LENGTH = 50;
 const FOCUSABLE =
@@ -51,6 +57,20 @@ const RESULT_OPTIONS = Object.values(KetQuaPhucHoiVuViec).map((value) => ({
   value,
   label: T.results[value],
 }));
+
+const CASE_RESULT_OPTIONS = Object.values(KetQuaPhucHoiVuAn).map((value) => ({
+  value,
+  label: T.caseResults[value],
+}));
+
+/** The page of the record a restoration made. */
+const PAGE_OF_RECORD: Record<StayRecordKind, string> = {
+  [StayRecordKind.INCIDENT]: '/vu-viec',
+  [StayRecordKind.CASE]: '/cases',
+};
+
+/** How the person gives an entry with no record its record (BR-17); nothing is chosen for them. */
+type Choice = 'NEW' | 'ATTACH' | '';
 
 /** The cells of the incident the dialog reads (`GET /incidents/:id`). */
 interface IncidentForRestore {
@@ -164,7 +184,15 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>, panel: HTMLDivElement | n
 
 export interface RestoreDialogProps {
   /** The entry as the form read it: its stamp is sent, its suspension day bounds the restoration day. */
-  entry: Pick<StayEntryDetail, 'id' | 'incidentId' | 'previousStatus' | 'decisionDate' | 'updatedAt'>;
+  entry: Pick<StayEntryDetail, 'id' | 'incidentId' | 'previousStatus' | 'decisionDate' | 'updatedAt'> &
+    Partial<Pick<StayEntryDetail, 'recordKind'>>;
+  /**
+   * Set for an entry that has no record (BR-17): the box asks how it is given one. `canCreateRecord` and `canAttach`
+   * are the verdict of the server for this person; `onAttach` opens the dialog of S-09 (this one closes).
+   */
+  unattached?: { canCreateRecord: boolean; canAttach: boolean; onAttach: () => void };
+  /** The entry was restored through a new record: the screen behind reads it again once the dialog is closed. */
+  onRestoredNew?: (result: StayRestoreNewRecordResult) => void;
   /** Closes the dialog (the close button, Escape, Huỷ, and Đóng once done). */
   onClose: () => void;
   /** The entry is restored: the screen behind reads it again (the notice stays until the person closes it). */
@@ -176,7 +204,15 @@ export interface RestoreDialogProps {
   onOutdated: () => void;
 }
 
-export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: RestoreDialogProps) {
+export function RestoreDialog({
+  entry,
+  unattached,
+  onClose,
+  onRestored,
+  onRestoredNew,
+  onOutdated,
+}: RestoreDialogProps) {
+  const asksChoice = unattached !== undefined;
   const titleId = useId();
   const incidentId = entry.incidentId ?? '';
   const incidentQ = useQuery({
@@ -185,6 +221,8 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
       const res = await api.get<{ data: IncidentForRestore }>(`/incidents/${encodeURIComponent(incidentId)}`);
       return res.data.data;
     },
+    // An entry with no record has no incident to read.
+    enabled: !asksChoice,
     retry: false,
     staleTime: 0,
   });
@@ -195,6 +233,9 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
   const [failure, setFailure] = useState<StayExplainedError | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<StayRestoreResult | null>(null);
+  const [doneNew, setDoneNew] = useState<StayRestoreNewRecordResult | null>(null);
+  const [choice, setChoice] = useState<Choice>('');
+  const [choiceError, setChoiceError] = useState<string | null>(null);
   // The entry as "Tải lại" read it: from then on it stands for the one the dialog was opened with.
   const [latest, setLatest] = useState<StayEntryDetail | null>(null);
   const [reloading, setReloading] = useState(false);
@@ -207,7 +248,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
     };
   }, []);
   const current = latest ?? entry;
-  const noLongerRestorable = latest !== null && !latest.canRestore;
+  const noLongerRestorable = latest !== null && !(asksChoice ? latest.canRestoreUnattached : latest.canRestore);
   const locked = saving || reloading;
   // One key for every confirmation of this dialog: a confirmation sent twice restores once.
   const [requestKey] = useState(randomUUID);
@@ -215,14 +256,15 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
   const numberRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const ready = incident !== undefined;
+  const ready = asksChoice || incident !== undefined;
   useEffect(() => {
     if (ready) numberRef.current?.focus();
   }, [ready]);
 
   const hasInvestigator = !!incident?.investigatorId;
   const ruled = restoreTargetOf(current.previousStatus, hasInvestigator);
-  const choosing = ruled === null;
+  // A new incident always goes back to Đang xác minh: nothing to choose for an entry with no record.
+  const choosing = !asksChoice && ruled === null;
   const target = ruled ?? (values.target || null);
   const targetOptions = [IncidentStatus.DANG_XAC_MINH, ...(hasInvestigator ? [IncidentStatus.DA_PHAN_CONG] : [])].map(
     (value) => ({ value, label: INCIDENT_STATUS_LABEL[value] }),
@@ -235,7 +277,17 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
   };
 
   const save = async () => {
-    if (!incident || sending.current) return;
+    if (sending.current) return;
+    if (asksChoice) {
+      if (choice === '') {
+        setChoiceError(U.requiredChoice);
+        return;
+      }
+      if (choice === 'ATTACH') {
+        unattached.onAttach();
+        return;
+      }
+    } else if (!incident) return;
     const found = checkValues(values, suspendedOn, choosing);
     setCellErrors(found);
     setFailure(null);
@@ -243,19 +295,28 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
     sending.current = true;
     setSaving(true);
     try {
-      const result = await stayRegisterApi.restore(current.id, {
+      const common = {
         expectedUpdatedAt: current.updatedAt,
         requestKey,
         restoreDecisionNumber: values.decisionNumber.trim(),
         restoreDecisionDate: values.decisionDate,
         restoreBasis: values.basis.trim(),
         ...(values.result && {
-          restoreResult: values.result as KetQuaPhucHoiVuViec,
+          restoreResult: values.result as KetQuaPhucHoiVuViec | KetQuaPhucHoiVuAn,
         }),
-        ...(choosing && { chosenStatus: values.target as RestoreTarget }),
-      });
-      setDone(result);
-      onRestored(result);
+      };
+      if (asksChoice) {
+        const made = await stayRegisterApi.restoreNewRecord(current.id, common);
+        setDoneNew(made);
+        onRestoredNew?.(made);
+      } else {
+        const result = await stayRegisterApi.restore(current.id, {
+          ...common,
+          ...(choosing && { chosenStatus: values.target as RestoreTarget }),
+        });
+        setDone(result);
+        onRestored(result);
+      }
     } catch (error) {
       const explained = explainStayError(error);
       if (explained.conflict || (explained.code && OUTDATING_CODES.has(explained.code))) onOutdated();
@@ -276,7 +337,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
   /** Every way out before the restoration is saved: typed data is asked about first. */
   const leave = () => {
     if (saving) return;
-    if (!done && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
+    if (!done && !doneNew && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
     onClose();
   };
 
@@ -288,8 +349,11 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
     setReloading(true);
     let newer: StayEntryDetail | null = null;
     try {
-      const [read, record] = await Promise.all([stayRegisterApi.get(entry.id), incidentQ.refetch()]);
-      if (!record.isError) newer = read;
+      const [read, record] = await Promise.all([
+        stayRegisterApi.get(entry.id),
+        asksChoice ? Promise.resolve(null) : incidentQ.refetch(),
+      ]);
+      if (!record?.isError) newer = read;
     } catch {
       // Said below, like a failed reading of the incident.
     }
@@ -348,7 +412,31 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
         </div>
 
         <div className="overflow-y-auto px-6 py-4">
-          {done ? (
+          {doneNew ? (
+            <div
+              role="status"
+              data-testid="restore-done-new"
+              className="flex items-start gap-2 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div className="space-y-1">
+                <p className="font-medium">
+                  {doneNew.record.kind === StayRecordKind.INCIDENT
+                    ? U.doneNew(doneNew.record.code, statusLabel(doneNew.status ?? IncidentStatus.DANG_XAC_MINH))
+                    : doneNew.outcome === 'ACTION_DRAFTED'
+                      ? U.doneNewDrafted(doneNew.record.code)
+                      : U.doneNewCase(doneNew.record.code)}
+                </p>
+                <Link
+                  to={`${PAGE_OF_RECORD[doneNew.record.kind]}/${encodeURIComponent(doneNew.record.id)}`}
+                  data-testid="restore-record-link"
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  {T.openRecord(doneNew.record.code)}
+                </Link>
+              </div>
+            </div>
+          ) : done ? (
             <div
               role="status"
               data-testid="restore-done"
@@ -366,7 +454,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
                 </Link>
               </div>
             </div>
-          ) : incidentQ.isError && !incident ? (
+          ) : !asksChoice && incidentQ.isError && !incident ? (
             <div
               role="alert"
               data-testid="restore-load-failed"
@@ -382,14 +470,68 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
                 {T.retry}
               </button>
             </div>
-          ) : !incident ? (
+          ) : !asksChoice && !incident ? (
             <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
               {T.loading}
             </p>
           ) : (
             <div className="space-y-4">
-              {!noLongerRestorable && (
+              {asksChoice && !noLongerRestorable && (
+                <fieldset data-testid="restore-choice" className="space-y-2" disabled={locked}>
+                  <legend className="mb-1 text-sm font-medium text-slate-900">{U.choiceLabel}</legend>
+                  <p className="text-sm text-slate-600">{U.intro}</p>
+                  {!unattached.canCreateRecord && !unattached.canAttach && (
+                    <p data-testid="restore-no-choice" className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                      {U.noChoice}
+                    </p>
+                  )}
+                  {unattached.canCreateRecord && (
+                    <label className="flex items-start gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="restore-choice"
+                        data-testid="restore-choice-new"
+                        checked={choice === 'NEW'}
+                        onChange={() => {
+                          setChoice('NEW');
+                          setChoiceError(null);
+                        }}
+                      />
+                      <span>
+                        <span className="font-medium">{U.createNew}</span>
+                        <span className="block text-slate-600">
+                          {U.createNewHint[entry.recordKind ?? StayRecordKind.INCIDENT]}
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                  {unattached.canAttach && (
+                    <label className="flex items-start gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="restore-choice"
+                        data-testid="restore-choice-attach"
+                        checked={choice === 'ATTACH'}
+                        onChange={() => {
+                          setChoice('ATTACH');
+                          setChoiceError(null);
+                        }}
+                      />
+                      <span>
+                        <span className="font-medium">{U.attachExisting}</span>
+                        <span className="block text-slate-600">{U.attachExistingHint}</span>
+                      </span>
+                    </label>
+                  )}
+                  {choiceError && (
+                    <p className={FIELD_ERROR_TEXT} data-testid="restore-choice-error">
+                      {choiceError}
+                    </p>
+                  )}
+                </fieldset>
+              )}
+              {!asksChoice && !noLongerRestorable && incident && (
                 <p
                   data-testid="restore-target-sentence"
                   className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
@@ -412,63 +554,67 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
                   />
                 </div>
               )}
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Field
-                  label={T.fields.decisionNumber}
-                  testId="restore-decision-number"
-                  error={cellErrors.decisionNumber}
-                >
-                  {(aria) => (
-                    <input
-                      {...aria}
-                      ref={numberRef}
-                      data-testid="restore-decision-number"
-                      className={getInputClass(Boolean(cellErrors.decisionNumber))}
-                      value={values.decisionNumber}
-                      onChange={(e) => set('decisionNumber', e.target.value)}
-                      disabled={locked}
-                    />
-                  )}
-                </Field>
-                <Field label={T.fields.decisionDate} testId="restore-decision-date" error={cellErrors.decisionDate}>
-                  {(aria) => (
-                    <input
-                      {...aria}
-                      type="date"
-                      data-testid="restore-decision-date"
-                      className={getInputClass(Boolean(cellErrors.decisionDate))}
-                      value={values.decisionDate}
-                      min={suspendedOn || undefined}
-                      max={today()}
-                      onChange={(e) => set('decisionDate', e.target.value)}
-                      disabled={locked}
-                    />
-                  )}
-                </Field>
-              </div>
-              <Field label={T.fields.basis} testId="restore-basis" error={cellErrors.basis}>
-                {(aria) => (
-                  <textarea
-                    {...aria}
-                    data-testid="restore-basis"
-                    className={TEXTAREA_BASE}
-                    rows={3}
-                    value={values.basis}
-                    onChange={(e) => set('basis', e.target.value)}
-                    maxLength={5000}
+              {(!asksChoice || choice === 'NEW') && (
+                <>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <Field
+                      label={T.fields.decisionNumber}
+                      testId="restore-decision-number"
+                      error={cellErrors.decisionNumber}
+                    >
+                      {(aria) => (
+                        <input
+                          {...aria}
+                          ref={numberRef}
+                          data-testid="restore-decision-number"
+                          className={getInputClass(Boolean(cellErrors.decisionNumber))}
+                          value={values.decisionNumber}
+                          onChange={(e) => set('decisionNumber', e.target.value)}
+                          disabled={locked}
+                        />
+                      )}
+                    </Field>
+                    <Field label={T.fields.decisionDate} testId="restore-decision-date" error={cellErrors.decisionDate}>
+                      {(aria) => (
+                        <input
+                          {...aria}
+                          type="date"
+                          data-testid="restore-decision-date"
+                          className={getInputClass(Boolean(cellErrors.decisionDate))}
+                          value={values.decisionDate}
+                          min={suspendedOn || undefined}
+                          max={today()}
+                          onChange={(e) => set('decisionDate', e.target.value)}
+                          disabled={locked}
+                        />
+                      )}
+                    </Field>
+                  </div>
+                  <Field label={T.fields.basis} testId="restore-basis" error={cellErrors.basis}>
+                    {(aria) => (
+                      <textarea
+                        {...aria}
+                        data-testid="restore-basis"
+                        className={TEXTAREA_BASE}
+                        rows={3}
+                        value={values.basis}
+                        onChange={(e) => set('basis', e.target.value)}
+                        maxLength={5000}
+                        disabled={locked}
+                      />
+                    )}
+                  </Field>
+                  <FKSelect
+                    label={T.fields.result}
+                    value={values.result}
+                    onChange={(next) => set('result', next)}
+                    options={entry.recordKind === StayRecordKind.CASE ? CASE_RESULT_OPTIONS : RESULT_OPTIONS}
+                    placeholder={T.pick}
                     disabled={locked}
+                    testId="restore-result"
                   />
-                )}
-              </Field>
-              <FKSelect
-                label={T.fields.result}
-                value={values.result}
-                onChange={(next) => set('result', next)}
-                options={RESULT_OPTIONS}
-                placeholder={T.pick}
-                disabled={locked}
-                testId="restore-result"
-              />
+                </>
+              )}
 
               {failure && (
                 <div
@@ -507,7 +653,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
-          {done ? (
+          {done || doneNew ? (
             <button
               type="button"
               data-testid="btn-restore-close"
@@ -527,7 +673,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
               >
                 {T.cancel}
               </button>
-              {ready && !noLongerRestorable && (
+              {ready && !noLongerRestorable && (!asksChoice || unattached.canCreateRecord || unattached.canAttach) && (
                 <button
                   type="button"
                   data-testid="btn-restore-confirm"
@@ -535,7 +681,15 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
                   onClick={() => void save()}
                   disabled={locked}
                 >
-                  {saving ? T.saving : T.confirm}
+                  {asksChoice
+                    ? choice === 'ATTACH'
+                      ? U.confirmAttach
+                      : saving
+                        ? U.savingNew
+                        : U.confirmNew
+                    : saving
+                      ? T.saving
+                      : T.confirm}
                 </button>
               )}
             </>

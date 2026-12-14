@@ -6,6 +6,7 @@ import { describeStayRows, type StayRowReader } from './stay-list-rows';
 import { ENTRY_FIELDS } from './stay-entry-command.service';
 import { lockedFields } from './stay-locked-fields';
 import type { PendingAction } from './stay-pending-action';
+import { unattachedVerdict } from './stay-unattached-verdict';
 
 /** The record an entry is about, as its screen names and links it. */
 export interface StaySourceRecord {
@@ -88,6 +89,7 @@ export async function describeStayEntry(
 ) {
   const [{ can, restoreBlock, canRecogniseExpiry, expiryNeedsReason }] =
     await describeStayRows([entry], entry.register, scope, reader, now, mask);
+  const unattached = await unattachedVerdict(entry, scope, reader);
   const columns: Partial<StayEntryDetail> = { ...entry };
   delete columns.incident;
   delete columns.case;
@@ -104,6 +106,9 @@ export async function describeStayEntry(
     canEdit: can.edit,
     canDelete: can.delete,
     canRestore: can.restore,
+    // "Gắn hồ sơ gốc" (L8) and the restore box of an entry with no record (BR-17).
+    canAttach: can.attach,
+    ...unattached,
     restoreBlock,
     canRecogniseExpiry,
     expiryNeedsReason,
