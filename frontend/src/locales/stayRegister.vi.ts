@@ -704,4 +704,14 @@ export const stayRegister = {
     suspended: (code: string) => `Đang tạm đình chỉ, bản ghi sổ ${code}`,
     loadFailed: 'Không tải được liên kết tới Sổ tạm đình chỉ. Dữ liệu Vụ việc không bị ảnh hưởng.',
   },
+
+  /** The bells of the register in the notification dropdown (AC-51, AC-104). */
+  alerts: {
+    typeLabels: {
+      STAY_ALERT_LEVEL: 'Cảnh báo thời hiệu',
+      STAY_ALERT_DIGEST: 'Tổng hợp cảnh báo thời hiệu',
+    },
+    /** Said in place of the page when the person can no longer open the register the bell points to. */
+    noAccess: 'Bạn không còn quyền xem Sổ tạm đình chỉ nên không mở được thông báo này.',
+  },
 };
