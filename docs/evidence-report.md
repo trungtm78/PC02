@@ -115,3 +115,96 @@ Commands: `DYN_REPORTS_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:543
 --no-coverage src/stay-register/stay-performance.database.spec.ts` (15 tests) and `node tools/uat-so-tdc/do-hieu-nang.cjs --lan 3`.
 Limits: the spec's entries are not linked to a case (HTTP set is); "two processes" are two connection pools in one process
 (the database sees the same two sessions; no second OS process was started); the machine was busy.
+
+## Task 105 - layout at 1366 px and migration / rollback trial on copies (AC-88, AC-89, F13)
+
+Everything below was RUN on this machine (PostgreSQL 18 at 127.0.0.1:5433, other lanes were using it, so the durations are
+those of a loaded machine). The real production VM was never touched. The production-copy database `pc02_that` was only
+used as a `CREATE DATABASE ... TEMPLATE` source and was never written. Logs: `C:/PC02/Refs/uat-so-tdc/layout/` and
+`C:/PC02/Refs/uat-so-tdc/migration/` (outside the repo, like the other trial artefacts).
+
+### Layout (AC-89): `node tools/uat-so-tdc/do-bo-cuc.cjs` (real Chromium 1366x768, service workers blocked, no networkidle)
+
+Data: `pc02_uat_so_tdc_layout`, a copy of the SPEC 7.3 sample (600 suspension + 60 discontinuation entries; 345 active
+incident-kind and 160 case-kind rows on the first list). The lists show 20 rows a page (fixed), so the "300 rows" are
+covered as pages 1, 9 and 18 of 345, the case tab (pages 1 and 8 of 160) and the discontinuation list.
+
+| What | Result |
+|------|--------|
+| Pages measured | 16 (3 pages of the incident list, 2 of the case list, the discontinuation list, both new forms, view + edit of four entries chosen by SQL: longest content, most accused, most reviews, a discontinuation) |
+| Views / boxes measured | 67 views (every tab of every form, several horizontal scroll stops of every list), 2,834 text and control boxes, **0 overlaps** |
+| Horizontal page scrollbar | none: page `scrollWidth` 1366 / 1366 in every view; the only scroll box is the table's own (table 3,320 px, 20 columns, in a 1,104 px box; 3,416 px, 21 columns for case entries and for discontinuation) plus its mirrored bar |
+| Header still visible on scroll | checked with the rows scrolled to top / middle / bottom (2,705 px of scroll on the first page) and with the table scrolled to the far right: the header is the top-most element at a point right of the pinned columns, every time |
+| Pinned columns | checkbox 40 + actions 160 + code 192 = 392 px, about 36% of the 1,104 px box (a finding, see below) |
+| Clean run | `16 of 16 pages pass`, exit 0 |
+
+Seeded faults (`--gieo-loi <fault>`; `--tu-kiem` runs all four and demands exit 1 from each; `selftest exit 0`):
+
+| Fault | What it does | Pages that still pass | Exit |
+|-------|--------------|-----------------------|------|
+| `wide-column` | forces column 5 to 2,600 px and takes the table's scroll box away | 10 of 16 | 1 (caught) |
+| `no-sticky-header` | header no longer sticky | 10 of 16 | 1 (caught) |
+| `cell-overlap` | squeezes one column to 12 px with visible overflow | 10 of 16 | 1 (caught) |
+| `wide-form` | every form field 2,200 px wide | 6 of 16 | 1 (caught) |
+
+The first version of `wide-column` was not a fault at all (a visible x-overflow beside an auto y-overflow computes back to
+auto), the self-test showed it as not caught, and it was rewritten; the final self-test ran after that fix.
+
+Findings (not failures; product code was not changed): the page title "Sổ tạm đình chỉ" is cut by an ellipsis at 1366 px
+(186 px of text in a 136 px box); the pinned columns take about 36% of the table box, so on a 1366 px screen only about
+700 px of data columns show at once.
+
+Not measured: statuses other than the default ACTIVE, archived and filtered views, the 1,000-row page (none exists), and any
+visual judgement beyond the screenshots read (one list, one form).
+
+### Migrations contain only CREATE / ADD (AC-88): `thu-lui-tren-ban-sao.cjs --only audit`
+
+387 statements in the six migrations of the epic (`20261211100000_stay_register`, `..._settings`, `..._incident_offence_date_backfill`,
+`..._directories`, `20261213130000_tim_kiem_stay_register`, `20261214090000_bam_dong_so_tam_dinh_chi`), classified by a parser
+(dollar quotes aware): 152 CREATE INDEX, 136 ALTER TABLE ADD, 9 CREATE TABLE, 21 CREATE OR REPLACE FUNCTION, 20 DROP TRIGGER IF
+EXISTS + 20 CREATE TRIGGER, 9 DO, 6 UPDATE, 5 own-constraint DROP IF EXISTS + ADD, 4 INSERT, 2 ALTER TYPE ADD VALUE, 1 CREATE
+EXTENSION, 2 BEGIN/COMMIT. There is **no** DELETE, TRUNCATE, RENAME, or DROP of a column or table of the old schema. It is
+not literally "CREATE/ADD only": the search migration redefines the search triggers of existing tables, one UPDATE backfills
+`incidents.ngayXayRa = fromDate` and five refresh search shadow columns, four INSERTs add settings/directories.
+
+### Case (a): the register is unused: deploy, load, rollback, deploy again (`--only a`, copy `pc02_uat_so_tdc_mig_a`)
+
+Copy of `pc02_that`: 3,673 cases, 4,848 incidents, 106 migrations applied, 86 to apply (6 of the epic). Result: **16 of 17
+checks pass**.
+
+| Step | Result |
+|------|--------|
+| `prisma migrate deploy` | exit 0, 1,849 s for all 86 pending (almost all of it is the earlier search migrations rewriting petition shadow columns; the six epic migrations took 0.2 / 0 / 0 / 0 / 80 / 0 s) |
+| After the deploy | 9 `stay_*` tables, 2 + 1 columns, the switch, 6 migration records; the old suspension columns (16 + 16) and all other pre-existing columns (141 cases, 112 incidents; independent column diff of `pc02_that` against the copy: 0 of 143 and 112 differ) are unchanged |
+| Load of the register from the records (`npm run stay:nap-so`, dry run then `--that`) | 146 entries: 118 incident suspensions, 28 case suspensions, all LEGACY; no MANUAL or EXCEL entry, 0 reviews |
+| `backend/scripts/rollback/stay-register-down.sql` | exit 0 in about 8 s; 0 tables, 0 new columns, 0 switch left; the records of `stay_register` and of the search migrations are gone, 4 records are kept; old suspension columns hash equal to the copy before any migration |
+| `prisma migrate deploy` again | exit 0 in 71 s; registers back, old columns unchanged |
+| **Offence day of the incidents after rollback + deploy** | **FAIL: 93 incidents had `ngayXayRa` after the first deploy, 0 after the second** (`fromDate` still holds the date) |
+
+Cause: the rollback drops the `ngayXayRa` column but keeps the `_prisma_migrations` row of
+`20261213110000_incident_offence_date_backfill`, so the backfill does not run again. NOT fixed here (the script and
+`stay-schema.database.spec.ts` belong to another task). Fix: delete that migration row in `stay-register-down.sql` as well
+and assert it in the spec near its rollback-record test (around lines 629-684).
+
+### Case (b): the register is in use: the rollback refuses (`--only b --reuse-b`, copy `pc02_uat_so_tdc_mig_b`)
+
+**12 of 12 checks pass.** On a full deploy of a second copy, through the running backend (port 3106): 1 entry typed by hand
+(HTTP 201), 1 Excel import (preview then confirm 200), 1 review (201).
+
+| Step | Result |
+|------|--------|
+| Register state | manual 1, excel 1, import batches 1, review rows 1 |
+| Rollback script | **refused, exit 3**: `STAY_REGISTER_IN_USE: 2 register entries entered by hand or imported, 1 review rows, 0 incidents with ...`; nothing changed (same 9 tables and counts) |
+| Full export before the way back | SUSPENSION / INCIDENT: 200, 12,858 bytes, the workbook holds the typed entry, the imported row and the review text; the two other combinations hold no entry and answer 400 "no data" |
+| Way back: switch `stay-register` off (SQL on `feature_flags`; there is no API) | the register routes answer 404, the data stays (counts equal), old suspension columns unchanged |
+| Switch on again | list answers 200, total 2: everything shows again |
+
+Limits: the copy lacks the register permissions (they come from the deploy-time seed), so they were written on the copy from the
+seed registry, and the admin user `mig_qt` exists on the copy only. An earlier invalid set-up of this case ran the rollback
+script on an empty register by mistake (the API answered 403); the script now aborts if the set-up is missing and the case was
+re-run from a clean state.
+
+Commands: `node tools/uat-so-tdc/do-bo-cuc.cjs` (and `--tu-kiem`), `node tools/uat-so-tdc/thu-lui-tren-ban-sao.cjs [--only a|b|audit] [--reuse-b]`.
+Limits common to the trial: `pc02_that` is a snapshot of about 31/08/2026, so a real deploy applies fewer than the 86 pending
+migrations seen here (it is the older migrations that took the time, not the epic); durations are of a loaded machine; no unit
+spec or `tsc` was run because the new files are `.cjs`.
