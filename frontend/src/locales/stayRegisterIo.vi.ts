@@ -138,6 +138,10 @@ export const stayRegisterIo = {
     errorFileName: 'loi-nhap-so.xlsx',
     fileTooLarge: 'Tệp lớn hơn 5 MB. Tách tệp thành nhiều tệp nhỏ hơn rồi nhập lần lượt.',
     fileNotXlsx: 'Tệp phải là bảng tính Excel .xlsx.',
+    /** One header cell that is not the template's, and how many more there are (SDC-06-15). */
+    headerCell: (address: string, expected: string, found: string) =>
+      `Ô ${address}: tiêu đề đúng là “${expected}”, tệp đang ${found ? `ghi “${found}”` : 'để trống'}.`,
+    headerMore: (count: number) => `và còn ${count} ô khác`,
     failed: 'Không nhập được. Chưa có bản ghi nào được ghi. Vui lòng thử lại.',
     done: (added: number, updated: number, skipped: number) =>
       `Đã thêm ${added.toLocaleString('vi-VN')}, cập nhật ${updated.toLocaleString('vi-VN')}, bỏ qua ${skipped.toLocaleString('vi-VN')}.`,

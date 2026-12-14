@@ -93,6 +93,20 @@ function rowTone(row: ImportPreviewRow): string {
   return '';
 }
 
+/** How many wrong header cells are named: a sheet that is not the template at all must not fill the box. */
+const HEADER_CELLS_SHOWN = 5;
+
+/** The wrong header cells of a refused sheet, each with the header the template has there. */
+function headerLines(code: string | undefined, details: Record<string, unknown>[]): string[] {
+  if (code !== 'STAY_IMPORT_HEADER_MISMATCH') return [];
+  const oneLine = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const lines = details
+    .slice(0, HEADER_CELLS_SHOWN)
+    .map((cell) => T.headerCell(oneLine(cell.address), oneLine(cell.expected), oneLine(cell.found)));
+  const more = details.length - lines.length;
+  return more > 0 ? [...lines, T.headerMore(more)] : lines;
+}
+
 export function ImportDialog({ register, onClose, onImported }: ImportDialogProps) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
@@ -152,7 +166,8 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
         ),
       );
     } catch (e) {
-      setError(explainStayError(e).message);
+      const refused = explainStayError(e);
+      setError([refused.message, ...headerLines(refused.code, refused.details)].join('\n'));
     } finally {
       setBusy(null);
     }
@@ -406,7 +421,7 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
         )}
 
         {error && (
-          <p role="alert" data-testid="stay-import-error" className="text-sm text-red-700">
+          <p role="alert" data-testid="stay-import-error" className="whitespace-pre-line text-sm text-red-700">
             {error}
           </p>
         )}

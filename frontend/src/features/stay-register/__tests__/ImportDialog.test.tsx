@@ -390,6 +390,29 @@ describe('ImportDialog (S-05)', () => {
     expect(body.get('sheet')).toBe('Vụ án TĐC');
   });
 
+  it('a header that is not the template\'s names each wrong cell, what it says and what the template says', async () => {
+    renderDialog();
+    const cell = (address: string, expected: string, found: string) => ({ address, expected, found });
+    const details = [
+      cell('D4', 'Nội dung nguồn tin', 'Nội dung khác'),
+      cell('E4', 'Ngày xảy ra', ''),
+      ...['F4', 'G4', 'H4', 'I4', 'J4'].map((address) => cell(address, 'x', 'y')),
+    ];
+    const error = refusal(400, 'STAY_IMPORT_HEADER_MISMATCH');
+    Object.assign(error.response.data.error, { details });
+    vi.mocked(api.post).mockRejectedValueOnce(error);
+    fireEvent.change(screen.getByTestId('stay-import-file'), { target: { files: [xlsx()] } });
+    fireEvent.click(screen.getByTestId('stay-import-preview'));
+
+    const said = await screen.findByTestId('stay-import-error');
+    expect(said).toHaveTextContent(L.importErrors.STAY_IMPORT_HEADER_MISMATCH);
+    expect(said).toHaveTextContent('Ô D4: tiêu đề đúng là “Nội dung nguồn tin”, tệp đang ghi “Nội dung khác”');
+    expect(said).toHaveTextContent('Ô E4: tiêu đề đúng là “Ngày xảy ra”, tệp đang để trống');
+    // A sheet that is not the template at all does not fill the box with every cell.
+    expect(said).toHaveTextContent('và còn 2 ô khác');
+    expect(said.textContent).not.toContain('J4');
+  });
+
   describe('opened from the discontinuation register (S-03, AC-56)', () => {
     it('has the sheet "Vụ án ĐC" chosen already, and sends it with the file', async () => {
       renderDialog('DISCONTINUATION');
