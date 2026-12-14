@@ -22,6 +22,7 @@ import { FEATURE_FLAG_KEY } from '../feature-flags/decorators/feature-flag.decor
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { StayCaseMask } from './stay-case-mask';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import {
   entryNotFound,
@@ -332,6 +333,11 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     page: 1,
     pageSize: 20,
   });
+  /** What the query service finds: the page, and the mask of its rows (here hiding nothing). */
+  const found = (items: object[]) => ({
+    ...listPage(items),
+    mask: new StayCaseMask(new Map()),
+  });
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -413,7 +419,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     commands.create.mockResolvedValue({ entry: entryOf('SUSPENSION') });
     commands.update.mockResolvedValue(entryOf('SUSPENSION'));
     commands.adjustLimitation.mockResolvedValue(entryOf('SUSPENSION'));
-    queries.list.mockResolvedValue(listPage([]));
+    queries.list.mockResolvedValue(found([]));
     queries.detail.mockResolvedValue(entryOf('SUSPENSION'));
   });
 
@@ -518,7 +524,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     held = ['read:SuspensionEntry', 'edit:SuspensionEntry'];
     resolveScope.mockResolvedValue(null);
     queries.list.mockResolvedValue(
-      listPage([
+      found([
         entryOf('SUSPENSION', {
           recordKind: 'CASE',
           status: 'ACTIVE',

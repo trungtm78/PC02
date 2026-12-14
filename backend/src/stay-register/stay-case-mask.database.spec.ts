@@ -71,6 +71,8 @@ run('Case field policy on the reads of the stay registers', () => {
   let app: INestApplication;
   let definitionId: string;
   let n = 0;
+  /** How often a pinned definition has been read, which the field policy does once for each answer it gives. */
+  let definitionReads = 0;
 
   const server = () => app.getHttpServer() as App;
   const get = (who: string, path: string) =>
@@ -282,7 +284,16 @@ run('Case field policy on the reads of the stay registers', () => {
       },
     });
 
-    const prisma = db as unknown as PrismaService;
+    const prisma = db.$extends({
+      query: {
+        caseFieldDefinitionVersion: {
+          findUnique({ args, query }) {
+            definitionReads += 1;
+            return query(args);
+          },
+        },
+      },
+    }) as unknown as PrismaService;
     const module = await Test.createTestingModule({
       controllers: [StayRegisterController, StayChoicesController],
       providers: [
@@ -518,18 +529,22 @@ run('Case field policy on the reads of the stay registers', () => {
       expect(names((await listed('officer', {}, tags)).items)).toEqual([
         'open',
       ]);
-      expect(names((await listed('sensitive', {}, tags)).items)).toEqual([
-        'masked',
-        'open',
-      ]);
+      for (const who of ['sensitive', 'granted']) {
+        expect(names((await listed(who, {}, tags)).items)).toEqual([
+          'masked',
+          'open',
+        ]);
+      }
     });
 
     it('a date of the limitation, searched by its tag or in every column', async () => {
       for (const tags of [['thoiHieu~04/03/2080'], ['*~04/03/2080']]) {
         expect(names((await listed('officer', {}, tags)).items)).toEqual([]);
-        expect(names((await listed('sensitive', {}, tags)).items)).toEqual([
-          'masked',
-        ]);
+        for (const who of ['sensitive', 'granted']) {
+          expect(names((await listed(who, {}, tags)).items)).toEqual([
+            'masked',
+          ]);
+        }
       }
     });
 
@@ -555,11 +570,76 @@ run('Case field policy on the reads of the stay registers', () => {
     ] as [string, () => string][])('filter %s', async (param, value) => {
       const query = { [param]: value() };
       expect(names((await listed('officer', query)).items)).toEqual(['open']);
-      expect(names((await listed('sensitive', query)).items)).toEqual([
-        'masked',
-        'open',
-      ]);
+      for (const who of ['sensitive', 'granted']) {
+        expect(names((await listed(who, query)).items)).toEqual([
+          'masked',
+          'open',
+        ]);
+      }
     });
+
+    it('a definition that cannot be applied hides every cell from a search, whatever the person holds', async () => {
+      const draft = await db.caseFieldDefinitionVersion.create({
+        data: {
+          code: `${tag}-draft`,
+          status: 'DRAFT',
+          authorId: id.officer,
+          contentHash: `${tag}-draft`,
+          definition: { fields: [], fieldPolicies: [] },
+        },
+      });
+      const entry = await caseEntry(false, {
+        decisionNumber: `${tag}-TDC-DRAFT`,
+      });
+      try {
+        await db.case.update({
+          where: { id: entry.caseId! },
+          data: { fieldDefinitionVersionId: draft.id },
+        });
+        for (const who of ['officer', 'sensitive', 'granted']) {
+          const tags = [`soQuyetDinh~${tag}-TDC-DRAFT`];
+          expect((await listed(who, {}, tags)).total).toBe(0);
+          expect(await view(who, entry.id)).toMatchObject({
+            decisionNumber: null,
+          });
+        }
+      } finally {
+        await db.stayEntry.delete({ where: { id: entry.id } });
+        await db.case.delete({ where: { id: entry.caseId! } });
+        await db.caseFieldDefinitionVersion.delete({ where: { id: draft.id } });
+      }
+    });
+
+    it('the condition of a masked search names no case, so it does not grow with the register', async () => {
+      const where = await new StayEntryQueryService(
+        db as unknown as PrismaService,
+      ).listWhere(
+        { id: id.officer },
+        {
+          register: 'SUSPENSION',
+          recordKind: 'CASE',
+          severity: ['RAT_NGHIEM_TRONG'],
+          tk: [`*~${tag}`, 'ngayXayRa~02/01/2019'],
+        },
+      );
+      expect(JSON.stringify(where)).not.toContain(masked.caseId);
+    });
+
+    it.each(['officer', 'granted'])(
+      'the list asks the field policy once, not again for the rows it shows (%s)',
+      async (who) => {
+        const reads = async (path: string) => {
+          definitionReads = 0;
+          await get(who, path)
+            .query({ register: 'SUSPENSION', recordKind: 'CASE' })
+            .expect(200);
+          return definitionReads;
+        };
+        const cards = await reads(`${BASE}/list-stats`);
+        expect(cards).toBeGreaterThan(0);
+        expect(await reads(BASE)).toBe(cards);
+      },
+    );
 
     it('the cards count what the list shows', async () => {
       const count = async (who: string) =>

@@ -11,6 +11,7 @@ import { AuthzScopeService } from '../authz/authz-scope.service';
 import { enforcement, setEnforcement } from '../authz/enforcement';
 import type { PrismaService } from '../prisma/prisma.service';
 import { StayRuleError } from './stay-errors';
+import { StayCaseMask } from './stay-case-mask';
 import {
   STAY_MAX_PAGE,
   STAY_PAGE_SIZE,
@@ -533,6 +534,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       total: 0,
       page: 1,
       pageSize: STAY_PAGE_SIZE,
+      mask: new StayCaseMask(new Map()),
     });
   });
 

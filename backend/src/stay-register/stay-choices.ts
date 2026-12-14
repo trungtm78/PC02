@@ -3,7 +3,7 @@ import { withTeams } from '../admin/admin.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { scopeTeamIds } from '../common/utils/scope-filter.util';
 import type { PrismaService } from '../prisma/prisma.service';
-import { stayCaseMask } from './stay-case-mask';
+import { stayCasePolicy } from './stay-case-mask';
 import { unitChoosable } from './stay-entry-command.service';
 import { registerSubjectOf, stayReadWhere } from './stay-entry-query.service';
 
@@ -36,7 +36,7 @@ export async function stayChoices(
   may: { canCreate: boolean; canEdit: boolean },
 ) {
   const reached = scopeTeamIds(scope, 'read', registerSubjectOf(register));
-  const [teams, readable, mask] = await Promise.all([
+  const [teams, readable, filter] = await Promise.all([
     db.team.findMany({
       where: {
         status: 'ACTIVE',
@@ -47,7 +47,7 @@ export async function stayChoices(
       orderBy: [{ level: 'asc' }, { order: 'asc' }, { name: 'asc' }],
     }),
     stayReadWhere(db, { id: actorId }, register),
-    stayCaseMask(db, actorId, register),
+    stayCasePolicy(db, actorId, register).filter(),
   ]);
   const members = reached && {
     userTeams: { some: { teamId: { in: teams.map((team) => team.id) } } },
@@ -58,7 +58,7 @@ export async function stayChoices(
         { isActive: true, ...members },
         {
           stayEntriesInCustody: {
-            some: { AND: [readable, mask.visible(['custodyOfficerId'])] },
+            some: { AND: [readable, filter.visible(['custodyOfficerId'])] },
           },
         },
         { id: actorId },

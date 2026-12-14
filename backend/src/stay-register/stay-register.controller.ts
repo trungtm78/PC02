@@ -145,13 +145,13 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     await this.assertHolds(user, query.register, 'read');
-    const page = await this.queries.list({ id: user.id }, query);
+    const { mask, ...page } = await this.queries.list({ id: user.id }, query);
     return describeStayPage(
       page,
       query.register,
       scope,
       this.rowReader(user),
-      await this.maskOf(user, query.register, page.items),
+      mask,
     );
   }
 

@@ -29,7 +29,11 @@ import {
   todayInVietnam,
   type AlertThresholds,
 } from './alert-level';
-import { stayCaseMask, type StayCaseMask } from './stay-case-mask';
+import {
+  stayCasePolicy,
+  type StayCaseFilter,
+  type StayCaseMask,
+} from './stay-case-mask';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { readStaySettings } from './stay-settings';
@@ -654,23 +658,24 @@ export class StayEntryQueryService {
     return (await this.listCondition(reader, query, now)).where;
   }
 
-  /** `listWhere` with the mask it was built with, which the list also orders by. */
+  /** `listWhere` with the case policy it was built with, which the list also orders and masks by. */
   private async listCondition(
     reader: StayReader,
     query: StayListQuery,
     now: Date,
-  ): Promise<{ mask: StayCaseMask; where: Prisma.StayEntryWhereInput }> {
+  ) {
     const readable = await stayReadWhere(this.prisma, reader, query.register);
-    const mask = await stayCaseMask(this.prisma, reader.id, query.register);
+    const policy = stayCasePolicy(this.prisma, reader.id, query.register);
+    const filter = await policy.filter();
     const where = await this.whereWithin(
       readable,
-      mask,
-      await this.searchConditions(query, mask),
+      filter,
+      await this.searchConditions(query, filter),
       query,
       now,
       async () => (await readStaySettings(this.prisma)).alertThresholds,
     );
-    return { mask, where };
+    return { policy, filter, where };
   }
 
   /**
@@ -679,11 +684,11 @@ export class StayEntryQueryService {
    */
   private async searchConditions(
     query: StayListQuery,
-    mask: StayCaseMask,
+    filter: StayCaseFilter,
   ): Promise<Record<string, unknown>[]> {
     // Read first either way: an unknown key or an unreadable value is a 400.
     const plain = await this.search.dieuKien(query);
-    if (mask.casesHiding(SEARCHED_CELLS).length === 0) return plain;
+    if (!filter.hidesAny(SEARCHED_CELLS)) return plain;
 
     const conditions: Record<string, unknown>[] = [];
     for (const { key, giaTri } of docThe(
@@ -697,23 +702,20 @@ export class StayEntryQueryService {
         const field = KHAI_TIM_KIEM_SO_TAM_DINH_CHI.truong.find(
           (truong) => truong.key === key,
         )!;
-        conditions.push({ AND: [...own, mask.visible([cellOf(field)])] });
+        conditions.push({ AND: [...own, filter.visible([cellOf(field)])] });
         continue;
       }
       conditions.push({
         OR: [
-          { AND: [...own, mask.visible(SEARCHED_CELLS)] },
-          ...mask.groupsHiding(SEARCHED_CELLS).map(({ caseIds, hidden }) => {
+          { AND: [...own, filter.visible(SEARCHED_CELLS)] },
+          ...filter.groupsHiding(SEARCHED_CELLS).map(({ entries, hidden }) => {
             const terms = giaTri.flatMap((value) =>
               allColumnTerms(KHAI_TIM_KIEM_SO_TAM_DINH_CHI, value, (field) =>
                 hidden.has(cellOf(field)),
               ),
             );
             return {
-              AND: [
-                { caseId: { in: caseIds } },
-                terms.length ? { OR: terms } : { id: { in: [] } },
-              ],
+              AND: [entries, terms.length ? { OR: terms } : { id: { in: [] } }],
             };
           }),
         ],
@@ -728,7 +730,7 @@ export class StayEntryQueryService {
    */
   private async whereWithin(
     readable: Prisma.StayEntryWhereInput,
-    mask: StayCaseMask,
+    filter: StayCaseFilter,
     search: readonly Record<string, unknown>[],
     query: StayListQuery,
     now: Date,
@@ -737,7 +739,7 @@ export class StayEntryQueryService {
     const where: Prisma.StayEntryWhereInput = {
       AND: [
         readable,
-        mask.visible(filteredCells(query)),
+        filter.visible(filteredCells(query)),
         ...(await filterConditions(query, async (levels) =>
           alertLevelWhere(levels, todayInVietnam(now), await thresholds()),
         )),
@@ -760,8 +762,12 @@ export class StayEntryQueryService {
     now: Date = new Date(),
   ): Promise<StayListStats> {
     const readable = await stayReadWhere(this.prisma, reader, query.register);
-    const mask = await stayCaseMask(this.prisma, reader.id, query.register);
-    const search = await this.searchConditions(query, mask);
+    const filter = await stayCasePolicy(
+      this.prisma,
+      reader.id,
+      query.register,
+    ).filter();
+    const search = await this.searchConditions(query, filter);
     let settings: Promise<AlertThresholds> | undefined;
     const thresholds = () =>
       (settings ??= readStaySettings(this.prisma).then(
@@ -771,7 +777,7 @@ export class StayEntryQueryService {
       this.prisma.stayEntry.count({
         where: await this.whereWithin(
           readable,
-          mask,
+          filter,
           search,
           asked,
           now,
@@ -809,9 +815,13 @@ export class StayEntryQueryService {
     reader: StayReader,
     query: StayListQuery,
     now: Date = new Date(),
-  ): Promise<StayListPage> {
+  ): Promise<StayListPage & { mask: StayCaseMask }> {
     const page = pageOf(query.page);
-    const { mask, where } = await this.listCondition(reader, query, now);
+    const { policy, filter, where } = await this.listCondition(
+      reader,
+      query,
+      now,
+    );
     const orderBy = buildListOrderBy({
       sortBy: query.sortBy,
       sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
@@ -825,13 +835,13 @@ export class StayEntryQueryService {
       'limitationEndsOn';
     // Entries that hide the sorted cell take no place in the order (their place would tell the value): they follow
     // the others, by code.
-    const behind = mask.casesHiding([sorted]);
-    const ahead: Prisma.StayEntryWhereInput = behind.length
-      ? { AND: [where, mask.visible([sorted])] }
+    const behind = filter.hidesAny([sorted]);
+    const ahead: Prisma.StayEntryWhereInput = behind
+      ? { AND: [where, filter.visible([sorted])] }
       : where;
     const [total, aheadTotal] = await Promise.all([
       this.prisma.stayEntry.count({ where }),
-      behind.length ? this.prisma.stayEntry.count({ where: ahead }) : 0,
+      behind ? this.prisma.stayEntry.count({ where: ahead }) : 0,
     ]);
     const skip = (page - 1) * STAY_PAGE_SIZE;
     const items = await this.prisma.stayEntry.findMany({
@@ -841,17 +851,18 @@ export class StayEntryQueryService {
       skip,
       take: STAY_PAGE_SIZE,
     });
-    if (behind.length && items.length < STAY_PAGE_SIZE)
+    if (behind && items.length < STAY_PAGE_SIZE)
       items.push(
         ...(await this.prisma.stayEntry.findMany({
-          where: { AND: [where, { caseId: { in: behind } }] },
+          where: { AND: [where, filter.hiding([sorted])] },
           select: LIST_ROW_SELECT,
           orderBy: { code: 'asc' },
           skip: Math.max(0, skip - aheadTotal),
           take: STAY_PAGE_SIZE - items.length,
         })),
       );
-    return { items, total, page, pageSize: STAY_PAGE_SIZE };
+    const mask = await policy.maskOf(items.map((item) => item.caseId));
+    return { items, total, page, pageSize: STAY_PAGE_SIZE, mask };
   }
 
   /**

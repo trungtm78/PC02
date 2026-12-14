@@ -85,7 +85,7 @@ const ACCUSED_CELLS = {
 /** Stored copies of the cells (snapshots, search shadows): they never travel with an entry that hides something. */
 const STORED_COPIES = /(Snapshot|Bd)$/;
 
-/** What one person may not see of the entries of one register, case by case. */
+/** What one person may not see of the entries of the cases shown or written to, case by case. */
 export class StayCaseMask {
   constructor(
     private readonly byCase: ReadonlyMap<string, ReadonlySet<string>>,
@@ -104,42 +104,6 @@ export class StayCaseMask {
     return caseId === null
       ? []
       : [...((this.byCase.get(caseId) ?? []) as Set<StayCell>)];
-  }
-
-  /** The cases that hide at least one of `cells`. */
-  casesHiding(cells: readonly string[]): string[] {
-    return [...this.byCase]
-      .filter(([, hidden]) => cells.some((cell) => hidden.has(cell)))
-      .map(([caseId]) => caseId);
-  }
-
-  /** Of those cases, the ones that hide the same of `cells`, together. */
-  groupsHiding(
-    cells: readonly string[],
-  ): { caseIds: string[]; hidden: ReadonlySet<string> }[] {
-    const groups = new Map<
-      string,
-      { caseIds: string[]; hidden: ReadonlySet<string> }
-    >();
-    for (const caseId of this.casesHiding(cells)) {
-      const hidden = new Set(cells.filter((cell) => this.hides(caseId, cell)));
-      const key = [...hidden].sort().join(' ');
-      const group = groups.get(key);
-      if (group) group.caseIds.push(caseId);
-      else groups.set(key, { caseIds: [caseId], hidden });
-    }
-    return [...groups.values()];
-  }
-
-  /**
-   * The entries that hide none of `cells`: all a search, a filter or an order on those cells may look at, a match on a
-   * hidden value being a reading of it.
-   */
-  visible(cells: readonly string[]): Prisma.StayEntryWhereInput {
-    const ids = this.casesHiding(cells);
-    if (ids.length === 0) return {};
-    // Said both ways: `notIn` alone leaves out the entries without a case.
-    return { OR: [{ caseId: null }, { caseId: { notIn: ids } }] };
   }
 
   /**
@@ -178,36 +142,94 @@ export class StayCaseMask {
   }
 }
 
+/** Cases of the register that hide the same cells from the person, said as a condition on the case. */
+interface HidingCases {
+  where: Prisma.CaseWhereInput;
+  hidden: ReadonlySet<string>;
+}
+
 /**
- * The mask of `actorId` over the entries of `register`: of the cases named, or (for a search, a filter or an order,
- * which look at the whole register) of every case that has an entry there. `client` is the transaction to read in.
+ * The same policy as conditions, for what looks at the whole register: a search, a filter, an order. It names no case,
+ * so its size follows the case definitions and not the number of cases (a statement takes a limited number of values).
  */
-export async function stayCaseMask(
+export class StayCaseFilter {
+  constructor(private readonly cases: readonly HidingCases[]) {}
+
+  /** Whether any case of the register hides one of `cells`. */
+  hidesAny(cells: readonly string[]): boolean {
+    return this.hidingAny(cells).length > 0;
+  }
+
+  /** The entries that hide at least one of `cells`; asked only when some do (`hidesAny`). */
+  hiding(cells: readonly string[]): Prisma.StayEntryWhereInput {
+    return { case: { is: { OR: this.hidingAny(cells) } } };
+  }
+
+  /** Those entries, the ones that hide the same of `cells` together. */
+  groupsHiding(
+    cells: readonly string[],
+  ): { entries: Prisma.StayEntryWhereInput; hidden: ReadonlySet<string> }[] {
+    const groups = new Map<
+      string,
+      { cases: Prisma.CaseWhereInput[]; hidden: ReadonlySet<string> }
+    >();
+    for (const { where, hidden } of this.cases) {
+      const same = cells.filter((cell) => hidden.has(cell));
+      if (same.length === 0) continue;
+      const key = [...same].sort().join(' ');
+      const group = groups.get(key);
+      if (group) group.cases.push(where);
+      else groups.set(key, { cases: [where], hidden: new Set(same) });
+    }
+    return [...groups.values()].map(({ cases, hidden }) => ({
+      entries: { case: { is: { OR: cases } } },
+      hidden,
+    }));
+  }
+
+  /**
+   * The entries that hide none of `cells`: all a search, a filter or an order on those cells may look at, a match on a
+   * hidden value being a reading of it.
+   */
+  visible(cells: readonly string[]): Prisma.StayEntryWhereInput {
+    const hiding = this.hidingAny(cells);
+    if (hiding.length === 0) return {};
+    // Each way of hiding nothing is said on its own: a NOT over an absent case or definition leaves the row out (SQL
+    // NULL).
+    return {
+      OR: [
+        { caseId: null },
+        { case: { is: { fieldDefinitionVersionId: null } } },
+        {
+          case: {
+            is: {
+              fieldDefinitionVersionId: { not: null },
+              NOT: { OR: hiding },
+            },
+          },
+        },
+      ],
+    };
+  }
+
+  private hidingAny(cells: readonly string[]): Prisma.CaseWhereInput[] {
+    return this.cases
+      .filter(({ hidden }) => cells.some((cell) => hidden.has(cell)))
+      .map(({ where }) => where);
+  }
+}
+
+/**
+ * The field policy of the cases of `register` for `actorId`, for one request: the mask of the entries shown and the
+ * filter over the whole register, which ask each definition once between them. `client` is the transaction to read in.
+ */
+export function stayCasePolicy(
   prisma: PrismaService,
   actorId: string,
   register: StayRegisterKind,
-  caseIds?: readonly (string | null)[],
   client: Prisma.TransactionClient = prisma,
-): Promise<StayCaseMask> {
-  const asked = caseIds?.filter((id): id is string => id !== null);
-  if (asked?.length === 0) return new StayCaseMask(new Map());
-  const cases = await client.case.findMany({
-    where: {
-      fieldDefinitionVersionId: { not: null },
-      stayEntries: { some: { register } },
-      ...(asked && { id: { in: asked } }),
-    },
-    select: { id: true, fieldDefinitionVersionId: true },
-  });
-  if (cases.length === 0) return new StayCaseMask(new Map());
-
-  const sensitive = await new CaseGovernanceService(
-    prisma,
-  ).casesWithSensitiveAccess(
-    client,
-    cases.map((record) => record.id),
-    { actorId },
-  );
+) {
+  const governance = new CaseGovernanceService(prisma);
   const sources = Object.entries(stayCellSources(register));
   const keys = [...new Set(sources.flatMap(([, from]) => [...from]))];
   /** The hidden cells are one answer per definition and per sensitive or not: each asked of the policy once. */
@@ -234,13 +256,74 @@ export async function stayCaseMask(
     return hidden;
   };
 
-  const byCase = new Map<string, ReadonlySet<string>>();
-  for (const record of cases) {
-    const hidden = await hiddenBy(
-      record.fieldDefinitionVersionId!,
-      sensitive.has(record.id),
-    );
-    if (hidden.size > 0) byCase.set(record.id, hidden);
-  }
-  return new StayCaseMask(byCase);
+  return {
+    /** The mask over the entries of the cases named. */
+    async maskOf(caseIds: readonly (string | null)[]): Promise<StayCaseMask> {
+      const asked = caseIds.filter((id): id is string => id !== null);
+      const byCase = new Map<string, ReadonlySet<string>>();
+      if (asked.length === 0) return new StayCaseMask(byCase);
+      const cases = await client.case.findMany({
+        where: {
+          id: { in: asked },
+          fieldDefinitionVersionId: { not: null },
+          stayEntries: { some: { register } },
+        },
+        select: { id: true, fieldDefinitionVersionId: true },
+      });
+      if (cases.length === 0) return new StayCaseMask(byCase);
+      const sensitive = await governance.casesWithSensitiveAccess(
+        client,
+        cases.map((record) => record.id),
+        { actorId },
+      );
+      for (const record of cases) {
+        const hidden = await hiddenBy(
+          record.fieldDefinitionVersionId!,
+          sensitive.has(record.id),
+        );
+        if (hidden.size > 0) byCase.set(record.id, hidden);
+      }
+      return new StayCaseMask(byCase);
+    },
+
+    /** The filter over every case that has an entry in the register. */
+    async filter(): Promise<StayCaseFilter> {
+      const versions = await client.caseFieldDefinitionVersion.findMany({
+        where: { cases: { some: { stayEntries: { some: { register } } } } },
+        select: { id: true },
+      });
+      if (versions.length === 0) return new StayCaseFilter([]);
+      const granted = await governance.sensitiveCaseWhere(client, { actorId });
+      const cases: HidingCases[] = [];
+      for (const { id } of versions) {
+        const under = { fieldDefinitionVersionId: id };
+        if (!granted) {
+          cases.push({ where: under, hidden: await hiddenBy(id, true) });
+          continue;
+        }
+        cases.push(
+          {
+            where: { ...under, NOT: granted },
+            hidden: await hiddenBy(id, false),
+          },
+          {
+            where: { AND: [under, granted] },
+            hidden: await hiddenBy(id, true),
+          },
+        );
+      }
+      return new StayCaseFilter(cases.filter(({ hidden }) => hidden.size > 0));
+    },
+  };
+}
+
+/** `stayCasePolicy(...).maskOf`, for who masks the entries of some cases and asks nothing of the register. */
+export function stayCaseMask(
+  prisma: PrismaService,
+  actorId: string,
+  register: StayRegisterKind,
+  caseIds: readonly (string | null)[],
+  client: Prisma.TransactionClient = prisma,
+): Promise<StayCaseMask> {
+  return stayCasePolicy(prisma, actorId, register, client).maskOf(caseIds);
 }

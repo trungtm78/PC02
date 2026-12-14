@@ -398,6 +398,21 @@ export class CaseGovernanceService {
     });
     return new Set(grants.map((grant) => grant.caseId));
   }
+
+  /**
+   * `hasSensitiveAccess` as a condition, for a question over every case that names none: `null` when the person may
+   * read the restricted fields of all of them, else the cases where a grant lets them.
+   */
+  async sensitiveCaseWhere(
+    tx: Tx,
+    actor: ActorContext,
+  ): Promise<Prisma.CaseWhereInput | null> {
+    if (await this.hasCapability(tx, actor.actorId, 'read_sensitive'))
+      return null;
+    return {
+      caseGovernanceGrant_case: { some: sensitiveGrantOf(actor.actorId) },
+    };
+  }
   private async serializeGovernance<T>(
     tx: Tx,
     record: Case,
