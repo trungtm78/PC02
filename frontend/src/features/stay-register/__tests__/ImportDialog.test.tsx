@@ -173,6 +173,65 @@ describe('ImportDialog (S-05)', () => {
     expect(screen.getByTestId('stay-import-confirm')).toHaveAttribute('aria-describedby', 'stay-import-why');
   });
 
+  it('a finding names the column of the sheet and the values it is about (SPEC AC-58, L4)', async () => {
+    renderDialog();
+    const issue = (code: string, column: string, cell: string, more: Record<string, unknown> = {}) => ({
+      code,
+      column,
+      cell,
+      ...more,
+    });
+    await previewOf(
+      preview(
+        [
+          row(2, {
+            limitation: { endsOn: '2028-03-08', mode: 'BY_OCCURRENCE', inFile: '2030-03-08' },
+            warnings: [issue('STAY_IMPORT_LIMITATION_DIFFERS', 'limitation', 'M2', { inFile: '2030-03-08', computed: '2028-03-08' })],
+          }),
+          row(3, {
+            errors: [
+              issue('STAY_IMPORT_OFFICER_AMBIGUOUS', 'officer', 'P3', {
+                accounts: [
+                  { id: 'u1', username: 'an.1', fullName: 'Nguyễn Văn An' },
+                  { id: 'u2', username: 'an.2', fullName: 'Nguyễn Văn An' },
+                ],
+              }),
+            ],
+          }),
+        ],
+        { columns: [{ key: 'officer', letter: 'P', header: 'Cán bộ thụ lý', required: false }] },
+      ),
+    );
+
+    const warned = within(screen.getByTestId('stay-import-row-2'));
+    expect(warned.getByTestId('stay-import-issue-warning')).toHaveTextContent('Tệp ghi 08/03/2030, hệ thống tính 08/03/2028.');
+    expect(warned.getByText(T.limitationOf('08/03/2028'))).toBeInTheDocument();
+    expect(warned.getByText('10/03/2026')).toBeInTheDocument();
+    const blocked = within(screen.getByTestId('stay-import-row-3')).getByTestId('stay-import-issue-error');
+    expect(blocked).toHaveTextContent(`${T.cellOf('P3')} (Cán bộ thụ lý): ${L.importErrors.STAY_IMPORT_OFFICER_AMBIGUOUS}`);
+    expect(blocked).toHaveTextContent('Nguyễn Văn An (an.1), Nguyễn Văn An (an.2)');
+  });
+
+  it('a duplicate of an ended entry says its status, and "create" says it makes another one (SPEC L4 step 3)', async () => {
+    renderDialog();
+    await previewOf(
+      preview([row(3, { duplicate: { ...ENDED_DUPLICATE, entry: { ...ENDED_DUPLICATE.entry, status: 'RESTORED' } } })]),
+    );
+
+    const ended = screen.getByTestId('stay-import-row-3');
+    expect(ended).toHaveTextContent('Đã phục hồi');
+    expect(ended).toHaveTextContent(T.createAnother);
+  });
+
+  it('a file whose rows are all skipped can still be confirmed, and writes nothing (SPEC L4 steps 3-5)', async () => {
+    renderDialog();
+    await previewOf(preview([row(3, { duplicate: { kind: 'OUT_OF_REACH', choices: ['SKIP'] } })]));
+    expect(screen.getByTestId('stay-import-row-3')).toHaveTextContent('trùng với một bản ghi anh/chị không xem được');
+    // Skipping is the only choice there is, so it is made already.
+    expect(screen.getByTestId('stay-import-choice-3-SKIP')).toBeChecked();
+    expect(screen.getByTestId('stay-import-confirm')).toBeEnabled();
+  });
+
   it('the error file is made from the file sent again with the token of the preview, and downloaded as a blob', async () => {
     renderDialog();
     await previewOf(
@@ -209,7 +268,7 @@ describe('ImportDialog (S-05)', () => {
     const active = screen.getByTestId('stay-import-row-2');
     expect(active).toHaveClass('bg-orange-50');
     expect(within(active).getByTestId('stay-import-issue-duplicate')).toHaveTextContent(
-      T.duplicate.ACTIVE('TDC-2026-0001', '3/QD', '2026-03-10'),
+      T.duplicate.ACTIVE('TDC-2026-0001', '3/QD', '10/03/2026'),
     );
     // Each kind offers its own choices (AC-61): an active entry is skipped or updated, an ended one skipped or created again.
     expect(screen.getByTestId('stay-import-choice-2-UPDATE')).toBeInTheDocument();
@@ -240,9 +299,9 @@ describe('ImportDialog (S-05)', () => {
     fireEvent.click(screen.getByTestId('stay-import-apply-SKIP'));
     expect(screen.getByTestId('stay-import-choice-2-SKIP')).toBeChecked();
     expect(screen.getByTestId('stay-import-choice-3-SKIP')).toBeChecked();
-    // Everything skipped: nothing to write, and the button says so instead of counting zero rows.
-    expect(screen.getByTestId('stay-import-confirm')).toBeDisabled();
-    expect(screen.getByTestId('stay-import-why')).toHaveTextContent(T.whyDisabled.nothing);
+    // Every duplicate has a choice and nothing blocks: the confirmation is enabled and answers "bỏ qua C" (SPEC L4 steps 4-5).
+    expect(screen.getByTestId('stay-import-confirm')).toBeEnabled();
+    expect(screen.queryByTestId('stay-import-why')).not.toBeInTheDocument();
   });
 
   it('a duplicate outside the reach says nothing of the entry and is skipped, the only thing it can be', async () => {

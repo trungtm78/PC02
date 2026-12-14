@@ -576,7 +576,7 @@ export const stayRegister = {
   /** By code of a cell the Excel import could not read (`stay-import/cell-parsers.ts`). */
   importCellErrors: {
     STAY_IMPORT_DATE_UNREADABLE: 'Không đọc được ngày. Ghi theo dạng ngày/tháng/năm, ví dụ 26/07/1999.',
-    STAY_IMPORT_DATE_NOT_A_DAY: 'Ngày này không có trên lịch.',
+    STAY_IMPORT_DATE_NOT_A_DAY: 'Ngày này không có trên lịch. Ghi ngày dạng dd/mm/yyyy.',
     STAY_IMPORT_DATE_YEAR_OUT_OF_RANGE: 'Năm phải từ 1900 đến 9999.',
     STAY_IMPORT_CELL_VALUE_UNSUPPORTED:
       'Ô chứa kiểu dữ liệu không đọc được (đúng/sai, lỗi công thức, số lẻ, hoặc ngày đặt ở ô số).',

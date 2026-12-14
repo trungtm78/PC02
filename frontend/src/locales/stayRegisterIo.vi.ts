@@ -103,10 +103,15 @@ export const stayRegisterIo = {
     duplicate: {
       ACTIVE: (code: string, number: string, date: string) =>
         `Trùng bản ghi ${code} đang hiệu lực (số ${number}, ngày ${date}).`,
-      ENDED: (code: string, number: string, date: string) =>
-        `Trùng bản ghi ${code} đã kết thúc (số ${number}, ngày ${date}).`,
-      OUT_OF_REACH: 'Trùng một bản ghi ngoài phạm vi của bạn. Chỉ được bỏ qua dòng này.',
+      ENDED: (code: string, number: string, date: string, status: string) =>
+        `Trùng bản ghi ${code} đã kết thúc, trạng thái "${status}" (số ${number}, ngày ${date}).`,
+      OUT_OF_REACH: 'Dòng này trùng với một bản ghi anh/chị không xem được. Chỉ được bỏ qua.',
     },
+    createAnother: 'Tạo bản ghi mới (lần khác)',
+    limitationOf: (day: string) => `Hết thời hiệu: ${day}`,
+    limitationBoth: (inFile: string, computed: string) => `Tệp ghi ${inFile}, hệ thống tính ${computed}.`,
+    accounts: (names: string) => `Các tài khoản trùng tên: ${names}.`,
+    readAs: (day: string) => `Đã hiểu là ${day}.`,
     choices: {
       SKIP: 'Bỏ qua',
       UPDATE: 'Cập nhật bản ghi đã có',
@@ -126,7 +131,6 @@ export const stayRegisterIo = {
         `Còn ${count.toLocaleString('vi-VN')} dòng có lỗi chặn nên chưa nhập được. Sửa tệp rồi chọn lại tệp, hoặc tải tệp lỗi để xem từng dòng.`,
       unchosen: (count: number) =>
         `Còn ${count.toLocaleString('vi-VN')} dòng trùng chưa chọn cách xử lý.`,
-      nothing: 'Không có dòng nào để nhập: mọi dòng đều được bỏ qua.',
     },
     errorFile: 'Tải tệp lỗi',
     errorFileWorking: 'Đang tạo tệp lỗi…',

@@ -15,8 +15,10 @@ import { FKSelect } from '@/components/FKSelect';
 import { Modal } from '@/components/shared/Modal';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { parseBlobError, triggerDownload } from '@/features/document-templates/export.api';
+import { formatVNDate } from '@/lib/dates';
+import { stayRegister } from '@/locales/stayRegister.vi';
 import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
-import type { StayRegisterKind } from '@/shared/enums/generated';
+import type { StayEntryStatus, StayRegisterKind } from '@/shared/enums/generated';
 import { STAY_QUERY_KEYS } from '../api';
 import { explainStayError, stayCodeMessage } from '../errors';
 import {
@@ -28,6 +30,7 @@ import {
   defaultSheetOf,
   rowsToChoose,
   stayImportApi,
+  type ImportColumn,
   type ImportIssue,
   type ImportPreview,
   type ImportPreviewRow,
@@ -58,11 +61,29 @@ export interface ImportDialogProps {
 
 const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
-function issueLine(issue: ImportIssue): string {
+const isDay = (value: string | null | undefined): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
+/** A day as the person reads it; anything that is not an ISO day is shown as it was written. */
+const day = (value: string | number | null | undefined) => {
+  const written = text(value);
+  return isDay(written) ? formatVNDate(written) : written;
+};
+
+/** The values a finding is about: the two limitation days, the accounts of an ambiguous name, the year understood. */
+function issueDetail(issue: ImportIssue): string {
+  if (issue.code === 'STAY_IMPORT_LIMITATION_DIFFERS' && issue.inFile && issue.computed)
+    return ` ${T.limitationBoth(day(issue.inFile), day(issue.computed))}`;
+  if (issue.accounts?.length) return ` ${T.accounts(issue.accounts.map((a) => `${a.fullName} (${a.username})`).join(', '))}`;
+  if (issue.readAs) return ` ${T.readAs(day(issue.readAs))}`;
+  return '';
+}
+
+/** One finding: the cell, the header of its column when the sheet gave one, what is wrong, and the values concerned. */
+function issueLine(issue: ImportIssue, columns: ImportColumn[]): string {
   const sentence = stayCodeMessage(issue.code) ?? issue.code;
-  const cell = issue.cell ? `${T.cellOf(issue.cell)}: ` : '';
+  const header = columns.find((column) => column.key === issue.column)?.header;
+  const cell = issue.cell ? `${T.cellOf(issue.cell)}${header ? ` (${header})` : ''}: ` : '';
   const other = issue.otherRow ? ` (${T.otherRow(issue.otherRow)})` : '';
-  return `${cell}${sentence}${other}`;
+  return `${cell}${sentence}${issueDetail(issue)}${other}`;
 }
 
 function rowTone(row: ImportPreviewRow): string {
@@ -87,14 +108,13 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
   const unchosen = toChoose.filter((row) => !choices[row.rowNumber]);
   const skipped = toChoose.filter((row) => choices[row.rowNumber] === STAY_IMPORT_CHOICE.SKIP).length;
   const toWrite = preview ? preview.rows.filter((row) => row.mergedInto === null).length - skipped : 0;
+  // Every duplicate skipped is a valid choice: the confirmation writes nothing and answers "bỏ qua C" (SPEC L4).
   const why =
     blocked.length > 0
       ? T.whyDisabled.blocked(blocked.length)
       : unchosen.length > 0
         ? T.whyDisabled.unchosen(unchosen.length)
-        : toWrite <= 0
-          ? T.whyDisabled.nothing
-          : '';
+        : '';
 
   const sheetOptions = (preview ? preview.sheets.map((s) => s.name) : [...STAY_IMPORT_SHEET_NAMES]).map((name) => ({
     value: name,
@@ -357,6 +377,7 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
                     <PreviewRowView
                       key={row.rowNumber}
                       row={row}
+                      columns={preview.columns}
                       choice={choices[row.rowNumber]}
                       onChoose={(choice) => setChoices((current) => ({ ...current, [row.rowNumber]: choice }))}
                     />
@@ -396,10 +417,12 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
 
 function PreviewRowView({
   row,
+  columns,
   choice,
   onChoose,
 }: {
   row: ImportPreviewRow;
+  columns: ImportColumn[];
   choice: StayImportChoice | undefined;
   onChoose: (choice: StayImportChoice) => void;
 }) {
@@ -410,7 +433,8 @@ function PreviewRowView({
       <td className="border px-2 py-1 align-top">{row.rowNumber}</td>
       <td className="border px-2 py-1 align-top break-words">
         <div>{text(row.entry.decisionNumber)}</div>
-        <div className="text-xs text-slate-500">{text(row.entry.decisionDate)}</div>
+        <div className="text-xs text-slate-500">{day(row.entry.decisionDate)}</div>
+        {row.limitation?.endsOn && <div className="text-xs text-slate-500">{T.limitationOf(day(row.limitation.endsOn))}</div>}
       </td>
       <td className="border px-2 py-1 align-top break-words">
         <div className="line-clamp-3">{text(row.entry.content)}</div>
@@ -426,20 +450,25 @@ function PreviewRowView({
         <ul className="space-y-0.5">
           {row.errors.map((issue, i) => (
             <li key={`e${i}`} className="text-red-700" data-testid="stay-import-issue-error">
-              {issueLine(issue)}
+              {issueLine(issue, columns)}
             </li>
           ))}
           {row.warnings.map((issue, i) => (
             <li key={`w${i}`} className="flex items-start gap-1 text-amber-700" data-testid="stay-import-issue-warning">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {issueLine(issue)}
+              {issueLine(issue, columns)}
             </li>
           ))}
           {duplicate && (
             <li className="text-orange-700" data-testid="stay-import-issue-duplicate">
               {duplicate.kind === STAY_IMPORT_DUPLICATE.OUT_OF_REACH
                 ? T.duplicate.OUT_OF_REACH
-                : T.duplicate[duplicate.kind](duplicate.entry.code, duplicate.entry.decisionNumber, duplicate.entry.decisionDate)}
+                : T.duplicate[duplicate.kind](
+                    duplicate.entry.code,
+                    duplicate.entry.decisionNumber,
+                    day(duplicate.entry.decisionDate),
+                    stayRegister.status[duplicate.entry.status as StayEntryStatus] ?? duplicate.entry.status,
+                  )}
             </li>
           )}
           {row.mergedInto !== null && <li className="text-slate-600">{T.joinsRow(row.mergedInto)}</li>}
@@ -457,7 +486,7 @@ function PreviewRowView({
                   checked={choice === c}
                   onChange={() => onChoose(c)}
                 />
-                {T.choices[c]}
+                {c === STAY_IMPORT_CHOICE.CREATE && duplicate.kind === STAY_IMPORT_DUPLICATE.ENDED ? T.createAnother : T.choices[c]}
               </label>
             ))}
           </div>

@@ -51,6 +51,8 @@ export interface ImportIssue {
   inFile?: string | null;
   computed?: string | null;
   readAs?: string;
+  /** The accounts an officer's name matches, when it matches several. */
+  accounts?: { id: string; username: string; fullName: string }[];
 }
 
 export interface ImportDuplicateEntry {
@@ -76,6 +78,8 @@ export interface ImportPreviewRow {
   /** The cells of the entry by field (only the fields the sheet's columns fill). */
   entry: Record<string, string | number | null>;
   accused: Record<string, string | number | null> | null;
+  /** The day the register itself computes (BR-08), and the one the file wrote, which is not used (AC-58). */
+  limitation?: { endsOn: string | null; mode: string | null; inFile: string | null };
   errors: ImportIssue[];
   warnings: ImportIssue[];
   duplicate: ImportDuplicate | null;
