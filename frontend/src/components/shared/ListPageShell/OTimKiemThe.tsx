@@ -400,7 +400,7 @@ export function OTimKiemThe({
   useEffect(() => {
     if (!hienDanhSach) return;
     document
-      .getElementById(idLuaChon(dangChon))
+      .getElementById(`${listId}-${dangChon}`)
       ?.scrollIntoView({ block: 'nearest' });
   }, [dangChon, hienDanhSach, listId]);
 
