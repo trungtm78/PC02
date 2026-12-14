@@ -16,6 +16,7 @@ import { AccusedCountCell } from './components/AccusedCountCell';
 import { LimitationCell } from './components/LimitationCell';
 import { STAY_PATHS } from './menu';
 import type { StayListItem } from './types';
+import { unitName } from './unitName';
 
 const CELL = 'px-3 py-3 align-top';
 const NONE = '—';
@@ -179,7 +180,7 @@ function stayColumns(register: StayRegisterKind, recordKind: StayRecordKind): Co
       'custodyTeam',
       '10rem',
       { timKiem: 'donViLuuGiu' },
-      unlessHidden('assignedTeamId', (r) => text(r.assignedTeam?.name)),
+      unlessHidden('assignedTeamId', (r) => text(unitName(r.assignedTeam))),
     ),
     column(
       'custodyOfficer',

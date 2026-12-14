@@ -144,6 +144,11 @@ export const STAY_ERROR = {
   /** The custody unit (or officer) chosen puts the entry outside the person's reach of changing (details: `{ field }`). */
   CUSTODY_OUT_OF_REACH: 'STAY_CUSTODY_OUT_OF_REACH',
   /**
+   * The entry is kept by a team that was stopped, and the save leaves it there: the unit must be chosen among the working
+   * teams before anything else is saved (E-05, AC-110; details: `{ field: 'assignedTeamId' }`).
+   */
+  UNIT_STOPPED: 'STAY_UNIT_STOPPED',
+  /**
    * The entry is linked to other entries (details: one `{ link }` per link: `mergedFrom`, `previousEntry`,
    * `continuedBy`): not deleted; archive it, or the administrator deletes it with its data.
    */
@@ -244,6 +249,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,
   [STAY_ERROR.DUPLICATE_DECISION]: 409,
   [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
+  [STAY_ERROR.UNIT_STOPPED]: 400,
   [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
   [STAY_ERROR.BULK_FORBIDDEN]: 403,
   [STAY_ERROR.BULK_ITEM_FAILED]: 409,

@@ -1752,6 +1752,54 @@ describe('what the unit and officer are chosen from (BH-2, BH-19, BH-24)', () =>
     expect(screen.getByTestId('stay-custodyOfficerId-option-o2')).toBeInTheDocument();
   });
 
+  describe('an entry of a stopped team (E-05, AC-110)', () => {
+    const stoppedEntry = () =>
+      detail({
+        assignedTeamId: 't-stopped',
+        assignedTeam: { name: 'Đội cũ', status: 'INACTIVE' },
+        note: 'ghi chú cũ',
+      });
+
+    it('names the stopped team with "(đã ngừng)", in the view too, and does not offer it among the units', async () => {
+      serveLookups(CHOICES);
+      stay.get.mockResolvedValue(stoppedEntry());
+      renderAt('/so-tam-dinh-chi/e1/edit');
+      await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent(L.unitStopped('Đội cũ')));
+      await open('stay-assignedTeamId');
+      await screen.findByTestId('stay-assignedTeamId-option-t3');
+      expect(screen.queryByTestId('stay-assignedTeamId-option-t-stopped')).not.toBeInTheDocument();
+    });
+
+    it('a working team keeps its plain name', async () => {
+      serveLookups(CHOICES);
+      stay.get.mockResolvedValue(
+        detail({ assignedTeamId: 't1', assignedTeam: { name: 'Đội 1', status: 'ACTIVE' }, note: 'ghi chú cũ' }),
+      );
+      renderAt('/so-tam-dinh-chi/e1/edit');
+      await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent('Đội 1'));
+      expect(screen.getByTestId('stay-assignedTeamId')).not.toHaveTextContent(L.unitStopped('Đội 1'));
+    });
+
+    it('a save that leaves the unit is refused at the unit cell with the note kept; choosing a working team saves it', async () => {
+      serveLookups(CHOICES);
+      stay.get.mockResolvedValue(stoppedEntry());
+      stay.update
+        .mockRejectedValueOnce(refusal(400, 'STAY_UNIT_STOPPED', [{ field: 'assignedTeamId' }]))
+        .mockResolvedValueOnce({} as never);
+      renderAt('/so-tam-dinh-chi/e1/edit');
+      await screen.findByDisplayValue('ghi chú cũ');
+      type('stay-note', 'ghi chú mới');
+      fireEvent.click(screen.getByTestId('stay-save'));
+      await within(screen.getByTestId('stay-field-assignedTeamId')).findByText(L.errors.STAY_UNIT_STOPPED);
+      expect(stay.update.mock.calls[0][1]).toEqual({ note: 'ghi chú mới' });
+      expect(screen.getByTestId('stay-note')).toHaveValue('ghi chú mới');
+      await choose('stay-assignedTeamId', 't3');
+      fireEvent.click(screen.getByTestId('stay-save'));
+      await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(2));
+      expect(stay.update.mock.calls[1][1]).toEqual({ note: 'ghi chú mới', assignedTeamId: 't3' });
+    });
+  });
+
   const WITH_ME = choicesBody({ officers: [officer('o1', 'An', 'Nguyễn Văn'), officer('u1', 'Tôi', 'Trần')] });
 
   it('a new entry names the signed-in person as custody officer, which is no change to ask about', async () => {

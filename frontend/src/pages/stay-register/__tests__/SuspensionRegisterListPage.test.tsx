@@ -350,6 +350,18 @@ describe('the list of the suspension register', () => {
     }
   });
 
+  it('the custody unit of a stopped team still shows, with "(đã ngừng)"; a working team shows its plain name (E-05, AC-110)', async () => {
+    rows.INCIDENT = [
+      item({ id: 'old-unit', assignedTeam: { name: 'Đội cũ', status: 'INACTIVE' } }),
+      item({ id: 'live-unit', assignedTeam: { name: 'Đội mới', status: 'ACTIVE' } }),
+    ];
+    open();
+    const old = await row('old-unit');
+    expect(within(old).getByText(L.unitStopped('Đội cũ'))).toBeInTheDocument();
+    const live = await row('live-unit');
+    expect(within(live).getByText('Đội mới')).toBeInTheDocument();
+  });
+
   it('empty cells show a dash, and a typed officer name stands for a missing account', async () => {
     rows.INCIDENT = [
       item({ id: 'bare', ...EMPTY_CELLS }),

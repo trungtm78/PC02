@@ -1226,7 +1226,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         crime: { articleNo: 9173, name: `${tag} crime` },
         fileStatus: { name: `${tag} file status` },
         resolutionResult: { name: `${tag} result` },
-        assignedTeam: { name: `${tag} B` },
+        assignedTeam: { name: `${tag} B`, status: 'ACTIVE' },
         custodyOfficer: { firstName: 'An', lastName: 'Nguyen Van' },
         _count: { accused: 2 },
       });
@@ -1245,7 +1245,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         crime: { articleNo: 9173, name: `${tag} crime` },
         fileStatus: { name: `${tag} file status` },
         resolutionResult: { name: `${tag} result` },
-        assignedTeam: { name: `${tag} B` },
+        assignedTeam: { name: `${tag} B`, status: 'ACTIVE' },
         custodyOfficer: { firstName: 'An', lastName: 'Nguyen Van' },
       });
       expect(opened.accused.map((a) => a.fullName)).toEqual([
@@ -1257,6 +1257,27 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         'lastName',
         'username',
       ]);
+    });
+
+    it('a team that was stopped keeps its entries: the row and the detail still name it, with the status the screens say "(đã ngừng)" by (E-05, AC-110)', async () => {
+      const stopped = await db.team.create({
+        data: { code: `${tag}-STOP`, name: `${tag} stopped`, status: 'INACTIVE' },
+      });
+      const made = await entry('SUSPENSION', 'stopped-team', {
+        assignedTeamId: stopped.id,
+      });
+      try {
+        expect((await row(`${tag}-SUSPENSION-stopped-team`)).assignedTeam).toEqual({
+          name: `${tag} stopped`,
+          status: 'INACTIVE',
+        });
+        expect(
+          (await service.detail(reader(holder('ALL')), made.id)).assignedTeam,
+        ).toEqual({ name: `${tag} stopped`, status: 'INACTIVE' });
+      } finally {
+        await db.stayEntry.deleteMany({ where: { id: made.id } });
+        await db.team.delete({ where: { id: stopped.id } });
+      }
     });
 
     it('an entry with none of them says so: null names, no review, no accused', async () => {

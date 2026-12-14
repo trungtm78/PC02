@@ -975,6 +975,95 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       expect((await reload(entry.id)).note).toBe('by B');
     });
 
+    describe('an entry of a stopped team (E-05, AC-110)', () => {
+      /** Reads and changes team B and `team`: the person who moves the entry to a working team. */
+      const reaching = (team: { id: string }): DataScope => ({
+        teamIds: [team.id, id.B],
+        userIds: [],
+        writableTeamIds: [team.id, id.B],
+        writableUserIds: [],
+      });
+      /** An entry kept by a team of its own, which is stopped after the entry was made (the admin's "ngừng tổ"). */
+      const ofStoppedTeam = async (status: 'INACTIVE' | 'ARCHIVED') => {
+        n += 1;
+        const team = await scratch.db.team.create({
+          data: { code: `${tag}-st${n}`, name: `${tag} Tổ dừng ${n}` },
+        });
+        // The server lets the people read where they sit (the read policy), the scope below lets them change.
+        await scratch.db.userTeam.createMany({
+          data: people.map((who) => ({ userId: id[who], teamId: team.id })),
+        });
+        const { entry } = await create(
+          form({ assignedTeamId: team.id }),
+          reaching(team),
+        );
+        await scratch.db.team.update({
+          where: { id: team.id },
+          data: { status },
+        });
+        return { entry: await reload(entry.id), team, scope: reaching(team) };
+      };
+
+      it('a save that leaves the unit on the stopped team is refused at the unit cell, whatever else it changes; the cells are not written', async () => {
+        for (const status of ['INACTIVE', 'ARCHIVED'] as const) {
+          const { entry, scope } = await ofStoppedTeam(status);
+          const r = await refusal(
+            edit(entry, { note: 'typed before saving' }, scope),
+          );
+          expect([r.status, r.code, r.details]).toEqual([
+            400,
+            STAY_ERROR.UNIT_STOPPED,
+            [{ field: 'assignedTeamId' }],
+          ]);
+          const stored = await reload(entry.id);
+          expect(stored.note).toBe(entry.note);
+          expect(stored.updatedAt).toEqual(entry.updatedAt);
+          expect(
+            (await changesOf(entry.id)).filter((c) => c.field === 'note'),
+          ).toEqual([]);
+        }
+      });
+
+      it('choosing a working team in the same save writes it with the other cells; the stopped team is named in the history', async () => {
+        const { entry, team, scope } = await ofStoppedTeam('INACTIVE');
+        await edit(
+          entry,
+          { assignedTeamId: id.B, note: 'moved to a working team' },
+          scope,
+        );
+        expect(await reload(entry.id)).toMatchObject({
+          assignedTeamId: id.B,
+          note: 'moved to a working team',
+        });
+        const unit = (await changesOf(entry.id)).find(
+          (c) => c.field === 'assignedTeamId',
+        );
+        expect([unit?.oldValue, unit?.newValue]).toEqual([team.id, id.B]);
+      });
+
+      it('choosing another stopped team is refused as an unknown value, as it was', async () => {
+        const { entry, scope } = await ofStoppedTeam('INACTIVE');
+        expect(
+          (await refusal(edit(entry, { assignedTeamId: id.stopped }, scope)))
+            .code,
+        ).toBe(STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN);
+      });
+
+      it('a restored entry keeps only its note editable, so it stays saveable while its team is stopped', async () => {
+        const { entry } = await ofStoppedTeam('INACTIVE');
+        await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data: { status: 'RESTORED', endedAt: NOW },
+        });
+        await edit(
+          await reload(entry.id),
+          { note: 'note of a restored' },
+          null,
+        );
+        expect((await reload(entry.id)).note).toBe('note of a restored');
+      });
+    });
+
     it('a required cell emptied is refused; a nonsense date changed is refused (AC-13, AC-79)', async () => {
       const { entry } = await create(form());
       const r = await refusal(edit(entry, { content: '  ', crimeId: null }));

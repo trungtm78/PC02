@@ -102,12 +102,19 @@ export interface StayEntryAccused {
   position: number;
 }
 
+/** The team that keeps an entry: its name and whether it still works (`TeamStatus`; absent = working). */
+export interface StayTeamName {
+  name: string;
+  status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+}
+
 /** The names behind the ids of an entry, as the list and the detail answer them (null when the cell is empty). */
 export interface StayEntryNames {
   crime: { articleNo: number; name: string } | null;
   fileStatus: { name: string } | null;
   resolutionResult: { name: string } | null;
-  assignedTeam: { name: string } | null;
+  /** `status` is the team's: anything but `ACTIVE` is a stopped team (E-05). */
+  assignedTeam: StayTeamName | null;
   custodyOfficer: { firstName: string | null; lastName: string | null; username: string | null } | null;
 }
 
@@ -281,7 +288,7 @@ export type StayListItem = StayEntry & {
   crime: { articleNo: number; name: string } | null;
   fileStatus: { name: string } | null;
   resolutionResult: { name: string } | null;
-  assignedTeam: { name: string } | null;
+  assignedTeam: StayTeamName | null;
   custodyOfficer: { firstName: string | null; lastName: string | null; username: string | null } | null;
   /** At most one: the latest review neither corrected nor itself a correction. */
   reviews: { reviewedOn: string }[];

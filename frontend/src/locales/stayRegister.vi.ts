@@ -16,6 +16,8 @@ import {
 export const stayRegister = {
   /** A cell the case's field policy hides from this person (BR-18). */
   restricted: 'Hạn chế',
+  /** The custody unit of an entry whose team was stopped: the entry stays, the name says so (E-05, AC-110). */
+  unitStopped: (name: string) => `${name} (đã ngừng)`,
   menu: {
     group: 'Tạm đình chỉ – Đình chỉ',
     suspension: 'Sổ tạm đình chỉ',
@@ -513,6 +515,8 @@ export const stayRegister = {
     STAY_DUPLICATE_DECISION: 'Sổ đã có bản ghi cùng số và ngày quyết định.',
     STAY_CUSTODY_OUT_OF_REACH:
       'Đơn vị lưu giữ hoặc cán bộ quản lý đã chọn nằm ngoài phạm vi bạn được ghi. Chọn trong phạm vi của bạn.',
+    STAY_UNIT_STOPPED:
+      'Tổ lưu giữ bản ghi đã ngừng hoạt động. Chọn một tổ đang hoạt động ở ô Đơn vị lưu giữ rồi lưu lại.',
     STAY_BULK_FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này với bản ghi này.',
     STAY_BULK_ITEM_FAILED: 'Không thực hiện được với bản ghi này. Tải lại danh sách rồi thử lại.',
     STAY_ENTRY_DELETE_HAS_LINKS:

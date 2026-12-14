@@ -330,7 +330,7 @@ export const LIST_ROW_SELECT = {
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },
   resolutionResult: { select: { name: true } },
-  assignedTeam: { select: { name: true } },
+  assignedTeam: { select: { name: true, status: true } },
   custodyOfficer: {
     select: { firstName: true, lastName: true, username: true },
   },
@@ -377,7 +377,7 @@ const DETAIL_RELATIONS = {
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },
   resolutionResult: { select: { name: true } },
-  assignedTeam: { select: { name: true } },
+  assignedTeam: { select: { name: true, status: true } },
   custodyOfficer: {
     select: { firstName: true, lastName: true, username: true },
   },

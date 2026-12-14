@@ -77,6 +77,7 @@ import {
 } from '@/features/stay-register/formModel';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayEntryDetail } from '@/features/stay-register/types';
+import { isStoppedTeam, unitName } from '@/features/stay-register/unitName';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '@/features/stay-register/useStayChoices';
 import { useAccusedSubjects } from '@/features/stay-register/useAccusedSubjects';
 import { useCatalog } from '@/hooks/useCatalog';
@@ -612,7 +613,14 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const choice = (
     field: StayTextField,
     options: Option[],
-    extra: { loading?: boolean; disabled?: boolean; failed?: boolean; retry?: () => void; hint?: string } = {},
+    extra: {
+      loading?: boolean;
+      disabled?: boolean;
+      failed?: boolean;
+      retry?: () => void;
+      hint?: string;
+      valueLabel?: string;
+    } = {},
   ) =>
     masked.includes(field) ? (
       restrictedCell(field)
@@ -625,6 +633,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         error={errors[field]}
         value={form[field]}
         options={options}
+        valueLabel={extra.valueLabel}
         loading={extra.loading}
         disabled={extra.disabled || (editing && !editable(field))}
         onChange={(value) => set(field, value as never)}
@@ -646,7 +655,12 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const stored = (field: StayTextField) => (form[field] === start[field] ? start[field] : '');
   // Only a stored entry has values of its own to keep showing; a new form offers what the lists offer.
   // The unit and officer the entry has stay on offer after another was chosen, so the person can put them back.
-  const teamOptions = detail ? withStored(writableUnits, start.assignedTeamId, detail.assignedTeam?.name) : writableUnits;
+  // A stopped team is named but never offered: the person chooses a working one (E-05, AC-110).
+  const unitStopped = !!detail && isStoppedTeam(detail.assignedTeam) && form.assignedTeamId === start.assignedTeamId;
+  const teamOptions =
+    detail && !isStoppedTeam(detail.assignedTeam)
+      ? withStored(writableUnits, start.assignedTeamId, detail.assignedTeam?.name)
+      : writableUnits;
   const officerOptions = detail
     ? withStored(activeOfficers, start.custodyOfficerId, hoTen(detail.custodyOfficer))
     : activeOfficers;
@@ -867,7 +881,12 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               failed: results.isError,
               retry: () => void results.refetch(),
             })}
-            {choice('assignedTeamId', teamOptions, { loading: choices.isLoading, failed: choices.isError, retry: () => void choices.refetch() })}
+            {choice('assignedTeamId', teamOptions, {
+              loading: choices.isLoading,
+              failed: choices.isError,
+              retry: () => void choices.refetch(),
+              valueLabel: unitStopped ? unitName(detail?.assignedTeam) : undefined,
+            })}
             {choice('custodyOfficerId', officerOptions, {
               loading: choices.isLoading,
               failed: choices.isError,

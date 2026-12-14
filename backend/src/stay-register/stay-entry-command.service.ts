@@ -16,6 +16,7 @@ import {
   StayRecordKind,
   StayRegisterKind,
   StaySource,
+  TeamStatus,
   type CapDoToiPham,
   type StayEntry,
 } from '@prisma/client';
@@ -899,6 +900,7 @@ export class StayEntryCommandService {
         ),
         [...changed, ...(accusedPlan === null ? [] : ['accused'])],
       );
+      await assertUnitKeptWorking(tx, entry, changed);
       if (changed.length === 0 && accusedPlan !== null)
         return this.saveAccusedOnly(tx, actor, entry, accusedPlan, now);
       const after: EntryValues = {
@@ -1799,6 +1801,33 @@ async function assertReferences(
     for (const code of values.reasonCodes ?? [])
       assertKnownDirectoryEntry('reasonCodes', code, catalogue);
   }
+}
+
+/**
+ * An entry kept by a team that was stopped stays in the register (E-05), but a save may not leave it there: the person
+ * chooses a working team in the same save (AC-110). A unit being changed is judged by `assertReferences` (a stopped team
+ * is not a known value); this is the unit the save leaves as it is. A restored entry is note-only (its unit is locked),
+ * so its note stays saveable.
+ */
+async function assertUnitKeptWorking(
+  tx: Tx,
+  entry: Pick<StayEntry, 'status' | 'assignedTeamId'>,
+  changed: readonly string[],
+): Promise<void> {
+  if (
+    entry.assignedTeamId === null ||
+    changed.includes('assignedTeamId') ||
+    entry.status === StayEntryStatus.RESTORED
+  )
+    return;
+  const team = await tx.team.findUnique({
+    where: { id: entry.assignedTeamId },
+    select: { status: true },
+  });
+  if (team !== null && team.status !== TeamStatus.ACTIVE)
+    throw new StayRuleError(STAY_ERROR.UNIT_STOPPED, {
+      field: 'assignedTeamId',
+    });
 }
 
 /**
