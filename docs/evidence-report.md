@@ -186,6 +186,12 @@ Cause: the rollback drops the `ngayXayRa` column but keeps the `_prisma_migratio
 `stay-schema.database.spec.ts` belong to another task). Fix: delete that migration row in `stay-register-down.sql` as well
 and assert it in the spec near its rollback-record test (around lines 629-684).
 
+**Rerun after the fix (15/12/2026).** `stay-register-down.sql` now also forgets the record of
+`20261213110000_incident_offence_date_backfill` (commit `5aa46f0d`). A full run before the later rollback change passed
+30 of 30 checks for cases (a) and (b) and the statement audit (first deploy 93 incidents with `ngayXayRa`, after rollback +
+deploy 93). Case (a) was run once more on the script as it stands after commit `411abd2c` (it also refuses once somebody
+has worked on an entry of an existing record): **17 of 17 checks pass**, offence day 93 before and 93 after.
+
 ### Case (b): the register is in use: the rollback refuses (`--only b --reuse-b`, copy `pc02_uat_so_tdc_mig_b`)
 
 **12 of 12 checks pass.** On a full deploy of a second copy, through the running backend (port 3106): 1 entry typed by hand
