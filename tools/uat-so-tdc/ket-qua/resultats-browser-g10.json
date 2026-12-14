@@ -1,0 +1,202 @@
+{
+ "at": "2026-12-14T18:50:23.130Z",
+ "group": "g10",
+ "database": "pc02_uat_so_tdc_ui3",
+ "count": {
+  "PASS": 2,
+  "FAIL": 1
+ },
+ "results": [
+  {
+   "id": "SDC-10-02",
+   "title": "Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: the register holds 5.000 entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview is complete within 20 seconds (took 12.7 s)",
+     "status": "PASS"
+    },
+    {
+     "name": "something shows that it is running while waiting",
+     "status": "PASS"
+    },
+    {
+     "name": "the browser still answers with 2.000 preview rows on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirmation is complete within 30 seconds (took 14.7 s)",
+     "status": "PASS"
+    },
+    {
+     "name": "the button is disabled while writing",
+     "status": "PASS"
+    },
+    {
+     "name": "the answer says \"Đã thêm 2.000, cập nhật 0, bỏ qua 0\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register grew by exactly 2.000",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T18:50:22.693Z"
+  },
+  {
+   "id": "SDC-10-07",
+   "title": "Ở bề rộng 1366 px với dữ liệu dài: không cuộn ngang ngoài bảng, không ô nào đè nhau, tiêu đề cột còn thấy",
+   "status": "FAIL",
+   "checks": [
+    {
+     "name": "the list page has no horizontal scroll bar at 1366 px",
+     "status": "PASS"
+    },
+    {
+     "name": "the column headers are still seen after scrolling down",
+     "status": "PASS"
+    },
+    {
+     "name": "the column \"Thao tác\" is still seen after scrolling right",
+     "status": "PASS"
+    },
+    {
+     "name": "density ^Gọn$: still no page scroll bar, no text over the neighbour cell",
+     "status": "PASS"
+    },
+    {
+     "name": "density ^Đầy đủ$: still no page scroll bar, no text over the neighbour cell",
+     "status": "PASS"
+    },
+    {
+     "name": "the row of R-DAI is not unusually tall",
+     "status": "FAIL",
+     "detail": "1060.75"
+    },
+    {
+     "name": "the 1.500 characters are cut with a sign that there is more",
+     "status": "FAIL",
+     "detail": "\t\n\tTDC-2026-00179\t—\t—\t\nĐối tượng lợi dụng đêm khuya đột nhập kho. Đối tượng lợi dụng đêm khuya đột nhập kho. Đối tượng lợi dụng đêm khuya đột nhập kho. Đối tượng lợi dụng đêm khuya đột nhập kho. Đối t"
+    },
+    {
+     "name": "no text of the row runs over the neighbour cell",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DAI, tab general: no horizontal scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DAI, tab decision: no horizontal scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DAI, tab accused: no horizontal scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DAI, tab limitation: no horizontal scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DAI, tab history: no horizontal scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "the content of R-DAI is seen whole on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "15 pages are walked through without the browser hanging (15 pages, 21 s)",
+     "status": "PASS"
+    },
+    {
+     "name": "F-300 is previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "the import dialog lies within the window, its confirm button reachable",
+     "status": "PASS"
+    },
+    {
+     "name": "and makes no page scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "the comparison dialog lies within the window, its confirm button reachable",
+     "status": "PASS"
+    },
+    {
+     "name": "and makes no page scroll bar",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has no page scroll bar",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the full content is not in a tooltip of the row; the form shows it whole"
+   ],
+   "at": "2026-12-14T18:49:38.921Z"
+  },
+  {
+   "id": "SDC-10-09",
+   "title": "Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "all 20 commands sent at once succeed",
+     "status": "PASS"
+    },
+    {
+     "name": "20 codes TDC-2025-NNNNN, all different",
+     "status": "PASS"
+    },
+    {
+     "name": "all larger than the largest code noted",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation entry takes its own series DC-2025-…",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision of 2024 takes the series of 2024",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry with the largest code is deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry made after it takes a larger code: the deleted one is not issued again",
+     "status": "PASS"
+    },
+    {
+     "name": "the deleted code is on no entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the counters of every other kind of document are as noted",
+     "status": "PASS"
+    },
+    {
+     "name": "a new petition takes a code of its own series",
+     "status": "PASS"
+    },
+    {
+     "name": "it takes exactly the next number of the petition series",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T18:49:41.139Z"
+  }
+ ]
+}

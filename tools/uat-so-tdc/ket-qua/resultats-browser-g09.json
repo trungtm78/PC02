@@ -1,0 +1,96 @@
+{
+ "at": "2026-12-14T18:50:23.128Z",
+ "group": "g09",
+ "database": "pc02_uat_so_tdc_ui3",
+ "count": {
+  "PASS": 2
+ },
+ "results": [
+  {
+   "id": "SDC-09-05",
+   "title": "Bản ghi nạp có trạng thái trước lấy từ lịch sử; hồ sơ không có lịch sử thì để trống và phải chọn khi phục hồi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: the load made the three entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of VV-TDC-CU says its source \"Dữ liệu cũ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and \"Trạng thái trước: Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its restore box says \"sẽ trở về trạng thái Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of VV-TDC-CU-2 leaves \"Trạng thái trước\" empty",
+     "status": "PASS"
+    },
+    {
+     "name": "its restore box asks to choose \"Đang xác minh\" or \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and does not restore without it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T18:45:30.169Z"
+  },
+  {
+   "id": "SDC-09-06",
+   "title": "Hồ sơ không có tổ: bản ghi nạp vào nhóm \"Chưa có đơn vị lưu giữ\", chỉ người có phạm vi Toàn bộ thấy",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: the load made the three entries, with no holding unit",
+     "status": "PASS"
+    },
+    {
+     "name": "ld sees exactly the three entries under \"Chưa có đơn vị lưu giữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "their cell \"Đơn vị lưu giữ\" is empty",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 sees none of them, and the list says there is no result for the filter",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not find TDC-2026-00192 by its code",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not find TDC-2026-00193 by its code",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not find TDC-2026-00194 by its code",
+     "status": "PASS"
+    },
+    {
+     "name": "qt gives the first one to T1 and saves",
+     "status": "PASS"
+    },
+    {
+     "name": "it leaves the filter, which shows two rows",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 now sees that entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T18:46:24.542Z"
+  }
+ ]
+}

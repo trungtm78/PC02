@@ -1,0 +1,995 @@
+{
+ "at": "2026-12-14T20:23:50.590Z",
+ "group": "g07",
+ "database": "pc02_uat_so_tdc_ui3b",
+ "count": {
+  "PASS": 21,
+  "PASS (adapter)": 3,
+  "FAIL": 1
+ },
+ "results": [
+  {
+   "id": "SDC-07-01",
+   "title": "Gắn bản ghi chưa gắn vào hồ sơ chưa có bản ghi: có liên kết hai chiều, trạng thái trước lấy từ lịch sử",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the record has no entry in force: attached directly, with no comparison screen",
+     "status": "PASS"
+    },
+    {
+     "name": "the dialog says the entry was attached to the record",
+     "status": "PASS"
+    },
+    {
+     "name": "the form shows the link to the record",
+     "status": "PASS"
+    },
+    {
+     "name": "the form shows \"Trạng thái trước: Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the link opens that very Vụ việc",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc has the band \"Đang tạm đình chỉ, bản ghi sổ TDC-…\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the band leads back to the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the attached entry has no \"Xoá\" button any more",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Chưa gắn hồ sơ gốc\" goes down by 1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:08:36.365Z"
+  },
+  {
+   "id": "SDC-07-02",
+   "title": "Gắn sai hồ sơ: không có thao tác gỡ liên kết; quản trị \"Đóng do đối soát\" rồi chạy đối soát thì hồ sơ có bản ghi đúng",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter by source record (AC-06 lists none): the new entry is found by the record code in its content, the old one by its own code",
+   "checks": [
+    {
+     "name": "detail: no button to remove or change the source record",
+     "status": "PASS"
+    },
+    {
+     "name": "edit: no button or box to remove or change the source record",
+     "status": "PASS"
+    },
+    {
+     "name": "direct edit with an empty source record: the link is unchanged (answered 400)",
+     "status": "PASS"
+    },
+    {
+     "name": "direct edit with another source record: the link is unchanged (answered 400)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not see \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: without a reason it is stopped with a message by the box",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: with a reason the entry is \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the reason is in the tab \"Lịch sử\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc is still \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "after the load the Vụ việc has exactly one new entry \"Đang hiệu lực\", source \"Dữ liệu cũ\", previous status \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows the new entry in force and the old one still \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the second run creates 0 entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the total of the register rose by exactly 1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "precondition: the register load added 6 entries for the other suspended records of the run database"
+   ],
+   "at": "2026-12-14T20:22:13.224Z"
+  },
+  {
+   "id": "SDC-07-03",
+   "title": "Hồ sơ gốc của bản ghi đã kết thúc bị xoá mềm: bản ghi còn, liên kết hiện \"Hồ sơ gốc đã bị xoá\"",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the Vụ việc of R-PH-CU cannot be deleted, and it says only \"Tiếp nhận\" can",
+     "status": "PASS"
+    },
+    {
+     "name": "the link from R-PH-CU to its Vụ việc still opens",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc in \"Tiếp nhận\" with no entry in force is deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DS is still in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DS keeps its data",
+     "status": "PASS"
+    },
+    {
+     "name": "the source line says \"Hồ sơ gốc đã bị xoá\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it is not a link to a missing page",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:08:55.032Z"
+  },
+  {
+   "id": "SDC-07-04",
+   "title": "Gắn vào hồ sơ đã có bản ghi đang hiệu lực: so từng ô rồi gộp, bản ghi kia thành \"Đã gộp\"",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the comparison marks \"Tình trạng hồ sơ\" and \"Ghi chú\" as cells to be filled",
+     "status": "PASS"
+    },
+    {
+     "name": "the comparison marks the decision number as kept",
+     "status": "PASS"
+    },
+    {
+     "name": "the comparison shows the values cell by cell (\"Tình trạng hồ sơ\" of R-E reads \"Kiểm diện\")",
+     "status": "PASS"
+    },
+    {
+     "name": "the merge is done",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1 shows file status \"Kiểm diện\" and note \"sổ giấy trang 14\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision number of R-DO-1 is unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E is \"Đã gộp\" and points to R-DO-1",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc still has one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E is not in the default list",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E is not counted in \"Chưa gắn hồ sơ gốc\" any more",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Lịch sử\" of R-DO-1 has a link to the merged entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the link opens R-E",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:09:26.955Z"
+  },
+  {
+   "id": "SDC-07-05",
+   "title": "Gộp bản ghi Vụ án: thêm bị can chưa có theo họ tên không dấu + năm sinh",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the comparison announces exactly the two people that will be added",
+     "status": "PASS"
+    },
+    {
+     "name": "R-VA-2BC has 4 accused: the two old ones, Phạm Thị Dung 1991 and Hoàng Văn Em 1988",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Bị can\" shows 4 rows",
+     "status": "PASS"
+    },
+    {
+     "name": "\"le van cuong\" 1985 was not added a second time",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:09:47.320Z"
+  },
+  {
+   "id": "SDC-07-06",
+   "title": "\"Bỏ gộp\" khi bản ghi đích chưa đổi kể từ lúc gộp đưa cả hai bản ghi về đúng như trước khi gộp",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-E / R-DO-1: the merged entry offers \"Bỏ gộp\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E / R-DO-1: the source is \"Đang hiệu lực\" again with no source record, every cell as before",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E / R-DO-1: the target has every cell and accused as before the merge",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E / R-DO-1: the history of the source has the merge and the un-merge",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E / R-DO-1: the history of the target has the merge and the un-merge",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E / R-DO-1: the source is back in the default list",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA / R-VA-2BC: the merged entry offers \"Bỏ gộp\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA / R-VA-2BC: the source is \"Đang hiệu lực\" again with no source record, every cell as before",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA / R-VA-2BC: the target has every cell and accused as before the merge",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA / R-VA-2BC: the history of the source has the merge and the un-merge",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA / R-VA-2BC: the history of the target has the merge and the un-merge",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA / R-VA-2BC: the source is back in the default list",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:10:45.950Z"
+  },
+  {
+   "id": "SDC-07-07",
+   "title": "Ô chọn hồ sơ gốc chỉ có hồ sơ hợp lệ; không có hồ sơ hợp lệ thì nói rõ điều kiện; gọi thẳng bị từ chối",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "with no result the box says the condition: only a Vụ việc \"Tạm đình chỉ\" the person may edit",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation entry offers \"Gắn hồ sơ gốc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation box does not list VA-2BC (suspended)",
+     "status": "PASS"
+    },
+    {
+     "name": "it lists VA-DC-1 (discontinued)",
+     "status": "PASS"
+    },
+    {
+     "name": "direct attach to the suspended Vụ việc of T2 is refused in words",
+     "status": "PASS"
+    },
+    {
+     "name": "direct attach to VV-XM-1 (not suspended) is refused in words",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAY-1 is still not attached",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "direct attach to the suspended Vụ việc of T2: the server's words are \"Insufficient permissions\"",
+    "direct attach to VV-XM-1 (not suspended): the server's words are \"STAY_LINK_RECORD_NOT_ATTACHABLE\""
+   ],
+   "at": "2026-12-14T20:11:04.224Z"
+  },
+  {
+   "id": "SDC-07-08",
+   "title": "Lưu trữ và Khôi phục lưu trữ bản ghi đã kết thúc: bản ghi đổi thẻ, hồ sơ gốc không đổi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "a message says the entry was archived",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đã phục hồi\" goes down by 1 and \"Đã lưu trữ\" up by 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the row left the \"Đã phục hồi\" list",
+     "status": "PASS"
+    },
+    {
+     "name": "in \"Đã lưu trữ\" it still reads \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "after \"Khôi phục lưu trữ\" both cards are back to their numbers",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is in the \"Đã phục hồi\" list again",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc did not change status and has no new history line",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:23:21.167Z"
+  },
+  {
+   "id": "SDC-07-09",
+   "title": "Bản ghi \"Đang hiệu lực\" không lưu trữ được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the form of an entry in force has no \"Lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its row has no \"Lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct archive is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is still in the default list",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HTH (ended) has \"Lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-CDC (ended) has \"Lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-GOP (ended) has \"Lưu trữ\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "refusal of archiving an entry in force, as the server words it: STAY_ARCHIVE_NOT_ENDED STAY_ARCHIVE_NOT_ENDED"
+   ],
+   "at": "2026-12-14T20:12:24.927Z"
+  },
+  {
+   "id": "SDC-07-10",
+   "title": "Xoá bản ghi hợp lệ: hộp xác nhận nêu mã, số bị can, số dòng rà soát; xoá xong biến mất khỏi danh sách và thẻ đếm",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the box names the code, \"3 bị can\" and the one review that will be lost",
+     "status": "PASS"
+    },
+    {
+     "name": "after \"Huỷ\" nothing is deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "a message says it was deleted and the screen is back on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "the three numbers each go down by 1",
+     "status": "PASS"
+    },
+    {
+     "name": "it is in no list, whatever the status",
+     "status": "PASS"
+    },
+    {
+     "name": "its old address says in words it is not found, with a button back to the list",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the box words the reviews as: 1 dòng rà soát"
+   ],
+   "at": "2026-12-14T20:12:56.885Z"
+  },
+  {
+   "id": "SDC-07-11",
+   "title": "Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-DO-1: no \"Xoá\" button",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1: F3 does nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "R-PH-CU: no \"Xoá\" button",
+     "status": "PASS"
+    },
+    {
+     "name": "R-PH-CU: F3 does nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "deleting R-DO-1 is refused because it is attached to a record",
+     "status": "PASS"
+    },
+    {
+     "name": "deleting R-PH-CU is refused, inviting to \"Lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "both entries are still there",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "refusals of a direct delete: STAY_DELETE_EVER_LINKED / STAY_DELETE_NOT_ACTIVE"
+   ],
+   "at": "2026-12-14T20:13:08.516Z"
+  },
+  {
+   "id": "SDC-07-12",
+   "title": "Quản trị xoá kèm dữ liệu một bản ghi chưa gắn hồ sơ: phải gõ đúng mã",
+   "status": "PASS (adapter)",
+   "adapter": "the audit log was read in the database",
+   "checks": [
+    {
+     "name": "the expired entry has no plain \"Xoá\"",
+     "status": "PASS"
+    },
+    {
+     "name": "qt sees \"Xoá kèm dữ liệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the box names the code and the 2 reviews that will be lost",
+     "status": "PASS"
+    },
+    {
+     "name": "a wrong code is refused with a message by the box, and the entry is still there",
+     "status": "PASS"
+    },
+    {
+     "name": "it is deleted, a message says so and the screen is back on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "no list finds it",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit has a line of the delete with data: qt, the time and the code",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit line holds no content of the file",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:13:29.543Z"
+  },
+  {
+   "id": "SDC-07-13",
+   "title": "Người không phải quản trị không thấy \"Xoá kèm dữ liệu\" và bị máy chủ từ chối; bản ghi đã từng gắn hồ sơ thì quản trị cũng không xoá được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1 does not see \"Xoá kèm dữ liệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct call of tt1 is refused (403)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-K is still there",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: no \"Xoá kèm dữ liệu\" on an entry that was attached",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: the direct call is refused and the entry stays",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:13:43.983Z"
+  },
+  {
+   "id": "SDC-07-14",
+   "title": "Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "governed: \"decisionNumber\" is read only with the note \"Đổi bằng hành động pháp lý tại Vụ án\"",
+     "status": "PASS"
+    },
+    {
+     "name": "governed: \"decisionDate\" is read only with the note \"Đổi bằng hành động pháp lý tại Vụ án\"",
+     "status": "PASS"
+    },
+    {
+     "name": "governed: \"legalBasisClause\" is read only with the note \"Đổi bằng hành động pháp lý tại Vụ án\"",
+     "status": "PASS"
+    },
+    {
+     "name": "governed: \"legalBasisContent\" is read only with the note \"Đổi bằng hành động pháp lý tại Vụ án\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the note and the file status are edited and saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct change of the decision number is refused and the number stays",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA (no record): the three cells can be edited",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1 (Vụ việc): the three cells can be edited",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:14:05.485Z"
+  },
+  {
+   "id": "SDC-07-15",
+   "title": "Bản ghi \"Đang hiệu lực\" đã gắn: sửa phân loại hoặc ngày xảy ra ở sổ thì hồ sơ gốc đổi theo, và ngược lại",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "after the save in the register: the Vụ việc is \"Rất nghiêm trọng\", limitation 08/03/2033, as the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "after the save on the Vụ việc: the entry reads 08/03/2019 and the limitation 08/03/2034",
+     "status": "PASS"
+    },
+    {
+     "name": "the limitation of the list is the same day",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has a line for the change made on the Vụ việc too (the day it happened)",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:14:28.195Z"
+  },
+  {
+   "id": "SDC-07-16",
+   "title": "Khi gắn hoặc gộp: giá trị của hồ sơ gốc thắng nếu có, ngược lại hồ sơ nhận giá trị của bản ghi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-A is attached",
+     "status": "PASS"
+    },
+    {
+     "name": "R-B is attached",
+     "status": "PASS"
+    },
+    {
+     "name": "(a) the Vụ việc takes \"Nghiêm trọng\", 10/10/2020; limitation 10/10/2030 on both",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) R-B follows the record: \"Ít nghiêm trọng\", 01/01/2022; limitation 01/01/2027 on both",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) no box still shows the old values of R-B (Rất nghiêm trọng, 05/05/2015)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-A: the limitation of the list is 10/10/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "R-B: the limitation of the list is 01/01/2027",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:14:51.752Z"
+  },
+  {
+   "id": "SDC-07-17",
+   "title": "Xoá mềm Vụ việc hoặc Vụ án đang Tạm đình chỉ bị từ chối; hồ sơ có bản ghi \"Đang hiệu lực\" thì lời từ chối kèm liên kết tới bản ghi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1 deletes the suspended Vụ việc: refused, saying only \"Tiếp nhận\" can be deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ việc: the refusal says it has an entry in force in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ việc: the refusal carries a link to that very entry",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ việc: the link opens the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ án: refused, saying only \"Tiếp nhận\" can be deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ án: the refusal says it has an entry in force in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ án: the refusal carries a link to that very entry",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 deletes the suspended Vụ án: the link opens the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "kq deletes the suspended Vụ việc: refused, saying only \"Tiếp nhận\" can be deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "kq deletes the suspended Vụ việc: the refusal says it has an entry in force in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "kq deletes the suspended Vụ việc: no link to the register for a person who may not read it",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc is still there, \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ án is still there, \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc of T10 is still there, \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00226 is still \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00227 is still \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00228 is still \"Đang hiệu lực\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:23:50.358Z"
+  },
+  {
+   "id": "SDC-07-18",
+   "title": "Bản ghi lệch với hồ sơ gốc: hiện cờ, phục hồi bị từ chối, chỉ quản trị \"Đóng do đối soát\" kèm lý do",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-LECH shows the flag \"Lệch với hồ sơ gốc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Phục hồi\" is refused, naming the status \"Đã giải quyết\" and inviting an administrator to \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not see \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: without a reason it is stopped",
+     "status": "PASS"
+    },
+    {
+     "name": "with a reason the entry is \"Đóng do đối soát\" and the flag is gone",
+     "status": "PASS"
+    },
+    {
+     "name": "the reason is in the tab \"Lịch sử\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc stays \"Đã giải quyết\" with no new status line",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:16:56.364Z"
+  },
+  {
+   "id": "SDC-07-19",
+   "title": "Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the box does not list \"Tổ công tác Số 2\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the sub-team of T1 can be chosen (typed without accents)",
+     "status": "PASS"
+    },
+    {
+     "name": "the move to T1N is saved and shown",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct change to T2 is refused in words and the unit stays T1N",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:17:09.063Z"
+  },
+  {
+   "id": "SDC-07-20",
+   "title": "Sửa ngày quyết định sang năm khác không đổi mã bản ghi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the decision day is 03/03/2025",
+     "status": "PASS"
+    },
+    {
+     "name": "the code is unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "the copied address opens the same entry, under the same code",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows the same code",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported file has the same code and the new day",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:17:29.696Z"
+  },
+  {
+   "id": "SDC-07-21",
+   "title": "Gộp tổ chuyển bản ghi sổ của tổ nguồn sang tổ đích; hoàn tác gộp tổ trả lại",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the 7 entries of T1N are now of T2",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: the filter on T2 counts exactly 7 more",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: R-T1N opens with unit T2",
+     "status": "PASS"
+    },
+    {
+     "name": "tt2 sees R-T1N in the list",
+     "status": "PASS"
+    },
+    {
+     "name": "after the undo the entries are back on T1N",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of T2 is back",
+     "status": "PASS"
+    },
+    {
+     "name": "tt2 does not see R-T1N any more",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "preview of the team merge: Khi gộp sẽ: chuyển 6 vụ việc sang tổ nhận chuyển 7 stay_entries sang tổ nhận chuyển 1 thành viên sang tổ nhận Tổ cũ sẽ được lưu trữ. Có thể Hoàn tác sau khi gộp."
+   ],
+   "at": "2026-12-14T20:18:04.194Z"
+  },
+  {
+   "id": "SDC-07-22",
+   "title": "Bản ghi của tổ đã ngừng hiện \"(đã ngừng)\"; khi sửa phải chọn tổ đang hoạt động",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the team is deactivated",
+     "status": "PASS"
+    },
+    {
+     "name": "the column \"Đơn vị lưu giữ\" reads \"Nhóm 1 thuộc Tổ công tác Số 1 (đã ngừng)\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the save is stopped with a message by \"Đơn vị lưu giữ\" asking for an active team",
+     "status": "PASS"
+    },
+    {
+     "name": "the typed note is still there",
+     "status": "PASS"
+    },
+    {
+     "name": "the box does not list T1N",
+     "status": "PASS"
+    },
+    {
+     "name": "with T1 chosen it saves",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:18:20.486Z"
+  },
+  {
+   "id": "SDC-07-23",
+   "title": "Bản ghi Vụ án không có bị can hiện \"Chưa xác định bị can\" ở tab Bị can",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the tab \"Bị can\" says \"Chưa xác định bị can\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it saves with no accused",
+     "status": "PASS"
+    },
+    {
+     "name": "the column \"Số bị can\" of the list reads 0",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:18:35.424Z"
+  },
+  {
+   "id": "SDC-07-24",
+   "title": "\"Bỏ gộp\" bị từ chối khi bản ghi đích đã được sửa sau lúc gộp; lời báo nêu các ô đã đổi, hai bản ghi giữ nguyên",
+   "status": "FAIL",
+   "adapter": "the edit of cb1 between the merge and the un-merge was made through the server",
+   "checks": [
+    {
+     "name": "cb1 edits the target after the merge",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Bỏ gộp\" is refused: the target changed since the merge, naming the cells \"Ghi chú\" and \"Tình trạng hồ sơ\"",
+     "status": "FAIL",
+     "detail": "no \"Bỏ gộp\" is offered on the screen, so the person reads no refusal; the screen says: Chi tiết bản ghi sổ tạm đình chỉ Mã bản ghi TDC-2026-00215 Sửa Lưu trữ Đang xem, bấm Sửa để thay đổi Thông tin chung Quyết định và căn cứ Thời hiệu và rà soát Lịch sử Thông tin chung Trạng thái: Đã gộp Lần thứ 1 Nguồn: Nhập từ Excel Loại hồ sơ * Vụ việc Điều luật * Điều 173 · Tội trộm cắp tài sản Tộ"
+    },
+    {
+     "name": "the direct un-merge is refused for the same reason",
+     "status": "PASS"
+    },
+    {
+     "name": "R-E is still \"Đã gộp\" and points to R-DO-1",
+     "status": "PASS"
+    },
+    {
+     "name": "both entries keep every cell as copied",
+     "status": "PASS"
+    },
+    {
+     "name": "no un-merge line in the history",
+     "status": "PASS"
+    },
+    {
+     "name": "no un-merge line in the history",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:19:19.642Z"
+  },
+  {
+   "id": "SDC-07-25",
+   "title": "Bản ghi đã kết thúc giữ nguyên phân loại, ngày xảy ra, ngày hết thời hiệu lúc kết thúc khi hồ sơ gốc được sửa sau đó",
+   "status": "PASS (adapter)",
+   "adapter": "the two changes on the Vụ việc were sent to the server by the request the form sends",
+   "checks": [
+    {
+     "name": "VV-P saves and holds \"Rất nghiêm trọng\", 08/03/2019",
+     "status": "PASS"
+    },
+    {
+     "name": "R-PH-1 still holds \"Nghiêm trọng\", 08/03/2018, limitation 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen shows the values kept at the end",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has no new line",
+     "status": "PASS"
+    },
+    {
+     "name": "R-KHONG-MAU follows its record: \"Rất nghiêm trọng\", 08/03/2019, limitation 08/03/2034 on both",
+     "status": "PASS"
+    },
+    {
+     "name": "on R-PH-1 the box \"Phân loại\" is locked",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:19:49.307Z"
+  }
+ ]
+}
