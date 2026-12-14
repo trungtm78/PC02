@@ -108,6 +108,14 @@ describe('AccusedTable', () => {
     expect(screen.getByTestId('stay-accused-0-fullName').closest('label')).toHaveTextContent('*');
   });
 
+  it('the name takes the wider part of its line, so a long name is read whole', () => {
+    // jsdom measures nothing: the width itself is checked on screen (SDC-02-13); here, that the cell asks for it.
+    show({ initial: [blankAccusedRow()] });
+    expect(screen.getByTestId('stay-accused-field-0-fullName')).toHaveClass('md:col-span-4');
+    expect(screen.getByTestId('stay-accused-field-0-birthYear')).toHaveClass('md:col-span-2');
+    expect(screen.getByTestId('stay-accused-field-0-stayDecisionDate')).toHaveClass('md:col-span-3');
+  });
+
   it('the year takes four digits at most', () => {
     show({ initial: [row()] });
     expect(screen.getByTestId('stay-accused-0-birthYear')).toHaveAttribute('maxLength', '4');

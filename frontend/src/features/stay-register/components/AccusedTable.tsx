@@ -86,8 +86,10 @@ export function AccusedTable({ register, rows, onChange, editable, hidden, error
   const cell = (index: number, row: AccusedRow, name: Exclude<AccusedCell, 'subjectId'>, kind: 'text' | 'date' | 'year') => {
     const error = errors[row.key]?.[name];
     const masked = (HIDDEN_CELLS as readonly string[]).includes(name) && hidden.has(name as AccusedDecisionColumn);
+    // Six columns: the name takes four so a long one is read whole, its year the other two; the rest go two to a line.
+    const span = name === 'fullName' ? 'md:col-span-4' : kind === 'year' ? 'md:col-span-2' : 'md:col-span-3';
     return (
-      <div data-testid={`stay-accused-field-${index}-${name}`}>
+      <div data-testid={`stay-accused-field-${index}-${name}`} className={span}>
         <label className="block">
           <span className={LABEL_BASE}>
             {accusedCellLabel(name, register)}
@@ -189,7 +191,7 @@ export function AccusedTable({ register, rows, onChange, editable, hidden, error
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
             {cell(index, row, 'fullName', 'text')}
             {cell(index, row, 'birthYear', 'year')}
             {cell(index, row, 'prosecutionDecisionNumber', 'text')}
