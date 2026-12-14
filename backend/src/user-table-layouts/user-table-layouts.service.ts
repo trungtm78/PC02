@@ -39,6 +39,8 @@ export const BANG_HOP_LE = new Set([
   'ward-assignments',
   // Sổ tạm đình chỉ (SuspensionRegisterListPage.tsx): column choice, widths, order, row density.
   'stay-suspension',
+  // Sổ đình chỉ (DiscontinuationRegisterListPage.tsx): the same, on its own screen.
+  'stay-discontinuation',
 ]);
 
 /**
