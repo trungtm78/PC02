@@ -9,6 +9,7 @@ import deadlineRaw from '../admin/deadline-rules/DeadlineRulesListPage.tsx?raw';
 import processingFlowRaw from '../admin/processing-flow/ProcessingFlowListPage.tsx?raw';
 import processingCalendarRaw from '../admin/processing-flow/ProcessingCalendarListPage.tsx?raw';
 import wardAssignmentsRaw from '../ward-assignments/WardAssignmentListPage.tsx?raw';
+import staySuspensionRaw from '../stay-register/SuspensionRegisterListPage.tsx?raw';
 
 /**
  * CỔNG: mọi màn DANH SÁCH đều dùng bảng chung và bật cá nhân hoá cột.
@@ -31,6 +32,7 @@ const MAN_DANH_SACH: Array<[string, string]> = [
   ['admin/processing-flow/ProcessingFlowListPage.tsx', processingFlowRaw],
   ['admin/processing-flow/ProcessingCalendarListPage.tsx', processingCalendarRaw],
   ['ward-assignments/WardAssignmentListPage.tsx', wardAssignmentsRaw],
+  ['stay-register/SuspensionRegisterListPage.tsx', staySuspensionRaw],
 ];
 
 /**
@@ -86,5 +88,34 @@ describe('GATE — mọi màn danh sách dùng bảng chung', () => {
       return m![1];
     });
     expect(new Set(khoa).size).toBe(khoa.length);
+  });
+});
+
+/**
+ * Gieo lỗi trên màn Sổ tạm đình chỉ (Task 52): gỡ từng năng lực khỏi mã của màn thì đúng điều kiện của cổng đỏ.
+ * Dùng cùng các phép dò như các ca ở trên, áp lên bản mã đã bị gỡ.
+ */
+describe('GATE — gieo lỗi trên màn Sổ tạm đình chỉ', () => {
+  const dungBangChung = (ma: string) => ma.includes('ListPageShell.Table') && !maKhongChuThich(ma).includes('<table');
+  const coKeoGian = (ma: string) => ma.includes('onKeoGian');
+  const coTongBeRong = (ma: string) => ma.includes('datTongBeRong');
+  const coChonCot = (ma: string) => ma.includes('<ColumnPicker') && ma.includes('onDoiCho');
+  const khoaBang = (ma: string) => /useBoCucCot\(\s*'([^']+)'/.exec(ma)?.[1];
+
+  it('màn thật qua đủ năm điều kiện', () => {
+    expect(dungBangChung(staySuspensionRaw)).toBe(true);
+    expect(coKeoGian(staySuspensionRaw)).toBe(true);
+    expect(coTongBeRong(staySuspensionRaw)).toBe(true);
+    expect(coChonCot(staySuspensionRaw)).toBe(true);
+    expect(khoaBang(staySuspensionRaw)).toBe('stay-suspension');
+  });
+
+  it('tự dựng <table>, bỏ kéo giãn, bỏ tổng bề rộng, bỏ nút chọn cột, bỏ khoá bảng → mỗi điều kiện đỏ', () => {
+    expect(dungBangChung(staySuspensionRaw.replace('<ListPageShell.Table<StayListItem>', '<table'))).toBe(false);
+    expect(coKeoGian(staySuspensionRaw.replace('onKeoGian=', 'onKhac='))).toBe(false);
+    expect(coTongBeRong(staySuspensionRaw.replace('datTongBeRong=', 'khac='))).toBe(false);
+    expect(coChonCot(staySuspensionRaw.replace('<ColumnPicker', '<Khac'))).toBe(false);
+    expect(coChonCot(staySuspensionRaw.replace('onDoiCho=', 'onKhac='))).toBe(false);
+    expect(khoaBang(staySuspensionRaw.replace("useBoCucCot('stay-suspension'", 'useBoCucCot(ten'))).toBeUndefined();
   });
 });

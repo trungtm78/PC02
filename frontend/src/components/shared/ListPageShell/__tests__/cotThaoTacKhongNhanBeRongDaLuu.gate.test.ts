@@ -95,8 +95,8 @@ describe('Mọi cột Thao tác đều khai khongDoiBeRong', () => {
     .map((d) => ({ d, than: readFileSync(d, 'utf8') }))
     .filter((x) => x.than.includes('width: BE_RONG_COT_THAO_TAC'));
 
-  it('quét được ít nhất 4 màn — cổng quét 0 màn mà xanh là cổng rỗng', () => {
-    expect(dung.length).toBeGreaterThanOrEqual(4);
+  it('quét được ít nhất 6 màn — cổng quét 0 màn mà xanh là cổng rỗng', () => {
+    expect(dung.length).toBeGreaterThanOrEqual(6);
   });
 
   it('không màn nào thiếu khai', () => {

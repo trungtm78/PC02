@@ -10,11 +10,14 @@ import doiTuong from '../objects/ObjectListPageShell.tsx?raw';
 import luatSu from '../lawyers/LawyerListPageShell.tsx?raw';
 import tongHop from '../cases/ComprehensiveListPageShell.tsx?raw';
 import hoSoPhanCong from '../ward-assignments/WardAssignmentListPage.tsx?raw';
+// Cột của sổ khai ở `columns.tsx` (trang chỉ ghép), nên cổng đọc tệp cột.
+import soTamDinhChi from '../../features/stay-register/columns.tsx?raw';
 import {
   TIM_KIEM_DOI_TUONG,
   TIM_KIEM_DON_THU,
   TIM_KIEM_HO_SO_PHAN_CONG,
   TIM_KIEM_LUAT_SU,
+  TIM_KIEM_SO_TAM_DINH_CHI,
   TIM_KIEM_VU_AN,
   TIM_KIEM_VU_VIEC,
 } from '@/shared/tim-kiem/generated';
@@ -52,6 +55,8 @@ const THUC_THE = [
   ['Đối tượng', TIM_KIEM_DOI_TUONG, [doiTuong]],
   ['Luật sư', TIM_KIEM_LUAT_SU, [luatSu]],
   ['Hồ sơ phân công', TIM_KIEM_HO_SO_PHAN_CONG, [hoSoPhanCong]],
+  // Hai thẻ loại (Vụ việc, Vụ án) dùng CHUNG bộ cột và MỘT khai: cổng đọc tệp cột của sổ.
+  ['Sổ tạm đình chỉ', TIM_KIEM_SO_TAM_DINH_CHI, [soTamDinhChi]],
 ] as const;
 
 const khaiCua = (khai: readonly { key: string }[]) => khai.map((t) => t.key);
@@ -102,6 +107,15 @@ describe('GATE tìm kiếm — cột ↔ khai', () => {
     expect(khoaCu.length).toBeGreaterThan(0);
     const coCot = khoaTrenCot(src);
     expect(khoaCu.filter((k) => !coCot.has(k))).toEqual([]);
+  });
+
+  it('gieo lỗi: gỡ khoá một cột của Sổ tạm đình chỉ thì cổng bắt được', () => {
+    const hong = soTamDinhChi.replace("{ timKiem: 'dieuLuat' }", '{}');
+    expect(hong).not.toBe(soTamDinhChi);
+    expect(khaiCua(TIM_KIEM_SO_TAM_DINH_CHI).filter((k) => !khoaTrenCot(hong).has(k))).toEqual(['dieuLuat']);
+    // Khoá lạ trên cột (khai không có) cũng đỏ.
+    const la = soTamDinhChi.replace("{ timKiem: 'dieuLuat' }", "{ timKiem: 'khoaLa' }");
+    expect([...khoaTrenCot(la)].filter((k) => !khaiCua(TIM_KIEM_SO_TAM_DINH_CHI).includes(k))).toEqual(['khoaLa']);
   });
 
   it('gieo lỗi: gỡ khoá một cột thì cổng bắt được', () => {

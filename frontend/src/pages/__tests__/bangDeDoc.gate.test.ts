@@ -4,6 +4,8 @@ import vuAn from '../cases/CaseListPageShell.tsx?raw';
 import vuViec from '../incidents/IncidentListPageShell.tsx?raw';
 import donThuPhuong from '../petitions/WardPetitionsPage.tsx?raw';
 import hoSoPhanCong from '../ward-assignments/WardAssignmentListPage.tsx?raw';
+import soTamDinhChiTrang from '../stay-register/SuspensionRegisterListPage.tsx?raw';
+import soTamDinhChiCot from '../../features/stay-register/columns.tsx?raw';
 
 /**
  * CỔNG "bảng dễ đọc" (anh yêu cầu 18/09/2026) cho Đơn thư, Vụ án, Vụ việc và Đơn thư phường:
@@ -17,6 +19,8 @@ const MAN_CHUNG = [
   ['Vụ án', vuAn],
   ['Vụ việc', vuViec],
   ['Hồ sơ phân công', hoSoPhanCong],
+  // Cột của sổ khai ở `columns.tsx` (SummaryCell, DateCell), bảng và mật độ ở trang: cổng đọc cả hai.
+  ['Sổ tạm đình chỉ', soTamDinhChiTrang + '\n' + soTamDinhChiCot],
 ] as const;
 
 /** Khối JSX `<ListPageShell.Table … >` (tới dấu `>` đóng thẻ mở) — nơi prop được truyền. */
@@ -45,6 +49,17 @@ function viPham(src: string): string[] {
 describe('CỔNG bảng dễ đọc', () => {
   it.each(MAN_CHUNG)('%s: tóm tắt 5 dòng + xuống dòng + thanh cuộn trên', (_ten, src) => {
     expect(viPham(src)).toEqual([]);
+  });
+
+  it('gieo lỗi trên Sổ tạm đình chỉ: bỏ SummaryCell / xuongDong / DateCell / mật độ → cổng bắt được', () => {
+    const so = soTamDinhChiTrang + '\n' + soTamDinhChiCot;
+    expect(viPham(so)).toEqual([]);
+    expect(viPham(so.replace(/<SummaryCell\b/g, '<Khac'))).toContain('thiếu SummaryCell');
+    expect(viPham(so.replace(/^\s*xuongDong\n/m, '\n'))).toContain('bảng chưa bật xuongDong');
+    expect(viPham(so.replace('<DateCell', '{formatVNDate(r.x)}<DateCell'))).toContain('cột ngày tự vẽ, không qua DateCell');
+    expect(viPham(so.replace('<ChonMatDo', '<Khac'))).toContain('thiếu bộ chọn mật độ dòng');
+    expect(viPham(so.replace(/useMatDoDong\('/, "useKhac('"))).toContain('mật độ không nhớ theo cán bộ');
+    expect(viPham(so.replace(/^\s*matDo=\{matDo\}/m, ''))).toContain('bảng chưa nhận matDo');
   });
 
   it('Đơn thư phường (bảng tự dựng): SummaryCell + thanh cuộn trên, không kẹp tóm tắt 2 dòng', () => {

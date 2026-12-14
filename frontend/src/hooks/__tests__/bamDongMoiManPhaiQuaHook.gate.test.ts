@@ -85,6 +85,7 @@ describe('mọi hành động bấm-vào-dòng đi qua useBamDong', () => {
       'pages/cases/ComprehensiveListPageShell.tsx': 'TONG_HOP',
       'features/uy-thac-dieu-tra/UyThacDieuTraListPage.tsx': 'UY_THAC',
       'pages/ward-assignments/WardAssignmentListPage.tsx': 'HO_SO_PHAN_CONG',
+      'pages/stay-register/SuspensionRegisterListPage.tsx': 'SO_TAM_DINH_CHI',
     };
     for (const [tep, khoa] of Object.entries(man)) {
       const t = TEP.find((x) => x.ten === tep);

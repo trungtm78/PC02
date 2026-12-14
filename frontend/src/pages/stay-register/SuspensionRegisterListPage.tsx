@@ -165,7 +165,7 @@ export default function SuspensionRegisterListPage() {
   }, [kind, mayEdit, navigate]);
   // The keys are literals: the gate of the server's list of tables reads them from the source.
   const layout = useBoCucCot('stay-suspension', columns);
-  const [density, setDensity] = useMatDoDong('stay-suspension');
+  const [matDo, setMatDo] = useMatDoDong('stay-suspension');
   const rowClick = useBamDong<StayListItem>('SO_TAM_DINH_CHI', {
     hrefXem: (r) => PATHS.view(r.id),
     hrefSua: (r) => PATHS.edit(r.id),
@@ -348,7 +348,7 @@ export default function SuspensionRegisterListPage() {
             cardStyle
             columnPicker={
               <div className="flex items-center gap-2">
-                <ChonMatDo giaTri={density} onDoi={setDensity} />
+                <ChonMatDo giaTri={matDo} onDoi={setMatDo} />
                 <ColumnPicker
                   columns={layout.toggleableColumns}
                   isVisible={layout.isVisible}
@@ -447,7 +447,7 @@ export default function SuspensionRegisterListPage() {
                 stickyHeader
                 scrollResetKey={JSON.stringify([kind, narrowed, order?.params, page])}
                 compactOneLine
-                matDo={density}
+                matDo={matDo}
                 onKeoGian={layout.datBeRong}
                 onVeMacDinhCot={layout.xoaBeRong}
                 datTongBeRong={layout.coGhiDeBeRong}

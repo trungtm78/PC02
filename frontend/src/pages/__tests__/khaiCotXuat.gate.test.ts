@@ -8,6 +8,7 @@ import donThu from '../petitions/PetitionListPageShell.tsx?raw';
 import vuAn from '../cases/CaseListPageShell.tsx?raw';
 import vuViec from '../incidents/IncidentListPageShell.tsx?raw';
 import hoSoPhanCong from '../ward-assignments/WardAssignmentListPage.tsx?raw';
+import soTamDinhChiCot from '../../features/stay-register/columns.tsx?raw';
 
 // Đọc thẳng bằng Node: Vite chặn `?raw` ngoài thư mục frontend, và mở `server.fs.allow` ra thư mục cha
 // thì máy chủ dev phục vụ được cả `backend/.env`.
@@ -19,6 +20,7 @@ const xuatDonThu = tepMayChu('petitions/xuat-danh-sach-don-thu.ts');
 const xuatVuAn = tepMayChu('cases/xuat-danh-sach-vu-an.ts');
 const xuatVuViec = tepMayChu('incidents/xuat-danh-sach-vu-viec.ts');
 const xuatHoSoPhanCong = tepMayChu('ward-assignments/xuat-danh-sach-ho-so-phan-cong.ts');
+const xuatSoTamDinhChi = tepMayChu('stay-register/xuat-danh-sach-so.ts');
 
 /**
  * CỔNG hai phía: mỗi cột HIỆN ĐƯỢC trên bảng phải có khai cột xuất Excel ở máy chủ với CÙNG khoá, và
@@ -30,11 +32,19 @@ const MAN = [
   ['Vụ án', vuAn, xuatVuAn, 'KHAI_COT_XUAT_VU_AN'],
   ['Vụ việc', vuViec, xuatVuViec, 'KHAI_COT_XUAT_VU_VIEC'],
   ['Hồ sơ phân công', hoSoPhanCong, xuatHoSoPhanCong, 'KHAI_COT_XUAT_HO_SO_PHAN_CONG'],
+  // Cột của sổ khai bằng `column('khoá', …)` trong `columns.tsx`, không phải `key: 'khoá',`: xem `khoaBangSo`.
+  ['Sổ tạm đình chỉ', soTamDinhChiCot, xuatSoTamDinhChi, 'KHAI_COT_XUAT_SO_TAM_DINH_CHI'],
 ] as const;
 
-/** Khoá cột dữ liệu trên bảng (bỏ cột thao tác). */
+/**
+ * Khoá cột dữ liệu trên bảng (bỏ cột thao tác). Bảng của sổ dựng cột bằng hàm `column('khoá', …)`, các màn khác khai
+ * `key: 'khoá',`; hai dạng không trộn trong một tệp.
+ */
 function khoaBang(src: string): string[] {
-  return [...src.matchAll(/^\s+key: '(\w+)',/gm)].map((m) => m[1]).filter((k) => k !== 'actions');
+  const dungHam = /\bcolumn\(\s*'(\w+)'/g;
+  const kieuHam = [...src.matchAll(dungHam)].map((m) => m[1]);
+  const keys = kieuHam.length > 0 ? kieuHam : [...src.matchAll(/^\s+key: '(\w+)',/gm)].map((m) => m[1]);
+  return keys.filter((k) => k !== 'actions');
 }
 
 /**
@@ -72,6 +82,17 @@ describe('CỔNG khai cột xuất — khoá bảng ↔ khoá xuất', () => {
   it('gieo lỗi: thêm cột trên bảng mà quên khai xuất → cổng bắt được', () => {
     const xuat = khoaXuat(xuatDonThu, 'KHAI_COT_XUAT_DON_THU');
     expect([...khoaBang(donThu), 'cotMoi'].sort()).not.toEqual([...xuat].sort());
+  });
+
+  it('gieo lỗi trên Sổ tạm đình chỉ: thêm cột trên bảng mà quên khai xuất, hoặc gỡ khai xuất → cổng bắt được', () => {
+    const xuat = khoaXuat(xuatSoTamDinhChi, 'KHAI_COT_XUAT_SO_TAM_DINH_CHI');
+    const bang = khoaBang(soTamDinhChiCot);
+    expect([...bang].sort()).toEqual([...xuat].sort());
+    const themCot = soTamDinhChiCot.replace("column('note',", "column('cotMoi', '8rem', {}, () => null),\n    column('note',");
+    expect(themCot).not.toBe(soTamDinhChiCot);
+    expect([...khoaBang(themCot)].sort()).not.toEqual([...xuat].sort());
+    const boKhai = xuatSoTamDinhChi.replace("key: 'note'", "key: 'khacNote'");
+    expect([...bang].sort()).not.toEqual([...khoaXuat(boKhai, 'KHAI_COT_XUAT_SO_TAM_DINH_CHI')].sort());
   });
 
   it('gieo lỗi: đọc nhầm cả khối khai phường → lệch tập khoá, cổng bắt được', () => {

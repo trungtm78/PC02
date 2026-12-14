@@ -1,5 +1,27 @@
 # Shell Parity Matrix — Legacy (git 2cbdd90) vs Current Shells
 
+## 2026-12-14 — Sổ Tạm đình chỉ / Sổ Đình chỉ làm giống danh sách Đơn thư
+
+Màn `/so-tam-dinh-chi` (`pages/stay-register/SuspensionRegisterListPage.tsx`) không theo mẫu tên `*ListPageShell.tsx` nên job `shell-parity-gate` không tự bắt; các cổng mã nguồn dưới đây đã ghi tên màn này (Task 52). Màn Sổ Đình chỉ (`DiscontinuationRegisterListPage.tsx`) chưa có (Task 84): khi có, thêm vào đúng các cổng ấy.
+
+| Năng lực của danh sách Đơn thư | Sổ Tạm đình chỉ | Bằng chứng |
+|---|---|---|
+| Nút `+ Tạo mới` kèm chip phím tắt; Alt+N, Alt+R, Ctrl+K, Ctrl+E | Có (`useListShortcuts`); chỉ hiện với người có quyền ghi của sổ | `SuspensionRegisterListPage.test.tsx` (nhóm "the shortcuts of the list", "the create button follows the write permission") |
+| Thẻ thống kê bấm được, số thẻ = số dòng | **Chưa có — Task 53** (bảy thẻ, `GET /stay-register/entries/list-stats`). Hiện chỉ có số trên hai tab Vụ việc / Vụ án, đếm theo đúng bộ lọc | `SuspensionRegisterListPage.test.tsx` (nhóm "the three empty states") |
+| Chip trạng thái | **Không có, cố ý**: "Trạng thái bản ghi" là một ô của khung Bộ lọc (mặc định chỉ bản ghi đang hiệu lực) | `SuspensionRegisterListPage.test.tsx` (nhóm "the filter panel") |
+| Ô tìm dạng thẻ, "mọi cột", không dấu | Có, tìm Ở MÁY CHỦ (`useTheTimKiem` + `OTimKiemThe`), không tải hết dòng về lọc tại chỗ; `useLocTheoThe` cố ý không dùng | `timKiemCotKhai.gate.test.ts`, `locTheoTheManTrinhDuyet.gate.test.ts` (ranh giới hai lớp) |
+| Khung Bộ lọc + đếm lọc + Xóa lọc | Có; xoá lọc giữ khoá tab loại hồ sơ (`url.clearAll([], KEPT_ON_CLEAR)`), tiền tố `stdc` | `xoaLocGhiUrlCuoi.gate.test.ts`, `SuspensionRegisterListPage.test.tsx` |
+| Sắp xếp cột | Có, thứ tự do máy chủ quyết định | `SuspensionRegisterListPage.test.tsx` (nhóm "the order of the list") |
+| Cột: ẩn/hiện, kéo giãn, đổi chỗ, mật độ dòng, xuống dòng | Có (`useBoCucCot('stay-suspension')`, `useMatDoDong('stay-suspension')`, `SummaryCell`, `DateCell`) | `moiManDanhSachDungBangChung.gate.test.ts`, `bangDeDoc.gate.test.ts` |
+| Cột Thao tác đầu bảng, ghim trái | Có, `BE_RONG_COT_THAO_TAC`, `khongDoiBeRong`, thu gọn trên điện thoại | `cotThaoTac.gate.test.ts`, `cotThaoTacBienCss.gate.test.ts`, `cotThaoTacKhongNhanBeRongDaLuu.gate.test.ts` |
+| Bấm vào dòng theo cài đặt hệ thống | Khoá `BAM_DONG_SO_TAM_DINH_CHI` (mặc định KHONG) | `bamDongMoiManPhaiQuaHook.gate.test.ts`, `giaoDienDongBo.gate.test.ts` |
+| Chọn nhiều dòng + thanh hàng loạt | **Chưa có — Task 55** | — |
+| Xuất Excel theo bộ lọc | Có (Task 54): các cột đang xem hoặc mọi cột | `khaiCotXuat.gate.test.ts` (cột bảng = cột xuất, khai bằng `column('khoá', …)`) |
+| Tải hỏng khác rỗng | Có: hỏng nói là hỏng kèm "Thử lại", số tab hiện "—"; 403 nói "không được phép", không mời thử lại | `SuspensionRegisterListPage.test.tsx` (nhóm "the three empty states"), `congSoLieuKhiTaiHong.test.ts` |
+| Sửa nhanh ngay trên dòng | **Không có, cố ý**: bản ghi sổ có quy tắc khoá trường theo hồ sơ nguồn và thời hiệu, sửa trong form | — |
+
+Kết quả gieo lỗi từng cổng (Task 52, mỗi cổng một lần trên bản sao mã nguồn của màn): bỏ `Table`/`onKeoGian`/`datTongBeRong`/`ColumnPicker`/`onDoiCho`/`useBoCucCot` → `moiManDanhSachDungBangChung` đỏ; bỏ `SummaryCell`/`DateCell`/`ChonMatDo`/`useMatDoDong` → `bangDeDoc` đỏ; bỏ `{ timKiem: 'dieuLuat' }` hoặc khai khoá lạ → `timKiemCotKhai` đỏ; đảo `reset`/`clearAll`, bỏ `clearAll`, lệch tiền tố → `xoaLocGhiUrlCuoi` đỏ; thêm cột bảng mà không khai xuất, hoặc đổi khoá khai xuất → `khaiCotXuat` đỏ; đổi `useTheTimKiem` thành `useLocTheoThe` → `locTheoTheManTrinhDuyet` đỏ.
+
 ## 2026-11-17 — Hồ sơ phân công phường/xã làm giống danh sách Đơn thư
 
 Màn `/ho-so-phan-cong` (`pages/ward-assignments/WardAssignmentListPage.tsx`) lên production 17/11 dựng gọn; chủ dự án yêu cầu mọi xử lý giống danh sách Đơn thư. Tên tệp không theo mẫu `*ListPageShell.tsx` nên job `shell-parity-gate` không tự bắt: các cổng mã nguồn dưới đây đã ghi tên màn này.
