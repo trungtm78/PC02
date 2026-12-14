@@ -658,6 +658,8 @@ export default function SuspensionRegisterListPage() {
                   description: create ? L.list.emptyHint : L.list.emptyReadOnly,
                   actionLabel: create ? L.list.create : undefined,
                   onAction: create,
+                  // "Nhập từ Excel" is the other way to fill an empty register (AC-09).
+                  secondary: mayImport ? { label: stayRegisterIo.import.open, onAction: () => setImporting(true) } : undefined,
                 }}
                 emptyFilteredState={{ onClearFilters: handleResetFilters }}
                 bulkSelection={selection}

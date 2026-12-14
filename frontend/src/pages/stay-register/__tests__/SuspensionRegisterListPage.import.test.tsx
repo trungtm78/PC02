@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { stayRegisterApi } from '@/features/stay-register/api';
@@ -34,10 +34,10 @@ configure({ asyncUtilTimeout: 5000 });
 const list = vi.mocked(stayRegisterApi.list);
 const post = vi.mocked(api.post);
 
-function open() {
+function open(address = '/so-tam-dinh-chi?stdc_nguon=MANUAL&stdc_the=active') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/so-tam-dinh-chi?stdc_nguon=MANUAL&stdc_the=active']}>
+      <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/so-tam-dinh-chi" element={<SuspensionRegisterListPage />} />
         </Routes>
@@ -75,6 +75,22 @@ describe('import from Excel on the list', () => {
     open();
     await screen.findByTestId('stay-create');
     expect(screen.queryByTestId('stay-import')).toBeNull();
+  });
+
+  it('is offered by the empty register too, next to "Tạo mới" (AC-09)', async () => {
+    held.value = ['read:SuspensionEntry', 'write:SuspensionEntry', 'import:SuspensionEntry'];
+    open('/so-tam-dinh-chi');
+    const state = await screen.findByTestId('list-page-shell-table-empty');
+    expect(within(state).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(within(state).getByRole('button', { name: T.import.open }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(T.import.title);
+  });
+
+  it('is not offered by the empty register to who cannot import', async () => {
+    held.value = ['read:SuspensionEntry', 'write:SuspensionEntry'];
+    open('/so-tam-dinh-chi');
+    const state = await screen.findByTestId('list-page-shell-table-empty');
+    expect(within(state).queryByRole('button', { name: T.import.open })).toBeNull();
   });
 
   it('opens on the batch just imported, in the tab of its sheet, and drops the other filters', async () => {

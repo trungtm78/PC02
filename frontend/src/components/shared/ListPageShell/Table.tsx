@@ -34,6 +34,7 @@ import {
   EMPTY_STATE_TEXT,
   EMPTY_STATE_SUBTEXT,
   BTN_PRIMARY,
+  BTN_SECONDARY,
   BTN_OUTLINE_SLATE,
   A11Y_FOCUS_RING,
 } from '@/constants/styles';
@@ -234,6 +235,8 @@ export interface TableProps<TRow, TId extends string | number = string> {
     description?: string;
     actionLabel?: string;
     onAction?(): void;
+    /** A second way in, beside the first (e.g. an import next to "create"). */
+    secondary?: { label: string; onAction(): void };
   };
   /** Filtered-empty state CTA (state=empty-filtered). */
   emptyFilteredState?: {
@@ -303,15 +306,18 @@ function EmptyState({ emptyState }: { emptyState?: TableProps<unknown>['emptySta
       {emptyState?.description && (
         <p className={EMPTY_STATE_SUBTEXT}>{emptyState.description}</p>
       )}
-      {emptyState?.actionLabel && emptyState.onAction && (
-        <button
-          type="button"
-          onClick={emptyState.onAction}
-          className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} mt-4`}
-        >
-          {emptyState.actionLabel}
-        </button>
-      )}
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-2 empty:hidden">
+        {emptyState?.actionLabel && emptyState.onAction && (
+          <button type="button" onClick={emptyState.onAction} className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}>
+            {emptyState.actionLabel}
+          </button>
+        )}
+        {emptyState?.secondary && (
+          <button type="button" onClick={emptyState.secondary.onAction} className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`}>
+            {emptyState.secondary.label}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

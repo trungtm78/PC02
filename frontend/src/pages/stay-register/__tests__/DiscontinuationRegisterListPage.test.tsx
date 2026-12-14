@@ -1,3 +1,4 @@
+import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -350,6 +351,14 @@ describe('the limitation cell has words and no colour of a level (BR-29, AC-97)'
 
 describe('the three empty states of the list are three different answers (AC-09, QR-26)', () => {
   const emptyState = () => screen.findByTestId('list-page-shell-table-empty');
+
+  it('no entry yet: who may import is offered "Nhập từ Excel" as well', async () => {
+    rows = [];
+    held.value = ['read:DiscontinuationEntry', 'write:DiscontinuationEntry', 'import:DiscontinuationEntry'];
+    open();
+    const state = await emptyState();
+    expect(within(state).getByRole('button', { name: stayRegisterIo.import.open })).toBeInTheDocument();
+  });
 
   it('no entry yet: says so, with the create button of this register', async () => {
     rows = [];
