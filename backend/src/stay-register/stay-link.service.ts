@@ -1108,12 +1108,8 @@ export class StayLinkService {
           .filter(([, cell]) => mask.hides(target.caseId, cell))
           .map(([column]) => column),
       );
-      const recordBefore = {
-        severity: host.shared.severity,
-        occurredOn: dayText(host.shared.occurredOn),
-        receivedOn: dayText(host.shared.receivedOn),
-        limitation: dayText(host.limitation),
-      };
+      const record = { kind: host.kind, id: host.id };
+      const recordBefore = await this.limitation.recordColumnsOf(tx, record);
 
       const updatedTarget = await tx.stayEntry.update({
         where: { id: target.id },
@@ -1239,6 +1235,7 @@ export class StayLinkService {
         },
         accusedCopied: copied,
         recordBefore,
+        recordAfter: await this.limitation.recordColumnsOf(tx, record),
       };
       const merged = await tx.stayEntry.update({
         where: { id: source.id },
@@ -1381,6 +1378,8 @@ export class StayLinkService {
           entryId: target.id,
         },
       });
+      const record = { kind: host.kind, id: host.id };
+      const found = await this.limitation.recordColumnsOf(tx, record);
       await this.limitation.pushToRecord(
         tx,
         restored,
@@ -1388,6 +1387,15 @@ export class StayLinkService {
         actor,
         target.limitationEndsOn,
       );
+      if (snapshot.recordAfter)
+        await this.limitation.giveBackRecordColumns(
+          tx,
+          record,
+          { before: snapshot.recordBefore, after: snapshot.recordAfter },
+          found,
+          actor,
+          target.id,
+        );
       const back = await tx.stayEntry.update({
         where: { id: source.id },
         data: {

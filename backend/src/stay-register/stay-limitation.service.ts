@@ -330,6 +330,58 @@ async function readRecord(
   };
 }
 
+/**
+ * The columns of a record that follow its entry, exactly as the record stores them (days as ISO instants): what "Gộp"
+ * keeps before and after it writes them, so that "Bỏ gộp" can give them back (AC-121).
+ */
+export interface RecordColumns {
+  severity: CapDoToiPham | null;
+  occurredOn: string | null;
+  receivedOn: string | null;
+  limitation: string | null;
+}
+
+const instantOf = (value: Date | null): string | null =>
+  value?.toISOString() ?? null;
+
+async function readRecordColumns(
+  tx: Tx,
+  record: StayRecordRef,
+): Promise<RecordColumns> {
+  if (record.kind === StayRecordKind.INCIDENT) {
+    const row = await tx.incident.findUniqueOrThrow({
+      where: { id: record.id },
+      select: {
+        capDoToiPham: true,
+        ngayXayRa: true,
+        ngayTiepNhanNguonTin: true,
+        ngayHetThoiHieuVV: true,
+      },
+    });
+    return {
+      severity: row.capDoToiPham,
+      occurredOn: instantOf(row.ngayXayRa),
+      receivedOn: instantOf(row.ngayTiepNhanNguonTin),
+      limitation: instantOf(row.ngayHetThoiHieuVV),
+    };
+  }
+  const row = await tx.case.findUniqueOrThrow({
+    where: { id: record.id },
+    select: {
+      capDoToiPham: true,
+      ngayXayRa: true,
+      receiveDate: true,
+      ngayHetThoiHieu: true,
+    },
+  });
+  return {
+    severity: row.capDoToiPham,
+    occurredOn: instantOf(row.ngayXayRa),
+    receivedOn: instantOf(row.receiveDate),
+    limitation: instantOf(row.ngayHetThoiHieu),
+  };
+}
+
 // ── The settings of the registers (AC-55, BR-10, F16) ─────────────────────────────────────────────────────────────
 
 const K = SETTINGS_KEY;
@@ -1066,6 +1118,64 @@ export class StayLimitationService {
     );
     if (recordDate !== undefined)
       await writeRecordLimitation(tx, record, recordDate);
+  }
+
+  /** The columns of a record that follow its entry, as stored now. */
+  recordColumnsOf(tx: Tx, record: StayRecordRef): Promise<RecordColumns> {
+    return readRecordColumns(tx, record);
+  }
+
+  /**
+   * "Bỏ gộp" on the record (AC-121): a column still as the merge left it goes back to the value it held before the
+   * merge, one that pushing the restored entry could not know (a date typed on the record or kept from the legacy data,
+   * over which the merge wrote a computed one). A column changed since the merge is left as it is now. One audit line
+   * names the columns, never a value.
+   *
+   * @param found the record as read before the un-merge wrote anything.
+   */
+  async giveBackRecordColumns(
+    tx: Tx,
+    record: StayRecordRef,
+    merge: { before: RecordColumns; after: RecordColumns },
+    found: RecordColumns,
+    actor: StayActor,
+    entryId: string,
+  ): Promise<void> {
+    const now = await readRecordColumns(tx, record);
+    const back = (column: keyof RecordColumns) =>
+      found[column] === merge.after[column] &&
+      now[column] !== merge.before[column];
+    const day = (value: string | null) =>
+      value === null ? null : new Date(value);
+    const incident = record.kind === StayRecordKind.INCIDENT;
+    const receivedColumn = incident ? 'ngayTiepNhanNguonTin' : 'receiveDate';
+    const limitationColumn = incident ? 'ngayHetThoiHieuVV' : 'ngayHetThoiHieu';
+    const data = {
+      ...(back('severity') && { capDoToiPham: merge.before.severity }),
+      ...(back('occurredOn') && { ngayXayRa: day(merge.before.occurredOn) }),
+      ...(back('receivedOn') && {
+        [receivedColumn]: day(merge.before.receivedOn),
+      }),
+      ...(back('limitation') && {
+        [limitationColumn]: day(merge.before.limitation),
+      }),
+    };
+    const columns = Object.keys(data);
+    if (columns.length === 0) return;
+    if (incident) await tx.incident.update({ where: { id: record.id }, data });
+    else await tx.case.update({ where: { id: record.id }, data });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: incident ? 'INCIDENT_UPDATED' : 'CASE_UPDATED',
+        subject: incident ? 'Incident' : 'Case',
+        subjectId: record.id,
+        metadata: { fields: columns, origin: 'REGISTER', entryId },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
   }
 
   /**

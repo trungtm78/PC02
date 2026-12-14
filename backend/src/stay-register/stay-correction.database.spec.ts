@@ -423,6 +423,85 @@ run('StayLinkService.unmerge and StayReconcileService on PostgreSQL', () => {
       expect(record.ngayHetThoiHieu).toEqual(m.before.record.ngayHetThoiHieu);
     });
 
+    /** A limitation date as the legacy data holds it: midnight in Việt Nam, not a day at midnight UTC. */
+    const TYPED_LIMITATION = new Date('2030-05-04T17:00:00.000Z');
+    const recordOf = (caseId: string) =>
+      scratch.db.case.findUniqueOrThrow({
+        where: { id: caseId },
+        select: {
+          capDoToiPham: true,
+          ngayXayRa: true,
+          receiveDate: true,
+          ngayHetThoiHieu: true,
+        },
+      });
+    /** A case holding values its entry does not: the merge computes a limitation over them. */
+    const mergedOverRecordValues = async () => {
+      const made = await pair(
+        { severity: null, occurredOn: null },
+        { severity: 'RAT_NGHIEM_TRONG', occurredOn: day('2019-01-02') },
+      );
+      await scratch.db.case.update({
+        where: { id: made.record.id },
+        data: {
+          capDoToiPham: 'IT_NGHIEM_TRONG',
+          ngayHetThoiHieu: TYPED_LIMITATION,
+        },
+      });
+      const before = await recordOf(made.record.id);
+      await links.merge(
+        actor(),
+        teamA(),
+        made.s.id,
+        {
+          recordId: made.record.id,
+          expectedUpdatedAt: made.s.updatedAt,
+          targetExpectedUpdatedAt: made.t.updatedAt,
+        },
+        NOW,
+      );
+      const after = await recordOf(made.record.id);
+      // The merge did write over them, so giving them back is something to see.
+      expect(after.capDoToiPham).toBe('RAT_NGHIEM_TRONG');
+      expect(after.ngayHetThoiHieu).not.toEqual(TYPED_LIMITATION);
+      return { ...made, before, sourceNow: await reload(made.s.id) };
+    };
+
+    it('gives the record back the values it held before the merge, the earlier limitation date included (AC-121)', async () => {
+      const m = await mergedOverRecordValues();
+
+      await unmerge(m.s.id, m.sourceNow.updatedAt);
+
+      expect(await recordOf(m.record.id)).toEqual(m.before);
+      const audits = await scratch.db.auditLog.findMany({
+        where: { subjectId: m.record.id, action: 'CASE_UPDATED' },
+      });
+      expect(
+        audits.some((line) =>
+          JSON.stringify(line.metadata).includes('ngayHetThoiHieu'),
+        ),
+      ).toBe(true);
+      await scratch.db.auditLog.deleteMany({
+        where: { subjectId: m.record.id },
+      });
+    });
+
+    it('leaves a value changed on the record since the merge: only what the merge itself wrote is taken back', async () => {
+      const m = await mergedOverRecordValues();
+      const typedSince = new Date('2031-01-01T00:00:00.000Z');
+      await scratch.db.case.update({
+        where: { id: m.record.id },
+        data: { ngayHetThoiHieu: typedSince },
+      });
+
+      await unmerge(m.s.id, m.sourceNow.updatedAt);
+
+      expect(await recordOf(m.record.id)).toMatchObject({
+        capDoToiPham: 'IT_NGHIEM_TRONG',
+        ngayHetThoiHieu: typedSince,
+      });
+    });
+
     it('writes a history row on each entry (the reason on it) and one audit line of metadata, never a value', async () => {
       const m = await merged();
       await unmerge(m.s.id, m.sourceNow.updatedAt);

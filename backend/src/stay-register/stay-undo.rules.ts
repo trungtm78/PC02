@@ -8,6 +8,7 @@ import {
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { StayRuleError } from './stay-errors';
 import { STAY_ERROR } from './stay-register.codes';
+import type { RecordColumns } from './stay-limitation.service';
 
 /**
  * What it takes to take back a restoration or a recorded expiry (BR-35, AC-102, L5 step 6, L6 step 7), as pure rules:
@@ -193,7 +194,9 @@ export interface MergeSnapshot {
     updatedAt: string;
   };
   accusedCopied: { id: string; fullName: string; birthYear: number | null }[];
-  recordBefore: Record<string, unknown>;
+  /** The columns of the record as the merge found them and as it left them; "after" is what "Bỏ gộp" compares. */
+  recordBefore: RecordColumns;
+  recordAfter?: RecordColumns;
 }
 
 /** The merge snapshot of an entry, or `null` when it has none of a version this code knows. */
