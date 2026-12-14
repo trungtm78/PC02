@@ -23,6 +23,7 @@ import {
   type AlertAssessment,
 } from './alert-level';
 import { computeLimitation } from './limitation';
+import type { StayCaseMask } from './stay-case-mask';
 import {
   registerSubjectOf,
   type StayListItem,
@@ -38,13 +39,14 @@ export interface StayRowCan {
 }
 
 /**
- * Why a restoration the person could otherwise make is not offered (SPEC L5): the limitation has run out (BR-32), the
- * incident is no longer suspended (the entry and its record have diverged), with the status it is in, or the decision
- * that suspended is dated after today, so that every restoration date is refused. WIRE FORMAT: the screen words the
- * reason.
+ * Why a restoration the person could otherwise make is not offered (SPEC L5): the limitation has run out (BR-32); the
+ * case hides the limitation from them, so that they may not restore it (BR-18, BR-32); the incident is no longer
+ * suspended (the entry and its record have diverged), with the status it is in; or the decision that suspended is dated
+ * after today, so that every restoration date is refused. WIRE FORMAT: the screen words the reason.
  */
 export type StayRestoreBlock =
   | { reason: 'LIMITATION_EXPIRED' }
+  | { reason: 'LIMITATION_UNREADABLE' }
   | { reason: 'DECISION_DATE_IN_FUTURE' }
   | { reason: 'RECORD_NOT_SUSPENDED'; recordStatus: IncidentStatus };
 
@@ -55,6 +57,7 @@ export type StayJudgedRow = Pick<
   | 'register'
   | 'recordKind'
   | 'status'
+  | 'caseId'
   | 'source'
   | 'everLinked'
   | 'incidentId'
@@ -262,8 +265,9 @@ async function unlinkedIds(
  * not offered, judged by what the commands themselves ask
  * (`StayEntryCommandService` and the restore door): changing by the `edit` reach; deleting by the reach of `delete`,
  * BR-19 and the links between entries; restoring by the reach of `restore`, the limitation, and the incident (still
- * suspended, and within the person's reach of changing incidents). Which rows may be READ is not decided here: they
- * come from the read policy.
+ * suspended, and within the person's reach of changing incidents). A case entry is restored through its case, so
+ * nothing is offered for it here; `mask` says who may not restore it at all (the door refuses them). Which rows may be
+ * READ is not decided here: they come from the read policy.
  */
 export async function describeStayRows<Row extends StayJudgedRow>(
   rows: readonly Row[],
@@ -271,6 +275,7 @@ export async function describeStayRows<Row extends StayJudgedRow>(
   scope: DataScope | null,
   reader: StayRowReader,
   now: Date = new Date(),
+  mask?: StayCaseMask,
 ): Promise<(Row & StayRowVerdict)[]> {
   if (rows.length === 0) return [];
   const subject = registerSubjectOf(register);
@@ -299,6 +304,19 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       row.archivedAt === null &&
       recordInActionScope(reachOf(row), scope, subject, 'restore'),
   );
+  const unreadable = new Set(
+    rows
+      .filter(
+        (row) =>
+          restores &&
+          row.recordKind === StayRecordKind.CASE &&
+          row.status === StayEntryStatus.ACTIVE &&
+          row.archivedAt === null &&
+          mask?.hides(row.caseId, 'limitationEndsOn') === true &&
+          recordInActionScope(reachOf(row), scope, subject, 'restore'),
+      )
+      .map((row) => row.id),
+  );
   const settings =
     rows.some(alerted) || restoreAsked.length > 0
       ? await reader.settings()
@@ -326,6 +344,8 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       delete: deleteOffered.has(row.id),
       restore: restoreOf.get(row.id) === null,
     },
-    restoreBlock: restoreOf.get(row.id) ?? null,
+    restoreBlock: unreadable.has(row.id)
+      ? { reason: 'LIMITATION_UNREADABLE' as const }
+      : (restoreOf.get(row.id) ?? null),
   }));
 }

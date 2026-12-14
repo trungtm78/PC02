@@ -8,6 +8,9 @@ function wordsOf(block: StayRestoreBlock): string {
   switch (block.reason) {
     case 'LIMITATION_EXPIRED':
       return L.restore.limitationExpired;
+    case 'LIMITATION_UNREADABLE':
+      // The words of the refusal the server gives the same person.
+      return L.errors.STAY_RESTORE_LIMITATION_UNREADABLE;
     case 'DECISION_DATE_IN_FUTURE':
       return L.form.restoreBlockedByFutureDecision;
     case 'RECORD_NOT_SUSPENDED':

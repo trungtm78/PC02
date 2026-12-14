@@ -329,8 +329,8 @@ export function stayCaseMask(
 }
 
 /**
- * Which cells of `entry` the person `actorId` may not read, asked inside the transaction of a write on its record. What
- * such a write checks against one of them is not checked: the refusal would tell the value.
+ * Which cells of `entry` the person `actorId` may not read, asked inside the transaction of a write on its record. No
+ * answer of such a write may depend on the value of one of them: the refusal would tell it.
  */
 export async function stayCellsHiddenFrom(
   tx: Prisma.TransactionClient,

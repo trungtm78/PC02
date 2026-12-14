@@ -50,7 +50,14 @@ export async function describeStayPage(
   reader: StayRowReader,
   mask: StayCaseMask,
 ) {
-  const rows = await describeStayRows(page.items, register, scope, reader);
+  const rows = await describeStayRows(
+    page.items,
+    register,
+    scope,
+    reader,
+    new Date(),
+    mask,
+  );
   return {
     ...page,
     items: rows.map((row) => ({
@@ -78,6 +85,7 @@ export async function describeStayEntry(
     scope,
     reader,
     now,
+    mask,
   );
   const columns: Partial<StayEntryDetail> = { ...entry };
   delete columns.incident;

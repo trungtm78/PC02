@@ -1444,14 +1444,16 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
-    // BR-18: what the person may not read is not checked against (BR-32 here, BR-05 below).
+    // BR-18: a refusal must not tell what the person may not read. The limitation is not a check to leave out: who may
+    // not read it restores nothing, whatever it holds (BR-32). The decision date below is left unchecked for them.
     const unseen = await stayCellsHiddenFrom(tx, actor.id, entry);
-    if (!unseen('limitationEndsOn'))
-      assertLimitationNotExpired(
-        entry,
-        now,
-        (await readStaySettings(tx)).limitationYears,
-      );
+    if (unseen('limitationEndsOn'))
+      throw new StayRuleError(STAY_ERROR.RESTORE_LIMITATION_UNREADABLE);
+    assertLimitationNotExpired(
+      entry,
+      now,
+      (await readStaySettings(tx)).limitationYears,
+    );
 
     const restoreDecisionNumber = trimmed(input.decision.number);
     const restoreDecisionDate = calendarDay(input.decision.date);

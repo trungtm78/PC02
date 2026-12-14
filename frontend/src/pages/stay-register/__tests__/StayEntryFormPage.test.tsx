@@ -1349,6 +1349,11 @@ describe('why an entry cannot be restored (BH-8, BH-9, SPEC L5)', () => {
       { reason: 'DECISION_DATE_IN_FUTURE' },
       L.form.restoreBlockedByFutureDecision,
     ],
+    [
+      'the case hides the limitation from the person',
+      { reason: 'LIMITATION_UNREADABLE' },
+      'Bạn không được xem thời hiệu của hồ sơ này nên không phục hồi được. Người được xem thời hiệu phải thực hiện việc phục hồi.',
+    ],
   ])('when %s: the words stand where the button would be', async (_, restoreBlock, words) => {
     stay.get.mockResolvedValue(blocked(restoreBlock));
     renderAt('/so-tam-dinh-chi/e1');

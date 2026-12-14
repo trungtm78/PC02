@@ -325,6 +325,8 @@ export const stayRegister = {
       'Ngày quyết định phục hồi không được trước ngày của quyết định tạm đình chỉ hoặc đình chỉ được phục hồi.',
     STAY_RESTORE_LIMITATION_EXPIRED:
       'Bản ghi đã hết thời hiệu nên không phục hồi được. Người có quyền sửa thời hiệu cần sửa ngày hết thời hiệu kèm lý do trước.',
+    STAY_RESTORE_LIMITATION_UNREADABLE:
+      'Bạn không được xem thời hiệu của hồ sơ này nên không phục hồi được. Người được xem thời hiệu phải thực hiện việc phục hồi.',
     STAY_RESTORE_RECORD_UNSUPPORTED:
       'Ở sổ chỉ phục hồi được bản ghi gắn Vụ việc. Bản ghi gắn Vụ án phục hồi bằng hành động pháp lý trong form Vụ án; bản ghi chưa gắn hồ sơ phải gắn hoặc tạo hồ sơ gốc trước.',
 

@@ -112,6 +112,7 @@ export interface StayEntryNames {
 /** Why a restoration is not offered for an entry the person could otherwise restore (SPEC L5). */
 export type StayRestoreBlock =
   | { reason: 'LIMITATION_EXPIRED' }
+  | { reason: 'LIMITATION_UNREADABLE' }
   | { reason: 'DECISION_DATE_IN_FUTURE' }
   | { reason: 'RECORD_NOT_SUSPENDED'; recordStatus: IncidentStatus };
 

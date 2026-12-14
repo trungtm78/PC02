@@ -2382,67 +2382,128 @@ run(
         }
       });
 
-      // BR-18: the door compares a restoration with cells of the entry; a refusal would tell the hidden one.
-      it.each([
-        [
-          'ngayTamDinhChi',
-          { decisionDate: new Date('2026-12-01T00:00:00.000Z') },
-          STAY_ERROR.RESTORE_DATE_BEFORE_DECISION,
-        ],
-        [
-          'ngayHetThoiHieu',
-          {
-            limitationMode: 'MANUAL' as const,
-            limitationEndsOn: new Date('2000-01-01T00:00:00.000Z'),
-            limitationAdjustReason: 'Synthetic adjustment',
+      /** The author may read the restricted fields of the case while `during` runs. */
+      const granted = async (caseId: string, during: () => Promise<void>) => {
+        const grant = await scratch.db.caseGovernanceGrant.create({
+          data: {
+            caseId,
+            granteeId: id.author,
+            capabilities: ['read_sensitive'],
+            startsAt: new Date('2020-01-01T00:00:00.000Z'),
+            createdById: id.reviewer,
           },
-          STAY_ERROR.RESTORE_LIMITATION_EXPIRED,
-        ],
-      ])(
-        'a restoration is answered alike whatever the hidden %s is',
-        async (field, stored, refusal) => {
-          const { caseId, documentId } = await fixture(
-            'DANG_DIEU_TRA',
-            'INITIAL',
-          );
-          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
-          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
-          const [entry] = await entriesOf(caseId);
-          await scratch.db.stayEntry.update({
-            where: { id: entry.id },
-            data: stored,
+        });
+        try {
+          await during();
+        } finally {
+          await scratch.db.caseGovernanceGrant.delete({
+            where: { id: grant.id },
           });
-          await restricted(caseId, field, async () => {
-            const requestId = await draft(
-              caseId,
-              documentId,
-              'RESTORE_SUSPENDED',
-              target.caseId,
+        }
+      };
+
+      // BR-18: the door compares a restoration with cells of the entry; a refusal would tell the hidden one.
+      it('a restoration is answered alike whatever the hidden decision date is', async () => {
+        const { caseId, documentId } = await fixture(
+          'DANG_DIEU_TRA',
+          'INITIAL',
+        );
+        const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+        await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+        const [entry] = await entriesOf(caseId);
+        await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data: { decisionDate: new Date('2026-12-01T00:00:00.000Z') },
+        });
+        await restricted(caseId, 'ngayTamDinhChi', async () => {
+          const requestId = await draft(
+            caseId,
+            documentId,
+            'RESTORE_SUSPENDED',
+            target.caseId,
+          );
+          await granted(caseId, async () => {
+            await expect(submit(caseId, requestId)).rejects.toMatchObject({
+              code: STAY_ERROR.RESTORE_DATE_BEFORE_DECISION,
+            });
+          });
+          await submit(caseId, requestId);
+          await review(caseId, requestId, true);
+          await execute(caseId, requestId);
+        });
+        const [closed] = await entriesOf(caseId);
+        expect(closed.status).toBe('RESTORED');
+      });
+
+      // BR-18, BR-32: the limitation cannot be checked for who may not read it, so they restore nothing, and the
+      // refusal is the same for a limitation that has run out and for one that has not.
+      it.each([
+        ['RESTORE_SUSPENDED', 'SUSPEND_INITIAL'],
+        ['RESTORE_DISCONTINUED', 'DISCONTINUE_INITIAL'],
+      ] as const)(
+        '%s: same answer for an expired and a live limitation, and only who may read it restores',
+        async (action, opening) => {
+          const unreadable = {
+            code: 'STAY_RESTORE_LIMITATION_UNREADABLE',
+            details: [],
+          };
+          for (const lapsed of [true, false]) {
+            const { caseId, documentId } = await fixture(
+              'DANG_DIEU_TRA',
+              'INITIAL',
             );
-            const grant = await scratch.db.caseGovernanceGrant.create({
+            const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+            await through(caseId, documentId, opening, target.caseId);
+            const [entry] = await entriesOf(caseId);
+            await scratch.db.stayEntry.update({
+              where: { id: entry.id },
               data: {
-                caseId,
-                granteeId: id.author,
-                capabilities: ['read_sensitive'],
-                startsAt: new Date('2020-01-01T00:00:00.000Z'),
-                createdById: id.reviewer,
+                limitationMode: 'MANUAL',
+                limitationEndsOn: new Date(
+                  `${lapsed ? '2000' : '2099'}-01-01T00:00:00.000Z`,
+                ),
+                limitationAdjustReason: 'Synthetic adjustment',
               },
             });
-            try {
-              await expect(submit(caseId, requestId)).rejects.toMatchObject({
-                code: refusal,
+            await restricted(caseId, 'ngayHetThoiHieu', async () => {
+              const requestId = await draft(
+                caseId,
+                documentId,
+                action,
+                target.caseId,
+              );
+              let written = await footprint(caseId);
+              expect(await refusal(submit(caseId, requestId))).toEqual(
+                unreadable,
+              );
+              expect(await footprint(caseId)).toEqual(written);
+
+              if (lapsed) {
+                await granted(caseId, async () => {
+                  await expect(submit(caseId, requestId)).rejects.toMatchObject(
+                    { code: STAY_ERROR.RESTORE_LIMITATION_EXPIRED },
+                  );
+                });
+                expect(await footprint(caseId)).toEqual(written);
+                return;
+              }
+              await granted(caseId, async () => {
+                await submit(caseId, requestId);
+                await review(caseId, requestId, true);
               });
-            } finally {
-              await scratch.db.caseGovernanceGrant.delete({
-                where: { id: grant.id },
+              // Who executes is asked too, not only who submitted.
+              written = await footprint(caseId);
+              expect(await refusal(execute(caseId, requestId))).toEqual(
+                unreadable,
+              );
+              expect(await footprint(caseId)).toEqual(written);
+              await granted(caseId, async () => {
+                await execute(caseId, requestId);
               });
-            }
-            await submit(caseId, requestId);
-            await review(caseId, requestId, true);
-            await execute(caseId, requestId);
-          });
-          const [closed] = await entriesOf(caseId);
-          expect(closed.status).toBe('RESTORED');
+              const [closed] = await entriesOf(caseId);
+              expect(closed.status).toBe('RESTORED');
+            });
+          }
         },
       );
 

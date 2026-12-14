@@ -41,11 +41,14 @@ describe('the table of error codes of the stay registers', () => {
     for (const code of codes) expect(code).toMatch(/^STAY_[A-Z0-9_]+$/);
   });
 
-  it('maps every code to an HTTP status: 400 for a refused input, 404 for a missing record, 409 for a refused state', () => {
+  it('maps every code to an HTTP status: 400 refused input, 403 refused person, 404 missing record, 409 refused state', () => {
     expect(Object.keys(STAY_ERROR_STATUS).sort()).toEqual([...codes].sort());
     for (const code of codes)
-      expect([400, 404, 409]).toContain(STAY_ERROR_STATUS[code]);
+      expect([400, 403, 404, 409]).toContain(STAY_ERROR_STATUS[code]);
     expect(STAY_ERROR_STATUS[STAY_ERROR.RECORD_NOT_FOUND]).toBe(404);
+    expect(STAY_ERROR_STATUS[STAY_ERROR.RESTORE_LIMITATION_UNREADABLE]).toBe(
+      403,
+    );
   });
 });
 

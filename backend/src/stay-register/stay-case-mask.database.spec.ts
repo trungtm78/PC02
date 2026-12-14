@@ -175,6 +175,7 @@ run('Case field policy on the reads of the stay registers', () => {
         'delete',
         'recordReview',
         'adjustLimitation',
+        'restore',
       ].map((action) => `${action}:SuspensionEntry`),
       'read:Case',
       'read_sensitive:CaseGovernance',
@@ -494,6 +495,54 @@ run('Case field policy on the reads of the stay registers', () => {
         Object.keys(body).filter((key) => /Snapshot$|Bd$/.test(key)),
       ).toEqual([]);
       expectNoSecret(body);
+    });
+
+    // BR-18, BR-32: who may not read the limitation restores nothing, and is told so whatever the date is.
+    it('says that who may not read the limitation cannot restore the case entry, expired or not', async () => {
+      const stored = await db.stayEntry.findUniqueOrThrow({
+        where: { id: masked.id },
+      });
+      const verdict = async (who: string, entryId: string) => {
+        const { canRestore, restoreBlock } = await view(who, entryId);
+        return { canRestore, restoreBlock };
+      };
+      const unreadable = {
+        canRestore: false,
+        restoreBlock: { reason: 'LIMITATION_UNREADABLE' },
+      };
+      const silent = { canRestore: false, restoreBlock: null };
+      try {
+        for (const endsOn of ['2000-01-01', '2080-03-04']) {
+          await db.stayEntry.update({
+            where: { id: masked.id },
+            data: { limitationEndsOn: day(endsOn) },
+          });
+          expect(await verdict('officer', masked.id)).toEqual(unreadable);
+          const { items } = await listed('officer');
+          expect(items.find((item) => item.id === masked.id)).toMatchObject({
+            can: { restore: false },
+            restoreBlock: unreadable.restoreBlock,
+          });
+          // A case entry is restored through its case: who may read the limitation is told nothing here.
+          expect(await verdict('sensitive', masked.id)).toEqual(silent);
+        }
+        expect(await verdict('officer', open.id)).toEqual(silent);
+        // An entry that has ended has nothing left to restore.
+        await db.stayEntry.update({
+          where: { id: masked.id },
+          data: { status: 'RESTORED', endedAt: new Date() },
+        });
+        expect(await verdict('officer', masked.id)).toEqual(silent);
+      } finally {
+        await db.stayEntry.update({
+          where: { id: masked.id },
+          data: {
+            status: stored.status,
+            endedAt: stored.endedAt,
+            limitationEndsOn: stored.limitationEndsOn,
+          },
+        });
+      }
     });
 
     it.each(['sensitive', 'granted'])(

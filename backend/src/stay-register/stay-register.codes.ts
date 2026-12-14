@@ -35,6 +35,11 @@ export const STAY_ERROR = {
    */
   RESTORE_LIMITATION_EXPIRED: 'STAY_RESTORE_LIMITATION_EXPIRED',
   /**
+   * The case's field policy hides the limitation from the person (BR-18), so BR-32 cannot be checked for them: they
+   * restore nothing of that case, whatever it holds. A person who may read it does.
+   */
+  RESTORE_LIMITATION_UNREADABLE: 'STAY_RESTORE_LIMITATION_UNREADABLE',
+  /**
    * The register restores here only an entry linked to an incident (details: `{ recordKind, linked }`): an entry of a
    * case is restored through its case, an entry without a record needs one first (BR-17).
    */
@@ -131,10 +136,10 @@ export const STAY_ERROR = {
 export type StayErrorCode = (typeof STAY_ERROR)[keyof typeof STAY_ERROR];
 
 /**
- * The HTTP status each code travels with: 400 for an input that is wrong, 404 for a record that is not there, 409 for a
+ * The HTTP status each code travels with: 400 for an input that is wrong, 403 for what the person may not do, 404 for a record that is not there, 409 for a
  * state the request cannot be done in. Kept here, not at the throw sites, so a code means one thing whoever raises it.
  */
-export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
+export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.TRANSITION_NOT_ALLOWED]: 409,
   [STAY_ERROR.REGISTER_RECORD_KIND_INVALID]: 400,
   [STAY_ERROR.ARCHIVE_NOT_ENDED]: 409,
@@ -147,6 +152,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 404 | 409> = {
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
   [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,
   [STAY_ERROR.RESTORE_LIMITATION_EXPIRED]: 409,
+  [STAY_ERROR.RESTORE_LIMITATION_UNREADABLE]: 403,
   [STAY_ERROR.RESTORE_RECORD_UNSUPPORTED]: 409,
   [STAY_ERROR.REQUIRED_FIELD_MISSING]: 400,
   [STAY_ERROR.DATE_INVALID]: 400,
