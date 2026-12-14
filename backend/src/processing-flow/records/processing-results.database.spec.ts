@@ -219,6 +219,9 @@ run('Results of a step on PostgreSQL', () => {
       audit,
       writer,
     );
+    // The fixtures are received on 01/12/2026 with ten days to act: the clock stands inside that window, so whether a
+    // step was done in time does not depend on the day the suite runs.
+    commands.now = () => new Date('2026-12-02T03:00:00.000Z');
     results = new ProcessingResultsService(prisma, commands);
   });
 
