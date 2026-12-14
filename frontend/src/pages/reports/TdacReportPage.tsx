@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FileSpreadsheet, Eye, FilePlus, AlertCircle, ChevronDown, ChevronRight } from "lucide-react";
 import { api } from "@/lib/api";
@@ -15,15 +15,14 @@ interface Team {
 interface TdacRowData {
   rowKey: string;
   label: string;
-  isSection: boolean;
   isFormula?: boolean;
-  tong: number;
-  byTeam: Record<string, number>;
+  total: number;
+  byTeam: { teamId: string; teamName: string; value: number }[];
 }
 
 interface TdacReportData {
   rows: TdacRowData[];
-  kpi: {
+  kpi?: {
     row1: number;
     row2: number;
     row3: number;
@@ -33,9 +32,9 @@ interface TdacReportData {
 
 type LoaiBaoCao = "VU_AN" | "VU_VIEC";
 
-// ─── Table section collapse state ─────────────────────────────────────────────
-
-const SECTION_KEYS = ["row1", "row2", "row3", "row4", "row5"];
+/** The figure of one team in a row; a team with no record of its own counts 0. */
+const ofTeam = (row: TdacRowData | undefined, teamId: string) =>
+  row?.byTeam.find((team) => team.teamId === teamId)?.value ?? 0;
 
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
 
@@ -191,15 +190,13 @@ export default function TdacReportPage() {
     if (!sectionMap[sectionKey]) sectionMap[sectionKey] = [];
     sectionMap[sectionKey].push(row);
   });
-  SECTION_KEYS.forEach((key) => {
-    if (sectionMap[key]) {
-      const headerRow = sectionMap[key].find((r) => r.rowKey === key);
-      sections.push({
-        key,
-        label: headerRow?.label ?? key,
-        children: sectionMap[key].filter((r) => r.rowKey !== key),
-      });
-    }
+  // The rows name their own section ("2.1" belongs to "2"), in the order the server sends them.
+  Object.entries(sectionMap).forEach(([key, rows]) => {
+    sections.push({
+      key,
+      label: rows.find((r) => r.rowKey === key)?.label ?? key,
+      children: rows.filter((r) => r.rowKey !== key),
+    });
   });
 
   const hasData = reportData !== null && !loading;
@@ -375,10 +372,9 @@ export default function TdacReportPage() {
                   const headerRow = (reportData?.rows ?? []).find((r) => r.rowKey === section.key);
                   const isOpen = !collapsed[section.key];
                   return (
-                    <>
+                    <Fragment key={section.key}>
                       {/* Section header row */}
                       <tr
-                        key={section.key}
                         className="bg-slate-100 border-b border-slate-200 cursor-pointer hover:bg-slate-150"
                         onClick={() => toggleSection(section.key)}
                       >
@@ -387,10 +383,10 @@ export default function TdacReportPage() {
                           {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                           {section.label}
                         </td>
-                        <td className="py-3 px-3 text-center font-bold">{headerRow?.tong ?? 0}</td>
+                        <td className="py-3 px-3 text-center font-bold">{headerRow?.total ?? 0}</td>
                         {displayTeams.map((t) => (
                           <td key={t.id} className="py-3 px-3 text-center font-bold">
-                            {headerRow?.byTeam?.[t.id] ?? 0}
+                            {ofTeam(headerRow, t.id)}
                           </td>
                         ))}
                       </tr>
@@ -408,15 +404,15 @@ export default function TdacReportPage() {
                               {sIdx + 1}.{rIdx + 1}
                             </td>
                             <td className="py-2.5 px-4 pl-8 text-slate-700">{row.label}</td>
-                            <td className="py-2.5 px-3 text-center">{row.tong}</td>
+                            <td className="py-2.5 px-3 text-center">{row.total}</td>
                             {displayTeams.map((t) => (
                               <td key={t.id} className="py-2.5 px-3 text-center">
-                                {row.byTeam?.[t.id] ?? 0}
+                                {ofTeam(row, t.id)}
                               </td>
                             ))}
                           </tr>
                         ))}
-                    </>
+                    </Fragment>
                   );
                 })}
 
