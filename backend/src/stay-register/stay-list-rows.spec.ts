@@ -318,6 +318,34 @@ describe('describeStayRows: restore asks what the command asks of the incident a
     );
   });
 
+  it('says why where the button is replaced by words: run out, or the incident no longer suspended (SPEC L5)', async () => {
+    const blockOf = async (
+      over: Partial<StayListItem>,
+      stored: Stored = {},
+      held = everything,
+    ) =>
+      (await describeOne({ ...linked, ...over }, held, scope, stored))
+        .restoreBlock;
+    const ranOut = { limitationEndsOn: day('2026-11-29') };
+    const moved = {
+      incidents: { i1: { status: IncidentStatus.DANG_XAC_MINH } },
+    };
+
+    await expect(blockOf({})).resolves.toBeNull();
+    await expect(blockOf(ranOut)).resolves.toEqual({
+      reason: 'LIMITATION_EXPIRED',
+    });
+    await expect(blockOf(ranOut, moved)).resolves.toEqual({
+      reason: 'RECORD_NOT_SUSPENDED',
+      recordStatus: IncidentStatus.DANG_XAC_MINH,
+    });
+    // No words where there would be no button anyway: no right to restore, an incident not theirs to change.
+    await expect(blockOf(ranOut, {}, ['edit:Incident'])).resolves.toBeNull();
+    await expect(
+      blockOf(ranOut, { incidents: { i1: { assignedTeamId: 't9' } } }),
+    ).resolves.toBeNull();
+  });
+
   it('refuses it once the limitation has run out (AC-91)', async () => {
     await expect(
       canRestore({ limitationEndsOn: day('2026-11-29') }),

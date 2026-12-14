@@ -321,10 +321,13 @@ export interface StayListPage {
 
 /**
  * What the form of one entry names beside its ids, so a stored value shows even when it is no longer offered for
- * choosing (a team merged or stopped, an officer locked, a directory item or article made inactive).
+ * choosing (a team merged or stopped, an officer locked, a directory item or article made inactive); and the record
+ * the entry is about, which the read policy has found readable before the entry is given at all (BR-18).
  */
 const DETAIL_RELATIONS = {
   accused: { orderBy: { position: 'asc' } },
+  incident: { select: { id: true, code: true, name: true, deletedAt: true } },
+  case: { select: { id: true, caseCode: true, name: true, deletedAt: true } },
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },
   resolutionResult: { select: { name: true } },

@@ -37,12 +37,47 @@ export interface StayRowCan {
   restore: boolean;
 }
 
-/** A row of the list with what it says beside its cells. */
-export type StayListRow = StayListItem & {
+/**
+ * Why a restoration the person could otherwise make is not offered (SPEC L5): the limitation has run out (BR-32), or
+ * the incident is no longer suspended (the entry and its record have diverged), with the status it is in. WIRE FORMAT:
+ * the screen words the reason.
+ */
+export type StayRestoreBlock =
+  | { reason: 'LIMITATION_EXPIRED' }
+  | { reason: 'RECORD_NOT_SUSPENDED'; recordStatus: IncidentStatus };
+
+/** What a row is judged from: a row of the list and one entry read by id both carry it. */
+export type StayJudgedRow = Pick<
+  StayListItem,
+  | 'id'
+  | 'register'
+  | 'recordKind'
+  | 'status'
+  | 'source'
+  | 'everLinked'
+  | 'incidentId'
+  | 'previousEntryId'
+  | 'archivedAt'
+  | 'assignedTeamId'
+  | 'custodyOfficerId'
+  | 'severity'
+  | 'occurredOn'
+  | 'receivedOn'
+  | 'limitationEndsOn'
+  | 'limitationMode'
+>;
+
+/** What a row says beside its cells. */
+export interface StayRowVerdict {
   /** The limitation alert of BR-10; `null` for a row that has no level (ended, not computed, not applicable). */
   alert: AlertAssessment | null;
   can: StayRowCan;
-};
+  /** `null` when a restoration is offered, and when there is none to explain. */
+  restoreBlock: StayRestoreBlock | null;
+}
+
+/** A row of the list with what it says beside its cells. */
+export type StayListRow = StayListItem & StayRowVerdict;
 
 /** The incident an entry is linked to, as far as restoring the entry asks about it. */
 export interface LinkedIncident {
@@ -99,9 +134,9 @@ export function stayRowReader(
 }
 
 /** Only an entry of the suspension register that is in force and has a date has a level (BR-10, BR-29, AC-48). */
-function alerted(
-  row: StayListItem,
-): row is StayListItem & { limitationEndsOn: Date } {
+function alerted<Row extends StayJudgedRow>(
+  row: Row,
+): row is Row & { limitationEndsOn: Date } {
   return (
     row.register === StayRegisterKind.SUSPENSION &&
     row.status === StayEntryStatus.ACTIVE &&
@@ -115,7 +150,7 @@ function alerted(
  * date of the rule from its own values; never for "Không áp dụng thời hiệu".
  */
 function runOut(
-  row: StayListItem,
+  row: StayJudgedRow,
   today: Date,
   years: StaySettings['limitationYears'],
 ): boolean {
@@ -145,7 +180,7 @@ function passes(rule: () => void): boolean {
   }
 }
 
-function reachOf(row: StayListItem) {
+function reachOf(row: StayJudgedRow) {
   return {
     assignedTeamId: row.assignedTeamId,
     ownerId: row.custodyOfficerId,
@@ -153,50 +188,56 @@ function reachOf(row: StayListItem) {
 }
 
 /**
- * The ids of the rows of the page a restore may be offered for: an incident entry in force, linked and within its
- * limitation, whose incident is still suspended and is one the person may change (L5 changes the incident too).
+ * The rows a restore is asked for (incident entries in force, linked): `null` where it is offered; the reason where it
+ * is not; no key where there is nothing to say (the incident is deleted, or is not one the person may change, which L5
+ * does too). Judged in the order of the restore door: the incident's status before the limitation.
  */
-async function restorableIds(
-  rows: readonly StayListItem[],
+async function restoreVerdicts(
+  rows: readonly StayJudgedRow[],
   scope: DataScope | null,
   reader: StayRowReader,
   today: Date,
   years: StaySettings['limitationYears'],
-): Promise<Set<string>> {
-  const candidates = rows.filter((row) => !runOut(row, today, years));
-  if (candidates.length === 0) return new Set();
+): Promise<Map<string, StayRestoreBlock | null>> {
   const incidents = new Map(
-    (await reader.incidents(candidates.map((row) => row.incidentId!))).map(
+    (await reader.incidents(rows.map((row) => row.incidentId!))).map(
       (incident) => [incident.id, incident],
     ),
   );
-  return new Set(
-    candidates
-      .filter((row) => {
-        const incident = incidents.get(row.incidentId!);
-        return (
-          incident !== undefined &&
-          REGISTER_RESTORE_TRANSITIONS[incident.status]?.includes(
-            RESTORE_MARKER_STATUS,
-          ) === true &&
-          recordInScope(
-            {
-              assignedTeamId: incident.assignedTeamId,
-              ownerId: incident.investigatorId,
-            },
-            scope,
-            'write',
-            'Incident',
-          )
-        );
-      })
-      .map((row) => row.id),
-  );
+  const verdicts = new Map<string, StayRestoreBlock | null>();
+  for (const row of rows) {
+    const incident = incidents.get(row.incidentId!);
+    const changes =
+      incident !== undefined &&
+      recordInScope(
+        {
+          assignedTeamId: incident.assignedTeamId,
+          ownerId: incident.investigatorId,
+        },
+        scope,
+        'write',
+        'Incident',
+      );
+    if (!changes) continue;
+    if (
+      !REGISTER_RESTORE_TRANSITIONS[incident.status]?.includes(
+        RESTORE_MARKER_STATUS,
+      )
+    )
+      verdicts.set(row.id, {
+        reason: 'RECORD_NOT_SUSPENDED',
+        recordStatus: incident.status,
+      });
+    else if (runOut(row, today, years))
+      verdicts.set(row.id, { reason: 'LIMITATION_EXPIRED' });
+    else verdicts.set(row.id, null);
+  }
+  return verdicts;
 }
 
 /** The ids of `rows` no other entry points at and that continue none: the links are RESTRICT (L11). */
 async function unlinkedIds(
-  rows: readonly StayListItem[],
+  rows: readonly StayJudgedRow[],
   reader: StayRowReader,
 ): Promise<Set<string>> {
   const free = rows.filter((row) => row.previousEntryId === null);
@@ -211,19 +252,20 @@ async function unlinkedIds(
 }
 
 /**
- * The rows of one page of `register` with their alert and their `can`, judged by what the commands themselves ask
+ * The rows of one page of `register` (or the one entry read by id) with their alert, their `can` and why a restore is
+ * not offered, judged by what the commands themselves ask
  * (`StayEntryCommandService` and the restore door): changing by the `edit` reach; deleting by the reach of `delete`,
  * BR-19 and the links between entries; restoring by the reach of `restore`, the limitation, and the incident (still
  * suspended, and within the person's reach of changing incidents). Which rows may be READ is not decided here: they
  * come from the read policy.
  */
-export async function describeStayRows(
-  rows: readonly StayListItem[],
+export async function describeStayRows<Row extends StayJudgedRow>(
+  rows: readonly Row[],
   register: StayRegisterKind,
   scope: DataScope | null,
   reader: StayRowReader,
   now: Date = new Date(),
-): Promise<StayListRow[]> {
+): Promise<(Row & StayRowVerdict)[]> {
   if (rows.length === 0) return [];
   const subject = registerSubjectOf(register);
   const [edits, deletes, restores, editsIncidents] = await Promise.all([
@@ -255,17 +297,17 @@ export async function describeStayRows(
     rows.some(alerted) || restoreAsked.length > 0
       ? await reader.settings()
       : undefined;
-  const [deleteOffered, restoreOffered] = await Promise.all([
+  const [deleteOffered, restoreOf] = await Promise.all([
     unlinkedIds(deletable, reader),
     restoreAsked.length > 0
-      ? restorableIds(
+      ? restoreVerdicts(
           restoreAsked,
           scope,
           reader,
           today,
           settings!.limitationYears,
         )
-      : new Set<string>(),
+      : new Map<string, StayRestoreBlock | null>(),
   ]);
 
   return rows.map((row) => ({
@@ -276,7 +318,8 @@ export async function describeStayRows(
     can: {
       edit: edits && recordInScope(reachOf(row), scope, 'write', subject),
       delete: deleteOffered.has(row.id),
-      restore: restoreOffered.has(row.id),
+      restore: restoreOf.get(row.id) === null,
     },
+    restoreBlock: restoreOf.get(row.id) ?? null,
   }));
 }

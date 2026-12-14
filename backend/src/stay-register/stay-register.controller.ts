@@ -39,6 +39,7 @@ import {
   ListStayStatsQueryDto,
 } from './dto/list-stay-entries.dto';
 import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
+import { StayChoicesQueryDto } from './dto/stay-choices-query.dto';
 import { DeleteStayEntryQueryDto } from './dto/stay-entry-query.dto';
 import {
   CorrectStayReviewDto,
@@ -46,7 +47,9 @@ import {
 } from './dto/stay-review.dto';
 import { StaySettingsChangeDto } from './dto/stay-settings.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
+import { stayChoices } from './stay-choices';
 import { StayEntryCommandService } from './stay-entry-command.service';
+import { describeStayEntry } from './stay-entry-view';
 import {
   registerSubjectOf,
   StayEntryQueryService,
@@ -93,6 +96,23 @@ function actorOf(user: { id: string }, req: ScopedRequest): StayActor {
   };
 }
 
+/** 403 unless the person holds `action` on the resource of `register` (the guard only saw "either register"). */
+async function assertHoldsRegister(
+  governance: CaseGovernanceService,
+  prisma: PrismaService,
+  user: { id: string },
+  register: StayRegisterKind,
+  action: Action,
+): Promise<void> {
+  const held = await governance.hasEntityPermission(
+    prisma,
+    user.id,
+    registerSubjectOf(register),
+    action,
+  );
+  if (!held) throw new ForbiddenException('Insufficient permissions');
+}
+
 /**
  * The entries of the two stay registers. Behind the `stay-register` switch (404 while it is off; the status doors keep
  * opening and closing entries, BR-26). Each register is a permission resource of its own (AC-74): the guard asks for
@@ -129,14 +149,7 @@ export class StayRegisterController {
       page.items,
       query.register,
       scope,
-      stayRowReader(this.prisma, (subject, action) =>
-        this.governance.hasEntityPermission(
-          this.prisma,
-          user.id,
-          subject,
-          action,
-        ),
-      ),
+      this.rowReader(user),
     );
     return { ...page, items };
   }
@@ -152,11 +165,20 @@ export class StayRegisterController {
     return this.queries.listStats({ id: user.id }, query);
   }
 
-  /** The read policy inside the query service decides: it gives nothing of a register the person does not read. */
+  /**
+   * One entry with what the person may do with it and its source record. The read policy inside the query service
+   * decides: it gives nothing of a register the person does not read.
+   */
   @Get(':id')
   @ofEitherRegister('read')
-  detail(@Param('id') id: string, @CurrentUser() user: { id: string }) {
-    return this.queries.detail({ id: user.id }, id);
+  async detail(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    const entry = await this.queries.detail({ id: user.id }, id);
+    return describeStayEntry(entry, scope, this.rowReader(user));
   }
 
   @Post()
@@ -335,19 +357,30 @@ export class StayRegisterController {
     });
   }
 
-  /** 403 unless the person holds `action` on the resource of `register` (the guard only saw "either register"). */
-  private async assertHolds(
+  /** What the judging of a row asks the database, for the permissions of `user`. */
+  private rowReader(user: { id: string }) {
+    return stayRowReader(this.prisma, (subject, action) =>
+      this.governance.hasEntityPermission(
+        this.prisma,
+        user.id,
+        subject,
+        action,
+      ),
+    );
+  }
+
+  private assertHolds(
     user: { id: string },
     register: StayRegisterKind,
     action: Action,
   ): Promise<void> {
-    const held = await this.governance.hasEntityPermission(
+    return assertHoldsRegister(
+      this.governance,
       this.prisma,
-      user.id,
-      registerSubjectOf(register),
+      user,
+      register,
       action,
     );
-    if (!held) throw new ForbiddenException('Insufficient permissions');
   }
 
   /**
@@ -361,6 +394,50 @@ export class StayRegisterController {
   ): Promise<void> {
     const { register } = await this.queries.detail({ id: user.id }, id);
     await this.assertHolds(user, register, action);
+  }
+}
+
+/**
+ * The units and officers the pickers of a register offer (the form of an entry and the filter panel of the list), at
+ * `stay-register/choices`: a controller of its own, the entries' routes all sitting under `stay-register/entries`.
+ * Behind the same switch, under the `read` of the register named.
+ */
+@Controller('stay-register/choices')
+@UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
+@FeatureFlag('stay-register')
+export class StayChoicesController {
+  private readonly governance: CaseGovernanceService;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.governance = new CaseGovernanceService(prisma);
+  }
+
+  @Get()
+  @ofEitherRegister('read')
+  async choices(
+    @Query() { register }: StayChoicesQueryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await assertHoldsRegister(
+      this.governance,
+      this.prisma,
+      user,
+      register,
+      'read',
+    );
+    const [writes, edits] = await Promise.all(
+      (['write', 'edit'] as const).map((action) =>
+        this.governance.hasEntityPermission(
+          this.prisma,
+          user.id,
+          registerSubjectOf(register),
+          action,
+        ),
+      ),
+    );
+    return stayChoices(this.prisma, register, scope, writes || edits);
   }
 }
 

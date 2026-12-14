@@ -6,6 +6,7 @@ import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
 import {
+  StayChoicesController,
   StayRegisterController,
   StaySettingsController,
 } from './stay-register.controller';
@@ -24,6 +25,7 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
   imports: [AuditModule, DeadlineRulesModule, ProcessingFlowModule],
   controllers: [
     StayImportController,
+    StayChoicesController,
     StayRegisterController,
     StaySettingsController,
   ],

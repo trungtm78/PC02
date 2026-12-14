@@ -418,6 +418,24 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
     ).resolves.toMatchObject({ applied: true });
   });
 
+  // SPEC L5, E-07: the screen names the status the record is in, so the refusal carries it.
+  it('refuses a record that is no longer suspended with the status it is in, and writes nothing', async () => {
+    const incidentId = await make();
+    const { entry } = await suspend(incidentId);
+    await scratch.db.incident.update({
+      where: { id: incidentId },
+      data: { status: S.DA_GIAI_QUYET },
+    });
+
+    expect(await refusal(restore(entry.id, entry.updatedAt))).toEqual({
+      status: 409,
+      code: STAY_ERROR.RECORD_STATUS_NOT_ALLOWED,
+      details: [{ status: S.DA_GIAI_QUYET, target: S.PHUC_HOI_NGUON_TIN }],
+    });
+    expect((await incidentOf(incidentId)).status).toBe(S.DA_GIAI_QUYET);
+    expect((await entryOf(entry.id)).status).toBe('ACTIVE');
+  });
+
   describe('a restored entry keeps every cell but the note (AC-40, BR-05)', () => {
     let entryId: string;
     beforeAll(async () => {
