@@ -1,5 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import {
+  CaseStatus,
   StayAlertLevel,
   StayEntryStatus,
   StayLimitationMode,
@@ -147,6 +148,9 @@ export interface RecordState {
   id: string;
   status: string;
   deleted: boolean;
+  /** Who holds the record: the reach of changing it is judged on the record, not on the entry. */
+  assignedTeamId?: string | null;
+  investigatorId?: string | null;
 }
 
 /** A link from one entry to another, which stops a plain delete of the entry linked to. */
@@ -197,12 +201,22 @@ export function stayRowReader(
         id: string;
         status: string;
         deletedAt: Date | null;
+        assignedTeamId: string | null;
+        investigatorId: string | null;
       }) => ({
         id: record.id,
         status: record.status,
         deleted: record.deletedAt !== null,
+        assignedTeamId: record.assignedTeamId,
+        investigatorId: record.investigatorId,
       });
-      const select = { id: true, status: true, deletedAt: true } as const;
+      const select = {
+        id: true,
+        status: true,
+        deletedAt: true,
+        assignedTeamId: true,
+        investigatorId: true,
+      } as const;
       const [incidents, cases] = await Promise.all([
         incidentIds.length === 0
           ? []
@@ -385,6 +399,57 @@ async function restoreVerdicts(
   return verdicts;
 }
 
+/** The status a case is in while its entry of a register is in force. */
+const CASE_STATUS_OF_REGISTER: Record<StayRegisterKind, CaseStatus> = {
+  [StayRegisterKind.SUSPENSION]: CaseStatus.TAM_DINH_CHI,
+  [StayRegisterKind.DISCONTINUATION]: CaseStatus.DINH_CHI,
+};
+
+/**
+ * "Phục hồi" of the entries about a case (SPEC L5), by what `restoreCase` asks: a case still in the status of the
+ * register and theirs to change, and a limitation that has not run out. A case that moved on is offered nothing: the
+ * row already says that it differs from its case.
+ */
+async function caseRestoreVerdicts(
+  rows: readonly StayJudgedRow[],
+  register: StayRegisterKind,
+  scope: DataScope | null,
+  reader: StayRowReader,
+  today: Date,
+  years: StaySettings['limitationYears'],
+): Promise<Map<string, StayRestoreBlock | null>> {
+  const { cases } = await reader.recordStates(
+    [],
+    [...new Set(rows.map((row) => row.caseId!))],
+  );
+  const records = new Map(cases.map((record) => [record.id, record]));
+  const verdicts = new Map<string, StayRestoreBlock | null>();
+  for (const row of rows) {
+    const record = records.get(row.caseId!);
+    if (
+      !record ||
+      record.deleted ||
+      record.status !== CASE_STATUS_OF_REGISTER[register] ||
+      !recordInScope(
+        {
+          assignedTeamId: record.assignedTeamId ?? null,
+          ownerId: record.investigatorId ?? null,
+        },
+        scope,
+        'write',
+        'Case',
+      )
+    )
+      continue;
+    if (runOut(row, today, years))
+      verdicts.set(row.id, { reason: 'LIMITATION_EXPIRED' });
+    else if (row.decisionDate !== null && row.decisionDate > today)
+      verdicts.set(row.id, { reason: 'DECISION_DATE_IN_FUTURE' });
+    else verdicts.set(row.id, null);
+  }
+  return verdicts;
+}
+
 /** The ids of `rows` no other entry points at and that continue none: the links are RESTRICT (L11). */
 async function unlinkedIds(
   rows: readonly StayJudgedRow[],
@@ -538,6 +603,17 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       row.archivedAt === null &&
       recordInActionScope(reachOf(row), scope, subject, 'restore'),
   );
+  const caseRestoreAsked = rows.filter(
+    (row) =>
+      restores &&
+      editsCases &&
+      row.recordKind === StayRecordKind.CASE &&
+      row.caseId !== null &&
+      row.status === StayEntryStatus.ACTIVE &&
+      row.archivedAt === null &&
+      mask?.hides(row.caseId, 'limitationEndsOn') !== true &&
+      recordInActionScope(reachOf(row), scope, subject, 'restore'),
+  );
   const unreadable = new Set(
     rows
       .filter(
@@ -570,7 +646,10 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       recordInActionScope(reachOf(row), scope, subject, 'restore'),
   );
   const settings =
-    rows.some(alerted) || restoreAsked.length > 0 || expiryAsked.length > 0
+    rows.some(alerted) ||
+    restoreAsked.length > 0 ||
+    caseRestoreAsked.length > 0 ||
+    expiryAsked.length > 0
       ? await reader.settings()
       : undefined;
   const expiryOf = new Map(
@@ -579,11 +658,21 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       expiryVerdict(row, today, settings!.limitationYears),
     ]),
   );
-  const [deleteOffered, restoreOf] = await Promise.all([
+  const [deleteOffered, restoreOf, caseRestoreOf] = await Promise.all([
     unlinkedIds(deletable, reader),
     restoreAsked.length > 0
       ? restoreVerdicts(
           restoreAsked,
+          scope,
+          reader,
+          today,
+          settings!.limitationYears,
+        )
+      : new Map<string, StayRestoreBlock | null>(),
+    caseRestoreAsked.length > 0
+      ? caseRestoreVerdicts(
+          caseRestoreAsked,
+          register,
           scope,
           reader,
           today,
@@ -618,7 +707,8 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     can: {
       edit: edits && recordInScope(reachOf(row), scope, 'write', subject),
       delete: deleteOffered.has(row.id),
-      restore: restoreOf.get(row.id) === null,
+      restore:
+        restoreOf.get(row.id) === null || caseRestoreOf.get(row.id) === null,
       archive:
         edits &&
         recordInScope(reachOf(row), scope, 'write', subject) &&
@@ -673,7 +763,7 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     },
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
-      : (restoreOf.get(row.id) ?? null),
+      : (restoreOf.get(row.id) ?? caseRestoreOf.get(row.id) ?? null),
     canRecogniseExpiry: (expiryOf.get(row.id) ?? null) !== null,
     expiryNeedsReason: expiryOf.get(row.id) === 'UNCOMPUTABLE',
   }));

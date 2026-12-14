@@ -125,6 +125,8 @@ function reader(
           id,
           status: 'TAM_DINH_CHI',
           deleted: false,
+          assignedTeamId: 't1',
+          investigatorId: null,
           ...stored.records?.cases?.[id],
         })),
       }),
@@ -390,6 +392,80 @@ describe('describeStayRows: what the person may do with a row', () => {
   it('refuses the restore without the right to change incidents', async () => {
     const held = everything.filter((key) => key !== 'edit:Incident');
     expect((await describeOne(linked, held)).can.restore).toBe(false);
+  });
+});
+
+describe('describeStayRows: "Phục hồi" of an entry about a case, in either register (SPEC L5, AC-39)', () => {
+  const ofCase = {
+    recordKind: StayRecordKind.CASE,
+    caseId: 'c1',
+    everLinked: true,
+  };
+  const held = [...everything, 'edit:Case'];
+  const discontinued = [
+    'restore:DiscontinuationEntry',
+    'edit:DiscontinuationEntry',
+    'edit:Case',
+  ];
+  const restoreOf = async (
+    over: Partial<StayListItem> = {},
+    stored: Stored = {},
+    holds = held,
+  ) => {
+    const described = await describeOne(
+      { ...ofCase, ...over },
+      holds,
+      scope,
+      stored,
+    );
+    return [described.can.restore, described.restoreBlock];
+  };
+
+  it('is offered for a suspended case the person changes', async () => {
+    await expect(restoreOf()).resolves.toEqual([true, null]);
+  });
+
+  it('is offered for a discontinued case in the discontinuation register', async () => {
+    await expect(
+      restoreOf(
+        { register: StayRegisterKind.DISCONTINUATION },
+        { records: { cases: { c1: { status: 'DINH_CHI' } } } },
+        discontinued,
+      ),
+    ).resolves.toEqual([true, null]);
+  });
+
+  it.each([
+    ['without the right to change cases', {}, everything],
+    [
+      'for a case held by a team the person does not change',
+      { records: { cases: { c1: { assignedTeamId: 't9' } } } },
+      held,
+    ],
+    [
+      'for a case that is no longer suspended',
+      { records: { cases: { c1: { status: 'DANG_DIEU_TRA' } } } },
+      held,
+    ],
+    [
+      'for a case that is deleted',
+      { records: { cases: { c1: { deleted: true } } } },
+      held,
+    ],
+  ] as [string, Stored, string[]][])(
+    'is not offered %s',
+    async (_name, stored, holds) => {
+      await expect(restoreOf({}, stored, holds)).resolves.toEqual([
+        false,
+        null,
+      ]);
+    },
+  );
+
+  it('says why when the limitation has run out, as for an incident (AC-91)', async () => {
+    await expect(
+      restoreOf({ limitationEndsOn: day('2026-11-29') }),
+    ).resolves.toEqual([false, { reason: 'LIMITATION_EXPIRED' }]);
   });
 });
 

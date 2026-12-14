@@ -166,6 +166,7 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
       'read:Incident',
       'edit:Incident',
       'read:Case',
+      'edit:Case',
       'read_sensitive:CaseGovernance',
     ]) {
       const [action, subject] = key.split(':');
@@ -228,6 +229,11 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
           'read:Case',
           'read_sensitive:CaseGovernance',
         ],
+        teams: ['A'],
+      },
+      // Works the register on cases as well as the officer does on incidents.
+      caseOfficer: {
+        keys: [...register, 'read:Case', 'edit:Case'],
         teams: ['A'],
       },
       outsider: { keys: ['read:Incident'], teams: ['A'] },
@@ -669,6 +675,35 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
         restoreResult: 'DANG_XAC_MINH',
         note: 'note',
         canDelete: false,
+        canRestore: false,
+        restoreBlock: null,
+      });
+    });
+
+    it('offers "Phục hồi" of an entry about a suspended case to who changes that case, row and form alike', async () => {
+      const record = await db.case.create({
+        data: {
+          name: `${tag} restorable case`,
+          caseCode: `${tag}-RC`,
+          status: 'TAM_DINH_CHI',
+          assignedTeamId: id.A,
+          caseProvenance: 'DIRECT_DISCOVERY',
+        },
+      });
+      const row = await entry({
+        recordKind: 'CASE',
+        caseId: record.id,
+        everLinked: true,
+      });
+      expect(await view('caseOfficer', row.id)).toMatchObject({
+        canRestore: true,
+        restoreBlock: null,
+      });
+      expect(await listed('caseOfficer', row.id, 'CASE')).toMatchObject({
+        restore: true,
+      });
+      // Without the right to change cases there is no button.
+      expect(await view('officer', row.id)).toMatchObject({
         canRestore: false,
         restoreBlock: null,
       });
