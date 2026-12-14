@@ -90,6 +90,12 @@ export type StayJudgedRow = Pick<
 export interface StayRowVerdict {
   /** The limitation alert of BR-10; `null` for a row that has no level (ended, not computed, not applicable). */
   alert: AlertAssessment | null;
+  /**
+   * What the discontinuation register says of the limitation instead of an alert (AC-97, BR-29): `RUNNING` ("Còn thời
+   * hiệu tới …"), `EXPIRED` ("Đã hết thời hiệu"); `null` for the suspension register and for an entry that has no
+   * date, no limitation or no longer is in force.
+   */
+  limitationState: StayLimitationState | null;
   can: StayRowCan;
   /** `null` when a restoration is offered, and when there is none to explain. */
   restoreBlock: StayRestoreBlock | null;
@@ -106,12 +112,6 @@ export interface StayRowVerdict {
 export type StayListRow = StayListItem & StayRowVerdict;
 
 /** The incident an entry is linked to, as far as restoring the entry asks about it. */
-  /**
-   * What the discontinuation register says of the limitation instead of an alert (AC-97, BR-29): `RUNNING` ("Còn thời
-   * hiệu tới …"), `EXPIRED` ("Đã hết thời hiệu"); `null` for the suspension register and for an entry that has no
-   * date, no limitation or no longer is in force.
-   */
-  limitationState: StayLimitationState | null;
 export interface LinkedIncident {
   id: string;
   status: IncidentStatus;
@@ -177,22 +177,6 @@ function alerted<Row extends StayJudgedRow>(
   );
 }
 
-/**
- * Whether the limitation of an entry has run out, as the restore door judges it (BR-32, AC-91): its date, else the
- * date of the rule from its own values; never for "Không áp dụng thời hiệu".
- */
-function runOut(
-  row: StayJudgedRow,
-  today: Date,
-  years: StaySettings['limitationYears'],
-): boolean {
-  if (row.limitationMode === StayLimitationMode.NOT_APPLICABLE) return false;
-  const endsOn =
-    row.limitationEndsOn ??
-    computeLimitation({
-      severity: row.severity,
-      occurredOn: row.occurredOn,
-      receivedOn: row.receivedOn,
 /** The words of the limitation of an entry of the discontinuation register in force and with a date (AC-97). */
 function limitationStateOf(
   row: StayJudgedRow,
@@ -211,6 +195,22 @@ function limitationStateOf(
     : 'RUNNING';
 }
 
+/**
+ * Whether the limitation of an entry has run out, as the restore door judges it (BR-32, AC-91): its date, else the
+ * date of the rule from its own values; never for "Không áp dụng thời hiệu".
+ */
+function runOut(
+  row: StayJudgedRow,
+  today: Date,
+  years: StaySettings['limitationYears'],
+): boolean {
+  if (row.limitationMode === StayLimitationMode.NOT_APPLICABLE) return false;
+  const endsOn =
+    row.limitationEndsOn ??
+    computeLimitation({
+      severity: row.severity,
+      occurredOn: row.occurredOn,
+      receivedOn: row.receivedOn,
       years,
     }).endsOn;
   return (
@@ -433,11 +433,11 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     alert: alerted(row)
       ? alertLevelOf(row.limitationEndsOn, today, settings?.alertThresholds)
       : null,
+    limitationState: limitationStateOf(row, today),
     can: {
       edit: edits && recordInScope(reachOf(row), scope, 'write', subject),
       delete: deleteOffered.has(row.id),
       restore: restoreOf.get(row.id) === null,
-    },
       archive:
         edits &&
         recordInScope(reachOf(row), scope, 'write', subject) &&
@@ -462,6 +462,7 @@ export async function describeStayRows<Row extends StayJudgedRow>(
         row.incidentId === null &&
         row.caseId === null &&
         attachableStatus(row.register, row.recordKind) !== null,
+    },
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
       : (restoreOf.get(row.id) ?? null),
@@ -469,4 +470,3 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     expiryNeedsReason: expiryOf.get(row.id) === 'UNCOMPUTABLE',
   }));
 }
-    limitationState: limitationStateOf(row, today),

@@ -148,6 +148,10 @@ export const STAY_ERROR = {
    * `continuedBy`): not deleted; archive it, or the administrator deletes it with its data.
    */
   ENTRY_DELETE_HAS_LINKS: 'STAY_ENTRY_DELETE_HAS_LINKS',
+  /** One row of a bulk command: the person does not hold the right to do it to the register the entry belongs to. */
+  BULK_FORBIDDEN: 'STAY_BULK_FORBIDDEN',
+  /** One row of a bulk command failed for a reason the register does not name; the other rows were not stopped by it. */
+  BULK_ITEM_FAILED: 'STAY_BULK_ITEM_FAILED',
   /** The limitation of an entry that has ended is the one it ended with: not set by hand any more (details: `{ status }`). */
   LIMITATION_ENTRY_ENDED: 'STAY_LIMITATION_ENTRY_ENDED',
   /** A restored entry keeps every cell but the note (BR-05, AC-40; details: one `{ field }` per cell refused). */
@@ -174,10 +178,6 @@ export const STAY_ERROR = {
   /** The review date is before the decision that opened the entry (details: `{ field, decisionDate }`). */
   REVIEW_DATE_BEFORE_DECISION: 'STAY_REVIEW_DATE_BEFORE_DECISION',
   /** The row to correct is not a review of this entry. */
-  /** One row of a bulk command: the person does not hold the right to do it to the register the entry belongs to. */
-  BULK_FORBIDDEN: 'STAY_BULK_FORBIDDEN',
-  /** One row of a bulk command failed for a reason the register does not name; the other rows were not stopped by it. */
-  BULK_ITEM_FAILED: 'STAY_BULK_ITEM_FAILED',
   REVIEW_NOT_FOUND: 'STAY_REVIEW_NOT_FOUND',
   /** The row is already corrected, or is itself a correction: record a new review instead. */
   REVIEW_NOT_CORRECTABLE: 'STAY_REVIEW_NOT_CORRECTABLE',
@@ -214,6 +214,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RESTORE_LIMITATION_EXPIRED]: 409,
   [STAY_ERROR.RESTORE_LIMITATION_UNREADABLE]: 403,
   [STAY_ERROR.RESTORE_RECORD_UNSUPPORTED]: 409,
+  [STAY_ERROR.CASE_CREATE_STATUS_NOT_ALLOWED]: 400,
   [STAY_ERROR.REQUIRED_FIELD_MISSING]: 400,
   [STAY_ERROR.DATE_INVALID]: 400,
   [STAY_ERROR.DECISION_DATE_IN_FUTURE]: 400,
@@ -233,7 +234,6 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RECORD_NOT_RECEIVED]: 409,
   [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
   [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
-  [STAY_ERROR.CASE_CREATE_STATUS_NOT_ALLOWED]: 400,
   [STAY_ERROR.EXPIRY_NOT_CONFIRMED]: 409,
   [STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED]: 400,
   [STAY_ERROR.EXPIRY_NOT_REACHED]: 409,
@@ -245,6 +245,8 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.DUPLICATE_DECISION]: 409,
   [STAY_ERROR.CUSTODY_OUT_OF_REACH]: 400,
   [STAY_ERROR.ENTRY_DELETE_HAS_LINKS]: 409,
+  [STAY_ERROR.BULK_FORBIDDEN]: 403,
+  [STAY_ERROR.BULK_ITEM_FAILED]: 409,
   [STAY_ERROR.LIMITATION_ENTRY_ENDED]: 409,
   [STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY]: 409,
   [STAY_ERROR.DECISION_GOVERNED_BY_CASE]: 409,
@@ -266,8 +268,6 @@ export const STAY_AUDIT = {
   ENTRY_CREATED: 'STAY_ENTRY_CREATED',
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
   /** The decision recording that the limitation has run out was written on a suspension entry (BR-12). */
-  [STAY_ERROR.BULK_FORBIDDEN]: 403,
-  [STAY_ERROR.BULK_ITEM_FAILED]: 409,
   ENTRY_EXPIRY_RECORDED: 'STAY_ENTRY_EXPIRY_RECORDED',
   /** That record was taken off: the limitation moved to a day still running, or does not apply (BR-12). */
   ENTRY_EXPIRY_CLEARED: 'STAY_ENTRY_EXPIRY_CLEARED',
@@ -277,9 +277,6 @@ export const STAY_AUDIT = {
   ENTRY_DELETED: 'STAY_ENTRY_DELETED',
   /** An entry deleted with its data by the administrator (BR-19): who, the code, the counts that went; never a value. */
   ENTRY_DELETED_WITH_DATA: 'STAY_ENTRY_DELETED_WITH_DATA',
-  /** A date set by hand, "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09). */
-  ENTRY_LIMITATION_ADJUSTED: 'STAY_ENTRY_LIMITATION_ADJUSTED',
-  ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',
   /** An ended entry hidden in the archive, and taken out of it (BR-19): who, which entry; never a value. */
   ENTRY_ARCHIVED: 'STAY_ENTRY_ARCHIVED',
   ENTRY_UNARCHIVED: 'STAY_ENTRY_UNARCHIVED',
@@ -288,7 +285,14 @@ export const STAY_AUDIT = {
   ENTRY_MERGED: 'STAY_ENTRY_MERGED',
   /** "Tạo hồ sơ mới" (BR-17): the record made for an entry that had none (the incident or the case, never its content). */
   RECORD_CREATED_FROM_ENTRY: 'STAY_RECORD_CREATED_FROM_ENTRY',
+  /** A date set by hand, "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09). */
+  ENTRY_LIMITATION_ADJUSTED: 'STAY_ENTRY_LIMITATION_ADJUSTED',
+  ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',
   ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
+  /** An Excel export of the list ("Danh sách", "Đầy đủ" or "Theo mẫu sổ"): who, when, register, number of rows; never a value (BR-24). */
+  ENTRIES_EXPORTED: 'STAY_ENTRIES_EXPORTED',
+  /** The entries of an Excel import written in one transaction (BR-14, BR-24): who, when, file, the three numbers. */
+  IMPORT_CONFIRMED: 'STAY_IMPORT_CONFIRMED',
   /** The load of the register from the records already in Tạm đình chỉ / Đình chỉ (BR-28): who, the counts; never a value. */
   BACKFILL_RUN: 'STAY_BACKFILL_RUN',
   /** A load undone by batch (BR-28): who, how many entries removed and how many kept. */
@@ -310,13 +314,6 @@ export const STAY_CHANGE_KIND = {
   RECORD_EXPIRY: 'RECORD_EXPIRY',
   /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
   MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',
-  /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */
-  UPDATE: 'UPDATE',
-  /** A review row added (`newValue`: its id, day and period). */
-  REVIEW: 'REVIEW',
-  /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
-  REVIEW_CORRECTION: 'REVIEW_CORRECTION',
-  /** An accused the Excel import added to an entry it updated (`newValue`: the name, the year and the batch). */
   /** The entry hidden in the archive, and taken out of it (`newValue`: the status it has). */
   ARCHIVE: 'ARCHIVE',
   UNARCHIVE: 'UNARCHIVE',
@@ -324,11 +321,14 @@ export const STAY_CHANGE_KIND = {
   ATTACH: 'ATTACH',
   /** The merge, on both entries (`newValue`: the role, the other entry, the cells filled, the accused copied). */
   MERGE: 'MERGE',
+  /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */
+  UPDATE: 'UPDATE',
+  /** An accused the Excel import added to an entry it updated (`newValue`: the name, the year and the batch). */
   ACCUSED_ADDED_BY_IMPORT: 'ACCUSED_ADDED_BY_IMPORT',
   /** The list of accused saved from the form (`oldValue` / `newValue`: counts only, never a name; AC-19). */
   ACCUSED_UPDATED: 'ACCUSED_UPDATED',
+  /** A review row added (`newValue`: its id, day and period). */
+  REVIEW: 'REVIEW',
+  /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
+  REVIEW_CORRECTION: 'REVIEW_CORRECTION',
 } as const;
-  /** An Excel export of the list ("Danh sách", "Đầy đủ" or "Theo mẫu sổ"): who, when, register, number of rows; never a value (BR-24). */
-  ENTRIES_EXPORTED: 'STAY_ENTRIES_EXPORTED',
-  /** The entries of an Excel import written in one transaction (BR-14, BR-24): who, when, file, the three numbers. */
-  IMPORT_CONFIRMED: 'STAY_IMPORT_CONFIRMED',
