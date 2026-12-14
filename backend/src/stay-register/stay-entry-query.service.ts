@@ -192,6 +192,14 @@ const NULLABLE_SORT_FIELDS: readonly string[] = [
   'severity',
 ];
 
+/**
+ * Where the limitation of an ACTIVE entry stands (S-03, AC-97): `RUNNING` up to its last day included, `EXPIRED` from the
+ * day after. The words of the discontinuation register, which has no alert level (BR-29); entries without a date or
+ * with "Không áp dụng thời hiệu" are in neither.
+ */
+export const STAY_LIMITATION_STATES = ['RUNNING', 'EXPIRED'] as const;
+export type StayLimitationState = (typeof STAY_LIMITATION_STATES)[number];
+
 export interface StayListQuery {
   register: StayRegisterKind;
   recordKind: StayRecordKind;
@@ -213,6 +221,8 @@ export interface StayListQuery {
   alertLevel?: readonly StayAlertLevel[];
   severity?: readonly CapDoToiPham[];
   source?: readonly StaySource[];
+  /** The words of the limitation (`STAY_LIMITATION_STATES`), for the discontinuation register's cards; only ACTIVE entries. */
+  limitationState?: readonly StayLimitationState[];
   crimeId?: readonly string[];
   assignedTeamId?: readonly string[];
   custodyOfficerId?: readonly string[];
@@ -423,6 +433,25 @@ function alertLevelWhere(
 
 /** A yes/no filter: `true` the condition, `false` exactly the entries it leaves out, absent nothing. */
 function yesNo(
+/**
+ * `limitationState` as a condition on the last day of the limitation, judged at `today` (the Vietnamese day of the
+ * request): the same arithmetic as `alertLevelWhere` for "expired" (before today), without levels or thresholds.
+ */
+function limitationStateWhere(
+  states: readonly StayLimitationState[],
+  today: Date,
+): Prisma.StayEntryWhereInput {
+  const range: Record<StayLimitationState, Prisma.DateTimeNullableFilter> = {
+    RUNNING: { gte: today },
+    EXPIRED: { lt: today },
+  };
+  return {
+    status: StayEntryStatus.ACTIVE,
+    limitationMode: { not: StayLimitationMode.NOT_APPLICABLE },
+    OR: states.map((state) => ({ limitationEndsOn: range[state] })),
+  };
+}
+
   asked: boolean | undefined,
   condition: Prisma.StayEntryWhereInput,
 ): Prisma.StayEntryWhereInput[] {
@@ -662,7 +691,8 @@ function filteredCells(query: StayListQuery): string[] {
       !!query.limitationEndsFrom ||
         !!query.limitationEndsTo ||
         query.limitationUncomputed !== undefined ||
-        !!query.alertLevel?.length,
+        !!query.alertLevel?.length ||
+        !!query.limitationState?.length,
       'limitationEndsOn',
     ],
   ];
@@ -724,6 +754,7 @@ export type StayCardFilter = Pick<
   StayListQuery,
   (typeof STAY_CARD_DIMENSIONS)[number]
 >;
+  'limitationState',
 
 /**
  * The cards of the suspension register, in the order of AC-04, each as the filter of the list it stands for.
@@ -753,7 +784,35 @@ export const STAY_CARDS = [
   filter: StayCardFilter | null;
 }[];
 
-export type StayCardKey = (typeof STAY_CARDS)[number]['key'];
+/**
+ * The cards of the discontinuation register (S-03, AC-10), in the order of the SPEC: no alert level and no overdue
+ * review (BR-29), the words of the limitation instead. "Đã hết thời hiệu" is the limitation that has run out of an
+ * entry still in force, as for the suspension register, and "Chưa gắn hồ sơ gốc" keeps the default status.
+ */
+export const STAY_DISCONTINUATION_CARDS = [
+  { key: 'active', filter: { status: [StayEntryStatus.ACTIVE] } },
+  { key: 'running', filter: { limitationState: ['RUNNING'] } },
+  { key: 'expired', filter: { limitationState: ['EXPIRED'] } },
+  { key: 'unlinked', filter: { linked: false } },
+  { key: 'restored', filter: { status: [StayEntryStatus.RESTORED] } },
+  { key: 'archived', filter: { archived: true } },
+] as const satisfies readonly {
+  key: string;
+  filter: StayCardFilter | null;
+}[];
+
+export type StayCardKey =
+  | (typeof STAY_CARDS)[number]['key']
+  | (typeof STAY_DISCONTINUATION_CARDS)[number]['key'];
+
+/** The cards a register shows. */
+export function stayCardsOf(
+  register: StayRegisterKind,
+): readonly { key: StayCardKey; filter: StayCardFilter | null }[] {
+  return register === StayRegisterKind.DISCONTINUATION
+    ? STAY_DISCONTINUATION_CARDS
+    : STAY_CARDS;
+}
 
 /** `GET /stay-register/entries/list-stats`: the cards with their numbers and filters, and the two kinds of record. */
 export interface StayListStats {
@@ -908,6 +967,9 @@ export class StayEntryQueryService {
         ...(await filterConditions(query, async (levels) =>
           alertLevelWhere(levels, today, (await settings()).alertThresholds),
         )),
+        ...(query.limitationState?.length
+          ? [limitationStateWhere(query.limitationState, today)]
+          : []),
         ...(query.reviewOverdue === undefined
           ? []
           : [
@@ -1003,7 +1065,7 @@ export class StayEntryQueryService {
     for (const dimension of STAY_CARD_DIMENSIONS) delete others[dimension];
     const [cards, incidents, cases] = await Promise.all([
       Promise.all(
-        STAY_CARDS.map(async ({ key, filter }) => ({
+        stayCardsOf(query.register).map(async ({ key, filter }) => ({
           key,
           count: filter ? await count({ ...others, ...filter }) : 0,
           filter,

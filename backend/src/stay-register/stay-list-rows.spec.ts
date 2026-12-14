@@ -116,6 +116,49 @@ const describeOne = async (
   return described;
 };
 
+describe('describeStayRows: the discontinuation register says words, not a level (AC-97, BR-29)', () => {
+  const discontinued = (over: Partial<StayListItem> = {}) =>
+    describeOne({
+      register: StayRegisterKind.DISCONTINUATION,
+      recordKind: StayRecordKind.CASE,
+      ...over,
+    });
+
+  it('has no alert level, whatever the date', async () => {
+    for (const limitationEndsOn of [day('2027-02-14'), day('2026-01-01')])
+      expect((await discontinued({ limitationEndsOn })).alert).toBeNull();
+  });
+
+  it('says the limitation is running up to the last day included, and has run out the day after', async () => {
+    // 11/12/2026 in Vietnam.
+    expect(
+      (await discontinued({ limitationEndsOn: day('2026-12-11') }))
+        .limitationState,
+    ).toBe('RUNNING');
+    expect(
+      (await discontinued({ limitationEndsOn: day('2026-12-10') }))
+        .limitationState,
+    ).toBe('EXPIRED');
+  });
+
+  it('says nothing of an entry without a date, of "Không áp dụng thời hiệu" and of one that has ended', async () => {
+    for (const over of [
+      { limitationEndsOn: null },
+      { limitationMode: StayLimitationMode.NOT_APPLICABLE },
+      { status: StayEntryStatus.RESTORED },
+    ])
+      expect((await discontinued(over)).limitationState).toBeNull();
+  });
+
+  it('is for this register only: a suspension entry has its alert and no such words', async () => {
+    const described = await describeOne({
+      limitationEndsOn: day('2026-12-10'),
+    });
+    expect(described.limitationState).toBeNull();
+    expect(described.alert).not.toBeNull();
+  });
+});
+
 describe('describeStayRows: the limitation alert (AC-05, BR-10)', () => {
   it('says the level and the time left of an entry in force', async () => {
     expect((await describeOne()).alert).toEqual({

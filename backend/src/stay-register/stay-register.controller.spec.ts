@@ -697,6 +697,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       .post(`${BASE}/e1/reviews`)
       .set('User-Agent', 'spec-agent')
       .send(body)
+    'register=DISCONTINUATION&recordKind=CASE&limitationState=SOON',
       .expect(201);
     await request(server)
       .post(`${BASE}/e1/reviews/r1/correction`)
@@ -704,6 +705,23 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       .send({ expectedUpdatedAt: STAMP, content: 'c' })
       .expect(201);
     expect(reviews.history).toHaveBeenCalledWith({ id: 'u-1' }, 'e1');
+  it('list-stats of the discontinuation register takes the limitation filter its cards stand for (S-03)', async () => {
+    holding('read', 'DISCONTINUATION');
+    await request(http())
+      .get(
+        `${BASE}/list-stats?register=DISCONTINUATION&recordKind=CASE&limitationState=RUNNING&limitationState=EXPIRED`,
+      )
+      .expect(200);
+    expect(queries.listStats).toHaveBeenCalledWith(
+      { id: 'u-1' },
+      {
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        limitationState: ['RUNNING', 'EXPIRED'],
+      },
+    );
+  });
+
     expect(reviews.record).toHaveBeenCalledWith(actor, scope, 'e1', body);
     expect(reviews.correct).toHaveBeenCalledWith(actor, scope, 'e1', 'r1', {
       expectedUpdatedAt: STAMP,

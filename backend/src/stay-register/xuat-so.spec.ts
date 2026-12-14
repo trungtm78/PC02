@@ -91,6 +91,14 @@ describe('the "Danh sách" columns of the stay registers', () => {
     expect(keys('INCIDENT')).not.toContain('prosecutionDecision');
   });
 
+  it('gives the discontinuation register the columns of a Vụ án (AC-10), in the same order, and no column of a Vụ việc', () => {
+    const keys = (register: 'SUSPENSION' | 'DISCONTINUATION') =>
+      exportColumnsOf(register, 'CASE').map((c) => c.key);
+    expect(keys('DISCONTINUATION')).toEqual(keys('SUSPENSION'));
+    expect(keys('DISCONTINUATION')).toContain('accusedCount');
+    expect(keys('DISCONTINUATION')).not.toContain('assignmentDecision');
+  });
+
   it('words the decision column of the discontinuation register as its own', () => {
     const title = (register: 'SUSPENSION' | 'DISCONTINUATION') =>
       exportColumnsOf(register, 'CASE').find(

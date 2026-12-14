@@ -26,6 +26,7 @@ import { computeLimitation } from './limitation';
 import type { StayCaseMask } from './stay-case-mask';
 import {
   registerSubjectOf,
+  type StayLimitationState,
   type StayListItem,
 } from './stay-entry-query.service';
 import { assertCanDelete } from './stay-entry.rules';
@@ -86,6 +87,12 @@ export interface StayRowVerdict {
 export type StayListRow = StayListItem & StayRowVerdict;
 
 /** The incident an entry is linked to, as far as restoring the entry asks about it. */
+  /**
+   * What the discontinuation register says of the limitation instead of an alert (AC-97, BR-29): `RUNNING` ("Còn thời
+   * hiệu tới …"), `EXPIRED` ("Đã hết thời hiệu"); `null` for the suspension register and for an entry that has no
+   * date, no limitation or no longer is in force.
+   */
+  limitationState: StayLimitationState | null;
 export interface LinkedIncident {
   id: string;
   status: IncidentStatus;
@@ -167,6 +174,24 @@ function runOut(
       severity: row.severity,
       occurredOn: row.occurredOn,
       receivedOn: row.receivedOn,
+/** The words of the limitation of an entry of the discontinuation register in force and with a date (AC-97). */
+function limitationStateOf(
+  row: StayJudgedRow,
+  today: Date,
+): StayLimitationState | null {
+  if (
+    row.register !== StayRegisterKind.DISCONTINUATION ||
+    row.status !== StayEntryStatus.ACTIVE ||
+    row.limitationMode === StayLimitationMode.NOT_APPLICABLE ||
+    row.limitationEndsOn === null
+  )
+    return null;
+  return alertLevelOf(row.limitationEndsOn, today).level ===
+    StayAlertLevel.EXPIRED
+    ? 'EXPIRED'
+    : 'RUNNING';
+}
+
       years,
     }).endsOn;
   return (
@@ -349,3 +374,4 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       : (restoreOf.get(row.id) ?? null),
   }));
 }
+    limitationState: limitationStateOf(row, today),

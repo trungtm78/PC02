@@ -1534,7 +1534,12 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       const role = await db.role.findFirstOrThrow({
         where: { name: `${tag}-officer` },
       });
-      for (const who of ['ownOnly', 'teamOwn', 'suspensionOnly']) {
+      for (const who of [
+        'ownOnly',
+        'teamOwn',
+        'suspensionOnly',
+        'discontinuationOnly',
+      ]) {
         id[who] = (
           await db.user.create({
             data: {
@@ -1706,3 +1711,88 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
     });
   });
 });
+      for (const key of [
+        'read:DiscontinuationEntry',
+        'edit:DiscontinuationEntry',
+        'delete:DiscontinuationEntry',
+      ])
+        await grant('discontinuationOnly', key, 'ALL');
+
+    it('and the other way round: the holder of the discontinuation register finds no entry of the suspension register', async () => {
+      const entry = await seeded();
+      for (const command of [
+        () =>
+          service.update(
+            asPerson('discontinuationOnly'),
+            scopeOf('discontinuationOnly'),
+            entry.id,
+            { expectedUpdatedAt: entry.updatedAt, note: 'x' },
+            NOW,
+          ),
+        () =>
+          service.remove(
+            asPerson('discontinuationOnly'),
+            scopeOf('discontinuationOnly'),
+            entry.id,
+            entry.updatedAt,
+          ),
+      ]) {
+        const r = await refusal(command());
+        expect([r.status, r.code]).toEqual([404, STAY_ERROR.ENTRY_NOT_FOUND]);
+      }
+      expect(await reload(entry.id)).toEqual(entry);
+    });
+
+    it('the discontinuation register is created, edited and deleted under its own resource, with its own audit subject (AC-10)', async () => {
+      const who = 'discontinuationOnly';
+      const input = form({
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        reasonCodes: [],
+      });
+      const { entry } = await service.create(
+        asPerson(who),
+        scopeOf(who),
+        input,
+        NOW,
+      );
+      expect(entry.code).toMatch(/^DC-2084-\d{5}$/);
+      const edited = await service.update(
+        asPerson(who),
+        scopeOf(who),
+        entry.id,
+        { expectedUpdatedAt: entry.updatedAt, note: 'edited' },
+        NOW,
+      );
+      expect(edited.note).toBe('edited');
+      await service.remove(
+        asPerson(who),
+        scopeOf(who),
+        entry.id,
+        edited.updatedAt,
+      );
+      expect(
+        await scratch.db.stayEntry.findUnique({ where: { id: entry.id } }),
+      ).toBeNull();
+      expect((await auditsOf(entry.id)).map((a) => a.subject)).toEqual([
+        'DiscontinuationEntry',
+        'DiscontinuationEntry',
+        'DiscontinuationEntry',
+      ]);
+    });
+
+    it('a person who changes only the suspension register cannot create an entry of the discontinuation register', async () => {
+      const r = await refusal(
+        service.create(
+          asPerson('suspensionOnly'),
+          scopeOf('suspensionOnly'),
+          form({
+            register: 'DISCONTINUATION',
+            recordKind: 'CASE',
+            reasonCodes: [],
+          }),
+          NOW,
+        ),
+      );
+      expect(r.code).toBe(STAY_ERROR.CUSTODY_OUT_OF_REACH);
+    });

@@ -27,7 +27,11 @@ import {
 } from 'class-validator';
 import { TheTimKiem } from '../../common/tim-kiem/the-tim-kiem.decorator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
-import { STAY_SORT_FIELDS } from '../stay-entry-query.service';
+import {
+  STAY_LIMITATION_STATES,
+  STAY_SORT_FIELDS,
+  type StayLimitationState,
+} from '../stay-entry-query.service';
 
 /** The most values one filter of the list takes (a pick of teams, officers, articles). */
 const MAX_VALUES = 200;
@@ -133,6 +137,8 @@ export class ListStayEntriesQueryDto {
   @ManyOf(Object.values(StayAlertLevel)) alertLevel?: StayAlertLevel[];
   /** "Phân loại tội phạm". */
   @ManyOf(Object.values(CapDoToiPham)) severity?: CapDoToiPham[];
+  /** "Còn thời hiệu" / "Đã hết thời hiệu" of the discontinuation register (S-03, AC-97). */
+  @ManyOf(STAY_LIMITATION_STATES) limitationState?: StayLimitationState[];
   /** "Nguồn". */
   @ManyOf(Object.values(StaySource)) source?: StaySource[];
   /** "Điều luật". */
