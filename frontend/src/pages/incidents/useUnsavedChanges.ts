@@ -10,22 +10,47 @@ type Cells = Record<string, unknown>;
 
 const cellNames = (...groups: object[]) => [...new Set(groups.flatMap((group) => Object.keys(group)))];
 
+/** The cells of one object that are not each on their own. */
+export interface CellShape {
+  /** Cells that are one thing to the person: compared, kept and replaced together. */
+  together?: readonly (readonly string[])[];
+  /** Cells holding an object whose entries are cells of their own. */
+  nested?: readonly string[];
+}
+
+/** The cells the person knows, each as the list of names it is made of; the nested objects are gone into apart. */
+function cellsOf(held: Cells, current: Cells, { together = [], nested = [] }: CellShape) {
+  const taken = new Set([...together.flat(), ...nested]);
+  const alone = cellNames(held, current).filter((name) => !taken.has(name));
+  return [...together, ...alone.map((name) => [name])];
+}
+
+const entriesOf = (value: unknown) => (value ?? {}) as Cells;
+
 /** `newer`, the record as read again, keeping every cell the person changed since it was last read or saved. */
-export function keepTyped<T extends object>(newer: T, held: T, current: T): T {
-  const kept: Cells = { ...(newer as Cells) };
-  for (const name of cellNames(held, current)) {
-    const typed = (current as Cells)[name];
-    if (!sameValues(typed, (held as Cells)[name])) kept[name] = typed;
+export function keepTyped<T extends object>(newer: T, held: T, current: T, shape: CellShape = {}): T {
+  const [is, was, typed] = [newer, held, current] as Cells[];
+  const kept: Cells = { ...is };
+  for (const names of cellsOf(was, typed, shape)) {
+    if (names.every((name) => sameValues(typed[name], was[name]))) continue;
+    for (const name of names) kept[name] = typed[name];
+  }
+  for (const name of shape.nested ?? []) {
+    kept[name] = keepTyped(entriesOf(is[name]), entriesOf(was[name]), entriesOf(typed[name]));
   }
   return kept as T;
 }
 
 /** Whether a cell the person changed was also changed in the record, to something else. */
-export function changedOnBothSides<T extends object>(newer: T, held: T, current: T): boolean {
-  return cellNames(held, current).some((name) => {
-    const [was, is, typed] = [held, newer, current].map((group) => (group as Cells)[name]);
-    return !sameValues(typed, was) && !sameValues(is, was) && !sameValues(typed, is);
-  });
+export function changedOnBothSides<T extends object>(newer: T, held: T, current: T, shape: CellShape = {}): boolean {
+  const [is, was, typed] = [newer, held, current] as Cells[];
+  const differ = (names: readonly string[], a: Cells, b: Cells) => names.some((name) => !sameValues(a[name], b[name]));
+  return (
+    cellsOf(was, typed, shape).some((names) => differ(names, typed, was) && differ(names, is, was) && differ(names, typed, is)) ||
+    (shape.nested ?? []).some((name) =>
+      changedOnBothSides(entriesOf(is[name]), entriesOf(was[name]), entriesOf(typed[name])),
+    )
+  );
 }
 
 /**

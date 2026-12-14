@@ -463,6 +463,52 @@ describe("StatusTransitionModalProvider", () => {
     );
   });
 
+  const leaveWays = [
+    ["the close button", () => fireEvent.click(screen.getByTestId("btn-suspend-x")), false],
+    ["Escape", () => fireEvent.keyDown(screen.getByTestId("suspend-decision-number"), { key: "Escape" }), false],
+    ['"Huỷ"', () => fireEvent.click(screen.getByTestId("btn-suspend-cancel")), true],
+  ] as const;
+
+  it.each(leaveWays)("leaving by %s while \"Tải lại\" is on its way does not bring the dialog back", async (_, leave, backToTargets) => {
+    patchMock.mockRejectedValueOnce(
+      Object.assign(new Error("x"), {
+        isAxiosError: true,
+        response: { status: 409, data: { error: { code: "STAY_RECORD_CHANGED", details: [] } } },
+      }),
+    );
+    openOn("DANG_XAC_MINH");
+    chooseTarget("TAM_DINH_CHI");
+    fireEvent.change(await screen.findByTestId("suspend-decision-number"), { target: { value: "150/QĐ-TĐC" } });
+    fireEvent.change(screen.getByTestId("suspend-decision-date"), { target: { value: "2026-01-02" } });
+    fireEvent.click(screen.getByTestId("suspend-reasons-trigger"));
+    fireEvent.click(await screen.findByTestId("suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH"));
+    fireEvent.change(screen.getByTestId("suspend-basis-clause"), { target: { value: "Điều 148 BLTTHS" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-suspend-save"));
+    });
+    let answer: () => void = () => {};
+    getMock.mockImplementation((url: string) =>
+      url === "/incidents/I1"
+        ? new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                data: { success: true, data: { id: "I1", status: "DANG_XAC_MINH", updatedAt: "2026-01-03T00:00:00Z" } },
+              });
+          })
+        : Promise.resolve({ data: [] }),
+    );
+    fireEvent.click(await screen.findByTestId("btn-suspend-reload"));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    leave();
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    await act(async () => {
+      answer();
+    });
+
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("dialog")).toHaveLength(backToTargets ? 1 : 0);
+  });
+
   it("throws if hook called outside provider", () => {
     const Bad = () => {
       useStatusTransitionModal();

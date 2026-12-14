@@ -11,6 +11,9 @@ export const incidentStatus = {
   },
   /** The incident form read the record again (suspension, hand-over) while cells still held typed changes. */
   reread: {
+    running: 'Đang đọc lại Vụ việc. Đọc xong mới lưu được.',
+    failed: 'Chưa đọc lại được Vụ việc nên chưa lưu được. Chữ đang gõ vẫn còn trên màn hình.',
+    retry: 'Thử lại',
     changedByOther:
       'Vụ việc vừa được đọc lại: có ô bạn đang sửa cũng được người khác vừa sửa. Màn hình giữ chữ đang gõ, bấm Cập nhật sẽ ghi đè bản mới.',
     viewOnly: 'Vụ việc vừa được đọc lại và giờ chỉ xem được. Chữ đang gõ còn trên màn hình nhưng chưa được lưu.',

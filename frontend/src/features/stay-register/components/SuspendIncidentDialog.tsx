@@ -333,6 +333,14 @@ export function SuspendIncidentDialog({
   const numberRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const pressedOnBackdrop = useRef(false);
+  // "Tải lại" may answer after the dialog was closed: nothing is told to anybody then.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
   // Filled from the incident once, when it is read: a later read never overwrites what the person typed.
   useEffect(() => {
@@ -388,6 +396,7 @@ export function SuspendIncidentDialog({
   const reload = async () => {
     if (!filledFrom) return;
     const [read] = await Promise.all([incidentQ.refetch(), choicesQ.refetch()]);
+    if (!onScreen.current) return;
     const newer = read.data;
     if (read.isError || !newer) {
       setFailure((prev) => prev && { ...prev, message: T.reloadFailed });

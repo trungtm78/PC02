@@ -147,6 +147,9 @@ async function cancelHandoff() {
   });
 }
 
+/** The "save" shortcut of the forms. */
+const pressSave = () => fireEvent.keyDown(document.body, { key: 'F2', code: 'F2' });
+
 async function fillSuspension() {
   await screen.findByTestId('suspend-decision-number');
   type('suspend-decision-number', '150/QĐ-TĐC');
@@ -290,7 +293,7 @@ describe('IncidentFormPage: reading the record again keeps what is typed on the 
     await waitFor(() => expect(cell('field-ngayVietDon').value).toBe('sau Tết'));
   });
 
-  it('a failed read keeps the page and what was typed, and says the record could not be read', async () => {
+  it('a failed read keeps the page and what was typed, and offers to read again before anything is saved', async () => {
     serve(VERIFYING);
     await renderForm();
     type('field-name', 'Tên đang gõ dở');
@@ -300,8 +303,128 @@ describe('IncidentFormPage: reading the record again keeps what is typed on the 
     );
     await cancelHandoff();
 
-    expect(await screen.findByTestId('validation-errors')).toHaveTextContent('Không thể tải dữ liệu vụ việc');
+    const said = await screen.findByTestId('reread-state');
+    expect(said).toHaveAttribute('role', 'alert');
+    expect(said).toHaveTextContent('Chưa đọc lại được Vụ việc');
     expect(cell('field-name').value).toBe('Tên đang gõ dở');
+    expect(screen.getByTestId('btn-save')).toBeDisabled();
+
+    vi.mocked(api.get).mockImplementation(usual);
+    served.row = { ...VERIFYING, doiTuongToChuc: 'Tổ chức mới', updatedAt: NEWER };
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-reread-retry'));
+    });
+    await waitFor(() => expect(screen.queryByTestId('reread-state')).toBeNull());
+    expect(cell('field-name').value).toBe('Tên đang gõ dở');
+    expect(cell('field-doiTuongToChuc').value).toBe('Tổ chức mới');
+    expect(screen.getByTestId('btn-save')).not.toBeDisabled();
+  });
+
+  it('while the record is being read again, neither F2 nor "Cập nhật" sends the old stamp', async () => {
+    serve(VERIFYING);
+    vi.mocked(api.put).mockResolvedValue({ data: { data: { id: 'inc-1', updatedAt: NEWER } } });
+    await renderForm();
+    type('field-name', 'Tên đang gõ dở');
+    const usual = vi.mocked(api.get).getMockImplementation()!;
+    let answer: () => void = () => {};
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url === '/incidents/inc-1'
+        ? new Promise((resolve) => {
+            answer = () => resolve({ data: { success: true, data: { ...VERIFYING, updatedAt: NEWER } } });
+          })
+        : usual(url),
+    );
+    await cancelHandoff();
+
+    const said = screen.getByTestId('reread-state');
+    expect(said).toHaveAttribute('role', 'status');
+    expect(said).toHaveTextContent('Đang đọc lại Vụ việc');
+    expect(screen.getByTestId('btn-save')).toBeDisabled();
+    expect(screen.getByTestId('btn-save-top')).toBeDisabled();
+    expect(screen.getByTestId('btn-suspend-incident')).toBeDisabled();
+    await act(async () => {
+      pressSave();
+    });
+    await act(async () => {
+      fireEvent.submit(screen.getByTestId('field-name').closest('form')!);
+    });
+    expect(api.put).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answer();
+    });
+    expect(screen.queryByTestId('reread-state')).toBeNull();
+    await act(async () => {
+      pressSave();
+    });
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.put).mock.calls[0][1]).toHaveProperty('expectedUpdatedAt', NEWER);
+  });
+
+  it('two old-layout cells are two cells: each person\'s change stays, and both are saved', async () => {
+    const row = { ...VERIFYING, metadata: { nhapVaoVuViecSo: '1/A', lenhNhapKho: '1/K' } };
+    serve(row);
+    vi.mocked(api.put).mockResolvedValue({ data: { data: { id: 'inc-1', updatedAt: NEWER } } });
+    await renderForm();
+    fireEvent.click(screen.getByTestId('tab-nut-incident'));
+    type('field-legacyExtra.nhapVaoVuViecSo', 'Số tôi đang sửa');
+    served.row = { ...row, metadata: { nhapVaoVuViecSo: '1/A', lenhNhapKho: 'Lệnh người khác sửa' }, updatedAt: NEWER };
+    await cancelHandoff();
+
+    await waitFor(() => expect(cell('field-legacyExtra.lenhNhapKho').value).toBe('Lệnh người khác sửa'));
+    expect(cell('field-legacyExtra.nhapVaoVuViecSo').value).toBe('Số tôi đang sửa');
+    expect(screen.queryByTestId('reread-notice')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save'));
+    });
+    expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({
+      metadata: { nhapVaoVuViecSo: 'Số tôi đang sửa', lenhNhapKho: 'Lệnh người khác sửa' },
+      expectedUpdatedAt: NEWER,
+    });
+  });
+
+  it('the same old-layout cell changed by both keeps what was typed and says so', async () => {
+    serve({ ...VERIFYING, metadata: { lenhNhapKho: '1/K' } });
+    await renderForm();
+    fireEvent.click(screen.getByTestId('tab-nut-incident'));
+    type('field-legacyExtra.lenhNhapKho', 'Lệnh tôi đang sửa');
+    served.row = { ...VERIFYING, metadata: { lenhNhapKho: 'Lệnh người khác sửa' }, updatedAt: NEWER };
+    await cancelHandoff();
+
+    expect(await screen.findByTestId('reread-notice')).toHaveTextContent('người khác vừa sửa');
+    expect(cell('field-legacyExtra.lenhNhapKho').value).toBe('Lệnh tôi đang sửa');
+  });
+
+  it('"Ngày viết đơn" is one cell: a typed text is never paired with another person\'s date', async () => {
+    serve(VERIFYING);
+    vi.mocked(api.put).mockResolvedValue({ data: { data: { id: 'inc-1', updatedAt: NEWER } } });
+    await renderForm();
+    type('field-ngayVietDon', 'khoảng đầu năm');
+    served.row = { ...VERIFYING, ngayVietDon: '2026-03-05T00:00:00.000Z', ngayVietDonEdtf: '2026-03-05', updatedAt: NEWER };
+    await cancelHandoff();
+
+    expect(await screen.findByTestId('reread-notice')).toHaveTextContent('người khác vừa sửa');
+    expect(cell('field-ngayVietDon').value).toBe('khoảng đầu năm');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save'));
+    });
+    expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({
+      ngayVietDonChu: 'khoảng đầu năm',
+      ngayVietDon: null,
+      ngayVietDonEdtf: null,
+    });
+  });
+
+  it('the source type and its source are one choice: another person\'s source is not emptied unsaid', async () => {
+    const row = { ...VERIFYING, loaiDonVu: 'TO_GIAC' };
+    serve(row);
+    await renderForm();
+    fireEvent.click(screen.getByTestId('field-loaiDonVu-trigger'));
+    fireEvent.click(await screen.findByTestId('field-loaiDonVu-option-KIEN_NGHI_KHOI_TO'));
+    served.row = { ...row, nguonPhatTin: 'CA_NHAN_TO_GIAC', updatedAt: NEWER };
+    await cancelHandoff();
+
+    expect(await screen.findByTestId('reread-notice')).toHaveTextContent('người khác vừa sửa');
   });
 
   it('of two reads that overlap, the answer of the later one stays', async () => {
