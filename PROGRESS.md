@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T07:40+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
+Cập nhật: 2026-12-14T07:50+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
 Quyết định thay blocker chờ duyệt: 4 | Giả định nghiệp vụ chờ duyệt: 7
 
@@ -60,7 +60,7 @@ File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts
 | QĐ-4 | `check:quick` đỏ ở ca giao diện không thuộc lượt này (`TrackingPage.test.tsx` hết hạn `waitFor`, `configuration-editors.test.tsx` quá 20 giây, `StatusDashboardPage.test.tsx`) khi máy đang chạy nhiều tác tử hoặc bộ kiểm khác cùng lúc | Chạy riêng từng tệp: 60/60, 8/8 và 18/18 đạt; nhánh không sửa các màn đó | Không sửa ca kiểm, không nới hạn; chạy lại toàn bộ trên cây yên ở checkpoint mốc 1, còn đỏ thì điều tra tiếp | Checkpoint M1 | Một lỗi thật bị coi là do tải | Đối chiếu lại ở lượt chạy đầy đủ của mốc 1 |
 
 ## Trạng thái test
-Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend đạt sau sửa) | Patch coverage: — | Test fail: không | Kiểm tra nhanh: `npm run check:quick` đạt 11/12/2026
+Full suite (mốc 1, 14/12): backend 14.817 ca, 14.535 đạt, 6 đỏ đã xử lý (5 cần CSDL riêng, 1 ca hẹn giờ đã sửa), 276 bỏ qua · frontend 7.818 ca, 7.814 đạt, 4 đỏ do tải (chạy riêng 79/79) | Patch coverage: theo từng task | Test fail: không còn lỗi thật | Chưa chạy: legal-workflow.private-db/http (cổng 55441)
 
 ## Nợ kỹ thuật / rủi ro
 - Ca hẹn giờ có sẵn trên `main`: `processing-results.database.spec.ts` đỏ từ sau 11/12/2026 (ngày viết cứng), nên cổng CSDL trên CI của `main` sẽ đỏ ở lần đẩy kế tiếp; đã sửa trên nhánh này ở `def3ed38` (cherry-pick nếu cần merge việc khác trước).
@@ -74,7 +74,7 @@ Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend �
 # LƯU TRỮ — các lượt trước
 
 # ACTIVE EPIC (16/11/2026): ward assignment requests ("Hồ sơ phân công Công an cấp phường/xã")
-Cập nhật: 2026-12-14T07:40+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
+Cập nhật: 2026-12-14T07:50+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
 Spec = TOP section of the plan file `C:\Users\Than Minh Trung\.claude\plans\t-i-m-n-h-nh-danh-twinkling-acorn.md`; inside it the section "SỬA ĐỔI SAU /plan-eng-review (16/11/2026)" WINS over anything above it (decisions A1–A15, Q1–Q2, P1–P2, R1–R8, C1–C8; order PR 0–8; tasks T1–T14). Requirement files: `docs/Requirements/trinh phân công.xlsx`, `docs/Requirements/YCĐT 1949A CAP.Vườn Lài 321.docx` (folder git-ignored). Protocol: the AUTONOMOUS EXECUTION PROTOCOL the owner pasted 16/11 (no stopping to ask; DoD of 6 points; review + Codex per task; UAT 100% at the end).
 
 ## Milestones
