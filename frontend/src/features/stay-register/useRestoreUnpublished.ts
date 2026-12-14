@@ -15,10 +15,11 @@ export function useRestoreUnpublished(
   const readiness = useQuery({
     queryKey: ['cases', caseId, 'restore-readiness'],
     queryFn: async () => {
-      const res = await api.get<{ data: { actions?: { code: string; reasons: string[] }[] } }>(
+      const res = await api.get<{ data: { governed?: boolean; actions?: { code: string; reasons: string[] }[] } }>(
         `/cases/${encodeURIComponent(caseId)}/actions/capabilities`,
       );
-      return res.data.data.actions ?? [];
+      // A case not taken over is restored by the server without a legal action: nothing about rules locks it.
+      return res.data.data.governed === false ? [] : (res.data.data.actions ?? []);
     },
     // Only a case under legal actions answers this; where it cannot be read nothing is locked, the server decides.
     enabled: enabled && !!caseId,

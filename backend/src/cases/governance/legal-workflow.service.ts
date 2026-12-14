@@ -64,6 +64,7 @@ import {
   planLegalAction,
   type LegalActionPlan,
 } from './legal-action.validation';
+import { isCaseUnderGovernance } from '../../stay-register/stay-entry.rules';
 import {
   refuseSecondActive,
   StayRegisterService,
@@ -361,6 +362,8 @@ export class LegalWorkflowService {
         status: record.status,
         investigationPhase: record.investigationPhase,
         configurationAsOf: date.toISOString().slice(0, 10),
+        // Whether the case is changed by legal actions only; where it is not, the screens edit it directly.
+        governed: isCaseUnderGovernance(record),
         actions,
       },
     };
