@@ -440,11 +440,12 @@ run('Recording the expiry of the limitation on PostgreSQL', () => {
             .slice(historyBefore)
             .map((row) => [row.fromStatus, row.toStatus]),
         ).toEqual([[S.TAM_DINH_CHI, status]]);
+        // One line of the history, and it says why (the history tab shows the reason of a line).
         expect(
           await scratch.db.stayEntryChange.findMany({
             where: { entryId: entry.id, kind: 'RECORD_EXPIRY' },
           }),
-        ).toHaveLength(1);
+        ).toMatchObject([{ reason: 'Khoản 2 Điều 27' }]);
         // Metadata only (BR-24): which entry of which incident, never the numbers or the words of the register.
         expect(
           await scratch.db.auditLog.findMany({
@@ -750,6 +751,12 @@ run('Recording the expiry of the limitation on PostgreSQL', () => {
         expiryResult: 'EXPIRED_VERIFIED',
         expiryReason: 'Khoản 2 Điều 27',
       });
+      // The line that confirms the expiry says why.
+      expect(
+        await scratch.db.stayEntryChange.findMany({
+          where: { entryId: entry.id, reason: { not: null } },
+        }),
+      ).toMatchObject([{ kind: 'CONFIRM_EXPIRY', reason: 'Khoản 2 Điều 27' }]);
       const continuation = await entryOf(result.continuation!.id);
       expect(continuation).toMatchObject({
         previousEntryId: entry.id,

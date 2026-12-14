@@ -1627,6 +1627,7 @@ export class StayRegisterService {
         kind: STAY_CHANGE_KIND.CONFIRM_EXPIRY,
         oldValue: expiryCellsOf(entry),
         newValue: expiryCellsOf(recorded),
+        reason: trimmed(input.decision.reason),
         changedById: actor.id,
       },
     });
@@ -1791,6 +1792,7 @@ export class StayRegisterService {
           recordStatus: recordedAs,
           ...expiryCellsOf(ended),
         },
+        reason,
         changedById: actor.id,
       },
     });
@@ -1972,6 +1974,7 @@ export class StayRegisterService {
             continuedByCode: continuation.code,
           }),
         },
+        reason,
         changedById: actor.id,
       },
     });
