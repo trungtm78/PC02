@@ -578,7 +578,9 @@ function statusOf(
 ): Prisma.StayEntryWhereInput['status'] | undefined {
   const chosen = oneOf(query.status);
   if (chosen) return chosen;
-  if (query.archived) return undefined;
+  // Rows named by their ids (the rows ticked on the list, for an export) are the person's own choice of rows: they keep
+  // whatever status and archive they have, and only the read policy limits them.
+  if (query.archived || query.ids?.length) return undefined;
   const tags = docThe(query.tk, KHAI_TIM_KIEM_SO_TAM_DINH_CHI);
   if (tags.some((tag) => TAGS_DECIDING_STATUS.has(tag.key))) return undefined;
   return StayEntryStatus.ACTIVE;
@@ -607,7 +609,11 @@ async function filterConditions(
   // A key left `undefined` is no condition for Prisma.
   const columns: Prisma.StayEntryWhereInput = {
     recordKind: query.recordKind,
-    archivedAt: query.archived ? { not: null } : null,
+    archivedAt: query.archived
+      ? { not: null }
+      : query.ids?.length
+        ? undefined
+        : null,
     status: statusOf(query),
     incidentId: query.incidentId,
     id: oneOf(query.ids),

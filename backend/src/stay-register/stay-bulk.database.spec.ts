@@ -1,4 +1,8 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  type InjectionToken,
+} from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { Prisma, StayEntry } from '@prisma/client';
@@ -111,6 +115,8 @@ run('bulk delete of the stay register on PostgreSQL', () => {
     const keys = [
       'read:SuspensionEntry',
       'read:DiscontinuationEntry',
+      // Reading an entry of the discontinuation register needs the case it is linked to to be readable.
+      'read:Case',
       'delete:SuspensionEntry',
     ];
     const permission: Record<string, string> = {};
@@ -173,6 +179,13 @@ run('bulk delete of the stay register on PostgreSQL', () => {
       controllers: [StayBulkController],
       providers: [
         StayBulkService,
+        // Other commands of the bulk controller (archive) are not used here: stubs for what it asks for beyond the service.
+        ...(
+          (Reflect.getMetadata('design:paramtypes', StayBulkController) ??
+            []) as InjectionToken[]
+        )
+          .filter((token) => token !== StayBulkService)
+          .map((token) => ({ provide: token, useValue: {} })),
         StayEntryQueryService,
         StayEntryCommandService,
         StayLimitationService,
@@ -238,6 +251,7 @@ run('bulk delete of the stay register on PostgreSQL', () => {
     ).map((u) => u.id);
     await db.auditLog.deleteMany({ where: { userId: { in: users } } });
     await db.stayEntry.deleteMany({ where: { code: own } });
+    await db.case.deleteMany({ where: { name: own } });
     await db.crime.deleteMany({ where: { code: own } });
     await db.userTeam.deleteMany({ where: { user: { username: own } } });
     await db.user.deleteMany({ where: { username: own } });
@@ -336,9 +350,19 @@ run('bulk delete of the stay register on PostgreSQL', () => {
 
     it('asks the permission of the register each row belongs to', async () => {
       await make('own');
+      // The register of the discontinuations takes cases only (the CHECK of the migration): a case entry.
+      const record = await scratch.db.case.create({
+        data: {
+          name: `${tag} case`,
+          assignedTeamId: id.A,
+          caseProvenance: 'DIRECT_DISCOVERY',
+        },
+      });
       await make('other-register', {
         register: 'DISCONTINUATION',
-        recordKind: 'INCIDENT',
+        recordKind: 'CASE',
+        caseId: record.id,
+        source: 'FROM_CASE',
       });
       const res = await post('deleter', [
         item('own'),

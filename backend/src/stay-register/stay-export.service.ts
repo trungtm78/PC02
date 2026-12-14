@@ -14,6 +14,7 @@ import {
 } from '../common/utils/scope-filter.util';
 import { ngayVN } from '../common/xuat-danh-sach/dinh-dang';
 import {
+  TRAN_XUAT_DANH_SACH,
   chonCotXuat,
   xuatDanhSachExcel,
   type SheetLienQuan,
@@ -90,6 +91,8 @@ export class StayExportService {
       tachCotXuat(columns),
     );
     const plan = await this.queries.exportPlan({ id: actor.id }, query, now);
+    // BR-24: the line first. A file that left the server with no line behind it is an export nobody can account for.
+    await this.recordBefore(actor, query, 'list', () => plan.count());
     let thresholds: Promise<AlertThresholds> | undefined;
     const today = todayInVietnam(now);
     const rows = async (ids: string[]): Promise<StayExportRow[]> => {
@@ -127,7 +130,6 @@ export class StayExportService {
       layIdTheoThuTu: (max) => plan.orderedIds(max),
       layDong: rows,
     });
-    await this.record(actor, query, 'list', written);
     return written;
   }
 
@@ -151,6 +153,7 @@ export class StayExportService {
       now,
       reach ?? {},
     );
+    await this.recordBefore(actor, query, 'full', () => plan.count());
     const sheets: SheetLienQuan<StayFullRow>[] = [
       {
         ten: 'Bị can',
@@ -190,7 +193,6 @@ export class StayExportService {
         }));
       },
     });
-    await this.record(actor, query, 'full', written);
     return written;
   }
 
@@ -202,6 +204,21 @@ export class StayExportService {
       tieuDe: title,
       phuDe: `Xuất ngày ${ngayVN(now)}`,
     };
+  }
+
+  /**
+   * The audit line, written BEFORE the file leaves the server. An export that will be refused (nothing to write, over
+   * the cap) leaves no line: the line says what was delivered.
+   */
+  private async recordBefore(
+    actor: StayActor,
+    query: StayListQuery,
+    kind: StayExportKind,
+    count: () => Promise<number>,
+  ): Promise<void> {
+    const rows = await count();
+    if (rows > 0 && rows <= TRAN_XUAT_DANH_SACH)
+      await this.record(actor, query, kind, rows);
   }
 
   /** The audit line of an export (BR-24): metadata only, never the filters nor a value of the register. */
