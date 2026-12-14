@@ -71,6 +71,8 @@ export const stayRegisterIo = {
     close: 'Đóng',
     cancel: 'Huỷ',
     back: 'Chọn lại tệp',
+    chooseAgain: 'Chọn lại tệp để nhập',
+    lostPreview: (file: string) => `Trang đã được tải lại nên bản xem trước của tệp "${file}" không còn. Chưa có gì được ghi từ bản xem trước này: chọn lại tệp để nhập.`,
     stepFile: 'Bước 1: chọn tệp',
     stepPreview: 'Bước 2: xem trước, chưa có gì được ghi',
     fileHint:

@@ -46,7 +46,7 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
 import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
-import { ImportDialog } from '@/features/stay-register/components/ImportDialog';
+import { ImportDialog, LostPreviewNotice } from '@/features/stay-register/components/ImportDialog';
 import { ImportHistoryDialog } from '@/features/stay-register/components/ImportHistoryDialog';
 import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
 import { ReviewDialog } from '@/features/stay-register/components/ReviewDialog';
@@ -482,6 +482,7 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
       )}
 
       {lifecycle.notice}
+      <LostPreviewNotice onChooseAgain={() => setImporting(true)} />
 
       {denied ? (
         <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4">

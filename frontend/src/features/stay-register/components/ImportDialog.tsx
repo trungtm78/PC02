@@ -8,7 +8,7 @@
  * The server keeps no copy of the file (it holds personal data), so the page being reloaded in the preview loses it: the
  * file is chosen again. The error file is built from the file sent again, which must be the one that was previewed.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { FKSelect } from '@/components/FKSelect';
@@ -50,6 +50,40 @@ const DEAD_PREVIEW_CODES = new Set([
 ]);
 
 type Busy = 'template' | 'preview' | 'confirm' | 'errors' | null;
+
+/** The name of the file whose preview is on screen. It is left behind only when the page is reloaded under it. */
+const PREVIEW_KEY = 'stay-import-preview';
+
+/** Said on the list after a reload took a preview away (AC-107): the file has to be chosen again. */
+export function LostPreviewNotice({ onChooseAgain }: { onChooseAgain: () => void }) {
+  const [lost, setLost] = useState(() => sessionStorage.getItem(PREVIEW_KEY));
+  // Said once: the next load of the page has nothing to say.
+  useEffect(() => sessionStorage.removeItem(PREVIEW_KEY), []);
+  if (lost === null) return null;
+  return (
+    <div
+      role="status"
+      data-testid="stay-import-lost"
+      className="mx-6 mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+    >
+      <AlertTriangle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
+      <p className="flex-1">{T.lostPreview(lost)}</p>
+      <button
+        type="button"
+        className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`}
+        onClick={() => {
+          setLost(null);
+          onChooseAgain();
+        }}
+      >
+        {T.chooseAgain}
+      </button>
+      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={() => setLost(null)}>
+        {T.close}
+      </button>
+    </div>
+  );
+}
 
 export interface ImportDialogProps {
   /** The register the dialog is opened from: its own sheet is chosen already (AC-56). */
@@ -116,6 +150,14 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ImportResult | null>(null);
+
+  // A reload runs no cleanup, so what is kept here tells the next page which preview was lost. Closing the box, going
+  // back to the file or importing it takes the name away.
+  useEffect(() => {
+    if (!preview || result) return;
+    sessionStorage.setItem(PREVIEW_KEY, preview.fileName);
+    return () => sessionStorage.removeItem(PREVIEW_KEY);
+  }, [preview, result]);
 
   const toChoose = useMemo(() => (preview ? rowsToChoose(preview) : []), [preview]);
   const blocked = useMemo(() => (preview ? blockedRows(preview) : []), [preview]);

@@ -56,7 +56,7 @@ import { suspensionColumns } from '@/features/stay-register/columns';
 import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
 import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
-import { ImportDialog } from '@/features/stay-register/components/ImportDialog';
+import { ImportDialog, LostPreviewNotice } from '@/features/stay-register/components/ImportDialog';
 import { ImportHistoryDialog } from '@/features/stay-register/components/ImportHistoryDialog';
 import { recordKindOfSheet, type ImportResult } from '@/features/stay-register/import.api';
 import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
@@ -476,6 +476,7 @@ export default function SuspensionRegisterListPage() {
       )}
 
       {lifecycle.notice}
+      <LostPreviewNotice onChooseAgain={() => setImporting(true)} />
 
       {denied ? (
         <div

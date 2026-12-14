@@ -67,6 +67,7 @@ beforeEach(() => {
   densities.list.mockReset().mockResolvedValue({ data: {} });
   densities.luu.mockReset().mockResolvedValue({ data: {} });
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe('import from Excel on the list', () => {
@@ -144,6 +145,55 @@ describe('import from Excel on the list', () => {
       expect(shown.every((q) => q.source === undefined)).toBe(true);
     });
     expect(screen.queryByTestId('stay-import-dialog')).toBeNull();
+  });
+
+  async function previewFile(name: string) {
+    fireEvent.click(await screen.findByTestId('stay-import'));
+    post.mockResolvedValueOnce({
+      data: {
+        previewId: 'pv-2',
+        expiresAt: '2026-12-14T10:30:00.000Z',
+        fileName: name,
+        sheet: 'Vụ việc TĐC',
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        sheets: [],
+        columns: [],
+        rows: [],
+        totals: { rows: 0, blockedRows: 0, errors: 0, warnings: 0, duplicates: 0 },
+        canConfirm: true,
+      },
+    });
+    fireEvent.change(screen.getByTestId('stay-import-file'), { target: { files: [new File([new Uint8Array(10)], name)] } });
+    fireEvent.click(screen.getByTestId('stay-import-preview'));
+    await screen.findByTestId('stay-import-step-preview');
+  }
+
+  it('says after a reload that the preview was lost and the file must be chosen again (AC-107)', async () => {
+    held.value = ['read:SuspensionEntry', 'import:SuspensionEntry'];
+    open();
+    await previewFile('so.xlsx');
+
+    // A reload runs no cleanup of the page that was on screen: a second page is loaded while the first is still there.
+    const reloaded = within(open().container);
+
+    const notice = await reloaded.findByTestId('stay-import-lost');
+    expect(notice).toHaveTextContent(T.import.lostPreview('so.xlsx'));
+    fireEvent.click(within(notice).getByRole('button', { name: T.import.chooseAgain }));
+    expect(await screen.findAllByTestId('stay-import-step-file')).toHaveLength(1);
+    expect(reloaded.queryByTestId('stay-import-lost')).toBeNull();
+  });
+
+  it('says nothing of a lost preview after the box was closed', async () => {
+    held.value = ['read:SuspensionEntry', 'import:SuspensionEntry'];
+    open();
+    await previewFile('so.xlsx');
+    fireEvent.click(screen.getByTestId('stay-import-cancel'));
+
+    const next = within(open().container);
+
+    await next.findByTestId('stay-import');
+    expect(next.queryByTestId('stay-import-lost')).toBeNull();
   });
 
   it('shows the history of imports only to who holds the import right (QR-27)', async () => {
