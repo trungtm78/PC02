@@ -1212,3 +1212,42 @@ describe('the columns and the row density a person keeps (AC-03)', () => {
     await waitFor(() => expect(densities.luu).toHaveBeenCalledWith('stay-suspension', 'gon'));
   });
 });
+
+// jsdom lays nothing out: these cases fix what the screen declares, the positions and heights are measured in Chromium.
+describe('reading a table much wider and longer than the screen (BH-15, BH-16, BH-17, BH-20)', () => {
+  const codeCell = async () => (await row('e1')).querySelectorAll('td')[1];
+  const codeHeader = () => screen.getAllByRole('columnheader')[1];
+
+  it('the code column is pinned after the actions, header and cells (BH-15)', async () => {
+    open();
+    const cell = await codeCell();
+    expect(cell).toHaveTextContent('TDC-2026-00001');
+    for (const pinned of [cell, codeHeader()]) {
+      expect(pinned.className).toMatch(/\bsticky\b/);
+      expect(pinned.style.left).toBe('calc(var(--be-rong-cot-thao-tac-hep))');
+    }
+  });
+
+  it('the rows scroll inside a frame under a header that stays (BH-16)', async () => {
+    open();
+    await row('e1');
+    const table = screen.getByRole('table');
+    expect(table.parentElement!.className).toMatch(/\bmax-h-\[/);
+    expect(table.querySelector('thead')!.className).toMatch(/\bsticky\b/);
+  });
+
+  it('in "Gọn" every data cell is held to one line, also those with their own classes (BH-17)', async () => {
+    densities.list.mockResolvedValue({ data: { 'stay-suspension': 'gon' } });
+    open();
+    const cells = [...(await row('e1')).querySelectorAll('td')].slice(1);
+    await waitFor(() => expect(cells[0].className).toContain('!whitespace-nowrap'));
+    for (const cell of cells) expect(cell.className).toContain('!whitespace-nowrap');
+  });
+
+  it('a code is never broken over two lines, at any density, and its column has room for it (BH-20)', async () => {
+    open();
+    const cell = await codeCell();
+    expect(cell.className).toMatch(/\bwhitespace-nowrap\b/);
+    expect(codeHeader().style.width).toBe('12rem');
+  });
+});

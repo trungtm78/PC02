@@ -16,6 +16,7 @@ export function SortableHeader({
   sort,
   onSort,
   width,
+  left,
   className,
   keoGian,
   anNhanTrenDienThoai,
@@ -25,6 +26,8 @@ export function SortableHeader({
   sort: Pick<SortState, 'sortBy' | 'sortOrder'>;
   onSort: (key: string) => void;
   width?: string;
+  /** Where a pinned header cell starts, when other pinned columns stand before it. */
+  left?: string;
   className?: string;
   /**
    * Cột chỉ chứa nút icon (Thao tác): trên điện thoại (≤767px) ẩn CHỮ tiêu đề để cột chỉ rộng bằng nút. Chữ vẫn nằm
@@ -42,7 +45,7 @@ export function SortableHeader({
     onVeMacDinh?: () => void;
   };
 }) {
-  const style = width ? { width } : undefined;
+  const style = width || left ? { width, left } : undefined;
   const nhan = anNhanTrenDienThoai ? <span className="max-md:sr-only">{label}</span> : label;
   // Tay nắm cần một gốc toạ độ. `relative` cho ô thường — NHƯNG KHÔNG cho ô ghim: `relative`
   // và `sticky` cùng là thuộc tính `position`, thêm `relative` vào ô ghim là ĐÈ MẤT `sticky`

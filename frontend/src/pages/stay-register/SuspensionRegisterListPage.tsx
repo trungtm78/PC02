@@ -4,8 +4,8 @@
  * Two tabs, one per kind of record, each with the number of its rows. The tag search over every column, the filter
  * panel (AC-06) and the order of a column narrow and arrange both tabs. All of it, with the tab and the page, lives in
  * the address (`stdc_*`), so it is still there after a record is opened and left again (AC-07). The columns shown, their
- * widths and order and the row density are kept per person; the actions of a row are pinned at the left, and a click on
- * a row does what the administrator set (AC-03, M-08). Shortcuts: Alt+N a new entry, Alt+R read again, Ctrl+K and "/"
+ * widths and order and the row density are kept per person; the actions and the code of a row are pinned at the left,
+ * the header stays while the rows scroll, and a click on a row does what the administrator set (AC-03, M-08). Shortcuts: Alt+N a new entry, Alt+R read again, Ctrl+K and "/"
  * the search box. What a person may read and do is decided by the server.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -145,7 +145,14 @@ export default function SuspensionRegisterListPage() {
       sticky: true,
       render: (r) => <RowActions registry={actions} row={r} ctx={context} tieuDe={L.list.actions.sheetTitle(r.code)} />,
     };
-    return [actionColumn, ...suspensionColumns(kind)];
+    // The code says which record a row is, so it stays with the actions while the other 17 columns scroll; it is one
+    // word, never broken over two lines.
+    const dataColumns = suspensionColumns(kind).map((c) =>
+      c.key === 'code'
+        ? { ...c, width: '12rem', sticky: true, cellClassName: `${c.cellClassName} whitespace-nowrap overflow-hidden text-ellipsis` }
+        : c,
+    );
+    return [actionColumn, ...dataColumns];
   }, [kind, mayEdit, navigate]);
   // The keys are literals: the gate of the server's list of tables reads them from the source.
   const layout = useBoCucCot('stay-suspension', columns);
@@ -416,6 +423,8 @@ export default function SuspensionRegisterListPage() {
                 }
                 fixedLayout
                 xuongDong
+                stickyHeader
+                compactOneLine
                 matDo={density}
                 onKeoGian={layout.datBeRong}
                 onVeMacDinhCot={layout.xoaBeRong}

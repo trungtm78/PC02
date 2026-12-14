@@ -9,7 +9,7 @@
  *
  * Mobile: defer to consumer (T16+) — current implementation desktop-first table.
  */
-import { useRef, type MouseEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { AlertCircle, Inbox, WifiOff, FilterX } from 'lucide-react';
 import {
   BulkSelectionHeaderCell,
@@ -56,6 +56,28 @@ const LOP_THU_GON_DIEN_THOAI = 'max-md:px-1';
 
 /** Bề rộng ô tick chọn nhiều dòng — khớp `w-10` ở `BulkSelectionColumn`. */
 const BE_RONG_O_TICK = '2.5rem';
+
+/**
+ * A pinned column after the first is pinned from `md` up: on a phone the first one plus this would take most of the
+ * frame. It is put back where it was (no offset), below the column still pinned.
+ */
+const PINNED_FROM_MD = 'max-md:relative max-md:!left-0 max-md:z-0';
+/** The frame of `stickyHeader`: as tall as the screen leaves, so its header and its scrollbar are both in view. */
+const FRAME_CLASS = 'overflow-auto max-h-[max(20rem,calc(100dvh-10rem))] scroll-pt-16';
+/** The header of that frame: opaque, rows pass under it; the line below is a shadow, a border would not stay. */
+const STICKY_HEADER_CLASS = `sticky top-0 z-[2] ${TABLE_HEADER_STICKY_BG} shadow-[0_1px_0_0_#e2e8f0]`;
+/**
+ * A cell of `compactOneLine`: the column's own classes stay, blocks its renderer stacks flow inline and the line is cut
+ * with "…". Only the first levels inside the cell are touched: a dialog drawn inside a cell (`.fixed`) keeps its layout.
+ */
+const ONE_LINE_CELL = [
+  '!whitespace-nowrap overflow-hidden text-ellipsis leading-5',
+  '[&>div]:inline [&>div>div:not(.fixed)]:inline [&>div>*+*:not(.fixed)]:ml-2',
+  '[&>span]:!whitespace-nowrap',
+  '[&>div>span]:!inline [&>div>span]:!whitespace-nowrap [&>div>span]:!leading-5',
+  '[&>div>div:not(.fixed)>span]:!inline [&>div>div:not(.fixed)>span]:!whitespace-nowrap [&>div>div:not(.fixed)>span]:!leading-5',
+  '[&>span>svg]:inline [&>div>span>svg]:inline',
+].join(' ');
 function doBeRong(w?: string): number {
   if (!w) return 150;
   const n = parseFloat(w);
@@ -108,7 +130,8 @@ export interface ColumnDef<TRow> {
    * Ghim cột này ở mép trái khi bảng cuộn ngang.
    *
    * Neo ở `left-10` vì ô tick đứng trước và rộng `w-10`. Chỉ dùng cho cột điều khiển (Thao
-   * tác) — ghim thừa một cột dữ liệu là che mất chính dữ liệu đang cuộn.
+   * tác) và cột định danh (Mã) — ghim thừa một cột dữ liệu là che mất chính dữ liệu đang cuộn.
+   * Several pinned columns stand side by side: each one starts where the earlier ones end, so their widths are theirs.
    */
   sticky?: boolean;
   /**
@@ -184,6 +207,13 @@ export interface TableProps<TRow, TId extends string | number = string> {
    * (mặc định); Đầy đủ = xuống dòng, Tóm tắt không kẹp. Truyền xuống ô Tóm tắt qua `MatDoContext`.
    */
   matDo?: MatDo;
+  /**
+   * The rows scroll inside a frame of bounded height, under a header that stays; the horizontal scrollbar is then at the
+   * foot of the frame and not at the end of the page. For a list much taller and wider than the screen.
+   */
+  stickyHeader?: boolean;
+  /** In the compact density, hold every data cell to one line, whatever its renderer stacks or its own classes say. */
+  compactOneLine?: boolean;
   sortBy?: string;
   /** Chiều đang sắp. Mặc định 'desc'. */
   sortOrder?: 'asc' | 'desc';
@@ -392,10 +422,17 @@ export function Table<TRow, TId extends string | number = string>({
   datTongBeRong,
   xuongDong,
   matDo = MAT_DO_MAC_DINH,
+  stickyHeader,
+  compactOneLine,
 }: TableProps<TRow, TId>) {
   const { tableId } = useListPageShellContext();
   // Khung cuộn của bảng — thanh cuộn ngang trên bám theo nó.
   const khungRef = useRef<HTMLDivElement>(null);
+  // Other rows (another page or order) are read from their top, not from where the last ones were left.
+  const firstKey = data.length > 0 ? String(rowKey(data[0])) : '';
+  useLayoutEffect(() => {
+    if (stickyHeader && khungRef.current) khungRef.current.scrollTop = 0;
+  }, [stickyHeader, firstKey]);
   // Ô ghim buộc phải có nền ĐỤC, nếu không nội dung cuộn bên dưới hiện xuyên qua. Nền phải
   // là nền THẬT của hàng chứ không phải màu cứng — xem chú thích ở `nenHang` bên dưới.
   // Neo SAU ô tick (`left-10` = bề rộng ô tick) chỉ khi bảng CÓ ô tick. Bảng không có ô tick mà vẫn neo ở `left-10`
@@ -404,7 +441,17 @@ export function Table<TRow, TId extends string | number = string>({
   const LOP_GHIM = bulkSelection ? 'sticky left-10 z-[1]' : 'sticky left-0 z-[1]';
   // Nền ô ghim: bám theo nền hàng thay vì khai màu riêng. Xem chú thích ở `nenHang`.
   const NEN_O_GHIM = 'bg-inherit';
+  // Where a later pinned column starts: after the tick column and the pinned ones before it. The first one keeps its
+  // class. An inline `left` wins over that class.
+  const pinnedWidths: string[] = bulkSelection ? [BE_RONG_O_TICK] : [];
+  const pinnedLeft = new Map<string, string>();
+  for (const col of columns) {
+    if (!col.sticky) continue;
+    if (pinnedWidths.length > (bulkSelection ? 1 : 0)) pinnedLeft.set(col.key, `calc(${pinnedWidths.join(' + ')})`);
+    pinnedWidths.push(col.width ?? '150px');
+  }
   const colSpan = columns.length + (bulkSelection ? 1 : 0);
+  const pinnedClass = (col: ColumnDef<TRow>) => `${LOP_GHIM}${pinnedLeft.has(col.key) ? ` ${PINNED_FROM_MD}` : ''}`;
   // Only show count when table is ready — during loading data holds stale rows
   // from the previous fetch (parents don't reset rows to [] before refetch).
   // headingId: when sectionTitle is provided, the h2 serves as the accessible
@@ -452,12 +499,18 @@ export function Table<TRow, TId extends string | number = string>({
       : undefined;
   // Mật độ "Gọn": mỗi ô một dòng (TABLE_CELL cắt bằng dấu …) — cán bộ tự chọn để xem được nhiều hồ sơ.
   const oMacDinh = xuongDong && matDo !== 'gon' ? TABLE_CELL_WRAP : TABLE_CELL;
+  const oneLine = compactOneLine && matDo === 'gon';
 
   // state === 'ready'
   return (
     <StateCard {...cardProps}>
       {xuongDong && <ThanhCuonNgangTren khung={khungRef} />}
-      <div ref={khungRef} className={TABLE_WRAPPER}>
+      <div
+        ref={khungRef}
+        className={stickyHeader ? FRAME_CLASS : TABLE_WRAPPER}
+        // What the keyboard focuses is brought out from under the pinned columns, not left behind them.
+        style={stickyHeader && pinnedWidths.length > 0 ? { scrollPaddingLeft: `calc(${pinnedWidths.join(' + ')})` } : undefined}
+      >
         <table
           id={tableId}
           className={`${TABLE_BASE}${fixedLayout ? ' table-fixed' : ''}`}
@@ -472,7 +525,7 @@ export function Table<TRow, TId extends string | number = string>({
               {totalCount != null ? ` — ${totalCount} bản ghi` : ''}
             </caption>
           )}
-          <thead className={TABLE_HEADER}>
+          <thead className={stickyHeader ? STICKY_HEADER_CLASS : TABLE_HEADER}>
             <tr>
               {bulkSelection && (
                 <BulkSelectionHeaderCell
@@ -489,9 +542,10 @@ export function Table<TRow, TId extends string | number = string>({
                   sort={{ sortBy, sortOrder: sortOrder ?? 'desc' }}
                   onSort={onSort ? (key) => onSort(key, col.sortFirst) : () => {}}
                   width={col.width}
+                  left={pinnedLeft.get(col.key)}
                   anNhanTrenDienThoai={col.thuGonTrenDienThoai}
                   className={`${col.headerClassName ?? TABLE_HEADER_CELL} ${
-                    col.sticky ? `${LOP_GHIM} ${TABLE_HEADER_STICKY_BG}` : ''
+                    col.sticky ? `${pinnedClass(col)} ${TABLE_HEADER_STICKY_BG}` : ''
                   } ${col.thuGonTrenDienThoai ? LOP_THU_GON_DIEN_THOAI : ''}`.trim()}
                   keoGian={
                     onKeoGian && !col.khongDoiBeRong
@@ -568,8 +622,9 @@ export function Table<TRow, TId extends string | number = string>({
                     <td
                       key={col.key}
                       className={`${col.cellClassName ?? oMacDinh} ${
-                        col.sticky ? `${LOP_GHIM} ${NEN_O_GHIM}` : ''
-                      } ${col.thuGonTrenDienThoai ? LOP_THU_GON_DIEN_THOAI : ''}`.trim()}
+                        col.sticky ? `${pinnedClass(col)} ${NEN_O_GHIM}` : ''
+                      } ${col.thuGonTrenDienThoai ? LOP_THU_GON_DIEN_THOAI : oneLine ? ONE_LINE_CELL : ''}`.trim()}
+                      style={pinnedLeft.has(col.key) ? { left: pinnedLeft.get(col.key) } : undefined}
                     >
                       <MatDoContext.Provider value={matDo}>{col.render(row)}</MatDoContext.Provider>
                     </td>
