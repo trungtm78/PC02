@@ -8,6 +8,7 @@ const SCRATCH_DATABASES = [
   '/pc02_dynamic_reports_test',
   '/pc02_goiy_scope_test',
   '/pc02_unit_chart_test',
+  '/pc02_lane_e_test',
 ];
 
 export interface ScratchDatabase {
