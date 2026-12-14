@@ -27,7 +27,14 @@ import { registerSubjectOf, stayReadWhere } from './stay-entry-query.service';
  * the officer of a readable entry, even one whose account is locked: the form offers the active ones; an entry whose
  * case hides the officer from the reader gives none). For a reach without limit, every active account too. Of each
  * officer's teams, only those within the reach are named.
+ *
+ * `importBatches`: the Excel imports that added or changed at least one entry the person can read, newest first: the
+ * box "Lượt nhập" of the filter panel (AC-06). Only the id and the moment travel; who imported which file is the
+ * history of imports, for who may import.
  */
+/** The imports the filter offers at most: the newest ones. */
+const BATCH_CHOICES = 100;
+
 export async function stayChoices(
   db: PrismaService,
   register: StayRegisterKind,
@@ -81,7 +88,22 @@ export async function stayChoices(
     orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { username: 'asc' }],
   });
   const changes = may.canCreate || may.canEdit;
+  const wrote = {
+    action: { in: ['ADDED' as const, 'UPDATED' as const] },
+    entry: readable,
+  };
+  const importBatches = await db.stayImportBatch.findMany({
+    where: {
+      register,
+      kind: 'EXCEL',
+      OR: [{ rows: { some: wrote } }, { createdEntries: { some: readable } }],
+    },
+    select: { id: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+    take: BATCH_CHOICES,
+  });
   return {
+    importBatches,
     ...may,
     units: teams.map((team) => ({
       ...team,

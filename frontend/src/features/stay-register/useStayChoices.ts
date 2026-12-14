@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import type { FKOption } from '@/components/FKSelect';
 import { useCrimeOptions } from '@/hooks/useCrimeOptions';
 import { toOfficerOptions } from '@/hooks/useOfficerOptions';
+import { formatVNDateTime } from '@/lib/dates';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRegisterKind, type StayRecordKind } from '@/shared/enums/generated';
 import type { StayChoicesResponse } from './types';
@@ -51,6 +52,9 @@ export function useStayRegisterChoices(register: StayRegisterKind) {
       const active = new Set(accounts.filter((a) => a.isActive).map((a) => a.id));
       const option = (unit: (typeof units)[number]): FKOption => ({ value: unit.id, label: unit.name });
       return {
+        importBatches: rowsOf<NonNullable<StayChoicesResponse['importBatches']>[number]>(body?.importBatches).map(
+          (batch): FKOption => ({ value: batch.id, label: L.list.filters.batchAt(formatVNDateTime(batch.createdAt)) }),
+        ),
         units: units.map(option),
         writableUnits: units.filter((unit) => unit.writable).map(option),
         officers,
@@ -102,6 +106,7 @@ export function useStayFilterChoices(register: StayRegisterKind = StayRegisterKi
       custodyOfficerId: choices.data?.officers ?? [],
       fileStatusId: fileStatus.options,
       resolutionResultId: results.options,
+      importBatchId: choices.data?.importBatches ?? [],
     },
     /** A list that failed to load is not a list with nothing in it. */
     failed: reads.some((read) => read.isError),

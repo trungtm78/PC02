@@ -223,6 +223,31 @@ run('The choices of the stay registers are bounded by the read reach', () => {
       });
     }
 
+    // Two Excel imports of the register, one of an entry of team 1 and one of an entry of team 2; a third that only
+    // skipped its rows, and so has nothing to list.
+    for (const [key, entryKey, action] of [
+      ['ofT1', 'lent', 'ADDED'],
+      ['ofT2', 'cb2', 'UPDATED'],
+      ['skipped', 'gone', 'SKIPPED'],
+    ] as const) {
+      const entry = await db.stayEntry.findUniqueOrThrow({
+        where: { code: `${tag}-${entryKey}` },
+        select: { id: true },
+      });
+      id[`batch-${key}`] = (
+        await db.stayImportBatch.create({
+          data: {
+            kind: 'EXCEL',
+            register: 'SUSPENSION',
+            fileName: `${tag}-${key}.xlsx`,
+            createdById: id.admin,
+            rows: { create: { entryId: entry.id, action } },
+          },
+        })
+      ).id;
+      name[id[`batch-${key}`]] = key;
+    }
+
     AuthzService.enforceAvailable = true;
     authz = new AuthzService(enforced(db) as never);
     scopes = new AuthzScopeService(authz);
@@ -290,6 +315,7 @@ run('The choices of the stay registers are bounded by the read reach', () => {
     authz?.onModuleDestroy();
     const own = { startsWith: tag };
     await db.stayEntry.deleteMany({ where: { code: own } });
+    await db.stayImportBatch.deleteMany({ where: { fileName: own } });
     await db.userPermissionOverride.deleteMany({
       where: { reason: `${tag} spec` },
     });
@@ -317,6 +343,22 @@ run('The choices of the stay registers are bounded by the read reach', () => {
         'tree',
       ],
     });
+  });
+
+  it('the import batches offered are those that wrote an entry the person reads (AC-06)', async () => {
+    const batches = async (who: string) => {
+      const res = await request(app.getHttpServer() as App)
+        .get('/stay-register/choices?register=SUSPENSION')
+        .set('x-user', id[who])
+        .expect(200);
+      return (res.body as { importBatches: { id: string }[] }).importBatches
+        .filter((batch) => name[batch.id])
+        .map((batch) => name[batch.id])
+        .sort();
+    };
+    expect(await batches('tree')).toEqual(['ofT1']);
+    expect(await batches('leader')).toEqual(['ofT1', 'ofT2']);
+    expect(await batches('fresh')).toEqual([]);
   });
 
   it('own entries only: no unit, the officers of those entries and oneself', async () => {

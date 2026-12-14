@@ -1051,6 +1051,21 @@ describe('the filter panel (AC-06)', () => {
     expect(where()).toBe('/so-tam-dinh-chi');
   });
 
+  it('the import batches the server names are offered in the box "Lượt nhập", by when they were imported (AC-06)', async () => {
+    get.mockImplementation((url, config) =>
+      url === '/stay-register/choices'
+        ? Promise.resolve({ data: { units: [], officers: [], importBatches: [{ id: 'batch-000123', createdAt: '2026-12-14T03:30:00.000Z' }] } })
+        : choices(url, config),
+    );
+    open();
+    await row('e1');
+    fireEvent.click(await screen.findByTestId('filter-luot-nhap-trigger'));
+    fireEvent.click(await screen.findByTestId('filter-luot-nhap-option-batch-000123'));
+    expect(screen.getByTestId('filter-luot-nhap-chip-batch-000123')).toHaveTextContent('Nhập lúc 10:30:00 14/12/2026');
+    apply();
+    await waitFor(() => expect(lastQuery()).toMatchObject({ importBatchId: ['batch-000123'] }));
+  });
+
   it('a list of choices that failed to load is said as such, with a retry', async () => {
     get.mockImplementation((url) => (url === '/stay-register/choices' ? Promise.reject(new Error('down')) : choices(url)));
     open();

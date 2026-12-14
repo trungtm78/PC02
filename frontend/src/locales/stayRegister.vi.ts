@@ -191,6 +191,7 @@ export const stayRegister = {
       },
       /** A batch has no name to show yet (the import history comes later): the end of its id tells batches apart. */
       batch: (id: string) => `Lượt ${id.slice(-6)}`,
+      batchAt: (when: string) => `Nhập lúc ${when}`,
       reversed: {
         decisionDate: 'Ngày quyết định "từ" đang sau ngày "đến". Sửa một trong hai ngày.',
         limitationEnds: 'Ngày hết thời hiệu "từ" đang sau ngày "đến". Sửa một trong hai ngày.',

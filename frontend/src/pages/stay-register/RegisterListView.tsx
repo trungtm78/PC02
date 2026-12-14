@@ -377,9 +377,15 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   const reversed = reversedRanges(listFilters.draft);
   // A range of the address is said outside the panel, which is closed when the screen opens; the panel says the rest.
   const reversedInAddress = reversedRanges(applied);
-  // No list of import batches to choose from: the box only shows the batches the address already names.
-  const batches = applied.importBatchId ?? [];
-  const showBatches = batches.length > 0 || !!listFilters.draft.importBatchId?.length;
+  // The batches the server names; one the address names and the server does not (yet) keeps its place in the box.
+  const known = choices.options.importBatchId;
+  const batchOptions = [
+    ...known,
+    ...(applied.importBatchId ?? [])
+      .filter((id) => !known.some((batch) => batch.value === id))
+      .map((id) => ({ value: id, label: L.list.filters.batch(id) })),
+  ];
+  const showBatches = batchOptions.length > 0 || !!listFilters.draft.importBatchId?.length;
   // The suggestions of the tag box are the columns shown, in their order: a hidden column leaves the suggestions.
   const searchFields = useMemo(
     () => truongGoiY(layout.visibleColumns, TIM_KIEM_SO_TAM_DINH_CHI),
@@ -573,7 +579,7 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
               }
               dynamicOptions={{
                 ...choices.options,
-                importBatchId: batches.map((id) => ({ value: id, label: L.list.filters.batch(id) })),
+                importBatchId: batchOptions,
               }}
               hiddenKeys={showBatches ? undefined : ['importBatchId']}
             >
