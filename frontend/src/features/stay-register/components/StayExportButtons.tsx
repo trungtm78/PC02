@@ -49,6 +49,7 @@ export function StayExportButtons({
         tenDuPhong={T.export.fileName.list}
         nhanRieng={T.export.list}
         testId="stay-export-list"
+        doneMessage={T.export.done}
       />
       <NutXuatTheoBoLoc
         duongDan="/stay-register/export/layout"
@@ -62,6 +63,7 @@ export function StayExportButtons({
         nhanRieng={T.export.layout}
         goiY={T.export.layoutHint}
         testId="stay-export-layout"
+        doneMessage={T.export.done}
       />
       {canExportFull && (
         <NutXuatTheoBoLoc
@@ -76,6 +78,7 @@ export function StayExportButtons({
           nhanRieng={T.export.full}
           goiY={T.export.fullHint}
           testId="stay-export-full"
+          doneMessage={T.export.done}
         />
       )}
     </>

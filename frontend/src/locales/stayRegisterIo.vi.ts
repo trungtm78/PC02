@@ -6,6 +6,7 @@
  */
 export const stayRegisterIo = {
   export: {
+    done: "Đã tải tệp Excel về máy.",
     list: 'Xuất Excel (đang xem)',
     full: 'Xuất Excel (mọi trường)',
     layout: 'Xuất theo mẫu sổ',

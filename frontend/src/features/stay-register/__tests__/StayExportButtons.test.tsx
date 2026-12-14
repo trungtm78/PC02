@@ -91,6 +91,21 @@ describe('the Excel exports of a register list', () => {
     expect(screen.queryByTestId('stay-export-full')).not.toBeInTheDocument();
   });
 
+  it('says in words that the file was made, and says it anew for the next export', async () => {
+    draw();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('stay-export-list'));
+    expect(await screen.findByRole('status')).toHaveTextContent(T.export.done);
+  });
+
+  it('says nothing was made when the export is refused', async () => {
+    apiGet.mockRejectedValue(new Error('no'));
+    draw();
+    fireEvent.click(screen.getByTestId('stay-export-list'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('applies the pending filter change first, then exports (the file matches the screen)', () => {
     const onApply = vi.fn();
     draw({ hasUnappliedChanges: true, onApply });
