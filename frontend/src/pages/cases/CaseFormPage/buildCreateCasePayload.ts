@@ -144,20 +144,11 @@ export interface CreateCasePayload {
   ngayTachVuAn?: string | null;
   soQDTachHanhVi?: string | null;
   ngayTachHanhVi?: string | null;
-  soQDDinhChiVuAn?: string | null;
-  ngayDinhChiVuAn?: string | null;
   chuyenVuAnChoCQK?: string | null;
   soBanAnCoHieuLuc?: string | null;
   ngayBanAnCoHieuLuc?: string | null;
-  canCuTamDinhChiVuAn?: string | null;
-  canCuPhucHoiVuAn?: string | null;
-  // PR-3 — tab "Vụ án TĐC"
-  soQuyetDinhTamDinhChi?: string | null;
-  ngayTamDinhChi?: string | null;
-  lyDoTamDinhChiVuAn?: string[];
-  ngayHetThoiHieu?: string | null;
-  soQuyetDinhPhucHoi?: string | null;
-  ngayPhucHoi?: string | null;
+  // The decision cells of the register (suspension, discontinuance, restoration, limitation) are not part of this
+  // payload: the register writes them (BR-21, AC-R06).
   tdcKhacPhucLyDoBienPhap?: string | null;
   tdcKhacPhucBienBan?: string | null;
 
@@ -435,22 +426,11 @@ export function buildCreateCasePayload(
   payload.ngayTachVuAn =        oHeCu(formData.ngayTachVuAn);
   payload.soQDTachHanhVi =      oHeCu(formData.soQDTachHanhVi);
   payload.ngayTachHanhVi =      oHeCu(formData.ngayTachHanhVi);
-  payload.soQDDinhChiVuAn =     oHeCu(formData.soQDDinhChiVuAn);
-  payload.ngayDinhChiVuAn =     oHeCu(formData.ngayDinhChiVuAn);
   payload.chuyenVuAnChoCQK =    oHeCu(formData.chuyenVuAnChoCQK);
   payload.soBanAnCoHieuLuc =    oHeCu(formData.soBanAnCoHieuLuc);
   payload.ngayBanAnCoHieuLuc =  oHeCu(formData.ngayBanAnCoHieuLuc);
-  payload.canCuTamDinhChiVuAn = oHeCu(formData.canCuTamDinhChiVuAn);
-  payload.canCuPhucHoiVuAn =    oHeCu(formData.canCuPhucHoiVuAn);
-  // PR-3 — tab "Vụ án TĐC" (chỉ gửi khi có giá trị; tránh ghi đè workflow auto-set)
-  payload.soQuyetDinhTamDinhChi =   oHeCu(formData.soQuyetDinhTamDinhChi);
-  payload.ngayTamDinhChi =          oHeCu(formData.ngayTamDinhChi);
-  if (formData.lyDoTamDinhChiVuAn?.length || options?.includeClearedArrays) {
-    payload.lyDoTamDinhChiVuAn = formData.lyDoTamDinhChiVuAn ?? [];
-  }
-  payload.ngayHetThoiHieu =         oHeCu(formData.ngayHetThoiHieu);
-  payload.soQuyetDinhPhucHoi =      oHeCu(formData.soQuyetDinhPhucHoi);
-  payload.ngayPhucHoi =             oHeCu(formData.ngayPhucHoi);
+  // Tab "Vụ án TĐC": the cells of the register's decisions are shown read-only and not sent (BR-21, AC-R06); what the
+  // officer writes there himself is the remedy of the reason.
   payload.tdcKhacPhucLyDoBienPhap = oHeCu(formData.tdcKhacPhucLyDoBienPhap);
   payload.tdcKhacPhucBienBan =      oHeCu(formData.tdcKhacPhucBienBan);
   // PR-M2: ghi chú tự do + tội danh khác (multi)

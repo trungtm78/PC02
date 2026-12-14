@@ -100,12 +100,14 @@ describe('IncidentFormPage — lý do không khởi tố qua CatalogSelect (PR-1
     expect(screen.getByText(/đại xá/)).toBeInTheDocument();
   });
 
-  it('PR-2: lyDoTamDinhChiVuViec render qua CatalogSelect (cat-{code}) trong section TĐC', async () => {
+  it('PR-2: lyDoTamDinhChiVuViec is a read-only cell on the TĐC tab, written by the register only (AC-R06)', async () => {
     await renderForm();
-    // Ô căn cứ tạm đình chỉ nay ở tab "Vụ việc TĐC" theo đúng bố cục hệ cũ.
     fireEvent.click(screen.getByTestId('tab-nut-incident-tdc'));
-    expect(await screen.findByTestId('cat-CHUA_CO_KET_QUA_GIAM_DINH')).toBeInTheDocument();
-    expect(screen.getByTestId('cat-BAT_KHA_KHANG')).toBeInTheDocument();
+    expect(await screen.findByTestId('register-owned-lyDoTamDinhChiVuViec')).toBeInTheDocument();
+    expect(screen.getByTestId('field-lyDoTamDinhChiVuViec')).toHaveAttribute('aria-readonly', 'true');
+    // No option can be picked from here any more.
+    expect(screen.queryByTestId('cat-CHUA_CO_KET_QUA_GIAM_DINH')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('cat-BAT_KHA_KHANG')).not.toBeInTheDocument();
   });
 });
 

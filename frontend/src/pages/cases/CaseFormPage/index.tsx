@@ -62,7 +62,6 @@ import { CaseFieldPolicyProvider, nativeFieldAllowed, omitDeniedNativeFields, ty
 import { hydrateFormFromUrl } from "./hydrateFormFromUrl"; // PR 3 + hotfix #112
 import { PreSaveSummaryModal } from "./PreSaveSummaryModal"; // PR 3 v0.38.2.0
 import { mergeCaseApiToFormData } from "./mergeCaseApiToFormData";
-import { decisionBaseline, omitUnchangedDecisionCells, type DecisionBaseline } from "./decisionCells";
 import { loadCaseMediaDocuments, prepareMediaFile, uploadPendingMedia } from './media-upload';
 import { taiMucConDaCo } from "./taiMucConDaCo";
 import type { MucDaCo } from "./tabs";
@@ -209,8 +208,6 @@ function CaseFormPage() {
   // [codex P2] guard in-flight đồng bộ: chặn lượt lưu thứ 2 chồng lấn (đổi intent / double-submit)
   // trước khi setIsSaving kịp disable nút.
   const savingRef = useRef(false);
-  // The decision cells as the case held them when read or last saved: an edit sends only those the person changed.
-  const decisionBaselineRef = useRef<DecisionBaseline | null>(null);
 
   const [formData, setFormData] = useState<CaseFormData>(INITIAL_FORM_DATA);
   const manualCaseCodeInput = manualCaseCode || (isEditMode && !!formData.caseCode && !/^\d{4}-\d+$/.test(formData.caseCode));
@@ -384,7 +381,6 @@ function CaseFormPage() {
         // caseProvenance + linkedPetitionId + linkedIncidentId + sourceDocumentNote
         // which were previously omitted (caused PUT 400 on EditMode submit).
         setFormData((prev) => mergeCaseApiToFormData(d, prev));
-        decisionBaselineRef.current = decisionBaseline(d as Record<string, unknown>);
         setRecordUpdatedAt((d.updatedAt as string) ?? null);
         setLegacyRaw((d.legacyRaw as Record<string, unknown>) ?? null);
         setMetaState((d.metadata as Record<string, unknown>) ?? {});
@@ -537,13 +533,9 @@ function CaseFormPage() {
       let savedUpdatedAt: string | undefined;
       if (id || createdId) {
         savedId = id ?? createdId;
-        // Decision cells sent back as loaded would be judged as of an earlier decision: only the changed ones go.
-        const body = decisionBaselineRef.current ? omitUnchangedDecisionCells(payload, decisionBaselineRef.current) : payload;
-        const res = await api.put(`/cases/${savedId}`, { ...body, expectedUpdatedAt: recordUpdatedAt ?? undefined });
+        const res = await api.put(`/cases/${savedId}`, { ...payload, expectedUpdatedAt: recordUpdatedAt ?? undefined });
         const saved = (res?.data as { data?: Record<string, unknown> & { updatedAt?: string } } | undefined)?.data;
         savedUpdatedAt = saved?.updatedAt;
-        // Only a whole case read back moves the baseline; a bare stamp says nothing of the cells.
-        if (saved && typeof saved.id === 'string') decisionBaselineRef.current = decisionBaseline(saved);
       } else {
         const res = await api.post("/cases", { ...payload, ...ocr.bindingForSave() });
         // Envelope {success, data:{id,updatedAt}} (cases.service.create) → bắt id + updatedAt.
@@ -785,7 +777,7 @@ function CaseFormPage() {
   // ─── Shared tab props ──────────────────────────────────────────────────
 
   const readableFormData = { ...INITIAL_FORM_DATA, ...omitDeniedNativeFields(formData as unknown as Record<string, unknown>, nativePolicies, 'readable') } as CaseFormData;
-  const tabProps = { formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, isCreateMode: !(id || createdId), ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
+  const tabProps = { formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, isCreateMode: !(id || createdId), caseId: id ?? createdId ?? undefined, ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
 
   // ─── Render ────────────────────────────────────────────────────────────
 

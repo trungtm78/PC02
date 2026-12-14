@@ -385,6 +385,8 @@ export interface TabProps {
   isCreateMode?: boolean;
   /** Notes shown under fields that were filled from scanned images, by field. */
   ocrNotes?: Record<string, React.ReactNode>;
+  /** The saved case, for the link to its register entry on the cells the register writes; absent while creating. */
+  caseId?: string;
 }
 
 export const INITIAL_FORM_DATA: CaseFormData = {

@@ -1,5 +1,6 @@
 import type { CaseDraftState } from "./draft-identity";
-import type { Evidence, Subject } from "./types";
+import { CASE_REGISTER_OWNED_FIELDS } from "@/features/stay-register/registerOwnedFields";
+import { INITIAL_FORM_DATA, type Evidence, type Subject } from "./types";
 
 export interface CaseCloneState extends CaseDraftState {
   originalDecisionNumber: string;
@@ -94,6 +95,9 @@ export function cloneCaseState(
   cloned.formData.expectedPetitionUpdatedAt = "";
   cloned.formData.expectedIncidentUpdatedAt = "";
   cloned.formData.autoLinkedIncidentId = "";
+  // The decisions of the register belong to the case they were made on: the copy starts with none (BR-21, AC-R06).
+  for (const field of CASE_REGISTER_OWNED_FIELDS)
+    Object.assign(cloned.formData, { [field]: INITIAL_FORM_DATA[field as keyof typeof INITIAL_FORM_DATA] });
   cloned.subjects = cloned.subjects.map((subject, index) => ({
     ...subject,
     id: newId("subject", index),

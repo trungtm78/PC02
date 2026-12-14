@@ -104,7 +104,6 @@ export function buildIncidentPayload(
     soQDPhanCongNguonTin: oHeCu(formData.soQDPhanCongNguonTin),
     ngayQDPhanCongNguonTin: oHeCu(formData.ngayQDPhanCongNguonTin),
     canCuKhongKhoiTo: oHeCu(formData.canCuKhongKhoiTo),
-    canCuTamDinhChi: oHeCu(formData.canCuTamDinhChi),
     phanLoaiDanSuText: oHeCu(formData.phanLoaiDanSuText),
     ketQuaXuLy: oHeCu(formData.ketQuaXuLy),
     loaiKetQua: oHeCu(formData.loaiKetQua),
@@ -112,18 +111,13 @@ export function buildIncidentPayload(
     nguoiQuyetDinh: oHeCu(formData.nguoiQuyetDinh),
     // Mang rong = can bo da bo het lua chon. Bo khoa thi lua chon cu o lai.
     lyDoKhongKhoiTo: formData.lyDoKhongKhoiTo,
-    lyDoTamDinhChiVuViec: formData.lyDoTamDinhChiVuViec,
-    lyDoTamDinhChi: oHeCu(formData.lyDoTamDinhChi),
     tinhTrangHoSo: oHeCu(formData.tinhTrangHoSo),
     tinhTrangThoiHieu: oHeCu(formData.tinhTrangThoiHieu),
     tienDoKhacPhucTDC: oHeCu(formData.tienDoKhacPhucTDC),
     tdcKhacPhucLyDoBienPhap: oHeCu(formData.tdcKhacPhucLyDoBienPhap),
     tdcKhacPhucBienBan: oHeCu(formData.tdcKhacPhucBienBan),
-    soQuyetDinhTamDinhChiVV: oHeCu(formData.soQuyetDinhTamDinhChiVV),
-    ngayTamDinhChiVV: oHeCu(formData.ngayTamDinhChiVV),
-    soQuyetDinhPhucHoiVV: oHeCu(formData.soQuyetDinhPhucHoiVV),
-    ngayPhucHoiVV: oHeCu(formData.ngayPhucHoiVV),
-    ngayHetThoiHieuVV: oHeCu(formData.ngayHetThoiHieuVV),
+    // The decision cells of the register (suspension, restoration, reasons, basis, limitation) are shown read-only and
+    // not sent: the register writes them (BR-21, AC-R06, AC-115).
     soQDKhongKhoiTo: oHeCu(formData.soQDKhongKhoiTo),
     ngayQDKhongKhoiTo: oHeCu(formData.ngayQDKhongKhoiTo),
     xacDinhVuViecTamDung: formData.xacDinhVuViecTamDung,

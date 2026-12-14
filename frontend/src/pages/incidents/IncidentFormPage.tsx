@@ -56,9 +56,12 @@ import { useQuickCreateDirectoryModalSafe } from "@/features/_shared/modals/useQ
 import { useFormShortcuts } from "@/hooks/useFormShortcuts";
 import { useFormErrorNavigation } from "@/hooks/useFormErrorNavigation";
 import { useDeleteResourceModalSafe } from "@/features/_shared/modals/DeleteResourceModalContext";
-import { IncidentStatus } from "@/shared/enums/generated";
+import { IncidentStatus, StayRecordKind } from "@/shared/enums/generated";
 import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
 import { RegisterLinkBanner } from "@/features/stay-register/components/RegisterLinkBanner";
+import { RegisterOwnedNotice } from "@/features/stay-register/components/RegisterOwnedNotice";
+import { registerOwnedOverrides } from "@/features/stay-register/components/registerOwnedOverrides";
+import { INCIDENT_REGISTER_OWNED_FIELDS, registerOwnedItems } from "@/features/stay-register/registerOwnedFields";
 import { stayRegister as stayRegisterTexts } from "@/locales/stayRegister.vi";
 import { EntityDocumentsTab } from "@/components/documents/EntityDocumentsTab";
 import {
@@ -378,6 +381,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       </div>
     ),
   };
+  // The cells the registers write (BR-21, AC-R06): read-only on the tab that has them, never sent.
+  const registerOwnedOnTab = registerOwnedItems(INCIDENT_LEGACY_SPEC.layout[tabDangMo], INCIDENT_REGISTER_OWNED_FIELDS);
+  const registerOwnedCells = registerOwnedOverrides(
+    registerOwnedOnTab,
+    (field) => INCIDENT_LEGACY_SPEC.read(formData, field as IncidentFieldPath),
+    (item) => (item.field === "lyDoTamDinhChiVuViec" ? "LY_DO_TAM_DINH_CHI_VU_VIEC" : undefined),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Trạng thái bản ghi (edit) — để gate phím tắt Xóa (F3) theo rule danh sách (chỉ TIEP_NHAN).
   const [recordStatus, setRecordStatus] = useState("");
@@ -1229,7 +1239,12 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             tabId={tabDangMo}
             formData={formData}
             setFormData={setFormData}
-            renderOverride={oRieng}
+            renderOverride={{ ...oRieng, ...registerOwnedCells }}
+            pinnedTop={
+              registerOwnedOnTab.length > 0 ? (
+                <RegisterOwnedNotice kind={StayRecordKind.INCIDENT} recordId={isEditMode ? id : undefined} />
+              ) : undefined
+            }
             oAn={O_CUA_SO_TDC}
             nhom={NHOM_O_VU_VIEC}
             oDangLoi={oDangLoi}

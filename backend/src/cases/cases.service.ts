@@ -76,6 +76,7 @@ import { StayRuleError } from '../stay-register/stay-errors';
 import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { legacyBasisText } from '../stay-register/stay-record-columns';
 import { assertSanity } from '../stay-register/stay-entry.rules';
+import { CASE_REGISTER_COLUMNS } from '../stay-register/stay-status-writers.allowlist';
 import { assertCaseCreatedOutsideStay } from '../stay-register/stay-case-creation.rules';
 import {
   calendarDay,
@@ -329,6 +330,16 @@ function takeColumn<T>(
   const value = data[column] as T | undefined;
   delete data[column];
   return value;
+}
+
+/**
+ * Leaves the columns of the register out of an edit that moves no status (BR-21, AC-R06): the register's door writes
+ * them, nothing else does. A body that still carries them (an old screen sends every column back) is not refused, it
+ * is saved without them. An edit that moves the status is judged by `planStayMove`, which takes the cells it needs.
+ */
+function leaveOutRegisterColumns(data: Prisma.CaseUncheckedUpdateInput): void {
+  for (const column of CASE_REGISTER_COLUMNS)
+    delete (data as Record<string, unknown>)[column];
 }
 
 // ─── UTDT pure helpers (exported for testing) ────────────────────────────────
@@ -3691,6 +3702,9 @@ export class CasesService {
             tx,
             { kind: StayRecordKind.CASE, id },
             {
+        // After the governed-columns check above, which still tells an adopted case from a change it may not make.
+        if (dto.status === undefined || dto.status === currentCase.status)
+          leaveOutRegisterColumns(updateData);
               id: actorId,
               ipAddress: meta?.ipAddress,
               userAgent: meta?.userAgent,

@@ -797,14 +797,15 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(after.soLanTamDinhChi).toBe(1);
     });
 
-    it('may change the deadline and the suspension columns of a case that is not suspended, without a status', async () => {
+    it('may change the deadline of a case that is not suspended, without a status; the suspension columns sent with it are left out (BR-21)', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       const { after, history: rows } = await apply(caseId, {
         ...SUSPENSION,
         deadline: LATER_DAY,
       });
       expect(after.status).toBe(C.DANG_DIEU_TRA);
-      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
+      expect(after.ngayTamDinhChi).toBeNull();
+      expect(after.lyDoTamDinhChiVuAn).toEqual([]);
       expect(iso(after.deadline)).toBe(LATER_DAY_ISO);
       expect(after.soLanTamDinhChi).toBe(0);
       expect(rows).toHaveLength(0);
@@ -853,7 +854,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(error.message).toBe(REFUSED_BY_SWITCH);
     });
 
-    it('may still be edited directly in the columns of suspension, as long as the status stays', async () => {
+    it("lets the columns of suspension go by, as long as the status stays: they are the register's (BR-21)", async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       const {
         after,
@@ -861,18 +862,15 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         history: rows,
       } = await apply(caseId, {
         ...SUSPENSION,
+        ghiChuKhac: 'note',
         ...(await stamp(caseId)),
       });
       expect(after.status).toBe(C.DANG_DIEU_TRA);
-      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
-      expect(after.lyDoTamDinhChiVuAn).toEqual(['CHUA_CO_KET_QUA_GIAM_DINH']);
+      expect(after.ngayTamDinhChi).toBeNull();
+      expect(after.lyDoTamDinhChiVuAn).toEqual([]);
       expect(after.soLanTamDinhChi).toBe(0);
-      expect(columns).toEqual([
-        'lyDoTamDinhChiVuAn',
-        'metadata',
-        'ngayTamDinhChi',
-        'updatedAt',
-      ]);
+      expect(after.ghiChuKhac).toBe('note');
+      expect(columns).toEqual(['ghiChuKhac', 'metadata', 'updatedAt']);
       expect(rows).toHaveLength(0);
     });
 
@@ -1452,36 +1450,22 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         ],
       });
     };
-    /** The new decision typed with the status change, or saved first and the status changed by a later save. */
-    const SAVES = [
-      ['in one save', false],
-      ['saved first, the status changed by a later save', true],
-    ] as const;
-    const change = async (
+    /** The new decision typed with the status change: a decision saved by an edit that moves no status is not kept. */
+    const change = (
       caseId: string,
       status: CaseStatus,
       decision: Record<string, unknown>,
-      inTwo: boolean,
-    ) => {
-      if (!inTwo) return save(caseId, { status, ...decision });
-      await save(caseId, decision);
-      return save(caseId, { status });
-    };
+    ) => save(caseId, { status, ...decision });
 
-    describe.each(SAVES)('a decision of a later time, %s', (_how, inTwo) => {
+    describe('a decision of a later time, typed with the status change', () => {
       it.each([['a new number', '2/QĐ-TĐC', 2026]])(
         'opens a second suspension with %s and a new date',
         async (_label, number, year) => {
           const caseId = await restoredOnce(year);
-          await change(
-            caseId,
-            C.TAM_DINH_CHI,
-            {
-              soQuyetDinhTamDinhChi: number,
-              ngayTamDinhChi: AFTER_RESTORATION,
-            },
-            inTwo,
-          );
+          await change(caseId, C.TAM_DINH_CHI, {
+            soQuyetDinhTamDinhChi: number,
+            ngayTamDinhChi: AFTER_RESTORATION,
+          });
           expect((await entries(caseId))[1]).toMatchObject({
             status: 'ACTIVE',
             decisionNumber: number,
@@ -1501,12 +1485,10 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         'opens a second discontinuance with %s and a new date',
         async (_label, number, year) => {
           const caseId = await discontinuedOnce(year);
-          await change(
-            caseId,
-            C.DINH_CHI,
-            { soQDDinhChiVuAn: number, ngayDinhChiVuAn: AFTER_RESTORATION },
-            inTwo,
-          );
+          await change(caseId, C.DINH_CHI, {
+            soQDDinhChiVuAn: number,
+            ngayDinhChiVuAn: AFTER_RESTORATION,
+          });
           expect((await entries(caseId))[1]).toMatchObject({
             status: 'ACTIVE',
             decisionNumber: number,
@@ -1527,12 +1509,10 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
             soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
             ngayTamDinhChi: AFTER_RESTORATION,
           });
-          await change(
-            caseId,
-            C.DANG_DIEU_TRA,
-            { soQuyetDinhPhucHoi: number, ngayPhucHoi: '2026-06-06' },
-            inTwo,
-          );
+          await change(caseId, C.DANG_DIEU_TRA, {
+            soQuyetDinhPhucHoi: number,
+            ngayPhucHoi: '2026-06-06',
+          });
           expect((await entries(caseId))[1]).toMatchObject({
             status: 'RESTORED',
             restoreDecisionNumber: number,
@@ -1547,15 +1527,10 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       // the year. A real decision of the same number waits for its own dialog (plan Task 44).
       it('opens a second suspension with the number of the first and a date of another year, the number left off', async () => {
         const caseId = await restoredOnce(2025);
-        await change(
-          caseId,
-          C.TAM_DINH_CHI,
-          {
-            soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
-            ngayTamDinhChi: AFTER_RESTORATION,
-          },
-          inTwo,
-        );
+        await change(caseId, C.TAM_DINH_CHI, {
+          soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
+          ngayTamDinhChi: AFTER_RESTORATION,
+        });
         expect((await entries(caseId))[1]).toMatchObject({
           status: 'ACTIVE',
           decisionNumber: null,
@@ -1568,12 +1543,10 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
 
       it('opens a second discontinuance with the number of the first and a date of another year, the number left off', async () => {
         const caseId = await discontinuedOnce(2025);
-        await change(
-          caseId,
-          C.DINH_CHI,
-          { soQDDinhChiVuAn: '7/QĐ-ĐC', ngayDinhChiVuAn: AFTER_RESTORATION },
-          inTwo,
-        );
+        await change(caseId, C.DINH_CHI, {
+          soQDDinhChiVuAn: '7/QĐ-ĐC',
+          ngayDinhChiVuAn: AFTER_RESTORATION,
+        });
         expect((await entries(caseId))[1]).toMatchObject({
           status: 'ACTIVE',
           decisionNumber: null,
@@ -1593,10 +1566,9 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           soQuyetDinhPhucHoi: '5/QĐ-PH',
           ngayPhucHoi: '2026-06-06',
         };
-        if (inTwo) await save(caseId, decision);
         const error = await refuseSave(caseId, {
           status: C.DANG_DIEU_TRA,
-          ...(inTwo ? {} : decision),
+          ...decision,
         });
         expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
         expect((await entries(caseId))[1].status).toBe('ACTIVE');
@@ -1609,12 +1581,9 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           ngayDinhChiVuAn: new Date(DAY_ISO),
         });
         await stayedBeforeTheRegisters(caseId, C.DINH_CHI);
-        await change(
-          caseId,
-          C.DINH_CHI,
-          { ngayDinhChiVuAn: AFTER_RESTORATION },
-          inTwo,
-        );
+        await change(caseId, C.DINH_CHI, {
+          ngayDinhChiVuAn: AFTER_RESTORATION,
+        });
         expect((await entries(caseId))[0]).toMatchObject({
           decisionNumber: null,
           decisionDate: new Date(AFTER_RESTORATION_ISO),
@@ -1632,20 +1601,14 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           ngayDinhChiVuAn: new Date(DAY_ISO),
         });
         await stayedBeforeTheRegisters(caseId, C.DINH_CHI);
-        await change(
-          caseId,
-          C.DINH_CHI,
-          {
-            soQDDinhChiVuAn: '10/QĐ-ĐC',
-            ngayDinhChiVuAn: AFTER_RESTORATION,
-          },
-          inTwo,
-        );
-        // Saved first, nothing tells the number from one of the earlier time: the entry says it is missing.
+        await change(caseId, C.DINH_CHI, {
+          soQDDinhChiVuAn: '10/QĐ-ĐC',
+          ngayDinhChiVuAn: AFTER_RESTORATION,
+        });
         expect((await entries(caseId))[0]).toMatchObject({
-          decisionNumber: inTwo ? null : '10/QĐ-ĐC',
+          decisionNumber: '10/QĐ-ĐC',
           decisionDate: new Date(AFTER_RESTORATION_ISO),
-          missingDecision: inTwo,
+          missingDecision: false,
         });
         expect((await stored(caseId)).soQDDinhChiVuAn).toBe('10/QĐ-ĐC');
       });
@@ -1663,12 +1626,8 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           soQuyetDinhPhucHoi: '4/QĐ-PH',
           ngayPhucHoi: today,
         };
-        if (inTwo) {
-          await save(caseId, decision);
-          const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
-          expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
-          return;
-        }
+        const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
+        expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
         await save(caseId, { status: C.DANG_DIEU_TRA, ...decision });
         expect((await entries(caseId))[0]).toMatchObject({
           status: 'RESTORED',
@@ -1713,18 +1672,12 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
             soQuyetDinhPhucHoi: '6/QĐ-PH',
             ngayPhucHoi: '2026-04-21',
           });
-          await change(
-            caseId,
-            C.DINH_CHI,
-            {
-              soQDDinhChiVuAn: '11/QĐ-ĐC',
-              ngayDinhChiVuAn: AFTER_RESTORATION,
-            },
-            inTwo,
-          );
-          // The entry before holds no number to tell this one from: saved first, it is left off.
+          await change(caseId, C.DINH_CHI, {
+            soQDDinhChiVuAn: '11/QĐ-ĐC',
+            ngayDinhChiVuAn: AFTER_RESTORATION,
+          });
           expect((await entries(caseId))[2]).toMatchObject({
-            decisionNumber: inTwo ? null : '11/QĐ-ĐC',
+            decisionNumber: '11/QĐ-ĐC',
             decisionDate: new Date(AFTER_RESTORATION_ISO),
           });
           after = await stored(caseId);
@@ -1911,11 +1864,14 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
     });
 
-    it('takes the first restoration saved on the case before the status is changed', async () => {
+    it('takes no restoration from an edit that moves no status: the restoration comes with the status change', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       await save(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
       await save(caseId, { ...RESTORATION });
-      await save(caseId, { status: C.DANG_DIEU_TRA });
+      expect((await stored(caseId)).soQuyetDinhPhucHoi).toBeNull();
+      const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
+      expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+      await save(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
       expect((await entries(caseId))[0]).toMatchObject({
         status: 'RESTORED',
         restoreDecisionNumber: '5/QĐ-PH',
@@ -2194,8 +2150,23 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
   // The case form sends only the decision cells the person changed while the status stays as loaded, and every cell
   // together with a status change (plan Task 44): the server takes only the cells it is sent, each judged by the
   // per-cell rule, so a decision saved in a step before is sent again with the status.
-  describe('a decision saved before is sent again with the status change', () => {
+  describe('a decision the case already holds is sent again with the status change', () => {
     beforeAll(() => setSwitch(false));
+
+    /**
+     * Cells the case holds from before the register took over (no edit writes them now): put straight in the row, as
+     * the migration of the old system left them.
+     */
+    const holds = (caseId: string, cells: Record<string, unknown>) =>
+      scratch.db.case.update({
+        where: { id: caseId },
+        data: Object.fromEntries(
+          Object.entries(cells).map(([column, value]) => [
+            column,
+            column.startsWith('ngay') ? new Date(value as string) : value,
+          ]),
+        ),
+      });
 
     const DATE_REQUIRED = 'A real suspension decision date is required';
     const dayIso = (day: string) => `${day}T00:00:00.000Z`;
@@ -2223,7 +2194,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         lyDoTamDinhChiVuAn: REASONS,
         canCuTamDinhChiVuAn: 'Điều 229',
       };
-      await edit(caseId, decision);
+      await holds(caseId, decision);
       await edit(caseId, { status: C.TAM_DINH_CHI, ...decision });
       expect((await entries(caseId))[0]).toMatchObject({
         status: 'ACTIVE',
@@ -2244,7 +2215,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         lyDoTamDinhChiVuAn: REASONS,
         canCuTamDinhChiVuAn: 'Điều 230',
       };
-      await edit(caseId, decision);
+      await holds(caseId, decision);
       await edit(caseId, { status: C.TAM_DINH_CHI, ...decision });
       expect((await entries(caseId))[1]).toMatchObject({
         status: 'ACTIVE',
@@ -2257,7 +2228,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
 
     it('keeps the reasons the case holds for a first suspension that leaves them out: the door does not write an empty list', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
-      await edit(caseId, { lyDoTamDinhChiVuAn: REASONS });
+      await holds(caseId, { lyDoTamDinhChiVuAn: REASONS });
       await edit(caseId, {
         status: C.TAM_DINH_CHI,
         soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
@@ -2370,7 +2341,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
     it('restores a first time from a restoration saved before, sent again with the status; a result left out stays on the case only', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
-      await edit(caseId, {
+      await holds(caseId, {
         ...RESTORATION,
         ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH',
       });
@@ -2400,7 +2371,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         ngayPhucHoi: '2026-06-06',
         canCuPhucHoiVuAn: 'Điều 236',
       };
-      await edit(caseId, restoration);
+      await holds(caseId, restoration);
       await edit(caseId, { status: C.DANG_DIEU_TRA, ...restoration });
       expect((await entries(caseId))[1]).toMatchObject({
         status: 'RESTORED',
@@ -2422,6 +2393,105 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect((error.getResponse() as { code?: string }).code).toBe(
         'STAY_REQUIRED_FIELD_MISSING',
       );
+    });
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  describe('the columns the register writes are written by the register only (BR-21, AC-R06)', () => {
+    beforeAll(() => setSwitch(false));
+
+    /** Every column of the case the register owns, with a value other than anything the case holds. */
+    const FOREIGN = {
+      soQuyetDinhTamDinhChi: '99/QĐ-LẠ',
+      ngayTamDinhChi: '2026-06-06',
+      lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+      lyDoTamDinhChiText: 'a reason typed on the old form',
+      canCuTamDinhChiVuAn: 'a basis typed on the old form',
+      soQDDinhChiVuAn: '98/QĐ-ĐC',
+      ngayDinhChiVuAn: '2026-06-07',
+      soQuyetDinhPhucHoi: '97/QĐ-PH',
+      ngayPhucHoi: '2026-06-08',
+      canCuPhucHoiVuAn: 'a restoration basis typed on the old form',
+      ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH',
+      ngayHetThoiHieu: '2030-01-01',
+      daRaSoat: true,
+      ngayRaSoat: '2026-06-09',
+    };
+
+    it('leaves every register column as it was when an edit that moves no status carries them, and saves the other cells', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+        canCuTamDinhChiVuAn: 'Điều 229 khoản 1',
+      });
+      const entryBefore = await entries(caseId);
+      const {
+        before,
+        after,
+        columns,
+        history: rows,
+      } = await apply(caseId, {
+        ...FOREIGN,
+        ghiChuKhac: 'a note',
+      });
+      expect(columns).toEqual(['ghiChuKhac', 'updatedAt']);
+      expect(after.soQuyetDinhTamDinhChi).toBe(before.soQuyetDinhTamDinhChi);
+      expect(after.lyDoTamDinhChiVuAn).toEqual(before.lyDoTamDinhChiVuAn);
+      expect(after.ghiChuKhac).toBe('a note');
+      expect(await entries(caseId)).toEqual(entryBefore);
+      // The only history row is the suspension itself: the edit moved nothing.
+      expect(rows).toHaveLength(1);
+    });
+
+    it('does the same when the status sent is the one the case has', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      const { columns } = await apply(caseId, {
+        ...FOREIGN,
+        status: C.TAM_DINH_CHI,
+        ghiChuKhac: 'a note',
+      });
+      expect(columns).toEqual(['ghiChuKhac', 'updatedAt']);
+    });
+
+    it("does the same for a case in no register: the columns are the register's even before it holds an entry", async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const { columns, after } = await apply(caseId, {
+        ...FOREIGN,
+        deadline: LATER_DAY,
+      });
+      expect(columns).toEqual(['deadline', 'metadata', 'updatedAt']);
+      expect(after.soQuyetDinhTamDinhChi).toBeNull();
+      expect(after.ngayTamDinhChi).toBeNull();
+      expect(iso(after.deadline)).toBe(LATER_DAY_ISO);
+    });
+
+    it('ignores them with the governance switch on, the stamp carried, and still saves the other cells', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await setSwitch(true);
+      try {
+        const { columns } = await apply(caseId, {
+          ...FOREIGN,
+          ghiChuKhac: 'a note',
+          ...(await stamp(caseId)),
+        });
+        expect(columns).toEqual(['ghiChuKhac', 'metadata', 'updatedAt']);
+      } finally {
+        await setSwitch(false);
+      }
+    });
+
+    it('still takes the cells of the decision when the same edit moves the status', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const { after } = await apply(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+      });
+      expect(after.soQuyetDinhTamDinhChi).toBe('12/QĐ-TĐC');
+      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
     });
   });
 

@@ -3,6 +3,7 @@ import { buildCreateCasePayload } from "../buildCreateCasePayload";
 import { mergeCaseApiToFormData } from "../mergeCaseApiToFormData";
 import { INITIAL_FORM_DATA, type CaseFormData } from "../types";
 import { LEGACY_FORM_LAYOUT, type LegacyTabId } from "@/features/cases/legacy-form-layout.def";
+import { CASE_REGISTER_OWNED_FIELDS } from "@/features/stay-register/registerOwnedFields";
 
 /**
  * Ô hiện trên màn hình mà không lưu được là kiểu hỏng tệ nhất: cán bộ gõ, bấm Lưu, hệ thống
@@ -103,12 +104,18 @@ describe("Gửi ô hệ cũ lên máy chủ", () => {
     const form: Record<string, unknown> = { ...INITIAL_FORM_DATA, ...DAY_DU };
     const stat: Record<string, unknown> = { ...INITIAL_FORM_DATA.statistic };
     const oCanKiem: { field: string; isStat: boolean }[] = [];
+    const registerOwned: string[] = [];
 
     for (const tabId of Object.keys(LEGACY_FORM_LAYOUT) as LegacyTabId[]) {
       for (const item of LEGACY_FORM_LAYOUT[tabId]) {
         const f = item.field;
         const isStat = f.startsWith("statistic.");
         const key = isStat ? f.slice("statistic.".length) : f;
+        // Written by the register only (BR-21): the form shows them read-only and never sends them.
+        if (CASE_REGISTER_OWNED_FIELDS.has(f)) {
+          registerOwned.push(f);
+          continue;
+        }
         const giaTri =
           item.kind === "date"
             ? "2026-08-15"
@@ -152,6 +159,12 @@ describe("Gửi ô hệ cũ lên máy chủ", () => {
       .map(({ field }) => field);
 
     expect(Array.from(new Set(thieu))).toEqual([]);
+    // The register-owned cells filled above did not travel, and the list of them is not empty.
+    expect(registerOwned.length).toBeGreaterThan(0);
+    for (const field of registerOwned) {
+      expect(p[field], field).toBeUndefined();
+      expect(meta[field], field).toBeUndefined();
+    }
   });
 });
 

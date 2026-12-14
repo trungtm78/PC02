@@ -1,7 +1,7 @@
 /**
- * Plan Task 44: the case form sends only the decision cells (suspension, discontinuance, restoration) the person
- * changed. A cell sent back as loaded would be judged by the server as possibly of an earlier decision; left out, the
- * server reads the value the case holds.
+ * BR-21, AC-R06: the register writes the decision cells (suspension, discontinuance, restoration, limitation), so the
+ * case form shows them read-only and never sends them, even when the case holds them. The status change that
+ * carries a decision goes through the dialogs of the case screen (plan Task 44).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -34,6 +34,9 @@ const RECORD = {
   soQuyetDinhPhucHoi: '5/QĐ-PH',
   ngayPhucHoi: '2026-04-20T00:00:00.000Z',
   canCuPhucHoiVuAn: 'Điều 235',
+  ngayHetThoiHieu: '2031-03-10T00:00:00.000Z',
+  soQDDinhChiVuAn: '33/QĐ-ĐC',
+  ngayDinhChiVuAn: '2026-05-05T00:00:00.000Z',
 };
 
 vi.mock('@/lib/api', () => ({
@@ -75,8 +78,8 @@ async function renderEdit() {
   );
 }
 
-describe('CaseFormPage: an edit sends only the decision cells the person changed', () => {
-  it('leaves out every decision cell still as loaded, and sends the other columns as before', async () => {
+describe('CaseFormPage: an edit never sends the cells the register writes', () => {
+  it('leaves out every decision cell the case holds, and sends the other columns as before', async () => {
     await renderEdit();
     await waitFor(() => expect(screen.getByTestId('btn-save')).toBeEnabled());
     fireEvent.click(screen.getByTestId('btn-save'));
@@ -92,6 +95,7 @@ describe('CaseFormPage: an edit sends only the decision cells the person changed
       'canCuPhucHoiVuAn',
       'soQDDinhChiVuAn',
       'ngayDinhChiVuAn',
+      'ngayHetThoiHieu',
     ])
       expect(body).not.toHaveProperty(column);
     expect(body).toMatchObject({ name: 'Vụ án test', expectedUpdatedAt: '2026-06-28T00:00:00Z' });
