@@ -4,7 +4,7 @@
  * restore, not before: the notice of the restore stays until the person closes it. An entry that is found no longer in
  * force is said so instead of an empty form, and the list behind is read again at once.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StayEntryStatus } from '@/shared/enums/generated';
 import { Modal } from '@/components/shared/Modal';
@@ -27,8 +27,8 @@ export function ListRestoreDialog({ id, onClose }: { id: string; onClose: () => 
   });
   // The restore of this dialog ends the entry too: it must not be taken for somebody else's.
   const [restored, setRestored] = useState(false);
-  // A refusal that says the row behind is out of date.
-  const [outdated, setOutdated] = useState(false);
+  // A refusal that says the row behind is out of date. A ref: the dialog may say so and close in the same turn.
+  const outdated = useRef(false);
   const reread = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
   const gone = !restored && !!entry.data && entry.data.status !== StayEntryStatus.ACTIVE;
   useEffect(() => {
@@ -41,13 +41,11 @@ export function ListRestoreDialog({ id, onClose }: { id: string; onClose: () => 
         entry={entry.data}
         onClose={() => {
           onClose();
-          if (restored || outdated) reread();
+          if (restored || outdated.current) reread();
         }}
         onRestored={() => setRestored(true)}
-        onOutdated={() => setOutdated(true)}
-        onReload={() => {
-          onClose();
-          reread();
+        onOutdated={() => {
+          outdated.current = true;
         }}
       />
     );

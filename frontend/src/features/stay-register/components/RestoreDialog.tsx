@@ -6,10 +6,12 @@
  * (`incidentRestoreTarget`): the status before when it was Đang xác minh or Đã phân công; Đã phân công or Đang xác minh
  * by the investigator when it was Quá hạn or Phục hồi nguồn tin; otherwise the person chooses (AC-38). The decision
  * number, day and basis are required; the day is neither after today nor before the suspension decision. A refusal is
- * shown next to its cell; an entry changed meanwhile offers to load it again. Done: "Đã phục hồi, hồ sơ … trở về trạng
+ * shown next to its cell; an entry changed meanwhile offers to load it again, in this dialog: what was typed stays, and
+ * the newer stamp is the one sent. Done: "Đã phục hồi, hồ sơ … trở về trạng
  * thái …" with a link to the incident (S-06), and the form behind stays on the entry, now read-only.
  *
- * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ"), with the words of the suspension dialog.
+ * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ", a reload that finds the entry no longer
+ * restorable), with the words of the suspension dialog.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -32,6 +34,7 @@ import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { IncidentStatus, KetQuaPhucHoiVuViec } from '@/shared/enums/generated';
 import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { stayRegisterApi } from '../api';
+import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
 import type { StayEntryDetail, StayRestoreResult } from '../types';
@@ -167,13 +170,14 @@ export interface RestoreDialogProps {
   onClose: () => void;
   /** The entry is restored: the screen behind reads it again (the notice stays until the person closes it). */
   onRestored: (result: StayRestoreResult) => void;
-  /** The entry changed meanwhile: the screen behind loads it again. */
-  onReload: () => void;
-  /** Refused for what the screen behind did not know: it reads the entry again once the dialog is closed. */
+  /**
+   * Refused for what the screen behind did not know, or the entry changed meanwhile: it reads the entry again once the
+   * dialog is closed (not before: that would start it, and this dialog with it, afresh).
+   */
   onOutdated: () => void;
 }
 
-export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated }: RestoreDialogProps) {
+export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: RestoreDialogProps) {
   const titleId = useId();
   const incidentId = entry.incidentId ?? '';
   const incidentQ = useQuery({
@@ -192,6 +196,20 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
   const [failure, setFailure] = useState<StayExplainedError | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<StayRestoreResult | null>(null);
+  // The entry as "Tải lại" read it: from then on it stands for the one the dialog was opened with.
+  const [latest, setLatest] = useState<StayEntryDetail | null>(null);
+  const [reloading, setReloading] = useState(false);
+  // "Tải lại" may answer after the dialog was closed: nothing is asked or closed then.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  const current = latest ?? entry;
+  const noLongerRestorable = latest !== null && !latest.canRestore;
+  const locked = saving || reloading;
   // One key for every confirmation of this dialog: a confirmation sent twice restores once.
   const [requestKey] = useState(randomUUID);
   const sending = useRef(false);
@@ -204,13 +222,13 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
   }, [ready]);
 
   const hasInvestigator = !!incident?.investigatorId;
-  const ruled = restoreTargetOf(entry.previousStatus, hasInvestigator);
+  const ruled = restoreTargetOf(current.previousStatus, hasInvestigator);
   const choosing = ruled === null;
   const target = ruled ?? (values.target || null);
   const targetOptions = [IncidentStatus.DANG_XAC_MINH, ...(hasInvestigator ? [IncidentStatus.DA_PHAN_CONG] : [])].map(
     (value) => ({ value, label: INCIDENT_STATUS_LABEL[value] }),
   );
-  const suspendedOn = toDateInput(entry.decisionDate);
+  const suspendedOn = toDateInput(current.decisionDate);
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -226,8 +244,8 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
     sending.current = true;
     setSaving(true);
     try {
-      const result = await stayRegisterApi.restore(entry.id, {
-        expectedUpdatedAt: entry.updatedAt,
+      const result = await stayRegisterApi.restore(current.id, {
+        expectedUpdatedAt: current.updatedAt,
         requestKey,
         restoreDecisionNumber: values.decisionNumber.trim(),
         restoreDecisionDate: values.decisionDate,
@@ -241,7 +259,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
       onRestored(result);
     } catch (error) {
       const explained = explainStayError(error);
-      if (explained.code && OUTDATING_CODES.has(explained.code)) onOutdated();
+      if (explained.conflict || (explained.code && OUTDATING_CODES.has(explained.code))) onOutdated();
       const named: CellErrors = {};
       for (const detail of explained.details) {
         const cell = typeof detail.field === 'string' ? CELL_OF_SERVER_FIELD[detail.field] : undefined;
@@ -261,6 +279,29 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
     if (saving) return;
     if (!done && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
     onClose();
+  };
+
+  /** The entry and its incident read again, here: what was typed stays. */
+  const reload = async () => {
+    setReloading(true);
+    let newer: StayEntryDetail | null = null;
+    try {
+      const [read, record] = await Promise.all([stayRegisterApi.get(entry.id), incidentQ.refetch()]);
+      if (!record.isError) newer = read;
+    } catch {
+      // Said below, like a failed reading of the incident.
+    }
+    if (!onScreen.current) return;
+    setReloading(false);
+    if (!newer) {
+      setFailure((prev) => prev && { ...prev, message: T.reloadFailed });
+      return;
+    }
+    setLatest(newer);
+    setCellErrors({});
+    setFailure(null);
+    // Nothing left to confirm: the text is of use only to copy, so it goes when the person lets it.
+    if (!newer.canRestore) leave();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -325,7 +366,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                 </Link>
               </div>
             </div>
-          ) : incidentQ.isError ? (
+          ) : incidentQ.isError && !incident ? (
             <div
               role="alert"
               data-testid="restore-load-failed"
@@ -348,12 +389,14 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
             </p>
           ) : (
             <div className="space-y-4">
-              <p
-                data-testid="restore-target-sentence"
-                className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
-              >
-                {target ? T.willReturn(incident.code, statusLabel(target)) : T.unknownBefore(incident.code)}
-              </p>
+              {!noLongerRestorable && (
+                <p
+                  data-testid="restore-target-sentence"
+                  className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
+                >
+                  {target ? T.willReturn(incident.code, statusLabel(target)) : T.unknownBefore(incident.code)}
+                </p>
+              )}
               {choosing && (
                 <div data-testid="restore-target-field">
                   <FKSelect
@@ -364,7 +407,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                     options={targetOptions}
                     placeholder={T.pick}
                     error={cellErrors.target}
-                    disabled={saving}
+                    disabled={locked}
                     testId="restore-target"
                   />
                 </div>
@@ -383,7 +426,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                       className={getInputClass(Boolean(cellErrors.decisionNumber))}
                       value={values.decisionNumber}
                       onChange={(e) => set('decisionNumber', e.target.value)}
-                      disabled={saving}
+                      disabled={locked}
                     />
                   )}
                 </Field>
@@ -398,7 +441,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                       min={suspendedOn || undefined}
                       max={today()}
                       onChange={(e) => set('decisionDate', e.target.value)}
-                      disabled={saving}
+                      disabled={locked}
                     />
                   )}
                 </Field>
@@ -413,7 +456,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                     value={values.basis}
                     onChange={(e) => set('basis', e.target.value)}
                     maxLength={5000}
-                    disabled={saving}
+                    disabled={locked}
                   />
                 )}
               </Field>
@@ -423,7 +466,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                 onChange={(next) => set('result', next)}
                 options={RESULT_OPTIONS}
                 placeholder={T.pick}
-                disabled={saving}
+                disabled={locked}
                 testId="restore-result"
               />
 
@@ -441,12 +484,22 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                         type="button"
                         data-testid="btn-restore-reload"
                         className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                        onClick={onReload}
+                        onClick={() => void reload()}
+                        disabled={reloading}
                       >
                         {T.reload}
                       </button>
                     )}
                   </div>
+                </div>
+              )}
+              {noLongerRestorable && (
+                <div role="alert" data-testid="restore-no-longer">
+                  {latest.restoreBlock ? (
+                    <RestoreBlockedNotice block={latest.restoreBlock} />
+                  ) : (
+                    <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">{T.noLongerRestorable}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -474,13 +527,13 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
               >
                 {T.cancel}
               </button>
-              {ready && (
+              {ready && !noLongerRestorable && (
                 <button
                   type="button"
                   data-testid="btn-restore-confirm"
                   className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
                   onClick={() => void save()}
-                  disabled={saving}
+                  disabled={locked}
                 >
                   {saving ? T.saving : T.confirm}
                 </button>

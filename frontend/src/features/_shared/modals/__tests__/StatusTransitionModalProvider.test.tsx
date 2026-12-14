@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   render,
   screen,
@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { StatusTransitionModalProvider } from "../StatusTransitionModalProvider";
 import { useStatusTransitionModal } from "../StatusTransitionModalContext";
+import { stayRegister } from "@/locales/stayRegister.vi";
 
 // CatalogSelect (dùng trong modal) gọi useQuery → cần QueryClient (như app thật ở root).
 function renderWithQC(ui: ReactElement) {
@@ -58,6 +59,8 @@ function Consumer({
     </button>
   );
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
   patchMock.mockReset();
@@ -550,5 +553,100 @@ describe("StatusTransitionModalProvider: a short viewport", () => {
     ]) {
       expect(body).not.toContainElement(fixed);
     }
+  });
+});
+
+// The server's refusal must be seen next to the button that was pressed, not at the end of the scrolling body.
+describe("StatusTransitionModalProvider: a refusal", () => {
+  it("is shown with the actions, outside the scrolling body", async () => {
+    patchMock.mockRejectedValue({ response: { data: { message: "Refused by the server" } } });
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+    fireEvent.change(screen.getByTestId("status-transition-select"), { target: { value: "DA_GIAI_QUYET" } });
+    fireEvent.click(screen.getByTestId("btn-confirm-transition"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Refused by the server");
+    expect(screen.getByTestId("status-transition-body")).not.toContainElement(alert);
+    expect(screen.getByTestId("status-transition-panel")).toContainElement(alert);
+  });
+});
+
+// Same class as BH-31: nothing typed is dropped unasked.
+describe("StatusTransitionModalProvider: leaving with something typed", () => {
+  const open = (currentStatus?: string) => {
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer currentStatus={currentStatus} />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+  };
+  const choose = (value: string) =>
+    fireEvent.change(screen.getByTestId("status-transition-select"), { target: { value } });
+  const type = (testId: string, value: string) =>
+    fireEvent.change(screen.getByTestId(testId), { target: { value } });
+  const byCross = () => fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+  const byCancel = () => fireEvent.click(screen.getByTestId("btn-cancel-transition"));
+  const modal = () => screen.queryByTestId("status-transition-modal");
+
+  it.each([
+    ["the close button", byCross],
+    ["the cancel button", byCancel],
+  ])("asks before %s throws away what was typed", (_name, leave) => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open();
+    type("transition-note", "typed");
+    leave();
+    expect(asked).toHaveBeenCalledWith(stayRegister.suspendIncident.discardConfirm);
+    expect(screen.getByTestId("transition-note")).toHaveValue("typed");
+    asked.mockReturnValue(true);
+    leave();
+    expect(modal()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["DA_PHAN_CONG", "transition-decision-number", "12/QĐ"],
+    ["DA_PHAN_CONG", "transition-decision-date", "2026-01-02"],
+    ["KHONG_KHOI_TO", "ly-do-khong-khoi-to-select", ""],
+  ])("counts the cells of %s: %s", async (target, testId, value) => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open();
+    choose(target);
+    if (value) type(testId, value);
+    else {
+      const reason = await screen.findByTestId(testId);
+      await waitFor(() => expect(reason.querySelectorAll("option").length).toBeGreaterThan(1));
+      type(testId, reason.querySelectorAll("option")[1].value);
+    }
+    byCross();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(modal()).toBeInTheDocument();
+  });
+
+  it("asks nothing when only the target was chosen", () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open();
+    choose("DA_PHAN_CONG");
+    byCancel();
+    expect(modal()).not.toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing after a successful change", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open();
+    choose("DA_GIAI_QUYET");
+    type("transition-note", "typed");
+    fireEvent.click(screen.getByTestId("btn-confirm-transition"));
+    await waitFor(() => expect(modal()).not.toBeInTheDocument());
+    act(() => screen.getByTestId("open-transition").click());
+    byCross();
+    expect(modal()).not.toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
   });
 });

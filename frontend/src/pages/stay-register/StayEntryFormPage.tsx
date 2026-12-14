@@ -755,10 +755,6 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           onOutdated={() => {
             outdated.current = true;
           }}
-          onReload={() => {
-            setRestoring(false);
-            reload();
-          }}
         />
       )}
       {deleting && detail && (

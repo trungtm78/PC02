@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -1046,6 +1046,7 @@ describe('delete from a row (AC-70)', () => {
 });
 
 describe('restore from a row (S-06 from S-01)', () => {
+  afterEach(() => vi.restoreAllMocks());
   const get_ = vi.mocked(stayRegisterApi.get);
   const restore = vi.mocked(stayRegisterApi.restore);
   const detail = {
@@ -1096,7 +1097,7 @@ describe('restore from a row (S-06 from S-01)', () => {
     expect(list.mock.calls.length).toBe(before);
   });
 
-  it('an entry changed meanwhile: "load again" closes the dialog and reads the list again', async () => {
+  it('an entry changed meanwhile: "load again" keeps the dialog and the text; closing reads the list again', async () => {
     restore.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
     await press();
     await screen.findByTestId('restore-target-sentence');
@@ -1104,8 +1105,15 @@ describe('restore from a row (S-06 from S-01)', () => {
     fireEvent.change(screen.getByTestId('restore-decision-date'), { target: { value: '2026-04-01' } });
     fireEvent.change(screen.getByTestId('restore-basis'), { target: { value: 'x' } });
     fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    get_.mockResolvedValue({ ...detail, updatedAt: '2026-09-10T00:00:00.000Z', canRestore: true });
     fireEvent.click(await screen.findByTestId('btn-restore-reload'));
+    await waitFor(() => expect(screen.queryByTestId('restore-error')).not.toBeInTheDocument());
+    expect(screen.getByTestId('restore-decision-number')).toHaveValue('QĐ-9');
+    const before = list.mock.calls.length;
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
     expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
   });
 
   it('refused because the entry is not what the row showed: the list is read again once the dialog closes', async () => {
@@ -1124,7 +1132,6 @@ describe('restore from a row (S-06 from S-01)', () => {
     expect(screen.getByTestId('restore-dialog')).toBeInTheDocument();
     asked.mockReturnValue(true);
     fireEvent.click(screen.getByTestId('btn-restore-x'));
-    asked.mockRestore();
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
   });
 

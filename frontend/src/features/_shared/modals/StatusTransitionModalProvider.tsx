@@ -5,6 +5,7 @@ import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.
 import { INCIDENT_STATUS_LABEL } from "@/shared/enums/status-labels";
 import { CatalogSelect } from "@/components/CatalogSelect";
 import { incidentStatus } from "@/locales/incidentStatus.vi";
+import { stayRegister } from "@/locales/stayRegister.vi";
 import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
 import {
   BTN_PRIMARY,
@@ -125,6 +126,13 @@ export function StatusTransitionModalProvider({
 
   const apiObj = useMemo<StatusTransitionModalApi>(() => ({ open }), [open]);
 
+  /** The close button and "Hủy": what was typed is asked about first, with the words of the suspension dialog. */
+  const leave = () => {
+    const typed = [note, lyDoKhongKhoiTo, decisionNumber, decisionDate, canCu, transferUnit].some(Boolean);
+    if (typed && !window.confirm(stayRegister.suspendIncident.discardConfirm)) return;
+    close();
+  };
+
   const requiresLyDo = targetStatus === "KHONG_KHOI_TO";
   const requiresDecision = [
     "DA_PHAN_CONG",
@@ -195,7 +203,7 @@ export function StatusTransitionModalProvider({
               </div>
               <button
                 type="button"
-                onClick={close}
+                onClick={leave}
                 disabled={lifecycle.isLoading}
                 className={`p-1 rounded hover:bg-slate-100 ${A11Y_FOCUS_RING}`}
                 aria-label="Đóng"
@@ -347,19 +355,19 @@ export function StatusTransitionModalProvider({
                   placeholder="Ghi chú thêm (tuỳ chọn)"
                 />
               </div>
+            </div>
 
+            <div className="border-t border-slate-200 px-6 py-4">
+              {/* With the actions, not at the end of the body: a refusal out of view looks like nothing happened. */}
               {lifecycle.error && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700"
+                  className="mb-3 flex max-h-24 items-start gap-2 overflow-y-auto rounded bg-red-50 px-3 py-2 text-sm text-red-700"
                 >
                   <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
                   <span>{lifecycle.error}</span>
                 </div>
               )}
-            </div>
-
-            <div className="border-t border-slate-200 px-6 py-4">
               {missing.length > 0 && validOptions.length > 0 && (
                 <p id={missingId} data-testid="transition-missing" className="mb-3 text-sm text-amber-700">
                   {T.missing(missing)}
@@ -370,7 +378,7 @@ export function StatusTransitionModalProvider({
                   type="button"
                   data-testid="btn-cancel-transition"
                   className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                  onClick={close}
+                  onClick={leave}
                   disabled={lifecycle.isLoading}
                 >
                   Hủy

@@ -60,7 +60,7 @@ function serveIncident(incident: Record<string, unknown> | Error = INCIDENT) {
 }
 
 function renderDialog(entry: Partial<RestoreDialogProps['entry']> = {}) {
-  const props = { onClose: vi.fn(), onRestored: vi.fn(), onReload: vi.fn(), onOutdated: vi.fn() };
+  const props = { onClose: vi.fn(), onRestored: vi.fn(), onOutdated: vi.fn() };
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -107,6 +107,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -276,12 +277,13 @@ describe('RestoreDialog: confirming', () => {
 
   it('two people restoring: the second is told the entry changed and offered to reload (409, E-08)', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_ENTRY_CHANGED'));
-    const { onReload } = renderDialog();
+    const { onOutdated } = renderDialog();
     await fillValid();
     await confirm();
     expect(screen.getByTestId('restore-error')).toHaveTextContent('Bản ghi đã thay đổi: có người khác vừa sửa');
-    fireEvent.click(screen.getByTestId('btn-restore-reload'));
-    expect(onReload).toHaveBeenCalled();
+    expect(screen.getByTestId('btn-restore-reload')).toBeInTheDocument();
+    // The screen behind is out of date: it reads the entry again once the dialog is closed.
+    expect(onOutdated).toHaveBeenCalled();
   });
 
   // BH-9, SPEC L5: a record that left Tạm đình chỉ by another door: its status now, and who can close the entry.
@@ -355,7 +357,6 @@ describe('RestoreDialog: around the form', () => {
     asked.mockReturnValue(true);
     leave();
     expect(onClose).toHaveBeenCalledTimes(1);
-    asked.mockRestore();
   });
 
   it('a choice alone counts as typed', async () => {
@@ -367,7 +368,6 @@ describe('RestoreDialog: around the form', () => {
     fireEvent.click(screen.getByTestId('btn-restore-x'));
     expect(asked).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
-    asked.mockRestore();
   });
 
   it('asks nothing when nothing was typed, or once the entry is restored', async () => {
@@ -382,7 +382,6 @@ describe('RestoreDialog: around the form', () => {
     fireEvent.click(screen.getByTestId('btn-restore-x'));
     expect(onClose).toHaveBeenCalledTimes(3);
     expect(asked).not.toHaveBeenCalled();
-    asked.mockRestore();
   });
 
   it('keeps Tab inside the dialog', async () => {
@@ -396,5 +395,86 @@ describe('RestoreDialog: around the form', () => {
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(confirmButton);
     await waitFor(() => expect(dialog).toBeInTheDocument());
+  });
+});
+
+describe('RestoreDialog: "Tải lại" after somebody else changed the entry', () => {
+  const NEWER = { ...ENTRY, updatedAt: '2026-12-11T01:00:00.000Z', canRestore: true, restoreBlock: null };
+
+  function serveReload(entry: Record<string, unknown> | Error) {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/incidents/inc-1') return Promise.resolve({ data: { success: true, data: INCIDENT } });
+      if (url !== '/stay-register/entries/e-1') return Promise.reject(new Error(`unexpected GET ${url}`));
+      return entry instanceof Error ? Promise.reject(entry) : Promise.resolve({ data: entry });
+    });
+  }
+
+  async function reloadAfterConflict(newer: Record<string, unknown> | Error) {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_ENTRY_CHANGED'));
+    const props = renderDialog();
+    await fillValid();
+    await confirm();
+    serveReload(newer);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-reload'));
+    });
+    return props;
+  }
+
+  const value = (testId: string) => (screen.getByTestId(testId) as HTMLInputElement).value;
+  const expectTypedKept = () => {
+    expect(value('restore-decision-number')).toBe(' 12/QĐ-PH ');
+    expect(value('restore-decision-date')).toBe('2026-12-10');
+    expect(value('restore-basis')).toBe(' đã bắt được đối tượng ');
+  };
+
+  it('keeps the dialog and what was typed, and sends the stamp of the newer reading', async () => {
+    const asked = vi.spyOn(window, 'confirm');
+    const { onClose } = await reloadAfterConflict(NEWER);
+    await waitFor(() => expect(screen.queryByTestId('restore-error')).toBeNull());
+    expectTypedKept();
+    await confirm();
+    const [first, second] = vi
+      .mocked(api.post)
+      .mock.calls.map((call) => call[1] as { requestKey: string; expectedUpdatedAt: string });
+    expect(second.expectedUpdatedAt).toBe(NEWER.updatedAt);
+    expect(second.requestKey).toBe(first.requestKey);
+    expect(screen.getByTestId('restore-done')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('no longer restorable: asks before the text goes; refused, it stays and nothing can be confirmed', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = await reloadAfterConflict({
+      ...NEWER,
+      canRestore: false,
+      restoreBlock: { reason: 'RECORD_NOT_SUSPENDED', recordStatus: 'DA_GIAI_QUYET' },
+    });
+    expect(asked).toHaveBeenCalledWith(L.suspendIncident.discardConfirm);
+    expect(onClose).not.toHaveBeenCalled();
+    expectTypedKept();
+    expect(screen.getByTestId('restore-no-longer')).toHaveTextContent('Hồ sơ gốc đang ở trạng thái Đã giải quyết');
+    expect(screen.queryByTestId('btn-restore-confirm')).toBeNull();
+    expect(screen.queryByTestId('restore-target-sentence')).toBeNull();
+  });
+
+  it('no longer restorable and the text given up: the dialog closes', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { onClose } = await reloadAfterConflict({ ...NEWER, canRestore: false });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('no longer restorable with no reason named says so in its own words', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await reloadAfterConflict({ ...NEWER, canRestore: false });
+    expect(screen.getByTestId('restore-no-longer')).toHaveTextContent(L.restore.noLongerRestorable);
+  });
+
+  it('a reload that fails says so and keeps the text and the way to try again', async () => {
+    await reloadAfterConflict(new Error('down'));
+    expect(screen.getByTestId('restore-error')).toHaveTextContent(L.restore.reloadFailed);
+    expect(screen.getByTestId('btn-restore-reload')).toBeInTheDocument();
+    expectTypedKept();
   });
 });

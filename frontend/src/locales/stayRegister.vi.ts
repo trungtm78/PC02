@@ -523,6 +523,9 @@ export const stayRegister = {
     cancel: 'Huỷ',
     close: 'Đóng',
     reload: 'Tải lại bản ghi',
+    reloadFailed: 'Không tải lại được bản ghi. Nội dung đã nhập còn nguyên: bấm Tải lại bản ghi để thử lần nữa.',
+    noLongerRestorable:
+      'Bản ghi đã thay đổi nên không phục hồi được nữa. Nội dung đã nhập còn ở đây để chép lại.',
     done: (code: string, status: string) => `Đã phục hồi, hồ sơ ${code} trở về trạng thái ${status}.`,
     openRecord: (code: string) => `Mở hồ sơ ${code}`,
     limitationExpired: 'Đã hết thời hiệu; muốn phục hồi phải có người có quyền sửa thời hiệu (kèm lý do) trước',

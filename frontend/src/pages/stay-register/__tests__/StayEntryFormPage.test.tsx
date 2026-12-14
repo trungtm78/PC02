@@ -946,9 +946,36 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     expect(screen.getByTestId('restore-dialog')).toBeInTheDocument();
     asked.mockReturnValue(true);
     fireEvent.click(screen.getByTestId('btn-restore-cancel'));
-    asked.mockRestore();
     expect(await screen.findByTestId('stay-restore-blocked')).toHaveTextContent(words);
     expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+  });
+
+  // The screen behind must not read the entry again under the dialog: a new stamp would start the form, and the dialog
+  // with it, afresh.
+  it('"load again" in the restore dialog keeps what was typed; the screen behind reads the entry on close', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail(LINKED));
+    stay.restore.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    serveIncident();
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    await screen.findByTestId('restore-decision-number');
+    type('restore-decision-number', '12/QĐ-PH');
+    type('restore-decision-date', '2026-03-10');
+    type('restore-basis', 'đã bắt được đối tượng');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    });
+    stay.get.mockResolvedValue(detail({ ...LINKED, updatedAt: '2026-12-11T01:00:00.000Z' }));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-reload'));
+    });
+    await waitFor(() => expect(screen.queryByTestId('restore-error')).not.toBeInTheDocument());
+    expect(screen.getByTestId('restore-decision-number')).toHaveValue('12/QĐ-PH');
+    const reads = stay.get.mock.calls.length;
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    await waitFor(() => expect(stay.get.mock.calls.length).toBeGreaterThan(reads));
   });
 
   it('closing the dialog after a refusal that says nothing new about the entry does not read it again', async () => {
@@ -965,9 +992,8 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-restore-confirm'));
     });
-    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByTestId('btn-restore-cancel'));
-    asked.mockRestore();
     expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
     await act(() => new Promise<void>((done) => setTimeout(done, 10)));
     expect(stay.get).toHaveBeenCalledTimes(1);
