@@ -290,6 +290,7 @@ function seedOf(entry: StayEntry) {
     severity: entry.severity,
     occurredOn: entry.occurredOn,
     receivedOn: entry.receivedOn,
+    crimeId: entry.crimeId,
     assignedTeamId: entry.assignedTeamId,
     investigatorId: entry.custodyOfficerId,
     decisionNumber: entry.decisionNumber,

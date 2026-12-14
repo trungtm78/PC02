@@ -3094,6 +3094,7 @@ export class CasesService {
       severity: Case['capDoToiPham'];
       occurredOn: Date | null;
       receivedOn: Date | null;
+      crimeId: string | null;
       assignedTeamId: string | null;
       investigatorId: string | null;
       decisionNumber: string | null;
@@ -3118,6 +3119,9 @@ export class CasesService {
         capDoToiPham: seed.severity,
         ngayXayRa: seed.occurredOn,
         receiveDate: seed.receivedOn,
+        // The day the list and the reports of cases read.
+        ngayDeXuat: seed.receivedOn,
+        crimeChinhId: seed.crimeId,
         assignedTeamId: seed.assignedTeamId,
         investigatorId: seed.investigatorId,
         ...(suspended

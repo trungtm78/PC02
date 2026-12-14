@@ -1787,6 +1787,30 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
     const casesOf = (marker: string) =>
       scratch.db.case.findMany({ where: { name: { contains: marker } } });
 
+    it('the new record takes the article of the entry, and its day of receipt as the day its list reads (AC-39)', async () => {
+      const crime = await scratch.db.crime.create({
+        data: {
+          code: `${tag}-NR`,
+          name: `${tag} crime`,
+          articleNo: 995,
+          chapter: 'XIV',
+        },
+      });
+      const e = await fresh('inc-crime', { crimeId: crime.id });
+
+      await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e),
+        NOW,
+      );
+
+      const [made] = await incidentsOf('inc-crime');
+      expect(made.crimeChinhId).toBe(crime.id);
+      expect(made.ngayDeXuat).toEqual(day('2019-02-03'));
+    });
+
     it('an incident: created in Tạm đình chỉ with the data of the entry and the next code, the entry attached and restored, the incident ends in Đang xác minh, all in one transaction (BR-17)', async () => {
       const e = await fresh('inc-ok');
 

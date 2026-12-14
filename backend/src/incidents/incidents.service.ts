@@ -1136,6 +1136,7 @@ export class IncidentsService {
       severity: Prisma.IncidentUncheckedCreateInput['capDoToiPham'];
       occurredOn: Date | null;
       receivedOn: Date | null;
+      crimeId: string | null;
       assignedTeamId: string | null;
       investigatorId: string | null;
       decisionNumber: string | null;
@@ -1157,6 +1158,9 @@ export class IncidentsService {
         capDoToiPham: seed.severity,
         ngayXayRa: seed.occurredOn,
         ngayTiepNhanNguonTin: seed.receivedOn,
+        // The day the list and the reports of incidents read.
+        ngayDeXuat: seed.receivedOn,
+        crimeChinhId: seed.crimeId,
         assignedTeamId: seed.assignedTeamId,
         investigatorId: seed.investigatorId,
         createdById: actorId,
