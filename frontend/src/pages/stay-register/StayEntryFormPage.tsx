@@ -452,6 +452,8 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
   const shown = (field: StayFormField) => isShown(field, form.recordKind, register);
   const statusBefore = detail ? previousStatusName(detail) : undefined;
+  // An entry about a record always has the line, left blank when the status is not known (AC-84).
+  const hasSource = Boolean(detail?.incidentId ?? detail?.caseId);
 
   return (
     // Not a form element: the shortcuts are the page's; the key handler is the "next error" shortcut.
@@ -528,7 +530,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           </h2>
           {detail && (
             <div data-testid="stay-record-history" className="flex flex-wrap gap-x-8 gap-y-1 text-sm font-medium text-slate-700">
-              {statusBefore && <p>{L.form.previousStatus(statusBefore)}</p>}
+              {(statusBefore || hasSource) && <p>{L.form.previousStatus(statusBefore ?? '—')}</p>}
               <p>{L.form.sequenceNo(detail.sequenceNo)}</p>
             </div>
           )}

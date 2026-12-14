@@ -1002,13 +1002,21 @@ describe('what the record was and which time this is (BR-04, BR-07, AC-22, AC-31
     expect(await screen.findByText('Trạng thái trước: Đang điều tra')).toBeInTheDocument();
   });
 
-  it.each([null, 'KHONG_RO'])('previous status %s: nothing is said about it, never a code', async (previousStatus) => {
-    stay.get.mockResolvedValue(detail({ previousStatus }));
+  // SDC-09-05: a loaded entry whose record has no history leaves the cell blank, it does not invent a value.
+  it.each([null, 'KHONG_RO'])('previous status %s of an entry about a record: the line is blank, never a code', async (previousStatus) => {
+    stay.get.mockResolvedValue(detail({ previousStatus, incidentId: 'i1' }));
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByDisplayValue('ghi chú cũ');
     expect(within(history()).getByText('Lần thứ 1')).toBeInTheDocument();
-    expect(history()).not.toHaveTextContent('Trạng thái trước');
+    expect(within(history()).getByText('Trạng thái trước: —')).toBeInTheDocument();
     expect(history()).not.toHaveTextContent('KHONG_RO');
+  });
+
+  it('an entry with no source record has no previous status line', async () => {
+    stay.get.mockResolvedValue(detail({ previousStatus: null, incidentId: null, caseId: null }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(history()).not.toHaveTextContent('Trạng thái trước');
   });
 
   it('a new entry has neither', async () => {
