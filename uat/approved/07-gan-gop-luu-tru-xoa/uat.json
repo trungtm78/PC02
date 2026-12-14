@@ -110,7 +110,26 @@
         "to": "Đóng do đối soát",
         "allowed": true
       },
-      "deep_block_pending": "access — lệnh sửa bản ghi và lệnh đóng do đối soát là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+        "method": "POST",
+        "allow": [
+          "qt"
+        ],
+        "auth_role": "tt1",
+        "spec_row": 14,
+        "body": {
+          "reason": "gắn nhầm hồ sơ",
+          "expectedUpdatedAt": "{updatedAt:R-TAY-1}"
+        }
+      },
+      "db_assert": {
+        "query": "SELECT e.status::text || ':' || (SELECT count(*) FROM stay_entries n WHERE n.\"incidentId\" = e.\"incidentId\" AND n.register = 'SUSPENSION' AND n.status = 'ACTIVE' AND n.source = 'LEGACY')::text FROM stay_entries e WHERE e.id = '{entry:R-TAY-1}'",
+        "expect": {
+          "rows": 1,
+          "value": "RECONCILED:1"
+        }
+      }
     },
     {
       "tc_id": "SDC-07-03",
@@ -311,7 +330,7 @@
     {
       "tc_id": "SDC-07-07",
       "title": "Ô chọn hồ sơ gốc chỉ có hồ sơ hợp lệ; không có hồ sơ hợp lệ thì nói rõ điều kiện; gọi thẳng bị từ chối",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "S-09; L8 lỗi",
@@ -356,7 +375,31 @@
       ],
       "screens": "S-09; L8 lỗi",
       "status": "chưa chạy",
-      "deep_block_pending": "access — lệnh gắn hồ sơ gốc là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+        "method": "POST",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "qt"
+        ],
+        "auth_role": "cb1",
+        "spec_row": 11,
+        "body": {
+          "recordId": "{case:VV-T2}",
+          "expectedUpdatedAt": "{updatedAt:R-TAY-1}"
+        }
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id = '{entry:R-TAY-1}' AND \"incidentId\" IS NULL AND \"caseId\" IS NULL",
+        "expect": {
+          "rows": 1,
+          "value": 1
+        }
+      }
     },
     {
       "tc_id": "SDC-07-08",
@@ -413,7 +456,7 @@
     {
       "tc_id": "SDC-07-09",
       "title": "Bản ghi \"Đang hiệu lực\" không lưu trữ được",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L11 bước 2",
@@ -455,7 +498,13 @@
       ],
       "screens": "L11 bước 2",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh lưu trữ là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id = '{entry:R-DO-1}' AND status = 'ACTIVE' AND \"archivedAt\" IS NULL",
+        "expect": {
+          "rows": 1,
+          "value": 1
+        }
+      }
     },
     {
       "tc_id": "SDC-07-10",
@@ -508,7 +557,7 @@
     {
       "tc_id": "SDC-07-11",
       "title": "Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L11 bước 3",
@@ -551,7 +600,13 @@
       ],
       "screens": "L11 bước 3",
       "status": "chưa chạy",
-      "deep_block_pending": "access — lệnh xoá là route mới"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-DO-1}', '{entry:R-PH-CU}')",
+        "expect": {
+          "rows": 1,
+          "value": 2
+        }
+      }
     },
     {
       "tc_id": "SDC-07-12",
@@ -604,7 +659,7 @@
     {
       "tc_id": "SDC-07-13",
       "title": "Người không phải quản trị không thấy \"Xoá kèm dữ liệu\" và bị máy chủ từ chối; bản ghi đã từng gắn hồ sơ thì quản trị cũng không xoá được",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "L11",
@@ -646,12 +701,31 @@
       ],
       "screens": "L11",
       "status": "chưa chạy",
-      "deep_block_pending": "access — lệnh xoá kèm dữ liệu là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+        "method": "DELETE",
+        "allow": [
+          "qt"
+        ],
+        "auth_role": "tt1",
+        "spec_row": 17,
+        "body": {
+          "confirmCode": "{code:R-K}",
+          "expectedUpdatedAt": "{updatedAt:R-K}"
+        }
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-K}', '{entry:R-PH-CU}')",
+        "expect": {
+          "rows": 1,
+          "value": 2
+        }
+      }
     },
     {
       "tc_id": "SDC-07-14",
       "title": "Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L11 bước 1; S-02",
@@ -694,7 +768,13 @@
       ],
       "screens": "L11 bước 1; S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh sửa bản ghi là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id = '{entry:R-VA-2BC}' AND \"decisionNumber\" IS DISTINCT FROM '999/QĐ'",
+        "expect": {
+          "rows": 1,
+          "value": 1
+        }
+      }
     },
     {
       "tc_id": "SDC-07-15",
@@ -887,7 +967,7 @@
     {
       "tc_id": "SDC-07-19",
       "title": "Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "S-02",
@@ -930,7 +1010,31 @@
       ],
       "screens": "S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "access — lệnh sửa bản ghi là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+        "method": "PATCH",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "qt"
+        ],
+        "auth_role": "cb1",
+        "spec_row": 12,
+        "body": {
+          "assignedTeamId": "{team:T2}",
+          "expectedUpdatedAt": "{updatedAt:R-TAY-1}"
+        }
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id = '{entry:R-TAY-1}' AND \"assignedTeamId\" = '{team:T1N}'",
+        "expect": {
+          "rows": 1,
+          "value": 1
+        }
+      }
     },
     {
       "tc_id": "SDC-07-20",
@@ -1120,7 +1224,7 @@
     {
       "tc_id": "SDC-07-24",
       "title": "\"Bỏ gộp\" bị từ chối khi bản ghi đích đã được sửa sau lúc gộp; lời báo nêu các ô đã đổi, hai bản ghi giữ nguyên",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "L8 bước 4; S-09",
@@ -1170,7 +1274,13 @@
         "to": "Đang hiệu lực",
         "allowed": false
       },
-      "deep_block_pending": "lệnh bỏ gộp là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id = '{entry:R-E}' AND status = 'MERGED' AND \"mergedIntoId\" = '{entry:R-DO-1}'",
+        "expect": {
+          "rows": 1,
+          "value": 1
+        }
+      }
     },
     {
       "tc_id": "SDC-07-25",

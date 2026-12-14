@@ -91,7 +91,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bản ghi gắn nhầm hồ sơ không có đường sửa; hoặc có đường bỏ liên kết, để lại một hồ sơ đang Tạm đình chỉ không có bản ghi sổ.
 
-**Khối tầng sâu chưa khai.** access — lệnh sửa bản ghi và lệnh đóng do đối soát là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-03 — Hồ sơ gốc của bản ghi đã kết thúc bị xoá mềm: bản ghi còn, liên kết hiện "Hồ sơ gốc đã bị xoá"
@@ -204,7 +204,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-18, AC-67 | RED | P1 / S2 | cb1 | web | S-09; L8 lỗi | QR-20, QR-26, QR-27 | không |
+| AC-18, AC-67 | PERMISSIONS | P1 / S2 | cb1 | web | S-09; L8 lỗi | QR-20, QR-26, QR-27 | không |
 
 **Điều kiện đầu.** R-TAY-1 (Vụ việc, Sổ TĐC, chưa gắn, T1). Một bản ghi Sổ ĐC chưa gắn của T1. Có một Vụ việc đang TĐC của T2 và VV-XM-1 (không ở TĐC). cb2 không sửa được hồ sơ của T1.
 
@@ -224,7 +224,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bản ghi Sổ ĐC gắn được vào Vụ án đang tạm đình chỉ.
 
-**Khối tầng sâu chưa khai.** access — lệnh gắn hồ sơ gốc là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-08 — Lưu trữ và Khôi phục lưu trữ bản ghi đã kết thúc: bản ghi đổi thẻ, hồ sơ gốc không đổi
@@ -258,7 +258,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-69 | RED | P1 / S2 | cb1 | web | L11 bước 2 | QR-17, QR-05 | không |
+| AC-69 | DATA | P1 / S2 | cb1 | web | L11 bước 2 | QR-17, QR-05 | không |
 
 **Điều kiện đầu.** R-DO-1 đang hiệu lực. R-HTH, R-CDC, R-GOP đã kết thúc.
 
@@ -278,7 +278,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bản ghi còn hạn pháp lý bị ẩn khỏi danh sách theo dõi.
 
-**Khối tầng sâu chưa khai.** lệnh lưu trữ là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-10 — Xoá bản ghi hợp lệ: hộp xác nhận nêu mã, số bị can, số dòng rà soát; xoá xong biến mất khỏi danh sách và thẻ đếm
@@ -314,7 +314,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-71 | RED | P1 / S2 | cb1 | web | L11 bước 3 | QR-17, QR-05, QR-27 | không |
+| AC-71 | DATA | P1 / S2 | cb1 | web | L11 bước 3 | QR-17, QR-05, QR-27 | không |
 
 **Điều kiện đầu.** R-DO-1 (đã gắn, đang hiệu lực). R-PH-CU (Đã phục hồi).
 
@@ -335,7 +335,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Xoá một bản ghi đang gắn hồ sơ làm Vụ việc TĐC mất bản ghi sổ.
 
-**Khối tầng sâu chưa khai.** access — lệnh xoá là route mới
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-12 — Quản trị xoá kèm dữ liệu một bản ghi chưa gắn hồ sơ: phải gõ đúng mã
@@ -371,7 +371,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-72 | RED | P1 / S2 | tt1 | web | L11 | QR-27, QR-05 | không |
+| AC-72 | PERMISSIONS | P1 / S2 | tt1 | web | L11 | QR-27, QR-05 | không |
 
 **Điều kiện đầu.** Một bản ghi chưa gắn ở "Hết thời hiệu" của T1 (gọi là R-K). R-PH-CU đã gắn hồ sơ.
 
@@ -390,14 +390,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Tổ trưởng xoá được dữ liệu lịch sử bằng lệnh gọi thẳng.
 
-**Khối tầng sâu chưa khai.** access — lệnh xoá kèm dữ liệu là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-14 — Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-73 | RED | P1 / S2 | cb1 | web | L11 bước 1; S-02 | QR-17, QR-05, QR-29 | không |
+| AC-73 | DATA | P1 / S2 | cb1 | web | L11 bước 1; S-02 | QR-17, QR-05, QR-29 | không |
 
 **Điều kiện đầu.** VA-2BC đã nhận quản trị; R-VA-2BC gắn VA-2BC. R-XL-VA là bản ghi Vụ án chưa gắn. R-DO-1 gắn Vụ việc.
 
@@ -419,7 +419,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Sửa số quyết định ở sổ làm lệch với sổ quyết định của Vụ án đã nhận quản trị.
 
-**Khối tầng sâu chưa khai.** lệnh sửa bản ghi là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-15 — Bản ghi "Đang hiệu lực" đã gắn: sửa phân loại hoặc ngày xảy ra ở sổ thì hồ sơ gốc đổi theo, và ngược lại
@@ -536,7 +536,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-106 | RED | P1 / S2 | cb1 | web | S-02 | QR-20, QR-27, QR-05 | không |
+| AC-106 | PERMISSIONS | P1 / S2 | cb1 | web | S-02 | QR-20, QR-27, QR-05 | không |
 
 **Điều kiện đầu.** R-TAY-1 của T1. cb1 ghi được ở T1 và tổ con T1N, không ghi được ở T2.
 
@@ -556,7 +556,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Cán bộ đẩy bản ghi sang tổ khác bằng lệnh gọi thẳng, làm bản ghi biến mất khỏi tổ mình.
 
-**Khối tầng sâu chưa khai.** access — lệnh sửa bản ghi là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-20 — Sửa ngày quyết định sang năm khác không đổi mã bản ghi
@@ -667,7 +667,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-121, AC-68 | RED | P1 / S2 | tt1 | web | L8 bước 4; S-09 | QR-05, QR-04, QR-17 | không |
+| AC-121, AC-68 | DATA | P1 / S2 | tt1 | web | L8 bước 4; S-09 | QR-05, QR-04, QR-17 | không |
 
 **Điều kiện đầu.** Tiếp theo SDC-07-04: R-E đã gộp vào R-DO-1 (R-DO-1 nhận Tình trạng hồ sơ "Kiểm diện", Ghi chú "sổ giấy trang 14"). Sau lúc gộp, cb1 đã sửa R-DO-1: Ghi chú thành "sổ giấy trang 14, đã đối chiếu", Tình trạng hồ sơ thành "Mất". Chép lại mọi ô của R-DO-1 và R-E.
 
@@ -689,7 +689,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bỏ gộp muộn đưa bản ghi đích về ảnh chụp lúc gộp, xoá mất những gì cán bộ đã sửa sau đó.
 
-**Khối tầng sâu chưa khai.** lệnh bỏ gộp là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-07-25 — Bản ghi đã kết thúc giữ nguyên phân loại, ngày xảy ra, ngày hết thời hiệu lúc kết thúc khi hồ sơ gốc được sửa sau đó

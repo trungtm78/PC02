@@ -722,12 +722,18 @@
         "to": "Đã phục hồi (lần hai) / thêm rà soát",
         "allowed": false
       },
-      "deep_block_pending": "lệnh phục hồi và lệnh rà soát gọi thẳng là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT status FROM stay_entries WHERE id = '{entry:R-PH-CU}'",
+        "expect": {
+          "rows": 1,
+          "value": "RESTORED"
+        }
+      }
     },
     {
       "tc_id": "SDC-04-16",
       "title": "Nút \"Ghi nhận hết thời hiệu\" chỉ hiện khi đã hết thời hiệu; gọi thẳng với bản ghi còn thời hiệu bị từ chối",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L6; S-01, S-02",
@@ -770,7 +776,13 @@
       ],
       "screens": "L6; S-01, S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh ghi nhận hết thời hiệu là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT e.status || '/' || i.status FROM stay_entries e JOIN incidents i ON i.id = e.\"incidentId\" WHERE e.id = '{entry:R-DO-1}'",
+        "expect": {
+          "rows": 1,
+          "value": "ACTIVE/TAM_DINH_CHI"
+        }
+      }
     },
     {
       "tc_id": "SDC-04-17",
@@ -971,7 +983,7 @@
     {
       "tc_id": "SDC-04-21",
       "title": "Bản ghi đã hết thời hiệu không phục hồi được ở cả hai sổ",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L5 bước 1; S-02, S-04",
@@ -1014,7 +1026,13 @@
       ],
       "screens": "L5 bước 1; S-02, S-04",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh phục hồi là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-HET-1}', '{entry:R-DC-HET}') AND status = 'ACTIVE'",
+        "expect": {
+          "rows": 1,
+          "value": 2
+        }
+      }
     },
     {
       "tc_id": "SDC-04-22",
@@ -1122,7 +1140,7 @@
     {
       "tc_id": "SDC-04-24",
       "title": "Không huỷ phục hồi được sau 7 ngày, khi Vụ việc đã đổi trạng thái tiếp, hoặc với Vụ án đã nhận quản trị",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L5 bước 6",
@@ -1165,7 +1183,13 @@
       ],
       "screens": "L5 bước 6",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh huỷ phục hồi là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-PH-CU}', '{entry:SDC-04-24(b)}', '{entry:SDC-04-24(d)}', '{entry:SDC-04-24(e)}') AND status = 'RESTORED'",
+        "expect": {
+          "rows": 1,
+          "value": 4
+        }
+      }
     },
     {
       "tc_id": "SDC-04-25",

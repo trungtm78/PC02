@@ -12,7 +12,7 @@
     {
       "tc_id": "SDC-08-01",
       "title": "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ: cán bộ\"): ô Có làm được, ô Không bị từ chối",
-      "type": "DECISION",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "mục 2; S-01, S-02",
@@ -55,12 +55,357 @@
       ],
       "screens": "mục 2; S-01, S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có"
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
     },
     {
       "tc_id": "SDC-08-02",
       "title": "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởng\")",
-      "type": "DECISION",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "mục 2",
@@ -103,12 +448,357 @@
       ],
       "screens": "mục 2",
       "status": "chưa chạy",
-      "deep_block_pending": "access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có"
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
     },
     {
       "tc_id": "SDC-08-03",
       "title": "Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất",
-      "type": "DECISION",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "lanh-dao (ld)",
       "journey_ref": "mục 2",
@@ -151,7 +841,352 @@
       ],
       "screens": "mục 2",
       "status": "chưa chạy",
-      "deep_block_pending": "access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có"
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
     },
     {
       "tc_id": "SDC-08-04",
@@ -202,7 +1237,7 @@
     {
       "tc_id": "SDC-08-05",
       "title": "Ma trận quyền, cột Không có quyền: menu ẩn và mọi route của sổ từ chối",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "khong-co-quyen-so (kq, Tổ 10)",
       "journey_ref": "mục 2",
@@ -244,12 +1279,357 @@
       ],
       "screens": "mục 2",
       "status": "chưa chạy",
-      "deep_block_pending": "access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có"
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
     },
     {
       "tc_id": "SDC-08-06",
       "title": "Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "S-01, S-02",
@@ -292,12 +1672,38 @@
       ],
       "screens": "S-01, S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "access — route chi tiết bản ghi là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-T2-1}",
+        "method": "GET",
+        "allow": [
+          "cb2",
+          "tt2",
+          "ht",
+          "ld",
+          "qt"
+        ],
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "expected_status_by_role": {
+          "cb1": 404,
+          "tt1": 404,
+          "kq": 403
+        },
+        "must_not_contain": [
+          "88/QĐ-T2",
+          "kho hàng Bình Tân",
+          "{code:R-T2-1}"
+        ],
+        "auth_role": "cb1"
+      }
     },
     {
       "tc_id": "SDC-08-07",
       "title": "Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "S-01, S-02",
@@ -341,7 +1747,45 @@
       ],
       "screens": "S-01, S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "access — route chi tiết bản ghi là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-HC}",
+        "method": "GET",
+        "allow": [
+          "tt1",
+          "ld",
+          "qt"
+        ],
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "expected_status_by_role": {
+          "cb1": 404
+        },
+        "must_not_contain": [
+          "{code:R-HC}"
+        ],
+        "auth_role": "cb1",
+        "also": [
+          {
+            "url": "/api/v1/stay-register/entries/{entry:R-HC}/reviews",
+            "method": "POST",
+            "allow": [
+              "tt1",
+              "ld",
+              "qt"
+            ]
+          }
+        ]
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entry_reviews WHERE \"entryId\" = '{entry:R-HC}' AND \"createdById\" = '{user:cb1}'",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
     },
     {
       "tc_id": "SDC-08-08",
@@ -440,7 +1884,7 @@
     {
       "tc_id": "SDC-08-10",
       "title": "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
-      "type": "E2E",
+      "type": "DATA",
       "platform": "web",
       "persona": "quan-tri (qt)",
       "journey_ref": "màn Nhật ký kiểm toán",
@@ -482,7 +1926,26 @@
       ],
       "screens": "màn Nhật ký kiểm toán",
       "status": "chưa chạy",
-      "deep_block_pending": "audit_assert — tên thực thể nhật ký là chi tiết triển khai, khai khi có"
+      "db_assert": {
+        "query": "SELECT count(*) FROM audit_logs WHERE left(action, 5) = 'STAY_' AND strpos(metadata::text, 'ZXQ-') > 0",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      },
+      "audit_assert": {
+        "entity": "SuspensionEntry",
+        "entity_id": "{entry:SDC-08-10}",
+        "action": "STAY_ENTRY_CREATED",
+        "query": "SELECT \"userId\", \"createdAt\", \"subjectId\", action FROM audit_logs WHERE subject = 'SuspensionEntry' AND \"subjectId\" = '{entry:SDC-08-10}' AND action = 'STAY_ENTRY_CREATED'",
+        "fields": [
+          "userId",
+          "createdAt",
+          "subjectId",
+          "action"
+        ],
+        "expect_rows": 1
+      }
     },
     {
       "tc_id": "SDC-08-11",
@@ -673,7 +2136,7 @@
     {
       "tc_id": "SDC-08-15",
       "title": "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-04; S-05",
@@ -715,7 +2178,13 @@
       ],
       "screens": "S-04; S-05",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh thêm bản ghi và lệnh nhập là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE register = 'DISCONTINUATION' AND \"recordKind\" = 'INCIDENT'",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
     },
     {
       "tc_id": "SDC-08-16",
@@ -859,7 +2328,7 @@
     {
       "tc_id": "SDC-08-19",
       "title": "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-01, S-02, S-05, S-11; M-05",
@@ -905,7 +2374,45 @@
       ],
       "screens": "S-01, S-02, S-05, S-11; M-05",
       "status": "chưa chạy",
-      "deep_block_pending": "access — các route đọc của sổ (danh sách, thẻ đếm, xuất, lịch sử, lượt nhập) là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-HC-2}",
+        "method": "GET",
+        "allow": [
+          "ld",
+          "qt"
+        ],
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "expected_status_by_role": {
+          "tt1": 404,
+          "cb1": 404
+        },
+        "must_not_contain": [
+          "70/QĐ-TĐC",
+          "{code:R-HC-2}"
+        ],
+        "auth_role": "tt1",
+        "also": [
+          {
+            "url": "/api/v1/stay-register/entries/{entry:R-HC-2}/history",
+            "method": "GET",
+            "allow": [
+              "ld",
+              "qt"
+            ]
+          }
+        ]
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_alert_sent WHERE \"entryId\" = '{entry:R-HC-2}' AND \"recipientId\" IN ('{user:tt1}', '{user:cb1}')",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
     },
     {
       "tc_id": "SDC-08-20",
@@ -1000,7 +2507,7 @@
     {
       "tc_id": "SDC-08-22",
       "title": "Cơ sở dữ liệu tự từ chối bản ghi \"Đang hiệu lực\" thứ hai, loại hồ sơ không khớp khoá hồ sơ gốc, và lệnh tạo thứ hai mang cùng khoá yêu cầu",
-      "type": "RED",
+      "type": "DATA",
       "platform": "api",
       "persona": "quan-tri (qt)",
       "journey_ref": "mục 7.1; L1; L3",
@@ -1041,7 +2548,14 @@
       ],
       "screens": "mục 7.1; L1; L3",
       "status": "chưa chạy",
-      "deep_block_pending": "db_assert — tên bảng, hai chỉ mục duy nhất và ràng buộc loại hồ sơ là chi tiết triển khai; khai khi lược đồ có",
+      "db_assert": {
+        "query": "SELECT (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'stay_entries' AND indexname IN ('stay_entries_one_active_incident', 'stay_entries_one_active_case', 'stay_entries_requestKey_key')) + (SELECT count(*) FROM pg_constraint WHERE conname = 'stay_entries_record_kind_matches_key') + (SELECT count(*) FROM (SELECT 1 FROM stay_entries WHERE status = 'ACTIVE' AND \"incidentId\" IS NOT NULL GROUP BY register, \"incidentId\" HAVING count(*) > 1) d)",
+        "expect": {
+          "rows": 1,
+          "value": 4
+        },
+        "note": "4 = hai chỉ mục duy nhất của bản ghi đang hiệu lực (Vụ việc, Vụ án) + khoá yêu cầu duy nhất + ràng buộc loại hồ sơ khớp khoá hồ sơ gốc (AC-120); phép cộng thêm số hồ sơ có hai bản ghi đang hiệu lực, phải bằng 0."
+      },
       "note": "Ca kiểm trên PostgreSQL thật: các lượt 1–4 và lượt đối chứng ghi thẳng vào cơ sở dữ liệu thử, bỏ qua lớp dịch vụ, để chứng minh chính cơ sở dữ liệu từ chối."
     }
   ],

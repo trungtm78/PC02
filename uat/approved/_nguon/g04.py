@@ -215,7 +215,7 @@ S("04-14", "Người thiếu quyền tạo hồ sơ không thấy \"Tạo hồ s
 S("04-15", "Bản ghi \"Đã phục hồi\" chỉ còn sửa được Ghi chú và không còn nút Phục hồi, Rà soát",
   ac="AC-40", t="STATE", ref="S-02", qr="QR-17 QR-27", src="BR-05; BR-29",
   trans={"from": "Đã phục hồi", "to": "Đã phục hồi (lần hai) / thêm rà soát", "allowed": False},
-  pend="lệnh phục hồi và lệnh rà soát gọi thẳng là route mới, chưa có địa chỉ",
+  db=dict(query="""SELECT status FROM stay_entries WHERE id = '{entry:R-PH-CU}'""", expect=dict(rows=1, value="RESTORED")),
   pre="R-PH-CU ở \"Đã phục hồi\".",
   data="Ghi chú mới \"đã lưu hồ sơ giấy tại kho\".",
   steps=["Đăng nhập cb1, mở Sổ tạm đình chỉ, bấm thẻ \"Đã phục hồi\", mở R-PH-CU.",
@@ -230,9 +230,10 @@ S("04-15", "Bản ghi \"Đã phục hồi\" chỉ còn sửa được Ghi chú v
   bug="Bản ghi đã phục hồi vẫn sửa được quyết định TĐC, làm sai lịch sử.")
 
 S("04-16", "Nút \"Ghi nhận hết thời hiệu\" chỉ hiện khi đã hết thời hiệu; gọi thẳng với bản ghi còn thời hiệu bị từ chối",
-  ac="AC-41", t="RED", ref="L6; S-01, S-02", qr="QR-17 QR-27 QR-05", src="BR-12",
+  ac="AC-41", t="DATA", ref="L6; S-01, S-02", qr="QR-17 QR-27 QR-05", src="BR-12",
   clock="2026-12-11T09:00:00+07:00",
-  pend="lệnh ghi nhận hết thời hiệu là route mới, chưa có địa chỉ",
+  db=dict(query="""SELECT e.status || '/' || i.status FROM stay_entries e JOIN incidents i ON i.id = e."incidentId" WHERE e.id = '{entry:R-DO-1}'""",
+          expect=dict(rows=1, value="ACTIVE/TAM_DINH_CHI")),
   pre="R-HET-1 (Đã hết 12 ngày), R-DO-1 (Đỏ, còn thời hiệu), R-KHONG-MAU (còn thời hiệu), R-KAD (Không áp dụng).",
   data="QĐ \"30/QĐ\" ngày 10/12/2026.",
   steps=["Đăng nhập cb1, mở lần lượt bốn bản ghi, đọc thanh nút.",
@@ -311,9 +312,10 @@ S("04-20", "Ghi nhận hết thời hiệu bản ghi chưa gắn hồ sơ: ghi n
   bug="Ghi nhận trên bản ghi chưa gắn cố đổi trạng thái một hồ sơ không tồn tại và báo lỗi.")
 
 S("04-21", "Bản ghi đã hết thời hiệu không phục hồi được ở cả hai sổ",
-  ac="AC-91", t="RED", ref="L5 bước 1; S-02, S-04", qr="QR-17 QR-05 QR-27", src="BR-32; G-17",
+  ac="AC-91", t="DATA", ref="L5 bước 1; S-02, S-04", qr="QR-17 QR-05 QR-27", src="BR-32; G-17",
   clock="2026-12-11T09:00:00+07:00",
-  pend="lệnh phục hồi là route mới, chưa có địa chỉ",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-HET-1}', '{entry:R-DC-HET}') AND status = 'ACTIVE'""",
+          expect=dict(rows=1, value=2)),
   pre="R-HET-1 (Sổ TĐC, đã hết), R-DC-HET (Sổ ĐC, đã hết).",
   data="QĐ phục hồi hợp lệ \"26/QĐ-PH\", ngày 10/12/2026.",
   steps=["Đăng nhập tt1, mở R-HET-1, tìm nút \"Phục hồi\".",
@@ -357,9 +359,10 @@ S("04-23", "Huỷ phục hồi một Vụ việc trong 7 ngày: Vụ việc về
   bug="Phục hồi nhầm không có đường sửa, phải nhờ can thiệp cơ sở dữ liệu.")
 
 S("04-24", "Không huỷ phục hồi được sau 7 ngày, khi Vụ việc đã đổi trạng thái tiếp, hoặc với Vụ án đã nhận quản trị",
-  ac="AC-102", t="RED", ref="L5 bước 6", qr="QR-17 QR-05 QR-27", src="BR-35",
+  ac="AC-102", t="DATA", ref="L5 bước 6", qr="QR-17 QR-05 QR-27", src="BR-35",
   clock="2026-12-11T09:00:00+07:00",
-  pend="lệnh huỷ phục hồi là route mới, chưa có địa chỉ",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-PH-CU}', '{entry:SDC-04-24(b)}', '{entry:SDC-04-24(d)}', '{entry:SDC-04-24(e)}') AND status = 'RESTORED'""",
+          expect=dict(rows=1, value=4)),
   pre="(a) R-PH-CU phục hồi ngày 01/11/2026 (40 ngày trước). (b) Một bản ghi phục hồi ngày 03/12/2026 (hôm nay là ngày thứ 8 kể từ ngày phục hồi), Vụ việc chưa đổi trạng thái. (c) Một bản ghi phục hồi ngày 04/12/2026 (hôm nay là ngày thứ 7, tính theo ngày Việt Nam), Vụ việc chưa đổi trạng thái. (d) Một bản ghi phục hồi ngày 09/12/2026 nhưng Vụ việc sau đó đã được chuyển sang Đã phân công → Đã giải quyết. (e) Bản ghi gắn một Vụ án đã nhận quản trị, đã phục hồi bằng hành động pháp lý hôm 09/12/2026.",
   data="Lý do huỷ hợp lệ.",
   steps=["Đăng nhập cb1, mở lần lượt năm bản ghi, tìm nút \"Huỷ phục hồi\".",

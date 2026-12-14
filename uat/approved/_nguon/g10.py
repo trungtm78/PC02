@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-from _lib import S
+from _lib import S, API
 
 S("10-01", "Danh sách và thẻ thống kê với 5.000 bản ghi: lần chậm thứ ba trong 50 lần gọi không quá 1.000 ms",
-  ac="AC-85", t="BOUNDARY", plat="api", who="tt1", ref="S-01", qr="QR-25", src="NF-01; G-14",
-  pend="perf_budget — route danh sách và route thẻ thống kê là route mới; ngân sách p95 = 1000 ms do AC-85 đặt, mẫu 50 lần mỗi loại",
+  ac="AC-85", t="PERFORMANCE", plat="api", who="tt1", ref="S-01", qr="QR-25", src="NF-01; G-14",
+  perf=dict(url=API + "/entries?register=SUSPENSION&recordKind=INCIDENT&severity=NGHIEM_TRONG&tk=*~trom%20cap&sortBy=limitationEndsOn&sortOrder=asc&page=1",
+            method="GET", p95_ms=1000, sample=50, warmup=3, max_error_rate=0.0, auth_role="tt1",
+            also=[dict(url=API + "/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT&severity=NGHIEM_TRONG&tk=*~trom%20cap",
+                       method="GET", p95_ms=1000, sample=50, warmup=3, max_error_rate=0.0)]),
   pre="PostgreSQL tại máy thử có 5.000 bản ghi sổ (nhân bộ mẫu lên, đủ trạng thái và mức cảnh báo), tt1 thấy ít nhất 2.000 bản ghi. Máy chủ chạy bản dựng nghiệm thu, không có tải khác.",
   data="Lệnh danh sách: trang 20 dòng, lọc Phân loại = Nghiêm trọng, tìm \"trom cap\", sắp theo ngày hết thời hiệu. Lệnh thẻ thống kê với cùng bộ lọc. Mỗi lệnh 3 lần làm nóng rồi 50 lần đo.",
   steps=["Bằng phiên tt1, gọi lệnh danh sách 3 lần làm nóng rồi 50 lần, ghi thời gian từng lần.",
@@ -17,8 +20,11 @@ S("10-01", "Danh sách và thẻ thống kê với 5.000 bản ghi: lần chậm
   bug="Tìm \"mọi cột\" quét toàn bảng nên danh sách chậm dần theo số bản ghi.")
 
 S("10-02", "Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây",
-  ac="AC-86", t="BOUNDARY", who="tt1", ref="S-05", qr="QR-03 QR-25 QR-01", src="NF-02",
-  pend="perf_budget — lệnh xem trước và xác nhận là route mới; ngân sách 20 s và 30 s do AC-86 đặt",
+  ac="AC-86", t="PERFORMANCE", who="tt1", ref="S-05", qr="QR-03 QR-25 QR-01", src="NF-02",
+  perf=dict(url=API + "/import/preview", method="POST", p95_ms=20000, sample=1, warmup=0, max_error_rate=0.0, auth_role="tt1",
+            file="{file:F-2000}",
+            also=[dict(url=API + "/import/confirm", method="POST", p95_ms=30000, sample=1, warmup=0, max_error_rate=0.0,
+                       body=dict(previewId="{preview:F-2000}", choices=[]))]),
   pre="F-2000 (2.000 dòng sạch của T1). Sổ đang có 5.000 bản ghi. Ghi lại tổng số bản ghi.",
   data="F-2000.",
   steps=["Đăng nhập tt1, chọn F-2000, bấm xem trước; bấm đồng hồ từ lúc bấm tới lúc bảng xem trước hiện đủ.",
@@ -42,8 +48,9 @@ S("10-03", "Bộ tính cảnh báo 5.000 bản ghi chạy xong trong 60 giây",
   bug="Bộ tính xử lý từng bản ghi một giao dịch nên không kịp trong cửa sổ 07:00.")
 
 S("10-04", "Hai tiến trình tính cảnh báo chạy song song không gửi trùng chuông",
-  ac="AC-87", t="RED", plat="cli", who="qt", ref="L9", qr="QR-08", src="NF-03; BR-11",
-  pend="idempotency — đếm chuông theo người nhận và bản ghi cần truy vấn tới bảng mới; khai khi có",
+  ac="AC-87", t="DATA", plat="cli", who="qt", ref="L9", qr="QR-08", src="NF-03; BR-11",
+  db=dict(query="""SELECT count(*) FROM (SELECT "userId", metadata->>'entryId', metadata->>'level', metadata->>'levelGeneration', metadata->>'repeatSequence' FROM notifications WHERE type = 'STAY_ALERT_LEVEL' GROUP BY 1, 2, 3, 4, 5 HAVING count(*) > 1) d""",
+          expect=dict(rows=1, value=0)),
   pre="4 bản ghi của T1 (cán bộ quản lý cb1) cùng chạm mốc Đỏ trong lượt này; dùng 4 bản ghi (không quá 5) để mỗi người nhận chuông riêng từng bản ghi. Ghi lại số chuông của cb1, tt1.",
   data="4 bản ghi cùng sang Đỏ; hai tiến trình tính khởi động cùng lúc.",
   steps=["Khởi chạy hai tiến trình tính cảnh báo cùng một thời điểm.",
@@ -113,8 +120,9 @@ S("10-08", "Sổ đã có bản ghi nhập tay, Excel hoặc rà soát: kịch b
   bug="Lùi phiên bản bằng gỡ bảng xoá sạch các bản ghi nhập tay, nhập Excel và rà soát chỉ có ở bảng mới.")
 
 S("10-09", "Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi",
-  ac="AC-118", t="RED", plat="api", who="tt1", ref="L3; S-01", qr="QR-03 QR-06", src="BR-25; K-07; F7",
-  pend="idempotency — lệnh thêm bản ghi là route mới, chưa có địa chỉ",
+  ac="AC-118", t="DATA", plat="api", who="tt1", ref="L3; S-01", qr="QR-03 QR-06", src="BR-25; K-07; F7",
+  db=dict(query="""SELECT count(DISTINCT code) FROM stay_entries WHERE register = 'SUSPENSION' AND "decisionDate" = DATE '2025-05-15' AND "decisionNumber" ~ '^(50[1-9]|51[0-9]|520)/QĐ$' AND code ~ '^TDC-2025-[0-9][0-9][0-9][0-9][0-9]$'""",
+          expect=dict(rows=1, value=20)),
   pre="Ghi lại mã lớn nhất đang có của Sổ TĐC năm 2025 (TDC-2025-…). Ghi lại số kế tiếp sẽ cấp của mọi loại văn bản khác mà màn cấu hình số văn bản liệt kê, và mã của Đơn thư mới nhất.",
   data="20 thân lệnh thêm bản ghi nhập tay Sổ TĐC hợp lệ của T1, số QĐ \"501/QĐ\" tới \"520/QĐ\", cùng ngày QĐ 15/05/2025. Một thân cho Sổ ĐC ngày QĐ 15/05/2025. Một thân Sổ TĐC ngày QĐ 15/05/2024. Một thân Sổ TĐC ngày QĐ 20/05/2025.",
   steps=["Bằng phiên tt1, gửi đồng thời 20 lệnh thêm bản ghi Sổ TĐC (20 kết nối).",

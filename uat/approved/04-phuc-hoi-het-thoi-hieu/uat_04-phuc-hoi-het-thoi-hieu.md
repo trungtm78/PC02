@@ -465,14 +465,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bản ghi đã phục hồi vẫn sửa được quyết định TĐC, làm sai lịch sử.
 
-**Khối tầng sâu chưa khai.** lệnh phục hồi và lệnh rà soát gọi thẳng là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-04-16 — Nút "Ghi nhận hết thời hiệu" chỉ hiện khi đã hết thời hiệu; gọi thẳng với bản ghi còn thời hiệu bị từ chối
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-41 | RED | P1 / S2 | cb1 | web | L6; S-01, S-02 | QR-17, QR-27, QR-05 | không |
+| AC-41 | DATA | P1 / S2 | cb1 | web | L6; S-01, S-02 | QR-17, QR-27, QR-05 | không |
 
 **Điều kiện đầu.** R-HET-1 (Đã hết 12 ngày), R-DO-1 (Đỏ, còn thời hiệu), R-KHONG-MAU (còn thời hiệu), R-KAD (Không áp dụng).
 
@@ -493,7 +493,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Hồ sơ còn thời hiệu bị chốt "hết thời hiệu" qua lệnh gọi thẳng.
 
-**Khối tầng sâu chưa khai.** lệnh ghi nhận hết thời hiệu là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-04-17 — Bản ghi chưa tính được thời hiệu: ghi nhận hết thời hiệu được nhưng bắt buộc lý do
@@ -622,7 +622,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-91 | RED | P1 / S2 | cb1 | web | L5 bước 1; S-02, S-04 | QR-17, QR-05, QR-27 | không |
+| AC-91 | DATA | P1 / S2 | cb1 | web | L5 bước 1; S-02, S-04 | QR-17, QR-05, QR-27 | không |
 
 **Điều kiện đầu.** R-HET-1 (Sổ TĐC, đã hết), R-DC-HET (Sổ ĐC, đã hết).
 
@@ -644,7 +644,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Hồ sơ đã hết thời hiệu truy cứu vẫn được phục hồi điều tra.
 
-**Khối tầng sâu chưa khai.** lệnh phục hồi là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-04-22 — Sau khi người có quyền sửa thời hiệu kèm lý do, bản ghi phục hồi được
@@ -710,7 +710,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-102 | RED | P1 / S2 | cb1 | web | L5 bước 6 | QR-17, QR-05, QR-27 | không |
+| AC-102 | DATA | P1 / S2 | cb1 | web | L5 bước 6 | QR-17, QR-05, QR-27 | không |
 
 **Điều kiện đầu.** (a) R-PH-CU phục hồi ngày 01/11/2026 (40 ngày trước). (b) Một bản ghi phục hồi ngày 03/12/2026 (hôm nay là ngày thứ 8 kể từ ngày phục hồi), Vụ việc chưa đổi trạng thái. (c) Một bản ghi phục hồi ngày 04/12/2026 (hôm nay là ngày thứ 7, tính theo ngày Việt Nam), Vụ việc chưa đổi trạng thái. (d) Một bản ghi phục hồi ngày 09/12/2026 nhưng Vụ việc sau đó đã được chuyển sang Đã phân công → Đã giải quyết. (e) Bản ghi gắn một Vụ án đã nhận quản trị, đã phục hồi bằng hành động pháp lý hôm 09/12/2026.
 
@@ -732,7 +732,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Huỷ phục hồi kéo một Vụ việc đã giải quyết xong ngược về Tạm đình chỉ.
 
-**Khối tầng sâu chưa khai.** lệnh huỷ phục hồi là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-04-25 — Huỷ ghi nhận hết thời hiệu trong 7 ngày đưa bản ghi và Vụ việc về như trước

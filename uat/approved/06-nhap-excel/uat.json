@@ -290,7 +290,7 @@
     {
       "tc_id": "SDC-06-07",
       "title": "Có lỗi chặn: nút Xác nhận vô hiệu kèm lý do; gọi thẳng lệnh xác nhận vẫn bị từ chối, không dòng nào được ghi",
-      "type": "RED",
+      "type": "DATA",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-05",
@@ -333,7 +333,13 @@
       ],
       "screens": "S-05",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh xác nhận nhập là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_import_batches WHERE \"fileName\" = '{file:F-300-LOI}'",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
     },
     {
       "tc_id": "SDC-06-08",
@@ -573,7 +579,7 @@
     {
       "tc_id": "SDC-06-13",
       "title": "Mã xem trước dùng một lần và chỉ người tạo dùng được",
-      "type": "RED",
+      "type": "DATA",
       "platform": "api",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-05",
@@ -614,7 +620,18 @@
       ],
       "screens": "S-05",
       "status": "chưa chạy",
-      "deep_block_pending": "idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ"
+      "idempotency": {
+        "url": "/api/v1/stay-register/import/confirm",
+        "method": "POST",
+        "concurrency": 2,
+        "auth_role": "tt1",
+        "body": {
+          "previewId": "{preview:M1}",
+          "choices": []
+        },
+        "count_query": "SELECT count(*) FROM stay_import_batches WHERE \"fileHash\" = (SELECT payload->>'fileHash' FROM stay_import_previews WHERE id = '{preview:M1}')",
+        "expect_rows": 1
+      }
     },
     {
       "tc_id": "SDC-06-14",
@@ -853,7 +870,7 @@
     {
       "tc_id": "SDC-06-19",
       "title": "Gọi xem trước nhập quá 10 lần trong một phút bị từ chối với lời \"thử lại sau\"",
-      "type": "BOUNDARY",
+      "type": "SECURITY",
       "platform": "api",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-05",
@@ -893,12 +910,28 @@
       ],
       "screens": "S-05",
       "status": "chưa chạy",
-      "deep_block_pending": "lệnh xem trước nhập là route mới, chưa có địa chỉ"
+      "access": {
+        "url": "/api/v1/stay-register/import/preview",
+        "method": "POST",
+        "allow": [
+          "tt1",
+          "tt2",
+          "qt"
+        ],
+        "auth_role": "tt1",
+        "spec_row": 6,
+        "rate_limit": {
+          "calls": 10,
+          "per_seconds": 60,
+          "per": "person",
+          "refusal": "thử lại sau"
+        }
+      }
     },
     {
       "tc_id": "SDC-06-20",
       "title": "Hai yêu cầu xác nhận đồng thời chỉ một thành công; bản xem trước còn dùng được sau khi máy chủ khởi động lại",
-      "type": "RED",
+      "type": "DATA",
       "platform": "api",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-05; L4 bước 4",
@@ -939,7 +972,18 @@
       ],
       "screens": "S-05; L4 bước 4",
       "status": "chưa chạy",
-      "deep_block_pending": "idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ"
+      "idempotency": {
+        "url": "/api/v1/stay-register/import/confirm",
+        "method": "POST",
+        "concurrency": 2,
+        "auth_role": "tt1",
+        "body": {
+          "previewId": "{preview:M5}",
+          "choices": []
+        },
+        "count_query": "SELECT count(*) FROM stay_import_batches WHERE \"fileHash\" = (SELECT payload->>'fileHash' FROM stay_import_previews WHERE id = '{preview:M5}')",
+        "expect_rows": 1
+      }
     }
   ],
   "data_fixtures": [

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from _lib import S
+from _lib import S, API, CHIEFS
 
 S("05-01", "Thời hiệu tính đúng cho bốn phân loại với mốc là ngày xảy ra",
   ac="AC-44", t="EP", ref="S-02", qr="QR-30 QR-21 QR-06", src="BR-08; V-04; G-09",
@@ -76,8 +76,13 @@ S("05-05", "Sửa tay ngày hết thời hiệu: bắt buộc lý do, lịch s�
   bug="Bộ tính tự động ghi đè lên ngày đã sửa tay ở lượt chạy kế tiếp.")
 
 S("05-06", "Người không có quyền sửa thời hiệu không thấy nút và bị máy chủ từ chối",
-  ac="AC-47 AC-74", t="RED", ref="S-02", qr="QR-27", src="mục 2 dòng Sửa tay thời hiệu; BR-09",
-  pend="access — lệnh sửa thời hiệu là route mới",
+  ac="AC-47 AC-74", t="PERMISSIONS", ref="S-02", qr="QR-27", src="mục 2 dòng Sửa tay thời hiệu; BR-09",
+  access=dict(url=API + "/entries/{entry:R-KHONG-MAU}/limitation/manual", method="POST", allow=CHIEFS, auth_role="cb1", spec_row=10,
+              body=dict(endsOn="2030-03-08", reason="đổi theo quyết định mới", expectedUpdatedAt="{updatedAt:R-KHONG-MAU}"),
+              also=[dict(url=API + "/entries/{entry:R-KHONG-MAU}/limitation/not-applicable", method="POST", allow=CHIEFS,
+                         body=dict(reason="không áp dụng", expectedUpdatedAt="{updatedAt:R-KHONG-MAU}"))]),
+  db=dict(query="""SELECT to_char("limitationEndsOn", 'YYYY-MM-DD') FROM stay_entries WHERE id = '{entry:R-KHONG-MAU}'""",
+          expect=dict(rows=1, value="2028-03-08")),
   pre="R-KHONG-MAU; cb1 (mẫu cán bộ, không có quyền sửa thời hiệu), ld (chỉ xem).",
   data="Ngày 08/03/2030, lý do hợp lệ.",
   steps=["Đăng nhập cb1, mở R-KHONG-MAU, bấm Sửa, sang tab \"Thời hiệu và rà soát\".",
@@ -400,10 +405,12 @@ S("05-28", "Danh sách lọc được theo kỳ của lần rà soát gần nh�
   bug="Bộ lọc kỳ khớp theo bất kỳ dòng rà soát nào thay vì dòng gần nhất.")
 
 S("05-29", "Thông báo và dấu đã gửi nằm trong một giao dịch: lỗi sau khi ghi thì không còn cả hai, lượt sau gửi đúng một chuông",
-  ac="AC-50", t="RED", plat="api", ref="L9", qr="QR-05", src="BR-11; K-09", pol="mocked-error-injection",
+  ac="AC-50", t="DATA", plat="api", ref="L9", qr="QR-05", src="BR-11; K-09", pol="mocked-error-injection",
   why="Tiêu chí đòi \"ép lỗi sau khi ghi\": phải có điểm gieo lỗi ở máy chủ thử làm giao dịch của bộ phát chuông thất bại sau khi đã ghi thông báo và dấu đã gửi; không có đường nào từ giao diện tạo ra lỗi này",
   note="Chỉ chạy được ở tầng tích hợp có điểm gieo lỗi; chưa có thì ghi KHÔNG CHẠY, không tính đạt.",
-  pend="db_assert — đếm thông báo và dấu đã gửi theo bản ghi, thế hệ mức, người nhận cần tên bảng; khai khi lược đồ có",
+  db=dict(query="""SELECT count(*) FROM stay_alert_sent WHERE "entryId" = '{entry:SDC-05-29}' AND level = 'RED'""",
+          expect=dict(rows=1, value=2),
+          note="Trạng thái cuối của kịch bản: cb1 và tt1 mỗi người một dấu đã gửi mức Đỏ. Khoảng giữa (lượt bị gieo lỗi không để lại gì) do các bước và kết quả mong đợi kiểm."),
   pre="Một bản ghi Sổ TĐC đang hiệu lực của T1 (cán bộ quản lý cb1, tổ trưởng tt1), D = 12/03/2027, đang Vàng. Máy chủ thử bật điểm gieo lỗi: bộ phát chuông thất bại ngay sau khi ghi thông báo và dấu đã gửi, trước khi hoàn tất giao dịch. Ghi lại số chuông của cb1 và tt1.",
   data="Đồng hồ giả 12/12/2026 07:00 (mốc 3 tháng của D).",
   steps=["Đặt đồng hồ, chạy bộ phát chuông (lượt bị gieo lỗi).",

@@ -194,7 +194,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-60 | RED | P1 / S2 | tt1 | web | S-05 | QR-03, QR-05, QR-17 | không |
+| AC-60 | DATA | P1 / S2 | tt1 | web | S-05 | QR-03, QR-05, QR-17 | không |
 
 **Điều kiện đầu.** F-300-LOI (4 dòng tên tổ sai, 6 dòng trùng). Ghi lại tổng số bản ghi của Sổ TĐC (đăng nhập ld, mọi trạng thái).
 
@@ -217,7 +217,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Máy chủ ghi các dòng sạch và bỏ dòng lỗi khi bị gọi thẳng.
 
-**Khối tầng sâu chưa khai.** lệnh xác nhận nhập là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-06-08 — Dòng trùng bản ghi đang hiệu lực: phải chọn Bỏ qua hoặc Cập nhật; Cập nhật chỉ ghi ô có giá trị
@@ -363,7 +363,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-63 | RED | P1 / S2 | tt1 | api | S-05 | QR-03, QR-05 | không |
+| AC-63 | DATA | P1 / S2 | tt1 | api | S-05 | QR-03, QR-05 | không |
 
 **Điều kiện đầu.** tt1 đã xem trước một tệp 5 dòng sạch của T1 và nhận mã xem trước M1; tt1 xem trước thêm một tệp 5 dòng khác, nhận M2. Ghi lại tổng số bản ghi.
 
@@ -385,7 +385,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bấm đúp nút xác nhận nhập hai lần cùng một tệp.
 
-**Khối tầng sâu chưa khai.** idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `idempotency` (xem `uat.json`)
 
 
 ### SDC-06-14 — Mã xem trước hết hạn sau 30 phút, kèm lời mời tải lại tệp
@@ -524,7 +524,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-100 | BOUNDARY | P1 / S2 | tt1 | api | S-05 | QR-05 | không |
+| AC-100 | SECURITY | P1 / S2 | tt1 | api | S-05 | QR-05 | không |
 
 **Điều kiện đầu.** Một tệp 5 dòng sạch. tt1 chưa gọi xem trước trong 60 giây vừa qua.
 
@@ -545,14 +545,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Không có giới hạn tần suất nên một kịch bản tự động làm nghẽn bộ đọc Excel.
 
-**Khối tầng sâu chưa khai.** lệnh xem trước nhập là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-06-20 — Hai yêu cầu xác nhận đồng thời chỉ một thành công; bản xem trước còn dùng được sau khi máy chủ khởi động lại
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-63 | RED | P1 / S2 | tt1 | api | S-05; L4 bước 4 | QR-03, QR-05 | không |
+| AC-63 | DATA | P1 / S2 | tt1 | api | S-05; L4 bước 4 | QR-03, QR-05 | không |
 
 **Điều kiện đầu.** tt1 xem trước hai tệp 5 dòng sạch của T1 (mười số QĐ khác nhau), nhận mã xem trước M5 và M6. Ghi lại tổng số bản ghi và số lượt trong Lịch sử nhập.
 
@@ -576,5 +576,5 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Hai yêu cầu xác nhận tới cùng lúc đều qua bước kiểm "chưa dùng" nên tệp bị ghi hai lần; hoặc một lần triển khai giữa chừng làm mất bản xem trước của người đang nhập.
 
-**Khối tầng sâu chưa khai.** idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `idempotency` (xem `uat.json`)
 

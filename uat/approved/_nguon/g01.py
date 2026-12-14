@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from _lib import S
+from _lib import S, API, FULL_EXPORTERS, READERS
 
 S("01-01", "Người có quyền xem thấy nhóm menu hai sổ ngay dưới Vụ án và bấm tới được",
   ac="AC-01", ref="M-03 → S-01, S-03", qr="QR-12 QR-17 QR-29", src="BR-26; E3",
@@ -15,8 +15,9 @@ S("01-01", "Người có quyền xem thấy nhóm menu hai sổ ngay dưới V�
   bug="Nhóm menu đặt sai chỗ, hoặc mục menu dẫn tới màn hình của sổ kia.")
 
 S("01-02", "Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp",
-  ac="AC-01 AC-74", t="RED", who="kq", ref="M-03", qr="QR-27 QR-26", src="mục 2, cột Không có quyền",
-  pend="access — route của sổ là route mới, chưa có địa chỉ để khai",
+  ac="AC-01 AC-74", t="PERMISSIONS", who="kq", ref="M-03", qr="QR-27 QR-26", src="mục 2, cột Không có quyền",
+  access=dict(url=API + "/entries?register=SUSPENSION&recordKind=INCIDENT", method="GET", allow=READERS,
+              must_not_contain=["TDC-", '"code"'], auth_role="kq", spec_row=1),
   pre="Công tắc bật. kq không có quyền nào của hai sổ. Quản trị đã cấp riêng cho một tổ thử quyền xem Sổ TĐC mà không cấp Sổ ĐC (tài khoản ht tạm thời ở cấu hình này).",
   data="Tài khoản kq; tài khoản ht ở cấu hình chỉ có quyền xem Sổ TĐC.",
   steps=["Đăng nhập kq, nhìn menu.",
@@ -209,8 +210,11 @@ S("01-13", "Xuất Excel \"Danh sách\" ra đúng cột đang hiện và đúng 
   bug="Xuất bỏ qua bộ lọc, hoặc chỉ xuất 20 dòng của trang hiện tại.")
 
 S("01-14", "Xuất \"Đầy đủ\" chỉ dành cho người có quyền xuất đầy đủ",
-  ac="AC-08 AC-74", t="RED", ref="S-01", qr="QR-27 QR-05", src="mục 2, dòng Xuất Excel đầy đủ; BR-24",
-  pend="access — route xuất là route mới",
+  ac="AC-08 AC-74", t="PERMISSIONS", ref="S-01", qr="QR-27 QR-05", src="mục 2, dòng Xuất Excel đầy đủ; BR-24",
+  access=dict(url=API + "/export/full?register=SUSPENSION&recordKind=INCIDENT", method="GET", allow=FULL_EXPORTERS,
+              auth_role="cb1", spec_row=16),
+  db=dict(query="""SELECT count(*) FROM audit_logs WHERE action = 'STAY_ENTRIES_EXPORTED' AND metadata->>'kind' = 'full' AND "userId" = '{user:cb1}'""",
+          expect=dict(rows=1, value=0)),
   pre="Bộ dữ liệu mẫu.",
   data="tt1 (có quyền xuất đầy đủ), ld (có), cb1 (không).",
   steps=["Đăng nhập tt1, mở Sổ tạm đình chỉ, bấm Xuất → \"Đầy đủ\", mở tệp.",

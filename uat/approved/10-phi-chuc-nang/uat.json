@@ -12,7 +12,7 @@
     {
       "tc_id": "SDC-10-01",
       "title": "Danh sách và thẻ thống kê với 5.000 bản ghi: lần chậm thứ ba trong 50 lần gọi không quá 1.000 ms",
-      "type": "BOUNDARY",
+      "type": "PERFORMANCE",
       "platform": "api",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-01",
@@ -52,12 +52,30 @@
       ],
       "screens": "S-01",
       "status": "chưa chạy",
-      "deep_block_pending": "perf_budget — route danh sách và route thẻ thống kê là route mới; ngân sách p95 = 1000 ms do AC-85 đặt, mẫu 50 lần mỗi loại"
+      "perf_budget": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT&severity=NGHIEM_TRONG&tk=*~trom%20cap&sortBy=limitationEndsOn&sortOrder=asc&page=1",
+        "method": "GET",
+        "p95_ms": 1000,
+        "sample": 50,
+        "warmup": 3,
+        "max_error_rate": 0.0,
+        "auth_role": "tt1",
+        "also": [
+          {
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT&severity=NGHIEM_TRONG&tk=*~trom%20cap",
+            "method": "GET",
+            "p95_ms": 1000,
+            "sample": 50,
+            "warmup": 3,
+            "max_error_rate": 0.0
+          }
+        ]
+      }
     },
     {
       "tc_id": "SDC-10-02",
       "title": "Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây",
-      "type": "BOUNDARY",
+      "type": "PERFORMANCE",
       "platform": "web",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "S-05",
@@ -100,7 +118,30 @@
       ],
       "screens": "S-05",
       "status": "chưa chạy",
-      "deep_block_pending": "perf_budget — lệnh xem trước và xác nhận là route mới; ngân sách 20 s và 30 s do AC-86 đặt"
+      "perf_budget": {
+        "url": "/api/v1/stay-register/import/preview",
+        "method": "POST",
+        "p95_ms": 20000,
+        "sample": 1,
+        "warmup": 0,
+        "max_error_rate": 0.0,
+        "auth_role": "tt1",
+        "file": "{file:F-2000}",
+        "also": [
+          {
+            "url": "/api/v1/stay-register/import/confirm",
+            "method": "POST",
+            "p95_ms": 30000,
+            "sample": 1,
+            "warmup": 0,
+            "max_error_rate": 0.0,
+            "body": {
+              "previewId": "{preview:F-2000}",
+              "choices": []
+            }
+          }
+        ]
+      }
     },
     {
       "tc_id": "SDC-10-03",
@@ -149,7 +190,7 @@
     {
       "tc_id": "SDC-10-04",
       "title": "Hai tiến trình tính cảnh báo chạy song song không gửi trùng chuông",
-      "type": "RED",
+      "type": "DATA",
       "platform": "cli",
       "persona": "quan-tri (qt)",
       "journey_ref": "L9",
@@ -189,7 +230,13 @@
       ],
       "screens": "L9",
       "status": "chưa chạy",
-      "deep_block_pending": "idempotency — đếm chuông theo người nhận và bản ghi cần truy vấn tới bảng mới; khai khi có"
+      "db_assert": {
+        "query": "SELECT count(*) FROM (SELECT \"userId\", metadata->>'entryId', metadata->>'level', metadata->>'levelGeneration', metadata->>'repeatSequence' FROM notifications WHERE type = 'STAY_ALERT_LEVEL' GROUP BY 1, 2, 3, 4, 5 HAVING count(*) > 1) d",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
     },
     {
       "tc_id": "SDC-10-05",
@@ -374,7 +421,7 @@
     {
       "tc_id": "SDC-10-09",
       "title": "Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi",
-      "type": "RED",
+      "type": "DATA",
       "platform": "api",
       "persona": "to-truong (tt1, Tổ 1)",
       "journey_ref": "L3; S-01",
@@ -415,7 +462,13 @@
       ],
       "screens": "L3; S-01",
       "status": "chưa chạy",
-      "deep_block_pending": "idempotency — lệnh thêm bản ghi là route mới, chưa có địa chỉ"
+      "db_assert": {
+        "query": "SELECT count(DISTINCT code) FROM stay_entries WHERE register = 'SUSPENSION' AND \"decisionDate\" = DATE '2025-05-15' AND \"decisionNumber\" ~ '^(50[1-9]|51[0-9]|520)/QĐ$' AND code ~ '^TDC-2025-[0-9][0-9][0-9][0-9][0-9]$'",
+        "expect": {
+          "rows": 1,
+          "value": 20
+        }
+      }
     }
   ],
   "data_fixtures": [

@@ -55,7 +55,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-01, AC-74 | RED | P1 / S2 | kq | web | M-03 | QR-27, QR-26 | không |
+| AC-01, AC-74 | PERMISSIONS | P1 / S2 | kq | web | M-03 | QR-27, QR-26 | không |
 
 **Điều kiện đầu.** Công tắc bật. kq không có quyền nào của hai sổ. Quản trị đã cấp riêng cho một tổ thử quyền xem Sổ TĐC mà không cấp Sổ ĐC (tài khoản ht tạm thời ở cấu hình này).
 
@@ -77,7 +77,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Menu chỉ ẩn ở giao diện còn route vẫn trả dữ liệu, hoặc quyền của sổ này mở luôn sổ kia.
 
-**Khối tầng sâu chưa khai.** access — route của sổ là route mới, chưa có địa chỉ để khai
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-01-03 — Hai thẻ loại Vụ việc và Vụ án của Sổ TĐC hiện đúng bộ cột và số lượng
@@ -412,7 +412,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-08, AC-74 | RED | P1 / S2 | cb1 | web | S-01 | QR-27, QR-05 | không |
+| AC-08, AC-74 | PERMISSIONS | P1 / S2 | cb1 | web | S-01 | QR-27, QR-05 | không |
 
 **Điều kiện đầu.** Bộ dữ liệu mẫu.
 
@@ -435,7 +435,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Quyền xuất đầy đủ chỉ được ẩn ở nút, máy chủ vẫn trả tệp cho người thiếu quyền.
 
-**Khối tầng sâu chưa khai.** access — route xuất là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-01-15 — Xuất "Theo mẫu sổ" ra đúng bố cục tệp mẫu và nhập lại được

@@ -802,7 +802,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Ngay sau khi triển khai người dùng bấm hành động mới và nhận lỗi trần của máy chủ, hoặc một người tự soạn rồi tự phát hành phiên bản quy tắc.
 
-**Khối tầng sâu chưa khai.** lệnh soạn, duyệt, phát hành phiên bản quy tắc: SPEC chưa nêu địa chỉ route
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-03-29 — `POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo

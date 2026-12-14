@@ -20,7 +20,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-85 | BOUNDARY | P1 / S2 | tt1 | api | S-01 | QR-25 | không |
+| AC-85 | PERFORMANCE | P1 / S2 | tt1 | api | S-01 | QR-25 | không |
 
 **Điều kiện đầu.** PostgreSQL tại máy thử có 5.000 bản ghi sổ (nhân bộ mẫu lên, đủ trạng thái và mức cảnh báo), tt1 thấy ít nhất 2.000 bản ghi. Máy chủ chạy bản dựng nghiệm thu, không có tải khác.
 
@@ -42,14 +42,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Tìm "mọi cột" quét toàn bảng nên danh sách chậm dần theo số bản ghi.
 
-**Khối tầng sâu chưa khai.** perf_budget — route danh sách và route thẻ thống kê là route mới; ngân sách p95 = 1000 ms do AC-85 đặt, mẫu 50 lần mỗi loại
+**Khối tầng sâu.** `perf_budget` (xem `uat.json`)
 
 
 ### SDC-10-02 — Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-86 | BOUNDARY | P1 / S2 | tt1 | web | S-05 | QR-03, QR-25, QR-01 | không |
+| AC-86 | PERFORMANCE | P1 / S2 | tt1 | web | S-05 | QR-03, QR-25, QR-01 | không |
 
 **Điều kiện đầu.** F-2000 (2.000 dòng sạch của T1). Sổ đang có 5.000 bản ghi. Ghi lại tổng số bản ghi.
 
@@ -70,7 +70,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Bước xác nhận ghi từng dòng với từng lần cấp mã riêng nên vượt giờ ở tệp lớn.
 
-**Khối tầng sâu chưa khai.** perf_budget — lệnh xem trước và xác nhận là route mới; ngân sách 20 s và 30 s do AC-86 đặt
+**Khối tầng sâu.** `perf_budget` (xem `uat.json`)
 
 
 ### SDC-10-03 — Bộ tính cảnh báo 5.000 bản ghi chạy xong trong 60 giây
@@ -101,7 +101,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-87 | RED | P1 / S2 | qt | cli | L9 | QR-08 | không |
+| AC-87 | DATA | P1 / S2 | qt | cli | L9 | QR-08 | không |
 
 **Điều kiện đầu.** 4 bản ghi của T1 (cán bộ quản lý cb1) cùng chạm mốc Đỏ trong lượt này; dùng 4 bản ghi (không quá 5) để mỗi người nhận chuông riêng từng bản ghi. Ghi lại số chuông của cb1, tt1.
 
@@ -121,7 +121,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Hai máy chủ cùng chạy lịch 07:00 làm mỗi người nhận chuông đôi.
 
-**Khối tầng sâu chưa khai.** idempotency — đếm chuông theo người nhận và bản ghi cần truy vấn tới bảng mới; khai khi có
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-10-05 — Migration chỉ thêm và chạy trên bản sao production không lỗi
@@ -238,7 +238,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-118 | RED | P1 / S2 | tt1 | api | L3; S-01 | QR-03, QR-06 | không |
+| AC-118 | DATA | P1 / S2 | tt1 | api | L3; S-01 | QR-03, QR-06 | không |
 
 **Điều kiện đầu.** Ghi lại mã lớn nhất đang có của Sổ TĐC năm 2025 (TDC-2025-…). Ghi lại số kế tiếp sẽ cấp của mọi loại văn bản khác mà màn cấu hình số văn bản liệt kê, và mã của Đơn thư mới nhất.
 
@@ -261,5 +261,5 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Hai lệnh tạo cùng lúc nhận cùng một mã, hoặc bộ đếm của sổ ăn vào dãy số của loại văn bản khác.
 
-**Khối tầng sâu chưa khai.** idempotency — lệnh thêm bản ghi là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 

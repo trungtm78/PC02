@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from _lib import S
+from _lib import S, API, CHIEFS
 
 S("06-01", "\"Tải tệp mẫu\" trả tệp ba sheet đúng bố cục tệp của chủ dự án",
   ac="AC-56", ref="S-05", qr="QR-17 QR-29", src="D3; BR-01; G-11",
@@ -87,8 +87,9 @@ S("06-06", "Thiếu số QĐ và cán bộ không khớp tài khoản nào chỉ
   bug="Sổ giấy cũ có cán bộ đã nghỉ không nhập được vì cả tệp bị chặn.")
 
 S("06-07", "Có lỗi chặn: nút Xác nhận vô hiệu kèm lý do; gọi thẳng lệnh xác nhận vẫn bị từ chối, không dòng nào được ghi",
-  ac="AC-60", t="RED", who="tt1", ref="S-05", qr="QR-03 QR-05 QR-17", src="BR-14; V-09",
-  pend="lệnh xác nhận nhập là route mới, chưa có địa chỉ",
+  ac="AC-60", t="DATA", who="tt1", ref="S-05", qr="QR-03 QR-05 QR-17", src="BR-14; V-09",
+  db=dict(query="""SELECT count(*) FROM stay_import_batches WHERE "fileName" = '{file:F-300-LOI}'""",
+          expect=dict(rows=1, value=0)),
   pre="F-300-LOI (4 dòng tên tổ sai, 6 dòng trùng). Ghi lại tổng số bản ghi của Sổ TĐC (đăng nhập ld, mọi trạng thái).",
   data="F-300-LOI.",
   steps=["Đăng nhập tt1, nhập F-300-LOI, xem trước.",
@@ -175,8 +176,11 @@ S("06-12", "Lỗi ở dòng cuối lúc xác nhận thì không dòng nào đư�
   bug="Lô nhập ghi từng dòng riêng nên lỗi giữa chừng để lại nửa sổ.")
 
 S("06-13", "Mã xem trước dùng một lần và chỉ người tạo dùng được",
-  ac="AC-63", t="RED", plat="api", who="tt1", ref="S-05", qr="QR-03 QR-05", src="BR-14; E-09",
-  pend="idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ",
+  ac="AC-63", t="DATA", plat="api", who="tt1", ref="S-05", qr="QR-03 QR-05", src="BR-14; E-09",
+  idem=dict(url=API + "/import/confirm", method="POST", concurrency=2, auth_role="tt1",
+            body=dict(previewId="{preview:M1}", choices=[]),
+            count_query="""SELECT count(*) FROM stay_import_batches WHERE "fileHash" = (SELECT payload->>'fileHash' FROM stay_import_previews WHERE id = '{preview:M1}')""",
+            expect_rows=1),
   pre="tt1 đã xem trước một tệp 5 dòng sạch của T1 và nhận mã xem trước M1; tt1 xem trước thêm một tệp 5 dòng khác, nhận M2. Ghi lại tổng số bản ghi.",
   data="M1, M2.",
   steps=["Trên giao diện, tt1 bấm \"Xác nhận nhập\" hai lần thật nhanh với M1.",
@@ -257,8 +261,9 @@ S("06-18", "Hộp thoại nhập: chọn sheet, \"Áp cho mọi dòng trùng\", 
   bug="Tệp lỗi chỉ chứa các dòng lỗi nên người dùng phải tự ghép lại với tệp gốc.")
 
 S("06-19", "Gọi xem trước nhập quá 10 lần trong một phút bị từ chối với lời \"thử lại sau\"",
-  ac="AC-100", t="BOUNDARY", plat="api", who="tt1", ref="S-05", qr="QR-05", src="NF-06",
-  pend="lệnh xem trước nhập là route mới, chưa có địa chỉ",
+  ac="AC-100", t="SECURITY", plat="api", who="tt1", ref="S-05", qr="QR-05", src="NF-06",
+  access=dict(url=API + "/import/preview", method="POST", allow=CHIEFS, auth_role="tt1", spec_row=6,
+              rate_limit=dict(calls=10, per_seconds=60, per="person", refusal="thử lại sau")),
   pre="Một tệp 5 dòng sạch. tt1 chưa gọi xem trước trong 60 giây vừa qua.",
   data="11 lần gọi xem trước liên tiếp trong vòng 60 giây; lần thứ 12 sau khi chờ hơn 1 phút.",
   steps=["Bằng phiên tt1, gọi xem trước 11 lần liên tiếp trong vòng 60 giây.",
@@ -271,8 +276,11 @@ S("06-19", "Gọi xem trước nhập quá 10 lần trong một phút bị từ 
   bug="Không có giới hạn tần suất nên một kịch bản tự động làm nghẽn bộ đọc Excel.")
 
 S("06-20", "Hai yêu cầu xác nhận đồng thời chỉ một thành công; bản xem trước còn dùng được sau khi máy chủ khởi động lại",
-  ac="AC-63", t="RED", plat="api", who="tt1", ref="S-05; L4 bước 4", qr="QR-03 QR-05", src="BR-14; E-20; E-09",
-  pend="idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ",
+  ac="AC-63", t="DATA", plat="api", who="tt1", ref="S-05; L4 bước 4", qr="QR-03 QR-05", src="BR-14; E-20; E-09",
+  idem=dict(url=API + "/import/confirm", method="POST", concurrency=2, auth_role="tt1",
+            body=dict(previewId="{preview:M5}", choices=[]),
+            count_query="""SELECT count(*) FROM stay_import_batches WHERE "fileHash" = (SELECT payload->>'fileHash' FROM stay_import_previews WHERE id = '{preview:M5}')""",
+            expect_rows=1),
   pre="tt1 xem trước hai tệp 5 dòng sạch của T1 (mười số QĐ khác nhau), nhận mã xem trước M5 và M6. Ghi lại tổng số bản ghi và số lượt trong Lịch sử nhập.",
   data="M5: hai yêu cầu xác nhận gửi đồng thời từ hai kết nối. M6: xác nhận sau khi khởi động lại tiến trình máy chủ thử (trong vòng 30 phút kể từ lúc xem trước).",
   steps=["Bằng phiên tt1, gửi đồng thời hai yêu cầu xác nhận với M5 từ hai kết nối; đọc hai trả lời.",

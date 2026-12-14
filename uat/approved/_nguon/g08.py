@@ -1,11 +1,52 @@
 # -*- coding: utf-8 -*-
-from _lib import S
+from _lib import S, ADMINS, API, CHIEFS, FULL_EXPORTERS, READERS, WRITERS
 
-MATRIX_NOTE = "access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có"
+def _row(spec_row, method, path, allow, **extra):
+    """One route of one row of the matrix of SPEC section 2: who the SPEC lets in; everybody else must be refused."""
+    return dict(spec_row=spec_row, method=method, url=API + path, allow=allow, **extra)
+
+
+_E = "/entries/{entry:R-DO-1}"
+# The whole matrix of SPEC section 2 (18 rows), route by route. The first route is the main one a generic tool measures; the
+# runner of the project walks `also` too. `deny_status` is the SPEC's own wording (AC-74): 403 or "not found".
+MATRIX_ACCESS = dict(
+    url=API + "/entries?register=SUSPENSION&recordKind=INCIDENT", method="GET", allow=READERS, spec_row=1,
+    deny_status=[401, 403, 404],
+    also=[
+        _row(1, "GET", "/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT", READERS),
+        _row(1, "GET", _E, READERS),
+        _row(1, "GET", _E + "/history", READERS),
+        _row(2, "POST", "/entries", WRITERS),
+        _row(3, "PATCH", "/entries/{entry:R-TAY-1}", WRITERS),
+        _row(4, "DELETE", "/entries/{entry:R-TAY-1}", WRITERS),
+        _row(5, "POST", "/entries/{entry:R-HTH}/archive", WRITERS),
+        _row(5, "POST", "/entries/{entry:R-HTH}/unarchive", WRITERS),
+        _row(6, "POST", "/import/preview", CHIEFS),
+        _row(6, "POST", "/import/confirm", CHIEFS),
+        _row(7, "POST", _E + "/restore", WRITERS),
+        _row(7, "POST", _E + "/recognise-expiry", WRITERS),
+        _row(7, "POST", "/entries/{entry:R-PH-CU}/undo-restore", WRITERS),
+        _row(8, "POST", "/entries/{entry:R-TAY-1}/restore-new-record", WRITERS),
+        _row(9, "POST", _E + "/reviews", READERS),
+        _row(10, "POST", _E + "/limitation/manual", CHIEFS),
+        _row(10, "POST", _E + "/limitation/not-applicable", CHIEFS),
+        _row(11, "POST", "/entries/{entry:R-TAY-1}/attach", WRITERS),
+        _row(11, "POST", "/entries/{entry:R-TAY-1}/merge", WRITERS),
+        _row(11, "POST", "/entries/{entry:R-E}/unmerge", WRITERS),
+        _row(13, "GET", "/import/batches", CHIEFS),
+        _row(14, "POST", "/entries/{entry:R-TAY-1}/reconcile", ADMINS),
+        _row(15, "GET", "/export/list?register=SUSPENSION&recordKind=INCIDENT", READERS),
+        _row(15, "GET", "/export/layout?register=SUSPENSION&recordKind=INCIDENT", READERS),
+        _row(16, "GET", "/export/full?register=SUSPENSION&recordKind=INCIDENT", FULL_EXPORTERS),
+        _row(17, "DELETE", "/entries/{entry:R-K}/with-data", ADMINS),
+        _row(18, "PUT", "/settings", ADMINS),
+    ],
+)
+
 
 S("08-01", "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ: cán bộ\"): ô Có làm được, ô Không bị từ chối",
-  ac="AC-74", t="DECISION", who="cb1", ref="mục 2; S-01, S-02", qr="QR-27 QR-17 QR-05", src="mục 2, cột Cán bộ quản lý hồ sơ; NF-06",
-  pend=MATRIX_NOTE,
+  ac="AC-74", t="PERMISSIONS", who="cb1", ref="mục 2; S-01, S-02", qr="QR-27 QR-17 QR-05", src="mục 2, cột Cán bộ quản lý hồ sơ; NF-06",
+  access=MATRIX_ACCESS,
   pre="cb1 thuộc T1 với mẫu \"Sổ: cán bộ\" và có quyền sửa, tạo Vụ việc của T1. Bộ dữ liệu mẫu. Một bản ghi nhập tay chưa gắn của T1 có cán bộ quản lý là người khác (gọi là R-NK).",
   data="Ô Có: xem danh sách/chi tiết/lịch sử; thêm nhập tay; sửa; xoá bản ghi chưa gắn mà mình là cán bộ quản lý (R-TAY-1); lưu trữ ⇄ khôi phục; phục hồi, ghi nhận hết thời hiệu, huỷ; phục hồi bằng tạo hồ sơ mới; ghi nhận rà soát; gắn, gộp, bỏ gộp; đổi đơn vị lưu giữ trong phạm vi; xuất Danh sách và Theo mẫu sổ. Ô Không: nhập Excel; xem Lịch sử nhập, tải tệp lỗi; sửa tay thời hiệu, đánh dấu không áp dụng; xuất Đầy đủ; đóng do đối soát; xoá kèm dữ liệu; cài đặt và hai danh mục; xoá R-NK (không phải của mình).",
   steps=["Đăng nhập cb1. Với từng ô Có: tìm nút trên màn hình và làm thao tác trên một bản ghi mẫu phù hợp.",
@@ -19,8 +60,8 @@ S("08-01", "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ
   bug="Một quyền chỉ được ẩn ở nút mà máy chủ không kiểm, hoặc quyền xoá của cán bộ áp cho cả tổ thay vì chỉ bản ghi của mình.")
 
 S("08-02", "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởng\")",
-  ac="AC-74", t="DECISION", who="tt1", ref="mục 2", qr="QR-27 QR-17 QR-05", src="mục 2, cột Tổ trưởng",
-  pend=MATRIX_NOTE,
+  ac="AC-74", t="PERMISSIONS", who="tt1", ref="mục 2", qr="QR-27 QR-17 QR-05", src="mục 2, cột Tổ trưởng",
+  access=MATRIX_ACCESS,
   pre="tt1 thuộc T1 với mẫu \"Sổ: tổ trưởng\". Bộ dữ liệu mẫu, có R-LECH và một bản ghi chưa gắn đã kết thúc.",
   data="Ô Có: mọi ô Có của cán bộ, thêm: nhập Excel; xem Lịch sử nhập và tải tệp lỗi; sửa tay thời hiệu và đánh dấu không áp dụng; xuất Đầy đủ; xoá bản ghi chưa gắn của người khác trong tổ (R-NK). Ô Không: đóng do đối soát bản ghi lệch hoặc gắn sai hồ sơ; xoá kèm dữ liệu; cài đặt thời hiệu, ngưỡng, kỳ rà soát và hai danh mục.",
   steps=["Đăng nhập tt1. Làm từng ô Có trên bản ghi mẫu phù hợp.",
@@ -32,8 +73,8 @@ S("08-02", "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởn
   bug="Tổ trưởng đổi được ngưỡng cảnh báo của toàn hệ thống.")
 
 S("08-03", "Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất",
-  ac="AC-74", t="DECISION", who="ld", ref="mục 2", qr="QR-27 QR-17 QR-05", src="mục 2, cột Lãnh đạo",
-  pend=MATRIX_NOTE,
+  ac="AC-74", t="PERMISSIONS", who="ld", ref="mục 2", qr="QR-27 QR-17 QR-05", src="mục 2, cột Lãnh đạo",
+  access=MATRIX_ACCESS,
   pre="ld có mẫu Lãnh đạo (xem Toàn bộ). Bộ dữ liệu mẫu.",
   data="Ô Có: xem danh sách, chi tiết, lịch sử của mọi tổ; ghi nhận rà soát; xuất Danh sách, Theo mẫu sổ, Đầy đủ. Ô Không: thêm; sửa; xoá; lưu trữ ⇄ khôi phục; nhập Excel; Lịch sử nhập; phục hồi, ghi nhận hết thời hiệu, huỷ; sửa tay thời hiệu; gắn, gộp, bỏ gộp; đổi đơn vị hoặc cán bộ; đóng do đối soát; xoá kèm dữ liệu; cài đặt.",
   steps=["Đăng nhập ld, mở hai sổ; mở R-DO-1 (T1) và R-T2-1 (T2).",
@@ -60,8 +101,8 @@ S("08-04", "Ma trận quyền, cột Quản trị: mọi thao tác làm được
   bug="Danh mục của sổ viết cứng trong mã nên quản trị thêm giá trị mà form không thấy.")
 
 S("08-05", "Ma trận quyền, cột Không có quyền: menu ẩn và mọi route của sổ từ chối",
-  ac="AC-74", t="RED", who="kq", ref="mục 2", qr="QR-27 QR-26", src="mục 2, cột Không có quyền; NF-06",
-  pend=MATRIX_NOTE,
+  ac="AC-74", t="PERMISSIONS", who="kq", ref="mục 2", qr="QR-27 QR-26", src="mục 2, cột Không có quyền; NF-06",
+  access=MATRIX_ACCESS,
   pre="kq không có quyền nào của hai sổ. Có sẵn địa chỉ của R-DO-1 và mã xem trước nhập hợp lệ do tt1 tạo.",
   data="Mọi dòng của ma trận.",
   steps=["Đăng nhập kq, tìm menu của sổ.",
@@ -75,8 +116,10 @@ S("08-05", "Ma trận quyền, cột Không có quyền: menu ẩn và mọi rou
   bug="Route thẻ thống kê hoặc route xuất quên kiểm quyền.")
 
 S("08-06", "Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu",
-  ac="AC-75", t="RED", who="cb1", ref="S-01, S-02", qr="QR-27 QR-26 QR-07", src="BR-18; V-11; NF-06",
-  pend="access — route chi tiết bản ghi là route mới",
+  ac="AC-75", t="PERMISSIONS", who="cb1", ref="S-01, S-02", qr="QR-27 QR-26 QR-07", src="BR-18; V-11; NF-06",
+  access=dict(url=API + "/entries/{entry:R-T2-1}", method="GET", allow=["cb2", "tt2", "ht", "ld", "qt"],
+              deny_status=[401, 403, 404], expected_status_by_role=dict(cb1=404, tt1=404, kq=403),
+              must_not_contain=["88/QĐ-T2", "kho hàng Bình Tân", "{code:R-T2-1}"], auth_role="cb1"),
   pre="cb1 (T1, mức Cả tổ). R-T2-1 của T2: QĐ \"88/QĐ-T2\", nội dung có cụm \"kho hàng Bình Tân\". Lấy địa chỉ form của R-T2-1 từ phiên cb2.",
   data="R-T2-1.",
   steps=["Đăng nhập cb1, mở Sổ tạm đình chỉ, lọc mọi trạng thái; tìm \"88/QĐ-T2\" rồi \"kho hang binh tan\".",
@@ -94,8 +137,13 @@ S("08-06", "Cán bộ tổ này không thấy bản ghi của tổ khác ở b�
   bug="Danh sách lọc đúng phạm vi nhưng thẻ đếm, tìm kiếm hoặc tệp xuất thì không.")
 
 S("08-07", "Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó",
-  ac="AC-76 AC-111", t="RED", who="cb1", ref="S-01, S-02", qr="QR-27 QR-07", src="BR-18; G-03",
-  pend="access — route chi tiết bản ghi là route mới",
+  ac="AC-76 AC-111", t="PERMISSIONS", who="cb1", ref="S-01, S-02", qr="QR-27 QR-07", src="BR-18; G-03",
+  access=dict(url=API + "/entries/{entry:R-HC}", method="GET", allow=["tt1", "ld", "qt"],
+              deny_status=[401, 403, 404], expected_status_by_role=dict(cb1=404),
+              must_not_contain=["{code:R-HC}"], auth_role="cb1",
+              also=[dict(url=API + "/entries/{entry:R-HC}/reviews", method="POST", allow=["tt1", "ld", "qt"])]),
+  db=dict(query="""SELECT count(*) FROM stay_entry_reviews WHERE "entryId" = '{entry:R-HC}' AND "createdById" = '{user:cb1}'""",
+          expect=dict(rows=1, value=0)),
   pre="R-HC của T1 gắn Vụ án hạn chế VA-HC; cb1 không đọc được VA-HC, tt1 đọc được. Lấy địa chỉ form và mã của R-HC từ phiên tt1.",
   data="R-HC.",
   steps=["Đăng nhập tt1, tìm R-HC, đọc thẻ loại Vụ án.",
@@ -139,8 +187,12 @@ S("08-09", "Bốn mức phạm vi xem: Chỉ của mình, Đúng tổ, Cả tổ
   bug="Mức \"Đúng tổ\" và \"Cả tổ\" cho cùng kết quả, hoặc bản ghi không có đơn vị lọt vào phạm vi của mọi tổ.")
 
 S("08-10", "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
-  ac="AC-78", t="E2E", who="qt", ref="màn Nhật ký kiểm toán", qr="QR-30 QR-32", src="BR-24; NF-06",
-  pend="audit_assert — tên thực thể nhật ký là chi tiết triển khai, khai khi có",
+  ac="AC-78", t="DATA", who="qt", ref="màn Nhật ký kiểm toán", qr="QR-30 QR-32", src="BR-24; NF-06",
+  audit=dict(entity="SuspensionEntry", entity_id="{entry:SDC-08-10}", action="STAY_ENTRY_CREATED",
+             query="""SELECT "userId", "createdAt", "subjectId", action FROM audit_logs WHERE subject = 'SuspensionEntry' AND "subjectId" = '{entry:SDC-08-10}' AND action = 'STAY_ENTRY_CREATED'""",
+             fields=["userId", "createdAt", "subjectId", "action"], expect_rows=1),
+  db=dict(query="""SELECT count(*) FROM audit_logs WHERE left(action, 5) = 'STAY_' AND strpos(metadata::text, 'ZXQ-') > 0""",
+          expect=dict(rows=1, value=0)),
   pre="Dùng một bản ghi Vụ án nhập tay mới của T1 với Nội dung \"ZXQ-NOIDUNG-KIEMTRA lừa đảo qua mạng\" và bị can \"ZXQ-BICAN Nguyễn Văn Kiểm\". Lần lượt làm đủ các thao tác: tạo; sửa; ghi nhận rà soát; sửa tay thời hiệu; gắn hồ sơ gốc; gộp; bỏ gộp; phục hồi; lưu trữ; khôi phục lưu trữ; ghi nhận hết thời hiệu (trên bản ghi khác); nhập Excel một lượt; xuất Đầy đủ; đổi một cài đặt; xoá một bản ghi nhập tay khác.",
   data="Hai chuỗi đánh dấu: \"ZXQ-NOIDUNG-KIEMTRA\", \"ZXQ-BICAN\".",
   steps=["Làm đủ chuỗi thao tác ở cột Điều kiện đầu bằng cb1, tt1 và qt theo quyền.",
@@ -206,8 +258,9 @@ S("08-14", "Công tắc của sổ tắt: menu và route không dùng được, 
   bug="Tắt công tắc làm việc tạm đình chỉ ngừng tạo bản ghi, khi bật lại sổ thiếu hồ sơ.")
 
 S("08-15", "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
-  ac="AC-94", t="RED", who="tt1", ref="S-04; S-05", qr="QR-20 QR-05", src="BR-01; B6",
-  pend="lệnh thêm bản ghi và lệnh nhập là route mới, chưa có địa chỉ",
+  ac="AC-94", t="DATA", who="tt1", ref="S-04; S-05", qr="QR-20 QR-05", src="BR-01; B6",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE register = 'DISCONTINUATION' AND "recordKind" = 'INCIDENT'""",
+          expect=dict(rows=1, value=0)),
   pre="Đăng nhập tt1. Ghi lại tổng số bản ghi Sổ ĐC.",
   data="Thân lệnh thêm bản ghi hợp lệ với sổ = Đình chỉ, loại hồ sơ = Vụ việc. Tệp Excel theo mẫu, sheet Vụ việc TĐC 2 dòng.",
   steps=["Ở Sổ đình chỉ bấm \"+ Tạo mới\", mở ô Loại hồ sơ.",
@@ -258,9 +311,14 @@ S("08-18", "Tải lại trang ở bước xem trước nhập: phải chọn t�
   bug="Tải lại trang để lại hộp thoại trống không lời giải thích, hoặc gửi lại lệnh nhập.")
 
 S("08-19", "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
-  ac="AC-111 AC-76", t="RED", who="tt1", ref="S-01, S-02, S-05, S-11; M-05", qr="QR-27 QR-07 QR-26 QR-06", src="BR-18; BR-11; G-03; F11",
+  ac="AC-111 AC-76", t="PERMISSIONS", who="tt1", ref="S-01, S-02, S-05, S-11; M-05", qr="QR-27 QR-07 QR-26 QR-06", src="BR-18; BR-11; G-03; F11",
   clock="2026-12-12T07:00:00+07:00",
-  pend="access — các route đọc của sổ (danh sách, thẻ đếm, xuất, lịch sử, lượt nhập) là route mới",
+  access=dict(url=API + "/entries/{entry:R-HC-2}", method="GET", allow=["ld", "qt"],
+              deny_status=[401, 403, 404], expected_status_by_role=dict(tt1=404, cb1=404),
+              must_not_contain=["70/QĐ-TĐC", "{code:R-HC-2}"], auth_role="tt1",
+              also=[dict(url=API + "/entries/{entry:R-HC-2}/history", method="GET", allow=["ld", "qt"])]),
+  db=dict(query="""SELECT count(*) FROM stay_alert_sent WHERE "entryId" = '{entry:R-HC-2}' AND "recipientId" IN ('{user:tt1}', '{user:cb1}')""",
+          expect=dict(rows=1, value=0)),
   pre="R-HC-2 là bản ghi Sổ TĐC đang hiệu lực của T1, QĐ \"70/QĐ-TĐC\" ngày 04/04/2026, gắn một Vụ án hạn chế (gọi là VA-HC-2) mà tt1 và cb1 KHÔNG đọc được, ld đọc được. R-HC-2 được nhập trong lượt Excel L-HC gồm 3 dòng (R-HC-2 và hai bản ghi thường của T1) rồi mới gắn hồ sơ; cán bộ quản lý ghi trên bản ghi là cb1; D = 12/03/2027 nên chạm mốc Đỏ ngày 12/12/2026. Lấy mã và địa chỉ form của R-HC-2 từ phiên ld. Ghi lại số chuông của tt1, cb1.",
   data="Số QĐ \"70/QĐ-TĐC\"; mã của R-HC-2; mã của VA-HC-2. Tệp Excel sheet Vụ án TĐC có một dòng trùng số, ngày QĐ, đơn vị với R-HC-2.",
   steps=["Đăng nhập ld, mở Sổ tạm đình chỉ lọc mọi trạng thái: chép dòng tổng, số trên thẻ loại Vụ án và trên từng thẻ thống kê; tìm \"70/QĐ-TĐC\".",
@@ -311,8 +369,10 @@ S("08-21", "Cổng kiểm chỗ ghi `status` của Vụ việc và Vụ án: đ�
   bug="Bộ dò của cổng đọc sai thư mục nên tìm thấy 0 chỗ ghi và báo xanh, để một đường ghi trạng thái mới lọt qua sổ.")
 
 S("08-22", "Cơ sở dữ liệu tự từ chối bản ghi \"Đang hiệu lực\" thứ hai, loại hồ sơ không khớp khoá hồ sơ gốc, và lệnh tạo thứ hai mang cùng khoá yêu cầu",
-  ac="AC-120", t="RED", plat="api", who="qt", ref="mục 7.1; L1; L3", qr="QR-05 QR-03", src="BR-02; BR-01; F9",
-  pend="db_assert — tên bảng, hai chỉ mục duy nhất và ràng buộc loại hồ sơ là chi tiết triển khai; khai khi lược đồ có",
+  ac="AC-120", t="DATA", plat="api", who="qt", ref="mục 7.1; L1; L3", qr="QR-05 QR-03", src="BR-02; BR-01; F9",
+  db=dict(query="""SELECT (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'stay_entries' AND indexname IN ('stay_entries_one_active_incident', 'stay_entries_one_active_case', 'stay_entries_requestKey_key')) + (SELECT count(*) FROM pg_constraint WHERE conname = 'stay_entries_record_kind_matches_key') + (SELECT count(*) FROM (SELECT 1 FROM stay_entries WHERE status = 'ACTIVE' AND "incidentId" IS NOT NULL GROUP BY register, "incidentId" HAVING count(*) > 1) d)""",
+          expect=dict(rows=1, value=4),
+          note="4 = hai chỉ mục duy nhất của bản ghi đang hiệu lực (Vụ việc, Vụ án) + khoá yêu cầu duy nhất + ràng buộc loại hồ sơ khớp khoá hồ sơ gốc (AC-120); phép cộng thêm số hồ sơ có hai bản ghi đang hiệu lực, phải bằng 0."),
   note="Ca kiểm trên PostgreSQL thật: các lượt 1–4 và lượt đối chứng ghi thẳng vào cơ sở dữ liệu thử, bỏ qua lớp dịch vụ, để chứng minh chính cơ sở dữ liệu từ chối.",
   pre="Cơ sở dữ liệu thử đã nạp bộ mẫu. VV-DO-1 có R-DO-1 đang hiệu lực ở Sổ TĐC; VA-2BC có R-VA-2BC đang hiệu lực ở Sổ TĐC. Ghi lại tổng số bản ghi của hai sổ.",
   data="Lượt 1: chèn thẳng một bản ghi \"Đang hiệu lực\" thứ hai ở Sổ TĐC gắn VV-DO-1. Lượt 2: tương tự gắn VA-2BC. Lượt 3: chèn bản ghi loại Vụ việc mà khoá hồ sơ gốc trỏ tới VA-2BC. Lượt 4: chèn bản ghi loại Vụ án mà khoá hồ sơ gốc trỏ tới VV-DO-1. Đối chứng: chèn thẳng một bản ghi \"Đã phục hồi\" gắn VV-DO-1 rồi xoá nó. Lượt 5: bằng phiên cb1 gửi hai lần lệnh thêm bản ghi nhập tay hợp lệ (QĐ \"411/QĐ\" ngày 09/12/2026, T1) với cùng một khoá yêu cầu; rồi chèn thẳng một dòng thứ hai mang cùng khoá yêu cầu đó.",

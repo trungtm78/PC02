@@ -180,7 +180,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-47, AC-74 | RED | P1 / S2 | cb1 | web | S-02 | QR-27 | không |
+| AC-47, AC-74 | PERMISSIONS | P1 / S2 | cb1 | web | S-02 | QR-27 | không |
 
 **Điều kiện đầu.** R-KHONG-MAU; cb1 (mẫu cán bộ, không có quyền sửa thời hiệu), ld (chỉ xem).
 
@@ -199,7 +199,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Cán bộ quản lý hồ sơ tự kéo dài thời hiệu của hồ sơ mình giữ.
 
-**Khối tầng sâu chưa khai.** access — lệnh sửa thời hiệu là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-05-07 — Đánh dấu "Không áp dụng thời hiệu": cột hiện "Không áp dụng", không cảnh báo, không chuông
@@ -812,7 +812,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-50 | RED | P1 / S2 | cb1 | api | L9 | QR-05 | không |
+| AC-50 | DATA | P1 / S2 | cb1 | api | L9 | QR-05 | không |
 
 **Điều kiện đầu.** Một bản ghi Sổ TĐC đang hiệu lực của T1 (cán bộ quản lý cb1, tổ trưởng tt1), D = 12/03/2027, đang Vàng. Máy chủ thử bật điểm gieo lỗi: bộ phát chuông thất bại ngay sau khi ghi thông báo và dấu đã gửi, trước khi hoàn tất giao dịch. Ghi lại số chuông của cb1 và tt1.
 
@@ -836,7 +836,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Có gieo lỗi / giả lập.** Tiêu chí đòi "ép lỗi sau khi ghi": phải có điểm gieo lỗi ở máy chủ thử làm giao dịch của bộ phát chuông thất bại sau khi đã ghi thông báo và dấu đã gửi; không có đường nào từ giao diện tạo ra lỗi này
 
-**Khối tầng sâu chưa khai.** db_assert — đếm thông báo và dấu đã gửi theo bản ghi, thế hệ mức, người nhận cần tên bảng; khai khi lược đồ có
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 **Ghi chú.** Chỉ chạy được ở tầng tích hợp có điểm gieo lỗi; chưa có thì ghi KHÔNG CHẠY, không tính đạt.
 

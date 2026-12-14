@@ -59,7 +59,7 @@
     {
       "tc_id": "SDC-01-02",
       "title": "Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "khong-co-quyen-so (kq, Tổ 10)",
       "journey_ref": "M-03",
@@ -103,7 +103,25 @@
       ],
       "screens": "M-03",
       "status": "chưa chạy",
-      "deep_block_pending": "access — route của sổ là route mới, chưa có địa chỉ để khai"
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "must_not_contain": [
+          "TDC-",
+          "\"code\""
+        ],
+        "auth_role": "kq",
+        "spec_row": 1
+      }
     },
     {
       "tc_id": "SDC-01-03",
@@ -628,7 +646,7 @@
     {
       "tc_id": "SDC-01-14",
       "title": "Xuất \"Đầy đủ\" chỉ dành cho người có quyền xuất đầy đủ",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "S-01",
@@ -672,7 +690,25 @@
       ],
       "screens": "S-01",
       "status": "chưa chạy",
-      "deep_block_pending": "access — route xuất là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "auth_role": "cb1",
+        "spec_row": 16
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM audit_logs WHERE action = 'STAY_ENTRIES_EXPORTED' AND metadata->>'kind' = 'full' AND \"userId\" = '{user:cb1}'",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
     },
     {
       "tc_id": "SDC-01-15",

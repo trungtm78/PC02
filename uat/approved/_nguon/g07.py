@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from _lib import S
+from _lib import S, ADMINS, API, WRITERS
 
 S("07-01", "Gắn bản ghi chưa gắn vào hồ sơ chưa có bản ghi: có liên kết hai chiều, trạng thái trước lấy từ lịch sử",
   ac="AC-67", t="E2E", ref="L8 bước 1, 3; S-09", qr="QR-01 QR-14 QR-08 QR-20", src="BR-16",
@@ -20,7 +20,10 @@ S("07-01", "Gắn bản ghi chưa gắn vào hồ sơ chưa có bản ghi: có l
 S("07-02", "Gắn sai hồ sơ: không có thao tác gỡ liên kết; quản trị \"Đóng do đối soát\" rồi chạy đối soát thì hồ sơ có bản ghi đúng",
   ac="AC-122", t="STATE", who="qt", ref="L8 bước 4; L11 bước 4; L10", qr="QR-17 QR-27 QR-18 QR-04 QR-08", src="BR-16; BR-36; G-32; T9",
   trans={"from": "Đang hiệu lực (gắn sai hồ sơ)", "to": "Đóng do đối soát", "allowed": True},
-  pend="access — lệnh sửa bản ghi và lệnh đóng do đối soát là route mới",
+  access=dict(url=API + "/entries/{entry:R-TAY-1}/reconcile", method="POST", allow=ADMINS, auth_role="tt1", spec_row=14,
+              body=dict(reason="gắn nhầm hồ sơ", expectedUpdatedAt="{updatedAt:R-TAY-1}")),
+  db=dict(query="""SELECT e.status::text || ':' || (SELECT count(*) FROM stay_entries n WHERE n."incidentId" = e."incidentId" AND n.register = 'SUSPENSION' AND n.status = 'ACTIVE' AND n.source = 'LEGACY')::text FROM stay_entries e WHERE e.id = '{entry:R-TAY-1}'""",
+          expect=dict(rows=1, value="RECONCILED:1")),
   pre="Tiếp theo SDC-07-01: R-TAY-1 đã được gắn thẳng vào VV-TDC-CU, nay phát hiện gắn nhầm (R-TAY-1 là của vụ khác). VV-TDC-CU đang Tạm đình chỉ. Ghi lại tổng số bản ghi Sổ TĐC.",
   data="Lý do đóng: \"gắn nhầm hồ sơ, bản ghi giấy này thuộc vụ khác\". Thân lệnh sửa bản ghi gọi thẳng: hồ sơ gốc để trống; hồ sơ gốc là VV-TDC-CU-2.",
   steps=["Đăng nhập cb1, mở R-TAY-1 ở chế độ Chi tiết và chế độ Sửa; tìm mọi nút hoặc ô cho phép bỏ hay đổi hồ sơ gốc.",
@@ -93,8 +96,11 @@ S("07-06", "\"Bỏ gộp\" khi bản ghi đích chưa đổi kể từ lúc gộ
   bug="Bỏ gộp chỉ đổi trạng thái, để lại các ô và bị can đã chép sang bản ghi kia.")
 
 S("07-07", "Ô chọn hồ sơ gốc chỉ có hồ sơ hợp lệ; không có hồ sơ hợp lệ thì nói rõ điều kiện; gọi thẳng bị từ chối",
-  ac="AC-18 AC-67", t="RED", ref="S-09; L8 lỗi", qr="QR-20 QR-26 QR-27", src="BR-16",
-  pend="access — lệnh gắn hồ sơ gốc là route mới",
+  ac="AC-18 AC-67", t="PERMISSIONS", ref="S-09; L8 lỗi", qr="QR-20 QR-26 QR-27", src="BR-16",
+  access=dict(url=API + "/entries/{entry:R-TAY-1}/attach", method="POST", allow=WRITERS, auth_role="cb1", spec_row=11,
+              body=dict(recordId="{case:VV-T2}", expectedUpdatedAt="{updatedAt:R-TAY-1}")),
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id = '{entry:R-TAY-1}' AND "incidentId" IS NULL AND "caseId" IS NULL""",
+          expect=dict(rows=1, value=1)),
   pre="R-TAY-1 (Vụ việc, Sổ TĐC, chưa gắn, T1). Một bản ghi Sổ ĐC chưa gắn của T1. Có một Vụ việc đang TĐC của T2 và VV-XM-1 (không ở TĐC). cb2 không sửa được hồ sơ của T1.",
   data="Chuỗi tìm \"zzqq\"; mã Vụ việc TĐC của T2; mã VV-XM-1.",
   steps=["Đăng nhập cb1, mở R-TAY-1, bấm \"Gắn hồ sơ gốc\", gõ \"zzqq\".",
@@ -121,8 +127,9 @@ S("07-08", "Lưu trữ và Khôi phục lưu trữ bản ghi đã kết thúc: b
   bug="Lưu trữ là đường một chiều, hoặc làm đổi trạng thái của bản ghi.")
 
 S("07-09", "Bản ghi \"Đang hiệu lực\" không lưu trữ được",
-  ac="AC-69", t="RED", ref="L11 bước 2", qr="QR-17 QR-05", src="BR-19; G-27",
-  pend="lệnh lưu trữ là route mới, chưa có địa chỉ",
+  ac="AC-69", t="DATA", ref="L11 bước 2", qr="QR-17 QR-05", src="BR-19; G-27",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id = '{entry:R-DO-1}' AND status = 'ACTIVE' AND "archivedAt" IS NULL""",
+          expect=dict(rows=1, value=1)),
   pre="R-DO-1 đang hiệu lực. R-HTH, R-CDC, R-GOP đã kết thúc.",
   data="R-DO-1; ba bản ghi đã kết thúc.",
   steps=["Đăng nhập cb1, mở R-DO-1 và dòng của nó ở danh sách, tìm nút \"Lưu trữ\".",
@@ -150,8 +157,9 @@ S("07-10", "Xoá bản ghi hợp lệ: hộp xác nhận nêu mã, số bị can
   bug="Hộp xác nhận không nói sẽ mất bị can và rà soát, hoặc thẻ đếm còn tính bản ghi đã xoá.")
 
 S("07-11", "Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ",
-  ac="AC-71", t="RED", ref="L11 bước 3", qr="QR-17 QR-05 QR-27", src="BR-19; V-13",
-  pend="access — lệnh xoá là route mới",
+  ac="AC-71", t="DATA", ref="L11 bước 3", qr="QR-17 QR-05 QR-27", src="BR-19; V-13",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-DO-1}', '{entry:R-PH-CU}')""",
+          expect=dict(rows=1, value=2)),
   pre="R-DO-1 (đã gắn, đang hiệu lực). R-PH-CU (Đã phục hồi).",
   data="R-DO-1; R-PH-CU.",
   steps=["Đăng nhập tt1, mở R-DO-1 và R-PH-CU, tìm nút Xoá; bấm F3.",
@@ -180,8 +188,11 @@ S("07-12", "Quản trị xoá kèm dữ liệu một bản ghi chưa gắn hồ 
   bug="Xoá kèm dữ liệu chạy mà không cần gõ lại mã.")
 
 S("07-13", "Người không phải quản trị không thấy \"Xoá kèm dữ liệu\" và bị máy chủ từ chối; bản ghi đã từng gắn hồ sơ thì quản trị cũng không xoá được",
-  ac="AC-72", t="RED", who="tt1", ref="L11", qr="QR-27 QR-05", src="BR-19; mục 2 dòng Xoá kèm dữ liệu",
-  pend="access — lệnh xoá kèm dữ liệu là route mới",
+  ac="AC-72", t="PERMISSIONS", who="tt1", ref="L11", qr="QR-27 QR-05", src="BR-19; mục 2 dòng Xoá kèm dữ liệu",
+  access=dict(url=API + "/entries/{entry:R-K}/with-data", method="DELETE", allow=ADMINS, auth_role="tt1", spec_row=17,
+              body=dict(confirmCode="{code:R-K}", expectedUpdatedAt="{updatedAt:R-K}")),
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id IN ('{entry:R-K}', '{entry:R-PH-CU}')""",
+          expect=dict(rows=1, value=2)),
   pre="Một bản ghi chưa gắn ở \"Hết thời hiệu\" của T1 (gọi là R-K). R-PH-CU đã gắn hồ sơ.",
   data="Mã đúng của R-K và của R-PH-CU.",
   steps=["Đăng nhập tt1, mở R-K, tìm nút \"Xoá kèm dữ liệu\".",
@@ -192,8 +203,9 @@ S("07-13", "Người không phải quản trị không thấy \"Xoá kèm dữ l
   bug="Tổ trưởng xoá được dữ liệu lịch sử bằng lệnh gọi thẳng.")
 
 S("07-14", "Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích",
-  ac="AC-73", t="RED", ref="L11 bước 1; S-02", qr="QR-17 QR-05 QR-29", src="BR-20",
-  pend="lệnh sửa bản ghi là route mới, chưa có địa chỉ",
+  ac="AC-73", t="DATA", ref="L11 bước 1; S-02", qr="QR-17 QR-05 QR-29", src="BR-20",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id = '{entry:R-VA-2BC}' AND "decisionNumber" IS DISTINCT FROM '999/QĐ'""",
+          expect=dict(rows=1, value=1)),
   pre="VA-2BC đã nhận quản trị; R-VA-2BC gắn VA-2BC. R-XL-VA là bản ghi Vụ án chưa gắn. R-DO-1 gắn Vụ việc.",
   data="Số QĐ mới \"999/QĐ\".",
   steps=["Đăng nhập cb1, mở R-VA-2BC, bấm Sửa, sang tab \"Quyết định và căn cứ\".",
@@ -265,8 +277,11 @@ S("07-18", "Bản ghi lệch với hồ sơ gốc: hiện cờ, phục hồi b�
   bug="Bản ghi lệch kẹt mãi ở \"Đang hiệu lực\" và tiếp tục sinh cảnh báo thời hiệu.")
 
 S("07-19", "Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối",
-  ac="AC-106", t="RED", ref="S-02", qr="QR-20 QR-27 QR-05", src="mục 2 dòng Đổi đơn vị lưu giữ",
-  pend="access — lệnh sửa bản ghi là route mới",
+  ac="AC-106", t="PERMISSIONS", ref="S-02", qr="QR-20 QR-27 QR-05", src="mục 2 dòng Đổi đơn vị lưu giữ",
+  access=dict(url=API + "/entries/{entry:R-TAY-1}", method="PATCH", allow=WRITERS, auth_role="cb1", spec_row=12,
+              body=dict(assignedTeamId="{team:T2}", expectedUpdatedAt="{updatedAt:R-TAY-1}")),
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id = '{entry:R-TAY-1}' AND "assignedTeamId" = '{team:T1N}'""",
+          expect=dict(rows=1, value=1)),
   pre="R-TAY-1 của T1. cb1 ghi được ở T1 và tổ con T1N, không ghi được ở T2.",
   data="Đơn vị mới: T1N (trong phạm vi), T2 (ngoài phạm vi).",
   steps=["Đăng nhập cb1, mở R-TAY-1 ở chế độ Sửa, mở ô Đơn vị lưu giữ, gõ \"so 2\".",
@@ -330,9 +345,10 @@ S("07-23", "Bản ghi Vụ án không có bị can hiện \"Chưa xác định b
   bug="Form bắt buộc phải có ít nhất một bị can nên vụ án chưa rõ bị can không lưu được.")
 
 S("07-24", "\"Bỏ gộp\" bị từ chối khi bản ghi đích đã được sửa sau lúc gộp; lời báo nêu các ô đã đổi, hai bản ghi giữ nguyên",
-  ac="AC-121 AC-68", t="RED", who="tt1", ref="L8 bước 4; S-09", qr="QR-05 QR-04 QR-17", src="BR-16; E-21; G-32",
+  ac="AC-121 AC-68", t="DATA", who="tt1", ref="L8 bước 4; S-09", qr="QR-05 QR-04 QR-17", src="BR-16; E-21; G-32",
   trans={"from": "Đã gộp (bản ghi đích đã đổi sau lúc gộp)", "to": "Đang hiệu lực", "allowed": False},
-  pend="lệnh bỏ gộp là route mới, chưa có địa chỉ",
+  db=dict(query="""SELECT count(*) FROM stay_entries WHERE id = '{entry:R-E}' AND status = 'MERGED' AND "mergedIntoId" = '{entry:R-DO-1}'""",
+          expect=dict(rows=1, value=1)),
   pre="Tiếp theo SDC-07-04: R-E đã gộp vào R-DO-1 (R-DO-1 nhận Tình trạng hồ sơ \"Kiểm diện\", Ghi chú \"sổ giấy trang 14\"). Sau lúc gộp, cb1 đã sửa R-DO-1: Ghi chú thành \"sổ giấy trang 14, đã đối chiếu\", Tình trạng hồ sơ thành \"Mất\". Chép lại mọi ô của R-DO-1 và R-E.",
   data="R-E; R-DO-1.",
   steps=["Đăng nhập tt1, mở R-E (từ tab Lịch sử của R-DO-1), bấm \"Bỏ gộp\", xác nhận.",

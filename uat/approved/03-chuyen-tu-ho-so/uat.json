@@ -1344,7 +1344,12 @@
         "to": "phiên bản mới chứa hai mã, đã phát hành",
         "allowed": true
       },
-      "deep_block_pending": "lệnh soạn, duyệt, phát hành phiên bản quy tắc: SPEC chưa nêu địa chỉ route"
+      "db_assert": {
+        "query": "SELECT id FROM case_rule_versions WHERE status = 'PUBLISHED' AND position('RESTORE_DISCONTINUED' in definition::text) > 0 AND position('DISCONTINUE_SUSPENDED' in definition::text) > 0",
+        "expect": {
+          "min_rows": 1
+        }
+      }
     },
     {
       "tc_id": "SDC-03-29",

@@ -12,6 +12,7 @@ Run:  python uat/approved/_build.py            (writes files, then prints the st
 
 Nothing here runs the product; it only writes and checks scenario files.
 """
+import copy
 import io
 import json
 import os
@@ -34,6 +35,19 @@ ALL_AC = ["AC-%02d" % i for i in range(1, 125)] + ALL_AC_R
 ALL_J = ["J-%02d" % i for i in range(1, 7)]
 ALL_QR = {"QR-%02d" % i for i in range(1, 35)}
 FORBIDDEN = re.compile(r"(hành vi hiện tại|current behavio(u)?r|as[- ]is|như hiện tại)", re.I)
+
+# Hand-off schema section 5: the type that asks for a block, the fields a declared block must carry (a half-declared
+# block is a measurement that looks run and is not), and the placeholders the runner fills in from the sample data.
+DEEP_BLOCK_KEYS = (("access", "access"), ("db", "db_assert"), ("audit", "audit_assert"), ("idem", "idempotency"),
+                   ("perf", "perf_budget"))
+TYPE_NEEDS = {"SECURITY": ("access",), "PERMISSIONS": ("access",), "DATA": ("db", "audit", "idem"),
+              "PERFORMANCE": ("perf",)}
+BLOCK_REQUIRED = {"access": ("url", "allow"), "db": ("query", "expect"), "audit": ("entity", "entity_id", "action"),
+                  "idem": ("url", "count_query"), "perf": ("url", "p95_ms")}
+READ_ONLY_SQL = re.compile(r"^\s*(SELECT|WITH)\b", re.I)
+WRITE_SQL = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT)\b", re.I)
+PLACEHOLDER = re.compile(r"\{([a-zA-Z]+):([^{}]+)\}")
+PLACEHOLDER_KINDS = {"entry", "case", "user", "team", "code", "file", "preview", "updatedAt"}
 
 PERSONA = {
     "cb1": "can-bo-quan-ly-ho-so (cb1, Tổ 1)", "cb2": "can-bo-quan-ly-ho-so (cb2, Tổ 2)",
@@ -104,11 +118,19 @@ def to_tc(c):
             tr["note"] = str(tr.get("allowed"))
             tr["allowed"] = True
         tc["transition"] = tr
+    for key, name in DEEP_BLOCK_KEYS:
+        if c[key]:
+            tc[name] = copy.deepcopy(c[key])
     if c["pend"]:
         tc["deep_block_pending"] = c["pend"]
     if c["note"]:
         tc["note"] = c["note"]
     return tc
+
+
+def blocks_of(c):
+    """The names of the deep-test blocks a scenario carries, in schema order."""
+    return [name for key, name in DEEP_BLOCK_KEYS if c[key]]
 
 
 def md_case(c):
@@ -131,11 +153,46 @@ def md_case(c):
     out.append("\n**Lỗi mà kịch bản này bắt.** " + c["bug"] + "\n")
     if c["pol"] != "live":
         out.append("**Có gieo lỗi / giả lập.** " + c["why"] + "\n")
+    if blocks_of(c):
+        out.append("**Khối tầng sâu.** " + ", ".join("`%s`" % b for b in blocks_of(c)) + " (xem `uat.json`)\n")
     if c["pend"]:
         out.append("**Khối tầng sâu chưa khai.** " + c["pend"] + "\n")
     if c["note"]:
         out.append("**Ghi chú.** " + c["note"] + "\n")
     return "\n".join(out)
+
+
+def deep_block_problems(c):
+    """What is wrong with the deep-test blocks of one scenario (hand-off schema section 5)."""
+    t = tc_id(c)
+    found = []
+    if c["pend"]:
+        found.append("%s: còn deep_block_pending (%s)" % (t, c["pend"]))
+    needs = TYPE_NEEDS.get(c["t"])
+    if needs and not any(c[k] for k in needs):
+        found.append("%s: type %s mà thiếu khối %s" % (t, c["t"], " hoặc ".join(n for k, n in DEEP_BLOCK_KEYS if k in needs)))
+    if c["t"] == "STATE" and not c["trans"]:
+        found.append("%s: type STATE mà thiếu transition" % t)
+    for key, name in DEEP_BLOCK_KEYS:
+        blk = c[key]
+        if not blk:
+            continue
+        if not isinstance(blk, dict):
+            found.append("%s: khối %s không phải bảng khai" % (t, name))
+            continue
+        for field in BLOCK_REQUIRED[key]:
+            if blk.get(field) in (None, "", [], {}):
+                found.append("%s: khối %s khai nửa vời, thiếu %s" % (t, name, field))
+        for field in ("query", "count_query"):
+            q = str(blk.get(field) or "")
+            if q and (not READ_ONLY_SQL.match(q) or WRITE_SQL.search(q) or ";" in q):
+                found.append("%s: khối %s.%s không phải một câu SELECT/WITH chỉ đọc" % (t, name, field))
+        if key == "perf" and not isinstance(blk.get("p95_ms"), (int, float)):
+            found.append("%s: perf_budget.p95_ms phải là số do SPEC đặt" % t)
+        for kind, _label in PLACEHOLDER.findall(json.dumps(blk, ensure_ascii=False)):
+            if kind not in PLACEHOLDER_KINDS:
+                found.append("%s: khối %s có chỗ giữ chỗ lạ {%s:…}" % (t, name, kind))
+    return found
 
 
 def static_check():
@@ -176,6 +233,7 @@ def static_check():
             problems.append("%s: hồi quy mà không nêu route/màn" % t)
         if c["j"] and "NHÌN" not in " ".join(c["steps"]):
             problems.append("%s: hành trình không nêu người dùng nhìn thấy gì" % t)
+        problems.extend(deep_block_problems(c))
     covered = {}
     for c in CASES:
         for a in c["ac"]:
@@ -243,13 +301,24 @@ def build():
         ids = [tc_id(c) for c in CASES if c["j"] == j]
         led.append("| %s | %s | %d |" % (j, ", ".join(ids) or "**CHƯA CÓ**", len(ids)))
     led.append("\n## Khối tầng sâu chưa khai\n")
-    led.append("Hợp đồng bàn giao đòi khối `access`, `db_assert`, `perf_budget`, `idempotency` cho một số loại kịch bản. "
-               "Các khối ấy cần địa chỉ route hoặc tên bảng; route của sổ là route mới và kịch bản không được dựa vào chi tiết "
-               "triển khai, nên các kịch bản dưới đây mang trường `deep_block_pending` thay cho khối. Khi route có, bổ sung khối "
-               "rồi đổi `type` sang SECURITY / PERMISSIONS / DATA / PERFORMANCE cho đúng; trước lúc đó các cổng quyền, dữ liệu, "
-               "hiệu năng của bộ chạy báo KHÔNG ÁP cho chúng.\n")
+    led.append("Hợp đồng bàn giao đòi khối `access`, `db_assert`, `audit_assert`, `perf_budget`, `idempotency` cho các loại "
+               "kịch bản SECURITY / PERMISSIONS, DATA, PERFORMANCE. Kịch bản nào chưa có địa chỉ route hoặc tên bảng để khai "
+               "thì mang `deep_block_pending` và các cổng quyền, dữ liệu, hiệu năng của bộ chạy báo KHÔNG ÁP cho nó. "
+               "Task 116 đã khai đủ khi route, bảng và tên thực thể nhật ký có; bảng dưới liệt kê những kịch bản còn nợ.\n")
     led += ["| Kịch bản | Khối còn nợ |", "| --- | --- |"]
     led += ["| %s | %s |" % (tc_id(c), c["pend"]) for c in CASES if c["pend"]]
+    if not any(c["pend"] for c in CASES):
+        led.append("\nKhông còn kịch bản nào mang `deep_block_pending`.")
+    declared = [c for c in CASES if blocks_of(c)]
+    led.append("\n## Khối tầng sâu đã khai\n")
+    led.append("Khối khai trong `uat.json` của từng nhóm, từ các tham số `access`, `db`, `audit`, `idem`, `perf` của `S()` ở "
+               "`_nguon/g*.py`. Giá trị lấy từ SPEC (ma trận mục 2, AC-85, AC-86 và các AC mà kịch bản nêu); địa chỉ route, tên "
+               "bảng và tên thực thể nhật ký lấy từ mã hiện có. Chỗ giữ chỗ `{entry:NHÃN}`, `{case:NHÃN}`, `{user:TÀI-KHOẢN}`, "
+               "`{team:NHÃN}`, `{code:NHÃN}`, `{file:NHÃN}`, `{preview:NHÃN}`, `{updatedAt:NHÃN}` do bộ chạy thay bằng mã thật "
+               "của bộ dữ liệu mẫu trước khi gọi. Các khoá ngoài hợp đồng (`also`, `body`, `auth_role`, `expected_status_by_role`, "
+               "`spec_row`, `note`) là phần mở rộng cho bộ chạy của dự án; công cụ chung bỏ qua chúng và chỉ đo khối chính.\n")
+    led += ["| Kịch bản | Loại | Khối đã khai |", "| --- | --- | --- |"]
+    led += ["| %s | %s | %s |" % (tc_id(c), c["t"], ", ".join("`%s`" % b for b in blocks_of(c))) for c in declared]
     write(os.path.join(HERE, "_coverage-ledger.md"), "\n".join(led) + "\n")
 
     rows = ["| Mã kịch bản | AC | Mô tả | Đã viết | Kết quả | Ghi chú |", "| --- | --- | --- | --- | --- | --- |"]
@@ -261,6 +330,8 @@ def build():
             notes.append("cần gieo lỗi / giả lập")
         if c["note"]:
             notes.append(c["note"])
+        if blocks_of(c):
+            notes.append("khối tầng sâu: " + ", ".join(blocks_of(c)))
         notes.append(_lib.FOLDERS[c["id"][:2]])
         rows.append("| %s | %s | %s | có | chưa chạy | %s |" % (
             tc_id(c), ", ".join(c["ac"]) + ((", " + c["j"]) if c["j"] else ""), c["title"].replace("|", "/"),

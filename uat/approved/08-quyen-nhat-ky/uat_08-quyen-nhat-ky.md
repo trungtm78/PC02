@@ -33,7 +33,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-74 | DECISION | P1 / S2 | cb1 | web | mục 2; S-01, S-02 | QR-27, QR-17, QR-05 | không |
+| AC-74 | PERMISSIONS | P1 / S2 | cb1 | web | mục 2; S-01, S-02 | QR-27, QR-17, QR-05 | không |
 
 **Điều kiện đầu.** cb1 thuộc T1 với mẫu "Sổ: cán bộ" và có quyền sửa, tạo Vụ việc của T1. Bộ dữ liệu mẫu. Một bản ghi nhập tay chưa gắn của T1 có cán bộ quản lý là người khác (gọi là R-NK).
 
@@ -55,14 +55,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Một quyền chỉ được ẩn ở nút mà máy chủ không kiểm, hoặc quyền xoá của cán bộ áp cho cả tổ thay vì chỉ bản ghi của mình.
 
-**Khối tầng sâu chưa khai.** access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-08-02 — Ma trận quyền, cột Tổ trưởng (mẫu "Sổ: tổ trưởng")
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-74 | DECISION | P1 / S2 | tt1 | web | mục 2 | QR-27, QR-17, QR-05 | không |
+| AC-74 | PERMISSIONS | P1 / S2 | tt1 | web | mục 2 | QR-27, QR-17, QR-05 | không |
 
 **Điều kiện đầu.** tt1 thuộc T1 với mẫu "Sổ: tổ trưởng". Bộ dữ liệu mẫu, có R-LECH và một bản ghi chưa gắn đã kết thúc.
 
@@ -82,14 +82,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Tổ trưởng đổi được ngưỡng cảnh báo của toàn hệ thống.
 
-**Khối tầng sâu chưa khai.** access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-08-03 — Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-74 | DECISION | P1 / S2 | ld | web | mục 2 | QR-27, QR-17, QR-05 | không |
+| AC-74 | PERMISSIONS | P1 / S2 | ld | web | mục 2 | QR-27, QR-17, QR-05 | không |
 
 **Điều kiện đầu.** ld có mẫu Lãnh đạo (xem Toàn bộ). Bộ dữ liệu mẫu.
 
@@ -111,7 +111,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Vai chỉ-xem vẫn sửa được bản ghi qua lệnh gọi thẳng.
 
-**Khối tầng sâu chưa khai.** access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-08-04 — Ma trận quyền, cột Quản trị: mọi thao tác làm được
@@ -144,7 +144,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-74 | RED | P1 / S2 | kq | web | mục 2 | QR-27, QR-26 | không |
+| AC-74 | PERMISSIONS | P1 / S2 | kq | web | mục 2 | QR-27, QR-26 | không |
 
 **Điều kiện đầu.** kq không có quyền nào của hai sổ. Có sẵn địa chỉ của R-DO-1 và mã xem trước nhập hợp lệ do tt1 tạo.
 
@@ -166,14 +166,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Route thẻ thống kê hoặc route xuất quên kiểm quyền.
 
-**Khối tầng sâu chưa khai.** access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-08-06 — Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-75 | RED | P1 / S2 | cb1 | web | S-01, S-02 | QR-27, QR-26, QR-07 | không |
+| AC-75 | PERMISSIONS | P1 / S2 | cb1 | web | S-01, S-02 | QR-27, QR-26, QR-07 | không |
 
 **Điều kiện đầu.** cb1 (T1, mức Cả tổ). R-T2-1 của T2: QĐ "88/QĐ-T2", nội dung có cụm "kho hàng Bình Tân". Lấy địa chỉ form của R-T2-1 từ phiên cb2.
 
@@ -199,14 +199,14 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Danh sách lọc đúng phạm vi nhưng thẻ đếm, tìm kiếm hoặc tệp xuất thì không.
 
-**Khối tầng sâu chưa khai.** access — route chi tiết bản ghi là route mới
+**Khối tầng sâu.** `access` (xem `uat.json`)
 
 
 ### SDC-08-07 — Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-76, AC-111 | RED | P1 / S2 | cb1 | web | S-01, S-02 | QR-27, QR-07 | không |
+| AC-76, AC-111 | PERMISSIONS | P1 / S2 | cb1 | web | S-01, S-02 | QR-27, QR-07 | không |
 
 **Điều kiện đầu.** R-HC của T1 gắn Vụ án hạn chế VA-HC; cb1 không đọc được VA-HC, tt1 đọc được. Lấy địa chỉ form và mã của R-HC từ phiên tt1.
 
@@ -228,7 +228,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Sổ trở thành cửa sau để đọc vụ án hạn chế.
 
-**Khối tầng sâu chưa khai.** access — route chi tiết bản ghi là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-08-08 — Ba mẫu quyền dựng sẵn có ở màn Phân quyền; gán cho tổ thì thành viên có đúng quyền; Tra cứu quyền giải thích được
@@ -291,7 +291,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-78 | E2E | P1 / S2 | qt | web | màn Nhật ký kiểm toán | QR-30, QR-32 | không |
+| AC-78 | DATA | P1 / S2 | qt | web | màn Nhật ký kiểm toán | QR-30, QR-32 | không |
 
 **Điều kiện đầu.** Dùng một bản ghi Vụ án nhập tay mới của T1 với Nội dung "ZXQ-NOIDUNG-KIEMTRA lừa đảo qua mạng" và bị can "ZXQ-BICAN Nguyễn Văn Kiểm". Lần lượt làm đủ các thao tác: tạo; sửa; ghi nhận rà soát; sửa tay thời hiệu; gắn hồ sơ gốc; gộp; bỏ gộp; phục hồi; lưu trữ; khôi phục lưu trữ; ghi nhận hết thời hiệu (trên bản ghi khác); nhập Excel một lượt; xuất Đầy đủ; đổi một cài đặt; xoá một bản ghi nhập tay khác.
 
@@ -312,7 +312,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Nhật ký chép nguyên thân yêu cầu nên lộ nội dung vụ việc và tên bị can.
 
-**Khối tầng sâu chưa khai.** audit_assert — tên thực thể nhật ký là chi tiết triển khai, khai khi có
+**Khối tầng sâu.** `db_assert`, `audit_assert` (xem `uat.json`)
 
 
 ### SDC-08-11 — Dữ liệu sai bị máy chủ từ chối và giao diện nói bằng lời cạnh đúng ô
@@ -426,7 +426,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-94 | RED | P1 / S2 | tt1 | web | S-04; S-05 | QR-20, QR-05 | không |
+| AC-94 | DATA | P1 / S2 | tt1 | web | S-04; S-05 | QR-20, QR-05 | không |
 
 **Điều kiện đầu.** Đăng nhập tt1. Ghi lại tổng số bản ghi Sổ ĐC.
 
@@ -448,7 +448,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Ràng buộc chỉ ở form, lệnh gọi thẳng tạo được bản ghi đình chỉ Vụ việc.
 
-**Khối tầng sâu chưa khai.** lệnh thêm bản ghi và lệnh nhập là route mới, chưa có địa chỉ
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 
 ### SDC-08-16 — Rời form đang sửa dở có hỏi lại
@@ -532,7 +532,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-111, AC-76 | RED | P1 / S2 | tt1 | web | S-01, S-02, S-05, S-11; M-05 | QR-27, QR-07, QR-26, QR-06 | không |
+| AC-111, AC-76 | PERMISSIONS | P1 / S2 | tt1 | web | S-01, S-02, S-05, S-11; M-05 | QR-27, QR-07, QR-26, QR-06 | không |
 
 **Điều kiện đầu.** R-HC-2 là bản ghi Sổ TĐC đang hiệu lực của T1, QĐ "70/QĐ-TĐC" ngày 04/04/2026, gắn một Vụ án hạn chế (gọi là VA-HC-2) mà tt1 và cb1 KHÔNG đọc được, ld đọc được. R-HC-2 được nhập trong lượt Excel L-HC gồm 3 dòng (R-HC-2 và hai bản ghi thường của T1) rồi mới gắn hồ sơ; cán bộ quản lý ghi trên bản ghi là cb1; D = 12/03/2027 nên chạm mốc Đỏ ngày 12/12/2026. Lấy mã và địa chỉ form của R-HC-2 từ phiên ld. Ghi lại số chuông của tt1, cb1.
 
@@ -562,7 +562,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Danh sách lọc đúng nhưng một đường đọc khác (thẻ đếm, tệp xuất đầy đủ, lượt nhập, lịch sử hoặc chuông) vẫn để lộ bản ghi của vụ án hạn chế.
 
-**Khối tầng sâu chưa khai.** access — các route đọc của sổ (danh sách, thẻ đếm, xuất, lịch sử, lượt nhập) là route mới
+**Khối tầng sâu.** `access`, `db_assert` (xem `uat.json`)
 
 
 ### SDC-08-20 — `PUT /incidents/:id` gửi kèm các cột do sổ ghi: yêu cầu thành công, ô khác được lưu, các cột ấy giữ giá trị của sổ
@@ -627,7 +627,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 | AC | Loại | Ưu tiên / mức lỗi | Vai | Nền tảng | Màn, luồng | Quy tắc hợp lý | Hồi quy |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AC-120 | RED | P1 / S2 | qt | api | mục 7.1; L1; L3 | QR-05, QR-03 | không |
+| AC-120 | DATA | P1 / S2 | qt | api | mục 7.1; L1; L3 | QR-05, QR-03 | không |
 
 **Điều kiện đầu.** Cơ sở dữ liệu thử đã nạp bộ mẫu. VV-DO-1 có R-DO-1 đang hiệu lực ở Sổ TĐC; VA-2BC có R-VA-2BC đang hiệu lực ở Sổ TĐC. Ghi lại tổng số bản ghi của hai sổ.
 
@@ -651,7 +651,7 @@ Mỗi kịch bản chạy trên bộ dữ liệu mẫu vừa nạp lại, trừ 
 
 **Lỗi mà kịch bản này bắt.** Ràng buộc "một bản ghi hiệu lực" chỉ nằm trong mã dịch vụ, nên hai yêu cầu đồng thời hoặc một lệnh sửa dữ liệu tay tạo được bản ghi thứ hai.
 
-**Khối tầng sâu chưa khai.** db_assert — tên bảng, hai chỉ mục duy nhất và ràng buộc loại hồ sơ là chi tiết triển khai; khai khi lược đồ có
+**Khối tầng sâu.** `db_assert` (xem `uat.json`)
 
 **Ghi chú.** Ca kiểm trên PostgreSQL thật: các lượt 1–4 và lượt đối chứng ghi thẳng vào cơ sở dữ liệu thử, bỏ qua lớp dịch vụ, để chứng minh chính cơ sở dữ liệu từ chối.
 

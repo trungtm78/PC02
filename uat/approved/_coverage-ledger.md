@@ -151,42 +151,51 @@ Sinh từ `_build.py`. Mỗi dòng là một tiêu chí chấp nhận của `doc
 
 ## Khối tầng sâu chưa khai
 
-Hợp đồng bàn giao đòi khối `access`, `db_assert`, `perf_budget`, `idempotency` cho một số loại kịch bản. Các khối ấy cần địa chỉ route hoặc tên bảng; route của sổ là route mới và kịch bản không được dựa vào chi tiết triển khai, nên các kịch bản dưới đây mang trường `deep_block_pending` thay cho khối. Khi route có, bổ sung khối rồi đổi `type` sang SECURITY / PERMISSIONS / DATA / PERFORMANCE cho đúng; trước lúc đó các cổng quyền, dữ liệu, hiệu năng của bộ chạy báo KHÔNG ÁP cho chúng.
+Hợp đồng bàn giao đòi khối `access`, `db_assert`, `audit_assert`, `perf_budget`, `idempotency` cho các loại kịch bản SECURITY / PERMISSIONS, DATA, PERFORMANCE. Kịch bản nào chưa có địa chỉ route hoặc tên bảng để khai thì mang `deep_block_pending` và các cổng quyền, dữ liệu, hiệu năng của bộ chạy báo KHÔNG ÁP cho nó. Task 116 đã khai đủ khi route, bảng và tên thực thể nhật ký có; bảng dưới liệt kê những kịch bản còn nợ.
 
 | Kịch bản | Khối còn nợ |
 | --- | --- |
-| SDC-01-02 | access — route của sổ là route mới, chưa có địa chỉ để khai |
-| SDC-01-14 | access — route xuất là route mới |
-| SDC-03-28 | lệnh soạn, duyệt, phát hành phiên bản quy tắc: SPEC chưa nêu địa chỉ route |
-| SDC-04-15 | lệnh phục hồi và lệnh rà soát gọi thẳng là route mới, chưa có địa chỉ |
-| SDC-04-16 | lệnh ghi nhận hết thời hiệu là route mới, chưa có địa chỉ |
-| SDC-04-21 | lệnh phục hồi là route mới, chưa có địa chỉ |
-| SDC-04-24 | lệnh huỷ phục hồi là route mới, chưa có địa chỉ |
-| SDC-05-06 | access — lệnh sửa thời hiệu là route mới |
-| SDC-05-29 | db_assert — đếm thông báo và dấu đã gửi theo bản ghi, thế hệ mức, người nhận cần tên bảng; khai khi lược đồ có |
-| SDC-06-07 | lệnh xác nhận nhập là route mới, chưa có địa chỉ |
-| SDC-06-13 | idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ |
-| SDC-06-19 | lệnh xem trước nhập là route mới, chưa có địa chỉ |
-| SDC-06-20 | idempotency — lệnh xác nhận nhập là route mới, chưa có địa chỉ |
-| SDC-07-02 | access — lệnh sửa bản ghi và lệnh đóng do đối soát là route mới |
-| SDC-07-07 | access — lệnh gắn hồ sơ gốc là route mới |
-| SDC-07-09 | lệnh lưu trữ là route mới, chưa có địa chỉ |
-| SDC-07-11 | access — lệnh xoá là route mới |
-| SDC-07-13 | access — lệnh xoá kèm dữ liệu là route mới |
-| SDC-07-14 | lệnh sửa bản ghi là route mới, chưa có địa chỉ |
-| SDC-07-19 | access — lệnh sửa bản ghi là route mới |
-| SDC-07-24 | lệnh bỏ gộp là route mới, chưa có địa chỉ |
-| SDC-08-01 | access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có |
-| SDC-08-02 | access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có |
-| SDC-08-03 | access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có |
-| SDC-08-05 | access — mọi lệnh của sổ là route mới, chưa có địa chỉ; khai khối ma trận quyền khi route có |
-| SDC-08-06 | access — route chi tiết bản ghi là route mới |
-| SDC-08-07 | access — route chi tiết bản ghi là route mới |
-| SDC-08-10 | audit_assert — tên thực thể nhật ký là chi tiết triển khai, khai khi có |
-| SDC-08-15 | lệnh thêm bản ghi và lệnh nhập là route mới, chưa có địa chỉ |
-| SDC-08-19 | access — các route đọc của sổ (danh sách, thẻ đếm, xuất, lịch sử, lượt nhập) là route mới |
-| SDC-08-22 | db_assert — tên bảng, hai chỉ mục duy nhất và ràng buộc loại hồ sơ là chi tiết triển khai; khai khi lược đồ có |
-| SDC-10-01 | perf_budget — route danh sách và route thẻ thống kê là route mới; ngân sách p95 = 1000 ms do AC-85 đặt, mẫu 50 lần mỗi loại |
-| SDC-10-02 | perf_budget — lệnh xem trước và xác nhận là route mới; ngân sách 20 s và 30 s do AC-86 đặt |
-| SDC-10-04 | idempotency — đếm chuông theo người nhận và bản ghi cần truy vấn tới bảng mới; khai khi có |
-| SDC-10-09 | idempotency — lệnh thêm bản ghi là route mới, chưa có địa chỉ |
+
+Không còn kịch bản nào mang `deep_block_pending`.
+
+## Khối tầng sâu đã khai
+
+Khối khai trong `uat.json` của từng nhóm, từ các tham số `access`, `db`, `audit`, `idem`, `perf` của `S()` ở `_nguon/g*.py`. Giá trị lấy từ SPEC (ma trận mục 2, AC-85, AC-86 và các AC mà kịch bản nêu); địa chỉ route, tên bảng và tên thực thể nhật ký lấy từ mã hiện có. Chỗ giữ chỗ `{entry:NHÃN}`, `{case:NHÃN}`, `{user:TÀI-KHOẢN}`, `{team:NHÃN}`, `{code:NHÃN}`, `{file:NHÃN}`, `{preview:NHÃN}`, `{updatedAt:NHÃN}` do bộ chạy thay bằng mã thật của bộ dữ liệu mẫu trước khi gọi. Các khoá ngoài hợp đồng (`also`, `body`, `auth_role`, `expected_status_by_role`, `spec_row`, `note`) là phần mở rộng cho bộ chạy của dự án; công cụ chung bỏ qua chúng và chỉ đo khối chính.
+
+| Kịch bản | Loại | Khối đã khai |
+| --- | --- | --- |
+| SDC-01-02 | PERMISSIONS | `access` |
+| SDC-01-14 | PERMISSIONS | `access`, `db_assert` |
+| SDC-03-28 | STATE | `db_assert` |
+| SDC-04-15 | STATE | `db_assert` |
+| SDC-04-16 | DATA | `db_assert` |
+| SDC-04-21 | DATA | `db_assert` |
+| SDC-04-24 | DATA | `db_assert` |
+| SDC-05-06 | PERMISSIONS | `access`, `db_assert` |
+| SDC-05-29 | DATA | `db_assert` |
+| SDC-06-07 | DATA | `db_assert` |
+| SDC-06-13 | DATA | `idempotency` |
+| SDC-06-19 | SECURITY | `access` |
+| SDC-06-20 | DATA | `idempotency` |
+| SDC-07-02 | STATE | `access`, `db_assert` |
+| SDC-07-07 | PERMISSIONS | `access`, `db_assert` |
+| SDC-07-09 | DATA | `db_assert` |
+| SDC-07-11 | DATA | `db_assert` |
+| SDC-07-13 | PERMISSIONS | `access`, `db_assert` |
+| SDC-07-14 | DATA | `db_assert` |
+| SDC-07-19 | PERMISSIONS | `access`, `db_assert` |
+| SDC-07-24 | DATA | `db_assert` |
+| SDC-08-01 | PERMISSIONS | `access` |
+| SDC-08-02 | PERMISSIONS | `access` |
+| SDC-08-03 | PERMISSIONS | `access` |
+| SDC-08-05 | PERMISSIONS | `access` |
+| SDC-08-06 | PERMISSIONS | `access` |
+| SDC-08-07 | PERMISSIONS | `access`, `db_assert` |
+| SDC-08-10 | DATA | `db_assert`, `audit_assert` |
+| SDC-08-15 | DATA | `db_assert` |
+| SDC-08-19 | PERMISSIONS | `access`, `db_assert` |
+| SDC-08-22 | DATA | `db_assert` |
+| SDC-10-01 | PERFORMANCE | `perf_budget` |
+| SDC-10-02 | PERFORMANCE | `perf_budget` |
+| SDC-10-04 | DATA | `db_assert` |
+| SDC-10-09 | DATA | `db_assert` |

@@ -246,7 +246,7 @@
     {
       "tc_id": "SDC-05-06",
       "title": "Người không có quyền sửa thời hiệu không thấy nút và bị máy chủ từ chối",
-      "type": "RED",
+      "type": "PERMISSIONS",
       "platform": "web",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "S-02",
@@ -289,7 +289,44 @@
       ],
       "screens": "S-02",
       "status": "chưa chạy",
-      "deep_block_pending": "access — lệnh sửa thời hiệu là route mới"
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-KHONG-MAU}/limitation/manual",
+        "method": "POST",
+        "allow": [
+          "tt1",
+          "tt2",
+          "qt"
+        ],
+        "auth_role": "cb1",
+        "spec_row": 10,
+        "body": {
+          "endsOn": "2030-03-08",
+          "reason": "đổi theo quyết định mới",
+          "expectedUpdatedAt": "{updatedAt:R-KHONG-MAU}"
+        },
+        "also": [
+          {
+            "url": "/api/v1/stay-register/entries/{entry:R-KHONG-MAU}/limitation/not-applicable",
+            "method": "POST",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ],
+            "body": {
+              "reason": "không áp dụng",
+              "expectedUpdatedAt": "{updatedAt:R-KHONG-MAU}"
+            }
+          }
+        ]
+      },
+      "db_assert": {
+        "query": "SELECT to_char(\"limitationEndsOn\", 'YYYY-MM-DD') FROM stay_entries WHERE id = '{entry:R-KHONG-MAU}'",
+        "expect": {
+          "rows": 1,
+          "value": "2028-03-08"
+        }
+      }
     },
     {
       "tc_id": "SDC-05-07",
@@ -1331,7 +1368,7 @@
     {
       "tc_id": "SDC-05-29",
       "title": "Thông báo và dấu đã gửi nằm trong một giao dịch: lỗi sau khi ghi thì không còn cả hai, lượt sau gửi đúng một chuông",
-      "type": "RED",
+      "type": "DATA",
       "platform": "api",
       "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
       "journey_ref": "L9",
@@ -1372,7 +1409,14 @@
       "screens": "L9",
       "status": "chưa chạy",
       "mock_reason": "Tiêu chí đòi \"ép lỗi sau khi ghi\": phải có điểm gieo lỗi ở máy chủ thử làm giao dịch của bộ phát chuông thất bại sau khi đã ghi thông báo và dấu đã gửi; không có đường nào từ giao diện tạo ra lỗi này",
-      "deep_block_pending": "db_assert — đếm thông báo và dấu đã gửi theo bản ghi, thế hệ mức, người nhận cần tên bảng; khai khi lược đồ có",
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_alert_sent WHERE \"entryId\" = '{entry:SDC-05-29}' AND level = 'RED'",
+        "expect": {
+          "rows": 1,
+          "value": 2
+        },
+        "note": "Trạng thái cuối của kịch bản: cb1 và tt1 mỗi người một dấu đã gửi mức Đỏ. Khoảng giữa (lượt bị gieo lỗi không để lại gì) do các bước và kết quả mong đợi kiểm."
+      },
       "note": "Chỉ chạy được ở tầng tích hợp có điểm gieo lỗi; chưa có thì ghi KHÔNG CHẠY, không tính đạt."
     },
     {
