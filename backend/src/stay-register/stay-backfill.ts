@@ -6,6 +6,7 @@ import {
   type StayEntry,
   StayImportKind,
   StayImportRowAction,
+  StayRecordKind,
   StayRegisterKind,
   type Prisma,
   type PrismaClient,
@@ -16,6 +17,7 @@ import {
   openLegacyCaseEntryIfMissing,
   openLegacySuspensionIfMissing,
 } from './stay-legacy-entry';
+import { attachableStatus } from './stay-link.rules';
 import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
 
 /**
@@ -29,6 +31,13 @@ import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
  *   It writes no column of the records: the limitation, the review and the counter they hold are the records' own.
  * - `undoBackfill` takes the entries of a batch back, those still as the load made them; an entry somebody has worked
  *   on since is left and reported.
+ *
+ * The run is also the reconciliation of the registers after the CLI that migrates legacy data (Task 114; AC-117,
+ * AC-122): that CLI writes `status` straight onto the records, so a record can stand in Tạm đình chỉ / Đình chỉ with no
+ * entry (the load opens one), and an entry in force can outlive the status of its record. The second kind is only
+ * REPORTED (`findDivergingEntries`): closing it is the administrator's "Đóng do đối soát", with a reason (BR-36). An entry
+ * closed that way frees its record, and the next run gives the record a new entry. The run is idempotent: it opens an
+ * entry only for a record with no entry in force, and the database holds one entry in force per record and register.
  *
  * What an entry takes from its record: `stay-legacy-entry.ts` (the one place that maps a record to a LEGACY entry).
  */
@@ -95,7 +104,28 @@ export interface BackfillPlan {
   /** F19: entries loaded with no limitation until the classification is added (n of m). */
   withoutLimitation: { n: number; m: number };
   sample: BackfillCandidate[];
+  /** Entries in force whose record has left the status of their register: reported, never closed by the run (BR-36). */
+  diverging: DivergingEntry[];
 }
+
+/** An entry in force whose record is deleted or no longer in the status its register expects ("Lệch với hồ sơ gốc"). */
+export interface DivergingEntry {
+  entryId: string;
+  /** The code of the entry, which is what the register lists it by. */
+  code: string;
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  recordId: string;
+  recordCode: string;
+  recordName: string;
+  /** The status the record has now, or `DELETED` when it is soft-deleted. */
+  recordStatus: string;
+  /** The status the record must have for the register to hold the entry. */
+  expectedStatus: string;
+}
+
+/** Shown in place of the status of a record that is deleted. */
+export const DELETED_RECORD_STATUS = 'DELETED';
 
 const calendarText = (value: Date | null): string | null =>
   value === null ? null : ngayVN(value) || null;
@@ -248,6 +278,114 @@ async function caseCandidates(
     .sort(byDecision);
 }
 
+/** The incident is deleted, or in another status than the one the register expects. */
+const incidentLeftTheStatus = (
+  wanted: IncidentStatus,
+): Prisma.IncidentWhereInput => ({
+  OR: [{ deletedAt: { not: null } }, { status: { not: wanted } }],
+});
+
+/** The case is deleted, or in another status than the one the register expects. */
+const caseLeftTheStatus = (wanted: CaseStatus): Prisma.CaseWhereInput => ({
+  OR: [{ deletedAt: { not: null } }, { status: { not: wanted } }],
+});
+
+/**
+ * The entries in force whose record is deleted or has left the status of the register (AC-117, AC-67): the entry and
+ * its record have diverged. Same judgment as the flag "Lệch với hồ sơ gốc" of the list. An entry that is archived or no
+ * longer in force is history, not a divergence. Reads only; a scope limits the records looked at, as it does the load.
+ */
+export async function findDivergingEntries(
+  db: Reader,
+  scope: BackfillScope = {},
+): Promise<DivergingEntry[]> {
+  const linkedTo = (ids: readonly string[] | undefined) =>
+    ids ? { in: [...ids] } : { not: null };
+  const rows = await db.stayEntry.findMany({
+    where: {
+      status: StayEntryStatus.ACTIVE,
+      archivedAt: null,
+      OR: [
+        {
+          register: StayRegisterKind.SUSPENSION,
+          incidentId: linkedTo(scope.incidentIds),
+          incident: incidentLeftTheStatus(IncidentStatus.TAM_DINH_CHI),
+        },
+        {
+          register: StayRegisterKind.SUSPENSION,
+          caseId: linkedTo(scope.caseIds),
+          case: caseLeftTheStatus(CaseStatus.TAM_DINH_CHI),
+        },
+        {
+          register: StayRegisterKind.DISCONTINUATION,
+          caseId: linkedTo(scope.caseIds),
+          case: caseLeftTheStatus(CaseStatus.DINH_CHI),
+        },
+      ],
+    },
+    select: {
+      id: true,
+      code: true,
+      register: true,
+      recordKind: true,
+      incident: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          status: true,
+          deletedAt: true,
+        },
+      },
+      case: {
+        select: {
+          id: true,
+          caseCode: true,
+          name: true,
+          status: true,
+          deletedAt: true,
+        },
+      },
+    },
+    orderBy: [{ code: 'asc' }, { id: 'asc' }],
+  });
+  const found: DivergingEntry[] = [];
+  for (const row of rows) {
+    const wanted = attachableStatus(row.register, row.recordKind);
+    if (wanted === null) continue;
+    const record = row.incident
+      ? {
+          id: row.incident.id,
+          code: row.incident.code,
+          name: row.incident.name,
+          status: row.incident.status,
+          deleted: row.incident.deletedAt !== null,
+        }
+      : row.case
+        ? {
+            id: row.case.id,
+            code: row.case.caseCode ?? row.case.id,
+            name: row.case.name,
+            status: row.case.status,
+            deleted: row.case.deletedAt !== null,
+          }
+        : null;
+    if (record === null) continue;
+    found.push({
+      entryId: row.id,
+      code: row.code,
+      register: row.register,
+      recordKind: row.recordKind,
+      recordId: record.id,
+      recordCode: record.code,
+      recordName: record.name,
+      recordStatus: record.deleted ? DELETED_RECORD_STATUS : record.status,
+      expectedStatus: wanted,
+    });
+  }
+  return found;
+}
+
 function summarise(
   kind: BackfillKind,
   candidates: readonly BackfillCandidate[],
@@ -287,6 +425,7 @@ export async function planBackfill(
       m: candidates.length,
     },
     sample: sampleOf(candidates),
+    diverging: await findDivergingEntries(db, scope),
   };
 }
 
@@ -332,6 +471,8 @@ export interface BackfillRunResult {
   /** Records that got an entry from somebody else, or left the status, between the plan and their turn. */
   skipped: number;
   failures: BackfillFailure[];
+  /** The entries in force that diverge from their record, as the plan found them: reported, none closed (BR-36). */
+  diverging: DivergingEntry[];
 }
 
 const zeroByKind = (): Record<BackfillKind, number> => ({
@@ -412,6 +553,7 @@ export async function runBackfill(
     createdByKind: zeroByKind(),
     skipped: 0,
     failures: [],
+    diverging: plan.diverging,
   };
   if (plan.total === 0) return result;
 
@@ -460,6 +602,7 @@ export async function runBackfill(
       createdByKind: result.createdByKind,
       skipped: result.skipped,
       failed: result.failures.length,
+      diverging: result.diverging.length,
     },
   });
   return result;

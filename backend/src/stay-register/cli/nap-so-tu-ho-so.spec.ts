@@ -99,6 +99,7 @@ describe('nap-so-tu-ho-so: dry-run report', () => {
     ],
     withoutLimitation: { n: 5, m: 7 },
     sample: [],
+    diverging: [],
   } as unknown as BackfillPlan;
 
   it('states the total, the count by kind, what the records lack and the entries without a limitation', () => {
@@ -119,5 +120,55 @@ describe('nap-so-tu-ho-so: dry-run report', () => {
     expect(lines.filter((l) => l.includes('thiếu số QĐ'))).toHaveLength(
       BACKFILL_KINDS.length,
     );
+  });
+});
+
+describe('nap-so-tu-ho-so: entries that diverge from their record (AC-117)', () => {
+  const diverging = {
+    entryId: 'e1',
+    code: 'TDC-2026-00007',
+    register: 'SUSPENSION',
+    recordKind: 'INCIDENT',
+    recordId: 'r1',
+    recordCode: 'VV-1',
+    recordName: 'A record',
+    recordStatus: 'DANG_XAC_MINH',
+    expectedStatus: 'TAM_DINH_CHI',
+  };
+  const report = (list: unknown[]) =>
+    formatPlanReport({
+      total: 0,
+      kinds: BACKFILL_KINDS.map((kind) => ({
+        kind,
+        toCreate: 0,
+        missingDecisionNumber: 0,
+        missingDecisionDate: 0,
+        missingClassification: 0,
+        withoutPreviousStatus: 0,
+        withoutTeam: 0,
+      })),
+      withoutLimitation: { n: 0, m: 0 },
+      sample: [],
+      diverging: list,
+    } as unknown as BackfillPlan);
+
+  it('counts them and names the entry, the record, the status it is in and the status the register needs', () => {
+    const lines = report([diverging]);
+    expect(lines).toContain(
+      'Lệch với hồ sơ gốc: 1 bản ghi đang hiệu lực mà hồ sơ không còn ở trạng thái của sổ (KHÔNG tự đóng).',
+    );
+    const row = lines.find((line) => line.includes('TDC-2026-00007'))!;
+    expect(row).toContain('VV-1');
+    expect(row).toContain('DANG_XAC_MINH');
+    expect(row).toContain('TAM_DINH_CHI');
+    expect(lines.some((line) => line.includes('Đóng do đối soát'))).toBe(true);
+  });
+
+  it('says zero when nothing diverges, and then does not tell what to do about it', () => {
+    const lines = report([]);
+    expect(lines.some((line) => line.startsWith('Lệch với hồ sơ gốc: 0'))).toBe(
+      true,
+    );
+    expect(lines.some((line) => line.includes('Đóng do đối soát'))).toBe(false);
   });
 });

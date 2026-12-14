@@ -15,7 +15,12 @@
  * `--hoan-tac <batchId>` undoes a load: the entries of that batch nobody has worked on since are deleted, the others are
  * left and listed. It is a dry run too until `--that --xac-nhan <N>` (N = the entries it would delete).
  *
- * A second run creates nothing. The run is also the check after every run of the legacy-migration CLI (BR-28, AC-117).
+ * A second run creates nothing. The run is also the check after every run of the legacy-migration CLI (BR-28, AC-117),
+ * which writes `status` straight onto the records (as-is, H14): a record now in TĐC/ĐC with no entry gets one; an entry
+ * in force whose record has left that status (or was deleted) is LISTED under "Lệch với hồ sơ gốc" and never closed by
+ * this tool. The administrator closes it ("Đóng do đối soát", with a reason) or puts the record right, then runs again;
+ * an entry closed that way gives its record a new entry on the next run (AC-122). Runbook:
+ * docs/runbooks/so-tdc-doi-soat-sau-di-tru.md.
  *
  * On the server (after `set -a && . ./.env && set +a`, from /home/pc02/current/backend):
  *   node dist/src/stay-register/cli/nap-so-tu-ho-so.js                                       # dry run
@@ -31,6 +36,7 @@ import {
   BACKFILL_KIND,
   BACKFILL_KINDS,
   BackfillRefusal,
+  type DivergingEntry,
   planBackfill,
   runBackfill,
   undoBackfill,
@@ -63,6 +69,12 @@ export const MESSAGES = {
   noLimitation: (n: number, m: number) =>
     `${n}/${m} bản ghi nạp chưa có thời hiệu cho tới khi bổ sung phân loại.`,
   sampleHeader: (shown: number) => `${shown} dòng mẫu:`,
+  divergingHeader: (n: number) =>
+    `Lệch với hồ sơ gốc: ${n} bản ghi đang hiệu lực mà hồ sơ không còn ở trạng thái của sổ (KHÔNG tự đóng).`,
+  divergingRow: (d: DivergingEntry) =>
+    `  [${d.register}] ${d.code} | hồ sơ ${d.recordCode} | ${d.recordName.slice(0, 50)} | đang ở ${d.recordStatus}, sổ cần ${d.expectedStatus}`,
+  divergingHow:
+    'Xử lý từng dòng: quản trị viên mở bản ghi, bấm "Đóng do đối soát" kèm lý do (hoặc sửa lại trạng thái hồ sơ), rồi chạy lại công cụ này.',
   sampleRow: (c: BackfillCandidate) =>
     `  [${c.kind}] ${c.recordCode} | ${c.recordName.slice(0, 50)} | QĐ ${c.decisionNumber ?? '(trống)'} / ${c.decisionDate ?? '(trống)'} | trước: ${c.previousStatus ?? '(trống)'} | ${c.assignedTeamId ? 'có tổ' : 'không có tổ'}`,
   dryEnd:
@@ -159,6 +171,9 @@ export function formatPlanReport(plan: BackfillPlan): string[] {
   );
   lines.push(MESSAGES.sampleHeader(plan.sample.length));
   for (const row of plan.sample) lines.push(MESSAGES.sampleRow(row));
+  lines.push(MESSAGES.divergingHeader(plan.diverging.length));
+  for (const row of plan.diverging) lines.push(MESSAGES.divergingRow(row));
+  if (plan.diverging.length > 0) lines.push(MESSAGES.divergingHow);
   return lines;
 }
 
