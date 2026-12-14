@@ -1,4 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import {
   Prisma,
   StayRecordKind,
@@ -10,11 +15,13 @@ import {
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { recordInActionScope } from '../common/utils/scope-filter.util';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { todayInVietnam } from './alert-level';
 import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { assertSameStamp } from './stay-entry-command.service';
+import { StayRuleError } from './stay-errors';
 import {
   entryNotFound,
   registerSubjectOf,
@@ -27,7 +34,11 @@ import {
 } from './stay-entry.rules';
 import { stayCaseMask } from './stay-case-mask';
 import { StayLimitationService } from './stay-limitation.service';
-import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
+import {
+  STAY_AUDIT,
+  STAY_CHANGE_KIND,
+  STAY_ERROR,
+} from './stay-register.codes';
 import {
   writeRecordReview,
   type StayActor,
@@ -57,6 +68,39 @@ export interface StayReviewInput {
   period?: StayReviewPeriod | null;
   conclusionId?: string | null;
   content?: string | null;
+}
+
+/** One row ticked on the list: the entry and the stamp the screen last read it with (BR-20). */
+export interface StayBulkReviewItem {
+  id: string;
+  expectedUpdatedAt: string | Date;
+}
+
+/** The review a person writes once for every ticked row (AC-53); the stamp is each row's own. */
+export interface StayBulkReviewInput extends Omit<
+  StayReviewInput,
+  'expectedUpdatedAt'
+> {
+  items: readonly StayBulkReviewItem[];
+}
+
+/** One row a bulk command did not do: the code of the reason, which the screen turns into a sentence, and its details. */
+export interface StayBulkReviewRefusal {
+  id: string;
+  code: string;
+  details: Record<string, unknown>[];
+}
+
+export interface StayBulkReviewResult {
+  reviewed: {
+    id: string;
+    code: string;
+    reviewId: string;
+    updatedAt: Date;
+    lastReviewedOn: Date | null;
+    overdue: boolean;
+  }[];
+  refused: StayBulkReviewRefusal[];
 }
 
 /** "Đính chính": what is right. */
@@ -164,11 +208,16 @@ async function followOnRecord(
  */
 @Injectable()
 export class StayReviewService {
+  private readonly logger = new Logger(StayReviewService.name);
+  private readonly governance: CaseGovernanceService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly limitation: StayLimitationService,
-  ) {}
+  ) {
+    this.governance = new CaseGovernanceService(prisma);
+  }
 
   /** "Ghi nhận rà soát". @param now the clock: "today" of the date checks and of the flag. */
   async record(
@@ -197,21 +246,7 @@ export class StayReviewService {
           : entry.decisionDate,
         today,
       );
-      const conclusionId = trimmed(input.conclusionId);
-      assertFieldsFilled({ conclusionId }, ['conclusionId']);
-      const conclusion = await tx.directory.findFirst({
-        where: {
-          id: conclusionId!,
-          type: STAY_DIRECTORY_TYPE.REVIEW_CONCLUSION,
-          isActive: true,
-        },
-        select: { id: true },
-      });
-      assertKnownDirectoryEntry(
-        'conclusionId',
-        conclusionId,
-        conclusion ? [conclusion.id] : [],
-      );
+      const conclusionId = await this.knownConclusion(tx, input.conclusionId);
       return this.add(tx, actor, entry, now, {
         reviewedOn,
         period: input.period ?? StayReviewPeriod.MONTH,
@@ -219,6 +254,130 @@ export class StayReviewService {
         content: trimmed(input.content),
       });
     });
+  }
+
+  /**
+   * "Ghi nhận rà soát" of several rows at once (AC-53). The review (date, period, conclusion, content) is written once
+   * and given to every row; each row is its OWN command with its own transaction, stamp, history row and audit line,
+   * exactly as if the person had done it alone. A row that cannot take it (already ended, outside the reach, a date
+   * before its own decision, a stale stamp, the right to review its register missing) is returned with the code of the
+   * reason and the others go on. What is wrong with the review itself (no conclusion, an unknown one, a day in the
+   * future) is wrong for every row: it refuses the whole request, before any row is written.
+   * @param now the clock: "today" of the date checks and of the flags.
+   */
+  async recordMany(
+    actor: StayActor,
+    scope: Scope,
+    input: StayBulkReviewInput,
+    now: Date = new Date(),
+  ): Promise<StayBulkReviewResult> {
+    const reviewedOn = input.reviewedOn
+      ? new Date(`${input.reviewedOn}T00:00:00.000Z`)
+      : todayInVietnam(now);
+    // The part of the date rule that does not depend on the row: the before-the-decision part is each row's.
+    assertReviewDate(reviewedOn, null, todayInVietnam(now));
+    await this.knownConclusion(this.prisma, input.conclusionId);
+
+    const result: StayBulkReviewResult = { reviewed: [], refused: [] };
+    const held = new Map<StayRegisterKind, boolean>();
+    const seen = new Set<string>();
+    for (const item of input.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      try {
+        // The read policy first: an entry the person may not see is "not found", as for a single review.
+        const entry = await this.prisma.stayEntry.findUnique({
+          where: { id: item.id },
+        });
+        if (!entry || !(await this.readable(this.prisma, actor, entry)))
+          entryNotFound();
+        if (!held.has(entry.register))
+          held.set(
+            entry.register,
+            await this.governance.hasEntityPermission(
+              this.prisma,
+              actor.id,
+              registerSubjectOf(entry.register),
+              'recordReview',
+            ),
+          );
+        if (!held.get(entry.register))
+          throw new StayRuleError(STAY_ERROR.BULK_FORBIDDEN);
+        const done = await this.record(
+          actor,
+          scope,
+          item.id,
+          {
+            expectedUpdatedAt: item.expectedUpdatedAt,
+            reviewedOn: input.reviewedOn,
+            period: input.period,
+            conclusionId: input.conclusionId,
+            content: input.content,
+          },
+          now,
+        );
+        result.reviewed.push({
+          id: item.id,
+          code: entry.code,
+          reviewId: done.review.id,
+          updatedAt: done.updatedAt,
+          lastReviewedOn: done.lastReviewedOn,
+          overdue: done.overdue,
+        });
+      } catch (error) {
+        result.refused.push(this.refusalOf(item.id, error));
+      }
+    }
+    return result;
+  }
+
+  /** The reason a row was not done: a rule's own code, the lack of a right, or (logged, never sent) a failure. */
+  private refusalOf(id: string, error: unknown): StayBulkReviewRefusal {
+    if (error instanceof HttpException) {
+      const body = error.getResponse();
+      const { code, details } =
+        typeof body === 'object' && body !== null
+          ? (body as { code?: unknown; details?: unknown })
+          : { code: undefined, details: undefined };
+      if (typeof code === 'string' && code.startsWith('STAY_'))
+        return {
+          id,
+          code,
+          details: Array.isArray(details)
+            ? (details as Record<string, unknown>[])
+            : [],
+        };
+      // A command refusing the person by itself (a scope): the same word as the door's.
+      if (error instanceof ForbiddenException)
+        return { id, code: STAY_ERROR.BULK_FORBIDDEN, details: [] };
+    }
+    this.logger.error(
+      `Bulk review row failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return { id, code: STAY_ERROR.BULK_ITEM_FAILED, details: [] };
+  }
+
+  /** The conclusion of a review: required, and an active entry of the directory of conclusions; its id. */
+  private async knownConclusion(
+    client: Tx | PrismaService,
+    value: string | null | undefined,
+  ): Promise<string> {
+    const conclusionId = trimmed(value);
+    assertFieldsFilled({ conclusionId }, ['conclusionId']);
+    const conclusion = await client.directory.findFirst({
+      where: {
+        id: conclusionId!,
+        type: STAY_DIRECTORY_TYPE.REVIEW_CONCLUSION,
+        isActive: true,
+      },
+      select: { id: true },
+    });
+    assertKnownDirectoryEntry(
+      'conclusionId',
+      conclusionId,
+      conclusion ? [conclusion.id] : [],
+    );
+    return conclusionId!;
   }
 
   /**

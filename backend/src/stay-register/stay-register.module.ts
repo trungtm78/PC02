@@ -19,6 +19,7 @@ import {
   StaySettingsController,
 } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
+import { StayReviewBulkController } from './stay-review-bulk.controller';
 import { StayReviewService } from './stay-review.service';
 import { StayImportController } from './stay-import/stay-import.controller';
 import { StayImportPreviewService } from './stay-import/stay-import.preview';
@@ -43,6 +44,7 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
     StayChoicesController,
     StayLimitationPreviewController,
     StayBulkController,
+    StayReviewBulkController,
     StayExportController,
     StayRegisterController,
     StaySettingsController,

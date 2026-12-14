@@ -14,6 +14,7 @@ import {
   type PreciseScopes,
 } from '../common/utils/precise-scope';
 import {
+  BulkCreateStayReviewDto,
   CorrectStayReviewDto,
   CreateStayReviewDto,
 } from './dto/stay-review.dto';
@@ -24,7 +25,11 @@ import {
   STAY_CHANGE_KIND,
   STAY_ERROR,
 } from './stay-register.codes';
-import { StayReviewService, type StayReviewInput } from './stay-review.service';
+import {
+  StayReviewService,
+  type StayBulkReviewInput,
+  type StayReviewInput,
+} from './stay-review.service';
 
 /**
  * The review of a register entry (SPEC L7, BR-13, BR-20, BR-21, BR-24; AC-52, AC-54, AC-108), ON REAL POSTGRESQL.
@@ -217,8 +222,10 @@ run('StayReviewService on PostgreSQL', () => {
     otherScratch = await openScratchDatabase(url!);
     const { db } = scratch;
     const role = await db.role.create({ data: { name: `${tag}-officer` } });
-    // The read policy asks the right to read the register and the records linked to its entries.
+    // The read policy asks the right to read the register and the records linked to its entries; the bulk command asks
+    // the right to review, of the suspension register only.
     for (const [action, subject] of [
+      ['recordReview', 'SuspensionEntry'],
       ['read', 'SuspensionEntry'],
       ['read', 'DiscontinuationEntry'],
       ['read', 'Incident'],
@@ -277,6 +284,18 @@ run('StayReviewService on PostgreSQL', () => {
       false,
     );
     id.otherType = await item(STAY_DIRECTORY_TYPE.FILE_STATUS, 'FS');
+    // Holds no right at all: nothing of the register is readable by this person.
+    const nothing = await db.role.create({ data: { name: `${tag}-nothing` } });
+    id.stranger = (
+      await db.user.create({
+        data: {
+          username: `${tag}-stranger`,
+          firstName: 'stranger',
+          passwordHash: 'x',
+          roleId: nothing.id,
+        },
+      })
+    ).id;
     service = serviceOn(scratch);
     otherService = serviceOn(otherScratch);
   });
@@ -284,7 +303,7 @@ run('StayReviewService on PostgreSQL', () => {
   afterAll(async () => {
     const { db } = scratch;
     const mine = { code: { startsWith: tag } };
-    const people = [id.officer, id.readerOfB];
+    const people = [id.officer, id.readerOfB, id.stranger];
     await db.auditLog.deleteMany({ where: { userId: { in: people } } });
     // Review and history rows go with their entry (cascade).
     await db.stayEntry.deleteMany({ where: mine });
@@ -715,6 +734,293 @@ run('StayReviewService on PostgreSQL', () => {
       expect(result.overdue).toBe(false);
       expect(await rowsOf(entry.id)).toHaveLength(1);
       expect(await caseReview(caseId)).toEqual({ reviewed: false, on: null });
+    });
+  });
+
+  /**
+   * "Ghi nhận rà soát" of several rows (AC-53, SPEC: "12 bản ghi trong đó 2 không hợp lệ -> 10 dòng rà soát, 2 lý do"):
+   * each row its own command; the rows that cannot take it come back with the code of why, the others are not stopped.
+   */
+  describe('one review for several rows at once (AC-53)', () => {
+    const stampsOf = async (entries: StayEntry[]) =>
+      Promise.all(
+        entries.map(async (entry) => ({
+          id: entry.id,
+          expectedUpdatedAt: (await reload(entry.id)).updatedAt,
+        })),
+      );
+    const many = async (
+      entries: StayEntry[],
+      over: Partial<Omit<StayBulkReviewInput, 'items'>> = {},
+      scope: DataScope | null = teamA(),
+      withService: StayReviewService = service,
+    ) =>
+      withService.recordMany(
+        actor(),
+        scope,
+        {
+          items: await stampsOf(entries),
+          conclusionId: id.conclusion,
+          ...over,
+        },
+        NOW,
+      );
+    const entriesOf = async (count: number) =>
+      Promise.all(Array.from({ length: count }, () => seeded()));
+
+    it('12 rows of which 2 are invalid: 10 review rows are written and the 2 are told with their reasons', async () => {
+      const entries = await entriesOf(12);
+      const restored = entries[3];
+      await scratch.db.stayEntry.update({
+        where: { id: restored.id },
+        data: { status: 'RESTORED' },
+      });
+      // Decided after the day of the review: a review cannot come before its own decision (AC-52).
+      const decidedLater = entries[8];
+      await scratch.db.stayEntry.update({
+        where: { id: decidedLater.id },
+        data: { decisionDate: day('2026-12-10') },
+      });
+
+      const result = await many(entries, { reviewedOn: '2026-12-05' });
+
+      expect(result.reviewed.map((row) => row.id).sort()).toEqual(
+        entries
+          .filter((entry) => entry !== restored && entry !== decidedLater)
+          .map((entry) => entry.id)
+          .sort(),
+      );
+      expect(
+        result.refused.map(({ id: refusedId, code }) => ({
+          id: refusedId,
+          code,
+        })),
+      ).toEqual([
+        { id: restored.id, code: STAY_ERROR.REVIEW_ENTRY_ENDED },
+        { id: decidedLater.id, code: STAY_ERROR.REVIEW_DATE_BEFORE_DECISION },
+      ]);
+      for (const entry of entries) {
+        const rows = await rowsOf(entry.id);
+        const written = entry !== restored && entry !== decidedLater;
+        expect(rows).toHaveLength(written ? 1 : 0);
+        if (written)
+          expect(rows[0]).toMatchObject({
+            period: 'MONTH',
+            conclusionId: id.conclusion,
+            createdById: id.officer,
+          });
+      }
+    });
+
+    it('answers for each row done: its code, the new row, its new stamp, the latest review and the flag', async () => {
+      const [entry] = await entriesOf(1);
+      const result = await many([entry], { period: 'HALF_YEAR' });
+      const rows = await rowsOf(entry.id);
+      expect(result.reviewed).toEqual([
+        {
+          id: entry.id,
+          code: entry.code,
+          reviewId: rows[0].id,
+          updatedAt: (await reload(entry.id)).updatedAt,
+          lastReviewedOn: day('2026-12-11'),
+          overdue: false,
+        },
+      ]);
+      expect(rows[0].period).toBe('HALF_YEAR');
+    });
+
+    it('each row is its own command: its own history row and its own audit line, without content (BR-24)', async () => {
+      const entries = await entriesOf(3);
+      await many(entries, { content: 'private words' });
+      for (const entry of entries) {
+        const changes = await scratch.db.stayEntryChange.findMany({
+          where: { entryId: entry.id, kind: STAY_CHANGE_KIND.REVIEW },
+        });
+        expect(changes).toHaveLength(1);
+        const audits = await scratch.db.auditLog.findMany({
+          where: {
+            subjectId: entry.id,
+            action: STAY_AUDIT.ENTRY_REVIEWED,
+          },
+        });
+        expect(audits).toHaveLength(1);
+        expect(JSON.stringify(audits[0].metadata)).not.toContain(
+          'private words',
+        );
+      }
+    });
+
+    it('the record linked to a row follows its review like a single review does (BR-21)', async () => {
+      const incidentId = await newIncident();
+      const linked = await seeded({ incidentId, everLinked: true });
+      await many([linked]);
+      expect(await incidentReview(incidentId)).toEqual({
+        reviewed: true,
+        on: '2026-12-11',
+      });
+    });
+
+    it('a row outside the reach of the person is "not found" and the others go on; nothing is written for it', async () => {
+      const mine = await seeded();
+      const theirs = await seeded({ assignedTeamId: id.B });
+      const result = await many([mine, theirs], {}, teamA());
+      expect(result.reviewed.map((row) => row.id)).toEqual([mine.id]);
+      expect(result.refused).toEqual([
+        { id: theirs.id, code: STAY_ERROR.ENTRY_NOT_FOUND, details: [] },
+      ]);
+      expect(await rowsOf(theirs.id)).toHaveLength(0);
+    });
+
+    it('a row nobody may read is told exactly like a row that is not there', async () => {
+      const [mine] = await entriesOf(1);
+      const result = await service.recordMany(
+        { ...actor(), id: id.stranger },
+        null,
+        {
+          items: [
+            ...(await stampsOf([mine])),
+            { id: 'no-such-entry', expectedUpdatedAt: NOW },
+          ],
+          conclusionId: id.conclusion,
+        },
+        NOW,
+      );
+      expect(result.reviewed).toEqual([]);
+      expect(result.refused.map((row) => row.code)).toEqual([
+        STAY_ERROR.ENTRY_NOT_FOUND,
+        STAY_ERROR.ENTRY_NOT_FOUND,
+      ]);
+    });
+
+    it('a stale stamp refuses that row only (BR-20)', async () => {
+      const [fresh, stale] = await entriesOf(2);
+      const items = await stampsOf([fresh, stale]);
+      items[1].expectedUpdatedAt = new Date(
+        (await reload(stale.id)).updatedAt.getTime() - 60_000,
+      );
+      const result = await service.recordMany(
+        actor(),
+        teamA(),
+        { items, conclusionId: id.conclusion },
+        NOW,
+      );
+      expect(result.reviewed.map((row) => row.id)).toEqual([fresh.id]);
+      expect(result.refused.map((row) => row.code)).toEqual([
+        STAY_ERROR.ENTRY_CHANGED,
+      ]);
+      expect(await rowsOf(stale.id)).toHaveLength(0);
+    });
+
+    it('the right to review is asked for the register of each row: the discontinuation register has none here', async () => {
+      const suspended = await seeded();
+      const caseId = await newCase();
+      const discontinued = await seeded({
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        caseId,
+      });
+      const result = await many([suspended, discontinued]);
+      expect(result.reviewed.map((row) => row.id)).toEqual([suspended.id]);
+      expect(result.refused).toEqual([
+        { id: discontinued.id, code: STAY_ERROR.BULK_FORBIDDEN, details: [] },
+      ]);
+      expect(await rowsOf(discontinued.id)).toHaveLength(0);
+    });
+
+    it('an id named twice is reviewed once', async () => {
+      const [entry] = await entriesOf(1);
+      const items = await stampsOf([entry]);
+      const result = await service.recordMany(
+        actor(),
+        teamA(),
+        { items: [...items, ...items], conclusionId: id.conclusion },
+        NOW,
+      );
+      expect(result.reviewed).toHaveLength(1);
+      expect(result.refused).toEqual([]);
+      expect(await rowsOf(entry.id)).toHaveLength(1);
+    });
+
+    it('what is wrong with the review itself refuses the whole request before any row is written', async () => {
+      const entries = await entriesOf(2);
+      const refused = async (over: Partial<StayBulkReviewInput>) => {
+        const code = (
+          await refusal(
+            many(entries, over as Partial<Omit<StayBulkReviewInput, 'items'>>),
+          )
+        ).code;
+        for (const entry of entries)
+          expect(await rowsOf(entry.id)).toHaveLength(0);
+        return code;
+      };
+      expect(await refused({ conclusionId: null })).toBe(
+        STAY_ERROR.REQUIRED_FIELD_MISSING,
+      );
+      expect(await refused({ conclusionId: id.conclusionOff })).toBe(
+        STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+      );
+      expect(await refused({ conclusionId: id.otherType })).toBe(
+        STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+      );
+      expect(await refused({ reviewedOn: '2026-12-12' })).toBe(
+        STAY_ERROR.REVIEW_DATE_IN_FUTURE,
+      );
+    });
+
+    it('a failure the register does not name is told as such for that row, the others go on', async () => {
+      const [first, broken, last] = await entriesOf(3);
+      const audit = new AuditService(scratch.db as never);
+      class Flaky extends StayReviewService {
+        override record(...args: Parameters<StayReviewService['record']>) {
+          if (args[2] === broken.id)
+            return Promise.reject(new Error('disk on fire'));
+          return super.record(...args);
+        }
+      }
+      const flaky = new Flaky(
+        scratch.db as never,
+        audit,
+        new StayLimitationService(audit),
+      );
+      const result = await many([first, broken, last], {}, teamA(), flaky);
+      expect(result.reviewed.map((row) => row.id)).toEqual([first.id, last.id]);
+      expect(result.refused).toEqual([
+        { id: broken.id, code: STAY_ERROR.BULK_ITEM_FAILED, details: [] },
+      ]);
+    });
+  });
+
+  describe('the body of the bulk route', () => {
+    const errorsOf = async (body: object) =>
+      (
+        await validate(plainToInstance(BulkCreateStayReviewDto, body), {
+          whitelist: true,
+          forbidNonWhitelisted: true,
+        })
+      ).map((e) => e.property);
+    const item = { id: 'e1', expectedUpdatedAt: NOW.toISOString() };
+
+    it('takes the rows with their stamps and the review', async () => {
+      expect(
+        await errorsOf({
+          items: [item],
+          reviewedOn: '2026-12-11',
+          period: 'YEAR',
+          conclusionId: 'c',
+          content: 'x',
+        }),
+      ).toEqual([]);
+    });
+
+    it.each<[string, object]>([
+      ['items', {}],
+      ['items', { items: [] }],
+      ['items', { items: Array.from({ length: 101 }, () => item) }],
+      ['items', { items: [{ id: 'e1' }] }],
+      ['period', { items: [item], period: 'WEEK' }],
+      ['reviewedOn', { items: [item], reviewedOn: '11/12/2026' }],
+    ])('refuses a wrong %s', async (property, body) => {
+      expect(await errorsOf(body)).toEqual([property]);
     });
   });
 

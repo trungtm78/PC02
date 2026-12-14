@@ -1,6 +1,20 @@
 import { StayReviewPeriod } from '@prisma/client';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
+import {
+  BulkStayItemDto,
+  STAY_BULK_MAX_ITEMS,
+} from './bulk-delete-stay-entries.dto';
 import { IsDay } from './create-stay-entry.dto';
 
 /**
@@ -28,5 +42,28 @@ export class CreateStayReviewDto {
  */
 export class CorrectStayReviewDto {
   @IsNgayThat() expectedUpdatedAt!: string;
+  @IsOptional() @IsString() @MaxLength(5000) content?: string | null;
+}
+
+/**
+ * `POST /stay-register/reviews/bulk` (AC-53): one review for every ticked row, each row with the stamp the screen last
+ * read it with. The review has the cells of `CreateStayReviewDto` but its stamp, which is the row's.
+ */
+export class BulkCreateStayReviewDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(STAY_BULK_MAX_ITEMS)
+  @ValidateNested({ each: true })
+  @Type(() => BulkStayItemDto)
+  items!: BulkStayItemDto[];
+  /** "Ngày rà soát", `YYYY-MM-DD`; left out: today. */
+  @IsOptional() @IsDay() reviewedOn?: string | null;
+  /** "Kỳ"; left out: "Tháng". */
+  @IsOptional()
+  @IsIn(Object.values(StayReviewPeriod))
+  period?: StayReviewPeriod | null;
+  /** "Kết luận" (directory entry). */
+  @IsOptional() @IsString() @MaxLength(100) conclusionId?: string | null;
+  /** "Nội dung". */
   @IsOptional() @IsString() @MaxLength(5000) content?: string | null;
 }
