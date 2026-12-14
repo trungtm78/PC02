@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { NotificationType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -10,6 +10,16 @@ export const ALL_PREF_TYPES: NotificationType[] = [
   NotificationType.INCIDENT_ASSIGNED,
   NotificationType.INCIDENT_CREATED,
   NotificationType.UTDT_ASSIGNED,
+];
+
+/**
+ * The notices a person cannot switch off: the bells of the suspension register tell a legal deadline (G-35, AC-124).
+ * They are NOT in `ALL_PREF_TYPES` (the list of what a person may switch), the sender of the bells does not read the
+ * preferences, and a request to switch one off is refused (`NOTIFICATION_TYPE_NOT_SWITCHABLE`). WIRE FORMAT: the code.
+ */
+export const NOT_SWITCHABLE_TYPES: readonly NotificationType[] = [
+  NotificationType.STAY_ALERT_LEVEL,
+  NotificationType.STAY_ALERT_DIGEST,
 ];
 
 const DEFAULT_PREF = { inApp: true, push: true };
@@ -41,6 +51,12 @@ export class NotificationPreferencesService {
     eventType: NotificationType,
     dto: { inApp: boolean; push: boolean },
   ) {
+    if (NOT_SWITCHABLE_TYPES.includes(eventType)) {
+      throw new BadRequestException({
+        code: 'NOTIFICATION_TYPE_NOT_SWITCHABLE',
+        message: 'This notice cannot be switched off',
+      });
+    }
     const record = await this.prisma.notificationPreference.upsert({
       where: { userId_eventType: { userId, eventType } },
       create: { userId, eventType, inApp: dto.inApp, push: dto.push },

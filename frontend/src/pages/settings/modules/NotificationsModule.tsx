@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { api } from '@/lib/api';
+import { stayRegister as stayText } from '@/locales/stayRegister.vi';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -205,6 +206,10 @@ export function NotificationsModule() {
           </div>
         )}
       </div>
+
+      <p className="text-xs text-slate-500" data-testid="stay-alerts-always-on">
+        {stayText.alerts.alwaysOn}
+      </p>
 
       <p className="text-xs text-slate-400">
         ⚠️ Push chỉ gửi trong giờ làm việc (7:00–18:00 T2–T7). Ngoài giờ → hàng đợi, gửi lúc 7:00 sáng ngày tiếp theo.

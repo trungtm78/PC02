@@ -715,5 +715,7 @@ export const stayRegister = {
     },
     /** Said in place of the page when the person can no longer open the register the bell points to. */
     noAccess: 'Bạn không còn quyền xem Sổ tạm đình chỉ nên không mở được thông báo này.',
+    /** On the screen of notification preferences: the bells of the register are not a choice (AC-124). */
+    alwaysOn: 'Cảnh báo thời hiệu của Sổ tạm đình chỉ luôn được gửi tới người phụ trách và không tắt được (hạn pháp lý).',
   },
 };

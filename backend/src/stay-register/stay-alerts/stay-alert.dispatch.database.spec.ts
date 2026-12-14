@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import {
+  NotificationType,
+  type Prisma,
+  type PrismaClient,
+} from '@prisma/client';
+import { ALL_PREF_TYPES } from '../../notification-preferences/notification-preferences.service';
 import { SETTINGS_KEY } from '../../common/constants/settings-keys.constants';
 import { installTriggerSection } from '../../common/testing/install-trigger-section';
 import {
@@ -346,6 +351,31 @@ run('the sender of the bells of the suspension register, on PostgreSQL', () => {
     );
     // Each ring found its notification already committed.
     expect(rung.every((r) => r.committed === 1)).toBe(true);
+  });
+
+  it('a person who switched every notice off still gets the bell: the sender does not read the preferences (AC-124, G-35)', async () => {
+    // Everything a person may switch is off, and a stray row (nothing writes it any more) says the bell itself is off.
+    await db.notificationPreference.createMany({
+      data: [...ALL_PREF_TYPES, NotificationType.STAY_ALERT_LEVEL].map(
+        (eventType) => ({
+          userId: id.leader,
+          eventType,
+          inApp: false,
+          push: false,
+        }),
+      ),
+    });
+    const entryId = await entry();
+    await service().run(NOW, { entryIds: [entryId] });
+    const notices = (await noticesOf(id.leader)).filter((notice) =>
+      notice.link?.endsWith(entryId),
+    );
+    expect(notices).toHaveLength(1);
+    // Queued for the push of the working hours as for everybody: the person's push choice is not read either.
+    expect(notices[0].pushNextRetryAt).not.toBeNull();
+    await db.notificationPreference.deleteMany({
+      where: { userId: id.leader },
+    });
   });
 
   it('a second run of the day tells nobody again, and writes no second mark (AC-49)', async () => {
