@@ -73,6 +73,7 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRuleError } from '../stay-register/stay-errors';
+import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { legacyBasisText } from '../stay-register/stay-record-columns';
 import { assertSanity } from '../stay-register/stay-entry.rules';
 import {
@@ -220,7 +221,7 @@ type PreviousStayEnd = Pick<EarlierDecision, 'end' | 'told'>;
  * - the day: not the last entry's, and after the legal end of the previous stay; with no legal end, after the day the
  *   history left the stay or else not the stored one;
  * - the number: a new day or typed now, never the number of the earlier decision. A real decision of the same number
- *   (numbering restarts every year) is left off for now, and waits for a dialog of its own (plan Task 44);
+ *   (numbering restarts every year) is left off: the dialog of the case screen (plan Task 44) does not lift this rule;
  * - the basis: with a new day and number, the same article included; otherwise only when typed now and not the old one.
  */
 function cellsOfThisTime(
@@ -249,10 +250,12 @@ function cellsOfThisTime(
       (!sameText(screen.basis, stored.basis) &&
         !sameText(screen.basis, last.basis || stored.basis)));
 
+  // A cell of this time is taken as it stands on screen: the case screens send only what the person changed, so a new
+  // decision saved before the status change is the one the case holds (plan Task 44).
   return {
-    number: newNumber ? sent.number : undefined,
-    date: newDay ? sent.date : undefined,
-    basis: newBasis ? sent.basis : undefined,
+    number: newNumber ? screen.number : undefined,
+    date: newDay ? screen.date : undefined,
+    basis: newBasis ? screen.basis : undefined,
   };
 }
 
@@ -302,6 +305,19 @@ function refusedByRegister(
 }
 
 const SUSPENSION_DATE_REQUIRED = 'A real suspension decision date is required';
+const SUSPENSION_REASON_REQUIRED = 'Suspension reason required';
+
+/** A cell of the suspension decision is missing: the register's code and the cell, for the screens to name it. */
+function missingSuspensionCell(
+  message: string,
+  field: 'decisionDate' | 'reasonCodes',
+): BadRequestException {
+  return new BadRequestException({
+    message,
+    code: STAY_ERROR.REQUIRED_FIELD_MISSING,
+    details: [{ field }],
+  });
+}
 
 /** Takes a column out of the edit's write: the register's door writes it instead. */
 function takeColumn<T>(
@@ -806,31 +822,33 @@ export class CasesService {
     });
     const last = restored[0];
     const first = await this.firstRestoration(tx, before);
+    const stored: DecisionCells = {
+      number: before.soQuyetDinhPhucHoi,
+      date: before.ngayPhucHoi,
+      basis: before.canCuPhucHoiVuAn,
+    };
+    // Never restored, the restoration on the case can only be this one: a cell left out is the one saved before.
     const taken = first
-      ? sent
-      : cellsOfThisTime(
-          sent,
-          {
-            number: before.soQuyetDinhPhucHoi,
-            date: before.ngayPhucHoi,
-            basis: before.canCuPhucHoiVuAn,
+      ? onScreen(sent, stored)
+      : cellsOfThisTime(sent, stored, {
+          last: {
+            number: last?.restoreDecisionNumber,
+            date: last?.restoreDecisionDate,
+            basis: last?.restoreBasis,
           },
-          {
-            last: {
-              number: last?.restoreDecisionNumber,
-              date: last?.restoreDecisionDate,
-              basis: last?.restoreBasis,
-            },
-            ...(await this.endOfPreviousStay(tx, before)),
-          },
-        );
+          ...(await this.endOfPreviousStay(tx, before)),
+        });
     const resultTyped =
       result !== undefined && result !== before.ketQuaPhucHoiVuAn;
-    const resultTaken =
-      first ||
-      resultTyped ||
-      (!!last?.restoreResult && result !== last.restoreResult)
-        ? result
+    // Left out, a later restoration judges the result the case holds as if it had been sent back. A first one takes
+    // only a result sent: the column may hold a result recorded before any stay (pinned in the baseline spec).
+    const shownResult =
+      result !== undefined ? result : before.ketQuaPhucHoiVuAn;
+    const resultTaken = first
+      ? result
+      : resultTyped ||
+          (!!last?.restoreResult && shownResult !== last.restoreResult)
+        ? shownResult
         : undefined;
     keepUntaken(keep, before, 'ketQuaPhucHoiVuAn', {
       sent: result,
@@ -900,7 +918,7 @@ export class CasesService {
         });
     // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
     if (suspension && !taken.date)
-      throw new BadRequestException(SUSPENSION_DATE_REQUIRED);
+      throw missingSuspensionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
 
     let number = taken.number ?? null;
     let date = taken.date ?? null;
@@ -963,10 +981,12 @@ export class CasesService {
         written &&
         earlier.some((entry) => sameText(basisOf(entry), stored.basis)),
     });
+    // Left out, the reasons are the ones the case holds: the door would otherwise write an empty list over them.
+    const reasons = takeColumn<string[] | null>(data, 'lyDoTamDinhChiVuAn');
     return {
       number,
       date,
-      reasonCodes: takeColumn<string[]>(data, 'lyDoTamDinhChiVuAn'),
+      reasonCodes: reasons !== undefined ? reasons : before.lyDoTamDinhChiVuAn,
       legalBasisClause: basis,
     };
   }
@@ -3081,13 +3101,19 @@ export class CasesService {
     }
 
     // ── TAM_DINH_CHI validation & auto-fields ─────────────────────────────────
-    if (
-      dto.status === CaseStatus.TAM_DINH_CHI &&
-      dto.status !== existing.status
-    ) {
-      if (!dto.lyDoTamDinhChiVuAn?.length)
-        throw new BadRequestException('Suspension reason required');
-      civilDate(dto.ngayTamDinhChi);
+    // A cell the edit leaves out is the one the case holds (the case screens send only what changed); whether a held
+    // date is of this suspension is judged with the register's decision below (`stayDecisionOfEdit`).
+    const enteringSuspension =
+      dto.status === CaseStatus.TAM_DINH_CHI && dto.status !== existing.status;
+    if (enteringSuspension) {
+      const reasons =
+        dto.lyDoTamDinhChiVuAn !== undefined
+          ? dto.lyDoTamDinhChiVuAn
+          : existing.lyDoTamDinhChiVuAn;
+      if (!reasons?.length)
+        throw missingSuspensionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
+      if (dto.ngayTamDinhChi !== undefined || !existing.ngayTamDinhChi)
+        civilDate(dto.ngayTamDinhChi);
     }
 
     const updateData: Prisma.CaseUncheckedUpdateInput = {
@@ -3392,17 +3418,16 @@ export class CasesService {
     };
 
     // A case going into suspension carries a real decision date; the register's door counts the suspension (BR-07).
-    if (
-      dto.status === CaseStatus.TAM_DINH_CHI &&
-      dto.status !== existing.status
-    ) {
+    if (enteringSuspension) {
+      const date =
+        updateData.ngayTamDinhChi !== undefined
+          ? updateData.ngayTamDinhChi
+          : existing.ngayTamDinhChi;
       if (
-        !updateData.ngayTamDinhChi ||
-        !Number.isFinite(
-          new Date(updateData.ngayTamDinhChi as string).getTime(),
-        )
+        !date ||
+        !Number.isFinite(new Date(date as string | Date).getTime())
       ) {
-        throw new BadRequestException(SUSPENSION_DATE_REQUIRED);
+        throw missingSuspensionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
       }
     }
 

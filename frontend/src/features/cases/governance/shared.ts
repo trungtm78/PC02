@@ -37,6 +37,8 @@ export const basicPolicyLabels: Record<string, string> = {
 export interface Capabilities {
   actorId?: string;
   enabled?: boolean;
+  /** This case was taken over by the governed workflow (`GET /cases/:id/capabilities` only); not the switch. */
+  governed?: boolean;
   pendingHandoff?: boolean;
   canEdit?: boolean;
   canWrite?: boolean;

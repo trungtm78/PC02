@@ -581,6 +581,12 @@ export class CaseGovernanceService {
         ...permissions,
         actorId: user.id,
         enabled: flag?.enabled === true,
+        // Whether THIS case was taken over by the governed workflow: the three marks `PUT /cases/:id` reads. The
+        // switch alone does not say it; the screens choose between a legal action and a direct dialog by this.
+        governed:
+          !!record.governanceRuleVersionId ||
+          !!record.fieldDefinitionVersionId ||
+          record.governanceRevision > 0,
         pendingHandoff: record.intakeStage === 'CHO_NHAN',
         caseAccessMode: user.caseAccessMode ?? 'INTERNAL',
         caseAccessRevision: user.caseAccessRevision ?? 0,

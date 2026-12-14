@@ -492,6 +492,26 @@ describe('governance authorization and atomic replay', () => {
       (await f.service.capabilities('c1', { actorId: 'u1' })).data.canEdit,
     ).toBe(false);
   });
+  it.each([
+    ['no mark', {}, false],
+    ['a governance revision', { governanceRevision: 1 }, true],
+    ['a rule version', { governanceRuleVersionId: 'rule-v1' }, true],
+    ['a field definition', { fieldDefinitionVersionId: 'fields-v1' }, true],
+  ])(
+    'capability discovery says per case whether the governed workflow took it over: %s',
+    async (_label, marks, governed) => {
+      const f = fixture();
+      Object.assign(f.record, {
+        governanceRevision: 0,
+        governanceRuleVersionId: null,
+        fieldDefinitionVersionId: null,
+        ...marks,
+      });
+      expect(
+        (await f.service.capabilities('c1', { actorId: 'u1' })).data.governed,
+      ).toBe(governed);
+    },
+  );
   it('receiving inbox omits sensitive Case rows without expanding ordinary read scope', async () => {
     const f = fixture();
     f.db.caseHandoff.findMany = async () => [

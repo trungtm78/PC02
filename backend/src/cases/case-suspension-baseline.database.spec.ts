@@ -2191,6 +2191,194 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
   });
 
   // ---------------------------------------------------------------------------------------------------------------
+  // The case screens send only the decision cells the person changed (plan Task 44): a cell left out is the one the
+  // case holds, judged by the same per-cell rule as a cell sent back unchanged.
+  describe('the case screens send only the decision cells the person changed', () => {
+    beforeAll(() => setSwitch(false));
+
+    const DATE_REQUIRED = 'A real suspension decision date is required';
+    const dayIso = (day: string) => `${day}T00:00:00.000Z`;
+    const REASONS = ['CHUA_CO_KET_QUA_GIAM_DINH'];
+
+    /** Suspended once with a number, a reason and a basis, then restored, every cell typed with its change. */
+    const restoredOnce = async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
+        ngayTamDinhChi: DAY,
+        lyDoTamDinhChiVuAn: REASONS,
+        canCuTamDinhChiVuAn: 'Điều 229',
+      });
+      await edit(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
+      return caseId;
+    };
+
+    it('opens a first suspension from a decision saved before, the status sent alone', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, {
+        soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
+        ngayTamDinhChi: DAY,
+        lyDoTamDinhChiVuAn: REASONS,
+        canCuTamDinhChiVuAn: 'Điều 229',
+      });
+      await edit(caseId, { status: C.TAM_DINH_CHI });
+      expect((await entries(caseId))[0]).toMatchObject({
+        status: 'ACTIVE',
+        decisionNumber: '1/QĐ-TĐC',
+        decisionDate: new Date(DAY_ISO),
+        reasonCodes: REASONS,
+        legalBasisClause: 'Điều 229',
+        missingDecision: false,
+      });
+      expect((await stored(caseId)).lyDoTamDinhChiVuAn).toEqual(REASONS);
+    });
+
+    it('opens a second suspension from a new decision saved before, the status sent alone', async () => {
+      const caseId = await restoredOnce();
+      await edit(caseId, {
+        soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
+        ngayTamDinhChi: AFTER_RESTORATION,
+        canCuTamDinhChiVuAn: 'Điều 230',
+      });
+      await edit(caseId, { status: C.TAM_DINH_CHI });
+      expect((await entries(caseId))[1]).toMatchObject({
+        status: 'ACTIVE',
+        decisionNumber: '2/QĐ-TĐC',
+        decisionDate: new Date(AFTER_RESTORATION_ISO),
+        legalBasisClause: 'Điều 230',
+        missingDecision: false,
+      });
+    });
+
+    it('keeps the reasons the case holds when the edit leaves them out: the door does not write an empty list', async () => {
+      const caseId = await restoredOnce();
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
+        ngayTamDinhChi: AFTER_RESTORATION,
+      });
+      expect((await entries(caseId))[1].reasonCodes).toEqual(REASONS);
+      expect((await stored(caseId)).lyDoTamDinhChiVuAn).toEqual(REASONS);
+    });
+
+    it('is refused a suspension sent alone while the case still holds the date of the earlier one: nothing is written', async () => {
+      const caseId = await restoredOnce();
+      const error = await refuse(caseId, { status: C.TAM_DINH_CHI });
+      expect(error.getStatus()).toBe(400);
+      expect(error.message).toBe(DATE_REQUIRED);
+    });
+
+    it('names the date with the register code when only the date of an earlier suspension is on the case', async () => {
+      const caseId = await restoredOnce();
+      const error = await refuse(caseId, { status: C.TAM_DINH_CHI });
+      expect(error.getResponse()).toMatchObject({
+        code: 'STAY_REQUIRED_FIELD_MISSING',
+        details: [{ field: 'decisionDate' }],
+      });
+    });
+
+    it('names the reasons with the register code when a suspension has none', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const error = await refuse(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: DAY,
+      });
+      expect(error.message).toBe('Suspension reason required');
+      expect(error.getResponse()).toMatchObject({
+        code: 'STAY_REQUIRED_FIELD_MISSING',
+        details: [{ field: 'reasonCodes' }],
+      });
+    });
+
+    it('still gives a second suspension sent alone none of the number of the first when only a new date was saved', async () => {
+      const caseId = await restoredOnce();
+      await edit(caseId, { ngayTamDinhChi: AFTER_RESTORATION });
+      await edit(caseId, { status: C.TAM_DINH_CHI });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: null,
+        decisionDate: new Date(AFTER_RESTORATION_ISO),
+        missingDecision: true,
+      });
+    });
+
+    it('opens a second discontinuance from a new decision saved before, the status sent alone', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, {
+        status: C.DINH_CHI,
+        soQDDinhChiVuAn: '7/QĐ-ĐC',
+        ngayDinhChiVuAn: DAY,
+      });
+      await edit(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
+      await edit(caseId, {
+        soQDDinhChiVuAn: '8/QĐ-ĐC',
+        ngayDinhChiVuAn: AFTER_RESTORATION,
+      });
+      await edit(caseId, { status: C.DINH_CHI });
+      expect((await entries(caseId))[1]).toMatchObject({
+        status: 'ACTIVE',
+        decisionNumber: '8/QĐ-ĐC',
+        decisionDate: new Date(AFTER_RESTORATION_ISO),
+      });
+    });
+
+    // The result is not taken from the case for a first restoration: the column may hold one recorded before any stay.
+    it('restores a first time from a restoration saved before, the status sent alone; the result stays on the case only', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      await edit(caseId, {
+        ...RESTORATION,
+        ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH',
+      });
+      await edit(caseId, { status: C.DANG_DIEU_TRA });
+      expect((await entries(caseId))[0]).toMatchObject({
+        status: 'RESTORED',
+        restoreDecisionNumber: '5/QĐ-PH',
+        restoreDecisionDate: new Date(LATER_DAY_ISO),
+        restoreBasis: 'Điều 235',
+        restoreResult: null,
+      });
+      expect((await stored(caseId)).ketQuaPhucHoiVuAn).toBe(
+        'DANG_DIEU_TRA_XAC_MINH',
+      );
+    });
+
+    it('restores a second time from a new restoration saved before, the status sent alone', async () => {
+      const caseId = await restoredOnce();
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
+        ngayTamDinhChi: AFTER_RESTORATION,
+      });
+      await edit(caseId, {
+        soQuyetDinhPhucHoi: '8/QĐ-PH',
+        ngayPhucHoi: '2026-06-06',
+        canCuPhucHoiVuAn: 'Điều 236',
+      });
+      await edit(caseId, { status: C.DANG_DIEU_TRA });
+      expect((await entries(caseId))[1]).toMatchObject({
+        status: 'RESTORED',
+        restoreDecisionNumber: '8/QĐ-PH',
+        restoreDecisionDate: new Date(dayIso('2026-06-06')),
+        restoreBasis: 'Điều 236',
+      });
+    });
+
+    it('is refused a second restoration sent alone while the case still holds the first one: nothing is written', async () => {
+      const caseId = await restoredOnce();
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
+        ngayTamDinhChi: AFTER_RESTORATION,
+      });
+      const error = await refuse(caseId, { status: C.DANG_DIEU_TRA });
+      expect((error.getResponse() as { code?: string }).code).toBe(
+        'STAY_REQUIRED_FIELD_MISSING',
+      );
+    });
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
   describe('the counts on the cards of the lists', () => {
     beforeAll(() => setSwitch(false));
     const caseCards = async () => {

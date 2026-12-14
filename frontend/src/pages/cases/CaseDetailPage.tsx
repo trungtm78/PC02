@@ -3,6 +3,9 @@ import { CaseInformationTabs } from '@/features/cases/CaseInformationTabs';
 import { readCanonicalCaseField } from '@/features/cases/canonical-fields';
 import { useCaseFieldSchema } from '@/features/cases/useCaseFieldSchema';
 import { useCaseCapabilities } from '@/features/cases/useCaseCapabilities';
+import { StayCaseDialog } from '@/features/stay-register/components/StayCaseDialog';
+import { caseStayMove, opensDirectStayDialog } from '@/features/stay-register/caseStayMove';
+import { stayRegister as stayL } from '@/locales/stayRegister.vi';
 import { omitDeniedNativeFields } from '@/features/cases/native-field-policy';
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -883,6 +886,11 @@ export default function CaseDetailPage() {
   const [progressDeadline, setProgressDeadline] = useState("");
   const [progressSaving, setProgressSaving] = useState(false);
   const [progressError, setProgressError] = useState("");
+  // AC-28: a case the governed workflow has not taken over enters and leaves Tạm đình chỉ / Đình chỉ through the
+  // register dialog, decided by this case's own capabilities (not the switch alone).
+  const directStay = opensDirectStayDialog(governanceAccess.capabilities);
+  const [stayTarget, setStayTarget] = useState<{ status: string; extra?: Record<string, unknown> } | null>(null);
+  const progressMove = caseStayMove(caseData?.status, progressStatus);
 
   const overdue = caseData?.deadline ? isOverdue(caseData.deadline) : false;
   const caseDeadline = caseData?.deadline
@@ -1118,6 +1126,18 @@ export default function CaseDetailPage() {
   const handleSaveProgress = async () => {
     if (governanceAccess.capabilities.enabled === true) { navigate(`/cases/${id}/governance?tab=legal`); return; }
     if (!progressStatus) { setProgressError("Vui lòng chọn trạng thái"); return; }
+    if (progressMove) {
+      // The decision of the move is typed in the register dialog, said in the modal before it is handed over.
+      if (directStay) {
+        // As the modal sends it: a deadline typed, and only when it differs from the one the case holds.
+        const deadlineChanged = !!progressDeadline && progressDeadline !== toDateInput(caseData?.deadline);
+        setShowProgressModal(false);
+        setStayTarget({ status: progressStatus, ...(deadlineChanged && { extra: { deadline: progressDeadline } }) });
+        return;
+      }
+      // Not known whether this case was taken over: neither path is assumed.
+      if (governanceAccess.capabilities.governed !== true) { setProgressError(stayL.stayCase.progressUnverified); return; }
+    }
     setProgressSaving(true);
     setProgressError("");
     try {
@@ -1876,6 +1896,37 @@ export default function CaseDetailPage() {
               Chỉnh sửa
             </button>
             )}
+            {!chiXem && directStay && caseData?.status && (
+              <>
+                {(caseData.status === "TAM_DINH_CHI" || caseData.status === "DINH_CHI") && (
+                  <button
+                    onClick={() => setStayTarget({ status: "DANG_DIEU_TRA" })}
+                    className="px-4 py-2 border border-green-300 text-green-700 bg-green-50 rounded-lg hover:bg-green-100 transition-colors text-sm font-medium"
+                    data-testid="btn-case-restore"
+                  >
+                    {stayL.stayCase.actions.restore}
+                  </button>
+                )}
+                {caseData.status !== "TAM_DINH_CHI" && caseData.status !== "DINH_CHI" && (
+                  <button
+                    onClick={() => setStayTarget({ status: "TAM_DINH_CHI" })}
+                    className="px-4 py-2 border border-amber-300 text-amber-700 bg-amber-50 rounded-lg hover:bg-amber-100 transition-colors text-sm font-medium"
+                    data-testid="btn-case-suspend"
+                  >
+                    {stayL.stayCase.actions.suspend}
+                  </button>
+                )}
+                {caseData.status !== "DINH_CHI" && (
+                  <button
+                    onClick={() => setStayTarget({ status: "DINH_CHI" })}
+                    className="px-4 py-2 border border-red-300 text-red-700 bg-red-50 rounded-lg hover:bg-red-100 transition-colors text-sm font-medium"
+                    data-testid="btn-case-discontinue"
+                  >
+                    {stayL.stayCase.actions.discontinue}
+                  </button>
+                )}
+              </>
+            )}
             {!chiXem && (
           <button
               onClick={handleOpenProgress}
@@ -2023,8 +2074,9 @@ export default function CaseDetailPage() {
                   Trạng thái <span className="text-red-500">*</span>
                 </label>
                 <select
+                  data-testid="select-progress-status"
                   value={progressStatus}
-                  onChange={(e) => setProgressStatus(e.target.value)}
+                  onChange={(e) => { setProgressStatus(e.target.value); setProgressError(""); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
                 >
                   <option value="">-- Chọn trạng thái --</option>
@@ -2046,8 +2098,13 @@ export default function CaseDetailPage() {
                 />
               </div>
 
+              {progressMove && directStay && (
+                <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900" data-testid="progress-needs-decision">
+                  {stayL.stayCase.progressNeedsDecision}
+                </p>
+              )}
               {progressError && (
-                <p className="text-sm text-red-600">{progressError}</p>
+                <p className="text-sm text-red-600" data-testid="progress-error">{progressError}</p>
               )}
             </div>
 
@@ -2062,13 +2119,29 @@ export default function CaseDetailPage() {
                 onClick={handleSaveProgress}
                 disabled={progressSaving}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-60"
+                data-testid="btn-progress-save"
               >
                 <Save className="w-4 h-4" />
-                {progressSaving ? "Đang lưu..." : "Lưu"}
+                {progressSaving ? "Đang lưu..." : progressMove && directStay ? stayL.stayCase.progressContinue : "Lưu"}
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {stayTarget && id && (
+        <StayCaseDialog
+          caseId={id}
+          targetStatus={stayTarget.status}
+          expectedUpdatedAt={caseRecord?.updatedAt ?? null}
+          extra={stayTarget.extra}
+          onClose={() => setStayTarget(null)}
+          onSaved={(response) => {
+            setCaseData(response.data as unknown as CaseDetailRecord);
+            if (activeTab === "timeline") void fetchTimeline();
+          }}
+          onReload={(newer) => setCaseData((prev) => (prev ? { ...prev, ...(newer as unknown as Partial<CaseDetailRecord>) } : prev))}
+        />
       )}
 
       {/* Modal Điều tra bổ sung */}

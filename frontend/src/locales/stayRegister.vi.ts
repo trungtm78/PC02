@@ -539,6 +539,73 @@ export const stayRegister = {
       `Hồ sơ gốc đang ở trạng thái ${status}, không còn Tạm đình chỉ nên không phục hồi được. Nhờ quản trị viên đóng bản ghi này bằng "Đóng do đối soát".`,
   },
 
+  /**
+   * AC-28: "Tạm đình chỉ", "Đình chỉ" and their restoration for a case the governed workflow has not taken over, from the
+   * case screen. The decision is typed here every time: nothing of an earlier decision is filled in.
+   */
+  stayCase: {
+    titles: {
+      suspend: 'Tạm đình chỉ Vụ án',
+      discontinue: 'Đình chỉ Vụ án',
+      restore: 'Phục hồi điều tra Vụ án',
+      restoreAndSuspend: 'Phục hồi rồi tạm đình chỉ Vụ án',
+    },
+    actions: {
+      suspend: 'Tạm đình chỉ',
+      discontinue: 'Đình chỉ',
+      restore: 'Phục hồi',
+    },
+    loading: 'Đang tải thông tin Vụ án…',
+    loadFailed: 'Không tải được thông tin Vụ án nên chưa mở được hộp thoại. Chưa có gì được ghi.',
+    retry: 'Thử lại',
+    willBecome: (code: string, status: string) => `Hồ sơ ${code} sẽ chuyển sang trạng thái ${status}.`,
+    movesToDiscontinuation:
+      'Bản ghi đang hiệu lực ở Sổ tạm đình chỉ sẽ kết thúc "Chuyển đình chỉ" và Sổ đình chỉ mở bản ghi nối tiếp.',
+    sections: {
+      decision: 'Quyết định',
+      restoration: 'Quyết định phục hồi',
+    },
+    fields: {
+      decisionNumber: 'Số quyết định',
+      decisionDate: 'Ngày quyết định',
+      reasons: 'Lý do tạm đình chỉ',
+      basis: 'Căn cứ',
+      restoreNumber: 'Số QĐ phục hồi',
+      restoreDate: 'Ngày QĐ phục hồi',
+      restoreBasis: 'Căn cứ phục hồi',
+      restoreResult: 'Kết quả phục hồi',
+    },
+    emptyHint: 'Nhập quyết định của lần này. Số, ngày và căn cứ của lần trước không được điền sẵn.',
+    pick: 'Gõ để tìm…',
+    required: 'Bắt buộc nhập ô này.',
+    requiredReason: 'Chọn ít nhất một lý do.',
+    restoreDateInFuture: 'Ngày quyết định phục hồi không được sau hôm nay.',
+    restoreDateBeforeStay: (date: string) =>
+      `Ngày quyết định phục hồi không được trước ngày quyết định ${date} đang được phục hồi.`,
+    save: 'Lưu',
+    saving: 'Đang lưu…',
+    cancel: 'Huỷ',
+    close: 'Đóng',
+    reload: 'Tải lại',
+    reloadFailed: 'Không tải lại được thông tin Vụ án. Nội dung đã nhập còn nguyên: bấm Tải lại để thử lần nữa.',
+    changedMeanwhile: 'Vụ án đã thay đổi: có người khác vừa sửa. Bấm Tải lại; nội dung đã nhập còn nguyên.',
+    noLongerNeeded: (status: string) =>
+      `Vụ án nay ở trạng thái ${status} nên thao tác này không còn áp dụng. Nội dung đã nhập còn ở đây để chép lại.`,
+    discardConfirm: 'Bỏ nội dung đã nhập? Đóng hộp thoại bây giờ thì các ô vừa nhập bị mất, chưa có gì được ghi.',
+    doneSuspended: (code: string) => `Đã tạm đình chỉ, mã sổ ${code}.`,
+    doneDiscontinued: (code: string) => `Đã đình chỉ, mã sổ ${code}.`,
+    doneRestored: (code: string, status: string) => `Đã phục hồi, hồ sơ ${code} trở về trạng thái ${status}.`,
+    doneRestoredEntry: (code: string) => `Bản ghi sổ ${code} đã phục hồi.`,
+    doneWithoutEntry: (status: string) => `Đã chuyển Vụ án sang trạng thái ${status}.`,
+    openEntry: (code: string) => `Mở bản ghi ${code}`,
+    /** "Cập nhật tiến độ": a status that needs a decision is handed to the dialog, said before it is. */
+    progressNeedsDecision:
+      'Trạng thái này cần số, ngày quyết định và căn cứ. Bấm Tiếp tục để nhập quyết định; chưa có gì được ghi.',
+    progressContinue: 'Tiếp tục',
+    progressUnverified:
+      'Chưa xác minh được Vụ án đã nhận quản trị hay chưa nên chưa đổi được trạng thái này. Tải lại trang rồi thử lại.',
+  },
+
   /** S-12: the block of the register settings in "Cài đặt hệ thống" (AC-55). */
   settings: {
     title: 'Sổ tạm đình chỉ / Sổ đình chỉ',
