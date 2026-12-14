@@ -127,11 +127,20 @@ export interface StaySourceRecord {
 
 /** What `GET /stay-register/entries/:id` adds to the entry. The answers of POST and PATCH do not carry it. */
 export interface StayEntryVerdict {
+  /** The role may edit this register and this entry is within the person's write reach. */
+  canEdit: boolean;
   canDelete: boolean;
   canRestore: boolean;
   restoreBlock: StayRestoreBlock | null;
   sourceRecord: StaySourceRecord | null;
+  maskedCells: StayMaskedCells;
 }
+
+/**
+ * The names of the cells the case's field policy hides from this person (BR-18): they arrive blank, the screen says
+ * "restricted" and never writes them. Sent by the reads (list rows and detail), not by the answers of a write.
+ */
+export type StayMaskedCells = string[];
 
 /** One entry as the form reads it: its accused in order, and the names of its chosen values (shown even when no longer offered). */
 export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames> & StayEntryVerdict;
@@ -213,6 +222,7 @@ export type StayListItem = StayEntry & {
   /** At most one: the latest review neither corrected nor itself a correction. */
   reviews: { reviewedOn: string }[];
   _count: { accused: number };
+  maskedCells: StayMaskedCells;
 };
 
 export interface StayListPage {

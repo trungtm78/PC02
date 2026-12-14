@@ -428,6 +428,43 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
   });
 
   describe('GET /stay-register/entries/:id', () => {
+    // The screen offers "Sửa" from this, not from the role: changing reaches no further than the write reach.
+    it('says whether the person may edit this entry, as its row of the list does', async () => {
+      const own = await entry();
+      const other = await entry({ assignedTeamId: id.B });
+      const canEdit = async (who: string, entryId: string) =>
+        (await view(who, entryId)).canEdit;
+      const inList = async (who: string, entryId: string) =>
+        (
+          (await listed(who, entryId, 'INCIDENT')) as unknown as {
+            edit: boolean;
+          }
+        ).edit;
+
+      expect(await canEdit('officer', own.id)).toBe(true);
+      expect(await inList('officer', own.id)).toBe(true);
+      // Reads both teams, holds no permission to edit.
+      expect(await canEdit('leader', own.id)).toBe(false);
+      expect(await inList('leader', own.id)).toBe(false);
+      // Holds the permission and reads team B through a grant that writes nothing: the role alone would offer "Sửa".
+      await get('editor', `${BASE}/${other.id}`).expect(404);
+      const grant = await db.dataAccessGrant.create({
+        data: {
+          granteeId: id.editor,
+          teamId: id.B,
+          accessLevel: 'READ',
+          grantedById: id.officer,
+        },
+      });
+      try {
+        expect(await canEdit('editor', other.id)).toBe(false);
+        expect(await inList('editor', other.id)).toBe(false);
+        expect(await canEdit('editor', own.id)).toBe(true);
+      } finally {
+        await db.dataAccessGrant.delete({ where: { id: grant.id } });
+      }
+    });
+
     it('offers delete and restore as the row of the list does, and names the source incident', async () => {
       const record = await incident();
       const row = await entry({ incidentId: record.id, everLinked: true });

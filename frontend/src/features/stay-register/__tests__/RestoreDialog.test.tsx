@@ -60,7 +60,7 @@ function serveIncident(incident: Record<string, unknown> | Error = INCIDENT) {
 }
 
 function renderDialog(entry: Partial<RestoreDialogProps['entry']> = {}) {
-  const props = { onClose: vi.fn(), onRestored: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onRestored: vi.fn(), onReload: vi.fn(), onOutdated: vi.fn() };
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });

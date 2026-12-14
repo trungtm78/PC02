@@ -40,6 +40,9 @@ const DECISION_NUMBER_MAX_LENGTH = 50;
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Refusals that say the entry behind the dialog is out of date: it may no longer offer to restore. */
+const OUTDATING_CODES = new Set(['STAY_RECORD_STATUS_NOT_ALLOWED', 'STAY_RESTORE_LIMITATION_EXPIRED']);
+
 const RESULT_OPTIONS = Object.values(KetQuaPhucHoiVuViec).map((value) => ({
   value,
   label: T.results[value],
@@ -159,9 +162,11 @@ export interface RestoreDialogProps {
   onRestored: (result: StayRestoreResult) => void;
   /** The entry changed meanwhile: the screen behind loads it again. */
   onReload: () => void;
+  /** Refused for what the screen behind did not know: it reads the entry again once the dialog is closed. */
+  onOutdated: () => void;
 }
 
-export function RestoreDialog({ entry, onClose, onRestored, onReload }: RestoreDialogProps) {
+export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated }: RestoreDialogProps) {
   const titleId = useId();
   const incidentId = entry.incidentId ?? '';
   const incidentQ = useQuery({
@@ -229,6 +234,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload }: RestoreD
       onRestored(result);
     } catch (error) {
       const explained = explainStayError(error);
+      if (explained.code && OUTDATING_CODES.has(explained.code)) onOutdated();
       const named: CellErrors = {};
       for (const detail of explained.details) {
         const cell = typeof detail.field === 'string' ? CELL_OF_SERVER_FIELD[detail.field] : undefined;

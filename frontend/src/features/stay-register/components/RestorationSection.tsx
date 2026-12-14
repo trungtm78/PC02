@@ -10,11 +10,13 @@ const EMPTY = '—';
 
 type Restoration = Pick<StayEntry, 'restoreDecisionNumber' | 'restoreDecisionDate' | 'restoreBasis' | 'restoreResult'>;
 
-export function RestorationSection({ entry }: { entry: Restoration }) {
+export function RestorationSection({ entry, masked }: { entry: Restoration; masked: readonly string[] }) {
+  const shown = (cell: keyof Restoration, value: string | null | undefined) =>
+    masked.includes(cell) ? L.restricted : value;
   const cells = [
-    [T.decisionNumber, entry.restoreDecisionNumber],
-    [T.decisionDate, entry.restoreDecisionDate && formatVNDate(entry.restoreDecisionDate)],
-    [T.basis, entry.restoreBasis],
+    [T.decisionNumber, shown('restoreDecisionNumber', entry.restoreDecisionNumber)],
+    [T.decisionDate, shown('restoreDecisionDate', entry.restoreDecisionDate && formatVNDate(entry.restoreDecisionDate))],
+    [T.basis, shown('restoreBasis', entry.restoreBasis)],
     // A code without words is not shown as a code.
     [T.result, entry.restoreResult && RESULT_WORDS[entry.restoreResult]],
   ];

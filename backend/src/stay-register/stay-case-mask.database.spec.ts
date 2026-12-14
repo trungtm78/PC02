@@ -411,7 +411,29 @@ run('Case field policy on the reads of the stay registers', () => {
     prosecutionDecisionNumber: `${tag}-KT-77`,
   });
 
+  /** The names the screen words as restricted, for what `RESTRICTED` covers: names only, never a value. */
+  const maskedNames = () =>
+    [
+      ...Object.keys(HIDDEN),
+      'limitationAdjustReason',
+      'custodyOfficerName',
+    ].sort();
+  const namedIn = (row: Row) => [...(row.maskedCells as string[])].sort();
+
   describe('list', () => {
+    it('names the hidden cells on the row that hides them and on no other', async () => {
+      const rowsOfBoth = async (who: string) => {
+        const { items } = await listed(who, { sortBy: 'code' });
+        return [masked.id, open.id].map(
+          (wanted) => items.find((item) => item.id === wanted)!,
+        );
+      };
+      const [hidden, shown] = await rowsOfBoth('officer');
+      expect(namedIn(hidden)).toEqual(maskedNames());
+      expect(namedIn(shown)).toEqual([]);
+      expect((await rowsOfBoth('sensitive')).map(namedIn)).toEqual([[], []]);
+    });
+
     it('masks the copied cells of the restricted case and no other row, keeping what the person may do', async () => {
       const { items } = await listed('officer', { sortBy: 'code' });
       const [hidden, shown] = [masked.id, open.id].map(
@@ -442,6 +464,12 @@ run('Case field policy on the reads of the stay registers', () => {
   });
 
   describe('detail', () => {
+    it('names the same hidden cells as the row, and none for who may read them', async () => {
+      expect(namedIn(await view('officer', masked.id))).toEqual(maskedNames());
+      expect(namedIn(await view('officer', open.id))).toEqual([]);
+      expect(namedIn(await view('granted', masked.id))).toEqual([]);
+    });
+
     it('masks the same cells, the accused decisions and every stored copy', async () => {
       const body = await view('officer', masked.id);
       expect(body).toMatchObject(HIDDEN);

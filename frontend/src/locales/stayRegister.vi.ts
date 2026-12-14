@@ -12,6 +12,8 @@ import {
 } from '@/shared/enums/generated';
 
 export const stayRegister = {
+  /** A cell the case's field policy hides from this person (BR-18). */
+  restricted: 'Hạn chế',
   menu: {
     group: 'Tạm đình chỉ – Đình chỉ',
     suspension: 'Sổ tạm đình chỉ',

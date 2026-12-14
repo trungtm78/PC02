@@ -28,7 +28,7 @@ export interface OfficerOption {
 /** Số cán bộ mỗi lần tải — trần `@Max(500)` của `QueryUsersDto`. */
 const MOI_TRANG = 500;
 
-/** Một tài khoản như `GET /admin/users` trả (và `GET /stay-register/choices` trả cùng hình). */
+/** One account as `GET /admin/users` returns it (`GET /stay-register/choices` returns the same shape). */
 export interface OfficerAccount {
   caseAccessMode?: 'INTERNAL' | 'REPRESENTATION_ONLY';
   id: string;
@@ -43,7 +43,7 @@ export interface OfficerAccount {
   }[] | null;
 }
 
-/** Tài khoản → lựa chọn của ô "Cán bộ": nhãn họ tên, ghi kèm tên đăng nhập khi trùng, xếp theo tên. */
+/** Accounts as options of an officer box: labelled by full name, with the user name when two share it, by name. */
 export function toOfficerOptions(users: OfficerAccount[]): OfficerOption[] {
   // Dùng `hoTen` dùng chung, không chép tay phép ghép: tệp ấy tự nhận là "NƠI DUY NHẤT
   // quyết định thứ tự HỌ-trước-TÊN-sau", và phép ghép này từng bị chép ở 19 chỗ rồi lệch nhau.

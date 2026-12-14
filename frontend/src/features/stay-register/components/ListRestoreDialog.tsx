@@ -27,6 +27,8 @@ export function ListRestoreDialog({ id, onClose }: { id: string; onClose: () => 
   });
   // The restore of this dialog ends the entry too: it must not be taken for somebody else's.
   const [restored, setRestored] = useState(false);
+  // A refusal that says the row behind is out of date.
+  const [outdated, setOutdated] = useState(false);
   const reread = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
   const gone = !restored && !!entry.data && entry.data.status !== StayEntryStatus.ACTIVE;
   useEffect(() => {
@@ -39,9 +41,10 @@ export function ListRestoreDialog({ id, onClose }: { id: string; onClose: () => 
         entry={entry.data}
         onClose={() => {
           onClose();
-          if (restored) reread();
+          if (restored || outdated) reread();
         }}
         onRestored={() => setRestored(true)}
+        onOutdated={() => setOutdated(true)}
         onReload={() => {
           onClose();
           reread();

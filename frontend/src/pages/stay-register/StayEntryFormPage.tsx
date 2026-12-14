@@ -5,7 +5,8 @@
  * A new entry has no cell for the record it would come from (AC-18): a record is attached afterwards. Every save carries
  * what makes it safe to repeat: a new entry the request key of this form (a double F2, a resend after the network
  * dropped, creates one entry), an edit the stamp the page read (a 409 offers to load the entry again, AC-20). What the
- * person may do is said by the permissions; the server decides.
+ * person may do with a stored entry is the server's verdict, read with it. A cell the case's field policy hides from
+ * the person says so, takes nothing and is not sent (BR-18).
  */
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -194,8 +195,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const paths = STAY_PATHS[register];
   const isNew = detail === null;
   const editing = mode !== 'view';
-  const resource = stayResourceOf(register);
-  const { permissions } = usePermission();
+  const masked: readonly string[] = detail?.maskedCells ?? [];
   // BR-05, AC-40: a restored entry keeps every cell but the note (the server refuses the others).
   const restored = detail?.status === StayEntryStatus.RESTORED;
   const editable = (field: StayFormField) => editing && (!restored || field === 'note');
@@ -216,8 +216,9 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  // Set once the dialog restored the entry: closing it reads the entry again, now read-only (S-06 "ở lại bản ghi").
-  const restoredHere = useRef(false);
+  // Set once the dialog restored the entry (closing it reads the entry again, now read-only: S-06 "ở lại bản ghi"), or
+  // was refused for what this screen did not know (read again, it says why it cannot be restored).
+  const outdated = useRef(false);
   const [busy, setBusy] = useState(false);
   // One key for the saves of one new entry: the server answers a repeat with the entry the first one created. F8 (a new
   // entry) takes a new key. `sentUnderKey` holds every version of the data sent under the key that may have been stored
@@ -236,9 +237,8 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   // A legal catalogue, built in: before a kind is chosen the cell is hidden, so either will do.
   const reasons = useCatalog(STAY_REASON_CATALOG[form.recordKind || StayRecordKind.INCIDENT]);
 
-  // Unknown until the profile is loaded: shown, the server still refuses.
-  const canEdit = !!detail && (permissions === null || permissions.includes(`edit:${resource}`));
-  // Delete and restore are the server's verdict, the same as the row of the list: no second copy of the rule here.
+  // The server's verdict, the same as the row of the list: no second copy of the rule here.
+  const canEdit = !!detail?.canEdit;
   const canDelete = !!detail?.canDelete;
   const canRestore = mode === 'view' && !!detail?.canRestore;
   const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
@@ -256,7 +256,10 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const running = useRef(false);
   const save = async (confirmDuplicate = false) => {
     if (running.current) return;
-    const missing = missingRequired(form, detail ? { start, source: detail.source, missingInfo: detail.missingInfo } : null);
+    const missing = missingRequired(
+      form,
+      detail ? { start, source: detail.source, missingInfo: detail.missingInfo, masked } : null,
+    );
     if (missing.length > 0) {
       setBanner(null);
       setErrors(Object.fromEntries(missing.map((field) => [field, L.form.required])));
@@ -273,7 +276,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
     try {
       let saved: { id: string; code: string };
       if (detail) {
-        await stayRegisterApi.update(detail.id, changedFields(start, form), detail.updatedAt);
+        await stayRegisterApi.update(detail.id, changedFields(start, form, masked), detail.updatedAt);
         saved = { id: detail.id, code: detail.code };
       } else {
         sentUnderKey.current.add(signature!);
@@ -378,7 +381,14 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const editAction = (at: '' | '-bottom') =>
     mode === 'view' && canEdit ? { label: L.form.edit, testId: `stay-edit${at}`, onClick: () => navigate(paths.edit(detail.id)) } : undefined;
 
+  /** In place of a cell hidden from the person: said, never shown empty, never required. */
+  const restrictedCell = (field: StayFormField) => (
+    <Cell field={field} label={labelOf(field, register)} required={false} error={errors[field]}>
+      <input type="text" readOnly data-testid={`stay-${field}`} className={INPUT_BASE} value={L.restricted} />
+    </Cell>
+  );
   const text = (field: StayTextField, multiline = false) => {
+    if (masked.includes(field)) return restrictedCell(field);
     const props = {
       'data-testid': `stay-${field}`,
       value: form[field],
@@ -393,7 +403,10 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       </Cell>
     );
   };
-  const date = (field: StayTextField) => (
+  const date = (field: StayTextField) =>
+    masked.includes(field) ? (
+      restrictedCell(field)
+    ) : (
     <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]}>
       <input
         type="date"
@@ -405,12 +418,15 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         onChange={(e) => set(field, e.target.value as never)}
       />
     </Cell>
-  );
+    );
   const choice = (
     field: StayTextField,
     options: Option[],
     extra: { loading?: boolean; disabled?: boolean; failed?: boolean; retry?: () => void; hint?: string } = {},
-  ) => (
+  ) =>
+    masked.includes(field) ? (
+      restrictedCell(field)
+    ) : (
     <div data-testid={`stay-field-${field}`}>
       <FKSelect
         testId={`stay-${field}`}
@@ -435,7 +451,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         </p>
       )}
     </div>
-  );
+    );
   /** The option lists, each with the stored value when the list no longer offers it (AC-11 view and edit). */
   const stored = (field: StayTextField) => (form[field] === start[field] ? start[field] : '');
   // Only a stored entry has values of its own to keep showing; a new form offers what the lists offer.
@@ -448,7 +464,11 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const resultOptions = detail ? withStored(results.options, stored('resolutionResultId'), detail.resolutionResult?.name) : results.options;
   const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
   const shown = (field: StayFormField) => isShown(field, form.recordKind, register);
-  const statusBefore = detail ? previousStatusName(detail) : undefined;
+  const statusBefore = masked.includes('previousStatus')
+    ? L.restricted
+    : detail
+      ? previousStatusName(detail)
+      : undefined;
   // An entry about a record always has the line, left blank when the status is not known (AC-84).
   const hasSource = Boolean(detail?.incidentId ?? detail?.caseId);
 
@@ -534,6 +554,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
               {detail.sourceRecord && (
                 <SourceRecordLine
                   record={detail.sourceRecord}
+                  masked={masked}
                   onFollow={(event) => {
                     if (dirty && !window.confirm(L.form.cancelConfirm)) event.preventDefault();
                   }}
@@ -559,6 +580,9 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
                 }
               />
             </div>
+            {masked.includes('crimeId') ? (
+              restrictedCell('crimeId')
+            ) : (
             <div data-testid="stay-field-crimeId">
               <CrimeSelect
                 testId="stay-crimeId"
@@ -581,6 +605,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
                 }}
               />
             </div>
+            )}
             {text('crimeAbbreviation')}
             {choice('severity', CAP_DO_TOI_PHAM_OPTIONS)}
           </div>
@@ -620,7 +645,10 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
             {shown('prosecutionDecisionDate') && date('prosecutionDecisionDate')}
             {text('decisionNumber')}
             {date('decisionDate')}
-            {shown('reasonCodes') && (
+            {shown('reasonCodes') && masked.includes('reasonCodes') && (
+              <div className="md:col-span-2">{restrictedCell('reasonCodes')}</div>
+            )}
+            {shown('reasonCodes') && !masked.includes('reasonCodes') && (
               <div className="md:col-span-2" data-testid="stay-field-reasonCodes">
                 <MultiFKSelect
                   testId="stay-reasonCodes"
@@ -639,7 +667,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         </section>
       </CheDoXemProvider>
 
-      {detail && (restored || detail.restoreDecisionNumber) && <RestorationSection entry={detail} />}
+      {detail && (restored || detail.restoreDecisionNumber) && <RestorationSection entry={detail} masked={masked} />}
 
       {(editing || canEdit || canDelete || canRestore) && (
         <FormActionBar
@@ -690,10 +718,14 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           onClose={() => {
             setRestoring(false);
             // Read again only now: a new stamp starts the form again, which would take the notice away with the dialog.
-            if (restoredHere.current) void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+            if (outdated.current) void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+            outdated.current = false;
           }}
           onRestored={() => {
-            restoredHere.current = true;
+            outdated.current = true;
+          }}
+          onOutdated={() => {
+            outdated.current = true;
           }}
           onReload={() => {
             setRestoring(false);

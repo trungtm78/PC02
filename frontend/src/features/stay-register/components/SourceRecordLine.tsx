@@ -12,14 +12,18 @@ const PAGE_OF: Record<StayRecordKind, string> = {
 
 interface Props {
   record: StaySourceRecord;
+  masked: readonly string[];
   /** A screen with unsaved changes prevents the event to stay where it is. */
   onFollow: (event: MouseEvent) => void;
 }
 
-export function SourceRecordLine({ record, onFollow }: Props) {
+export function SourceRecordLine({ record, masked, onFollow }: Props) {
   const kind = L.list.kinds[record.kind];
-  // A case may hide either from this person: what remains is shown.
-  const named = [record.code, record.name].filter(Boolean).join(' · ');
+  // A case may hide either from this person: what remains is shown, and that something is hidden.
+  const parts = [record.code, record.name].filter(Boolean);
+  const hidden = masked.includes('sourceCode') || masked.includes('sourceName') ? [L.restricted] : [];
+  const named = [...parts, ...hidden].join(' · ');
+  const linkText = [...(parts.length > 0 ? parts : [L.form.sourceRecord.open(kind)]), ...hidden].join(' · ');
   return (
     <p data-testid="stay-source-record">
       {L.form.sourceRecord.label(kind)}{' '}
@@ -34,7 +38,7 @@ export function SourceRecordLine({ record, onFollow }: Props) {
           className="text-blue-700 underline"
           onClick={onFollow}
         >
-          {named || L.form.sourceRecord.open(kind)}
+          {linkText}
         </Link>
       )}
     </p>

@@ -104,6 +104,7 @@ function item(over: Partial<StayListItem> = {}): StayListItem {
     custodyOfficer: { firstName: 'An', lastName: 'Nguyễn Văn', username: 'annv' },
     reviews: [{ reviewedOn: '2026-05-05T00:00:00.000Z' }],
     _count: { accused: 0 },
+    maskedCells: [],
     ...over,
   } as StayListItem;
 }
@@ -1107,6 +1108,20 @@ describe('restore from a row (S-06 from S-01)', () => {
     expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
   });
 
+  it('refused because the entry is not what the row showed: the list is read again once the dialog closes', async () => {
+    restore.mockRejectedValue(refusal(409, 'STAY_RESTORE_LIMITATION_EXPIRED'));
+    await press();
+    await screen.findByTestId('restore-target-sentence');
+    fireEvent.change(screen.getByTestId('restore-decision-number'), { target: { value: 'QĐ-9' } });
+    fireEvent.change(screen.getByTestId('restore-decision-date'), { target: { value: '2026-04-01' } });
+    fireEvent.change(screen.getByTestId('restore-basis'), { target: { value: 'x' } });
+    fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    await screen.findByTestId('restore-error');
+    const before = list.mock.calls.length;
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it('an entry that cannot be read is said, with a way to try again', async () => {
     get_.mockReset().mockRejectedValueOnce(refusal(500)).mockResolvedValue(detail);
     await press();
@@ -1289,5 +1304,45 @@ describe('reading a table much wider and longer than the screen (BH-15, BH-16, B
     fireEvent.click(within(screen.getByTestId('list-page-shell-pagination')).getByRole('button', { name: /Sau/ }));
     await row('p20');
     expect(screen.getByRole('table').parentElement!.scrollTop).toBe(0);
+  });
+});
+
+describe('cells the case\'s field policy hides from this person (BR-18)', () => {
+  const cellsOf = async (over: Partial<StayListItem>) => {
+    rows.INCIDENT = [item({ ...EMPTY_CELLS, ...over })];
+    open();
+    return await row('e1');
+  };
+
+  it('each hidden cell says "Hạn chế", never an empty cell', async () => {
+    const line = await cellsOf({
+      maskedCells: [
+        'crime',
+        'crimeAbbreviation',
+        'content',
+        'occurredOn',
+        'severity',
+        'decisionNumber',
+        'decisionDate',
+        'legalBasisClause',
+        'legalBasisContent',
+        'limitationEndsOn',
+        'assignedTeamId',
+        'custodyOfficerId',
+      ],
+    });
+    // Ten columns, a decision hidden whole and the legal basis being one cell each.
+    expect(within(line).getAllByText('Hạn chế')).toHaveLength(10);
+    expect(within(line).queryByText(L.list.limitation.insufficient)).not.toBeInTheDocument();
+  });
+
+  it('a decision with one half hidden shows the other', async () => {
+    const line = await cellsOf({
+      decisionNumber: null,
+      decisionDate: '2026-03-15T00:00:00.000Z',
+      maskedCells: ['decisionNumber'],
+    });
+    const cell = within(line).getByText('Hạn chế').closest('td')!;
+    expect(cell).toHaveTextContent('15/03/2026');
   });
 });

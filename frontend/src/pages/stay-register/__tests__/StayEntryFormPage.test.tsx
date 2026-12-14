@@ -128,10 +128,12 @@ function detail(over: Partial<StayEntryDetail> = {}): StayEntryDetail {
     createdAt: '2026-03-03T01:00:00.000Z',
     updatedAt: '2026-03-03T01:00:00.000Z',
     accused: [],
+    canEdit: true,
     canDelete: true,
     canRestore: false,
     restoreBlock: null,
     sourceRecord: null,
+    maskedCells: [],
     ...over,
   } as StayEntryDetail;
 }
@@ -252,9 +254,10 @@ describe('the three modes and their titles (AC-11)', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1/edit');
   });
 
-  it('reading without the permission to edit: no Sửa', async () => {
-    held.permissions = ['read:SuspensionEntry'];
-    stay.get.mockResolvedValue(detail());
+  // The role may hold "edit" and the entry still be out of the person's write reach: only the server knows.
+  it('reading an entry the server says the person may not edit: no Sửa', async () => {
+    held.permissions = ['read:SuspensionEntry', 'edit:SuspensionEntry'];
+    stay.get.mockResolvedValue(detail({ canEdit: false }));
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByText(L.form.subtitle('TDC-2026-00007'));
     expect(screen.queryByTestId('stay-edit')).not.toBeInTheDocument();
@@ -909,6 +912,70 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1');
   });
 
+  // The server has just said what this screen did not know: read again, the reason stands where the button was.
+  it.each<[string, Partial<StayEntryDetail>, Record<string, unknown>[], string]>([
+    [
+      'STAY_RECORD_STATUS_NOT_ALLOWED',
+      { restoreBlock: { reason: 'RECORD_NOT_SUSPENDED', recordStatus: 'DA_GIAI_QUYET' } },
+      [{ status: 'DA_GIAI_QUYET', target: 'DANG_XAC_MINH' }],
+      'Đã giải quyết',
+    ],
+    ['STAY_RESTORE_LIMITATION_EXPIRED', { restoreBlock: { reason: 'LIMITATION_EXPIRED' } }, [], 'Đã hết thời hiệu'],
+  ])('a restoration refused with %s reads the entry again when the dialog closes', async (code, now, details, words) => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail(LINKED));
+    stay.restore.mockRejectedValue(refusal(409, code, details));
+    serveIncident();
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    await screen.findByTestId('restore-decision-number');
+    type('restore-decision-number', '12/QĐ-PH');
+    type('restore-decision-date', '2026-03-10');
+    type('restore-basis', 'đã bắt được đối tượng');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    });
+    await screen.findByTestId('restore-error');
+    // Not while the dialog is open: what was typed and the refusal stay.
+    expect(stay.get).toHaveBeenCalledTimes(1);
+    stay.get.mockResolvedValue(detail({ ...LINKED, canRestore: false, ...now }));
+    fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    expect(await screen.findByTestId('stay-restore-blocked')).toHaveTextContent(words);
+    expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+  });
+
+  it('closing the dialog after a refusal that says nothing new about the entry does not read it again', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail(LINKED));
+    stay.restore.mockRejectedValue(refusal(400, 'STAY_DECISION_NUMBER_TOO_LONG', [{ field: 'restoreDecisionNumber' }]));
+    serveIncident();
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    await screen.findByTestId('restore-decision-number');
+    type('restore-decision-number', '12/QĐ-PH');
+    type('restore-decision-date', '2026-03-10');
+    type('restore-basis', 'đã bắt được đối tượng');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    });
+    fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    await act(() => new Promise<void>((done) => setTimeout(done, 10)));
+    expect(stay.get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, Partial<StayEntryDetail>]>([
+    ['can be restored', {}],
+    ['cannot, for a reason', { canRestore: false, restoreBlock: { reason: 'LIMITATION_EXPIRED' } }],
+  ])('edit mode offers neither "Phục hồi" nor the reason against it, for an entry that %s', async (_, over) => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail({ ...LINKED, ...over }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-restore-bottom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-restore-blocked')).not.toBeInTheDocument();
+  });
+
   it('a restored entry in edit mode locks every cell but the note, and says so (AC-40)', async () => {
     held.permissions = RESTORER;
     stay.get.mockResolvedValue(detail({ ...LINKED, status: 'RESTORED' }));
@@ -1279,8 +1346,7 @@ describe('reading has nothing to cancel (BH-23)', () => {
   });
 
   it('a view with nothing to do has no empty bar at the bottom', async () => {
-    held.permissions = ['read:SuspensionEntry'];
-    stay.get.mockResolvedValue(detail({ canDelete: false }));
+    stay.get.mockResolvedValue(detail({ canEdit: false, canDelete: false }));
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByText(L.form.subtitle('TDC-2026-00007'));
     expect(screen.queryByTestId('form-action-bar-bottom')).not.toBeInTheDocument();
@@ -1291,5 +1357,104 @@ describe('reading has nothing to cancel (BH-23)', () => {
     renderAt(path);
     expect(await screen.findByTestId('form-action-cancel')).toBeInTheDocument();
     expect(screen.getByTestId('form-action-cancel-bottom')).toBeInTheDocument();
+  });
+});
+
+describe('cells the case\'s field policy hides from this person (BR-18)', () => {
+  const MASKED = [
+    'crimeId',
+    'content',
+    'occurredOn',
+    'severity',
+    'reasonCodes',
+    'decisionNumber',
+    'decisionDate',
+    'assignedTeamId',
+    'custodyOfficerId',
+    'legalBasisClause',
+  ] as const;
+  /** An entry of a case as such a person reads it: the hidden cells blank, their names listed. */
+  const masked = (over: Partial<StayEntryDetail> = {}) =>
+    detail({
+      recordKind: CASE,
+      caseId: 'c1',
+      crimeId: null,
+      content: null,
+      occurredOn: null,
+      severity: null,
+      reasonCodes: [],
+      decisionNumber: null,
+      decisionDate: null,
+      assignedTeamId: null,
+      custodyOfficerId: null,
+      legalBasisClause: null,
+      maskedCells: [...MASKED, 'previousStatus'],
+      ...over,
+    });
+
+  it.each(['/so-tam-dinh-chi/e1', '/so-tam-dinh-chi/e1/edit'])(
+    '%s says "Hạn chế" in each, read-only and not required',
+    async (path) => {
+      stay.get.mockResolvedValue(masked());
+      renderAt(path);
+      await screen.findByDisplayValue('ghi chú cũ');
+      for (const cell of MASKED) {
+        const input = screen.getByTestId(`stay-${cell}`);
+        expect(input, cell).toHaveValue('Hạn chế');
+        expect(input, cell).toHaveAttribute('readonly');
+        expect(screen.getByTestId(`stay-field-${cell}`), cell).not.toHaveTextContent('*');
+      }
+      expect(screen.getByTestId('stay-record-history')).toHaveTextContent('Trạng thái trước: Hạn chế');
+    },
+  );
+
+  it('saves what was changed without asking for the hidden cells or sending them', async () => {
+    // A strict source: every required cell is asked for, hidden ones excepted.
+    stay.get.mockResolvedValue(masked({ source: StaySource.MANUAL }));
+    stay.update.mockResolvedValue(masked());
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'đã đối chiếu');
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledWith('e1', { note: 'đã đối chiếu' }, expect.any(String)));
+    expect(screen.queryByTestId('stay-errors')).not.toBeInTheDocument();
+  });
+
+  it('an article chosen does not fill a hidden cell to be sent', async () => {
+    CRIMES.push({ id: 'c200', code: 'D200', name: 'Tội có phân loại', pc02Relevant: true, articleNo: 200, defaultSeverity: 'NGHIEM_TRONG' as never, abbreviation: 'TPL' });
+    try {
+      stay.get.mockResolvedValue(detail({ maskedCells: ['severity'] }));
+      stay.update.mockResolvedValue(detail());
+      renderAt('/so-tam-dinh-chi/e1/edit');
+      await screen.findByDisplayValue('ghi chú cũ');
+      await choose('stay-crimeId', 'D200');
+      press('F2');
+      await waitFor(() => expect(stay.update).toHaveBeenCalled());
+      expect(stay.update.mock.calls[0][1]).toEqual({ crimeId: 'c200', crimeAbbreviation: 'TPL' });
+    } finally {
+      CRIMES.pop();
+    }
+  });
+
+  it('a restored entry says which cells of its restoration are restricted', async () => {
+    stay.get.mockResolvedValue(
+      masked({ status: 'RESTORED', restoreResult: 'QUYET_DINH_KHOI_TO', maskedCells: ['restoreDecisionNumber', 'restoreBasis'] }),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    const section = await screen.findByTestId('stay-restoration');
+    expect(within(section).getAllByText('Hạn chế')).toHaveLength(2);
+    // The day of the decision was never recorded: empty, not restricted.
+    expect(within(section).getByText('—')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['its name', { code: 'VA-1', name: null }, ['sourceName'], 'VA-1 · Hạn chế'],
+    ['code and name', { code: null, name: null }, ['sourceName', 'sourceCode'], 'Mở Vụ án · Hạn chế'],
+  ])('the source record says it hides %s', async (_, shown, maskedCells, text) => {
+    stay.get.mockResolvedValue(
+      masked({ maskedCells, sourceRecord: { kind: CASE, id: 'c1', deleted: false, ...shown } }),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByRole('link', { name: text })).toHaveAttribute('href', '/cases/c1');
   });
 });

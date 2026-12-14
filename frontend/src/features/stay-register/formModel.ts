@@ -203,10 +203,14 @@ function sameCell(before: string | string[], now: string | string[]): boolean {
   return before.length === now.length && before.every((code) => now.includes(code));
 }
 
-/** An edit: only the cells changed since the form opened (an emptied one as `null`); nothing else is touched. */
-export function changedFields(start: StayFormState, form: StayFormState): StayEntryFields {
+/**
+ * An edit: only the cells changed since the form opened (an emptied one as `null`); nothing else is touched. A cell
+ * hidden from the person (`masked`) is never written, whatever filled it.
+ */
+export function changedFields(start: StayFormState, form: StayFormState, masked: readonly string[] = []): StayEntryFields {
   const out: Record<string, string | string[] | null> = {};
   for (const cell of cellsOf(form.recordKind)) {
+    if (masked.includes(cell)) continue;
     if (!sameCell(start[cell], form[cell])) out[cell] = wire(cell, form[cell]);
   }
   return out as StayEntryFields;
@@ -219,6 +223,8 @@ export interface StayEditContext {
   start: StayFormState;
   source: StaySource;
   missingInfo: boolean;
+  /** Cells hidden from the person: blank on the screen, not missing. */
+  masked?: readonly string[];
 }
 
 /**
@@ -232,7 +238,7 @@ export function missingRequired(form: StayFormState, edit: StayEditContext | nul
   if (!edit) return STAY_FORM_REQUIRED.filter((field) => blank(form[field]));
   const lenient = edit.missingInfo || LENIENT_SOURCES.has(edit.source);
   return STAY_FORM_REQUIRED.filter((field) => {
-    if (field === 'recordKind') return false;
+    if (field === 'recordKind' || edit.masked?.includes(field)) return false;
     if (field === 'decisionNumber' && edit.source === StaySource.EXCEL) return false;
     if (lenient && form[field] === edit.start[field]) return false;
     return blank(form[field]);

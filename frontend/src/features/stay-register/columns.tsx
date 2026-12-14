@@ -2,6 +2,7 @@
  * The columns of the suspension register (AC-02), declared once: the two kinds of record differ in three of them.
  * Every column but the code can be hidden (AC-03). The first click on a header sorts ascending (SDC-01-05).
  */
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { DateCell, SummaryCell, type ColumnDef } from '@/components/shared/ListPageShell';
 import { A11Y_FOCUS_RING } from '@/constants/styles';
@@ -19,27 +20,49 @@ const NONE = '—';
 
 const text = (value: string | null | undefined) => value || NONE;
 
-/** "Số, ngày" of a decision, one above the other. */
-function decision(number: string | null, date: string | null) {
-  if (!number && !date) return NONE;
+const RESTRICTED = <span className="text-slate-500">{L.restricted}</span>;
+
+/** `render`, or "Hạn chế" when the case's field policy hides the cell from this person: never an empty cell. */
+const unlessHidden =
+  (cell: string, render: (row: StayListItem) => ReactNode) =>
+  (row: StayListItem): ReactNode =>
+    row.maskedCells.includes(cell) ? RESTRICTED : render(row);
+
+/** Two cells one above the other; a hidden one says so, once when both are. */
+function pair(
+  row: StayListItem,
+  [firstCell, first]: [string, ReactNode],
+  [secondCell, second]: [string, ReactNode],
+) {
+  const hidesFirst = row.maskedCells.includes(firstCell);
+  const hidesSecond = row.maskedCells.includes(secondCell);
+  if (hidesFirst && hidesSecond) return RESTRICTED;
+  const top = hidesFirst ? RESTRICTED : first;
+  const bottom = hidesSecond ? RESTRICTED : second;
+  if (!top && !bottom) return NONE;
   return (
     <div className="flex flex-col gap-0.5">
-      {number && <span>{number}</span>}
-      {date && <DateCell value={date} />}
+      {top}
+      {bottom}
     </div>
   );
 }
 
+/** "Số, ngày" of a decision. */
+const decision = (
+  row: StayListItem,
+  cells: [string, string],
+  number: string | null,
+  date: string | null,
+) => pair(row, [cells[0], number && <span>{number}</span>], [cells[1], date && <DateCell value={date} />]);
+
 /** "Điểm, khoản, điều" and its content. */
-function legalBasis(clause: string | null, content: string | null) {
-  if (!clause && !content) return NONE;
-  return (
-    <div className="flex flex-col gap-0.5">
-      {clause && <span className="font-medium">{clause}</span>}
-      {content && <SummaryCell value={content} />}
-    </div>
+const legalBasis = (row: StayListItem) =>
+  pair(
+    row,
+    ['legalBasisClause', row.legalBasisClause && <span className="font-medium">{row.legalBasisClause}</span>],
+    ['legalBasisContent', row.legalBasisContent && <SummaryCell value={row.legalBasisContent} />],
   );
-}
 
 type Column = ColumnDef<StayListItem>;
 
@@ -75,19 +98,38 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
         {r.code}
       </Link>
     )),
-    column('crime', '12rem', { timKiem: 'dieuLuat' }, (r) =>
-      r.crime ? L.list.crime(r.crime.articleNo, r.crime.name) : NONE,
+    column(
+      'crime',
+      '12rem',
+      { timKiem: 'dieuLuat' },
+      unlessHidden('crime', (r) => (r.crime ? L.list.crime(r.crime.articleNo, r.crime.name) : NONE)),
     ),
-    column('crimeAbbreviation', '8rem', { timKiem: 'toiDanh' }, (r) => text(r.crimeAbbreviation)),
-    column('content', '18rem', { timKiem: 'noiDung' }, (r) => <SummaryCell value={r.content} />),
+    column(
+      'crimeAbbreviation',
+      '8rem',
+      { timKiem: 'toiDanh' },
+      unlessHidden('crimeAbbreviation', (r) => text(r.crimeAbbreviation)),
+    ),
+    column(
+      'content',
+      '18rem',
+      { timKiem: 'noiDung' },
+      unlessHidden('content', (r) => <SummaryCell value={r.content} />),
+    ),
     column('receivedOn', '8rem', { sortKey: 'receivedOn', timKiem: 'ngayTiepNhan' }, (r) => (
       <DateCell value={r.receivedOn} />
     )),
-    column('occurredOn', '8rem', { sortKey: 'occurredOn', timKiem: 'ngayXayRa' }, (r) => (
-      <DateCell value={r.occurredOn} />
-    )),
-    column('severity', '9rem', { sortKey: 'severity', timKiem: 'phanLoai' }, (r) =>
-      r.severity ? CAP_DO_TOI_PHAM_LABEL[r.severity] : NONE,
+    column(
+      'occurredOn',
+      '8rem',
+      { sortKey: 'occurredOn', timKiem: 'ngayXayRa' },
+      unlessHidden('occurredOn', (r) => <DateCell value={r.occurredOn} />),
+    ),
+    column(
+      'severity',
+      '9rem',
+      { sortKey: 'severity', timKiem: 'phanLoai' },
+      unlessHidden('severity', (r) => (r.severity ? CAP_DO_TOI_PHAM_LABEL[r.severity] : NONE)),
     ),
     ...(ofCases
       ? [
@@ -96,7 +138,13 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
             'prosecutionDecision',
             '9rem',
             { sortKey: 'prosecutionDecisionDate', timKiem: ['soQDKhoiTo', 'ngayQDKhoiTo'] },
-            (r) => decision(r.prosecutionDecisionNumber, r.prosecutionDecisionDate),
+            (r) =>
+              decision(
+                r,
+                ['prosecutionDecisionNumber', 'prosecutionDecisionDate'],
+                r.prosecutionDecisionNumber,
+                r.prosecutionDecisionDate,
+              ),
           ),
         ]
       : [
@@ -104,23 +152,38 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
             'assignmentDecision',
             '9rem',
             { sortKey: 'assignmentDecisionDate', timKiem: ['soQDPhanCong', 'ngayQDPhanCong'] },
-            (r) => decision(r.assignmentDecisionNumber, r.assignmentDecisionDate),
+            (r) =>
+              decision(
+                r,
+                ['assignmentDecisionNumber', 'assignmentDecisionDate'],
+                r.assignmentDecisionNumber,
+                r.assignmentDecisionDate,
+              ),
           ),
         ]),
     column('suspensionDecision', '9rem', { sortKey: 'decisionDate', timKiem: ['soQuyetDinh', 'ngayQuyetDinh'] }, (r) =>
-      decision(r.decisionNumber, r.decisionDate),
+      decision(r, ['decisionNumber', 'decisionDate'], r.decisionNumber, r.decisionDate),
     ),
-    column('legalBasis', '16rem', { timKiem: ['canCuDieuLuat', 'canCuNoiDung'] }, (r) =>
-      legalBasis(r.legalBasisClause, r.legalBasisContent),
+    column('legalBasis', '16rem', { timKiem: ['canCuDieuLuat', 'canCuNoiDung'] }, legalBasis),
+    column(
+      'limitationEndsOn',
+      '12rem',
+      { sortKey: 'limitationEndsOn', timKiem: 'thoiHieu' },
+      unlessHidden('limitationEndsOn', (r) => <LimitationCell row={r} />),
     ),
-    column('limitationEndsOn', '12rem', { sortKey: 'limitationEndsOn', timKiem: 'thoiHieu' }, (r) => (
-      <LimitationCell row={r} />
-    )),
     column('fileStatus', '10rem', { timKiem: 'tinhTrangHoSo' }, (r) => text(r.fileStatus?.name)),
     column('resolutionResult', '12rem', { timKiem: 'ketQuaGiaiQuyet' }, (r) => text(r.resolutionResult?.name)),
-    column('custodyTeam', '10rem', { timKiem: 'donViLuuGiu' }, (r) => text(r.assignedTeam?.name)),
-    column('custodyOfficer', '11rem', { timKiem: ['canBoQuanLy', 'canBoGhiTay'] }, (r) =>
-      text(hoTen(r.custodyOfficer, r.custodyOfficerName ?? undefined)),
+    column(
+      'custodyTeam',
+      '10rem',
+      { timKiem: 'donViLuuGiu' },
+      unlessHidden('assignedTeamId', (r) => text(r.assignedTeam?.name)),
+    ),
+    column(
+      'custodyOfficer',
+      '11rem',
+      { timKiem: ['canBoQuanLy', 'canBoGhiTay'] },
+      unlessHidden('custodyOfficerId', (r) => text(hoTen(r.custodyOfficer, r.custodyOfficerName ?? undefined))),
     ),
     column('lastReview', '8rem', {}, (r) => <DateCell value={r.reviews[0]?.reviewedOn} />),
     column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => L.status[r.status]),

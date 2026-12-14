@@ -96,6 +96,16 @@ export class StayCaseMask {
     return caseId !== null && (this.byCase.get(caseId)?.has(cell) ?? false);
   }
 
+  /**
+   * The names of the cells hidden for the entries of `caseId`, so that the screen says "restricted" instead of showing
+   * an empty cell. WIRE FORMAT: names only, never a value.
+   */
+  hiddenCells(caseId: string | null): StayCell[] {
+    return caseId === null
+      ? []
+      : [...((this.byCase.get(caseId) ?? []) as Set<StayCell>)];
+  }
+
   /** The cases that hide at least one of `cells`. */
   casesHiding(cells: readonly string[]): string[] {
     return [...this.byCase]

@@ -51,11 +51,17 @@ export async function describeStayPage(
   mask: StayCaseMask,
 ) {
   const rows = await describeStayRows(page.items, register, scope, reader);
-  return { ...page, items: rows.map((row) => mask.apply(row)) };
+  return {
+    ...page,
+    items: rows.map((row) => ({
+      ...mask.apply(row),
+      maskedCells: mask.hiddenCells(row.caseId),
+    })),
+  };
 }
 
 /**
- * The answer of `GET /stay-register/entries/:id`: the entry the read policy admitted, with the same "may delete / may
+ * The answer of `GET /stay-register/entries/:id`: the entry the read policy admitted, with the same "may edit / delete /
  * restore" as its row of the list (`describeStayRows`: one rule, not two), why a restoration is not offered, and its
  * source record, all as the reader may see them (`mask`).
  */
@@ -78,9 +84,11 @@ export async function describeStayEntry(
   delete columns.case;
   return {
     ...mask.apply(columns as Omit<StayEntryDetail, 'incident' | 'case'>),
+    canEdit: can.edit,
     canDelete: can.delete,
     canRestore: can.restore,
     restoreBlock,
     sourceRecord: sourceRecordOf(entry, mask),
+    maskedCells: mask.hiddenCells(entry.caseId),
   };
 }
