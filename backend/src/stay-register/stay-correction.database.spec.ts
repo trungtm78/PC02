@@ -7,6 +7,7 @@ import {
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { StayLinkService } from './stay-link.service';
+import { describeStayRows, stayRowReader } from './stay-list-rows';
 import { StayReconcileService } from './stay-reconcile.service';
 import {
   STAY_AUDIT,
@@ -590,6 +591,50 @@ run('StayLinkService.unmerge and StayReconcileService on PostgreSQL', () => {
       expect(
         await scratch.db.case.findUniqueOrThrow({ where: { id: m.record.id } }),
       ).toEqual(before.record);
+    });
+  });
+
+  describe('what the list offers (AC-68, AC-103)', () => {
+    const judged = async (entryId: string, who: 'officer' | 'admin') => {
+      const [row] = await describeStayRows(
+        [await reload(entryId)],
+        'SUSPENSION',
+        who === 'admin' ? null : teamA(),
+        stayRowReader(
+          scratch.db as never,
+          () => Promise.resolve(true),
+          id[who],
+        ),
+        NOW,
+      );
+      return row;
+    };
+
+    it('offers "Bỏ gộp" while the target is as the merge left it, and stops when somebody changed it', async () => {
+      const m = await merged();
+      expect((await judged(m.s.id, 'officer')).can.unmerge).toBe(true);
+      await scratch.db.stayEntry.update({
+        where: { id: m.t.id },
+        data: { note: 'edited after the merge' },
+      });
+      expect((await judged(m.s.id, 'officer')).can.unmerge).toBe(false);
+    });
+
+    it('offers "Đóng do đối soát" to the administrator alone, for an entry in force linked to a record', async () => {
+      const record = await caseRecord({ status: 'DANG_DIEU_TRA' });
+      const e = await holder(record.id);
+      expect((await judged(e.id, 'admin')).can.reconcile).toBe(true);
+      expect((await judged(e.id, 'officer')).can.reconcile).toBe(false);
+    });
+
+    it('says an entry diverges when its case is no longer in the status of the register, and offers the administrator to close it', async () => {
+      const record = await caseRecord({ status: 'DANG_DIEU_TRA' });
+      const e = await holder(record.id);
+      const row = await judged(e.id, 'admin');
+      expect(row.divergesFromRecord).toBe(true);
+      expect(row.can.reconcile).toBe(true);
+      const fine = await holder((await caseRecord()).id);
+      expect((await judged(fine.id, 'admin')).divergesFromRecord).toBe(false);
     });
   });
 

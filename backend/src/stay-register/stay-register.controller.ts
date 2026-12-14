@@ -567,13 +567,16 @@ export class StayRegisterController {
 
   /** What the judging of a row asks the database, for the permissions of `user`. */
   private rowReader(user: { id: string }) {
-    return stayRowReader(this.prisma, (subject, action) =>
-      this.governance.hasEntityPermission(
-        this.prisma,
-        user.id,
-        subject,
-        action,
-      ),
+    return stayRowReader(
+      this.prisma,
+      (subject, action) =>
+        this.governance.hasEntityPermission(
+          this.prisma,
+          user.id,
+          subject,
+          action,
+        ),
+      user.id,
     );
   }
 

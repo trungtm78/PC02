@@ -74,6 +74,7 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRuleError } from '../stay-register/stay-errors';
+import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
 import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { legacyBasisText } from '../stay-register/stay-record-columns';
 import { assertSanity } from '../stay-register/stay-entry.rules';
@@ -3926,6 +3927,15 @@ export class CasesService {
     if (!existing) {
       throw new NotFoundException(`Vụ án không tồn tại (id: ${id})`);
     }
+
+    // 1b. A record with an entry in force in a stay register is not deleted (BR-36, AC-103): the answer leads to the entry,
+    // where the status rule below would only say that the record has moved on.
+    await assertNoActiveStayEntry(
+      this.prisma,
+      StayRecordKind.CASE,
+      id,
+      actorId,
+    );
 
     // 2. Status check — chỉ TIEP_NHAN xóa được
     if (existing.status !== CaseStatus.TIEP_NHAN) {

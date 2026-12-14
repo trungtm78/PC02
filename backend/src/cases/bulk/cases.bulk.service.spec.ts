@@ -93,6 +93,7 @@ type MockBulkPrisma = {
   $transaction: jest.Mock;
   team?: { findFirst: jest.Mock };
   userTeam?: { findFirst: jest.Mock };
+  stayEntry?: { findMany: jest.Mock; count: jest.Mock };
 };
 
 type MockExportResponse = {
@@ -601,6 +602,11 @@ describe('CasesBulkService.bulkDelete — v0.49 PR2', () => {
         findMany: jest
           .fn()
           .mockResolvedValue([eligibleCase('case-1'), eligibleCase('case-2')]),
+      },
+      // No record of these is in a stay register (BR-36).
+      stayEntry: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn((cb: TransactionCallback) =>

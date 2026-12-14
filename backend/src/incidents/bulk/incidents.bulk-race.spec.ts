@@ -44,6 +44,8 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
       return Promise.resolve(checked);
     });
     const db = {
+      // No record of these is in a stay register (BR-36).
+      stayEntry: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       incident: { findMany: jest.fn().mockResolvedValue([checked]) },
       $transaction: jest.fn((fn: (tx: unknown) => unknown) => {
         documentAdded = true;
@@ -106,6 +108,7 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
             .fn()
             .mockResolvedValue({ id: 'inv', status: 'active' }),
         },
+        stayEntry: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
         incident: { findMany: jest.fn().mockResolvedValue([checked]) },
         $transaction: jest.fn((fn: (tx: unknown) => unknown) => {
           current = received;

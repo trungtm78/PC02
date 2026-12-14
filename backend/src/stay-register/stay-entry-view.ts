@@ -87,12 +87,21 @@ export async function describeStayEntry(
   now: Date = new Date(),
   pending: ReadonlyMap<string, PendingAction> = new Map(),
 ) {
-  const [{ can, restoreBlock, canRecogniseExpiry, expiryNeedsReason }] =
-    await describeStayRows([entry], entry.register, scope, reader, now, mask);
+  const [
+    {
+      can,
+      restoreBlock,
+      canRecogniseExpiry,
+      expiryNeedsReason,
+      divergesFromRecord,
+    },
+  ] = await describeStayRows([entry], entry.register, scope, reader, now, mask);
   const unattached = await unattachedVerdict(entry, scope, reader);
   const columns: Partial<StayEntryDetail> = { ...entry };
   delete columns.incident;
   delete columns.case;
+  // Judged on the record now, not the stored column; the mask blanks it where the case hides what it is computed from.
+  columns.divergesFromRecord = divergesFromRecord;
   // What the form may not write (BR-05, BR-20): the one list the save refuses by.
   // Without a cell the reader may not read: the lock of a hidden cell would say that the case took legal governance (M-3).
   const locked = lockedFields(
@@ -107,6 +116,14 @@ export async function describeStayEntry(
     canEdit: can.edit,
     canDelete: can.delete,
     canRestore: can.restore,
+    // The lifecycle operations (AC-68, AC-69, AC-72, AC-102, AC-103), as the row of the list says them.
+    canArchive: can.archive,
+    canUnarchive: can.unarchive,
+    canUndoRestore: can.undoRestore,
+    canUndoExpiry: can.undoExpiry,
+    canUnmerge: can.unmerge,
+    canReconcile: can.reconcile,
+    canPurge: can.purge,
     // "Gắn hồ sơ gốc" (L8) and the restore box of an entry with no record (BR-17).
     canAttach: can.attach,
     ...unattached,

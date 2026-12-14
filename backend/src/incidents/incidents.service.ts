@@ -56,6 +56,7 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRegisterService } from '../stay-register/stay-register.service';
+import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
 import {
   assertCustodyInReach,
   unitChoosable,
@@ -1950,6 +1951,15 @@ export class IncidentsService {
     if (!existing) {
       throw new NotFoundException(`Vụ việc không tồn tại (id: ${id})`);
     }
+
+    // 1b. A record with an entry in force in a stay register is not deleted (BR-36, AC-103): the answer leads to the entry,
+    // where the status rule below would only say that the record has moved on.
+    await assertNoActiveStayEntry(
+      this.prisma,
+      StayRecordKind.INCIDENT,
+      id,
+      actorId,
+    );
 
     // 2. Status check — only TIEP_NHAN can be deleted
     if (existing.status !== IncidentStatus.TIEP_NHAN) {

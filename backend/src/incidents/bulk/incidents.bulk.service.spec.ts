@@ -22,6 +22,11 @@ const buildPrisma = () => ({
   user: {
     findFirst: jest.fn().mockResolvedValue({ id: 'inv-1', isActive: true }),
   },
+  // No record of these is in a stay register (BR-36).
+  stayEntry: {
+    findMany: jest.fn().mockResolvedValue([]),
+    count: jest.fn().mockResolvedValue(0),
+  },
   incident: {
     findMany: jest.fn().mockResolvedValue([
       { id: 'inc-1', status: 'TIEP_NHAN' },
@@ -242,6 +247,7 @@ describe('IncidentsBulkService.bulkAssign — v0.48 B4', () => {
 /** The parts of Prisma and of the audit service the export, delete and restore suites replace. */
 type MockPrisma = {
   incident: { findMany: jest.Mock };
+  stayEntry?: { findMany: jest.Mock; count: jest.Mock };
   $executeRaw: jest.Mock;
   $transaction?: jest.Mock;
 };
@@ -406,6 +412,11 @@ describe('IncidentsBulkService.bulkDelete — v0.50 PR3', () => {
 
   beforeEach(async () => {
     mockPrisma = {
+      // No record of these is in a stay register (BR-36).
+      stayEntry: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
       incident: {
         findMany: jest
           .fn()

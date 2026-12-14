@@ -95,7 +95,7 @@ export const ACCUSED_CELLS = {
  * filters judge on them); only what travels is blanked, and the filters on them leave such entries out of both sides
  * (`filteredCells`).
  * - `alert` (BR-10), `limitationState` (AC-97): from the end of the limitation.
- * - `officerUnassigned`: from the custody officer.
+ * - `officerUnassigned`: from the custody officer. `divergesFromRecord`: from the case status.
  * - `missingDecision`: from the decision number. `missingInfo`: from every cell the form requires (BR-27).
  */
 /** The cells of the form marked * that are copies of the case (`STAY_REQUIRED_FIELDS`, BR-27): the flag "Thiếu thông tin" is computed from them. */
@@ -115,6 +115,8 @@ const DERIVED_FROM: readonly (readonly [
   ['alert', ['limitationEndsOn'], null],
   ['limitationState', ['limitationEndsOn'], null],
   ['officerUnassigned', ['custodyOfficerId'], false],
+  // The entry diverges from its case when the case is not in the status of the register: its status is the cell (AC-67).
+  ['divergesFromRecord', ['previousStatus'], false],
   ['missingDecision', ['decisionNumber'], false],
   ['missingInfo', MISSING_INFO_CELLS, false],
 ];

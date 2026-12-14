@@ -24,6 +24,7 @@ import {
 import { StayRegisterService } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
 import { StayUndoService } from './stay-undo.service';
+import { describeStayRows, stayRowReader } from './stay-list-rows';
 
 /**
  * "Huỷ phục hồi" and "Huỷ ghi nhận hết thời hiệu" (L5 step 6, L6 step 7; BR-35; AC-102, AC-119), ON REAL POSTGRESQL: the
@@ -880,6 +881,82 @@ run('Taking back a restoration or a recorded expiry on PostgreSQL', () => {
           where: { id: continuation.id },
         }),
       ).not.toBeNull();
+    });
+  });
+
+  describe('what the list offers (AC-102, AC-103)', () => {
+    /** The row of an entry as the list judges it, for a person who holds every right and is not the administrator. */
+    const judged = async (entryId: string, now: Date) => {
+      const [row] = await describeStayRows(
+        [await entryOf(entryId)],
+        'SUSPENSION',
+        both(),
+        stayRowReader(
+          scratch.db as never,
+          () => Promise.resolve(true),
+          id.officer,
+        ),
+        now,
+      );
+      return row;
+    };
+
+    it('offers "Huỷ phục hồi" inside the window, and stops offering it on the eighth day', async () => {
+      const { entry } = await restoredEntry();
+      expect((await judged(entry.id, later(3))).can.undoRestore).toBe(true);
+      expect((await judged(entry.id, later(3))).can.undoExpiry).toBe(false);
+      // Restored on 31/12: the eighth day after is 08/01 in Việt Nam.
+      expect(
+        (await judged(entry.id, new Date('2086-01-07T17:01:00.000Z'))).can
+          .undoRestore,
+      ).toBe(false);
+    });
+
+    it('stops offering it once the incident has moved on, as the command refuses it', async () => {
+      const { incidentId, entry } = await restoredEntry();
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { status: S.DA_PHAN_CONG },
+      });
+      expect((await judged(entry.id, later(3))).can.undoRestore).toBe(false);
+      expect(
+        await refusal(undoRestore(entry.id, { stamp: entry.updatedAt })),
+      ).toMatchObject({ code: STAY_ERROR.UNDO_RECORD_MOVED_ON });
+    });
+
+    it('offers "Huỷ ghi nhận hết thời hiệu" for a recorded expiry and not "Huỷ phục hồi"', async () => {
+      const { entry } = await suspended();
+      await recognise(entry, S.TDC_HTH_KHONG_KT);
+      const row = await judged(entry.id, later(3));
+      expect(row.can.undoExpiry).toBe(true);
+      expect(row.can.undoRestore).toBe(false);
+    });
+
+    it('says nothing is to be taken back of an entry in force, and offers the administrator\x27s two operations to nobody here', async () => {
+      const { entry } = await suspended();
+      const row = await judged(entry.id, later(3));
+      expect(row.can).toMatchObject({
+        undoRestore: false,
+        undoExpiry: false,
+        unmerge: false,
+        reconcile: false,
+        purge: false,
+      });
+    });
+
+    it('says the entry diverges once its incident is no longer suspended or is deleted, and not before', async () => {
+      const { incidentId, entry } = await suspended();
+      expect((await judged(entry.id, later(1))).divergesFromRecord).toBe(false);
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { status: S.DA_PHAN_CONG },
+      });
+      expect((await judged(entry.id, later(1))).divergesFromRecord).toBe(true);
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { status: S.TAM_DINH_CHI, deletedAt: new Date() },
+      });
+      expect((await judged(entry.id, later(1))).divergesFromRecord).toBe(true);
     });
   });
 

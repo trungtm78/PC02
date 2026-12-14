@@ -3,8 +3,17 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { noiVaoWhere } from '../../common/tim-kiem/dieu-kien';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
-import { IncidentStatus, Prisma, type Incident } from '@prisma/client';
+import {
+  IncidentStatus,
+  Prisma,
+  StayRecordKind,
+  type Incident,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  activeEntriesOfRecords,
+  RECORD_HAS_ACTIVE_ENTRY_SKIP_MESSAGE,
+} from '../../stay-register/stay-record-delete-guard';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { buildScopeFilter } from '../../common/utils/scope-filter.util';
@@ -411,12 +420,28 @@ export class IncidentsBulkService {
         });
         const inScopeMap = new Map(inScope.map((i) => [i.id, i]));
         for (const row of inScope) snapshots.set(row.id, row);
+        // A record with an entry in force in a stay register is not deleted (BR-36, AC-103), whatever its status says.
+        const inRegister = await activeEntriesOfRecords(
+          this.prisma,
+          this.prisma,
+          StayRecordKind.INCIDENT,
+          [...inScopeMap.keys()],
+          input.actorId,
+        );
         const skipped: BulkSkippedItem[] = [];
         const validIds: string[] = [];
         for (const id of ids) {
           const inc = inScopeMap.get(id);
           if (!inc) {
             skipped.push({ id, reason: 'PERMISSION' });
+            continue;
+          }
+          if (inRegister.has(id)) {
+            skipped.push({
+              id,
+              reason: 'INELIGIBLE',
+              message: RECORD_HAS_ACTIVE_ENTRY_SKIP_MESSAGE,
+            });
             continue;
           }
           if (

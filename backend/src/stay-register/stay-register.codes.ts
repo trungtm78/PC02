@@ -42,6 +42,7 @@ export const STAY_ERROR = {
   UNMERGE_TARGET_CHANGED: 'STAY_UNMERGE_TARGET_CHANGED',
   /** "Đóng do đối soát" is the administrator's alone (BR-36). */
   RECONCILE_ADMIN_ONLY: 'STAY_RECONCILE_ADMIN_ONLY',
+  RECORD_HAS_ACTIVE_ENTRY: 'STAY_RECORD_HAS_ACTIVE_ENTRY',
 
   // ── Restoring an incident (BR-05, AC-38) ──
   /** The status before is unknown and the person has not chosen where the incident goes back to. */
@@ -236,6 +237,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.UNDO_NEEDS_LEGAL_ACTION]: 409,
   [STAY_ERROR.UNMERGE_TARGET_CHANGED]: 409,
   [STAY_ERROR.RECONCILE_ADMIN_ONLY]: 403,
+  [STAY_ERROR.RECORD_HAS_ACTIVE_ENTRY]: 409,
   [STAY_ERROR.RESTORE_TARGET_REQUIRED]: 400,
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
   [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,

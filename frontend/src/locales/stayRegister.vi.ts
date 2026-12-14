@@ -471,6 +471,8 @@ export const stayRegister = {
       'Bản ghi gắn Vụ án: muốn đưa Vụ án trở lại thì lập hành động pháp lý mới tại Vụ án, không huỷ ở sổ.',
     STAY_UNMERGE_TARGET_CHANGED:
       'Không bỏ gộp được vì bản ghi đích đã thay đổi kể từ lúc gộp, bỏ gộp sẽ ghi đè việc đã làm sau đó. Các ô đã đổi được nêu cùng lời báo này.',
+    STAY_RECORD_HAS_ACTIVE_ENTRY:
+      'Hồ sơ đang có bản ghi “Đang hiệu lực” trong sổ tạm đình chỉ / đình chỉ nên không xoá được. Xử lý bản ghi đó trước (mở bản ghi theo liên kết nếu có).',
     STAY_RECONCILE_ADMIN_ONLY: 'Chỉ quản trị viên được đóng bản ghi do đối soát.',
 
     STAY_RESTORE_TARGET_REQUIRED:

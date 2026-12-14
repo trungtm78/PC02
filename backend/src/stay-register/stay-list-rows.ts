@@ -16,6 +16,7 @@ import {
   REGISTER_RESTORE_TRANSITIONS,
   RESTORE_MARKER_STATUS,
 } from '../incidents/incidents.constants';
+import { ROLE_NAMES } from '../common/constants/role.constants';
 import type { PrismaService } from '../prisma/prisma.service';
 import {
   alertLevelOf,
@@ -36,6 +37,11 @@ import {
 } from './stay-entry.rules';
 import { attachableStatus } from './stay-link.rules';
 import { readStaySettings, type StaySettings } from './stay-settings';
+import {
+  NO_UNDO_OFFERS,
+  undoOffers,
+  type UndoOffers,
+} from './stay-undo-verdict';
 
 /** What the person may do with one row. The command checks all of it again. */
 export interface StayRowCan {
@@ -48,6 +54,16 @@ export interface StayRowCan {
   unarchive: boolean;
   /** "Gắn hồ sơ gốc" (L8): an entry in force with no record, by `edit` of the register and of the kind of record. */
   attach: boolean;
+  /** "Huỷ phục hồi" (AC-102): the restoration is inside the window and the record is as the restoration left it. */
+  undoRestore: boolean;
+  /** "Huỷ ghi nhận hết thời hiệu" (AC-102): the same for a recorded expiry. */
+  undoExpiry: boolean;
+  /** "Bỏ gộp" (AC-68): the entry was merged and its target is as the merge left it. */
+  unmerge: boolean;
+  /** "Đóng do đối soát" (AC-103): an administrator, an entry in force linked to a record. */
+  reconcile: boolean;
+  /** "Xoá kèm dữ liệu" (AC-72): an administrator, an entry never linked to a record, with no link to another entry. */
+  purge: boolean;
 }
 
 /**
@@ -84,10 +100,17 @@ export type StayJudgedRow = Pick<
   | 'limitationEndsOn'
   | 'limitationMode'
   | 'expiryConfirmed'
+  | 'endedAt'
+  | 'mergedIntoId'
 >;
 
 /** What a row says beside its cells. */
 export interface StayRowVerdict {
+  /**
+   * The entry is in force but its record is deleted or no longer in the status of the register (AC-67, AC-103), judged
+   * now from the record: the stored column of the same name is not read. `false` for an entry that is not in force.
+   */
+  divergesFromRecord: boolean;
   /** The limitation alert of BR-10; `null` for a row that has no level (ended, not computed, not applicable). */
   alert: AlertAssessment | null;
   /**
@@ -119,6 +142,13 @@ export interface LinkedIncident {
   investigatorId: string | null;
 }
 
+/** A record an entry points at, as far as saying whether the entry still matches it (AC-67). */
+export interface RecordState {
+  id: string;
+  status: string;
+  deleted: boolean;
+}
+
 /** A link from one entry to another, which stops a plain delete of the entry linked to. */
 export interface EntryLink {
   mergedIntoId: string | null;
@@ -135,15 +165,58 @@ export interface StayRowReader {
   incidents(ids: string[]): Promise<LinkedIncident[]>;
   /** The links that point at one of `ids`, whoever holds the entry they come from. */
   entryLinks(ids: string[]): Promise<EntryLink[]>;
+  /** Whether the person is an active administrator (the role is read from the database, not from the request). */
+  isAdmin(): Promise<boolean>;
+  /** The state of the incidents and cases named, deleted ones included. */
+  recordStates(
+    incidentIds: string[],
+    caseIds: string[],
+  ): Promise<{ incidents: RecordState[]; cases: RecordState[] }>;
+  /** What the rows still have to take back (`undoOffers`). */
+  undoOffers(rows: readonly StayJudgedRow[], now: Date): Promise<UndoOffers>;
 }
 
 /** The reads of a page on the database, for a person whose permissions `holds` answers. */
 export function stayRowReader(
   db: PrismaService,
   holds: StayRowReader['holds'],
+  actorId?: string,
 ): StayRowReader {
   return {
     holds,
+    isAdmin: async () => {
+      if (actorId === undefined) return false;
+      const user = await db.user.findUnique({
+        where: { id: actorId },
+        select: { isActive: true, role: { select: { name: true } } },
+      });
+      return user?.isActive === true && user.role.name === ROLE_NAMES.ADMIN;
+    },
+    recordStates: async (incidentIds, caseIds) => {
+      const state = (record: {
+        id: string;
+        status: string;
+        deletedAt: Date | null;
+      }) => ({
+        id: record.id,
+        status: record.status,
+        deleted: record.deletedAt !== null,
+      });
+      const select = { id: true, status: true, deletedAt: true } as const;
+      const [incidents, cases] = await Promise.all([
+        incidentIds.length === 0
+          ? []
+          : db.incident.findMany({
+              where: { id: { in: incidentIds } },
+              select,
+            }),
+        caseIds.length === 0
+          ? []
+          : db.case.findMany({ where: { id: { in: caseIds } }, select }),
+      ]);
+      return { incidents: incidents.map(state), cases: cases.map(state) };
+    },
+    undoOffers: (rows, now) => undoOffers(db, rows, now),
     settings: () => readStaySettings(db),
     incidents: (ids) =>
       db.incident.findMany({
@@ -329,6 +402,88 @@ async function unlinkedIds(
 }
 
 /**
+ * The ids of the rows in force whose record is deleted or no longer in the status of the register (AC-67, AC-103): the
+ * entry and its record have diverged. Judged on the record now; nothing is stored.
+ */
+async function divergentIds(
+  rows: readonly StayJudgedRow[],
+  reader: StayRowReader,
+): Promise<Set<string>> {
+  const live = rows.filter(
+    (row) =>
+      row.status === StayEntryStatus.ACTIVE &&
+      row.archivedAt === null &&
+      (row.incidentId !== null || row.caseId !== null),
+  );
+  if (live.length === 0) return new Set();
+  const unique = (ids: (string | null)[]) => [
+    ...new Set(ids.filter((id): id is string => id !== null)),
+  ];
+  const states = await reader.recordStates(
+    unique(live.map((row) => row.incidentId)),
+    unique(live.map((row) => row.caseId)),
+  );
+  const incidents = new Map(
+    states.incidents.map((record) => [record.id, record]),
+  );
+  const cases = new Map(states.cases.map((record) => [record.id, record]));
+  return new Set(
+    live
+      .filter((row) => {
+        const wanted = attachableStatus(row.register, row.recordKind);
+        if (wanted === null) return false;
+        const record =
+          row.incidentId !== null
+            ? incidents.get(row.incidentId)
+            : cases.get(row.caseId!);
+        return (
+          record === undefined || record.deleted || record.status !== wanted
+        );
+      })
+      .map((row) => row.id),
+  );
+}
+
+/** The rows that offer an undo of an ending whose incident the person may change (BR-35: the record is changed too). */
+async function incidentsToUndo(
+  rows: readonly StayJudgedRow[],
+  offers: UndoOffers,
+  scope: DataScope | null,
+  reader: StayRowReader,
+): Promise<Set<string>> {
+  const linked = rows.filter(
+    (row) =>
+      row.incidentId !== null &&
+      (offers.restore.has(row.id) || offers.expiry.has(row.id)),
+  );
+  if (linked.length === 0) return new Set();
+  const incidents = new Map(
+    (await reader.incidents(linked.map((row) => row.incidentId!))).map(
+      (incident) => [incident.id, incident],
+    ),
+  );
+  return new Set(
+    linked
+      .filter((row) => {
+        const incident = incidents.get(row.incidentId!);
+        return (
+          incident !== undefined &&
+          recordInScope(
+            {
+              assignedTeamId: incident.assignedTeamId,
+              ownerId: incident.investigatorId,
+            },
+            scope,
+            'write',
+            'Incident',
+          )
+        );
+      })
+      .map((row) => row.id),
+  );
+}
+
+/**
  * The rows of one page of `register` (or the one entry read by id) with their alert, their `can` and why a restore is
  * not offered, judged by what the commands themselves ask
  * (`StayEntryCommandService` and the restore door): changing by the `edit` reach; deleting by the reach of `delete`,
@@ -427,9 +582,26 @@ export async function describeStayRows<Row extends StayJudgedRow>(
         )
       : new Map<string, StayRestoreBlock | null>(),
   ]);
+  // Beyond restore and delete: what the rows still have to take back, who is an administrator, and whether the record
+  // still matches the entry.
+  const admin = edits || deletes ? await reader.isAdmin() : false;
+  const purgeable = rows.filter(
+    (row) =>
+      admin &&
+      deletes &&
+      recordInActionScope(reachOf(row), scope, subject, 'delete') &&
+      passes(() => assertCanDelete(row, 'WITH_DATA')),
+  );
+  const [purgeOffered, offers, divergent] = await Promise.all([
+    unlinkedIds(purgeable, reader),
+    restores || edits ? reader.undoOffers(rows, now) : NO_UNDO_OFFERS,
+    divergentIds(rows, reader),
+  ]);
+  const undoReach = await incidentsToUndo(rows, offers, scope, reader);
 
   return rows.map((row) => ({
     ...row,
+    divergesFromRecord: divergent.has(row.id),
     alert: alerted(row)
       ? alertLevelOf(row.limitationEndsOn, today, settings?.alertThresholds)
       : null,
@@ -462,6 +634,33 @@ export async function describeStayRows<Row extends StayJudgedRow>(
         row.incidentId === null &&
         row.caseId === null &&
         attachableStatus(row.register, row.recordKind) !== null,
+      undoRestore:
+        restores &&
+        editsIncidents &&
+        offers.restore.has(row.id) &&
+        undoReach.has(row.id) &&
+        recordInActionScope(reachOf(row), scope, subject, 'restore'),
+      undoExpiry:
+        restores &&
+        offers.expiry.has(row.id) &&
+        (row.incidentId === null ||
+          (editsIncidents && undoReach.has(row.id))) &&
+        recordInActionScope(reachOf(row), scope, subject, 'restore'),
+      unmerge:
+        edits &&
+        (row.recordKind === StayRecordKind.INCIDENT
+          ? editsIncidents
+          : editsCases) &&
+        offers.unmerge.has(row.id) &&
+        recordInScope(reachOf(row), scope, 'write', subject),
+      reconcile:
+        admin &&
+        edits &&
+        row.status === StayEntryStatus.ACTIVE &&
+        row.archivedAt === null &&
+        (row.incidentId !== null || row.caseId !== null) &&
+        recordInScope(reachOf(row), scope, 'write', subject),
+      purge: purgeOffered.has(row.id),
     },
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
