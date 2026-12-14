@@ -28,6 +28,19 @@ function words({ level, timeLeft }: StayAlert): string {
   return `${L.list.filters.alertLevels[level]} · ${left}`;
 }
 
+/** The level of the alert as a colour WITH its words; nothing for a row or an entry that has no level. */
+export function LimitationAlertBadge({ alert }: { alert: StayAlert | null | undefined }) {
+  if (!alert || alert.level === StayAlertLevel.NONE) return null;
+  return (
+    <span
+      data-level={alert.level}
+      className={`rounded border px-1.5 py-0.5 text-xs font-medium whitespace-normal ${COLOURS[alert.level]}`}
+    >
+      {words(alert)}
+    </span>
+  );
+}
+
 export function LimitationCell({
   row,
 }: {
@@ -62,14 +75,7 @@ export function LimitationCell({
   return (
     <div className="flex flex-col items-start gap-1">
       <DateCell value={limitationEndsOn} />
-      {alert && alert.level !== StayAlertLevel.NONE && (
-        <span
-          data-level={alert.level}
-          className={`rounded border px-1.5 py-0.5 text-xs font-medium whitespace-normal ${COLOURS[alert.level]}`}
-        >
-          {words(alert)}
-        </span>
-      )}
+      <LimitationAlertBadge alert={alert} />
       {limitationMode === StayLimitationMode.PROVISIONAL && (
         <span className="text-xs italic text-slate-600">{T.provisional}</span>
       )}

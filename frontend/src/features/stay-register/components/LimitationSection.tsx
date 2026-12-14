@@ -7,11 +7,14 @@
 import { useCallback, useState } from 'react';
 import { BTN_SECONDARY } from '@/constants/styles';
 import { usePermission } from '@/hooks/usePermission';
+import { formatVNDate } from '@/lib/dates';
+import { stayDiscontinuation } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayEntryStatus, StayLimitationMode, type StayRegisterKind } from '@/shared/enums/generated';
 import { stayResourceOf, type StayFormState } from '../formModel';
 import type { StayEntryDetail } from '../types';
 import { LimitationAdjustDialog, type LimitationAdjustKind } from './LimitationAdjustDialog';
+import { LimitationAlertBadge } from './LimitationCell';
 import { LimitationPreview, type StoredLimitation } from './LimitationPreview';
 
 const T = L.limitation;
@@ -30,6 +33,27 @@ interface Props {
   onReload: () => void;
   /** A command was saved and its dialog closed: every screen that shows the entry reads it again. */
   onChanged: () => void;
+}
+
+/**
+ * Where the stored entry stands, as its row of the list says it: the level and the time left (BR-10), or for the
+ * discontinuation register the words alone (BR-29). The server judges it.
+ */
+function Standing({ detail }: { detail: StayEntryDetail }) {
+  const { alert, limitationState, limitationEndsOn } = detail;
+  if (limitationState && limitationEndsOn) {
+    const words = stayDiscontinuation.list.limitation;
+    return (
+      <p data-state={limitationState} className="text-sm font-medium text-slate-900">
+        {limitationState === 'RUNNING' ? words.running(formatVNDate(limitationEndsOn)) : words.expired}
+      </p>
+    );
+  }
+  return (
+    <p>
+      <LimitationAlertBadge alert={alert} />
+    </p>
+  );
 }
 
 export function LimitationSection({ register, detail, form, masked, dirty, onReload, onChanged }: Props) {
@@ -70,6 +94,7 @@ export function LimitationSection({ register, detail, form, masked, dirty, onRel
         stored={stored}
         restricted={restricted}
       />
+      {detail && !dirty && <Standing detail={detail} />}
       {canAdjust && !dirty && (
         <div className="flex flex-wrap gap-2">
           {actions.map(({ kind, label, testId }) => (

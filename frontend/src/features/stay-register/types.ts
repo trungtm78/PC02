@@ -172,6 +172,9 @@ export interface StayEntryVerdict {
   canReconcile?: boolean;
   canPurge?: boolean;
   restoreBlock: StayRestoreBlock | null;
+  /** The level and the time left of the limitation, and the words of the discontinuation register, as the row says them. */
+  alert?: StayAlert | null;
+  limitationState?: StayLimitationState | null;
   /** "Gắn hồ sơ gốc" (L8): the entry is in force with no record, and the person may change it and the kind of record. */
   canAttach: boolean;
   /** The restore box of an entry with no record is offered (BR-17): in force, unlinked, `restore` of the register within reach. */

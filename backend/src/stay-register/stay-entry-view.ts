@@ -95,6 +95,8 @@ export async function describeStayEntry(
       canRecogniseExpiry,
       expiryNeedsReason,
       divergesFromRecord,
+      alert,
+      limitationState,
     },
   ] = await describeStayRows([entry], entry.register, scope, reader, now, mask);
   const unattached = await unattachedVerdict(entry, scope, reader);
@@ -133,6 +135,8 @@ export async function describeStayEntry(
     restoreBlock,
     canRecogniseExpiry,
     expiryNeedsReason,
+    // The level and the time left as the row of the list says them (BR-10, BR-29); hidden with the date they come from.
+    ...mask.apply({ caseId: entry.caseId, alert, limitationState }),
     pendingAction: pending.get(entry.id) ?? null,
     sourceRecord: sourceRecordOf(entry, mask),
     maskedCells: mask.hiddenCells(entry.caseId),

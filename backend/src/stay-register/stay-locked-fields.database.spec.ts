@@ -296,6 +296,38 @@ run('Locked cells of an entry on PostgreSQL', () => {
       return shown.lockedFields;
     };
 
+    it('the level and the time left of the limitation, as the row of the list says them, and neither when the date is hidden (BR-10, BR-18)', async () => {
+      const entry = await caseEntry(
+        {},
+        { limitationEndsOn: day('2086-08-18') },
+      );
+      const shownTo = async (mask: StayCaseMask) =>
+        describeStayEntry(
+          await queries.detail({ id: id.writer }, entry.id),
+          scope(),
+          stayRowReader(scratch.db as never, () => Promise.resolve(true)),
+          mask,
+          NOW,
+        );
+
+      await expect(shownTo(new StayCaseMask(new Map()))).resolves.toMatchObject(
+        {
+          alert: {
+            level: 'RED',
+            timeLeft: { kind: 'REMAINING', months: 2, days: 3 },
+          },
+          limitationState: null,
+        },
+      );
+      await expect(
+        shownTo(
+          new StayCaseMask(
+            new Map([[entry.caseId!, new Set(['limitationEndsOn'])]]),
+          ),
+        ),
+      ).resolves.toMatchObject({ alert: null, limitationState: null });
+    });
+
     it('nothing for an entry in force, and for a case that took no legal governance', async () => {
       expect(await lockedOf((await seeded()).id)).toEqual([]);
       expect(await lockedOf((await caseEntry()).id)).toEqual([]);
