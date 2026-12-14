@@ -54,6 +54,8 @@ const FILE_STATUSES = [
   { id: 'fs-2', name: 'Chỉ của Vụ án', metadata: { recordKinds: ['CASE'] } },
 ];
 
+const NO_PREVIOUS = { previousManualLimitation: null };
+
 const SUSPENDED = {
   success: true,
   data: { ...INCIDENT, status: 'TAM_DINH_CHI', updatedAt: '2026-12-11T02:00:00.000Z' },
@@ -92,6 +94,8 @@ function serveIncident(incident: Record<string, unknown> = INCIDENT, choices: un
     if (url === '/incidents/inc-1/suspension-choices')
       return choices instanceof Error ? Promise.reject(choices) : Promise.resolve({ data: choices });
     if (url === '/directories') return Promise.resolve({ data: { data: FILE_STATUSES } });
+    // The hint of the time before (AC-123): none, unless a test says the entry before was set by hand.
+    if (url === '/stay-register/limitation/previous-manual') return Promise.resolve({ data: NO_PREVIOUS });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
 }
@@ -945,5 +949,44 @@ describe('SuspendIncidentDialog: the limitation shown before saving (AC-15, V-04
     await loaded();
     expect(await screen.findByTestId('limitation-insufficient')).toHaveTextContent(L.limitation.needs(L.limitation.needSeverity));
     expect(screen.queryByTestId('limitation-date')).toBeNull();
+  });
+});
+
+describe('SuspendIncidentDialog: the limitation set by hand the time before is only suggested (AC-123)', () => {
+  const BY_HAND = {
+    previousManualLimitation: {
+      entryId: 'e-1',
+      code: 'TDC-2025-00001',
+      endsOn: '2031-09-09',
+      mode: 'MANUAL',
+      reason: 'Viện kiểm sát kéo dài',
+    },
+  };
+  const hintAnswer = (body: unknown) => {
+    const before = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string, config?: unknown) =>
+      url === '/stay-register/limitation/previous-manual' ? Promise.resolve({ data: body }) : before(url, config as never),
+    );
+  };
+
+  it('says it with the date and the reason, asks for this incident in the suspension register, and leaves the date to the rule', async () => {
+    hintAnswer(BY_HAND);
+    renderDialog();
+    await loaded();
+    const hint = await screen.findByTestId('previous-manual-limitation');
+    expect(hint).toHaveTextContent(L.limitation.previousManual.byHand('09/09/2031', 'Viện kiểm sát kéo dài'));
+    expect(api.get).toHaveBeenCalledWith('/stay-register/limitation/previous-manual', {
+      params: { register: 'SUSPENSION', incidentId: 'inc-1' },
+    });
+    // The date shown is still the one the rule computes: nothing of the old value was put in a cell.
+    await waitFor(() => expect(screen.getByTestId('limitation-date')).toHaveTextContent('20/01/2036'));
+    expect(screen.getByTestId('limitation-date')).not.toHaveTextContent('09/09/2031');
+  });
+
+  it('says nothing when the time before was not set by hand, or for a first suspension', async () => {
+    renderDialog();
+    await loaded();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything()));
+    expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
   });
 });

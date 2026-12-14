@@ -27,13 +27,15 @@ import type {
   StayMergeComparison,
   StayMergeInput,
   StayMergeResult,
+  StayPreviousManualLimitation,
+  StayPreviousManualLimitationQuery,
   StayRecogniseExpiryInput,
   StayRecogniseExpiryResult,
   StayRestoreInput,
   StayRestoreNewRecordResult,
+  StayRestoreCaseResult,
   StayRestoreResult,
 } from './types';
-  StayRestoreCaseResult,
 
 const BASE = '/stay-register/entries';
 const at = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -80,6 +82,13 @@ export const stayRegisterApi = {
   /** The date the form shows while it is filled (AC-15): computed by the server's one rule, nothing is written. */
   previewLimitation: (body: StayLimitationPreviewInput) =>
     api.post<StayLimitationPreview>(`${LIMITATION}/preview`, body).then(data),
+  /** The limitation set by hand the time before, for the dialog that suspends a record again to suggest (AC-123). */
+  previousManualLimitation: ({ register, incidentId, caseId }: StayPreviousManualLimitationQuery) =>
+    api
+      .get<{ previousManualLimitation: StayPreviousManualLimitation | null }>(`${LIMITATION}/previous-manual`, {
+        params: { register, ...(incidentId ? { incidentId } : { caseId }) },
+      })
+      .then(data),
   /** "Sửa tay", "Không áp dụng", "Tính lại theo quy tắc" (BR-09): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
   adjustLimitation: (id: string, command: StayLimitationCommand) => {
     const { kind, ...body } = command;

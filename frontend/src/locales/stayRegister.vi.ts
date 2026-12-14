@@ -218,6 +218,16 @@ export const stayRegister = {
     reason: (text: string) => `Lý do: ${text}`,
     ended: 'Bản ghi đã kết thúc: giữ ngày hết thời hiệu lúc kết thúc.',
     anchors: { OCCURRED_ON: 'Ngày xảy ra', RECEIVED_ON: 'Ngày tiếp nhận' },
+    /** The hint of the dialog that suspends a record again, when the limitation was set by hand the time before (AC-123). */
+    previousManual: {
+      byHand: (date: string, reason: string | null) =>
+        reason ? `Lần trước đã sửa tay: ${date}, lý do ${reason}.` : `Lần trước đã sửa tay: ${date}.`,
+      notApplicable: (reason: string | null) =>
+        reason
+          ? `Lần trước đã đặt "Không áp dụng thời hiệu", lý do ${reason}.`
+          : 'Lần trước đã đặt "Không áp dụng thời hiệu".',
+      byRule: 'Lần này ngày hết thời hiệu vẫn tính theo quy tắc, không tự điền lại giá trị cũ. Cần dùng lại thì sửa tay sau khi lưu.',
+    },
     /** "Ngày xảy ra 08/03/2018 + 10 năm". */
     explanation: (anchor: string, day: string, years: number) => `${anchor} ${day} + ${years} năm`,
     adjust: {

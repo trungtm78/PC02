@@ -23,7 +23,10 @@ const SUBJECTS = [
   { id: 'sub-3', fullName: 'Le Van Victim', dateOfBirth: null, type: 'VICTIM' },
 ];
 
+let previousHint: unknown = { previousManualLimitation: null };
+
 beforeEach(() => {
+  previousHint = { previousManualLimitation: null };
   vi.mocked(api.get).mockReset();
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url.includes('/subjects')) return { data: { data: SUBJECTS } };
@@ -34,6 +37,7 @@ beforeEach(() => {
           officers: [{ id: 'off-1', fullName: 'Officer One', isActive: true, teams: [] }],
         },
       };
+    if (url === '/stay-register/limitation/previous-manual') return { data: previousHint };
     return { data: [] };
   });
 });
@@ -197,5 +201,43 @@ describe('cleanRegisterGroup', () => {
 
   it('keeps the reasons chosen', () => {
     expect(cleanRegisterGroup({ reasonCodes: ['X'] })).toEqual({ reasonCodes: ['X'] });
+  });
+});
+
+describe('RegisterFieldGroup: the limitation set by hand the time before is only suggested (AC-123)', () => {
+  const BY_HAND = {
+    previousManualLimitation: {
+      entryId: 'e-1',
+      code: 'TDC-2025-00001',
+      endsOn: null,
+      mode: 'NOT_APPLICABLE',
+      reason: 'Hồ sơ đặc biệt',
+    },
+  };
+
+  it('a suspension action says it for the case, and puts nothing in any cell', async () => {
+    previousHint = BY_HAND;
+    const onValue = renderGroup('SUSPEND_RESTORED');
+    expect(await screen.findByTestId('previous-manual-limitation')).toHaveTextContent(
+      'Lần trước đã đặt "Không áp dụng thời hiệu", lý do Hồ sơ đặc biệt.',
+    );
+    expect(api.get).toHaveBeenCalledWith('/stay-register/limitation/previous-manual', {
+      params: { register: 'SUSPENSION', caseId: 'case-1' },
+    });
+    expect(onValue).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the time before was not set by hand', async () => {
+    renderGroup('SUSPEND_INITIAL');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything()));
+    expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
+  });
+
+  it('a discontinuation action has no such hint and does not ask', async () => {
+    previousHint = BY_HAND;
+    renderGroup('DISCONTINUE_INITIAL');
+    await screen.findByTestId('register-group');
+    expect(api.get).not.toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything());
+    expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
   });
 });

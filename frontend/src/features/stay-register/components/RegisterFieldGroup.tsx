@@ -18,6 +18,7 @@ import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '../useStayChoices';
+import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
 import { REGISTER_GROUP_LAYOUTS, type RegisterAccusedValue, type RegisterGroupValue } from './registerGroup';
 
 const T = L.registerGroup;
@@ -100,6 +101,9 @@ export function RegisterFieldGroup({ caseId, actionCode, value, onChange, disabl
     <fieldset data-testid="register-group" className="space-y-4 rounded-lg border p-4" disabled={disabled}>
       <legend className="text-sm font-semibold">{T.title}</legend>
       <p className="text-xs text-slate-600">{T.hint}</p>
+      {layout.register === StayRegisterKind.SUSPENSION && (
+        <PreviousManualLimitationHint register={StayRegisterKind.SUSPENSION} caseId={caseId} />
+      )}
       {choices.isError && (
         <p role="alert" className={FIELD_ERROR_TEXT}>
           {T.choicesFailed}

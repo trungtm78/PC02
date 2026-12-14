@@ -598,6 +598,25 @@ export type StayLimitationPreview =
       missing: ('SEVERITY' | 'DATES')[];
     };
 
+/**
+ * The limitation set by hand the time before, which the dialog that suspends a record again suggests and never fills
+ * (`GET /stay-register/limitation/previous-manual`, AC-123). `endsOn` is `null` for "Không áp dụng thời hiệu".
+ */
+export interface StayPreviousManualLimitation {
+  entryId: string;
+  code: string;
+  endsOn: string | null;
+  mode: 'MANUAL' | 'NOT_APPLICABLE';
+  reason: string | null;
+}
+
+/** The record a suspension dialog is opened on: an incident or a case. */
+export interface StayPreviousManualLimitationQuery {
+  register: StayRegisterKind;
+  incidentId?: string;
+  caseId?: string;
+}
+
 /** The cells the preview is computed from; a cell left empty is `null`. Days `YYYY-MM-DD`. */
 export interface StayLimitationPreviewInput {
   severity: CapDoToiPham | null;

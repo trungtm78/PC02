@@ -41,6 +41,7 @@ import {
   ListStayStatsQueryDto,
 } from './dto/list-stay-entries.dto';
 import { PreviewLimitationDto } from './dto/preview-limitation.dto';
+import { PreviousManualLimitationQueryDto } from './dto/previous-manual-limitation.query.dto';
 import { RecogniseExpiryDto } from './dto/recognise-expiry.dto';
 import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
 import { StayChoicesQueryDto } from './dto/stay-choices-query.dto';
@@ -66,6 +67,10 @@ import {
 } from './stay-limitation.service';
 import { stayRowReader } from './stay-list-rows';
 import { pendingActionsOf } from './stay-pending-action';
+import {
+  previousManualLimitationFor,
+  recordOfQuery,
+} from './stay-previous-manual-limitation';
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
 
@@ -723,5 +728,31 @@ export class StayLimitationPreviewController {
       occurredOn: dayOf(body.occurredOn),
       receivedOn: dayOf(body.receivedOn),
     });
+  }
+
+  /**
+   * What the dialog that suspends a record AGAIN says of the limitation set by hand the time before (AC-123): a hint,
+   * never a value to fill. Said only to who reads that entry and its limitation (BR-18); `null` is also the answer to
+   * who may not, so it never tells a hidden entry from none.
+   */
+  @Get('previous-manual')
+  @RequireAnyPermissions(
+    { action: 'read', subject: 'SuspensionEntry' },
+    { action: 'read', subject: 'DiscontinuationEntry' },
+    { action: 'edit', subject: 'Incident' },
+    { action: 'edit', subject: 'Case' },
+  )
+  async previousManual(
+    @Query() query: PreviousManualLimitationQueryDto,
+    @CurrentUser() user: { id: string },
+  ) {
+    return {
+      previousManualLimitation: await previousManualLimitationFor(
+        this.prisma,
+        { id: user.id },
+        query.register,
+        recordOfQuery(query),
+      ),
+    };
   }
 }

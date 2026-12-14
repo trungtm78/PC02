@@ -42,6 +42,7 @@ import { STAY_PATHS } from '../menu';
 import { STAY_FORM_DIRECTORY, useStayDirectory } from '../useStayChoices';
 import { useCanOpenRegister } from '../useRegisterLink';
 import { LimitationPreview } from './LimitationPreview';
+import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
 
 const T = L.suspendIncident;
 const SUSPENSION_REASONS = 'LY_DO_TAM_DINH_CHI_VU_VIEC';
@@ -619,6 +620,7 @@ export function SuspendIncidentDialog({
                   occurredOn={values.occurredOn}
                   receivedOn={toDateInput(filledFrom.ngayTiepNhanNguonTin)}
                 />
+                <PreviousManualLimitationHint register={StayRegisterKind.SUSPENSION} incidentId={incidentId} />
               </div>
               <p className="text-xs text-slate-500 md:col-span-2">{T.recordCellsHint}</p>
 

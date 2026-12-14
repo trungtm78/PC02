@@ -72,9 +72,13 @@ function serveCase(...readings: Record<string, unknown>[]) {
       call += 1;
       return Promise.resolve({ data: { success: true, data: reading } });
     }
+    // The hint of the time before (AC-123): none, unless a test says the entry before was set by hand.
+    if (url === '/stay-register/limitation/previous-manual') return Promise.resolve({ data: previousHint });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
 }
+
+let previousHint: unknown = { previousManualLimitation: null };
 
 function answer(data: Record<string, unknown>) {
   vi.mocked(api.put).mockResolvedValue({ data: { success: true, data } });
@@ -428,5 +432,54 @@ describe('StayCaseDialog: keeping what was typed', () => {
     const panel = screen.getByRole('dialog').firstElementChild as HTMLElement;
     expect(panel.className).toContain('max-h-[90vh]');
     expect(panel.querySelector('.overflow-y-auto')).not.toBeNull();
+  });
+});
+
+describe('StayCaseDialog: the limitation set by hand the time before is only suggested (AC-123)', () => {
+  beforeEach(() => {
+    previousHint = { previousManualLimitation: null };
+  });
+  afterEach(() => {
+    previousHint = { previousManualLimitation: null };
+  });
+
+  it('a suspension says it, asking for this case in the suspension register', async () => {
+    previousHint = {
+      previousManualLimitation: {
+        entryId: 'e-1',
+        code: 'TDC-2025-00001',
+        endsOn: '2031-09-09',
+        mode: 'MANUAL',
+        reason: 'Viện kiểm sát kéo dài',
+      },
+    };
+    serveCase(CASE);
+    renderDialog('TAM_DINH_CHI');
+    await screen.findByTestId('stay-case-decision-number');
+    expect(await screen.findByTestId('previous-manual-limitation')).toHaveTextContent(
+      'Lần trước đã sửa tay: 09/09/2031, lý do Viện kiểm sát kéo dài.',
+    );
+    expect(api.get).toHaveBeenCalledWith('/stay-register/limitation/previous-manual', {
+      params: { register: 'SUSPENSION', caseId: 'case-1' },
+    });
+  });
+
+  it('says nothing when the time before was not set by hand', async () => {
+    serveCase(CASE);
+    renderDialog('TAM_DINH_CHI');
+    await screen.findByTestId('stay-case-decision-number');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything()));
+    expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
+  });
+
+  it('a discontinuance, which has no limitation to compute, asks nothing and says nothing', async () => {
+    previousHint = {
+      previousManualLimitation: { entryId: 'e-1', code: 'TDC-1', endsOn: '2031-09-09', mode: 'MANUAL', reason: 'x' },
+    };
+    serveCase(CASE);
+    renderDialog('DINH_CHI');
+    await screen.findByTestId('stay-case-decision-number');
+    expect(api.get).not.toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything());
+    expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
   });
 });

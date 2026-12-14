@@ -39,6 +39,7 @@ import { TeamsService } from '../teams/teams.service';
 import type { LimitationYears } from './limitation';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
+import { previousManualLimitationFor } from './stay-previous-manual-limitation';
 import {
   recomputeAutoLimitations,
   StayLimitationService,
@@ -396,6 +397,9 @@ run(
         });
         await db.incident.deleteMany({ where: { id: { in: mineIncidents } } });
         await db.case.deleteMany({ where: { id: { in: mineCases } } });
+        await db.caseFieldDefinitionVersion.deleteMany({
+          where: { code: { startsWith: tag } },
+        });
         await dropOwnDeadlineRules(scratch, tag);
         await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
         await db.userTeam.deleteMany({
@@ -782,6 +786,272 @@ run(
         await endEntry(await entryOf(firstAnswer.stayEntry.id));
         const secondAnswer = await open();
         expect(secondAnswer.stayEntry.previousManualLimitation).toBeNull();
+      });
+    });
+
+    describe('the dialog that suspends a record again is told of the limitation set by hand the time before, and fills nothing (AC-123, BR-34)', () => {
+      const reader = () => ({ id: id.officer });
+      const hintOf = (incidentId: string, who = reader()) =>
+        previousManualLimitationFor(
+          scratch.db as unknown as PrismaService,
+          who,
+          'SUSPENSION',
+          { incidentId, caseId: null },
+        );
+      const REASON = `${tag} the prosecutor extended it`;
+
+      it('names the date, the mode and the reason of the entry before, writes nothing, and the next suspension is computed by the rule', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const first = await suspend(incidentId, '1972-01-10');
+        await endEntry(first.entry, {
+          limitationMode: 'MANUAL',
+          limitationEndsOn: day('1999-09-09'),
+          limitationAdjustReason: REASON,
+        });
+        const before = await entryOf(first.entry.id);
+        const history = (await changesOf(first.entry.id)).length;
+
+        expect(await hintOf(incidentId)).toEqual({
+          entryId: first.entry.id,
+          code: first.entry.code,
+          endsOn: '1999-09-09',
+          mode: 'MANUAL',
+          reason: REASON,
+        });
+        // Reading it wrote nothing.
+        expect(await entryOf(first.entry.id)).toEqual(before);
+        expect((await changesOf(first.entry.id)).length).toBe(history);
+
+        const answer = (await incidents.updateStatus(
+          incidentId,
+          {
+            status: S.TAM_DINH_CHI,
+            decisionNumber: `${tag}-again/QĐ`,
+            decisionDate: '1972-06-10',
+            lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+          } as never,
+          id.officer,
+        )) as unknown as { stayEntry: { id: string } };
+        const second = await entryOf(answer.stayEntry.id);
+        const byRule = plusYears('1970-03-08', years.NGHIEM_TRONG);
+        expect([second.limitationMode, iso(second.limitationEndsOn)]).toEqual([
+          'BY_OCCURRENCE',
+          byRule,
+        ]);
+        // The first entry kept what it ended with, whatever the record says now.
+        expect(await entryOf(first.entry.id)).toEqual(before);
+        // And now that the latest entry is the one computed by the rule, there is nothing left to suggest.
+        expect(await hintOf(incidentId)).toBeNull();
+      });
+
+      it('says "not applicable" for an entry that had no limitation, with no date', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const first = await suspend(incidentId);
+        await endEntry(first.entry, {
+          limitationMode: 'NOT_APPLICABLE',
+          limitationEndsOn: null,
+          limitationAdjustReason: REASON,
+        });
+        expect(await hintOf(incidentId)).toMatchObject({
+          endsOn: null,
+          mode: 'NOT_APPLICABLE',
+          reason: REASON,
+        });
+      });
+
+      it('says nothing for a first suspension, for an entry computed by the rule, and in the other register', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        expect(await hintOf(incidentId)).toBeNull();
+        const first = await suspend(incidentId);
+        await endEntry(first.entry);
+        expect(await hintOf(incidentId)).toBeNull();
+        await scratch.db.stayEntry.update({
+          where: { id: first.entry.id },
+          data: { limitationMode: 'MANUAL', limitationAdjustReason: REASON },
+        });
+        expect(await hintOf(incidentId)).not.toBeNull();
+        expect(
+          await previousManualLimitationFor(
+            scratch.db as unknown as PrismaService,
+            reader(),
+            'DISCONTINUATION',
+            { incidentId, caseId: null },
+          ),
+        ).toBeNull();
+      });
+
+      it('names only the entry just before: an older one set by hand is not offered once a later one was computed by the rule', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const first = await suspend(incidentId, '1972-01-10');
+        await endEntry(first.entry, {
+          limitationMode: 'MANUAL',
+          limitationEndsOn: day('1999-09-09'),
+          limitationAdjustReason: REASON,
+        });
+        const second = await suspend(incidentId, '1972-08-10');
+        await endEntry(second.entry);
+        expect(await hintOf(incidentId)).toBeNull();
+      });
+
+      it('is told to who reads that entry only: not to a person without the right to read the register, nor to one outside its team', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const first = await suspend(incidentId);
+        await endEntry(first.entry, {
+          limitationMode: 'MANUAL',
+          limitationEndsOn: day('1999-09-09'),
+          limitationAdjustReason: REASON,
+        });
+        const db = scratch.db;
+        const bareRole = await db.role.create({
+          data: { name: `${tag}-no-register-right` },
+        });
+        const bare = await db.user.create({
+          data: {
+            username: `${tag}-bare`,
+            passwordHash: 'x',
+            roleId: bareRole.id,
+          },
+        });
+        await db.userTeam.create({
+          data: { userId: bare.id, teamId: id.team },
+        });
+        expect(await hintOf(incidentId, { id: bare.id })).toBeNull();
+
+        const otherTeam = await db.team.create({
+          data: { code: `${tag}-other`, name: `${tag} other` },
+        });
+        const reads = (
+          await db.rolePermission.findMany({
+            where: {
+              roleId: (
+                await db.user.findUniqueOrThrow({ where: { id: id.officer } })
+              ).roleId,
+            },
+          })
+        ).map((row) => ({
+          roleId: bareRole.id,
+          permissionId: row.permissionId,
+        }));
+        await db.rolePermission.createMany({ data: reads });
+        await db.userTeam.deleteMany({ where: { userId: bare.id } });
+        await db.userTeam.create({
+          data: { userId: bare.id, teamId: otherTeam.id },
+        });
+        expect(await hintOf(incidentId, { id: bare.id })).toBeNull();
+        // The same rights in the entry's own team read it.
+        await db.userTeam.deleteMany({ where: { userId: bare.id } });
+        await db.userTeam.create({
+          data: { userId: bare.id, teamId: id.team },
+        });
+        expect(await hintOf(incidentId, { id: bare.id })).toMatchObject({
+          endsOn: '1999-09-09',
+        });
+      });
+
+      it('is not told when the field policy of the case hides its limitation (BR-18), and is to who reads the restricted cells', async () => {
+        const db = scratch.db;
+        const definition = await db.caseFieldDefinitionVersion.create({
+          data: {
+            code: `${tag}-hide-limitation`,
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            authorId: id.officer,
+            contentHash: `${tag}-hide-limitation`,
+            definition: {
+              fields: [],
+              fieldPolicies: [
+                { key: 'capDoToiPham', sensitivity: 'RESTRICTED' },
+              ],
+            },
+          },
+        });
+        n += 1;
+        const caseRow = await db.case.create({
+          data: {
+            name: `${tag} masked case ${n}`,
+            assignedTeamId: id.team,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            fieldDefinitionVersionId: definition.id,
+          },
+        });
+        await db.stayEntry.create({
+          data: {
+            code: `${tag}-masked-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            source: 'FROM_CASE',
+            caseId: caseRow.id,
+            everLinked: true,
+            status: 'RESTORED',
+            endedAt: NOW,
+            assignedTeamId: id.team,
+            limitationMode: 'MANUAL',
+            limitationEndsOn: day('2041-04-04'),
+            limitationAdjustReason: REASON,
+          },
+        });
+        const askCase = (who: { id: string }) =>
+          previousManualLimitationFor(
+            scratch.db as unknown as PrismaService,
+            who,
+            'SUSPENSION',
+            { incidentId: null, caseId: caseRow.id },
+          );
+        expect(await askCase(reader())).toBeNull();
+
+        const sensitiveRole = await db.role.create({
+          data: { name: `${tag}-sensitive` },
+        });
+        const permission = async (action: string, subject: string) =>
+          (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id;
+        for (const [action, subject] of [
+          ['read', 'SuspensionEntry'],
+          ['read', 'Incident'],
+          ['read', 'Case'],
+          ['read_sensitive', 'CaseGovernance'],
+        ] as const)
+          await db.rolePermission.create({
+            data: {
+              roleId: sensitiveRole.id,
+              permissionId: await permission(action, subject),
+            },
+          });
+        const sensitive = await db.user.create({
+          data: {
+            username: `${tag}-sensitive`,
+            passwordHash: 'x',
+            roleId: sensitiveRole.id,
+          },
+        });
+        await db.userTeam.create({
+          data: { userId: sensitive.id, teamId: id.team },
+        });
+        expect(await askCase({ id: sensitive.id })).toMatchObject({
+          endsOn: '2041-04-04',
+          mode: 'MANUAL',
+          reason: REASON,
+        });
       });
     });
 

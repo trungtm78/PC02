@@ -36,6 +36,7 @@ import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
 import { caseStayMove, type CaseStayMove } from '../caseStayMove';
 import { useCanOpenRegister } from '../useRegisterLink';
+import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
 
 const T = L.stayCase;
 /** The longest decision number the register keeps (`DECISION_NUMBER_MAX_LENGTH` of `stay-entry.rules.ts`). */
@@ -562,6 +563,9 @@ export function StayCaseDialog({
               {move?.opens && (
                 <fieldset className="space-y-4" data-testid="stay-case-decision">
                   <legend className="text-sm font-semibold text-slate-800">{T.sections.decision}</legend>
+                  {move.opens === StayRegisterKind.SUSPENSION && (
+                    <PreviousManualLimitationHint register={StayRegisterKind.SUSPENSION} caseId={caseId} />
+                  )}
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Field label={T.fields.decisionNumber} testId="stay-case-decision-number" error={cellErrors.decisionNumber} required>
                       {(aria) => (
