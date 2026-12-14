@@ -295,6 +295,7 @@ describe('the form of an entry (S-02, S-04): the same operations as the row, sai
 
   it('says the entry no longer matches its record, and invites the administrator only where they can close it (AC-103)', () => {
     draw({ divergesFromRecord: true, canReconcile: true });
+    expect(screen.getByTestId('stay-diverges')).toHaveTextContent('Lệch với hồ sơ gốc');
     expect(screen.getByTestId('stay-diverges')).toHaveTextContent(T.banner.diverges);
     expect(screen.getByTestId('stay-diverges')).toHaveTextContent(T.banner.reconcileHint);
     expect(screen.getByTestId('stay-reconcile')).toBeInTheDocument();

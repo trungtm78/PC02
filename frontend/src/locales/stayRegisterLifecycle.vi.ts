@@ -96,11 +96,10 @@ export const stayRegisterLifecycle = {
     refusedTitle: (count: number) => `${count.toLocaleString('vi-VN')} bản ghi chưa lưu trữ được:`,
   },
   banner: {
+    // The name of the flag (AC-103), said on the form and in the lists.
+    flag: 'Lệch với hồ sơ gốc',
     recordDeleted: 'Hồ sơ gốc đã bị xoá. Bản ghi này không còn khớp với hồ sơ gốc.',
     diverges: 'Bản ghi không còn khớp với hồ sơ gốc (hồ sơ gốc không còn ở trạng thái của sổ).',
     reconcileHint: 'Quản trị viên có thể đóng bản ghi do đối soát.',
-  },
-  list: {
-    diverges: 'Lệch hồ sơ gốc',
   },
 };

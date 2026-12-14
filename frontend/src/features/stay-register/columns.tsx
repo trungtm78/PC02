@@ -10,6 +10,7 @@ import { A11Y_FOCUS_RING } from '@/constants/styles';
 import { hoTen } from '@/lib/hoTen';
 import { stayDiscontinuation } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { stayRegisterLifecycle } from '@/locales/stayRegisterLifecycle.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
 import { AccusedCountCell } from './components/AccusedCountCell';
@@ -189,7 +190,16 @@ function stayColumns(register: StayRegisterKind, recordKind: StayRecordKind): Co
       unlessHidden('custodyOfficerId', (r) => text(hoTen(r.custodyOfficer, r.custodyOfficerName ?? undefined))),
     ),
     column('lastReview', '8rem', {}, (r) => <DateCell value={r.reviews[0]?.reviewedOn} />),
-    column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => L.status[r.status]),
+    column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => (
+      <div className="flex flex-col items-start gap-1">
+        <span>{L.status[r.status]}</span>
+        {r.divergesFromRecord && (
+          <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+            {stayRegisterLifecycle.banner.flag}
+          </span>
+        )}
+      </div>
+    )),
     column('note', '14rem', { timKiem: 'ghiChu' }, (r) => <SummaryCell value={r.note} />),
   ];
   // The one column worded by the register: the decision that put the record in it.

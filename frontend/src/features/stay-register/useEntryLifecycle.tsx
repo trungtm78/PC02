@@ -103,6 +103,7 @@ export function useEntryLifecycle(
           className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
         >
           <AlertTriangle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <strong className="font-semibold">{T.banner.flag}.</strong>
           {detail.sourceRecord?.deleted ? T.banner.recordDeleted : T.banner.diverges}
           {detail.canReconcile ? ` ${T.banner.reconcileHint}` : ''}
         </p>
