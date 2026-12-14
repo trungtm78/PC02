@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T07:11+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 54/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: sửa review Task 51, chuẩn bị UAT mốc 1
+Cập nhật: 2026-12-14T07:13+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
 Quyết định thay blocker chờ duyệt: 4 | Giả định nghiệp vụ chờ duyệt: 7
 
@@ -73,7 +73,7 @@ Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend �
 # LƯU TRỮ — các lượt trước
 
 # ACTIVE EPIC (16/11/2026): ward assignment requests ("Hồ sơ phân công Công an cấp phường/xã")
-Cập nhật: 2026-12-14T07:11+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 54/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: sửa review Task 51, chuẩn bị UAT mốc 1
+Cập nhật: 2026-12-14T07:13+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
 Spec = TOP section of the plan file `C:\Users\Than Minh Trung\.claude\plans\t-i-m-n-h-nh-danh-twinkling-acorn.md`; inside it the section "SỬA ĐỔI SAU /plan-eng-review (16/11/2026)" WINS over anything above it (decisions A1–A15, Q1–Q2, P1–P2, R1–R8, C1–C8; order PR 0–8; tasks T1–T14). Requirement files: `docs/Requirements/trinh phân công.xlsx`, `docs/Requirements/YCĐT 1949A CAP.Vườn Lài 321.docx` (folder git-ignored). Protocol: the AUTONOMOUS EXECUTION PROTOCOL the owner pasted 16/11 (no stopping to ask; DoD of 6 points; review + Codex per task; UAT 100% at the end).
 
 ## Milestones
