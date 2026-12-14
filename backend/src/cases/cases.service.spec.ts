@@ -28,6 +28,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { CaseOperationsService } from './governance/case-operations.service';
 import { CasesService } from './cases.service';
 import { OcrBinder } from '../ocr-import/binding/ocr-binder';
 import { ProcessingOutboxService } from '../processing-flow/records/processing-outbox.service';
@@ -912,6 +913,24 @@ describe('CasesService', () => {
         });
         await service.getList({ tk: ['ngayDeXuat~2019'] } as never);
         expect(whereCuaLanGoi().ngayDeXuat).toBeUndefined();
+      });
+
+      // The dashboard counts a queue over every case of it, whatever its date: the list the count leads to must too.
+      it('a governance queue is listed over every period, not the default one', async () => {
+        mockSettings.getKyThongKe.mockResolvedValueOnce({
+          ky: 'THANG_HIEN_TAI',
+          truong: 'NGAY_TIEP_NHAN',
+          tuNgay: '2026-09-01',
+          denNgay: '2026-09-30',
+        });
+        const queue = jest
+          .spyOn(CaseOperationsService.prototype, 'caseFilters')
+          .mockResolvedValueOnce({ id: { in: ['case-1'] } });
+        await service.getList({ governanceQueue: 'review' } as never);
+        const where = JSON.stringify(whereCuaLanGoi());
+        expect(where).toContain('case-1');
+        expect(where).not.toContain('ngayDeXuat');
+        queue.mockRestore();
       });
 
       it('thẻ + phạm vi dữ liệu cùng nằm trong AND', async () => {

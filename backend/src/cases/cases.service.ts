@@ -1548,10 +1548,14 @@ export class CasesService {
       caseType: caseType ?? CaseType.REGULAR,
     };
 
-    const kyThongKe = this.timKiem.kyApDung(
-      await this.settings.getKyThongKe({ truong: query.thongKeTruongNgay }),
-      query.tk,
-    );
+    const configured = await this.settings.getKyThongKe({
+      truong: query.thongKeTruongNgay,
+    });
+    // A governance queue is every case of the queue, as the dashboard counts it: no default period over it, or the
+    // count leads to a shorter list (an empty one for a case proposed before this month).
+    const kyThongKe = (query as QueryCasesDto).governanceQueue
+      ? { ...configured, ky: 'TAT_CA' as const, tuNgay: null, denNgay: null }
+      : this.timKiem.kyApDung(configured, query.tk);
     // The configured date is an input to the policy partitions. Applying it
     // globally would expose private dates through list/count membership.
     const periodWhere: Prisma.CaseWhereInput = {};
