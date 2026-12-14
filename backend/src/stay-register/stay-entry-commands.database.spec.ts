@@ -1,3 +1,4 @@
+import { ROLE_NAMES } from '../common/constants/role.constants';
 import { randomUUID } from 'node:crypto';
 import { plainToInstance } from 'class-transformer';
 import { Client } from 'pg';
@@ -976,7 +977,55 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
     });
 
     describe('an entry of a stopped team (E-05, AC-110)', () => {
-      /** Reads and changes team B and `team`: the person who moves the entry to a working team. */
+      /**
+       * A stopped team is in nobody's reach except the administrator's (the rule of the whole system), so it is an
+       * administrator who opens such an entry and moves it to a working team.
+       */
+      beforeAll(async () => {
+        const { db } = scratch;
+        const role = await db.role.upsert({
+          where: { name: ROLE_NAMES.ADMIN },
+          update: {},
+          create: { name: ROLE_NAMES.ADMIN },
+        });
+        for (const permission of await db.permission.findMany({
+          where: {
+            subject: { in: ['SuspensionEntry', 'Incident', 'Case'] },
+            action: 'read',
+          },
+        }))
+          await db.rolePermission.upsert({
+            where: {
+              roleId_permissionId: {
+                roleId: role.id,
+                permissionId: permission.id,
+              },
+            },
+            update: {},
+            create: { roleId: role.id, permissionId: permission.id },
+          });
+        id.admin = (
+          await db.user.create({
+            data: {
+              username: `${tag}-admin`,
+              passwordHash: 'x',
+              roleId: role.id,
+            },
+          })
+        ).id;
+      });
+      const editAsAdmin = (
+        entry: Pick<StayEntry, 'id' | 'updatedAt'>,
+        changes: Record<string, unknown>,
+      ) =>
+        service.update(
+          { id: id.admin, ipAddress: '10.0.0.9', userAgent: 'jest' },
+          null,
+          entry.id,
+          { expectedUpdatedAt: entry.updatedAt, ...changes },
+          NOW,
+        );
+      /** Reads and changes team B and `team`: the person who makes the entry while its team works. */
       const reaching = (team: { id: string }): DataScope => ({
         teamIds: [team.id, id.B],
         userIds: [],
@@ -1001,14 +1050,14 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
           where: { id: team.id },
           data: { status },
         });
-        return { entry: await reload(entry.id), team, scope: reaching(team) };
+        return { entry: await reload(entry.id), team };
       };
 
       it('a save that leaves the unit on the stopped team is refused at the unit cell, whatever else it changes; the cells are not written', async () => {
         for (const status of ['INACTIVE', 'ARCHIVED'] as const) {
-          const { entry, scope } = await ofStoppedTeam(status);
+          const { entry } = await ofStoppedTeam(status);
           const r = await refusal(
-            edit(entry, { note: 'typed before saving' }, scope),
+            editAsAdmin(entry, { note: 'typed before saving' }),
           );
           expect([r.status, r.code, r.details]).toEqual([
             400,
@@ -1025,12 +1074,11 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       });
 
       it('choosing a working team in the same save writes it with the other cells; the stopped team is named in the history', async () => {
-        const { entry, team, scope } = await ofStoppedTeam('INACTIVE');
-        await edit(
-          entry,
-          { assignedTeamId: id.B, note: 'moved to a working team' },
-          scope,
-        );
+        const { entry, team } = await ofStoppedTeam('INACTIVE');
+        await editAsAdmin(entry, {
+          assignedTeamId: id.B,
+          note: 'moved to a working team',
+        });
         expect(await reload(entry.id)).toMatchObject({
           assignedTeamId: id.B,
           note: 'moved to a working team',
@@ -1042,11 +1090,22 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       });
 
       it('choosing another stopped team is refused as an unknown value, as it was', async () => {
-        const { entry, scope } = await ofStoppedTeam('INACTIVE');
+        const { entry } = await ofStoppedTeam('INACTIVE');
         expect(
-          (await refusal(edit(entry, { assignedTeamId: id.stopped }, scope)))
+          (await refusal(editAsAdmin(entry, { assignedTeamId: id.stopped })))
             .code,
         ).toBe(STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN);
+      });
+
+      it('the officer of a stopped team no longer finds its entry', async () => {
+        const { entry, team } = await ofStoppedTeam('INACTIVE');
+        expect(
+          (
+            await refusal(
+              edit(entry, { note: 'by the officer' }, reaching(team)),
+            )
+          ).code,
+        ).toBe(STAY_ERROR.ENTRY_NOT_FOUND);
       });
 
       it('a restored entry keeps only its note editable, so it stays saveable while its team is stopped', async () => {
@@ -1055,11 +1114,9 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
           where: { id: entry.id },
           data: { status: 'RESTORED', endedAt: NOW },
         });
-        await edit(
-          await reload(entry.id),
-          { note: 'note of a restored' },
-          null,
-        );
+        await editAsAdmin(await reload(entry.id), {
+          note: 'note of a restored',
+        });
         expect((await reload(entry.id)).note).toBe('note of a restored');
       });
     });
