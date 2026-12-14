@@ -18,10 +18,10 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 - [x] Duyệt (`/sdlc approve all`): 33 giả định thành "đã duyệt", giữ T1..T13
 
 ## Đang làm dở
-Task: chưa bắt đầu
-Đã làm: không
-BƯỚC TIẾP THEO: xem sổ `.superpowers/sdd/PLAN/progress.md` (trạng thái từng task, điểm bàn giao). Đóng 51, 64, 110 và phần vá mốc 1; chạy ca CSDL của Task 34; làm xong checkpoint M1 (§6: bộ đầy đủ, dùng thử như người dùng thật, UAT, nhãn milestone-1); rồi theo thứ tự PLAN.md: 33, 39–46, 111–113, 117, 52–60, 65–74, …
-File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts`, `backend/src/incidents/incidents.constants.ts`
+Task: checkpoint mốc 1 (§6)
+Đã làm: bộ đầy đủ xanh; đối chiếu AC (`.superpowers/sdd/PLAN/m1-ac-check.md`) và Codex đã vá; dùng thử như người dùng thật xong (`docs/user-trial-report.md`: 3 cao, 16 vừa, 11 thấp); stub-check sạch.
+BƯỚC TIẾP THEO: (1) đợi UAT mốc 1 (kết quả ở `.superpowers/sdd/PLAN/m1-uat-results.md`); (2) sửa theo `.superpowers/sdd/PLAN/m1-fix-brief.md` (nhóm R máy chủ đang làm; R giao diện, I, L giao sau khi UAT trình duyệt xong) và các ca UAT đỏ; (3) ui-runtime-audit các màn mốc 1, chạy lại ca UAT bị ảnh hưởng, cập nhật trạng thái BH-n, gắn nhãn `milestone-1`; (4) theo thứ tự PLAN.md: 33, 39–46, 111–113, 117, 52–60, 65–74, …
+File liên quan: `.superpowers/sdd/PLAN/progress.md` (sổ từng task), `.superpowers/sdd/PLAN/m1-fix-brief.md`, `tools/uat-so-tdc/`
 
 ## Hàng đợi task kế tiếp
 1. Task 1 → các task ghim hành vi còn lại của Milestone 1 theo thứ tự xuất hiện trong `PLAN.md` (Task 108 đứng trước Task 15).
