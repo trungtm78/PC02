@@ -356,6 +356,9 @@ export const stayRegister = {
     STAY_DISCONTINUE_GROUND_IS_EXPIRY:
       'Hành động này chỉ nhận căn cứ khác thời hiệu. Vụ án hết thời hiệu: trình "Vụ án tạm đình chỉ hết thời hiệu" trước, sau đó trình "Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu".',
 
+    STAY_EXPIRY_NOT_CONFIRMED:
+      'Bản ghi tạm đình chỉ chưa được xác nhận hết thời hiệu. Trình "Vụ án tạm đình chỉ hết thời hiệu" và thực hiện trước, sau đó mới đình chỉ do hết thời hiệu.',
+
     STAY_ENTRY_NOT_FOUND: 'Không tìm thấy bản ghi, hoặc bạn không có quyền xem bản ghi này.',
     STAY_ENTRY_CHANGED: 'Bản ghi đã thay đổi: có người khác vừa sửa. Tải lại để xem nội dung mới.',
     STAY_ENTRY_REQUEST_KEY_REUSED:

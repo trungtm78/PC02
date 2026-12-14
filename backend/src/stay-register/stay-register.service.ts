@@ -267,6 +267,24 @@ export interface CloseForCaseResult {
   entry: StayEntry;
 }
 
+/** The decision recording that the limitation of a suspended case has run out (BR-12). */
+export interface CaseExpiryDecision {
+  number?: string | null;
+  /** The calendar day of the decision, as a date-only value (midnight UTC); read as a day in Việt Nam. */
+  date?: Date | null;
+  result?: string | null;
+  reason?: string | null;
+}
+
+export interface RecordExpiryForCaseInput {
+  caseId: string;
+  decision: CaseExpiryDecision;
+}
+
+export interface RecordExpiryForCaseResult {
+  entry: StayEntry;
+}
+
 /**
  * The discontinuation of a case in Tạm đình chỉ (BR-33): `DISCONTINUE_EXPIRED` (after `REVIEW_EXPIRY`), or
  * `DISCONTINUE_SUSPENDED`. The decision and the register group are the discontinuation's; the cells left out carry
@@ -282,6 +300,11 @@ export interface MoveToDiscontinuationInput {
   accused?: readonly CaseAccusedInput[] | null;
   /** Against a command sent twice: the same key gives back the same move (unique on the discontinuation entry). */
   requestKey?: string | null;
+  /**
+   * The ground is the limitation having run out (`DISCONTINUE_EXPIRED`): the suspension entry must carry the recorded
+   * expiry (BR-12).
+   */
+  requiresConfirmedExpiry?: boolean;
 }
 
 export interface MoveToDiscontinuationResult extends OpenForCaseResult {
@@ -1168,10 +1191,86 @@ export class StayRegisterService {
   }
 
   /**
+   * Records that the limitation of a suspended case has run out (BR-12, AC-43, F1), in the caller's transaction: the
+   * execution of `REVIEW_EXPIRY`. The case locked, then its ACTIVE suspension entry (`RECORD_NOT_IN_REGISTER` when it
+   * has none); the decision number and date given, checked as those of an opening (BR-27). The entry stays ACTIVE, marked
+   * "Đã xác nhận hết thời hiệu" with the four cells of the decision, a later record replacing an earlier one (kept in its
+   * history). No column of the case is written and the case stays as it is.
+   *
+   * @param now the clock: "today" of the date checks.
+   */
+  async recordExpiryForCase(
+    tx: Tx,
+    input: RecordExpiryForCaseInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<RecordExpiryForCaseResult> {
+    const record = await lockCase(tx, input.caseId);
+    const entry = await lockedEntry(
+      tx,
+      { kind: StayRecordKind.CASE, id: record.id },
+      StayRegisterKind.SUSPENSION,
+      { status: StayEntryStatus.ACTIVE },
+    );
+    const expiryDecisionNumber = trimmed(input.decision.number);
+    const expiryDecisionDate = calendarDay(input.decision.date);
+    assertFieldsFilled({ expiryDecisionNumber, expiryDecisionDate }, [
+      'expiryDecisionNumber',
+      'expiryDecisionDate',
+    ]);
+    assertSanity(
+      {
+        decisionNumber: expiryDecisionNumber,
+        decisionDate: expiryDecisionDate,
+        receivedOn: entry.receivedOn,
+      },
+      { today: now, changed: ['decisionNumber', 'decisionDate'] },
+    );
+
+    const recorded = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        expiryConfirmed: true,
+        expiryDecisionNumber,
+        expiryDecisionDate,
+        expiryResult: trimmed(input.decision.result),
+        expiryReason: trimmed(input.decision.reason),
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.RECORD_EXPIRY,
+        oldValue: expiryCellsOf(entry),
+        newValue: expiryCellsOf(recorded),
+        changedById: actor.id,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_EXPIRY_RECORDED,
+        subject: entrySubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          caseId: record.id,
+          register: entry.register,
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return { entry: recorded };
+  }
+
+  /**
    * Discontinues a case in Tạm đình chỉ (BR-33, AC-43, L6.4, table 7.2), in the caller's transaction: the execution of
    * `DISCONTINUE_EXPIRED` (after `REVIEW_EXPIRY`) or `DISCONTINUE_SUSPENDED`. The case locked, the request key (the same
    * key gives back the same move), then its ACTIVE suspension entry locked (`RECORD_NOT_IN_REGISTER` when it has none)
-   * and the lifecycle step asked; what was sent is checked before anything is written. The suspension entry ends
+   * and the lifecycle step asked, with its recorded expiry when the ground is the limitation (`requiresConfirmedExpiry`,
+   * BR-12); what was sent is checked before anything is written. The suspension entry ends
    * MOVED_TO_DISCONTINUATION with when it ended and its values (`endSnapshot`) BEFORE the discontinuation entry opens:
    * a case holds one ACTIVE entry across both registers (BR-02, BR-03), which the opening checks again. The
    * discontinuation entry is opened as `openForCase` opens one, naming the suspension entry (`previousEntryId`; the
@@ -1218,6 +1317,12 @@ export class StayRegisterService {
       },
       'MOVE_TO_DISCONTINUATION',
     );
+    // An evaluation of an earlier suspension says nothing of this one (BR-12).
+    if (input.requiresConfirmedExpiry && !suspension.expiryConfirmed)
+      throw new StayRuleError(STAY_ERROR.EXPIRY_NOT_CONFIRMED, {
+        entryId: suspension.id,
+        code: suspension.code,
+      });
 
     const sent = input.registerFields ?? {};
     const values = await caseOpeningValues(
@@ -1882,6 +1987,17 @@ function endSnapshotOf(entry: StayEntry): EndSnapshot {
     limitationMode: entry.limitationMode,
     assignedTeamId: entry.assignedTeamId,
     custodyOfficerId: entry.custodyOfficerId,
+  };
+}
+
+/** The recorded-expiry cells of an entry, as a row of its history keeps them. */
+function expiryCellsOf(entry: StayEntry) {
+  return {
+    expiryConfirmed: entry.expiryConfirmed,
+    expiryDecisionNumber: entry.expiryDecisionNumber,
+    expiryDecisionDate: dateOnlyText(entry.expiryDecisionDate),
+    expiryResult: entry.expiryResult,
+    expiryReason: entry.expiryReason,
   };
 }
 

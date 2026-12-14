@@ -91,6 +91,13 @@ export const STAY_ERROR = {
    */
   DISCONTINUE_GROUND_IS_EXPIRY: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
 
+  // ── Discontinuing by the limitation (BR-12, AC-43) ──
+  /**
+   * The ACTIVE suspension entry does not carry the recorded expiry ("Đã xác nhận hết thời hiệu"): the case is not
+   * discontinued by the limitation until the expiry of THIS suspension is recorded (details: `{ entryId, code }`).
+   */
+  EXPIRY_NOT_CONFIRMED: 'STAY_EXPIRY_NOT_CONFIRMED',
+
   // ── Commands on an entry: create by hand, edit, delete (L3, L11, BR-15, BR-20, BR-39) ──
   /** The entry does not exist, or is outside the person's reach for the command (AC-74: "không tìm thấy"). */
   ENTRY_NOT_FOUND: 'STAY_ENTRY_NOT_FOUND',
@@ -178,6 +185,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RECORD_NOT_RECEIVED]: 409,
   [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
   [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
+  [STAY_ERROR.EXPIRY_NOT_CONFIRMED]: 409,
   [STAY_ERROR.ENTRY_NOT_FOUND]: 404,
   [STAY_ERROR.ENTRY_CHANGED]: 409,
   [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,
@@ -201,6 +209,8 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
 export const STAY_AUDIT = {
   ENTRY_CREATED: 'STAY_ENTRY_CREATED',
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
+  /** The decision recording that the limitation has run out was written on a suspension entry (BR-12). */
+  ENTRY_EXPIRY_RECORDED: 'STAY_ENTRY_EXPIRY_RECORDED',
   /** A suspension entry ended "Chuyển đình chỉ" by the discontinuation of its case (BR-33). */
   ENTRY_MOVED_TO_DISCONTINUATION: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
   ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
@@ -215,6 +225,8 @@ export const STAY_AUDIT = {
 export const STAY_CHANGE_KIND = {
   CREATE: 'CREATE',
   RESTORE: 'RESTORE',
+  /** The expiry of the limitation recorded; the entry stays as it is (`oldValue` / `newValue`: the recorded cells). */
+  RECORD_EXPIRY: 'RECORD_EXPIRY',
   /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
   MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',
   /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */

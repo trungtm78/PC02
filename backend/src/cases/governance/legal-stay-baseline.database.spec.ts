@@ -1181,7 +1181,31 @@ run(
         );
         const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
         await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
-        await through(caseId, documentId, 'REVIEW_EXPIRY', target.caseId);
+        const review = await through(
+          caseId,
+          documentId,
+          'REVIEW_EXPIRY',
+          target.caseId,
+        );
+        // Task 112 (AC-43, BR-12, F1): the evaluation marks the entry, which stays ACTIVE, and the case stays suspended.
+        expect((await stored(caseId)).status).toBe('TAM_DINH_CHI');
+        const [marked] = await entriesOf(caseId);
+        expect(await entriesOf(caseId)).toHaveLength(1);
+        expect(marked).toMatchObject({
+          register: 'SUSPENSION',
+          status: 'ACTIVE',
+          endedAt: null,
+          expiryConfirmed: true,
+          expiryDecisionNumber: `SYNTHETIC-${tag}-REVIEW_EXPIRY`,
+          expiryResult: 'EXPIRED_VERIFIED',
+          expiryReason: 'Specific synthetic provision',
+        });
+        expect(iso(marked.expiryDecisionDate)).toBe(`${DAY}T00:00:00.000Z`);
+        expect(answered(review.result)).toEqual({
+          id: marked.id,
+          code: marked.code,
+          register: 'SUSPENSION',
+        });
         const { result } = await through(
           caseId,
           documentId,
@@ -2920,6 +2944,140 @@ run(
           ),
         ).rejects.toThrow('Stay register door unavailable');
         expect(await footprint(caseId)).toEqual(written);
+      });
+
+      describe('the expiry recorded on the suspension entry (AC-43, BR-12, F1)', () => {
+        /** A case suspended by the action, so that it holds an ACTIVE suspension entry. */
+        const suspendedCase = async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const act = (code: UsedCode) =>
+            through(caseId, documentId, code, target.caseId);
+          const file = (code: UsedCode, extra: Record<string, unknown> = {}) =>
+            draft(caseId, documentId, code, target.caseId, id.author, extra);
+          await act('SUSPEND_INITIAL');
+          return { caseId, act, file };
+        };
+        const executeNow = async (caseId: string, requestId: string) =>
+          legal.execute(
+            caseId,
+            requestId,
+            await version(caseId, requestId),
+            asAuthor(),
+          );
+
+        it('a submitted or rejected evaluation leaves the entry as it was', async () => {
+          const { caseId, file } = await suspendedCase();
+          const before = await entriesOf(caseId);
+          const requestId = await file('REVIEW_EXPIRY');
+          await submit(caseId, requestId);
+          expect(await entriesOf(caseId)).toEqual(before);
+          await review(caseId, requestId, false);
+          expect(await entriesOf(caseId)).toEqual(before);
+          expect((await requestOf(requestId)).status).toBe('REJECTED');
+          expect(before.map((e) => [e.status, e.expiryConfirmed])).toEqual([
+            ['ACTIVE', false],
+          ]);
+        });
+
+        it('an evaluation dated after today is refused at submission, with the field', async () => {
+          const { caseId, file } = await suspendedCase();
+          const requestId = await file('REVIEW_EXPIRY', {
+            decision: { date: '2099-06-01' },
+          });
+          const written = await footprint(caseId);
+          expect(await refusal(submit(caseId, requestId))).toEqual({
+            code: STAY_ERROR.DECISION_DATE_IN_FUTURE,
+            details: [{ field: 'decisionDate' }],
+          });
+          expect(await footprint(caseId)).toEqual(written);
+        });
+
+        it('an evaluation of an earlier suspension does not discontinue the next one: its own expiry has to be recorded', async () => {
+          const { caseId, act, file } = await suspendedCase();
+          await act('REVIEW_EXPIRY');
+          await act('RESTORE_SUSPENDED');
+          await act('SUSPEND_RESTORED');
+          const current = (await entriesOf(caseId)).find(
+            (e) => e.status === 'ACTIVE',
+          )!;
+          expect(current.expiryConfirmed).toBe(false);
+          const requestId = await file('DISCONTINUE_EXPIRED');
+          const written = await footprint(caseId);
+
+          expect(await refusal(submit(caseId, requestId))).toEqual({
+            code: STAY_ERROR.EXPIRY_NOT_CONFIRMED,
+            details: [{ entryId: current.id, code: current.code }],
+          });
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('DRAFT');
+
+          await act('REVIEW_EXPIRY');
+          await act('DISCONTINUE_EXPIRED');
+          expect((await stored(caseId)).status).toBe('DINH_CHI');
+          expect(
+            (await entriesOf(caseId)).map((e) => [e.register, e.status]),
+          ).toEqual([
+            ['SUSPENSION', 'RESTORED'],
+            ['SUSPENSION', 'MOVED_TO_DISCONTINUATION'],
+            ['DISCONTINUATION', 'ACTIVE'],
+          ]);
+        });
+
+        it('a confirmation gone after the approval refuses the execution, and nothing is written', async () => {
+          const { caseId, act, file } = await suspendedCase();
+          await act('REVIEW_EXPIRY');
+          const requestId = await file('DISCONTINUE_EXPIRED');
+          await submit(caseId, requestId);
+          await review(caseId, requestId, true);
+          await scratch.db.stayEntry.updateMany({
+            where: { caseId },
+            data: { expiryConfirmed: false },
+          });
+          const written = await footprint(caseId);
+
+          expect((await refusal(executeNow(caseId, requestId))).code).toBe(
+            STAY_ERROR.EXPIRY_NOT_CONFIRMED,
+          );
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('APPROVED');
+        });
+
+        it('a fault in the door while it records takes back the whole execution', async () => {
+          const { caseId, file } = await suspendedCase();
+          const requestId = await file('REVIEW_EXPIRY');
+          await submit(caseId, requestId);
+          await review(caseId, requestId, true);
+          const written = await footprint(caseId);
+          let confirmedInTransaction: boolean | undefined;
+          const original = audit.log.bind(audit) as AuditService['log'];
+          const fault = jest
+            .spyOn(audit, 'log')
+            .mockImplementation(async (entry, tx): Promise<void> => {
+              if (entry.action === STAY_AUDIT.ENTRY_EXPIRY_RECORDED) {
+                confirmedInTransaction = (
+                  await (tx as typeof scratch.db).stayEntry.findFirstOrThrow({
+                    where: { caseId },
+                  })
+                ).expiryConfirmed;
+                throw new Error('seeded fault recording the expiry');
+              }
+              return original(entry, tx);
+            });
+          try {
+            await expect(executeNow(caseId, requestId)).rejects.toThrow(
+              'seeded fault recording the expiry',
+            );
+          } finally {
+            fault.mockRestore();
+          }
+          expect(confirmedInTransaction).toBe(true);
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('APPROVED');
+        });
       });
 
       it('a fault in the door after the entry is written takes back the whole execution, the entry included', async () => {

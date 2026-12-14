@@ -16,6 +16,7 @@ import {
   type CloseForCaseInput,
   type MoveToDiscontinuationInput,
   type OpenForCaseInput,
+  type RecordExpiryForCaseInput,
 } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
 
@@ -1502,6 +1503,190 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
         }),
       ).rejects.toThrow('the legal action failed after the door');
       expect(await footprint(record.id)).toEqual(before);
+    });
+
+    describe('recording that the limitation has run out, before the discontinuation (AC-43, BR-12)', () => {
+      const EXPIRY_DECISION = {
+        number: '  40/QĐ-HTH  ',
+        date: day('2087-08-08'),
+        result: 'EXPIRED_VERIFIED',
+        reason: '  Khoản 2 Điều 27  ',
+      };
+      const record = (input: RecordExpiryForCaseInput) =>
+        scratch.db.$transaction((tx: Prisma.TransactionClient) =>
+          service.recordExpiryForCase(tx, input, actor(), NOW),
+        );
+      const expiryOf = (entry: StayEntry) => ({
+        status: entry.status,
+        expiryConfirmed: entry.expiryConfirmed,
+        expiryDecisionNumber: entry.expiryDecisionNumber,
+        expiryDecisionDate: isoDay(entry.expiryDecisionDate),
+        expiryResult: entry.expiryResult,
+        expiryReason: entry.expiryReason,
+      });
+      const RECORDED = {
+        status: 'ACTIVE',
+        expiryConfirmed: true,
+        expiryDecisionNumber: '40/QĐ-HTH',
+        expiryDecisionDate: '2087-08-08',
+        expiryResult: 'EXPIRED_VERIFIED',
+        expiryReason: 'Khoản 2 Điều 27',
+      };
+
+      it('keeps the entry ACTIVE, marks it confirmed with the four cells of the decision, and leaves the case alone', async () => {
+        const { record: held, suspension } = await suspended();
+        const result = await record({
+          caseId: held.id,
+          decision: EXPIRY_DECISION,
+        });
+
+        expect(result.entry.id).toBe(suspension.id);
+        const entry = await entryOf(suspension.id);
+        expect(expiryOf(entry)).toEqual(RECORDED);
+        expect(entry.endedAt).toBeNull();
+        expect(await activeOf(held.id)).toEqual([suspension.id]);
+        expect(await entriesOf(held.id)).toHaveLength(1);
+        expect(await stored(held.id)).toEqual(held);
+
+        const [, change] = await scratch.db.stayEntryChange.findMany({
+          where: { entryId: suspension.id },
+          orderBy: { changedAt: 'asc' },
+        });
+        expect(change).toMatchObject({
+          kind: 'RECORD_EXPIRY',
+          changedById: id.officer,
+          oldValue: {
+            expiryConfirmed: false,
+            expiryDecisionNumber: null,
+            expiryDecisionDate: null,
+          },
+          newValue: {
+            expiryConfirmed: true,
+            expiryDecisionNumber: '40/QĐ-HTH',
+            expiryDecisionDate: '2087-08-08',
+            expiryResult: 'EXPIRED_VERIFIED',
+            expiryReason: 'Khoản 2 Điều 27',
+          },
+        });
+        // Metadata only (BR-24): which entry of which case, never the numbers or the words of the register.
+        expect(
+          await scratch.db.auditLog.findMany({
+            where: {
+              subjectId: suspension.id,
+              action: 'STAY_ENTRY_EXPIRY_RECORDED',
+            },
+          }),
+        ).toEqual([
+          expect.objectContaining({
+            subject: 'SuspensionEntry',
+            userId: id.officer,
+            metadata: {
+              code: suspension.code,
+              caseId: held.id,
+              register: 'SUSPENSION',
+            },
+          }),
+        ]);
+      });
+
+      it.each([
+        [
+          'no decision number',
+          { number: '   ' },
+          STAY_ERROR.REQUIRED_FIELD_MISSING,
+          'expiryDecisionNumber',
+        ],
+        [
+          'no decision date',
+          { date: null },
+          STAY_ERROR.REQUIRED_FIELD_MISSING,
+          'expiryDecisionDate',
+        ],
+        [
+          'a decision dated after today',
+          { date: day('2088-01-01') },
+          STAY_ERROR.DECISION_DATE_IN_FUTURE,
+          'decisionDate',
+        ],
+        [
+          'a number longer than the register keeps',
+          { number: 'X'.repeat(51) },
+          STAY_ERROR.DECISION_NUMBER_TOO_LONG,
+          'decisionNumber',
+        ],
+      ])('refuses %s, writing nothing', async (_, over, code, field) => {
+        const { record: held } = await suspended();
+        const before = await footprint(held.id);
+        expect(
+          await refusal(
+            record({
+              caseId: held.id,
+              decision: { ...EXPIRY_DECISION, ...over },
+            }),
+          ),
+        ).toMatchObject({ code, details: [{ field }] });
+        expect(await footprint(held.id)).toEqual(before);
+      });
+
+      it('refuses a case with no ACTIVE suspension entry, writing nothing', async () => {
+        const held = await make();
+        const before = await footprint(held.id);
+        expect(
+          (
+            await refusal(
+              record({ caseId: held.id, decision: EXPIRY_DECISION }),
+            )
+          ).code,
+        ).toBe(STAY_ERROR.RECORD_NOT_IN_REGISTER);
+        expect(await footprint(held.id)).toEqual(before);
+      });
+
+      it('a move that asks for the confirmed expiry is refused until it is recorded, writing nothing', async () => {
+        const { record: held, suspension } = await suspended();
+        const input: MoveToDiscontinuationInput = {
+          caseRecord: held,
+          decision: DISCONTINUATION_DECISION,
+          requiresConfirmedExpiry: true,
+        };
+        const before = await footprint(held.id);
+        expect(await refusal(move(input))).toEqual({
+          status: 409,
+          code: STAY_ERROR.EXPIRY_NOT_CONFIRMED,
+          details: [{ entryId: suspension.id, code: suspension.code }],
+        });
+        expect(await footprint(held.id)).toEqual(before);
+
+        await record({ caseId: held.id, decision: EXPIRY_DECISION });
+        const moved = await move(input);
+
+        // The suspension entry ends with what was recorded on it; the entry that continues it records nothing.
+        expect(expiryOf(await entryOf(suspension.id))).toEqual({
+          ...RECORDED,
+          status: 'MOVED_TO_DISCONTINUATION',
+        });
+        expect(await entryOf(moved.entry.id)).toMatchObject({
+          status: 'ACTIVE',
+          expiryConfirmed: false,
+          expiryDecisionNumber: null,
+        });
+      });
+
+      it('a failure of the caller after the door takes the recording back', async () => {
+        const { record: held } = await suspended();
+        const before = await footprint(held.id);
+        await expect(
+          scratch.db.$transaction(async (tx: Prisma.TransactionClient) => {
+            await service.recordExpiryForCase(
+              tx,
+              { caseId: held.id, decision: EXPIRY_DECISION },
+              actor(),
+              NOW,
+            );
+            throw new Error('the legal action failed after the door');
+          }),
+        ).rejects.toThrow('the legal action failed after the door');
+        expect(await footprint(held.id)).toEqual(before);
+      });
     });
   });
 

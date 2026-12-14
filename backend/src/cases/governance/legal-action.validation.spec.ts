@@ -131,8 +131,17 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
       'DISCONTINUE_EXPIRED',
       'DISCONTINUE_SUSPENDED',
     ]);
+    // The evaluation of the expiry marks the suspension entry, which stays (AC-43, BR-12).
+    expect(codesOf('RECORD_EXPIRY', 'SUSPENSION')).toEqual(['REVIEW_EXPIRY']);
+    // Only the discontinuation by the limitation asks for the recorded expiry.
+    expect(
+      Object.entries(STAY_REGISTER_EFFECTS)
+        .filter(([, e]) => 'requiresConfirmedExpiry' in e)
+        .map(([code]) => code),
+    ).toEqual(['DISCONTINUE_EXPIRED']);
     expect(Object.keys(STAY_REGISTER_EFFECTS).sort()).toEqual(
       [
+        'REVIEW_EXPIRY',
         ...codesOf('OPEN', 'SUSPENSION'),
         ...codesOf('OPEN', 'DISCONTINUATION'),
         'DISCONTINUE_EXPIRED',
@@ -178,6 +187,7 @@ describe('the register effect of the legal actions (AC-27, K-03)', () => {
     expect(plan.stayRegister).toEqual({
       command: 'MOVE_TO_DISCONTINUATION',
       register: 'DISCONTINUATION',
+      requiresConfirmedExpiry: true,
     });
     expect(plan.register?.fields.assignedTeamId).toBe('team');
   });

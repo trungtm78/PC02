@@ -99,7 +99,7 @@ function namedAction(
       ) ?? undefined)
     : undefined;
 }
-/** The register entry an execution opened or closed, as the executor is answered (AC-98). */
+/** The register entry an execution opened, closed or marked, as the executor is answered (AC-98). */
 export interface ExecutedStayEntry {
   id: string;
   code: string;
@@ -1353,7 +1353,8 @@ export class LegalWorkflowService {
             requestId: id,
             decision,
             relation,
-            // Only an execution that opened or closed an entry answers with it: any other answers as before (AC-R04).
+            // Only an execution that opened, closed or marked an entry answers with it: any other answers as before
+            // (AC-R04).
             ...(stayEntry ? { stayEntry } : {}),
           },
         };
@@ -1389,7 +1390,9 @@ export class LegalWorkflowService {
    * takes the whole execution back. Opening: an entry with the decision and the register group. Restoration: the
    * ACTIVE entry of the register the case is restored from is closed RESTORED (RESTORE_SUSPENDED: the suspension
    * register; RESTORE_DISCONTINUED: the discontinuation register, AC-36); a case stayed before the register existed has
-   * none, and is restored as before (the legacy import, L10, opens the entries of the cases still stayed). An entry whose
+   * none, and is restored as before (the legacy import, L10, opens the entries of the cases still stayed). Evaluation of
+   * the expiry (REVIEW_EXPIRY): recorded on the ACTIVE suspension entry, which stays ACTIVE (AC-43, BR-12; none: nothing
+   * to record), and DISCONTINUE_EXPIRED then asks for that record. An entry whose
    * limitation has run out is refused by the door (BR-32, AC-91), in both registers. Discontinuation of a suspended case
    * (BR-33; DISCONTINUE_EXPIRED, DISCONTINUE_SUSPENDED): its ACTIVE suspension entry moves to the discontinuation
    * register, answered with both entries.
@@ -1409,7 +1412,11 @@ export class LegalWorkflowService {
       );
     const register = StayRegisterKind[effect.register];
     const stayActor = { id: actor.actorId };
-    if (effect.command === 'CLOSE_RESTORED') {
+    // The commands on the ACTIVE entry: a case stayed before the register existed has none, and nothing to write.
+    if (
+      effect.command === 'CLOSE_RESTORED' ||
+      effect.command === 'RECORD_EXPIRY'
+    ) {
       const active = await tx.stayEntry.findFirst({
         where: {
           caseId: caseRecord.id,
@@ -1419,6 +1426,22 @@ export class LegalWorkflowService {
         select: { id: true },
       });
       if (!active) return null;
+      if (effect.command === 'RECORD_EXPIRY') {
+        const { entry } = await this.stayRegister.recordExpiryForCase(
+          tx,
+          {
+            caseId: caseRecord.id,
+            decision: {
+              number: plan.decision.number,
+              date: plan.decision.date,
+              result: plan.expirationEvaluation,
+              reason: plan.decision.legalBasis,
+            },
+          },
+          stayActor,
+        );
+        return { id: entry.id, code: entry.code, register: entry.register };
+      }
       const { entry } = await this.stayRegister.closeForCase(
         tx,
         {
@@ -1466,7 +1489,12 @@ export class LegalWorkflowService {
     if (moves) {
       const moved = await this.stayRegister.moveToDiscontinuation(
         tx,
-        opening,
+        {
+          ...opening,
+          requiresConfirmedExpiry:
+            effect.command === 'MOVE_TO_DISCONTINUATION' &&
+            effect.requiresConfirmedExpiry,
+        },
         stayActor,
       );
       opened = moved;
