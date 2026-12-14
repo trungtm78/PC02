@@ -97,7 +97,8 @@ describe('ReviewDialog', () => {
         content: 'đã kiểm tra',
         expectedUpdatedAt: ONE.updatedAt,
       });
-      expect(await screen.findByTestId('review-dialog-done')).toHaveTextContent(T.done);
+      // One record is said by its number, as a larger selection is (SPEC L7).
+      expect(await screen.findByTestId('review-dialog-done')).toHaveTextContent('Đã ghi nhận rà soát 1 bản ghi');
       expect(props.onDone).not.toHaveBeenCalled();
       await userEvent.click(screen.getByTestId('review-dialog-close'));
       expect(props.onDone).toHaveBeenCalledTimes(1);

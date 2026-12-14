@@ -23,7 +23,7 @@ export const stayRegisterReview = {
     saving: 'Đang ghi nhận…',
     close: 'Đóng',
     reload: 'Tải lại bản ghi',
-    done: 'Đã ghi nhận rà soát.',
+    done: 'Đã ghi nhận rà soát 1 bản ghi',
     doneMany: (count: number) => `Đã ghi nhận rà soát ${count.toLocaleString('vi-VN')} bản ghi`,
     nothingDone: 'Không ghi nhận được bản ghi nào.',
     stopped: (remaining: number) =>
