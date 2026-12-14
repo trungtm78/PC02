@@ -201,39 +201,47 @@ const onScreen = (
 interface EarlierDecision {
   /** The cells of the last register entry; an empty one is not held by it. */
   last: DecisionCells;
-  /** The day the previous stay ended; `null` when nothing says. */
+  /** The legal day the previous stay ended (a restoration date); `null` when no decision says. */
   end: Date | null;
+  /**
+   * With no legal end, the day the status history left the previous stay: when the system was told, which no decision
+   * of that stay comes after, but which a decision entered late may rightly come before.
+   */
+  told: Date | null;
 }
+
+/** When the previous stay ended, as `EarlierDecision` keeps it. */
+type PreviousStayEnd = Pick<EarlierDecision, 'end' | 'told'>;
 
 /**
  * The cells of the decision the edit sends that are of THIS time, each judged by itself; a cell that may be of an
  * earlier time is `undefined`, so that the entry says it is missing rather than repeat an old decision. The case form
  * sends every old column back, which is why a cell being sent says nothing.
- * - the day: not the last entry's, and after the end of the previous stay; with no known end, not the stored one;
- * - the number: a new day or typed now; the number of the earlier decision only under a new day of another year
- *   (numbering restarts every year);
+ * - the day: not the last entry's, and after the legal end of the previous stay; with no legal end, after the day the
+ *   history left the stay or else not the stored one;
+ * - the number: a new day or typed now, never the number of the earlier decision. A real decision of the same number
+ *   (numbering restarts every year) is left off for now, and waits for a dialog of its own (plan Task 44);
  * - the basis: with a new day and number, the same article included; otherwise only when typed now and not the old one.
  */
 function cellsOfThisTime(
   sent: DecisionCells,
   stored: DecisionCells,
-  { last, end }: EarlierDecision,
+  { last, end, told }: EarlierDecision,
 ): DecisionCells {
   const screen = onScreen(sent, stored);
   const day = calendarDay(screen.date);
   const newDay =
     !!day &&
     !(last.date && sameDay(day, last.date)) &&
-    (end ? day.getTime() > end.getTime() : !sameDay(day, stored.date));
+    (end
+      ? day.getTime() > end.getTime()
+      : (!!told && day.getTime() > told.getTime()) ||
+        !sameDay(day, stored.date));
 
-  const earlierDay = calendarDay(last.date ?? stored.date);
   const newNumber =
     cellText(screen.number) !== '' &&
-    (sameText(screen.number, last.number || stored.number)
-      ? newDay &&
-        !!earlierDay &&
-        day.getUTCFullYear() !== earlierDay.getUTCFullYear()
-      : newDay || !sameText(screen.number, stored.number));
+    !sameText(screen.number, last.number || stored.number) &&
+    (newDay || !sameText(screen.number, stored.number));
 
   const newBasis =
     cellText(screen.basis) !== '' &&
@@ -711,15 +719,15 @@ export class CasesService {
   }
 
   /**
-   * The day the previous stay of the case ended. When the last exit from the two states went through the register, the
-   * restoration on its entry. Otherwise the restoration on the case if it falls within the stay that ended last, else
-   * the day the history left it. With no history, the restoration on the case, unless there were two stays and it
-   * cannot be told of which it is. `null` when nothing says.
+   * The legal day the previous stay of the case ended. When the last exit from the two states went through the register,
+   * the restoration on its entry. Otherwise the restoration on the case if it falls within the stay that ended last.
+   * With no history, the restoration on the case, unless there were two stays and it cannot be told of which it is.
+   * Without a legal end, `told` is the day the history left the stay: when the system was told, not a legal date.
    */
   private async endOfPreviousStay(
     tx: PrismaTx,
     before: Case,
-  ): Promise<Date | null> {
+  ): Promise<PreviousStayEnd> {
     const restored = await tx.stayEntry.findFirst({
       where: { caseId: before.id, status: StayEntryStatus.RESTORED },
       orderBy: { endedAt: 'desc' },
@@ -740,10 +748,14 @@ export class CasesService {
       restored?.restoreDecisionDate &&
       (!exit || (ended && exit.getTime() <= ended.getTime()))
     )
-      return calendarDay(restored.restoreDecisionDate);
+      return { end: calendarDay(restored.restoreDecisionDate), told: null };
 
     const onCase = calendarDay(before.ngayPhucHoi);
-    if (!left || !exit) return before.soLanTamDinhChi > 1 ? null : onCase;
+    if (!left || !exit)
+      return {
+        end: before.soLanTamDinhChi > 1 ? null : onCase,
+        told: null,
+      };
     const entered = await tx.caseStatusHistory.findFirst({
       where: {
         caseId: before.id,
@@ -759,8 +771,8 @@ export class CasesService {
       began &&
       began.getTime() <= onCase.getTime() &&
       onCase.getTime() <= exit.getTime()
-      ? onCase
-      : exit;
+      ? { end: onCase, told: null }
+      : { end: null, told: exit };
   }
 
   /**
@@ -809,7 +821,7 @@ export class CasesService {
               date: last?.restoreDecisionDate,
               basis: last?.restoreBasis,
             },
-            end: await this.endOfPreviousStay(tx, before),
+            ...(await this.endOfPreviousStay(tx, before)),
           },
         );
     const resultTyped =
@@ -884,7 +896,7 @@ export class CasesService {
             date: last?.decisionDate,
             basis: last && basisOf(last),
           },
-          end: await this.endOfPreviousStay(tx, before),
+          ...(await this.endOfPreviousStay(tx, before)),
         });
     // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
     if (suspension && !taken.date)

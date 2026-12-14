@@ -1469,10 +1469,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
     };
 
     describe.each(SAVES)('a decision of a later time, %s', (_how, inTwo) => {
-      it.each([
-        ['a new number', '2/QĐ-TĐC', 2026],
-        ['the number of the first, the year being another', '1/QĐ-TĐC', 2025],
-      ])(
+      it.each([['a new number', '2/QĐ-TĐC', 2026]])(
         'opens a second suspension with %s and a new date',
         async (_label, number, year) => {
           const caseId = await restoredOnce(year);
@@ -1500,10 +1497,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         },
       );
 
-      it.each([
-        ['a new number', '8/QĐ-ĐC', 2026],
-        ['the number of the first, the year being another', '7/QĐ-ĐC', 2025],
-      ])(
+      it.each([['a new number', '8/QĐ-ĐC', 2026]])(
         'opens a second discontinuance with %s and a new date',
         async (_label, number, year) => {
           const caseId = await discontinuedOnce(year);
@@ -1524,10 +1518,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         },
       );
 
-      it.each([
-        ['a new number', '8/QĐ-PH', 2026],
-        ['the number of the first, the year being another', '5/QĐ-PH', 2025],
-      ])(
+      it.each([['a new number', '8/QĐ-PH', 2026]])(
         'restores a second time with %s and a new date',
         async (_label, number, year) => {
           const caseId = await restoredOnce(year);
@@ -1551,6 +1542,65 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           expect((await stored(caseId)).soQuyetDinhPhucHoi).toBe(number);
         },
       );
+
+      // Only the date changed, the number of the decision before still on screen: the number is not taken, whatever
+      // the year. A real decision of the same number waits for its own dialog (plan Task 44).
+      it('opens a second suspension with the number of the first and a date of another year, the number left off', async () => {
+        const caseId = await restoredOnce(2025);
+        await change(
+          caseId,
+          C.TAM_DINH_CHI,
+          {
+            soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
+            ngayTamDinhChi: AFTER_RESTORATION,
+          },
+          inTwo,
+        );
+        expect((await entries(caseId))[1]).toMatchObject({
+          status: 'ACTIVE',
+          decisionNumber: null,
+          decisionDate: new Date(AFTER_RESTORATION_ISO),
+          missingDecision: true,
+        });
+        // The first entry holds the number: the case does not show it beside the new date.
+        expect((await stored(caseId)).soQuyetDinhTamDinhChi).toBeNull();
+      });
+
+      it('opens a second discontinuance with the number of the first and a date of another year, the number left off', async () => {
+        const caseId = await discontinuedOnce(2025);
+        await change(
+          caseId,
+          C.DINH_CHI,
+          { soQDDinhChiVuAn: '7/QĐ-ĐC', ngayDinhChiVuAn: AFTER_RESTORATION },
+          inTwo,
+        );
+        expect((await entries(caseId))[1]).toMatchObject({
+          status: 'ACTIVE',
+          decisionNumber: null,
+          decisionDate: new Date(AFTER_RESTORATION_ISO),
+          missingDecision: true,
+        });
+      });
+
+      it('is refused a second restoration with the number of the first and a date of another year', async () => {
+        const caseId = await restoredOnce(2025);
+        await save(caseId, {
+          status: C.TAM_DINH_CHI,
+          soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
+          ngayTamDinhChi: AFTER_RESTORATION,
+        });
+        const decision = {
+          soQuyetDinhPhucHoi: '5/QĐ-PH',
+          ngayPhucHoi: '2026-06-06',
+        };
+        if (inTwo) await save(caseId, decision);
+        const error = await refuseSave(caseId, {
+          status: C.DANG_DIEU_TRA,
+          ...(inTwo ? {} : decision),
+        });
+        expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+        expect((await entries(caseId))[1].status).toBe('ACTIVE');
+      });
 
       // No entry holds the earlier decision: the number on screen may be it, unless it is typed with the change.
       it('takes a new date after a stay that left no register entry, and never the number already there', async () => {
@@ -1951,6 +2001,46 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         expect(error.message).toBe(DATE_REQUIRED);
       },
     );
+
+    // The status history says when the system was told, not when the stay legally ended: a late entry may date a
+    // new decision before it. Only the stored date is then taken for the old one.
+    it.each([
+      ['with only a new date', {}, null],
+      [
+        'with a new number',
+        { soQuyetDinhTamDinhChi: '10/QĐ-TĐC' },
+        '10/QĐ-TĐC',
+      ],
+    ])(
+      'takes a new suspension %s dated before the system left the earlier stay',
+      async (_name, typed, number) => {
+        const caseId = await suspendedBefore();
+        await stayedBeforeTheRegisters(caseId, C.TAM_DINH_CHI);
+        await save(caseId, {
+          status: C.TAM_DINH_CHI,
+          ngayTamDinhChi: '2026-03-25',
+          ...typed,
+        });
+        expect((await entries(caseId))[0]).toMatchObject({
+          status: 'ACTIVE',
+          decisionNumber: number,
+          decisionDate: new Date(dayIso('2026-03-25')),
+          missingDecision: number === null,
+        });
+      },
+    );
+
+    it('is refused a suspension dated before the restoration on the case that ended the earlier stay', async () => {
+      const caseId = await suspendedBefore({
+        ngayPhucHoi: new Date('2026-03-20'),
+      });
+      await stayedBeforeTheRegisters(caseId, C.TAM_DINH_CHI);
+      const error = await refuseSave(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: '2026-03-15',
+      });
+      expect(error.message).toBe(DATE_REQUIRED);
+    });
 
     // Carried over with no history at all: the counter and the restoration on the case are what is left of the stay.
     it('is refused the restoration of a suspension that only the counter remembers', async () => {
