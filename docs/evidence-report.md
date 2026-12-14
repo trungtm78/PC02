@@ -45,3 +45,41 @@ when the behaviour is changed (one seeded fault per product file, then `git chec
 | `backend/src/teams/team-merge.database.spec.ts` (new describe "a source team that holds suspended incidents and cases") | AC-R07 | merge moves 3 incidents + 3 cases (2 suspended + 1 working of each) of the source and only those, every column but the unit unchanged, preview equals result; undo gives them back with 0 skipped; a suspended record handed to a third unit since is left there and reported by table | 24 passed |
 | `backend/src/processing-flow/records/processing-pause-suspension.database.spec.ts` (new) | AC-R07 | for INCIDENT and CASE: TAM_DINH_CHI with a step being worked opens one pause; working again closes it and moves both deadlines of the steps being worked by the paused time (11 Dec to 14 Dec after 3 days), bands follow, stored `deadline` untouched; unit's own earlier deadline moves too; finishing while suspended closes the pause with no move; no open step means no pause; no colour before the worker notices; the worker does nothing with the switch off and opens the pause with it on | 12 passed |
 | `backend/src/scheduler/deadline-reminder.database.spec.ts` (new describe "a record in TAM_DINH_CHI") | AC-R08 | a suspended incident or case, overdue or near, is told to nobody (a working one with the same arrangement is told to 3 people); a suspended petition IS reminded; the reason: the scheduler's status exclusion is one list of FINISHED statuses that contains TAM_DINH_CHI beside the resolved ones; once worked again the record is reminded at the next run | 42 passed |
+
+## Task 102: report numbers before and after the registers (AC-R01, AC-R05)
+
+Tool: `tools/uat-so-tdc/so-sanh-bao-cao.cjs` (`snapshot`, `compare`, `selftest`), steps in `tools/uat-so-tdc/README.md`.
+Run on this machine, on a scratch COPY of `pc02_that` (`CREATE DATABASE pc02_uat_cmp_tdc TEMPLATE pc02_that`, a prod-like
+copy of 3673 cases and 4848 incidents, 28 cases and 118 incidents in TAM_DINH_CHI), migrated with `prisma migrate deploy`
+to the schema of this branch (198 migrations, all applied). Nothing touched production.
+
+| Step | What |
+|------|------|
+| BEFORE | the sources of the merge-base `bf13b6eb` (git archive, today's node_modules linked in) started on the copy, `snapshot` of the period 2026-01-01..2026-12-31, monthly package 2026-03 |
+| Load | `npm run stay:nap-so -- --that --nguoi-thuc-hien admin2 --xac-nhan 146` after a dry run: 118 incident entries + 28 case entries created, 0 skipped (`stay_entries`: SUSPENSION/INCIDENT/ACTIVE 118, SUSPENSION/CASE/ACTIVE 28) |
+| AFTER | the sources of this branch on the same copy, `compare --before` |
+
+What was read, on both sides, with the same account (ADMIN): `GET /reports/tdac/vu-an` and `/vu-viec`; the preview of
+Phu luc 1 to 6 (and the export, status 200 only); a monthly package as built (`POST /reports/monthly-packages`, then
+`GET :id`); `GET /cases/stats` and `/incidents/stats`. 373262 values compared.
+
+Result: exit 0. `OUTSIDE the by-reason group: 0`, `READS THAT FAILED: 0`. The only differences are the 16 rows
+by reason of the TDC report (rows `2.n` and `5.6.n`, Task 98), all `0 -> N`, for example vu-an `2.1` 0 -> 7,
+`2.8` 0 -> 14, vu-viec `2.5` 0 -> 40. The base grouped by the text of the whole reason array (`"{BAT_KHA_KHANG}"`), which
+never equals one reason, so its by-reason rows were always 0; Task 98 unnests the array, so a record with two
+reasons counts in each reason row (the 14 of `2.8` is 7 single-reason records plus 7 records with two reasons).
+The totals (rows 1, 2, 3, 4, 5: 28 and 118) and all the other appendices, the cards of the lists and the monthly package are identical.
+
+Honest limits:
+- The copy is legacy data: it had 4 `case_status_history` rows to TAM_DINH_CHI and no reasons, so a run on it as it was
+  showed every TDC row 0 and proved nothing. For THIS run only, on the copy only, history rows to TAM_DINH_CHI
+  (2026-03 and later) and reason arrays were added to the 28 cases and 118 incidents, and the register
+  permissions and the `stay-register` feature flag were switched on in the copy. The numbers are therefore a proof of
+  the comparison on seeded reasons, not a measure of production.
+- The second monthly package of the same period is a new version of the first: its `parentId` differs by construction and
+  is left out of the comparison (with `id`, clocks, hashes).
+- The records of the incidents have no team (`assignedTeamId` null), so the run read the report with no team filter;
+  `CMP_TEAM_IDS` with the whole list of teams made the monthly package answer 500 on the BASE server (not investigated).
+- `selftest` (6 checks) proves the comparison turns red for a changed parent row, a changed card, a missing row and an
+  unreadable read.
+- The registers' own cards (after only): SUSPENSION/INCIDENT active 118, SUSPENSION/CASE active 28, DISCONTINUATION 0.
