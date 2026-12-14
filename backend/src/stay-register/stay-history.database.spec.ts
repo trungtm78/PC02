@@ -141,6 +141,20 @@ run('The history of a register entry on PostgreSQL', () => {
     await user('readerA', plainRole, [id.A]);
     await user('readerB', plainRole, [id.B]);
     await user('sensitive', sensitiveRole, [id.A]);
+    // Reads the suspension register and the records, and has no right at all on the discontinuation register.
+    const noDiscontinuation = await db.role.create({
+      data: { name: `${tag}-no-dc` },
+    });
+    for (const [action, subject] of READS.filter(
+      ([, subject]) => subject !== 'DiscontinuationEntry',
+    ))
+      await db.rolePermission.create({
+        data: {
+          roleId: noDiscontinuation.id,
+          permissionId: await permissionId(action, subject),
+        },
+      });
+    await user('noDc', noDiscontinuation.id, [id.A]);
     id.crime = (
       await db.crime.create({
         data: {
@@ -529,6 +543,105 @@ run('The history of a register entry on PostgreSQL', () => {
       expect(await duplicateIdsOf(id.sensitive, fresh.id)).toEqual([
         readable.id,
       ]);
+    });
+  });
+
+  describe('the rows that name another entry (I1, BR-18, AC-111)', () => {
+    /** A suspension entry of a case and the discontinuation entry that continues it, with the rows each writer leaves. */
+    const moved = async () => {
+      const from = await seeded({
+        recordKind: 'CASE',
+        status: 'MOVED_TO_DISCONTINUATION',
+      });
+      const to = await seeded({
+        code: `${tag}-DC${from.code.split('-E')[1]}`,
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        previousEntryId: from.id,
+      });
+      await change(from.id, '2085-01-01T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.MOVE_TO_DISCONTINUATION,
+        newValue: {
+          status: 'MOVED_TO_DISCONTINUATION',
+          continuedById: to.id,
+          continuedByCode: to.code,
+        },
+      });
+      await change(from.id, '2085-01-02T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.RECORD_EXPIRY,
+        newValue: {
+          status: 'MOVED_TO_DISCONTINUATION',
+          continuedById: to.id,
+          continuedByCode: to.code,
+        },
+      });
+      await change(from.id, '2085-01-03T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.UNDO_EXPIRY,
+        reason: 'mistake',
+        newValue: {
+          status: 'ACTIVE',
+          removedContinuationCode: `${to.code}-GONE`,
+        },
+      });
+      await change(to.id, '2085-01-01T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.CREATE,
+        newValue: {
+          source: 'FROM_CASE',
+          sequenceNo: 1,
+          previousEntryId: from.id,
+        },
+      });
+      return { from, to };
+    };
+    const history = async (reader: string, entryId: string) =>
+      JSON.stringify(
+        (await queries.entryHistory({ id: reader }, entryId)).items,
+      );
+
+    it('names the discontinuation entry to a reader of that register only', async () => {
+      const { from, to } = await moved();
+
+      const without = await history(id.noDc, from.id);
+      expect(without).not.toContain(to.id);
+      expect(without).not.toContain(to.code);
+
+      const reading = await history(id.readerA, from.id);
+      expect(reading).toContain(to.id);
+      expect(reading).toContain(to.code);
+      expect(reading).toContain(`${to.code}-GONE`);
+    });
+
+    it('names the suspension entry continued to a reader of that entry only', async () => {
+      const { from, to } = await moved();
+      // Out of the reader's reach: the entry the continuation continues belongs to another team.
+      await scratch.db.stayEntry.update({
+        where: { id: from.id },
+        data: { assignedTeamId: id.B },
+      });
+
+      expect(await history(id.readerA, to.id)).not.toContain(from.id);
+      expect(await history(id.writer, to.id)).toContain(from.id);
+    });
+
+    it('names the other side of an un-merge to a reader of that entry only', async () => {
+      const mine = await seeded();
+      const theirs = await seeded({ assignedTeamId: id.B });
+      await change(mine.id, '2085-01-01T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.UNMERGE,
+        reason: 'wrong merge',
+        newValue: {
+          role: 'SOURCE',
+          status: 'ACTIVE',
+          entryId: theirs.id,
+          code: theirs.code,
+        },
+      });
+
+      const out = await history(id.readerA, mine.id);
+      expect(out).not.toContain(theirs.id);
+      expect(out).not.toContain(theirs.code);
+      expect(out).toContain('SOURCE');
+      expect(await history(id.writer, mine.id)).toContain(theirs.code);
     });
   });
 

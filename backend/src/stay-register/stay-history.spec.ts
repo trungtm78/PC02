@@ -315,3 +315,83 @@ describe('presentHistoryRow (AC-21, AC-78)', () => {
     });
   });
 });
+
+describe('presentHistoryRow: rows that name another entry (I1, BR-18)', () => {
+  it('names the other side of an un-merge only to who reads it, and never the cells', () => {
+    const unmerged = row({
+      kind: STAY_CHANGE_KIND.UNMERGE,
+      newValue: {
+        role: 'TARGET',
+        entryId: 'e2',
+        code: 'TDC-2',
+        fields: ['note'],
+        accusedRemoved: 1,
+      },
+    });
+    expect(presentHistoryRow(unmerged, none).newValue).toEqual({
+      role: 'TARGET',
+      accusedRemoved: 1,
+    });
+    expect(
+      presentHistoryRow(unmerged, none, new Set(), new Set(['e2'])).newValue,
+    ).toEqual({
+      role: 'TARGET',
+      entryId: 'e2',
+      code: 'TDC-2',
+      accusedRemoved: 1,
+    });
+  });
+
+  it.each([
+    STAY_CHANGE_KIND.MOVE_TO_DISCONTINUATION,
+    STAY_CHANGE_KIND.RECORD_EXPIRY,
+  ])(
+    'names the continuation of a %s row only to who reads that entry',
+    (kind) => {
+      const ended = row({
+        kind,
+        newValue: {
+          status: 'MOVED_TO_DISCONTINUATION',
+          continuedById: 'd1',
+          continuedByCode: 'DC-1',
+        },
+      });
+      expect(presentHistoryRow(ended, none).newValue).toEqual({
+        status: 'MOVED_TO_DISCONTINUATION',
+      });
+      expect(
+        presentHistoryRow(ended, none, new Set(), new Set(['d1'])).newValue,
+      ).toEqual({
+        status: 'MOVED_TO_DISCONTINUATION',
+        continuedById: 'd1',
+        continuedByCode: 'DC-1',
+      });
+    },
+  );
+
+  it('names the entry a continuation continues only to who reads it', () => {
+    const created = row({
+      kind: STAY_CHANGE_KIND.CREATE,
+      newValue: { source: 'FROM_CASE', previousEntryId: 'e1' },
+    });
+    expect(presentHistoryRow(created, none).newValue).toEqual({
+      source: 'FROM_CASE',
+    });
+    expect(
+      presentHistoryRow(created, none, new Set(), new Set(['e1'])).newValue,
+    ).toEqual({ source: 'FROM_CASE', previousEntryId: 'e1' });
+  });
+
+  it('names a continuation that was removed only when the reader may be told of that register', () => {
+    const undone = row({
+      kind: STAY_CHANGE_KIND.UNDO_EXPIRY,
+      newValue: { status: 'ACTIVE', removedContinuationCode: 'DC-9' },
+    });
+    expect(presentHistoryRow(undone, none).newValue).toEqual({
+      status: 'ACTIVE',
+    });
+    expect(
+      presentHistoryRow(undone, none, new Set(), new Set(), true).newValue,
+    ).toEqual({ status: 'ACTIVE', removedContinuationCode: 'DC-9' });
+  });
+});

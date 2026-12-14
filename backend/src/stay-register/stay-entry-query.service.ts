@@ -39,11 +39,13 @@ import {
 } from './stay-case-mask';
 import { DUPLICATE_CELLS, duplicateKey } from './stay-entry.rules';
 import {
+  ENTRY_NAMING_KEYS,
   presentHistoryRow,
+  REMOVED_CONTINUATION_KEY,
   STAY_HISTORY_MAX,
   type StayHistoryItem,
 } from './stay-history';
-import { STAY_CHANGE_KIND, STAY_ERROR } from './stay-register.codes';
+import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { reviewOverdueCutoff } from './stay-review.rules';
 import { readStaySettings, type StaySettings } from './stay-settings';
@@ -144,6 +146,11 @@ export async function stayReadWhere(
   reader: StayReader,
   register: StayRegisterKind,
   client: Tx = prisma,
+  /**
+   * `anyRegisterRows`: the reach of `register` asked of rows whatever register they are of. For one question only: may
+   * the reader be told of a continuation that no longer exists (it had the custody of the entry it continued).
+   */
+  options: { anyRegisterRows?: boolean } = {},
 ): Promise<Prisma.StayEntryWhereInput> {
   if (typeof reader?.id !== 'string' || reader.id === '')
     throw new Error('stayReadWhere: the id of the reader is required');
@@ -163,7 +170,7 @@ export async function stayReadWhere(
   ) as Prisma.StayEntryWhereInput | null;
   return {
     AND: [
-      { register },
+      ...(options.anyRegisterRows ? [] : [{ register }]),
       ...(reach ? [reach] : []),
       await sourceReadableWhere(governance, client, reader.id, scope),
     ],
@@ -1352,31 +1359,63 @@ export class StayEntryQueryService {
   }
 
   /**
-   * The ids of the entries on the other side of a merge that this reader may be told of: those they read (BR-18). The row
-   * of a merge keeps the id and the code of the other entry, which says nothing of what the reader may know.
+   * The other entries the rows name (`ENTRY_NAMING_KEYS`) that this reader may be told of: those they read, each in its
+   * own register (BR-18): the other side of a merge or an un-merge in this one, the continuation of this entry (or the
+   * entry it continues) in the other one. A row keeps the id and the code of the other entry, which says nothing of what
+   * the reader may know. `namesRemoved`: a continuation that an undo removed can no longer be read by anyone; its code is
+   * told to a reader of that register whose reach covers this entry, whose custody it was made with.
    */
-  private async readablePartners(
+  private async readableEntriesNamed(
     reader: StayReader,
-    entry: { register: StayRegisterKind },
-    rows: readonly { kind: string; newValue: unknown }[],
-  ): Promise<Set<string>> {
+    entry: { id: string; register: StayRegisterKind },
+    rows: readonly { newValue: unknown }[],
+  ): Promise<{ named: Set<string>; namesRemoved: boolean }> {
     const named = new Set<string>();
-    for (const { kind, newValue } of rows) {
-      const id = (newValue as { entryId?: unknown } | null)?.entryId;
-      if (kind === STAY_CHANGE_KIND.MERGE && typeof id === 'string')
-        named.add(id);
+    let removed = false;
+    for (const { newValue } of rows) {
+      // A row of one cell holds the value itself, not an object: it names nothing.
+      if (typeof newValue !== 'object' || newValue === null) continue;
+      const value = newValue as Record<string, unknown>;
+      for (const key of new Set(Object.values(ENTRY_NAMING_KEYS))) {
+        const id = value[key];
+        if (typeof id === 'string') named.add(id);
+      }
+      if (REMOVED_CONTINUATION_KEY in value) removed = true;
     }
-    if (named.size === 0) return new Set();
-    const readable = await this.prisma.stayEntry.findMany({
-      where: {
-        AND: [
-          { id: { in: [...named] } },
-          await stayReadWhere(this.prisma, reader, entry.register),
-        ],
-      },
-      select: { id: true },
-    });
-    return new Set(readable.map((other) => other.id));
+    const other =
+      entry.register === StayRegisterKind.SUSPENSION
+        ? StayRegisterKind.DISCONTINUATION
+        : StayRegisterKind.SUSPENSION;
+    const readable =
+      named.size === 0
+        ? []
+        : await this.prisma.stayEntry.findMany({
+            where: {
+              AND: [
+                { id: { in: [...named] } },
+                {
+                  OR: [
+                    await stayReadWhere(this.prisma, reader, entry.register),
+                    await stayReadWhere(this.prisma, reader, other),
+                  ],
+                },
+              ],
+            },
+            select: { id: true },
+          });
+    const namesRemoved =
+      removed &&
+      (await this.prisma.stayEntry.count({
+        where: {
+          AND: [
+            { id: entry.id },
+            await stayReadWhere(this.prisma, reader, other, this.prisma, {
+              anyRegisterRows: true,
+            }),
+          ],
+        },
+      })) > 0;
+    return { named: new Set(readable.map(({ id }) => id)), namesRemoved };
   }
 
   /**
@@ -1419,14 +1458,19 @@ export class StayEntryQueryService {
     });
     const shown = rows.slice(0, STAY_HISTORY_MAX);
     const duplicates = await this.readableDuplicates(reader, entry, shown);
-    const partners = await this.readablePartners(reader, entry, shown);
+    const { named, namesRemoved } = await this.readableEntriesNamed(
+      reader,
+      entry,
+      shown,
+    );
     return {
       items: shown.map((row) =>
         presentHistoryRow(
           row,
           (cell) => mask.hides(entry.caseId, cell),
           duplicates,
-          partners,
+          named,
+          namesRemoved,
         ),
       ),
       truncated: rows.length > STAY_HISTORY_MAX,

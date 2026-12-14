@@ -37,19 +37,35 @@ export const STAY_HISTORY_MAX = 500;
 /**
  * What the values of a kind that carries more than cells and counts may show. A row written for a kind not named here
  * and not a plain cell change gives its scalar identifiers only: a name or a text never travels in a history (AC-78).
- * The keys are the ones the writers emit (`StayLinkService.merge`, `writeAttachment`): a merge names the entry on the
- * other side (`entryId`, `code`), its role and how many accused it copied, never the cells it filled.
+ * The keys are the ones the writers emit (`StayLinkService.merge`, `unmerge`, `writeAttachment`): a merge and an
+ * un-merge name the entry on the other side (`entryId`, `code`), their role and how many accused were copied or removed,
+ * never the cells they filled or put back.
  */
 const SAFE_KEYS: Record<string, readonly string[]> = {
   ACCUSED_ADDED_BY_IMPORT: ['importBatchId'],
   MERGE: ['role', 'status', 'entryId', 'code', 'accusedAdded'],
+  UNMERGE: ['role', 'status', 'entryId', 'code', 'accusedRemoved'],
   ATTACH: ['recordId', 'recordKind', 'recordCode', 'status', 'previousStatus'],
 };
 
-/** The keys of a merge row that name the entry on the other side: given only to a reader who may read that entry. */
-const PARTNER_KEYS: Record<string, readonly string[]> = {
-  MERGE: ['entryId', 'code'],
+/**
+ * The keys of a row that name ANOTHER entry, each with the key of the row holding that entry's id: given only to a reader
+ * who may read that entry (BR-18). The other side of a merge and of an un-merge is of the same register; the
+ * continuation of an entry, and the entry a continuation continues, are of the other register.
+ */
+export const ENTRY_NAMING_KEYS: Readonly<Record<string, string>> = {
+  entryId: 'entryId',
+  code: 'entryId',
+  continuedById: 'continuedById',
+  continuedByCode: 'continuedById',
+  previousEntryId: 'previousEntryId',
 };
+
+/** A continuation an undo removed: nothing is left to read, so the reader is judged on what they read of its register. */
+export const REMOVED_CONTINUATION_KEY = 'removedContinuationCode';
+
+/** The kinds whose `entryId` / `code` name the other entry (other kinds name no entry by those keys). */
+const PARTNER_KINDS: ReadonlySet<string> = new Set(['MERGE', 'UNMERGE']);
 
 /** A key of a row that is another name of a cell of the case policy (`recordCode` is the code of the case). */
 const CELL_OF_KEY: Record<string, string> = { recordCode: 'sourceCode' };
@@ -72,10 +88,12 @@ export function presentHistoryRow(
    */
   duplicates: ReadonlySet<string> = new Set(),
   /**
-   * The ids of the entries a merge row may name (`entryId`, `code`): those the reader reads. None given, none named: the
-   * entry on the other side of a merge may be one the reader may not know of (BR-18).
+   * The ids of the other entries a row may name (`ENTRY_NAMING_KEYS`): those the reader reads. None given, none named:
+   * the other entry of a merge, or of a move between the registers, may be one the reader may not know of (BR-18).
    */
-  partners: ReadonlySet<string> = new Set(),
+  named: ReadonlySet<string> = new Set(),
+  /** Whether the reader may be told the code of a continuation that an undo removed (`REMOVED_CONTINUATION_KEY`). */
+  namesRemoved = false,
 ): StayHistoryItem {
   const hidden = (cell: string) => hides(cell) || hidesDerived(cell, hides);
   let restricted = row.field !== null && hidden(row.field);
@@ -83,9 +101,15 @@ export function presentHistoryRow(
     if (row.field !== null) return restricted ? null : value;
     if (!isObject(value)) return value ?? null;
     const safe = SAFE_KEYS[row.kind];
-    const partner = PARTNER_KEYS[row.kind];
-    const named =
-      typeof value.entryId === 'string' && partners.has(value.entryId);
+    /** Whether `key` names another entry that this reader may not be told of. */
+    const untold = (key: string): boolean => {
+      if (key === REMOVED_CONTINUATION_KEY) return !namesRemoved;
+      const holder = ENTRY_NAMING_KEYS[key];
+      if (holder === undefined) return false;
+      if (holder === 'entryId' && !PARTNER_KINDS.has(row.kind)) return false;
+      const id = value[holder];
+      return !(typeof id === 'string' && named.has(id));
+    };
     const shown: Record<string, unknown> = {};
     for (const [key, cell] of Object.entries(value)) {
       // Naming an entry of the same decision confirms a guess of a cell the reader may not read: filtered by the reader.
@@ -97,7 +121,7 @@ export function presentHistoryRow(
         continue;
       }
       if (safe ? !safe.includes(key) : PERSONAL_KEYS.test(key)) continue;
-      if (partner?.includes(key) && !named) continue;
+      if (untold(key)) continue;
       if (hidden(CELL_OF_KEY[key] ?? key)) {
         shown[key] = null;
         restricted = true;
