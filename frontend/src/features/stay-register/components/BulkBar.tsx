@@ -17,9 +17,11 @@ import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import type { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { STAY_BULK_MAX_ITEMS, stayBulkApi, type StayBulkDeleteResult } from '../bulk.api';
+import { deleteRefusal } from '../bulkEligibility';
 import { explainStayError, stayCodeMessage } from '../errors';
 import type { StayListItem } from '../types';
 import { BulkArchiveButton } from './BulkArchiveButton';
+import { BulkEligibilityList } from './BulkEligibilityList';
 
 const T = stayRegisterIo.bulk;
 
@@ -57,6 +59,8 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
 
   const count = selection.count;
   const chosen = rows.filter((row) => selection.isSelected(row.id));
+  // What the delete box names as going is what is sent: the rows it says are left are not.
+  const deletable = chosen.filter((row) => deleteRefusal(row) === null);
 
   const exportChosen = async () => {
     setExporting(true);
@@ -78,12 +82,12 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
     setDeleting(true);
     setDeleteError('');
     try {
-      const codes = Object.fromEntries(chosen.map((row) => [row.id, row.code]));
+      const codes = Object.fromEntries(deletable.map((row) => [row.id, row.code]));
       // The server takes a bounded number of rows at once: a larger selection goes in turns, the answers added up.
       const result: StayBulkDeleteResult = { deleted: [], refused: [] };
-      for (let from = 0; from < chosen.length; from += STAY_BULK_MAX_ITEMS) {
+      for (let from = 0; from < deletable.length; from += STAY_BULK_MAX_ITEMS) {
         const part = await stayBulkApi.deleteMany(
-          chosen
+          deletable
             .slice(from, from + STAY_BULK_MAX_ITEMS)
             .map((row) => ({ id: row.id, expectedUpdatedAt: row.updatedAt })),
         );
@@ -191,7 +195,7 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
         <Modal
           open
           onClose={deleting ? () => undefined : () => setConfirming(false)}
-          title={T.deleteDialog.title(count)}
+          title={T.deleteDialog.title(deletable.length)}
           maxWidth="max-w-md"
           footer={
             <div className="flex justify-end gap-2">
@@ -202,17 +206,23 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
                 type="button"
                 data-testid="stay-bulk-delete-confirm"
                 className={BTN_DANGER}
-                disabled={deleting}
+                disabled={deleting || deletable.length === 0}
                 onClick={() => void deleteChosen()}
               >
-                {deleting ? T.deleteDialog.working : T.deleteDialog.confirm}
+                {deleting ? T.deleteDialog.working : T.deleteDialog.confirmCount(deletable.length)}
               </button>
             </div>
           }
         >
           <div className="space-y-3 text-sm">
-            <p>{T.deleteDialog.message(count)}</p>
+            <p>{T.deleteDialog.message(deletable.length)}</p>
             <p className="text-slate-600">{T.deleteDialog.rule}</p>
+            <BulkEligibilityList
+              rows={chosen}
+              refusal={deleteRefusal}
+              taken={T.eligibility.deletable}
+              refused={T.eligibility.notDeletable}
+            />
             {deleteError && (
               <p role="alert" className="text-red-700">
                 {deleteError}

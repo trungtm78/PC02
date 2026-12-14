@@ -8,6 +8,7 @@ import type { StayListItem, StayListQuery } from '@/features/stay-register/types
 import { datLaiCauHinhGiaoDienChoCaKiem } from '@/hooks/useCauHinhGiaoDien';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterIo as T } from '@/locales/stayRegisterIo.vi';
+import { stayRegisterLifecycle as TL } from '@/locales/stayRegisterLifecycle.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import SuspensionRegisterListPage from '../SuspensionRegisterListPage';
 
@@ -215,6 +216,57 @@ describe('several rows at once (AC-03, AC-53)', () => {
     // A request that failed says so in words, never with the text of the library.
     expect(await screen.findByText(L.unknownError)).toBeInTheDocument();
     expect(screen.getByTestId('stay-bulk-delete-confirm')).not.toBeDisabled();
+  });
+
+  // AC-03: a row that cannot be done is named with its reason; the box of an irreversible command says what happens
+  // to which row before anything is sent (QR-04, QR-21), and its button counts the rows it will really take.
+  const mixed = () => [
+    entry('a', 'TDC-1', { source: 'MANUAL', everLinked: false, can: { edit: true, delete: true, restore: false, archive: false } }),
+    entry('bb', 'TDC-2', { source: 'FROM_INCIDENT', everLinked: true, can: { edit: true, delete: false, restore: true, archive: false } }),
+    entry('ccc', 'TDC-3', { status: 'RESTORED', source: 'FROM_INCIDENT', everLinked: true, can: { edit: true, delete: false, restore: false, archive: true } }),
+  ];
+  const verdictOf = (id: string) => screen.getByTestId(`stay-bulk-eligibility-${id}`);
+
+  it('lists in the delete box which ticked row can go and why the others cannot, and sends only the ones it named', async () => {
+    rows = mixed();
+    post.mockResolvedValue({ data: { deleted: [{ id: 'a', code: 'TDC-1' }], refused: [] } });
+    open();
+    for (const id of ['a', 'bb', 'ccc']) await tick(id);
+    fireEvent.click(screen.getByTestId('stay-bulk-delete'));
+
+    expect(verdictOf('a')).toHaveTextContent(`TDC-1: ${T.bulk.eligibility.deletable}`);
+    expect(verdictOf('bb')).toHaveTextContent(`TDC-2: ${T.bulk.eligibility.notDeletable(T.bulk.eligibility.everLinked)}`);
+    expect(verdictOf('ccc')).toHaveTextContent(`TDC-3: ${T.bulk.eligibility.notDeletable(T.bulk.eligibility.notInForce(L.status.RESTORED))}`);
+    expect(screen.getByText(T.bulk.deleteDialog.message(1))).toBeInTheDocument();
+    expect(screen.getByTestId('stay-bulk-delete-confirm')).toHaveTextContent(T.bulk.deleteDialog.confirmCount(1));
+
+    fireEvent.click(screen.getByTestId('stay-bulk-delete-confirm'));
+    await screen.findByTestId('stay-bulk-result');
+    expect(post).toHaveBeenCalledWith('/stay-register/bulk/delete', { items: [{ id: 'a', expectedUpdatedAt: rows[0].updatedAt }] });
+  });
+
+  it('lists in the archive box which ticked row can be archived and why the others cannot, and sends only those', async () => {
+    rows = mixed();
+    post.mockResolvedValue({ data: { archived: [{ id: 'ccc', code: 'TDC-3' }], refused: [] } });
+    open();
+    for (const id of ['a', 'bb', 'ccc']) await tick(id);
+    fireEvent.click(screen.getByTestId('stay-bulk-archive'));
+
+    expect(verdictOf('a')).toHaveTextContent(`TDC-1: ${T.bulk.eligibility.notArchivable(T.bulk.eligibility.stillInForce)}`);
+    expect(verdictOf('bb')).toHaveTextContent(`TDC-2: ${T.bulk.eligibility.notArchivable(T.bulk.eligibility.stillInForce)}`);
+    expect(verdictOf('ccc')).toHaveTextContent(`TDC-3: ${T.bulk.eligibility.archivable}`);
+    expect(screen.getByTestId('stay-bulk-archive-confirm')).toHaveTextContent(TL.bulk.confirmCount(1));
+
+    fireEvent.click(screen.getByTestId('stay-bulk-archive-confirm'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/stay-register/bulk/archive', { items: [{ id: 'ccc', expectedUpdatedAt: rows[2].updatedAt }] }));
+  });
+
+  it('offers no confirmation that would do nothing', async () => {
+    rows = mixed();
+    open();
+    await tick('bb');
+    fireEvent.click(screen.getByTestId('stay-bulk-delete'));
+    expect(screen.getByTestId('stay-bulk-delete-confirm')).toBeDisabled();
   });
 
   it('wires the two Excel exports of the list into the filter panel (AC-08)', async () => {

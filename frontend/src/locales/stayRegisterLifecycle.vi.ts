@@ -88,8 +88,9 @@ export const stayRegisterLifecycle = {
   bulk: {
     archive: 'Lưu trữ',
     archiveTitle: (count: number) => `Lưu trữ ${count.toLocaleString('vi-VN')} bản ghi`,
+    confirmCount: (count: number) => `Lưu trữ ${count.toLocaleString('vi-VN')} bản ghi`,
     archiveExplain:
-      'Các bản ghi đã chọn sẽ được ẩn khỏi các thẻ của sổ nhưng vẫn giữ nguyên dữ liệu. Bản ghi nào chưa kết thúc hoặc đã lưu trữ sẽ được liệt kê kèm lý do; các bản ghi còn lại vẫn được lưu trữ.',
+      'Các bản ghi đã chọn sẽ được ẩn khỏi các thẻ của sổ nhưng vẫn giữ nguyên dữ liệu. Chỉ lưu trữ được bản ghi đã kết thúc và chưa lưu trữ; các dòng khác giữ nguyên.',
     archiveDone: (count: number) => `Đã lưu trữ ${count.toLocaleString('vi-VN')} bản ghi.`,
     nothingDone: 'Không lưu trữ được bản ghi nào.',
     refusedTitle: (count: number) => `${count.toLocaleString('vi-VN')} bản ghi chưa lưu trữ được:`,

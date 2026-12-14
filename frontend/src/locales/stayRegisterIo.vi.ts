@@ -33,13 +33,30 @@ export const stayRegisterIo = {
     deleteDialog: {
       title: (count: number) => `Xoá ${count.toLocaleString("vi-VN")} bản ghi`,
       message: (count: number) =>
-        `Xoá ${count.toLocaleString("vi-VN")} bản ghi đã chọn cùng các bị can và lần rà soát của chúng? Việc này không hoàn tác được.`,
+        count === 0
+          ? "Trong các dòng đã chọn không có bản ghi nào xoá được."
+          : `Xoá ${count.toLocaleString("vi-VN")} bản ghi cùng các bị can và lần rà soát của chúng? Việc này không hoàn tác được.`,
+      confirmCount: (count: number) => `Xoá ${count.toLocaleString("vi-VN")} bản ghi`,
       rule:
-        "Chỉ xoá được bản ghi đang hiệu lực, nhập tay hoặc từ Excel và chưa gắn với hồ sơ. Bản ghi không xoá được sẽ được liệt kê kèm lý do; các bản ghi còn lại vẫn được xoá.",
+        "Chỉ xoá được bản ghi đang hiệu lực, nhập tay hoặc từ Excel và chưa gắn với hồ sơ. Các dòng không xoá được giữ nguyên.",
       cancel: "Không xoá",
       confirm: "Xoá",
       working: "Đang xoá…",
       close: "Đóng",
+    },
+    /** The line of each ticked row in the box of a command, before anything is sent. */
+    eligibility: {
+      deletable: "xoá được",
+      archivable: "lưu trữ được",
+      notDeletable: (reason: string) => `không xoá được: ${reason}`,
+      notArchivable: (reason: string) => `không lưu trữ được: ${reason}`,
+      notInForce: (status: string) => `trạng thái "${status}", chỉ xoá được bản ghi đang hiệu lực`,
+      everLinked: "đã gắn hồ sơ gốc",
+      notHandEntered: "chỉ xoá được bản ghi nhập tay hoặc nhập từ Excel",
+      outOfReachDelete: "ngoài phạm vi bạn được xoá",
+      stillInForce: "đang hiệu lực, chỉ lưu trữ được bản ghi đã kết thúc",
+      alreadyArchived: "đã được lưu trữ",
+      outOfReachArchive: "ngoài phạm vi bạn được sửa",
     },
     result: {
       deleted: (count: number) => `Đã xoá ${count.toLocaleString("vi-VN")} bản ghi.`,

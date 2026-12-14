@@ -8,11 +8,14 @@ import { Archive, Loader2 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { A11Y_FOCUS_RING, BTN_OUTLINE_BLUE, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 import { stayRegisterLifecycle as T } from '@/locales/stayRegisterLifecycle.vi';
 import { STAY_BULK_MAX_ITEMS, type StayBulkRefusal } from '../bulk.api';
+import { archiveRefusal } from '../bulkEligibility';
 import { explainStayError, stayCodeMessage } from '../errors';
 import { stayLifecycleApi } from '../lifecycle.api';
 import type { StayListItem } from '../types';
+import { BulkEligibilityList } from './BulkEligibilityList';
 
 interface Props {
   /** The rows ticked, with the stamps the list read them with. */
@@ -32,17 +35,19 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // What the box names as going is what is sent: the rows it says are left are not.
+  const archivable = rows.filter((row) => archiveRefusal(row) === null);
 
   const go = async () => {
     setBusy(true);
     setError('');
     try {
-      const codes = Object.fromEntries(rows.map((row) => [row.id, row.code]));
+      const codes = Object.fromEntries(archivable.map((row) => [row.id, row.code]));
       const done: Outcome = { archived: 0, refused: [], codes };
       // The server takes a bounded number of rows at once: a larger selection goes in turns, the answers added up.
-      for (let from = 0; from < rows.length; from += STAY_BULK_MAX_ITEMS) {
+      for (let from = 0; from < archivable.length; from += STAY_BULK_MAX_ITEMS) {
         const part = await stayLifecycleApi.archiveMany(
-          rows.slice(from, from + STAY_BULK_MAX_ITEMS).map((row) => ({ id: row.id, expectedUpdatedAt: row.updatedAt })),
+          archivable.slice(from, from + STAY_BULK_MAX_ITEMS).map((row) => ({ id: row.id, expectedUpdatedAt: row.updatedAt })),
         );
         done.archived += part.archived.length;
         done.refused.push(...part.refused);
@@ -76,7 +81,7 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
         <Modal
           open
           onClose={busy ? () => undefined : () => setConfirming(false)}
-          title={T.bulk.archiveTitle(rows.length)}
+          title={T.bulk.archiveTitle(archivable.length)}
           maxWidth="max-w-md"
           footer={
             <div className="flex justify-end gap-2">
@@ -87,7 +92,7 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
                 type="button"
                 data-testid="stay-bulk-archive-confirm"
                 className={BTN_PRIMARY}
-                disabled={busy}
+                disabled={busy || archivable.length === 0}
                 onClick={() => void go()}
               >
                 {busy ? (
@@ -96,7 +101,7 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
                     {T.dialog.working}
                   </span>
                 ) : (
-                  T.bulk.archive
+                  T.bulk.confirmCount(archivable.length)
                 )}
               </button>
             </div>
@@ -104,6 +109,12 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
         >
           <div className="space-y-3 text-sm">
             <p className="text-slate-600">{T.bulk.archiveExplain}</p>
+            <BulkEligibilityList
+              rows={rows}
+              refusal={archiveRefusal}
+              taken={stayRegisterIo.bulk.eligibility.archivable}
+              refused={stayRegisterIo.bulk.eligibility.notArchivable}
+            />
             {error && (
               <p role="alert" className="text-red-700">
                 {error}
