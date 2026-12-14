@@ -181,7 +181,7 @@ export const stayRegister = {
         [StaySource.EXCEL]: 'Nhập từ Excel',
         [StaySource.FROM_INCIDENT]: 'Từ Vụ việc',
         [StaySource.FROM_CASE]: 'Từ Vụ án',
-        [StaySource.LEGACY]: 'Nạp dữ liệu cũ',
+        [StaySource.LEGACY]: 'Dữ liệu cũ',
       },
       /** The period of a review (AC-108). */
       reviewPeriods: {
