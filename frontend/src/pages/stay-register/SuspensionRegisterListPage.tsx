@@ -46,12 +46,15 @@ import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { StatsCardsStrip, type StatCard } from '@/components/shared/StatsCardsStrip';
 import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
+import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
 import { Filters } from '@/features/_shared/list-filters/Filters';
 import { useListFilters } from '@/features/_shared/list-filters/useListFilters';
 import { RowActions } from '@/features/_shared/row-actions/RowActions';
 import type { ActionContext } from '@/features/_shared/row-actions/registry';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
+import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
+import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { ImportDialog } from '@/features/stay-register/components/ImportDialog';
 import { ImportHistoryDialog } from '@/features/stay-register/components/ImportHistoryDialog';
@@ -64,7 +67,6 @@ import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/s
 import {
   STAY_LIST_FILTERS,
   reversedRanges,
-import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
   stayFilterQuery,
   type StayFilterValue,
 } from '@/features/stay-register/list-filters';
@@ -77,14 +79,13 @@ import {
   type StayListQuery,
   type StayListStatsQuery,
 } from '@/features/stay-register/types';
-import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
-import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
 import { useBamDong } from '@/hooks/useBamDong';
 import { useListShortcuts } from '@/hooks/useListShortcuts';
 import { usePermission } from '@/hooks/usePermission';
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
+import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
 import { TIM_KIEM_SO_TAM_DINH_CHI } from '@/shared/tim-kiem/generated';
@@ -124,7 +125,6 @@ const TAG_VALUES = {
   phanLoai: CAP_DO_TOI_PHAM_OPTIONS,
   trangThai: Object.values(StayEntryStatus).map((value) => ({ value, label: L.status[value] })),
 };
-import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 
 function useRegisterPage(query: StayListQuery, enabled = true) {
   return useQuery({
@@ -294,6 +294,13 @@ export default function SuspensionRegisterListPage() {
   // An empty answer being replaced says nothing yet about the rows asked for.
   const waiting = listQ.isPending || pastTheEnd || (listQ.isPlaceholderData && items.length === 0);
 
+  // The rows ticked for the bar of bulk commands; a new page, tab, filter or order starts a new selection.
+  const selection = useBulkSelection<StayListItem>({
+    rowKey: 'id',
+    pageRows: items,
+    resetKey: JSON.stringify([kind, narrowed, order?.params, page]),
+  });
+
   const tabs = KINDS.map((id) => {
     const q = id === kind ? listQ : otherQ;
     return { id, label: L.list.kindTab(L.list.kinds[id], soLieuHienThi(q.data?.total, q.isError)) };
@@ -301,14 +308,13 @@ export default function SuspensionRegisterListPage() {
 
   // Unknown until the profile is loaded: shown, the server still refuses; after a refusal to read, not shown.
   const canCreate = permissions === null ? !denied : permissions.includes('write:SuspensionEntry');
+  const create = canCreate ? () => navigate(PATHS.create) : undefined;
   // "Thêm từ hồ sơ" (AC-29): the register takes a record that exists already, of the kind of the tab.
   const [adding, setAdding] = useState(false);
-  const create = canCreate ? () => navigate(PATHS.create) : undefined;
   const refresh = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
   // "Nhập từ Excel" (AC-60): only for who holds `import` of this register; the server asks again for every file.
   const mayImport = permissions === null ? !denied : permissions.includes('import:SuspensionEntry');
   const [importing, setImporting] = useState(false);
-  const [viewingHistory, setViewingHistory] = useState(false);
   // After an import the list opens on that batch alone: the other panel boxes, the tags and the card are taken off the
   // address, the tab is the one of the sheet. A batch of the other register is not on this screen.
   const showBatch = (batchId: string, batchKind: StayRecordKind | null) =>
@@ -326,6 +332,7 @@ export default function SuspensionRegisterListPage() {
   const showImportBatch = (done: ImportResult) => {
     if (done.register === REGISTER) showBatch(done.batchId, done.recordKind);
   };
+  const [viewingHistory, setViewingHistory] = useState(false);
   // "Ghi nhận rà soát" of the rows ticked (AC-53): the rows as they were ticked, with the stamps the list read them with.
   const [reviewing, setReviewing] = useState<StayListItem[] | null>(null);
   const searchArea = useRef<HTMLDivElement>(null);
@@ -438,13 +445,6 @@ export default function SuspensionRegisterListPage() {
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>{L.list.create}</span>
                 <ShortcutHint action="newRecord" className="ml-1" />
-  // The rows ticked for the bar of bulk commands; a new page, tab, filter or order starts a new selection.
-  const selection = useBulkSelection<StayListItem>({
-    rowKey: 'id',
-    pageRows: items,
-    resetKey: JSON.stringify([kind, narrowed, order?.params, page]),
-  });
-
               </button>
             )}
           </div>
@@ -655,6 +655,9 @@ export default function SuspensionRegisterListPage() {
                   onAction: create,
                 }}
                 emptyFilteredState={{ onClearFilters: handleResetFilters }}
+                bulkSelection={selection}
+                bulkRowsLabel={stayRegisterIo.bulk.rowsLabel}
+                bulkRowLabel={(r) => stayRegisterIo.bulk.rowLabel(r.code)}
               />
             </div>
           )}
@@ -668,6 +671,31 @@ export default function SuspensionRegisterListPage() {
         </>
       )}
 
+      <BulkBar
+        register={REGISTER}
+        recordKind={kind}
+        selection={selection}
+        rows={items}
+        columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
+        canDelete={permissions === null || permissions.includes('delete:SuspensionEntry')}
+        onReview={
+          permissions === null || permissions.includes('recordReview:SuspensionEntry')
+            ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
+            : undefined
+        }
+        onChanged={refresh}
+      />
+      {reviewing && (
+        <ReviewDialog
+          target={{ kind: 'many', rows: reviewing.map(({ id, code, updatedAt }) => ({ id, code, updatedAt })) }}
+          onClose={() => setReviewing(null)}
+          onDone={() => {
+            // At least one row has its review: the list and its counters read again at once.
+            selection.clear();
+            refresh();
+          }}
+        />
+      )}
       {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
       {viewingHistory && (
         <ImportHistoryDialog
@@ -716,31 +744,3 @@ export default function SuspensionRegisterListPage() {
     </ListPageShell>
   );
 }
-                bulkSelection={selection}
-                bulkRowsLabel={stayRegisterIo.bulk.rowsLabel}
-                bulkRowLabel={(r) => stayRegisterIo.bulk.rowLabel(r.code)}
-      <BulkBar
-        register={REGISTER}
-        recordKind={kind}
-        selection={selection}
-        rows={items}
-        columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
-        canDelete={permissions === null || permissions.includes('delete:SuspensionEntry')}
-        onReview={
-          permissions === null || permissions.includes('recordReview:SuspensionEntry')
-            ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
-            : undefined
-        }
-        onChanged={refresh}
-      />
-      {reviewing && (
-        <ReviewDialog
-          target={{ kind: 'many', rows: reviewing.map(({ id, code, updatedAt }) => ({ id, code, updatedAt })) }}
-          onClose={() => setReviewing(null)}
-          onDone={() => {
-            // At least one row has its review: the list and its counters read again at once.
-            selection.clear();
-            refresh();
-          }}
-        />
-      )}
