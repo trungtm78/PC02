@@ -39,7 +39,26 @@ import {
 } from "lucide-react";
 
 type ActionType = "create" | "update" | "delete" | "export" | "approve" | "transfer" | "view";
-type ObjectType = "complaint" | "denunciation" | "case" | "document" | "user";
+type ObjectType =
+  | "complaint"
+  | "denunciation"
+  | "case"
+  | "document"
+  | "user"
+  | "suspensionEntry"
+  | "discontinuationEntry"
+  | "stayImport";
+
+const OBJECT_TYPE_LABELS: Record<ObjectType, string> = {
+  complaint: "Khiếu nại",
+  denunciation: "Tố cáo",
+  case: "Vụ án",
+  document: "Tài liệu",
+  user: "Người dùng",
+  suspensionEntry: "Sổ tạm đình chỉ",
+  discontinuationEntry: "Sổ đình chỉ",
+  stayImport: "Lượt nhập sổ",
+};
 
 interface LogEntry {
   id: string;
@@ -106,6 +125,14 @@ export function auditLogToEntry(log: any): LogEntry {
     USER_LOGOUT: "view",
     DOCUMENT_UPLOADED: "create",
     DOCUMENT_DELETED: "delete",
+    STAY_ENTRY_CREATED: "create",
+    STAY_RECORD_CREATED_FROM_ENTRY: "create",
+    STAY_ENTRY_UPDATED: "update",
+    STAY_ENTRY_LIMITATION_ADJUSTED: "update",
+    STAY_ENTRY_REVIEW_CORRECTED: "update",
+    STAY_ENTRY_DELETED: "delete",
+    STAY_ENTRY_DELETED_WITH_DATA: "delete",
+    STAY_ENTRIES_EXPORTED: "export",
   };
   const objectTypeMap: Record<string, ObjectType> = {
     Case: "case",
@@ -113,6 +140,9 @@ export function auditLogToEntry(log: any): LogEntry {
     Incident: "denunciation",
     Document: "document",
     User: "user",
+    SuspensionEntry: "suspensionEntry",
+    DiscontinuationEntry: "discontinuationEntry",
+    StayImportBatch: "stayImport",
   };
 
   const action = log.action ?? "";
@@ -303,17 +333,9 @@ export default function ActivityLogPage() {
   };
 
   const getObjectTypeBadge = (objectType: ObjectType) => {
-    const labels = {
-      complaint: "Khiếu nại",
-      denunciation: "Tố cáo",
-      case: "Vụ án",
-      document: "Tài liệu",
-      user: "Người dùng",
-    };
-
     return (
       <span className="inline-flex items-center px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">
-        {labels[objectType]}
+        {OBJECT_TYPE_LABELS[objectType]}
       </span>
     );
   };
@@ -544,11 +566,11 @@ export default function ActivityLogPage() {
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
                   <option value="">Tất cả</option>
-                  <option value="complaint">Khiếu nại</option>
-                  <option value="denunciation">Tố cáo</option>
-                  <option value="case">Vụ án</option>
-                  <option value="document">Tài liệu</option>
-                  <option value="user">Người dùng</option>
+                  {Object.entries(OBJECT_TYPE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
