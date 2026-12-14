@@ -1248,10 +1248,46 @@ describe('reading a table much wider and longer than the screen (BH-15, BH-16, B
     for (const cell of cells) expect(cell.className).toContain('!whitespace-nowrap');
   });
 
-  it('a code is never broken over two lines, at any density, and its column has room for it (BH-20)', async () => {
+  it.each(['gon', 'doc', 'day-du'])('density %s: a code is never broken over two lines, and has room (BH-20)', async (density) => {
+    densities.list.mockResolvedValue({ data: { 'stay-suspension': density } });
     open();
     const cell = await codeCell();
-    expect(cell.className).toMatch(/\bwhitespace-nowrap\b/);
+    const chosen = { gon: 'Gọn', doc: 'Đọc', 'day-du': 'Đầy đủ' }[density]!;
+    await waitFor(() =>
+      expect(within(screen.getByTestId('chon-mat-do')).getByRole('button', { name: chosen })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+    expect(cell.className).toMatch(/(^| )!?whitespace-nowrap( |$)/);
     expect(codeHeader().style.width).toBe('12rem');
+  });
+
+  it('the pinned code column is not resized: a width kept from before neither hides the others nor cuts a code', async () => {
+    layouts.list.mockResolvedValue({ data: { 'stay-suspension': { code: { width: 1200 }, note: { width: 300 } } } });
+    open();
+    const cell = await codeCell();
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Ghi chú' }).style.width).toBe('300px'));
+    expect(codeHeader().style.width).toBe('12rem');
+    expect(screen.queryByRole('separator', { name: 'Kéo giãn cột Mã' })).not.toBeInTheDocument();
+    // Should a code ever be longer than the column, its whole text is there on hover.
+    expect(within(cell as HTMLElement).getByTitle('TDC-2026-00001')).toHaveTextContent('TDC-2026-00001');
+  });
+
+  it('another page starts at the top of the table, the same page read again stays where it was', async () => {
+    rows.INCIDENT = Array.from({ length: 21 }, (_, n) => item({ id: `p${n}`, code: `TDC-2026-${n}` }));
+    open();
+    await row('p0');
+    const frameOfTable = screen.getByRole('table').parentElement!;
+    frameOfTable.scrollTop = 500;
+    // Read again, with another row now first.
+    rows.INCIDENT = [item({ id: 'new', code: 'TDC-2026-new' }), ...rows.INCIDENT];
+    fireEvent.click(screen.getByTestId('stay-refresh'));
+    await row('new');
+    expect(screen.getByRole('table').parentElement).toBe(frameOfTable);
+    expect(frameOfTable.scrollTop).toBe(500);
+    fireEvent.click(within(screen.getByTestId('list-page-shell-pagination')).getByRole('button', { name: /Sau/ }));
+    await row('p20');
+    expect(screen.getByRole('table').parentElement!.scrollTop).toBe(0);
   });
 });

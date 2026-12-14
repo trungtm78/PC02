@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ListPageShell, type ColumnDef, type MatDo, type TableProps } from '..';
+import type { UseBulkSelectionResult } from '@/features/_shared/bulk/useBulkSelection';
 
 /**
  * The options a wide register turns on (real-user trial, BH-15/16/17): a second pinned column, a frame of bounded
@@ -63,6 +64,21 @@ describe('several pinned columns', () => {
     for (const cell of [th('Thao tác'), actionCell()]) expect(cell.className).not.toContain('max-md:relative');
   });
 
+  it('with a tick column: the first pinned one follows it on every width, the next one is offset past both', () => {
+    const bulkSelection = { pageState: 'none', isSelected: () => false } as unknown as UseBulkSelectionResult;
+    table({ bulkSelection, stickyHeader: true });
+    for (const cell of [th('Thao tác'), actionCell()]) {
+      expect(cell.className).toMatch(/\bleft-10\b/);
+      expect(cell.style.left).toBe('');
+      expect(cell.className).not.toContain('max-md:relative');
+    }
+    for (const cell of [th('Mã'), cellOf('TDC-2026-00001')]) {
+      // The tick column (2.5rem) and the first pinned one (10rem); jsdom adds them up itself.
+      expect(cell.style.left).toBe('calc(12.5rem)');
+      expect(cell.className.split(' ')).toContain('max-md:!left-0');
+    }
+  });
+
   it('a column that is not pinned gets no offset', () => {
     table();
     expect(th('Căn cứ').style.left).toBe('');
@@ -88,13 +104,115 @@ describe('stickyHeader', () => {
     expect(thead().className).not.toMatch(/\/5\b/);
   });
 
-  it('new rows (another page or order) start at the top of the frame; the same rows read again stay put', () => {
-    const view = table({ stickyHeader: true });
+  it('another set of rows asked for starts at the top; rows that change under the same request stay put', () => {
+    const view = table({ stickyHeader: true, scrollResetKey: 'page 1' });
     frame().scrollTop = 500;
-    view.rerender(element({ stickyHeader: true, data: [{ ...data[0] }] }));
+    // A background read finds a new first row: the person is still reading where they were.
+    view.rerender(element({ stickyHeader: true, scrollResetKey: 'page 1', data: [{ id: 'b', code: 'TDC-2026-00002' }] }));
     expect(frame().scrollTop).toBe(500);
-    view.rerender(element({ stickyHeader: true, data: [{ id: 'b', code: 'TDC-2026-00002' }] }));
+    view.rerender(element({ stickyHeader: true, scrollResetKey: 'page 2' }));
     expect(frame().scrollTop).toBe(0);
+  });
+
+  // A scroll padding on the frame also pushes at what is pinned: Chromium then scrolls on every focus of it.
+  it('keeps no scroll padding on the frame', () => {
+    table({ stickyHeader: true });
+    expect(frame().className).not.toMatch(/\bscroll-p/);
+    expect(frame().getAttribute('style') ?? '').not.toContain('scroll-padding');
+  });
+});
+
+describe('what the keyboard focuses is brought out from under the header and the pinned columns', () => {
+  const withButtons: ColumnDef<Row>[] = [
+    columns[0],
+    columns[1],
+    { key: 'note', header: 'Ghi chú', width: '14rem', sortKey: 'note', render: () => <button type="button">note</button> },
+    {
+      key: 'count',
+      header: 'Số',
+      width: '6rem',
+      render: () => (
+        <div role="dialog">
+          <button type="button">close</button>
+        </div>
+      ),
+    },
+  ];
+  const rect = (left: number, top: number, right: number, bottom: number) => () => ({ left, top, right, bottom }) as DOMRect;
+
+  /**
+   * The header ends at 100; the first pinned column covers 0 to 100 and the second 100 to 300; the frame is scrolled to
+   * (500, 300).
+   */
+  function laidOut(options: Options = { stickyHeader: true }) {
+    table({ columns: withButtons, onSort: () => undefined, ...options });
+    thead().getBoundingClientRect = rect(0, 40, 900, 100);
+    for (const line of screen.getByRole('table').querySelectorAll('tr')) {
+      (line.children[0] as HTMLElement).getBoundingClientRect = rect(0, 0, 100, 400);
+      (line.children[1] as HTMLElement).getBoundingClientRect = rect(100, 0, 300, 400);
+    }
+    frame().scrollLeft = 500;
+    frame().scrollTop = 300;
+  }
+  function focusAt(element: HTMLElement, left: number, top: number) {
+    element.getBoundingClientRect = rect(left, top, left + 50, top + 20);
+    // Cells are not focusable by themselves: made so here, to stand for whatever a cell holds.
+    if (element.matches('td, th')) element.tabIndex = -1;
+    act(() => element.focus());
+    expect(element).toHaveFocus();
+    return [frame().scrollLeft, frame().scrollTop];
+  }
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  it('an element of an unpinned cell that is covered: the frame moves until it is clear', () => {
+    laidOut();
+    expect(focusAt(button('note'), 200, 80)).toEqual([396, 276]);
+  });
+
+  it('an element in the clear: nothing moves', () => {
+    laidOut();
+    expect(focusAt(button('note'), 320, 120)).toEqual([500, 300]);
+  });
+
+  it('what stands where it is pinned does not move the frame: a row action, a code, the header of either', () => {
+    laidOut();
+    expect(focusAt(button('x'), 10, 120)).toEqual([500, 300]);
+    expect(focusAt(cellOf('TDC-2026-00001'), 112, 120)).toEqual([500, 300]);
+    expect(focusAt(th('Thao tác'), 0, 40)).toEqual([500, 300]);
+    expect(focusAt(th('Mã'), 100, 40)).toEqual([500, 300]);
+  });
+
+  it('a pinned cell under the header is brought down, not sideways', () => {
+    laidOut();
+    expect(focusAt(button('x'), 10, 80)).toEqual([500, 276]);
+  });
+
+  // On a phone the second pinned column is in the flow, so it slides under the first one like any other.
+  it('a later pinned cell that slid under the first one is brought out', () => {
+    laidOut();
+    expect(focusAt(cellOf('TDC-2026-00001'), 20, 120)).toEqual([416, 300]);
+  });
+
+  it('a header button of an unpinned column is only moved sideways: the header itself stays', () => {
+    laidOut();
+    expect(focusAt(screen.getByTestId('sort-note'), 200, 50)).toEqual([396, 300]);
+  });
+
+  it('a dialog drawn inside a cell is not the frame’s to move', () => {
+    laidOut();
+    expect(focusAt(button('close'), 0, 0)).toEqual([500, 300]);
+  });
+
+  it('a click is not a keyboard: nothing moves under the pointer', () => {
+    laidOut();
+    const clicked = button('note');
+    clicked.matches = (selector: string) => selector !== ':focus-visible' && Element.prototype.matches.call(clicked, selector);
+    expect(focusAt(clicked, 200, 80)).toEqual([500, 300]);
+  });
+
+  it('without stickyHeader the frame is left alone, as every other list is', () => {
+    laidOut({});
+    expect(focusAt(button('note'), 200, 80)).toEqual([500, 300]);
   });
 });
 

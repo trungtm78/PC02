@@ -28,7 +28,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function Khung({ rongNoiDung, rongKhung }: { rongNoiDung: number; rongKhung: number }) {
+function Khung({ rongNoiDung, rongKhung, outerWidth }: { rongNoiDung: number; rongKhung: number; outerWidth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <>
@@ -39,6 +39,7 @@ function Khung({ rongNoiDung, rongKhung }: { rongNoiDung: number; rongKhung: num
           if (el) {
             Object.defineProperty(el, 'scrollWidth', { configurable: true, value: rongNoiDung });
             Object.defineProperty(el, 'clientWidth', { configurable: true, value: rongKhung });
+            if (outerWidth) Object.defineProperty(el, 'offsetWidth', { configurable: true, value: outerWidth });
           }
         }}
         data-testid="khung-bang"
@@ -60,6 +61,15 @@ describe('ThanhCuonNgangTren', () => {
     const thanh = screen.getByTestId('thanh-cuon-ngang-tren');
     expect((thanh.firstElementChild as HTMLElement).style.width).toBe('2400px');
     expect(thanh).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  // The bar is as wide as the frame outside; a frame with its own vertical scrollbar shows 15px less than that, so it
+  // scrolls 15px further than a bar of the same content width would.
+  it('a frame with a vertical scrollbar: the bar reaches as far as the frame does', () => {
+    render(<Khung rongNoiDung={2400} rongKhung={985} outerWidth={1000} />);
+    act(() => goiLai?.());
+    const bar = screen.getByTestId('thanh-cuon-ngang-tren');
+    expect((bar.firstElementChild as HTMLElement).style.width).toBe('2415px');
   });
 
   it('kéo thanh trên → bảng cuộn theo; cuộn bảng → thanh trên theo', () => {

@@ -149,7 +149,15 @@ export default function SuspensionRegisterListPage() {
     // word, never broken over two lines.
     const dataColumns = suspensionColumns(kind).map((c) =>
       c.key === 'code'
-        ? { ...c, width: '12rem', sticky: true, cellClassName: `${c.cellClassName} whitespace-nowrap overflow-hidden text-ellipsis` }
+        ? {
+            ...c,
+            width: '12rem',
+            sticky: true,
+            // Not the person's to resize: a code has one length, and a pinned column dragged wide hides all the others.
+            khongDoiBeRong: true,
+            cellClassName: `${c.cellClassName} whitespace-nowrap overflow-hidden text-ellipsis`,
+            render: (r: StayListItem) => <span title={r.code}>{c.render(r)}</span>,
+          }
         : c,
     );
     return [actionColumn, ...dataColumns];
@@ -424,6 +432,7 @@ export default function SuspensionRegisterListPage() {
                 fixedLayout
                 xuongDong
                 stickyHeader
+                scrollResetKey={JSON.stringify([kind, narrowed, order?.params, page])}
                 compactOneLine
                 matDo={density}
                 onKeoGian={layout.datBeRong}

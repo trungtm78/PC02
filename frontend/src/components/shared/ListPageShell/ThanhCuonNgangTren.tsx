@@ -21,7 +21,9 @@ export function ThanhCuonNgangTren({ khung }: { khung: RefObject<HTMLElement | n
     const el = khung.current;
     if (!el) return;
     const doLai = () => {
-      setRongNoiDung(el.scrollWidth);
+      // The bar is as wide as the frame outside. A frame with its own vertical scrollbar shows less than that, so the
+      // bar needs as much more content to reach the same far end.
+      setRongNoiDung(el.scrollWidth + Math.max(0, el.offsetWidth - el.clientWidth));
       setTran(el.scrollWidth > el.clientWidth + 1);
     };
     doLai();

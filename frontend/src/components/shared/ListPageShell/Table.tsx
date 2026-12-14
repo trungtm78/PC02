@@ -39,6 +39,7 @@ import {
 } from '@/constants/styles';
 import { SortableHeader } from './SortableHeader';
 import { ThanhCuonNgangTren } from './ThanhCuonNgangTren';
+import { uncoverFocused } from './uncoverFocused';
 import { MAT_DO_MAC_DINH, MatDoContext, type MatDo } from './matDo';
 import { useListPageShellContext } from './ListPageShell';
 import { xuLyAuxClickDong, xuLyClickDong, xuLyDoubleClickDong } from './bamDong';
@@ -62,8 +63,11 @@ const BE_RONG_O_TICK = '2.5rem';
  * frame. It is put back where it was (no offset), below the column still pinned.
  */
 const PINNED_FROM_MD = 'max-md:relative max-md:!left-0 max-md:z-0';
-/** The frame of `stickyHeader`: as tall as the screen leaves, so its header and its scrollbar are both in view. */
-const FRAME_CLASS = 'overflow-auto max-h-[max(20rem,calc(100dvh-10rem))] scroll-pt-16';
+/**
+ * The frame of `stickyHeader`: no taller than the screen under the application header, so that once the page is scrolled
+ * to it its header and its own scrollbar are both in view. When the screen opens its foot may still be below the fold.
+ */
+const FRAME_CLASS = 'overflow-auto max-h-[max(20rem,calc(100dvh-10rem))]';
 /** The header of that frame: opaque, rows pass under it; the line below is a shadow, a border would not stay. */
 const STICKY_HEADER_CLASS = `sticky top-0 z-[2] ${TABLE_HEADER_STICKY_BG} shadow-[0_1px_0_0_#e2e8f0]`;
 /**
@@ -127,11 +131,11 @@ export interface ColumnDef<TRow> {
    */
   sortFirst?: 'asc' | 'desc';
   /**
-   * Ghim cột này ở mép trái khi bảng cuộn ngang.
+   * Pins this column at the left while the table scrolls sideways.
    *
-   * Neo ở `left-10` vì ô tick đứng trước và rộng `w-10`. Chỉ dùng cho cột điều khiển (Thao
-   * tác) và cột định danh (Mã) — ghim thừa một cột dữ liệu là che mất chính dữ liệu đang cuộn.
-   * Several pinned columns stand side by side: each one starts where the earlier ones end, so their widths are theirs.
+   * After the tick column when there is one (`left-10`, its width). Only for the controls of a row and the column that
+   * names the record: any other pinned column hides the very data being scrolled to. Several pinned columns stand side
+   * by side, each starting where the earlier ones end.
    */
   sticky?: boolean;
   /**
@@ -212,6 +216,11 @@ export interface TableProps<TRow, TId extends string | number = string> {
    * foot of the frame and not at the end of the page. For a list much taller and wider than the screen.
    */
   stickyHeader?: boolean;
+  /**
+   * With `stickyHeader`: change it when another set of rows is asked for (page, filters, order) and the frame starts at
+   * its top again. Rows read again under the same key stay where they are.
+   */
+  scrollResetKey?: string;
   /** In the compact density, hold every data cell to one line, whatever its renderer stacks or its own classes say. */
   compactOneLine?: boolean;
   sortBy?: string;
@@ -423,16 +432,16 @@ export function Table<TRow, TId extends string | number = string>({
   xuongDong,
   matDo = MAT_DO_MAC_DINH,
   stickyHeader,
+  scrollResetKey,
   compactOneLine,
 }: TableProps<TRow, TId>) {
   const { tableId } = useListPageShellContext();
   // Khung cuộn của bảng — thanh cuộn ngang trên bám theo nó.
   const khungRef = useRef<HTMLDivElement>(null);
-  // Other rows (another page or order) are read from their top, not from where the last ones were left.
-  const firstKey = data.length > 0 ? String(rowKey(data[0])) : '';
+  // Other rows asked for are read from their top, not from where the last ones were left.
   useLayoutEffect(() => {
-    if (stickyHeader && khungRef.current) khungRef.current.scrollTop = 0;
-  }, [stickyHeader, firstKey]);
+    if (khungRef.current) khungRef.current.scrollTop = 0;
+  }, [scrollResetKey]);
   // Ô ghim buộc phải có nền ĐỤC, nếu không nội dung cuộn bên dưới hiện xuyên qua. Nền phải
   // là nền THẬT của hàng chứ không phải màu cứng — xem chú thích ở `nenHang` bên dưới.
   // Neo SAU ô tick (`left-10` = bề rộng ô tick) chỉ khi bảng CÓ ô tick. Bảng không có ô tick mà vẫn neo ở `left-10`
@@ -508,8 +517,7 @@ export function Table<TRow, TId extends string | number = string>({
       <div
         ref={khungRef}
         className={stickyHeader ? FRAME_CLASS : TABLE_WRAPPER}
-        // What the keyboard focuses is brought out from under the pinned columns, not left behind them.
-        style={stickyHeader && pinnedWidths.length > 0 ? { scrollPaddingLeft: `calc(${pinnedWidths.join(' + ')})` } : undefined}
+        onFocus={stickyHeader ? uncoverFocused : undefined}
       >
         <table
           id={tableId}
