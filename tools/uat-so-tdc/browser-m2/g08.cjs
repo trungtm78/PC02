@@ -1412,7 +1412,11 @@ const SCENARIOS = {
       s.check('nothing was written, no import run made', (await total()) === n && (await batches()) === b);
       await page.getByTestId('stay-import-history-open').click();
       await page.settle(800);
-      s.check('the import history has no new run', !(await ui.bodyText(page)).includes(`F-300-${tag}.xlsx`));
+      // The history itself is read, not the page: the notice of the lost preview behind it names the file too.
+      const history = page.getByTestId('stay-import-history');
+      await history.locator('[data-testid="stay-history-table"], [data-testid="stay-history-empty"]').waitFor({ timeout: 60000 });
+      const listedRuns = await ui.textOf(history);
+      s.check('the import history has no new run', !listedRuns.includes(`F-300-${tag}.xlsx`), listedRuns.slice(0, 600));
       await page.keyboard.press('Escape');
       await B.openImport(ctx, page, 'tdc');
       const again = await B.preview(ctx, page, { name: `F-300-${tag}.xlsx`, buffer: file });
