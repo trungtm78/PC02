@@ -603,7 +603,8 @@ export function OTimKiemThe({
                   role="option"
                   aria-selected={i === dangChon}
                   aria-disabled={l.tat || undefined}
-                  onMouseEnter={() => !l.tat && setIdx(i)}
+                  // Movement, not entry: the list opening under a resting pointer must not take Enter.
+                  onMouseMove={() => !l.tat && setIdx(i)}
                   onClick={() => chon(l)}
                   className={`px-3 py-1.5 text-sm truncate ${
                     l.tat

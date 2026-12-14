@@ -43,6 +43,21 @@ describe('<OTimKiemThe>', () => {
     expect((o as HTMLInputElement).value).toBe('');
   });
 
+  // A browser fires "enter" on whatever appears under a pointer that is not moving; only a moved pointer chooses.
+  it('a list that opens under a still pointer leaves Enter to the first line; a moved pointer takes it', () => {
+    const { props, o } = dung();
+    goChu(o, 'an');
+    fireEvent.mouseEnter(cacLuaChon()[2]);
+    fireEvent.keyDown(o, { key: 'Enter' });
+    expect(props.onThem).toHaveBeenLastCalledWith('*', 'an');
+
+    goChu(o, 'binh');
+    fireEvent.mouseMove(cacLuaChon()[2]);
+    expect(cacLuaChon()[2]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(o, { key: 'Enter' });
+    expect(props.onThem).toHaveBeenLastCalledWith('nguoiGui', 'binh');
+  });
+
   it('gợi ý đi đúng thứ tự cột được truyền vào, không tự thêm cột ẩn', () => {
     const { o } = dung({ truong: [KHAI[1], KHAI[0]] });
     goChu(o, '26-1');
