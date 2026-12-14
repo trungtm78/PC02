@@ -259,6 +259,8 @@ export const stayRegister = {
       saveAnyway: 'Vẫn lưu',
       back: 'Quay lại sửa',
     },
+    /** The warning of an entry whose decision another entry records too (BR-15). */
+    sameDecision: (codes: string) => `Cùng số, ngày quyết định và đơn vị lưu giữ với bản ghi ${codes}.`,
     /** The edit address of an entry this person may not change. */
     notEditable:
       'Bạn không được sửa bản ghi này (chưa có quyền sửa sổ, hoặc bản ghi ngoài phạm vi ghi của bạn) nên màn mở ở chế độ xem.',

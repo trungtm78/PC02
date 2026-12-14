@@ -30,10 +30,12 @@ import {
   type AlertThresholds,
 } from './alert-level';
 import {
+  stayCaseMask,
   stayCasePolicy,
   type StayCaseFilter,
   type StayCaseMask,
 } from './stay-case-mask';
+import { DUPLICATE_CELLS, duplicateKey } from './stay-entry.rules';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { readStaySettings } from './stay-settings';
@@ -637,6 +639,40 @@ export interface StayListStats {
  * Reading the registers: a page of one register and one kind of record, and one entry. What may be seen is decided by
  * `stayReadWhere` alone; the tab and the search tags only narrow it.
  */
+/**
+ * The entries with the same decision as `of` (BR-15: register, kind of record, number without blanks nor case, date,
+ * custody unit), oldest first, `of` included when it is stored. None for an entry without a number.
+ */
+export async function sameDecisionEntries(
+  client: Tx,
+  of: Parameters<typeof duplicateKey>[0],
+) {
+  const key = duplicateKey(of);
+  if (key === null) return [];
+  const candidates = await client.stayEntry.findMany({
+    where: {
+      register: of.register,
+      recordKind: of.recordKind,
+      decisionDate: of.decisionDate,
+      assignedTeamId: of.assignedTeamId,
+      decisionNumber: { not: null },
+    },
+    select: {
+      id: true,
+      code: true,
+      register: true,
+      recordKind: true,
+      decisionNumber: true,
+      decisionDate: true,
+      assignedTeamId: true,
+      status: true,
+      caseId: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  return candidates.filter((candidate) => duplicateKey(candidate) === key);
+}
+
 @Injectable()
 export class StayEntryQueryService {
   private readonly search: BoTimKiem;
@@ -863,6 +899,45 @@ export class StayEntryQueryService {
       );
     const mask = await policy.maskOf(items.map((item) => item.caseId));
     return { items, total, page, pageSize: STAY_PAGE_SIZE, mask };
+  }
+
+  /**
+   * The other entries with the same decision as `entry`, for the warning on its detail (BR-15): within the reader's
+   * reach, and only when the reader sees the matching cells of both, the warning being otherwise a reading of a hidden
+   * value. Asked at read time, so a pair saved by who could not be told of it is still found.
+   */
+  async duplicatesOf(
+    reader: StayReader,
+    entry: StayEntryDetail,
+  ): Promise<{ id: string; code: string }[]> {
+    const others = (await sameDecisionEntries(this.prisma, entry)).filter(
+      (other) => other.id !== entry.id,
+    );
+    if (others.length === 0) return [];
+    const mask = await stayCaseMask(this.prisma, reader.id, entry.register, [
+      entry.caseId,
+      ...others.map((other) => other.caseId),
+    ]);
+    const hidesMatch = ({ caseId }: { caseId: string | null }) =>
+      DUPLICATE_CELLS.some((cell) => mask.hides(caseId, cell));
+    if (hidesMatch(entry)) return [];
+    const readable = await stayReadWhere(this.prisma, reader, entry.register);
+    return this.prisma.stayEntry.findMany({
+      where: {
+        AND: [
+          {
+            id: {
+              in: others
+                .filter((other) => !hidesMatch(other))
+                .map((other) => other.id),
+            },
+          },
+          readable,
+        ],
+      },
+      select: { id: true, code: true },
+      orderBy: { code: 'asc' },
+    });
   }
 
   /**

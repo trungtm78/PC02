@@ -26,6 +26,7 @@ import {
   entryNotFound,
   type StayReader,
   registerSubjectOf,
+  sameDecisionEntries,
   stayReadWhere,
 } from './stay-entry-query.service';
 import { stayCaseMask, type StayCaseMask } from './stay-case-mask';
@@ -37,6 +38,7 @@ import {
   assertRegisterAcceptsRecord,
   assertRequiredOnSave,
   assertSanity,
+  DUPLICATE_CELLS,
   duplicateKey,
   entryFlags,
   isCaseUnderGovernance,
@@ -273,13 +275,6 @@ function sameValue(a: unknown, b: unknown): boolean {
   }
   return JSON.stringify(a) === JSON.stringify(b);
 }
-
-/** The cells that tell two entries of the same decision apart from others (`duplicateKey`). */
-export const DUPLICATE_CELLS = [
-  'decisionNumber',
-  'decisionDate',
-  'assignedTeamId',
-] as const;
 
 /**
  * A form read under the case's mask sends the hidden cells back blank: those are not written. A value for a cell the
@@ -687,7 +682,6 @@ export class StayEntryCommandService {
             register: entry.register,
             recordKind: entry.recordKind,
             source: entry.source,
-            ...untold,
           },
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
@@ -1235,7 +1229,9 @@ export function duplicateLockName(key: string): string {
  *
  * An entry that hides one of the three cells from the person (the field policy of its case) is not a match FOR THEM:
  * saying anything would confirm a guess of the hidden value. The save goes on, and the ids of such entries are given
- * back as `duplicateOf`, which the new entry's history row and audit line keep for those who may read them.
+ * back as `duplicateOf`, which the new entry's history row keeps (not the audit line: the audit log is read with a
+ * permission that gives no sensitive access). The detail of either entry warns of the pair to who reads both
+ * (`duplicatesOf`).
  *
  * Two saves of the same decision at the same moment would both look before either wrote: the lookup runs under a
  * transaction-scoped advisory lock on the key, so the second waits for the first to commit and then finds its entry.
@@ -1252,28 +1248,11 @@ async function judgeDuplicates(
   const key = duplicateKey({ register, recordKind, ...values });
   if (key === null) return {};
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${duplicateLockName(key)}))`;
-  const candidates = await tx.stayEntry.findMany({
-    where: {
-      register,
-      recordKind,
-      decisionDate: values.decisionDate,
-      assignedTeamId: values.assignedTeamId,
-      decisionNumber: { not: null },
-    },
-    select: {
-      id: true,
-      code: true,
-      register: true,
-      recordKind: true,
-      decisionNumber: true,
-      decisionDate: true,
-      assignedTeamId: true,
-      status: true,
-      caseId: true,
-    },
-    orderBy: { createdAt: 'asc' },
+  const same = await sameDecisionEntries(tx, {
+    register,
+    recordKind,
+    ...values,
   });
-  const same = candidates.filter((c) => duplicateKey(c) === key);
   if (same.length === 0) return {};
   const mask = await stayCaseMask(
     prisma,

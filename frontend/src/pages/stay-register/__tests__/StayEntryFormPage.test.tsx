@@ -134,6 +134,7 @@ function detail(over: Partial<StayEntryDetail> = {}): StayEntryDetail {
     restoreBlock: null,
     sourceRecord: null,
     maskedCells: [],
+    duplicates: [],
     ...over,
   } as StayEntryDetail;
 }
@@ -1478,5 +1479,39 @@ describe('cells the case\'s field policy hides from this person (BR-18)', () => 
     );
     renderAt('/so-tam-dinh-chi/e1');
     expect(await screen.findByRole('link', { name: text })).toHaveAttribute('href', '/cases/c1');
+  });
+});
+
+// BR-15: a pair saved by who could not be told of it is found again by who reads both (the server decides who).
+describe('another entry of the same decision', () => {
+  const others = [
+    { id: 'e2', code: 'TDC-2026-00008' },
+    { id: 'e3', code: 'TDC-2026-00009' },
+  ];
+
+  it('is warned of on the detail, with the way to each', async () => {
+    stay.get.mockResolvedValue(detail({ duplicates: others }));
+    renderAt('/so-tam-dinh-chi/e1');
+    const warning = await screen.findByTestId('stay-duplicates');
+    expect(warning).toHaveTextContent(L.form.sameDecision('TDC-2026-00008, TDC-2026-00009'));
+    fireEvent.click(within(warning).getByRole('button', { name: L.form.openEntry('TDC-2026-00008') }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e2');
+  });
+
+  it('is silent when the server names none', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('stay-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('stay-duplicates')).not.toBeInTheDocument();
+  });
+
+  it('offers no way out of a form with unsaved changes', async () => {
+    stay.get.mockResolvedValue(detail({ duplicates: others }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    const warning = await screen.findByTestId('stay-duplicates');
+    expect(within(warning).getAllByRole('button')).toHaveLength(2);
+    fireEvent.change(screen.getByTestId('stay-note'), { target: { value: 'ghi chú mới' } });
+    expect(within(warning).queryByRole('button')).not.toBeInTheDocument();
+    expect(warning).toHaveTextContent('TDC-2026-00008');
   });
 });

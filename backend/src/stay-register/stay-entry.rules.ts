@@ -621,6 +621,13 @@ export function duplicateKey(parts: {
   ]);
 }
 
+/** The cells that make `duplicateKey` within one register and kind of record: who does not see them is told nothing. */
+export const DUPLICATE_CELLS = [
+  'decisionNumber',
+  'decisionDate',
+  'assignedTeamId',
+] as const;
+
 // ── "Lần thứ" (BR-07) ───────────────────────────────────────────────────────────────────────────────────────────
 
 /** A count read from the database or the record: a whole number from zero up, or nothing (= 0). */

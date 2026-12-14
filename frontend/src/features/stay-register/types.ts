@@ -143,7 +143,11 @@ export interface StayEntryVerdict {
 export type StayMaskedCells = string[];
 
 /** One entry as the form reads it: its accused in order, and the names of its chosen values (shown even when no longer offered). */
-export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames> & StayEntryVerdict;
+export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames> &
+  StayEntryVerdict & {
+    /** The other entries of the same decision (BR-15) the person may be warned of; none for who sees them hidden. */
+    duplicates: { id: string; code: string }[];
+  };
 
 /** The units and officers of a register's pickers (`GET /stay-register/choices`), bounded by what the person reads. */
 export interface StayChoicesResponse {

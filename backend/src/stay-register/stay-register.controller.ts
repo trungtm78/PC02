@@ -179,12 +179,16 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     const entry = await this.queries.detail({ id: user.id }, id);
-    return describeStayEntry(
-      entry,
-      scope,
-      this.rowReader(user),
-      await this.maskOf(user, entry.register, [entry]),
-    );
+    return {
+      ...(await describeStayEntry(
+        entry,
+        scope,
+        this.rowReader(user),
+        await this.maskOf(user, entry.register, [entry]),
+      )),
+      // The other entries of the same decision this person may be warned of (BR-15).
+      duplicates: await this.queries.duplicatesOf({ id: user.id }, entry),
+    };
   }
 
   @Post()

@@ -280,7 +280,12 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     adjustLimitation: jest.fn(),
     restore: jest.fn(),
   };
-  const queries = { list: jest.fn(), listStats: jest.fn(), detail: jest.fn() };
+  const queries = {
+    list: jest.fn(),
+    listStats: jest.fn(),
+    detail: jest.fn(),
+    duplicatesOf: jest.fn().mockResolvedValue([]),
+  };
   const reviews = {
     history: jest.fn(),
     record: jest.fn(),

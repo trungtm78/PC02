@@ -179,7 +179,7 @@ run('Case field policy on the writes of the stay registers', () => {
         })
       ).id;
     }
-    for (const key of ['A']) {
+    for (const key of ['A', 'B']) {
       id[key] = (
         await db.team.create({
           data: { code: `${tag}-${key}`, name: `${tag} ${key}` },
@@ -516,7 +516,7 @@ run('Case field policy on the writes of the stay registers', () => {
         assignedTeamId: id.A,
         ...more,
       });
-    /** What the saved entry records of the duplicates its person was not told of: history row and audit line. */
+    /** What the saved entry records of the duplicates its person was not told of: history row, then audit line. */
     const recorded = async (entryId: string) => {
       const history = await db.stayEntryChange.findFirstOrThrow({
         where: { entryId, kind: 'CREATE' },
@@ -545,9 +545,10 @@ run('Case field policy on the writes of the stay registers', () => {
           { status: 201, code: null },
           { status: 201, code: null },
         ]);
+        // The audit log is read with `read:AuditLog`, which gives no sensitive access: nothing of it there.
         expect(await recorded(created(right))).toEqual([
           [hidden.id],
-          [hidden.id],
+          undefined,
         ]);
         expect(await recorded(created(wrong))).toEqual([undefined, undefined]);
       },
@@ -571,6 +572,58 @@ run('Case field policy on the writes of the stay registers', () => {
       const text = JSON.stringify(again.body);
       expect(text).toContain((own.body as { entry: StayEntry }).entry.code);
       expect(text).not.toContain(hidden.code);
+    });
+
+    /** What the detail of `entryId` shows `who` as the other entries of the same decision. */
+    const duplicatesOf = async (who: string, entryId: string) =>
+      (
+        (await send(who, 'get', `${BASE}/${entryId}`).expect(200)).body as {
+          duplicates: { id: string; code: string }[];
+        }
+      ).duplicates;
+    const named = ({ id: entryId, code }: { id: string; code: string }) => ({
+      id: entryId,
+      code,
+    });
+
+    it('is warned of on the detail of either entry to who reads the matching cells of both, to nobody else', async () => {
+      const hidden = await caseEntry();
+      const saved = await stored(
+        created(await typed('officer', hidden.decisionNumber!)),
+      );
+      expect(await duplicatesOf('sensitive', saved.id)).toEqual([
+        named(hidden),
+      ]);
+      expect(await duplicatesOf('sensitive', hidden.id)).toEqual([
+        named(saved),
+      ]);
+      // The other entry hides the match from them, or this one does.
+      expect(await duplicatesOf('officer', saved.id)).toEqual([]);
+      expect(await duplicatesOf('officer', hidden.id)).toEqual([]);
+    });
+
+    it('is warned of to who only has other cells of the case restricted', async () => {
+      const other = await caseEntry({}, 'textOnly');
+      const saved = created(
+        await typed('officer', other.decisionNumber!, {
+          confirmDuplicate: true,
+        }),
+      );
+      expect(await duplicatesOf('officer', saved)).toEqual([named(other)]);
+    });
+
+    it('is not warned of with an entry the person does not reach', async () => {
+      const elsewhere = await caseEntry({}, 'textOnly');
+      await db.case.update({
+        where: { id: elsewhere.caseId! },
+        data: { assignedTeamId: id.B },
+      });
+      const saved = created(
+        await typed('officer', elsewhere.decisionNumber!, {
+          confirmDuplicate: true,
+        }),
+      );
+      expect(await duplicatesOf('officer', saved)).toEqual([]);
     });
 
     it('is not marked on a row of an import preview', async () => {

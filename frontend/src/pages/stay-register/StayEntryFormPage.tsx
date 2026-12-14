@@ -245,6 +245,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const canDelete = !!detail?.canDelete;
   const canRestore = mode === 'view' && !!detail?.canRestore;
   const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
+  // BR-15: asked of the server, which names only what this person may be warned of.
+  const sameDecision = detail?.duplicates ?? [];
 
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
   const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`));
@@ -503,6 +505,19 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         </p>
       )}
       {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}
+      {sameDecision.length > 0 && (
+        <div data-testid="stay-duplicates" role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <p className="flex-1">{L.form.sameDecision(sameDecision.map((other) => other.code).join(', '))}</p>
+          {/* Leaving would lose what is typed: the way to the other entry is offered while there is nothing to lose. */}
+          {!dirty &&
+            sameDecision.map((other) => (
+              <button key={other.id} type="button" className={BTN_SECONDARY} onClick={() => navigate(paths.view(other.id))}>
+                {L.form.openEntry(other.code)}
+              </button>
+            ))}
+        </div>
+      )}
       {editing && restored && (
         <p
           data-testid="stay-restored-note-only"
