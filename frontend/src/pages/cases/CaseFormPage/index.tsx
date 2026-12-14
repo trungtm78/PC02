@@ -552,11 +552,13 @@ function CaseFormPage() {
       } else {
         const res = await api.post("/cases", { ...payload, ...ocr.bindingForSave() });
         // Envelope {success, data:{id,updatedAt}} (cases.service.create) → bắt id + updatedAt.
-        const data = (res?.data as { data?: { id?: string; updatedAt?: string } } | undefined)?.data;
+        const data = (res?.data as { data?: { id?: string; updatedAt?: string; status?: string } } | undefined)?.data;
         savedId = data?.id ?? null;
         savedUpdatedAt = data?.updatedAt;
         if (savedId) {
           setCreatedId(savedId);
+          // The status the case was made with (the server answers it): the one a later choice on the select moves from.
+          setStoredStatus(data?.status ?? (formData.status || null));
           // The scans now belong to the saved record; this screen must not offer them again.
           ocr.afterCreated();
           setSubjects([]);
@@ -797,7 +799,8 @@ function CaseFormPage() {
     : governanceAccess.capabilities.enabled === true
       ? 'legal'
       : 'detail';
-  const statusMove: TabProps['statusMove'] = isEditMode && id
+  // A case made on this page is a saved case too ("Lưu và xuất file" stays here): its stay status goes to the register as well.
+  const statusMove: TabProps['statusMove'] = recordIdSaved
     ? {
         intercept: (status) => {
           if (!caseStayMove(storedStatus, status)) {
@@ -809,7 +812,7 @@ function CaseFormPage() {
         },
         slot: (
           <CaseFormStatusMove
-            caseId={id}
+            caseId={recordIdSaved}
             storedStatus={storedStatus}
             chosenStatus={chosenStayStatus}
             route={stayRoute}

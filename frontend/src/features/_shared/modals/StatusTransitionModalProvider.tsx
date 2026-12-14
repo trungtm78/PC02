@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { IncidentStatus } from "@/shared/enums/generated";
 import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
 import { INCIDENT_STATUS_LABEL } from "@/shared/enums/status-labels";
 import { CatalogSelect } from "@/components/CatalogSelect";
@@ -35,7 +36,7 @@ const INPUT_BASE =
 const LABEL_BASE = "block text-sm font-medium text-slate-700 mb-1";
 const T = incidentStatus.transition;
 /** The statuses that end a suspension because the limitation has run out (L6.3). */
-const EXPIRY_STATUSES = ["TDC_HET_THOI_HIEU", "TDC_HTH_KHONG_KT"];
+const EXPIRY_STATUSES: readonly string[] = [IncidentStatus.TDC_HET_THOI_HIEU, IncidentStatus.TDC_HTH_KHONG_KT];
 
 function getValidTransitions(currentStatus: string): string[] {
   const commandOnly = new Set(["DA_CHUYEN_VU_AN", "DA_NHAP_VU_KHAC"]);
