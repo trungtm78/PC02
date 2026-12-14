@@ -1877,7 +1877,10 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
      * The cards of AC-04: each one is a filter of the list (`filter`), and its number is the number of rows the list
      * shows when it is clicked with the other filters on. Clicking a card replaces what the cards stand for (the tab
      * "Đã lưu trữ", the status, the alert level, linked or not) and keeps every other filter and search tag.
-     * "Quá kỳ rà soát" is listed with 0 and no filter until its condition exists (Task 77): the card is not hidden.
+     * "Quá kỳ rà soát" (Task 77) is the filter `reviewOverdue`: its fixed number depends on when the fixtures were
+     * written (an entry with neither a review nor a decision date is judged from its day of creation), so its numbers
+     * are read off fixtures of their own in `stay-review-filters.database.spec.ts`; here it is held to the rule that
+     * holds for every card, its number is the rows its filter lists.
      */
     describe('the cards (AC-04, AC-75)', () => {
       const CARD_KEYS = [
@@ -1900,8 +1903,13 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
           },
           NOW,
         );
+      /** The numbers of the cards the fixtures here fix by the SPEC: every card but "Quá kỳ rà soát" (see above). */
       const counts = (served: StayListStats) =>
-        Object.fromEntries(served.cards.map((card) => [card.key, card.count]));
+        Object.fromEntries(
+          served.cards
+            .filter((card) => card.key !== 'reviewOverdue')
+            .map((card) => [card.key, card.count]),
+        );
       /** The query of the list once a card is clicked: the card's filter instead of what the cards stand for. */
       const clicked = (
         query: Partial<StayListQuery>,
@@ -1912,6 +1920,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         delete rest.status;
         delete rest.alertLevel;
         delete rest.linked;
+        delete rest.reviewOverdue;
         return { ...rest, ...filter };
       };
       /** At 23:59 on 15/01/2027, read off the fixtures of this block (SPEC BR-10, AC-03, AC-04). */
@@ -1919,7 +1928,6 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         active: 22,
         expiringSoon: 8,
         expired: 1,
-        reviewOverdue: 0,
         unlinked: 21,
         restored: 1,
         archived: 1,
@@ -1965,11 +1973,13 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         ).toEqual(without('other-attrs'));
       });
 
-      it('"Quá kỳ rà soát" answers 0 and no filter until its condition exists (Task 77); the card is still there', async () => {
+      it('"Quá kỳ rà soát" is the filter of the overdue reviews, and its number is the rows that filter lists', async () => {
         const served = await stats();
-        expect(
-          served.cards.find((card) => card.key === 'reviewOverdue'),
-        ).toEqual({ key: 'reviewOverdue', count: 0, filter: null });
+        const card = served.cards.find((c) => c.key === 'reviewOverdue')!;
+        expect(card.filter).toEqual({ reviewOverdue: true });
+        expect(card.count).toBe(
+          (await listed(clicked({}, card.filter!))).length,
+        );
       });
 
       it.each<[string, () => Partial<StayListQuery>]>([
@@ -2005,9 +2015,7 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
           const query = queryOf();
           const served = await stats(query);
           for (const card of served.cards) {
-            const rows = card.filter
-              ? (await listed(clicked(query, card.filter))).length
-              : 0;
+            const rows = (await listed(clicked(query, card.filter!))).length;
             expect({ key: card.key, count: card.count }).toEqual({
               key: card.key,
               count: rows,

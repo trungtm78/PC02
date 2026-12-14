@@ -7,6 +7,7 @@ import {
   StayLimitationMode,
   StayRecordKind,
   StayRegisterKind,
+  StayReviewPeriod,
   type CapDoToiPham,
   type StaySource,
 } from '@prisma/client';
@@ -38,7 +39,8 @@ import {
 import { DUPLICATE_CELLS, duplicateKey } from './stay-entry.rules';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
-import { readStaySettings } from './stay-settings';
+import { reviewOverdueCutoff } from './stay-review.rules';
+import { readStaySettings, type StaySettings } from './stay-settings';
 
 type Tx = Prisma.TransactionClient;
 
@@ -204,7 +206,7 @@ export interface StayListQuery {
   /** These entries only (the rows ticked on the list, for an export); the policy still applies. */
   ids?: readonly string[];
 
-  // Filters of AC-06 (the two review filters come with the reviews). An empty list is no filter.
+  // Filters of AC-06. An empty list is no filter.
   /** Replaces the default status (ACTIVE); the "Đã lưu trữ" tab has no default status. */
   status?: readonly StayEntryStatus[];
   /** The alert level of BR-10, turned into a range of limitation dates at query time: only ACTIVE suspension entries. */
@@ -230,6 +232,10 @@ export interface StayListQuery {
   missingInfo?: boolean;
   officerMissing?: boolean;
   noTeam?: boolean;
+  /** "Quá kỳ rà soát" (BR-13): `true` the ACTIVE entries whose review is overdue, `false` exactly the others. */
+  reviewOverdue?: boolean;
+  /** "Kỳ của lần rà soát gần nhất": the period of the latest review that counts (BR-13). Never-reviewed entries match none. */
+  lastReviewPeriod?: readonly StayReviewPeriod[];
 
   /** One of `STAY_SORT_FIELDS`; anything else is the default order (nearest limitation date first). */
   sortBy?: string;
@@ -424,6 +430,75 @@ function yesNo(
   return [asked ? condition : { NOT: condition }];
 }
 
+/** A review that counts (BR-13): neither a correction nor corrected by one. */
+const VALID_REVIEW: Prisma.StayEntryReviewWhereInput = {
+  correctsReviewId: null,
+  correctedBy: { none: {} },
+};
+
+/** Viet Nam is UTC+7 all year: the instant a Vietnamese calendar day begins is its midnight UTC minus seven hours. */
+const VN_OFFSET_MS = 7 * 3_600_000;
+
+/**
+ * "Quá kỳ rà soát" as a condition (BR-13, AC-54), the rule of `isReviewOverdue` asked of the database: an ACTIVE entry of
+ * the suspension register whose anchor day is on or before the cutoff (`reviewOverdueCutoff`). The anchor is the latest
+ * review that counts; without one the decision date; without that the Vietnamese day the entry was created.
+ *
+ * `overdue = false` is the complement written out, NOT `NOT` of the condition: the decision date is often empty, and a
+ * negated comparison on an empty value is neither true nor false in SQL, so it would drop those entries from BOTH answers.
+ */
+function reviewOverdueWhere(
+  today: Date,
+  periodMonths: number,
+  overdue: boolean,
+): Prisma.StayEntryWhereInput {
+  const cutoff = reviewOverdueCutoff(today, periodMonths);
+  const endOfCutoffDay = new Date(cutoff.getTime() + DAY_MS - VN_OFFSET_MS);
+  const unreviewed: Prisma.StayEntryWhereInput = {
+    reviews: { none: VALID_REVIEW },
+  };
+  if (overdue)
+    return {
+      register: StayRegisterKind.SUSPENSION,
+      status: StayEntryStatus.ACTIVE,
+      OR: [
+        {
+          AND: [
+            { reviews: { some: VALID_REVIEW } },
+            {
+              reviews: {
+                none: { ...VALID_REVIEW, reviewedOn: { gt: cutoff } },
+              },
+            },
+          ],
+        },
+        { AND: [unreviewed, { decisionDate: { lte: cutoff } }] },
+        {
+          AND: [
+            unreviewed,
+            { decisionDate: null },
+            { createdAt: { lt: endOfCutoffDay } },
+          ],
+        },
+      ],
+    };
+  return {
+    OR: [
+      { register: { not: StayRegisterKind.SUSPENSION } },
+      { status: { not: StayEntryStatus.ACTIVE } },
+      { reviews: { some: { ...VALID_REVIEW, reviewedOn: { gt: cutoff } } } },
+      { AND: [unreviewed, { decisionDate: { gt: cutoff } }] },
+      {
+        AND: [
+          unreviewed,
+          { decisionDate: null },
+          { createdAt: { gte: endOfCutoffDay } },
+        ],
+      },
+    ],
+  };
+}
+
 /** A filter of several values: absent or empty is no filter. */
 function oneOf<T>(values: readonly T[] | undefined): { in: T[] } | undefined {
   return values?.length ? { in: [...values] } : undefined;
@@ -572,7 +647,12 @@ function filteredCells(query: StayListQuery): string[] {
       !!query.custodyOfficerId?.length || query.officerMissing !== undefined,
       'custodyOfficerId',
     ],
-    [!!query.decisionDateFrom || !!query.decisionDateTo, 'decisionDate'],
+    [
+      !!query.decisionDateFrom ||
+        !!query.decisionDateTo ||
+        query.reviewOverdue !== undefined,
+      'decisionDate',
+    ],
     [
       !!query.limitationEndsFrom ||
         !!query.limitationEndsTo ||
@@ -632,6 +712,7 @@ export const STAY_CARD_DIMENSIONS = [
   'status',
   'alertLevel',
   'linked',
+  'reviewOverdue',
 ] as const;
 
 export type StayCardFilter = Pick<
@@ -642,9 +723,8 @@ export type StayCardFilter = Pick<
 /**
  * The cards of the suspension register, in the order of AC-04, each as the filter of the list it stands for.
  * "Sắp hết thời hiệu" and "Đã hết thời hiệu" are the alert levels of BR-10 (Xanh+Vàng+Đỏ, and "Đã hết thời hiệu"),
- * which only ACTIVE entries have; "Chưa gắn hồ sơ gốc" keeps the default status of the list. "Quá kỳ rà soát" has no
- * filter yet: the overdue-review condition of BR-13 comes with its own filter (Task 77), until then the card answers 0
- * and is still shown.
+ * which only ACTIVE entries have; "Chưa gắn hồ sơ gốc" keeps the default status of the list. "Quá kỳ rà soát" is the
+ * overdue-review condition of BR-13 (AC-54), the same filter the list takes.
  */
 export const STAY_CARDS = [
   { key: 'active', filter: { status: [StayEntryStatus.ACTIVE] } },
@@ -659,7 +739,7 @@ export const STAY_CARDS = [
     },
   },
   { key: 'expired', filter: { alertLevel: [StayAlertLevel.EXPIRED] } },
-  { key: 'reviewOverdue', filter: null },
+  { key: 'reviewOverdue', filter: { reviewOverdue: true } },
   { key: 'unlinked', filter: { linked: false } },
   { key: 'restored', filter: { status: [StayEntryStatus.RESTORED] } },
   { key: 'archived', filter: { archived: true } },
@@ -750,7 +830,7 @@ export class StayEntryQueryService {
       await this.searchConditions(query, filter),
       query,
       now,
-      async () => (await readStaySettings(this.prisma)).alertThresholds,
+      () => readStaySettings(this.prisma),
     );
     return { policy, filter, where };
   }
@@ -811,15 +891,34 @@ export class StayEntryQueryService {
     search: readonly Record<string, unknown>[],
     query: StayListQuery,
     now: Date,
-    thresholds: () => Promise<AlertThresholds>,
+    settings: () => Promise<StaySettings>,
   ): Promise<Prisma.StayEntryWhereInput> {
+    const today = todayInVietnam(now);
     const where: Prisma.StayEntryWhereInput = {
       AND: [
         readable,
         filter.visible(filteredCells(query)),
         ...(await filterConditions(query, async (levels) =>
-          alertLevelWhere(levels, todayInVietnam(now), await thresholds()),
+          alertLevelWhere(levels, today, (await settings()).alertThresholds),
         )),
+        ...(query.reviewOverdue === undefined
+          ? []
+          : [
+              reviewOverdueWhere(
+                today,
+                (await settings()).reviewPeriodMonths,
+                query.reviewOverdue,
+              ),
+            ]),
+        ...(query.lastReviewPeriod?.length
+          ? [
+              {
+                id: {
+                  in: await this.lastReviewPeriodIds(query.lastReviewPeriod),
+                },
+              },
+            ]
+          : []),
       ],
     };
     noiVaoWhere(where as Record<string, unknown>, search);
@@ -827,10 +926,33 @@ export class StayEntryQueryService {
   }
 
   /**
+   * The entries whose latest review that counts has one of `periods` (BR-13: the latest date, of two of the same day
+   * the one written last; neither a correction nor corrected). A window over the reviews, which Prisma cannot say.
+   */
+  private async lastReviewPeriodIds(
+    periods: readonly StayReviewPeriod[],
+  ): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ entryId: string }[]>(Prisma.sql`
+      SELECT latest."entryId"
+      FROM (
+        SELECT DISTINCT ON (r."entryId") r."entryId", r."period"
+        FROM "stay_entry_reviews" r
+        WHERE r."correctsReviewId" IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM "stay_entry_reviews" c WHERE c."correctsReviewId" = r."id"
+          )
+        ORDER BY r."entryId", r."reviewedOn" DESC, r."createdAt" DESC
+      ) latest
+      WHERE latest."period"::text = ANY(${[...periods]}::text[])
+    `);
+    return rows.map((row) => row.entryId);
+  }
+
+  /**
    * The numbers of the cards (AC-04) and of the two kinds of record (AC-02), in one answer. Each card counts the list
    * of `query` with the card's filter in place of what the cards stand for (`STAY_CARD_DIMENSIONS`), so its number is
    * the number of rows the list shows when it is clicked; a kind of record counts the list as it is filtered now,
-   * with that kind. The policy, the search tags and the thresholds are read once and shared by every count, which
+   * with that kind. The policy, the search tags and the settings are read once and shared by every count, which
    * therefore never counts an entry the person may not see (AC-75).
    */
   async listStats(
@@ -845,11 +967,8 @@ export class StayEntryQueryService {
       query.register,
     ).filter();
     const search = await this.searchConditions(query, filter);
-    let settings: Promise<AlertThresholds> | undefined;
-    const thresholds = () =>
-      (settings ??= readStaySettings(this.prisma).then(
-        (read) => read.alertThresholds,
-      ));
+    let read: Promise<StaySettings> | undefined;
+    const settings = () => (read ??= readStaySettings(this.prisma));
     const count = async (asked: StayListQuery) =>
       this.prisma.stayEntry.count({
         where: await this.whereWithin(
@@ -858,7 +977,7 @@ export class StayEntryQueryService {
           search,
           asked,
           now,
-          thresholds,
+          settings,
         ),
       });
     const others: StayListQuery = { ...query };

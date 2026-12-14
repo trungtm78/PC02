@@ -7,6 +7,7 @@ import {
   StayEntryStatus,
   StayRecordKind,
   StayRegisterKind,
+  StayReviewPeriod,
   StaySource,
   type KetQuaPhucHoiVuViec,
 } from '@/shared/enums/generated';
@@ -143,6 +144,8 @@ export const stayRegister = {
         missingInfo: 'Thiếu thông tin',
         officerMissing: 'Chưa gán cán bộ hoặc cán bộ đã ngừng',
         noTeam: 'Chưa có đơn vị lưu giữ',
+        reviewOverdue: 'Quá kỳ rà soát',
+        lastReviewPeriod: 'Kỳ của lần rà soát gần nhất',
       },
       /** An empty status box is not "all": the server then lists the entries in effect (AC-03). */
       statusDefault: '— Mặc định: Đang hiệu lực —',
@@ -164,6 +167,12 @@ export const stayRegister = {
         [StaySource.FROM_INCIDENT]: 'Từ Vụ việc',
         [StaySource.FROM_CASE]: 'Từ Vụ án',
         [StaySource.LEGACY]: 'Nạp dữ liệu cũ',
+      },
+      /** The period of a review (AC-108). */
+      reviewPeriods: {
+        [StayReviewPeriod.MONTH]: 'Tháng',
+        [StayReviewPeriod.HALF_YEAR]: '6 tháng',
+        [StayReviewPeriod.YEAR]: 'Năm',
       },
       /** A batch has no name to show yet (the import history comes later): the end of its id tells batches apart. */
       batch: (id: string) => `Lượt ${id.slice(-6)}`,

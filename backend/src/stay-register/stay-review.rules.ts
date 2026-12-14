@@ -81,6 +81,25 @@ export function isReviewOverdue(
   );
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The last anchor day that is overdue today, so that the rule of `isReviewOverdue` can be asked of the database as a
+ * condition on dates: an entry is overdue exactly when its anchor (latest review that counts, else the decision date,
+ * else the day it was created) is on or before this day. "Plus N months" cuts back to the last day of a shorter month
+ * (31/01 + 1 month is 28/02) and never goes back as the anchor grows, so the overdue anchors are all the days up to
+ * one; it is found by stepping from the calendar subtraction, a few days at most.
+ */
+export function reviewOverdueCutoff(todayVn: Date, periodMonths: number): Date {
+  const overdue = (anchor: Date) =>
+    todayVn.getTime() > addMonthsKeepingDay(anchor, periodMonths).getTime();
+  let cutoff = addMonthsKeepingDay(todayVn, -periodMonths);
+  while (overdue(new Date(cutoff.getTime() + DAY_MS)))
+    cutoff = new Date(cutoff.getTime() + DAY_MS);
+  while (!overdue(cutoff)) cutoff = new Date(cutoff.getTime() - DAY_MS);
+  return cutoff;
+}
+
 /** A review is dated neither after today nor before the decision that opened the entry (AC-52). */
 export function assertReviewDate(
   reviewedOn: Date,

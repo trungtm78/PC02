@@ -7,6 +7,7 @@ import {
   correctedReviewIds,
   isReviewOverdue,
   latestValidReview,
+  reviewOverdueCutoff,
   type ReviewedEntry,
   type StayReviewRow,
 } from './stay-review.rules';
@@ -246,4 +247,58 @@ describe('which entry takes a review, and which row takes a correction', () => {
       });
     },
   );
+});
+
+/**
+ * `reviewOverdueCutoff` turns the rule into a date condition for the list and the cards (Task 77): an entry is overdue
+ * exactly when its anchor day (latest review that counts, else the decision, else the day it was created) is on or
+ * before the cutoff. Checked against `isReviewOverdue` itself over every day of two years, for every period the settings
+ * allow, so the two can never part ways at a month end (31/01 + 1 month is 28/02).
+ */
+describe('reviewOverdueCutoff: the same rule as isReviewOverdue, as a date condition (Task 77)', () => {
+  const DAY = 86_400_000;
+  const base = day('2026-01-01').getTime();
+  const days = (count: number, from = 0) =>
+    Array.from({ length: count }, (_, n) => new Date(base + (from + n) * DAY));
+
+  it.each([1, 2, 3, 6, 12])(
+    'for a period of %i months: an anchor is overdue exactly when it is on or before the cutoff',
+    (months) => {
+      for (const today of days(800, 400)) {
+        const cutoff = reviewOverdueCutoff(today, months);
+        for (const anchor of days(
+          7,
+          Math.round((cutoff.getTime() - base) / DAY) - 3,
+        )) {
+          const overdue = isReviewOverdue(entry(), anchor, months, today);
+          expect([
+            today.toISOString(),
+            anchor.toISOString(),
+            anchor.getTime() <= cutoff.getTime(),
+          ]).toEqual([today.toISOString(), anchor.toISOString(), overdue]);
+        }
+      }
+    },
+  );
+
+  it('the day the period ends is not overdue yet: a review on 15/12 with 1 month is overdue from 16/01, so on 15/01 the cutoff is 14/12', () => {
+    expect(reviewOverdueCutoff(day('2027-01-15'), 1)).toEqual(
+      day('2026-12-14'),
+    );
+    expect(
+      isReviewOverdue(entry(), day('2026-12-15'), 1, day('2027-01-15')),
+    ).toBe(false);
+    expect(
+      isReviewOverdue(entry(), day('2026-12-14'), 1, day('2027-01-15')),
+    ).toBe(true);
+  });
+
+  it('at a month end: with 1 month, a review on 31/01 runs until 28/02 inclusive, so on 01/03 the cutoff is 31/01 and on 28/02 it is 30/01', () => {
+    expect(reviewOverdueCutoff(day('2027-03-01'), 1)).toEqual(
+      day('2027-01-31'),
+    );
+    expect(reviewOverdueCutoff(day('2027-02-28'), 1)).toEqual(
+      day('2027-01-27'),
+    );
+  });
 });

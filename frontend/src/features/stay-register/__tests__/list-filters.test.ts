@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { StayEntryStatus, StaySource } from '@/shared/enums/generated';
+import { StayEntryStatus, StayReviewPeriod, StaySource } from '@/shared/enums/generated';
 import { STAY_LIST_FILTERS, reversedRanges, stayFilterQuery, type StayFilterValue } from '../list-filters';
 
 const fields = STAY_LIST_FILTERS.all();
 const field = (key: string) => fields.find((f) => f.key === key)!;
 
 describe('the filter panel of the suspension list (AC-06)', () => {
-  it('offers every criterion of AC-06 except the record kind (the tabs) and the two review ones (not built yet)', () => {
+  it('offers every criterion of AC-06 except the record kind (the tabs), the two review ones included', () => {
     expect(fields.map((f) => f.key)).toEqual([
       'status',
       'alertLevel',
@@ -18,6 +18,7 @@ describe('the filter panel of the suspension list (AC-06)', () => {
       'resolutionResultId',
       'source',
       'importBatchId',
+      'lastReviewPeriod',
       'decisionDateFrom',
       'decisionDateTo',
       'limitationEndsFrom',
@@ -28,6 +29,7 @@ describe('the filter panel of the suspension list (AC-06)', () => {
       'missingInfo',
       'officerMissing',
       'noTeam',
+      'reviewOverdue',
     ]);
   });
 
@@ -43,9 +45,10 @@ describe('the filter panel of the suspension list (AC-06)', () => {
       'resolutionResultId',
       'source',
       'importBatchId',
+      'lastReviewPeriod',
     ]);
     expect(fields.filter((f) => f.type === 'date')).toHaveLength(4);
-    expect(fields.filter((f) => f.type === 'fkSelect')).toHaveLength(6);
+    expect(fields.filter((f) => f.type === 'fkSelect')).toHaveLength(7);
   });
 
   it('keeps its own keys in the address, none of those of the tab, page, tags or order', () => {
@@ -58,6 +61,8 @@ describe('the filter panel of the suspension list (AC-06)', () => {
     expect(field('status').options?.map((o) => o.value)).toEqual(Object.values(StayEntryStatus));
     expect(field('source').options?.map((o) => o.value)).toEqual(Object.values(StaySource));
     expect(field('alertLevel').options?.map((o) => o.value)).toEqual(['NONE', 'GREEN', 'YELLOW', 'RED', 'EXPIRED']);
+    expect(field('lastReviewPeriod').options?.map((o) => o.value)).toEqual(Object.values(StayReviewPeriod));
+    expect(field('lastReviewPeriod').options?.map((o) => o.label)).toEqual(['Tháng', '6 tháng', 'Năm']);
     for (const f of fields) {
       for (const option of f.options ?? []) expect(option.label).not.toBe(option.value);
     }
@@ -77,6 +82,7 @@ describe('the filters as the server takes them', () => {
       fileStatusId: ['f1'],
       resolutionResultId: ['r1'],
       importBatchId: ['b1'],
+      lastReviewPeriod: ['MONTH', 'YEAR'],
       decisionDateFrom: '2026-01-01',
       decisionDateTo: '2026-01-31',
       limitationEndsFrom: '2027-01-20',
@@ -87,6 +93,7 @@ describe('the filters as the server takes them', () => {
       missingInfo: 'false',
       officerMissing: 'true',
       noTeam: 'true',
+      reviewOverdue: 'true',
     };
     expect(stayFilterQuery(applied)).toEqual({
       ...applied,
@@ -96,6 +103,7 @@ describe('the filters as the server takes them', () => {
       missingInfo: false,
       officerMissing: true,
       noTeam: true,
+      reviewOverdue: true,
     });
   });
 
@@ -110,6 +118,7 @@ describe('the filters as the server takes them', () => {
       stayFilterQuery({
         status: ['ACTIVE', 'BOGUS', 'ACTIVE'],
         severity: ['nope'],
+        lastReviewPeriod: ['DECADE'],
         crimeId: ['x'.repeat(65), 'ok', 'ok'],
         decisionDateFrom: '2026-02-30',
         decisionDateTo: '05/05/2026',

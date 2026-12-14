@@ -12,6 +12,7 @@ import type {
   StayLimitationMode,
   StayRecordKind,
   StayRegisterKind,
+  StayReviewPeriod,
   StaySource,
 } from '@/shared/enums/generated';
 import type { OfficerAccount } from '@/hooks/useOfficerOptions';
@@ -182,6 +183,10 @@ export interface StayListFilters {
   missingInfo?: boolean;
   officerMissing?: boolean;
   noTeam?: boolean;
+  /** "Quá kỳ rà soát" (BR-13). */
+  reviewOverdue?: boolean;
+  /** The period of the latest review that counts (AC-108). */
+  lastReviewPeriod?: StayReviewPeriod[];
 }
 
 export interface StayListQuery extends StayListFilters {

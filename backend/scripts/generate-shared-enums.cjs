@@ -66,6 +66,7 @@ const SHARED_ENUMS = [
   'StayEntryStatus',
   'StayLimitationMode',
   'StayAlertLevel',
+  'StayReviewPeriod',
   // DocumentType ĐÃ chuyển sang danh mục ĐỘNG (Catalog Registry DOCUMENT_TYPE → Directory),
   // không còn là Prisma enum — bỏ khỏi whitelist (migration 20260627000001).
   'DeadlineRuleStatus',

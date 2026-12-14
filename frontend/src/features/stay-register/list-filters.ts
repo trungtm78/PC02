@@ -2,15 +2,16 @@
  * The filter panel of the suspension register list (AC-06), and what of it is sent to the server.
  *
  * The keys of the panel are those of `ListStayEntriesQueryDto`. Not here: the kind of record (the two tabs are that
- * filter; a second control writing the same choice would be two answers to "which one is in force"), and the two review
- * criteria, which the server does not have yet. Every choice is a type-to-search box (BR-23).
+ * filter; a second control writing the same choice would be two answers to "which one is in force"). The two review
+ * criteria are here: "Quá kỳ rà soát" (yes/no) and the period of the latest review. Every choice is a type-to-search
+ * box (BR-23).
  *
  * The server answers 400 to a value it does not know, so `stayFilterQuery` sends only what it takes: a hand-edited or
  * old address narrows less, it never turns the list into a failure.
  */
 import { createListFilterRegistry, type FilterField } from '@/features/_shared/list-filters/registry';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
-import { StayAlertLevel, StayEntryStatus, StaySource } from '@/shared/enums/generated';
+import { StayAlertLevel, StayEntryStatus, StayReviewPeriod, StaySource } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
 import type { StayListFilters } from './types';
 
@@ -25,6 +26,7 @@ const SEVERAL = [
   'resolutionResultId',
   'source',
   'importBatchId',
+  'lastReviewPeriod',
 ] as const;
 const RANGES = ['decisionDate', 'limitationEnds'] as const;
 const YES_NO = [
@@ -34,6 +36,7 @@ const YES_NO = [
   'missingInfo',
   'officerMissing',
   'noTeam',
+  'reviewOverdue',
 ] as const;
 
 type Several = (typeof SEVERAL)[number];
@@ -57,6 +60,7 @@ const CODES: Partial<Record<Several, { value: string; label: string }[]>> = {
   alertLevel: wordsOf(StayAlertLevel, F.alertLevels),
   severity: [...CAP_DO_TOI_PHAM_OPTIONS],
   source: wordsOf(StaySource, F.sources),
+  lastReviewPeriod: wordsOf(StayReviewPeriod, F.reviewPeriods),
 };
 
 const yesNo = (yes: string, no: string) => [
@@ -91,6 +95,7 @@ export const STAY_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().reg
   several('resolutionResultId', 'ket_qua', 'filter-ket-qua'),
   several('source', 'nguon', 'filter-nguon'),
   several('importBatchId', 'luot_nhap', 'filter-luot-nhap'),
+  several('lastReviewPeriod', 'ky_ra_soat', 'filter-ky-ra-soat'),
   field('decisionDateFrom', 'date', 'qd_tu', 'filter-qd-tu'),
   field('decisionDateTo', 'date', 'qd_den', 'filter-qd-den'),
   field('limitationEndsFrom', 'date', 'het_han_tu', 'filter-het-han-tu'),
@@ -101,6 +106,7 @@ export const STAY_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().reg
   field('missingInfo', 'fkSelect', 'thieu_tt', 'filter-thieu-tt', yesNo(F.yes, F.no)),
   field('officerMissing', 'fkSelect', 'thieu_can_bo', 'filter-thieu-can-bo', yesNo(F.yes, F.no)),
   field('noTeam', 'fkSelect', 'chua_co_don_vi', 'filter-chua-co-don-vi', yesNo(F.yes, F.no)),
+  field('reviewOverdue', 'fkSelect', 'qua_ky_ra_soat', 'filter-qua-ky-ra-soat', yesNo(F.yes, F.no)),
 ]);
 
 /** A day of the calendar written `YYYY-MM-DD` (31/02 is not one). */

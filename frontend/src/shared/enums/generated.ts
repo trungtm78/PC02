@@ -326,6 +326,13 @@ export const StayAlertLevel = {
 } as const;
 export type StayAlertLevel = (typeof StayAlertLevel)[keyof typeof StayAlertLevel];
 
+export const StayReviewPeriod = {
+  MONTH: 'MONTH',
+  HALF_YEAR: 'HALF_YEAR',
+  YEAR: 'YEAR',
+} as const;
+export type StayReviewPeriod = (typeof StayReviewPeriod)[keyof typeof StayReviewPeriod];
+
 export const DeadlineRuleStatus = {
   draft: 'draft',
   submitted: 'submitted',

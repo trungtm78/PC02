@@ -4,6 +4,7 @@ import {
   StayEntryStatus,
   StayRecordKind,
   StayRegisterKind,
+  StayReviewPeriod,
   StaySource,
 } from '@prisma/client';
 import { applyDecorators } from '@nestjs/common';
@@ -164,6 +165,11 @@ export class ListStayEntriesQueryDto {
   @YesNo() officerMissing?: boolean;
   /** "Chưa có đơn vị lưu giữ". */
   @YesNo() noTeam?: boolean;
+  /** "Quá kỳ rà soát" (BR-13, AC-54). */
+  @YesNo() reviewOverdue?: boolean;
+  /** "Kỳ của lần rà soát gần nhất" (AC-108). */
+  @ManyOf(Object.values(StayReviewPeriod))
+  lastReviewPeriod?: StayReviewPeriod[];
 
   // ── Sorting (AC-03, AC-05) ──
   @IsOptional() @IsIn(STAY_SORT_FIELDS) sortBy?: string;
