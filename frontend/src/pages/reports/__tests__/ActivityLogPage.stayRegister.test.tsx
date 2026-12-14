@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { auditLogToEntry } from '../ActivityLogPage';
+import { auditLogToEntry } from '../activity-log-entry';
 
 const row = (action: string, subject: string) => ({
   id: 'a1',

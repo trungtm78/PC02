@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { auditLogToEntry } from '../ActivityLogPage';
+import { auditLogToEntry } from '../activity-log-entry';
 
 describe('auditLogToEntry — Vietnamese label translation', () => {
   it('translates user role name to Vietnamese (INVESTIGATOR → Điều tra viên)', () => {

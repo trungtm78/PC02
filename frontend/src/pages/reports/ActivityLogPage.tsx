@@ -1,11 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState, useEffect, useCallback } from "react";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
 import { LoadErrorBanner } from "@/components/shared/LoadErrorBanner";
 import { soLieuHienThi } from "@/lib/soLieuHienThi";
-import { getRoleLabel } from "@/shared/enums/role-labels";
-import { getAuditActionLabel } from "@/shared/enums/audit-action-labels";
+import { auditLogToEntry, formatAuditValue, type ActionType, type LogEntry, type ObjectType } from "./activity-log-entry";
 import { getFieldLabel } from "@/shared/enums/audit-field-labels";
 import { today, toDateInput, formatVNDateTime } from "../../lib/dates";
 import { OTimKiemThe, DanhSachThe, useTheTimKiem } from "@/components/shared/ListPageShell";
@@ -38,17 +36,6 @@ import {
   Info,
 } from "lucide-react";
 
-type ActionType = "create" | "update" | "delete" | "export" | "approve" | "transfer" | "view";
-type ObjectType =
-  | "complaint"
-  | "denunciation"
-  | "case"
-  | "document"
-  | "user"
-  | "suspensionEntry"
-  | "discontinuationEntry"
-  | "stayImport";
-
 const OBJECT_TYPE_LABELS: Record<ObjectType, string> = {
   complaint: "Khiếu nại",
   denunciation: "Tố cáo",
@@ -60,33 +47,6 @@ const OBJECT_TYPE_LABELS: Record<ObjectType, string> = {
   stayImport: "Lượt nhập sổ",
 };
 
-interface LogEntry {
-  id: string;
-  timestamp: string;
-  user: string;
-  userId: string;
-  userRole: string;
-  actionType: ActionType;
-  actionLabel: string;
-  objectType: ObjectType;
-  objectId: string;
-  objectLabel: string;
-  description: string;
-  ipAddress: string;
-  details?: {
-    before?: Record<string, any>;
-    after?: Record<string, any>;
-    metadata?: Record<string, any>;
-    // v0.29: backend computeFieldDiff result attached to each row
-    changedFields?: Array<{
-      field: string;
-      oldValue: unknown;
-      newValue: unknown;
-      changeType: 'added' | 'removed' | 'modified';
-    }>;
-  };
-}
-
 interface FilterData {
   quickSearch: string;
   fromDate: string;
@@ -94,82 +54,6 @@ interface FilterData {
   user: string;
   actionType: string;
   objectType: string;
-}
-
-// v0.30: Format an audit field value for human display in the inline diff.
-// null/undefined → "—", string → as-is, Date string ISO → as-is, object → JSON.
-export function formatAuditValue(v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
-}
-
-// Map AuditLog from API to local LogEntry shape
-export function auditLogToEntry(log: any): LogEntry {
-  const actionMap: Record<string, ActionType> = {
-    CASE_CREATED: "create",
-    CASE_UPDATED: "update",
-    CASE_DELETED: "delete",
-    PETITION_CREATED: "create",
-    PETITION_UPDATED: "update",
-    PETITION_DELETED: "delete",
-    INCIDENT_CREATED: "create",
-    INCIDENT_UPDATED: "update",
-    INCIDENT_DELETED: "delete",
-    USER_LOGIN: "view",
-    USER_LOGOUT: "view",
-    DOCUMENT_UPLOADED: "create",
-    DOCUMENT_DELETED: "delete",
-    STAY_ENTRY_CREATED: "create",
-    STAY_RECORD_CREATED_FROM_ENTRY: "create",
-    STAY_ENTRY_UPDATED: "update",
-    STAY_ENTRY_LIMITATION_ADJUSTED: "update",
-    STAY_ENTRY_REVIEW_CORRECTED: "update",
-    STAY_ENTRY_DELETED: "delete",
-    STAY_ENTRY_DELETED_WITH_DATA: "delete",
-    STAY_ENTRIES_EXPORTED: "export",
-  };
-  const objectTypeMap: Record<string, ObjectType> = {
-    Case: "case",
-    Petition: "complaint",
-    Incident: "denunciation",
-    Document: "document",
-    User: "user",
-    SuspensionEntry: "suspensionEntry",
-    DiscontinuationEntry: "discontinuationEntry",
-    StayImportBatch: "stayImport",
-  };
-
-  const action = log.action ?? "";
-  const subject = log.subject ?? "";
-  const userName = log.user
-    ? `${log.user.firstName ?? ""} ${log.user.lastName ?? ""}`.trim() || log.user.username || log.user.email || ""
-    : "Hệ thống";
-
-  return {
-    id: log.id,
-    timestamp: log.createdAt ?? "",
-    user: userName,
-    userId: log.userId ?? "",
-    userRole: getRoleLabel(log.user?.role?.name),
-    actionType: actionMap[action] ?? "view",
-    actionLabel: getAuditActionLabel(action),
-    objectType: objectTypeMap[subject] ?? "case",
-    objectId: log.subjectId ?? "",
-    objectLabel: `${subject} ${log.subjectId?.slice(0, 8) ?? ""}`,
-    description: getAuditActionLabel(action),
-    ipAddress: log.ipAddress ?? "",
-    details: (log.metadata || log.changedFields) ? {
-      metadata: log.metadata,
-      // v0.29: backend now attaches changedFields[] computed from before/after diff
-      changedFields: log.changedFields,
-    } : undefined,
-  };
 }
 
 export default function ActivityLogPage() {
@@ -214,32 +98,35 @@ export default function ActivityLogPage() {
     [theBat, tkKey, filters.quickSearch],
   );
 
-  const fetchLogs = useCallback(async () => {
-    try {
-      const params = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        offset: String((page - 1) * PAGE_SIZE),
+  const fetchLogs = useCallback(() => {
+    const params = new URLSearchParams({
+      limit: String(PAGE_SIZE),
+      offset: String((page - 1) * PAGE_SIZE),
+    });
+    // v0.29: backend uses dateFrom/dateTo (ISO 8601) — fix mismatch with v0.28
+    if (filters.fromDate) params.set("dateFrom", filters.fromDate);
+    if (filters.toDate) params.set("dateTo", filters.toDate);
+    if (filters.actionType) params.set("action", filters.actionType.toUpperCase());
+    // Tìm ở máy chủ: thẻ (cờ bật) hoặc `search` cũ.
+    ganThamSoTim(params);
+    // State is set only once the server has answered: nothing is set while the effect below runs.
+    return api
+      .get(`/audit-logs?${params}`)
+      .then((res) => {
+        setLoadError("");
+        const data = res.data.data ?? res.data ?? [];
+        setAllData(Array.isArray(data) ? data.map(auditLogToEntry) : []);
+      })
+      .catch((e: unknown) => {
+        // KHÔNG biến "không hỏi được máy chủ" thành "không có gì cả": mảng rỗng làm mọi thẻ thống
+        // kê ra số 0, và số 0 đọc như một câu trả lời. Giữ lỗi lại để giao diện nói ra.
+        setAllData([]);
+        setLoadError(extractApiError(e, "Không tải được dữ liệu. Vui lòng thử lại.").messages.join(", "));
       });
-      // v0.29: backend uses dateFrom/dateTo (ISO 8601) — fix mismatch with v0.28
-      if (filters.fromDate) params.set("dateFrom", filters.fromDate);
-      if (filters.toDate) params.set("dateTo", filters.toDate);
-      if (filters.actionType) params.set("action", filters.actionType.toUpperCase());
-      // Tìm ở máy chủ: thẻ (cờ bật) hoặc `search` cũ.
-      ganThamSoTim(params);
-      setLoadError("");
-      const res = await api.get(`/audit-logs?${params}`);
-      const data = res.data.data ?? res.data ?? [];
-      setAllData(Array.isArray(data) ? data.map(auditLogToEntry) : []);
-    } catch (e) {
-      // KHÔNG biến "không hỏi được máy chủ" thành "không có gì cả": mảng rỗng làm mọi thẻ thống
-      // kê ra số 0, và số 0 đọc như một câu trả lời. Giữ lỗi lại để giao diện nói ra.
-      setAllData([]);
-      setLoadError(extractApiError(e, "Không tải được dữ liệu. Vui lòng thử lại.").messages.join(", "));
-    }
   }, [page, filters.fromDate, filters.toDate, filters.actionType, ganThamSoTim]);
 
   useEffect(() => {
-    fetchLogs();
+    void fetchLogs();
   }, [fetchLogs]);
 
   // Lọc trên trang đã tải chỉ còn cho hai ô chọn nâng cao (người/loại đối tượng). Ô tìm KHÔNG lọc lại
