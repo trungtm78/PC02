@@ -405,9 +405,18 @@ async function unlinkedIds(
  * The ids of the rows in force whose record is deleted or no longer in the status of the register (AC-67, AC-103): the
  * entry and its record have diverged. Judged on the record now; nothing is stored.
  */
-async function divergentIds(
-  rows: readonly StayJudgedRow[],
-  reader: StayRowReader,
+export async function divergentIds(
+  rows: readonly Pick<
+    StayJudgedRow,
+    | 'id'
+    | 'register'
+    | 'recordKind'
+    | 'status'
+    | 'incidentId'
+    | 'caseId'
+    | 'archivedAt'
+  >[],
+  reader: Pick<StayRowReader, 'recordStates'>,
 ): Promise<Set<string>> {
   const live = rows.filter(
     (row) =>

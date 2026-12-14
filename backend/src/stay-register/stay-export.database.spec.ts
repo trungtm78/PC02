@@ -889,6 +889,46 @@ run('Excel exports of the stay registers on PostgreSQL', () => {
       expect(sheets['Rà soát'].rows[0][4]).toBe(`${tag} review text`);
     });
 
+    it('says "Lệch với hồ sơ gốc" of an entry whose record has left the status, as the list does (AC-103, AC-117)', async () => {
+      const made: { entry: string; record: string }[] = [];
+      for (const [name, status] of [
+        ['kept', 'TAM_DINH_CHI'],
+        ['left', 'DANG_DIEU_TRA'],
+      ] as const) {
+        const record = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${name}`,
+            status,
+            assignedTeamId: id.A,
+            caseProvenance: 'DIRECT_DISCOVERY',
+          },
+        });
+        const entry = await make(`Z-${name}`, {
+          code: `${tag}Z-${name}`,
+          source: 'FROM_CASE',
+          caseId: record.id,
+        });
+        made.push({ entry: entry.id, record: record.id });
+      }
+      try {
+        const sheet = (await book('full', 'full', { tk: [`ma~${tag}Z-`] }))[
+          'Vụ án'
+        ];
+        const cell = (name: string) =>
+          sheet.rows.find(
+            (r) => r[sheet.header.indexOf('Mã')] === `${tag}Z-${name}`,
+          )![sheet.header.indexOf('Lệch với hồ sơ gốc')];
+        expect([cell('kept'), cell('left')]).toEqual(['Không', 'Có']);
+      } finally {
+        await scratch.db.stayEntry.deleteMany({
+          where: { id: { in: made.map((m) => m.entry) } },
+        });
+        await scratch.db.case.deleteMany({
+          where: { id: { in: made.map((m) => m.record) } },
+        });
+      }
+    });
+
     it('hides what the case hides, in the file in full too', async () => {
       const sheets = await book('full', 'full', own());
       const sheet = sheets['Vụ án'];

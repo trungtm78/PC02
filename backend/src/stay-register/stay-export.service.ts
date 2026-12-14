@@ -41,6 +41,7 @@ import {
   StayEntryQueryService,
   type StayListQuery,
 } from './stay-entry-query.service';
+import { divergentIds, stayRowReader } from './stay-list-rows';
 import { STAY_AUDIT } from './stay-register.codes';
 import type { StayActor } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
@@ -198,8 +199,13 @@ export class StayExportService {
           select: FULL_ENTRY_SELECT,
         });
         const mask = await plan.maskOf(found.map((row) => row.caseId));
+        // "Lệch với hồ sơ gốc" is judged on the record now, as the list does: the stored column is never written.
+        const diverged = await divergentIds(
+          found,
+          stayRowReader(this.prisma, () => Promise.resolve(false)),
+        );
         return found.map((row) => ({
-          ...mask.apply(row),
+          ...mask.apply({ ...row, divergesFromRecord: diverged.has(row.id) }),
           maskedCells: mask.hiddenCells(row.caseId),
         }));
       },

@@ -27,6 +27,7 @@ export const FULL_ENTRY_SELECT = {
   register: true,
   recordKind: true,
   caseId: true,
+  incidentId: true,
   source: true,
   sequenceNo: true,
   status: true,
