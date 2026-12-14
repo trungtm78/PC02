@@ -204,6 +204,8 @@ interface HostRecord {
   shared: SharedValues;
   /** The legacy column that holds the last day of the limitation. */
   limitation: Date | null;
+  /** How far the handover of an incident has come; `null` for a case. */
+  intakeStage: IncidentIntakeStage | null;
 }
 
 /** The cells a merge or an attachment may change on an entry besides the limitation, for history and the snapshot. */
@@ -1572,7 +1574,6 @@ export class StayLinkService {
         where: { id: recordId, deletedAt: null },
       });
       if (!row) refuseMissingRecord(kind);
-      assertIncidentReceived(row);
       return {
         kind,
         id: row.id,
@@ -1587,6 +1588,7 @@ export class StayLinkService {
           receivedOn: calendarDay(row.ngayTiepNhanNguonTin),
         },
         limitation: row.ngayHetThoiHieuVV,
+        intakeStage: row.intakeStage,
       };
     }
     const row = await tx.case.findFirst({
@@ -1607,6 +1609,7 @@ export class StayLinkService {
         receivedOn: calendarDay(row.receiveDate),
       },
       limitation: row.ngayHetThoiHieu,
+      intakeStage: null,
     };
   }
 
@@ -1628,8 +1631,9 @@ export class StayLinkService {
 
   /**
    * The record is within the person's write scope, and a case that hides its code, name or limitation from them is not
-   * one they take an entry to. Judged BEFORE anything else is said about the record (its status, whether it has an entry
-   * in force): a refusal of those would tell what the person may not know (M-1, BR-18).
+   * one they take an entry to. Judged BEFORE anything else is said about the record (that its handover is not received,
+   * its status, whether it has an entry in force): a refusal of those would tell what the person may not know (M-1,
+   * BR-18). An incident within reach must have been received.
    */
   private async assertHostWithinReach(
     tx: Tx,
@@ -1661,6 +1665,7 @@ export class StayLinkService {
           'Protected native field write: limitationEndsOn',
         );
     }
+    assertIncidentReceived(host);
   }
 
   /**

@@ -863,6 +863,32 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
   describe('nothing about a record is told before the person may change it (M-1, BR-18)', () => {
     const asBOnly = async (promise: Promise<unknown>) => refusal(promise);
 
+    it('an unreceived incident outside the write scope is a 403, with nothing about its intake', async () => {
+      const record = await incident({
+        assignedTeamId: id.A,
+        intakeStage: 'CHO_NHAN',
+      });
+      const e = await entry({ recordKind: 'INCIDENT', assignedTeamId: id.B });
+      const input = attachInput(e, record.id);
+
+      for (const attempt of [
+        () => service.attach(actor(), teamBOnly(), e.id, input, NOW),
+        () => service.compare(actor(), teamBOnly(), e.id, record.id),
+        () =>
+          service.merge(
+            actor(),
+            teamBOnly(),
+            e.id,
+            { ...input, targetExpectedUpdatedAt: e.updatedAt },
+            NOW,
+          ),
+      ]) {
+        const r = await asBOnly(attempt());
+        expect(r.status).toBe(403);
+        expect(JSON.stringify(r)).not.toContain('CHO_NHAN');
+      }
+    });
+
     it('attach: a record outside the write scope is a 403 whatever its status', async () => {
       const record = await caseRecord({
         assignedTeamId: id.A,

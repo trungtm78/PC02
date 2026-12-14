@@ -859,7 +859,9 @@ function assertUnchanged(
  * the door locked, so a handoff sent between a caller's read and the lock refuses too, whoever the caller is. The one
  * place that code is raised.
  */
-export function assertIncidentReceived(incident: Incident): void {
+export function assertIncidentReceived(
+  incident: Pick<Incident, 'intakeStage'>,
+): void {
   const { intakeStage } = incident;
   if (intakeStage !== null && intakeStage !== IncidentIntakeStage.DA_NHAN)
     throw new StayRuleError(STAY_ERROR.RECORD_NOT_RECEIVED, {
