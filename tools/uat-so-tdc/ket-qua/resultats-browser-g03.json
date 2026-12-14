@@ -1,0 +1,1354 @@
+{
+ "at": "2026-12-14T23:01:58.348Z",
+ "group": "g03",
+ "database": "pc02_uat_so_tdc_ui2b",
+ "count": {
+  "PASS (adapter)": 13,
+  "PASS": 10,
+  "FAIL": 1,
+  "NGHI SAI KỊCH BẢN": 5
+ },
+ "results": [
+  {
+   "id": "SDC-03-01",
+   "title": "Tạm đình chỉ một Vụ việc đang xác minh: Vụ việc đổi trạng thái và sổ có đúng một bản ghi",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter or column for the code of the source record (SPEC AC-06 lists none): the entry was reached by its own code / from the record, uniqueness read by SQL",
+   "checks": [
+    {
+     "name": "the notice says \"Đã tạm đình chỉ, mã sổ TDC-2026-…\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the row turns \"Tạm đình chỉ\" in place, without a reload",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident card \"Tạm đình chỉ\" rose by exactly 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds exactly one entry of the incident, \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register lists that one row under its code",
+     "status": "PASS"
+    },
+    {
+     "name": "its source is \"Từ Vụ việc\": the Nguồn filter keeps it for that value only",
+     "status": "PASS"
+    },
+    {
+     "name": "the register card \"Đang hiệu lực\" rose by exactly 1",
+     "status": "PASS"
+    },
+    {
+     "name": "status \"Đang hiệu lực\", \"Trạng thái trước: Đang xác minh\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "decision number and day",
+     "status": "PASS"
+    },
+    {
+     "name": "reason, basis article and basis words",
+     "status": "PASS"
+    },
+    {
+     "name": "class \"Nghiêm trọng\", unit T1, officer cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "limitation day 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "the history tab is read",
+     "status": "PASS"
+    },
+    {
+     "name": "the history tab draws without a load error",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident status history has \"Đang xác minh\" to \"Tạm đình chỉ\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the entry does not say where it came from: \"Nguồn\" can only be read through the list filter",
+    "the incident list shows the current month by default: VV-XM-1 (received 02/02/2026) is not on screen until the period is widened"
+   ],
+   "at": "2026-12-14T17:33:33.556Z"
+  },
+  {
+   "id": "SDC-03-02",
+   "title": "Nút Tạm đình chỉ chỉ có ở các trạng thái được phép và nhớ đúng trạng thái trước",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "PC: suspended with a register code",
+     "status": "PASS"
+    },
+    {
+     "name": "QH: suspended with a register code",
+     "status": "PASS"
+    },
+    {
+     "name": "PC: the incident is \"Tạm đình chỉ\" with one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "PC: the entry says \"Trạng thái trước: Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "QH: the incident is \"Tạm đình chỉ\" with one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "QH: the entry says \"Trạng thái trước: Quá hạn\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a resolved incident has no \"Tạm đình chỉ\" on its form",
+     "status": "PASS"
+    },
+    {
+     "name": "the resolved incident is on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "and it offers no \"Tạm đình chỉ\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T17:22:20.805Z"
+  },
+  {
+   "id": "SDC-03-04",
+   "title": "Hộp thoại Tạm đình chỉ điền sẵn những gì Vụ việc đã có và đặt mặc định hợp lý",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the dialog has every cell of the data list",
+     "status": "PASS"
+    },
+    {
+     "name": "class \"Nghiêm trọng\" filled from the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "offence day 20/01/2026 filled from the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "custody unit defaults to T1, officer to cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "the limitation day 20/01/2036 with its explanation is shown before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "number and day of decision are empty",
+     "status": "PASS"
+    },
+    {
+     "name": "and are marked required",
+     "status": "PASS"
+    },
+    {
+     "name": "suspend-custody-team: a type-to-search box that finds \"to cong tac\" without accents",
+     "status": "PASS"
+    },
+    {
+     "name": "the unit box offers only units cb1 may write (nothing of T2 or T10)",
+     "status": "PASS"
+    },
+    {
+     "name": "suspend-custody-officer: a type-to-search box that finds \"nguyen van\" without accents",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T16:57:39.857Z"
+  },
+  {
+   "id": "SDC-03-05",
+   "title": "Hộp thoại Tạm đình chỉ thiếu ô bắt buộc: lỗi cạnh ô, không ghi gì",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter or column for the code of the source record (SPEC AC-06 lists none): the entry was reached by its own code / from the record, uniqueness read by SQL",
+   "checks": [
+    {
+     "name": "round 3, no reason: the dialog stays, the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3, no reason: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3, no reason: no other cell is marked",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1, no decision number: the dialog stays, the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1, no decision number: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1, no decision number: no other cell is marked",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no decision day: the dialog stays, the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no decision day: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no decision day: no other cell is marked",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4, no basis: the dialog stays, the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4, no basis: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4, no basis: no other cell is marked",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5, decision day tomorrow: the dialog stays, the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5, decision day tomorrow: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5, decision day tomorrow: no other cell is marked",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6, decision day before the receipt: the dialog stays, the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6, decision day before the receipt: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6, decision day before the receipt: no other cell is marked",
+     "status": "PASS"
+    },
+    {
+     "name": "after closing, the incident is still \"Đang xác minh\" and the register has no entry of it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T17:22:33.803Z"
+  },
+  {
+   "id": "SDC-03-06",
+   "title": "Người có quyền xem sổ thấy liên kết tới bản ghi và dải trên form Vụ việc",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the notice has the register code and a link to the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the link opens the entry of this incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident form has the band \"Đang tạm đình chỉ, bản ghi sổ TDC-2026-00187\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the band opens that very entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry links back to the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "and it opens that incident",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T16:58:21.690Z"
+  },
+  {
+   "id": "SDC-03-07",
+   "title": "Người không có quyền xem sổ vẫn tạm đình chỉ được nhưng không thấy liên kết và dải",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter or column for the code of the source record (SPEC AC-06 lists none): the entry was reached by its own code / from the record, uniqueness read by SQL",
+   "checks": [
+    {
+     "name": "kq (no right on the register) saves the dialog",
+     "status": "PASS"
+    },
+    {
+     "name": "the notice has the code but no link",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident form has no band to the register",
+     "status": "PASS"
+    },
+    {
+     "name": "qt finds the entry in the suspension register, in force",
+     "status": "PASS"
+    },
+    {
+     "name": "its custody unit is T10",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T16:58:48.645Z"
+  },
+  {
+   "id": "SDC-03-08",
+   "title": "Tạm đình chỉ Vụ việc đã có bản ghi đang hiệu lực bị từ chối và dẫn tới bản ghi đó",
+   "status": "PASS (adapter)",
+   "adapter": "the commands sent straight to the server are run by the HTTP half of this scenario; the register has no filter for the code of the source record: the entry is found by its own code and counted by SQL",
+   "checks": [
+    {
+     "name": "the screen of an incident already suspended has no \"Tạm đình chỉ\" button",
+     "status": "PASS"
+    },
+    {
+     "name": "and its band names the entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the register lists the entry, the only one of the incident",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:54:07.693Z"
+  },
+  {
+   "id": "SDC-03-09",
+   "title": "Vụ việc vừa bị người khác đổi thì hộp thoại báo \"Hồ sơ đã thay đổi\" và không ghi gì",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: tt1 changed the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 is told \"Hồ sơ đã thay đổi\" and asked to reload",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing was written: still \"Đang xác minh\", no entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the change of tt1 is still there",
+     "status": "PASS"
+    },
+    {
+     "name": "after reloading cb1 suspends it; exactly one entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the change of tt1 survived the suspension",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T16:59:15.089Z"
+  },
+  {
+   "id": "SDC-03-10",
+   "title": "Vụ việc có ô Phân loại tội phạm: lưu, hiện lại và lọc danh sách theo phân loại",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "a type-to-search box with exactly the four classes",
+     "status": "PASS"
+    },
+    {
+     "name": "typing without accents finds \"Đặc biệt nghiêm trọng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the form saves",
+     "status": "PASS"
+    },
+    {
+     "name": "reopened, the form shows \"Đặc biệt nghiêm trọng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the filtered list holds the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "every row shown has that class",
+     "status": "PASS"
+    },
+    {
+     "name": "the total line agrees with the rows",
+     "status": "PASS"
+    },
+    {
+     "name": "the box can be emptied and saved",
+     "status": "PASS"
+    },
+    {
+     "name": "reopened, it is still empty",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T16:59:51.910Z"
+  },
+  {
+   "id": "SDC-03-11",
+   "title": "Vụ án đã nhận quản trị: hành động Tạm đình chỉ mới trình thì sổ chưa có bản ghi, Vụ án chưa đổi",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter or column for the code of the source record: \"no entry of the case\" was read by SQL",
+   "checks": [
+    {
+     "name": "the action form has the register group: class, offence day, custody unit and officer, file status, accused",
+     "status": "PASS"
+    },
+    {
+     "name": "the limitation day 05/05/2030 is shown while the cells are filled (AC-15)",
+     "status": "PASS"
+    },
+    {
+     "name": "the draft is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the action is submitted",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is still \"Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the case shows \"Đang chờ duyệt: Tạm đình chỉ điều tra vụ án\" (SPEC L2 step 7)",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds no entry of the case",
+     "status": "PASS"
+    },
+    {
+     "name": "the first screen with work awaiting approval offers \"Chờ thẩm định\" to tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "its list holds this case",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "a case taken over by governance has no \"Tạm đình chỉ\" button on its page: the person has to open its legal actions tab and choose the action there"
+   ],
+   "at": "2026-12-14T20:08:59.095Z"
+  },
+  {
+   "id": "SDC-03-12",
+   "title": "Hành động Tạm đình chỉ được duyệt và thực thi: sổ có bản ghi kèm trạng thái, giai đoạn trước và bị can",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1 approves and executes the action",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly one suspension entry of the case",
+     "status": "PASS"
+    },
+    {
+     "name": "the person who executed is shown a link to the new entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the link opens that very entry",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đang hiệu lực\", \"Trạng thái trước: Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "number \"08/QĐ-TĐC\" of 09/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "the previous phase stored is the initial one",
+     "status": "PASS"
+    },
+    {
+     "name": "and the entry says the previous phase",
+     "status": "PASS"
+    },
+    {
+     "name": "the \"Bị can\" tab holds the two chosen accused",
+     "status": "PASS"
+    },
+    {
+     "name": "its source is \"Từ Vụ án\" (the Nguồn filter)",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Tạm đình chỉ\" and no \"Đang chờ duyệt\" label is left",
+     "status": "PASS"
+    },
+    {
+     "name": "the case page has a band that leads to the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 sees the action as executed",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:03:24.678Z"
+  },
+  {
+   "id": "SDC-03-13",
+   "title": "Hành động Tạm đình chỉ bị từ chối duyệt: không có bản ghi sổ, nhãn chờ duyệt mất",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter for the code of the source record: read by SQL",
+   "checks": [
+    {
+     "name": "tt1 refuses the action with the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is still \"Đang điều tra\" with no \"Đang chờ duyệt\" label",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds no entry of the case, in any status",
+     "status": "PASS"
+    },
+    {
+     "name": "the suspension cells of the case did not change (number, day, times)",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T17:37:37.525Z"
+  },
+  {
+   "id": "SDC-03-14",
+   "title": "Vụ án đang có hành động Tạm đình chỉ chờ duyệt: người khác không trình thêm được",
+   "status": "FAIL",
+   "checks": [
+    {
+     "name": "the second submission is refused with words that say an action is already waiting for approval",
+     "status": "FAIL",
+     "detail": " || Chưa đủ điều kiện thực hiện EXACT_APPROVAL_REQUIRED Hồ sơ cần bổ sung: decision.number, decision.date, decision.issuer, decision.signatory, decision.legalBasis, decision.sourceDocumentId, expectedUpdatedAt, requestKey"
+    },
+    {
+     "name": "the list of actions holds one suspension waiting for approval only",
+     "status": "FAIL",
+     "detail": "[[\"SUSPEND_INITIAL\",\"SUBMITTED\"],[\"SUSPEND_INITIAL\",\"SUBMITTED\"]]"
+    },
+    {
+     "name": "the register holds no entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:04:04.379Z"
+  },
+  {
+   "id": "SDC-03-15",
+   "title": "Đình chỉ một Vụ án đang điều tra bằng hành động pháp lý: Sổ đình chỉ có bản ghi",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter for the code of the source record: the counts were read by SQL",
+   "checks": [
+    {
+     "name": "cb1 submits the discontinuation",
+     "status": "PASS"
+    },
+    {
+     "name": "before the execution the discontinuation register holds nothing of the case",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 approves and executes it",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly one entry \"Đang hiệu lực\" in the discontinuation register, code DC-2026-…",
+     "status": "PASS"
+    },
+    {
+     "name": "no entry in the suspension register",
+     "status": "PASS"
+    },
+    {
+     "name": "the list says \"Còn thời hiệu tới 10/10/2027\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Trạng thái trước: Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its source is \"Từ Vụ án\" (the Nguồn filter)",
+     "status": "PASS"
+    },
+    {
+     "name": "the case holds the number \"03/QĐ-ĐC\" of 08/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "and its form reads them",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T18:03:07.018Z"
+  },
+  {
+   "id": "SDC-03-16",
+   "title": "Vụ án chưa nhận quản trị: tạm đình chỉ và đình chỉ qua hộp thoại, lưu là có bản ghi ngay",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter for the code of the source record: each entry was found by its own code",
+   "checks": [
+    {
+     "name": "saving the suspension says the register code",
+     "status": "PASS"
+    },
+    {
+     "name": "VA-A is \"Tạm đình chỉ\" at once, with no approval",
+     "status": "PASS"
+    },
+    {
+     "name": "saving the discontinuation says the register code",
+     "status": "PASS"
+    },
+    {
+     "name": "VA-B is \"Đình chỉ\" at once",
+     "status": "PASS"
+    },
+    {
+     "name": "one entry in force in each register",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00185: \"Trạng thái trước: Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "DC-2026-00012: \"Trạng thái trước: Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "after VA-A is taken over, the entry is kept as it was",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Phục hồi\" now drafts the legal action of the case and leads to it",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing is restored before the approval: the case stays \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is still in force",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:05:01.203Z"
+  },
+  {
+   "id": "SDC-03-17",
+   "title": "Từ Sổ: \"Thêm từ Vụ việc\" và \"Thêm từ Vụ án\" chỉ liệt kê hồ sơ được phép và mở đúng nơi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the suspension register offers \"Thêm từ Vụ việc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a part of the code, lower case, finds the incident under verification",
+     "status": "PASS"
+    },
+    {
+     "name": "the resolved incident is not offered",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident already suspended is not offered",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident of T2 is not offered",
+     "status": "PASS"
+    },
+    {
+     "name": "choosing it opens the suspension dialog of that incident, filled from it",
+     "status": "PASS"
+    },
+    {
+     "name": "on the case tab the button is \"Thêm từ Vụ án\"",
+     "status": "PASS"
+    },
+    {
+     "name": "choosing the case opens its legal action form with the suspension action chosen",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register offers only \"Thêm từ Vụ án\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T17:22:59.162Z"
+  },
+  {
+   "id": "SDC-03-18",
+   "title": "Các ô TĐC cũ của Vụ việc khớp bản ghi sổ sau khi tạm đình chỉ",
+   "status": "NGHI SAI KỊCH BẢN",
+   "adapter": "the report keeps the figures of a period for 5 minutes: it was read for 01-30/12 before and for 01-31/12 after",
+   "checks": [
+    {
+     "name": "the incident shows decision \"145/QĐ-TĐC\" of 10/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "its reason and basis are the ones typed",
+     "status": "PASS"
+    },
+    {
+     "name": "the stored count of suspensions is 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident form reads \"số lần TĐC\"",
+     "status": "SUSPECT",
+     "detail": "neither the incident form nor the legacy layout it follows has that cell, and no AC asks for one: AC-30 and AC-31 are about the stored column, checked above"
+    },
+    {
+     "name": "its limitation day is 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "the register entry holds the same values",
+     "status": "PASS"
+    },
+    {
+     "name": "the report TĐC (incidents) counts one more decision of suspension in the period",
+     "status": "PASS"
+    },
+    {
+     "name": "the report TĐC shows the row of the incident",
+     "status": "SUSPECT",
+     "detail": "the screen /reports/tdac is a table of counts per category; it lists no record, so there is no row of one incident with its number and days to read"
+    }
+   ],
+   "notes": [
+    "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
+   ],
+   "at": "2026-12-14T20:05:24.545Z"
+  },
+  {
+   "id": "SDC-03-19",
+   "title": "Các ô TĐC cũ của Vụ án khớp bản ghi sổ sau khi hành động pháp lý được thực thi",
+   "status": "NGHI SAI KỊCH BẢN",
+   "checks": [
+    {
+     "name": "the case form reads \"08/QĐ-TĐC\" of 09/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "its reason is the one chosen",
+     "status": "PASS"
+    },
+    {
+     "name": "its limitation day is 05/05/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "the stored count of suspensions is 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" reads \"số lần TĐC = 1\"",
+     "status": "SUSPECT",
+     "detail": "no case form of the product, new or legacy, has that cell and no AC asks for one; AC-30 is about the stored column, checked above"
+    },
+    {
+     "name": "the values are those of the register entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the report TĐC (cases) counts one more decision of suspension in the period",
+     "status": "PASS"
+    },
+    {
+     "name": "the report TĐC lists VA-DT-1 with the same figures",
+     "status": "SUSPECT",
+     "detail": "the screen /reports/tdac is a table of counts per category; it lists no record, so there is no row of one case to read"
+    }
+   ],
+   "notes": [
+    "no tab of the case form says how many times the case was suspended; only the register entry says \"Lần thứ N\""
+   ],
+   "at": "2026-12-14T19:11:49.694Z"
+  },
+  {
+   "id": "SDC-03-20",
+   "title": "Tạm đình chỉ lần hai một Vụ việc đã phục hồi: bản ghi mới \"Lần thứ 2\", bản ghi cũ còn nguyên",
+   "status": "NGHI SAI KỊCH BẢN",
+   "adapter": "the register has no filter or column for the code of the source record (SPEC AC-06 lists none): the entry was reached by its own code / from the record, uniqueness read by SQL",
+   "checks": [
+    {
+     "name": "the second suspension is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "two entries of the incident, another code",
+     "status": "PASS"
+    },
+    {
+     "name": "the new one is \"Đang hiệu lực\", \"Lần thứ 2\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the old one is \"Đã phục hồi\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "every cell of the old entry reads as before",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident carries the number and day of the second time",
+     "status": "PASS"
+    },
+    {
+     "name": "the stored count of suspensions is 2",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident form reads \"số lần TĐC\"",
+     "status": "SUSPECT",
+     "detail": "neither the incident form nor the legacy layout it follows has that cell, and no AC asks for one: AC-30 and AC-31 are about the stored column, checked above"
+    }
+   ],
+   "notes": [
+    "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
+   ],
+   "at": "2026-12-14T17:23:26.432Z"
+  },
+  {
+   "id": "SDC-03-21",
+   "title": "\"Lần thứ\" lấy số lớn hơn giữa cột số lần của hồ sơ và số bản ghi đã có, cộng 1",
+   "status": "NGHI SAI KỊCH BẢN",
+   "checks": [
+    {
+     "name": "the incident is suspended",
+     "status": "PASS"
+    },
+    {
+     "name": "the new entry reads \"Lần thứ 4\", not 2",
+     "status": "PASS"
+    },
+    {
+     "name": "the stored count of suspensions is 4",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident form reads \"số lần TĐC\"",
+     "status": "SUSPECT",
+     "detail": "neither the incident form nor the legacy layout it follows has that cell, and no AC asks for one: AC-30 and AC-31 are about the stored column, checked above"
+    }
+   ],
+   "notes": [
+    "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
+   ],
+   "at": "2026-12-14T17:23:39.140Z"
+  },
+  {
+   "id": "SDC-03-22",
+   "title": "Trình hành động Tạm đình chỉ cho Vụ án đã có bản ghi đang hiệu lực bị từ chối kèm liên kết",
+   "status": "PASS (adapter)",
+   "adapter": "the commands sent straight to the server are run by the HTTP half of this scenario",
+   "checks": [
+    {
+     "name": "the case screen lets no suspension be drafted",
+     "status": "PASS"
+    },
+    {
+     "name": "and it leads to the entry in force",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:37:10.165Z"
+  },
+  {
+   "id": "SDC-03-23",
+   "title": "Vụ án đang tạm đình chỉ bị đình chỉ không do thời hiệu bằng `DISCONTINUE_SUSPENDED`: bản ghi TĐC đóng và Sổ ĐC có bản ghi nối",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "cb1 has submitted the discontinuation of the suspended case",
+     "status": "PASS"
+    },
+    {
+     "name": "while it waits, the entry stays \"Đang hiệu lực\" with \"Đang chờ duyệt: <the action>\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and the discontinuation register has nothing of the case yet",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 cannot execute before approving",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 approves and executes it",
+     "status": "PASS"
+    },
+    {
+     "name": "the suspension entry is \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one entry in force in the discontinuation register, decision \"06/QĐ-ĐC\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the old entry links to the new one",
+     "status": "PASS"
+    },
+    {
+     "name": "the new entry says \"Sinh từ bản ghi\" with the code of the old one",
+     "status": "PASS"
+    },
+    {
+     "name": "and the link leads back to the old entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đình chỉ\" with \"06/QĐ-ĐC\" of 10/12/2026",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T19:21:50.254Z"
+  },
+  {
+   "id": "SDC-03-24",
+   "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa vào Tạm đình chỉ cũng mở bản ghi sổ",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no filter for the code of the source record: the entry was found by its own code",
+   "checks": [
+    {
+     "name": "the direct edit succeeds and the case is \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly one entry in force, previous status \"Đang điều tra\", flagged as missing information",
+     "status": "PASS"
+    },
+    {
+     "name": "the register on screen lists it \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry says \"Trạng thái trước: Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register keeps it under \"Thiếu thông tin: Có\" and not under \"Không\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of suspensions of the case is 1",
+     "status": "PASS"
+    },
+    {
+     "name": "entry says \"Lần thứ 1\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the page of the entry does not say it is missing information: only the filter of the list shows the flag"
+   ],
+   "at": "2026-12-14T20:06:05.708Z"
+  },
+  {
+   "id": "SDC-03-25",
+   "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa ra khỏi Tạm đình chỉ cũng đóng bản ghi sổ",
+   "status": "NGHI SAI KỊCH BẢN",
+   "adapter": "the register has no filter for the code of the source record: the entries were found by their own codes",
+   "checks": [
+    {
+     "name": "precondition: the case is suspended with one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the body of the scenario (status, number, day) restores the case",
+     "status": "SUSPECT",
+     "detail": "BR-05 / AC-37 require the basis of the restoration; the body holds none, only the old incident route may leave it empty (BR-31). The steps were run again with the basis added"
+    },
+    {
+     "name": "the body as written is refused and the answer names the basis",
+     "status": "PASS"
+    },
+    {
+     "name": "with the basis the case goes back to \"Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its entry is \"Đã phục hồi\" on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "no entry of the case is left in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the edit to \"Đình chỉ\" succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has exactly one entry \"Đang hiệu lực\" of the case",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T18:10:44.561Z"
+  },
+  {
+   "id": "SDC-03-26",
+   "title": "Vụ án đã nhận quản trị: `PUT /cases/:id` đổi trạng thái vào hoặc ra Tạm đình chỉ, Đình chỉ bị từ chối dù công tắc quản trị ở trạng thái nào",
+   "status": "PASS (adapter)",
+   "adapter": "the governance switch was turned by SQL, not by a call of qt",
+   "checks": [
+    {
+     "name": "switch off, the investigated case to \"Tạm đình chỉ\": refused (no server error), with a code and words naming the legal action",
+     "status": "PASS"
+    },
+    {
+     "name": "switch off, the investigated case to \"Đình chỉ\": refused (no server error), with a code and words naming the legal action",
+     "status": "PASS"
+    },
+    {
+     "name": "switch off, the suspended case to \"Đang điều tra\": refused (no server error), with a code and words naming the legal action",
+     "status": "PASS"
+    },
+    {
+     "name": "switch on, the investigated case to \"Tạm đình chỉ\": refused (no server error), with a code and words naming the legal action",
+     "status": "PASS"
+    },
+    {
+     "name": "switch on, the investigated case to \"Đình chỉ\": refused (no server error), with a code and words naming the legal action",
+     "status": "PASS"
+    },
+    {
+     "name": "switch on, the suspended case to \"Đang điều tra\": refused (no server error), with a code and words naming the legal action",
+     "status": "PASS"
+    },
+    {
+     "name": "the same answers in both switch states",
+     "status": "PASS"
+    },
+    {
+     "name": "both cases keep their status",
+     "status": "PASS"
+    },
+    {
+     "name": "the registers are as before: nothing of the first, the second still in force",
+     "status": "PASS"
+    },
+    {
+     "name": "no new line of status history",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:06:18.099Z"
+  },
+  {
+   "id": "SDC-03-27",
+   "title": "Hành động `DISCONTINUE_SUSPENDED`: bắt buộc số QĐ, ngày QĐ và căn cứ khác thời hiệu; Vụ án không ở Tạm đình chỉ thì không trình được",
+   "status": "PASS (adapter)",
+   "adapter": "the empty required cells are refused by the browser bubble of the native form, in the language of the browser, not by a text of the product",
+   "checks": [
+    {
+     "name": "round 1, no decision number: nothing can be submitted, the cell itself says it is missing",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1, no decision number: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no decision day: nothing can be submitted, the cell itself says it is missing",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no decision day: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3, no basis: nothing can be submitted, the cell itself says it is missing",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3, no basis: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4, the ground of expiry: not submitted, the words say only a ground other than expiry is taken",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5: submitted, waiting for approval",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry stays \"Đang hiệu lực\" with \"Đang chờ duyệt: <the action>\", the case \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the investigated case does not offer the action",
+     "status": "PASS"
+    },
+    {
+     "name": "the investigated case: the direct call is refused and says the case is not \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the investigated case has no action waiting",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinued case does not offer the action",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinued case: the direct call is refused and says the case is not \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinued case has no action waiting",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 sees it waiting and cannot execute it before approving",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T19:48:46.695Z"
+  },
+  {
+   "id": "SDC-03-28",
+   "title": "Trước khi phiên bản quy tắc chứa hai hành động mới được phát hành: nút vô hiệu kèm lý do, API trả mã lỗi riêng; soạn, người thứ hai duyệt, phát hành thì trình được",
+   "status": "PASS (adapter)",
+   "adapter": "the replacement rule version was drafted, reviewed and published through the product API, not through the configuration screen",
+   "checks": [
+    {
+     "name": "before the release, VA-2BC shows its discontinuation action disabled with the sentence",
+     "status": "PASS"
+    },
+    {
+     "name": "before the release, the case of R-DC-1 shows its restoration action disabled with the sentence",
+     "status": "PASS"
+    },
+    {
+     "name": "before the release, \"Phục hồi\" on the entry R-DC-1 is shown disabled with the sentence",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the capabilities of VA-2BC give DISCONTINUE_SUSPENDED the reason ACTION_NOT_IN_PUBLISHED_RULE and no rule version",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the capabilities of VA-DC-1 give RESTORE_DISCONTINUED the reason ACTION_NOT_IN_PUBLISHED_RULE and no rule version",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the direct create of DISCONTINUE_SUSPENDED is refused with the code ACTION_NOT_IN_PUBLISHED_RULE (HTTP 400, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the direct create of RESTORE_DISCONTINUED is refused with the code ACTION_NOT_IN_PUBLISHED_RULE (HTTP 400, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "before: no request was created and the two cases did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "qt drafts the replacement version holding both new actions",
+     "status": "PASS"
+    },
+    {
+     "name": "qt validates the draft (\"Kiểm tra cấu hình\")",
+     "status": "PASS"
+    },
+    {
+     "name": "qt reviewing the version qt drafted is refused (a second person is needed) and the version is not published",
+     "status": "PASS"
+    },
+    {
+     "name": "qt publishing it is refused too",
+     "status": "PASS"
+    },
+    {
+     "name": "qt2 reviews the version independently",
+     "status": "PASS"
+    },
+    {
+     "name": "qt2 publishes it",
+     "status": "PASS"
+    },
+    {
+     "name": "after: DISCONTINUE_SUSPENDED no longer has ACTION_NOT_IN_PUBLISHED_RULE and its ruleVersionIds hold the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "after: RESTORE_DISCONTINUED no longer has ACTION_NOT_IN_PUBLISHED_RULE and its ruleVersionIds hold the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "the database holds a PUBLISHED version with both codes",
+     "status": "PASS"
+    },
+    {
+     "name": "after: the direct create of DISCONTINUE_SUSPENDED is no longer refused for the rule version (it answered 201 )",
+     "status": "PASS"
+    },
+    {
+     "name": "after: the direct create of RESTORE_DISCONTINUED is no longer refused for the rule version (it answered 201 )",
+     "status": "PASS"
+    },
+    {
+     "name": "after the release the sentence \"Chưa dùng được\" is gone from both cases",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation of VA-2BC is submitted and waits",
+     "status": "PASS"
+    },
+    {
+     "name": "the restoration of R-DC-1 is submitted and waits",
+     "status": "PASS"
+    },
+    {
+     "name": "R-VA-2BC shows \"Đang chờ duyệt: <the action>\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-1 shows \"Đang chờ duyệt: <the action>\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T20:07:12.999Z"
+  },
+  {
+   "id": "SDC-03-29",
+   "title": "`POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "POST /cases with \"Tạm đình chỉ\" is refused with an error code, not a server error",
+     "status": "PASS"
+    },
+    {
+     "name": "POST /cases with \"Đình chỉ\" is refused with an error code, not a server error",
+     "status": "PASS"
+    },
+    {
+     "name": "no case was created",
+     "status": "PASS"
+    },
+    {
+     "name": "control: the same body without the status creates a case (so the refusal is about the status)",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T19:19:34.164Z"
+  },
+  {
+   "id": "SDC-03-30",
+   "title": "Tạm đình chỉ lần sau: thời hiệu tính lại theo quy tắc; lần trước có sửa tay thì hộp thoại chỉ hiện gợi ý, không tự điền",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the limitation day shown is 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "a hint names the earlier manual day and its reason",
+     "status": "PASS"
+    },
+    {
+     "name": "08/03/2030 is typed into no cell",
+     "status": "PASS"
+    },
+    {
+     "name": "the second suspension is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the new entry: \"Lần thứ 2\", 08/03/2028, counted from the offence day, not by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "the first entry stays \"Đã phục hồi\", 08/03/2030, \"Sửa tay\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident form reads 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "an incident never changed by hand has no hint",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T17:02:43.565Z"
+  }
+ ]
+}

@@ -1119,4 +1119,6 @@ X.examplesMore = {};
 require('./m2-more.cjs')(X, { uniq, says, linked, manualEntry, dayOf, statusOf });
 require('./m2-governance.cjs')(X, { uniq });
 X.releaseNow = (ctx) => release(ctx);
+// The pieces of the release a screen scenario drives apart: the state before the two new actions, and the old version.
+X.ruleTools = { resetRelease, ruleDraft, ruleStep, OLD_ACTIONS };
 require('./m2-rest.cjs')(X, { uniq, says, linked, manualEntry, dayOf, statusOf });
