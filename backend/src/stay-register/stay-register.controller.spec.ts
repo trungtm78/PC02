@@ -352,6 +352,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     detail: jest.fn(),
     entryHistory: jest.fn(),
     duplicatesOf: jest.fn().mockResolvedValue([]),
+    linksOf: jest.fn().mockResolvedValue({ previous: null, continuedBy: null }),
   };
   const reviews = {
     history: jest.fn(),
@@ -733,6 +734,19 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     holding('read', 'SUSPENSION');
     await request(http()).get(`${BASE}/e1`).expect(200);
     expect(queries.detail).toHaveBeenCalledWith({ id: 'u-1' }, 'e1');
+  });
+
+  it('detail carries the links of the entry to the one it continues and the one that continues it (BR-33)', async () => {
+    holding('read', 'SUSPENSION');
+    queries.linksOf.mockResolvedValueOnce({
+      previous: null,
+      continuedBy: { id: 'e9', code: 'DC-9' },
+    });
+    const res = await request(http()).get(`${BASE}/e1`).expect(200);
+    expect((res.body as { links: unknown }).links).toEqual({
+      previous: null,
+      continuedBy: { id: 'e9', code: 'DC-9' },
+    });
   });
 
   const actor = expect.objectContaining({

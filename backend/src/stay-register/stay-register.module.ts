@@ -9,10 +9,10 @@ import { StayCaseActionService } from './stay-case-action.service';
 import { StayCorrectionController } from './stay-correction.controller';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
-import { StayBulkController } from './stay-bulk.controller';
-import { StayBulkService } from './stay-bulk.service';
 import { StayEligibleRecordsController } from './stay-eligible-records.controller';
 import { StayEligibleRecordsService } from './stay-eligible-records.service';
+import { StayBulkController } from './stay-bulk.controller';
+import { StayBulkService } from './stay-bulk.service';
 import { StayExportController } from './stay-export.controller';
 import { StayExportService } from './stay-export.service';
 import { StayLifecycleService } from './stay-lifecycle.service';
@@ -25,13 +25,13 @@ import {
   StayRegisterController,
   StaySettingsController,
 } from './stay-register.controller';
+import { StayReconcileService } from './stay-reconcile.service';
 import { StayRegisterService } from './stay-register.service';
 import { StayReviewBulkController } from './stay-review-bulk.controller';
-import { StayReconcileService } from './stay-reconcile.service';
 import { StayReviewService } from './stay-review.service';
 import { StayUndoService } from './stay-undo.service';
-import { StayImportConfirmService } from './stay-import/stay-import.confirm';
 import { StayImportController } from './stay-import/stay-import.controller';
+import { StayImportConfirmService } from './stay-import/stay-import.confirm';
 import { StayImportPreviewService } from './stay-import/stay-import.preview';
 import { StayImportReportService } from './stay-import/stay-import.report';
 
@@ -51,14 +51,14 @@ import { StayImportReportService } from './stay-import/stay-import.report';
   ],
   controllers: [
     StayImportController,
-    StayChoicesController,
-    StayEligibleRecordsController,
-    StayLimitationPreviewController,
-    StayLinkController,
-    StayCorrectionController,
     StayBulkController,
     StayReviewBulkController,
     StayExportController,
+    StayChoicesController,
+    StayEligibleRecordsController,
+    StayLimitationPreviewController,
+    StayCorrectionController,
+    StayLinkController,
     StayRegisterController,
     StaySettingsController,
   ],
@@ -68,14 +68,14 @@ import { StayImportReportService } from './stay-import/stay-import.report';
     StayEntryCommandService,
     StayEntryQueryService,
     StayEligibleRecordsService,
-    StayLimitationService,
-    StayReviewService,
     StayBulkService,
     StayExportService,
     StayLifecycleService,
     StayLinkService,
-    StayUndoService,
     StayReconcileService,
+    StayUndoService,
+    StayLimitationService,
+    StayReviewService,
     StayImportPreviewService,
     StayImportConfirmService,
     StayImportReportService,

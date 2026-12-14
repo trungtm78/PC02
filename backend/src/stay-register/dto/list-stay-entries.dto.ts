@@ -137,10 +137,10 @@ export class ListStayEntriesQueryDto {
   @ManyOf(Object.values(StayEntryStatus)) status?: StayEntryStatus[];
   /** "Mức cảnh báo" (BR-10), computed at query time. */
   @ManyOf(Object.values(StayAlertLevel)) alertLevel?: StayAlertLevel[];
-  /** "Phân loại tội phạm". */
-  @ManyOf(Object.values(CapDoToiPham)) severity?: CapDoToiPham[];
   /** "Còn thời hiệu" / "Đã hết thời hiệu" of the discontinuation register (S-03, AC-97). */
   @ManyOf(STAY_LIMITATION_STATES) limitationState?: StayLimitationState[];
+  /** "Phân loại tội phạm". */
+  @ManyOf(Object.values(CapDoToiPham)) severity?: CapDoToiPham[];
   /** "Nguồn". */
   @ManyOf(Object.values(StaySource)) source?: StaySource[];
   /** "Điều luật". */

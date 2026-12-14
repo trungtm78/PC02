@@ -1261,19 +1261,13 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
 
     it('a team that was stopped keeps its entries: the row and the detail still name it, with the status the screens say "(đã ngừng)" by (E-05, AC-110)', async () => {
       const stopped = await db.team.create({
-        data: {
-          code: `${tag}-STOP`,
-          name: `${tag} stopped`,
-          status: 'INACTIVE',
-        },
+        data: { code: `${tag}-STOP`, name: `${tag} stopped`, status: 'INACTIVE' },
       });
       const made = await entry('SUSPENSION', 'stopped-team', {
         assignedTeamId: stopped.id,
       });
       try {
-        expect(
-          (await row(`${tag}-SUSPENSION-stopped-team`)).assignedTeam,
-        ).toEqual({
+        expect((await row(`${tag}-SUSPENSION-stopped-team`)).assignedTeam).toEqual({
           name: `${tag} stopped`,
           status: 'INACTIVE',
         });
@@ -2104,6 +2098,243 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       });
     });
 
+    describe('the discontinuation register: its own cards and its words, no alert (S-03, AC-10, AC-97)', () => {
+      const dscPrefix = `${tag}-dsc-`;
+      const dscMarker = `${tag.replace(/-/g, '')}dsc`;
+      const CARD_KEYS = [
+        'active',
+        'running',
+        'expired',
+        'unlinked',
+        'restored',
+        'archived',
+      ];
+      const stats = (query: Partial<StayListQuery> = {}, who = 'dscReader') =>
+        service.listStats(
+          reader(who),
+          {
+            register: 'DISCONTINUATION',
+            recordKind: 'CASE',
+            ...query,
+            tk: [`ghiChu~${dscMarker}`, ...[query.tk ?? []].flat()],
+          },
+          NOW,
+        );
+      const dscListed = async (
+        query: Partial<StayListQuery> = {},
+        who = 'dscReader',
+      ): Promise<string[]> => {
+        const names: string[] = [];
+        for (let page = 1; ; page++) {
+          const served = await service.list(
+            reader(who),
+            {
+              register: 'DISCONTINUATION',
+              recordKind: 'CASE',
+              ...query,
+              tk: [`ghiChu~${dscMarker}`, ...[query.tk ?? []].flat()],
+              page,
+            },
+            NOW,
+          );
+          names.push(...served.items.map((r) => r.code.slice(dscPrefix.length)));
+          if (served.items.length < served.pageSize) return names;
+        }
+      };
+      const countsOf = (served: StayListStats) =>
+        Object.fromEntries(served.cards.map((card) => [card.key, card.count]));
+
+      beforeAll(async () => {
+        const permissionOf = async (action: string, subject: string) =>
+          (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id;
+        id.dscReader = (
+          await db.user.create({
+            data: {
+              username: `${tag}-dscReader`,
+              passwordHash: 'x',
+              roleId: id.role,
+              isActive: true,
+            },
+          })
+        ).id;
+        await db.userTeam.create({
+          data: { userId: id.dscReader, teamId: id.F },
+        });
+        for (const subject of ['DiscontinuationEntry', 'Case'])
+          await db.userPermissionOverride.create({
+            data: {
+              userId: id.dscReader,
+              permissionId: await permissionOf('read', subject),
+              effect: 'GRANT',
+              reach: 'ALL',
+              reason: `${tag} spec`,
+            },
+          });
+        await authz.refresh();
+        // 15/01/2027 is the day of NOW in Vietnam: a limitation ending today is still running, the day before is not.
+        const rows: Record<
+          string,
+          Partial<Prisma.StayEntryUncheckedCreateInput>
+        > = {
+          'run-far': { limitationEndsOn: day('2030-06-01') },
+          'run-today': { limitationEndsOn: day('2027-01-15') },
+          'run-linked': {
+            limitationEndsOn: day('2028-01-01'),
+            caseId: id.normalCase,
+            everLinked: true,
+          },
+          'exp-yesterday': { limitationEndsOn: day('2027-01-14') },
+          'exp-old': { limitationEndsOn: day('2020-01-01') },
+          'not-applicable': {
+            limitationEndsOn: day('2020-01-01'),
+            limitationMode: 'NOT_APPLICABLE',
+          },
+          'no-date': {},
+          restored: {
+            status: 'RESTORED',
+            endedAt: new Date(),
+            limitationEndsOn: day('2020-01-01'),
+          },
+          archived: {
+            status: 'RESTORED',
+            endedAt: new Date(),
+            archivedAt: new Date(),
+          },
+        };
+        for (const [name, data] of Object.entries(rows))
+          await db.stayEntry.create({
+            data: {
+              code: `${dscPrefix}${name}`,
+              note: dscMarker,
+              register: 'DISCONTINUATION',
+              recordKind: 'CASE',
+              source: 'MANUAL',
+              assignedTeamId: id.F,
+              ...data,
+            },
+          });
+        // The same marker in the other register: no card of this one counts it.
+        await db.stayEntry.create({
+          data: {
+            code: `${dscPrefix}other-register`,
+            note: dscMarker,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            source: 'MANUAL',
+            assignedTeamId: id.F,
+            limitationEndsOn: day('2020-01-01'),
+          },
+        });
+      });
+
+      afterAll(async () => {
+        await db.stayEntry.deleteMany({
+          where: { code: { startsWith: dscPrefix } },
+        });
+      });
+
+      it('has its own six cards, in the order of S-03, and no card of an alert level or of an overdue review', async () => {
+        const served = await stats();
+        expect(served.cards.map((card) => card.key)).toEqual(CARD_KEYS);
+        expect(countsOf(served)).toEqual({
+          active: 7,
+          running: 3,
+          expired: 2,
+          unlinked: 6,
+          restored: 1,
+          archived: 1,
+        });
+        // The discontinuation register holds cases only.
+        expect(served.recordKinds).toEqual({ INCIDENT: 0, CASE: 7 });
+      });
+
+      it('"Còn thời hiệu" and "Đã hết thời hiệu" are the ACTIVE entries by their last day, a day that is today still running', async () => {
+        const filterOf = async (key: string) =>
+          (await stats()).cards.find((card) => card.key === key)!.filter!;
+        expect(
+          sorted(await dscListed(await filterOf('running'))),
+        ).toEqual(sorted(['run-far', 'run-today', 'run-linked']));
+        expect(
+          sorted(await dscListed(await filterOf('expired'))),
+        ).toEqual(sorted(['exp-yesterday', 'exp-old']));
+      });
+
+      it('"Không áp dụng thời hiệu" and an entry without a date are in neither limitation card', async () => {
+        const running = await dscListed({ limitationState: ['RUNNING'] });
+        const expired = await dscListed({ limitationState: ['EXPIRED'] });
+        for (const name of ['not-applicable', 'no-date', 'restored']) {
+          expect(running).not.toContain(name);
+          expect(expired).not.toContain(name);
+        }
+        expect(
+          sorted(await dscListed({ limitationState: ['RUNNING', 'EXPIRED'] })),
+        ).toEqual(sorted([...running, ...expired]));
+      });
+
+      it.each<[string, () => Partial<StayListQuery>]>([
+        ['no other filter', () => ({})],
+        [
+          'a range of limitation dates',
+          () => ({
+            limitationEndsFrom: '2027-01-01',
+            limitationEndsTo: '2031-01-01',
+          }),
+        ],
+        [
+          'filters the cards stand for, already chosen (a card replaces them)',
+          () => ({
+            status: ['RESTORED'],
+            limitationState: ['EXPIRED'],
+            linked: true,
+            archived: true,
+          }),
+        ],
+      ])(
+        'with %s, every card counts exactly the rows the list shows when it is clicked',
+        async (_what, queryOf) => {
+          const query = queryOf();
+          const served = await stats(query);
+          for (const card of served.cards) {
+            const rest: Partial<StayListQuery> = { ...query };
+            for (const dimension of STAY_CARD_DIMENSIONS) delete rest[dimension];
+            expect({
+              key: card.key,
+              count: card.count,
+            }).toEqual({
+              key: card.key,
+              count: (await dscListed({ ...rest, ...card.filter! })).length,
+            });
+          }
+        },
+      );
+
+      it('a reader of the suspension register only reads nothing of it, and the other way round (AC-74)', async () => {
+        const wrong = await stats({}, 'suspensionOnly');
+        expect(wrong.cards.every((card) => card.count === 0)).toBe(true);
+        expect(wrong.recordKinds).toEqual({ INCIDENT: 0, CASE: 0 });
+        const mine = await service.listStats(
+          reader('discontinuationOnly'),
+          { register: 'SUSPENSION', recordKind: 'INCIDENT' },
+          NOW,
+        );
+        expect(mine.cards.every((card) => card.count === 0)).toBe(true);
+      });
+
+      it('an alert level asked of the discontinuation register finds nothing: it has none (BR-29)', async () => {
+        expect(
+          await dscListed({
+            alertLevel: ['EXPIRED', 'RED', 'YELLOW', 'GREEN', 'NONE'],
+          }),
+        ).toEqual([]);
+      });
+    });
+
     describe('sorting by a column, empty values last (AC-03, AC-05)', () => {
       it('by decision date, either way, the entries without one after', async () => {
         const asc = await listed({ sortBy: 'decisionDate', sortOrder: 'asc' });
@@ -2114,250 +2345,6 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
         });
         expect(desc.slice(0, 2)).toEqual(['other-attrs', 'sev-crime']);
         expect(sorted(desc)).toEqual(sorted(DEFAULT_VIEW));
-      });
-
-      describe('the discontinuation register: its own cards and its words, no alert (S-03, AC-10, AC-97)', () => {
-        const dscPrefix = `${tag}-dsc-`;
-        const dscMarker = `${tag.replace(/-/g, '')}dsc`;
-        const CARD_KEYS = [
-          'active',
-          'running',
-          'expired',
-          'unlinked',
-          'restored',
-          'archived',
-        ];
-        const stats = (query: Partial<StayListQuery> = {}, who = 'dscReader') =>
-          service.listStats(
-            reader(who),
-            {
-              register: 'DISCONTINUATION',
-              recordKind: 'CASE',
-              ...query,
-              tk: [`ghiChu~${dscMarker}`, ...[query.tk ?? []].flat()],
-            },
-            NOW,
-          );
-        const dscListed = async (
-          query: Partial<StayListQuery> = {},
-          who = 'dscReader',
-        ): Promise<string[]> => {
-          const names: string[] = [];
-          for (let page = 1; ; page++) {
-            const served = await service.list(
-              reader(who),
-              {
-                register: 'DISCONTINUATION',
-                recordKind: 'CASE',
-                ...query,
-                tk: [`ghiChu~${dscMarker}`, ...[query.tk ?? []].flat()],
-                page,
-              },
-              NOW,
-            );
-            names.push(
-              ...served.items.map((r) => r.code.slice(dscPrefix.length)),
-            );
-            if (served.items.length < served.pageSize) return names;
-          }
-        };
-        const countsOf = (served: StayListStats) =>
-          Object.fromEntries(
-            served.cards.map((card) => [card.key, card.count]),
-          );
-
-        beforeAll(async () => {
-          const permissionOf = async (action: string, subject: string) =>
-            (
-              await db.permission.upsert({
-                where: { action_subject: { action, subject } },
-                update: {},
-                create: { action, subject },
-              })
-            ).id;
-          id.dscReader = (
-            await db.user.create({
-              data: {
-                username: `${tag}-dscReader`,
-                passwordHash: 'x',
-                roleId: id.role,
-                isActive: true,
-              },
-            })
-          ).id;
-          await db.userTeam.create({
-            data: { userId: id.dscReader, teamId: id.F },
-          });
-          for (const subject of ['DiscontinuationEntry', 'Case'])
-            await db.userPermissionOverride.create({
-              data: {
-                userId: id.dscReader,
-                permissionId: await permissionOf('read', subject),
-                effect: 'GRANT',
-                reach: 'ALL',
-                reason: `${tag} spec`,
-              },
-            });
-          await authz.refresh();
-          // 15/01/2027 is the day of NOW in Vietnam: a limitation ending today is still running, the day before is not.
-          const rows: Record<
-            string,
-            Partial<Prisma.StayEntryUncheckedCreateInput>
-          > = {
-            'run-far': { limitationEndsOn: day('2030-06-01') },
-            'run-today': { limitationEndsOn: day('2027-01-15') },
-            'run-linked': {
-              limitationEndsOn: day('2028-01-01'),
-              caseId: id.normalCase,
-              everLinked: true,
-            },
-            'exp-yesterday': { limitationEndsOn: day('2027-01-14') },
-            'exp-old': { limitationEndsOn: day('2020-01-01') },
-            'not-applicable': {
-              limitationEndsOn: day('2020-01-01'),
-              limitationMode: 'NOT_APPLICABLE',
-            },
-            'no-date': {},
-            restored: {
-              status: 'RESTORED',
-              endedAt: new Date(),
-              limitationEndsOn: day('2020-01-01'),
-            },
-            archived: {
-              status: 'RESTORED',
-              endedAt: new Date(),
-              archivedAt: new Date(),
-            },
-          };
-          for (const [name, data] of Object.entries(rows))
-            await db.stayEntry.create({
-              data: {
-                code: `${dscPrefix}${name}`,
-                note: dscMarker,
-                register: 'DISCONTINUATION',
-                recordKind: 'CASE',
-                source: 'MANUAL',
-                assignedTeamId: id.F,
-                ...data,
-              },
-            });
-          // The same marker in the other register: no card of this one counts it.
-          await db.stayEntry.create({
-            data: {
-              code: `${dscPrefix}other-register`,
-              note: dscMarker,
-              register: 'SUSPENSION',
-              recordKind: 'CASE',
-              source: 'MANUAL',
-              assignedTeamId: id.F,
-              limitationEndsOn: day('2020-01-01'),
-            },
-          });
-        });
-
-        afterAll(async () => {
-          await db.stayEntry.deleteMany({
-            where: { code: { startsWith: dscPrefix } },
-          });
-        });
-
-        it('has its own six cards, in the order of S-03, and no card of an alert level or of an overdue review', async () => {
-          const served = await stats();
-          expect(served.cards.map((card) => card.key)).toEqual(CARD_KEYS);
-          expect(countsOf(served)).toEqual({
-            active: 7,
-            running: 3,
-            expired: 2,
-            unlinked: 6,
-            restored: 1,
-            archived: 1,
-          });
-          // The discontinuation register holds cases only.
-          expect(served.recordKinds).toEqual({ INCIDENT: 0, CASE: 7 });
-        });
-
-        it('"Còn thời hiệu" and "Đã hết thời hiệu" are the ACTIVE entries by their last day, a day that is today still running', async () => {
-          const filterOf = async (key: string) =>
-            (await stats()).cards.find((card) => card.key === key)!.filter!;
-          expect(sorted(await dscListed(await filterOf('running')))).toEqual(
-            sorted(['run-far', 'run-today', 'run-linked']),
-          );
-          expect(sorted(await dscListed(await filterOf('expired')))).toEqual(
-            sorted(['exp-yesterday', 'exp-old']),
-          );
-        });
-
-        it('"Không áp dụng thời hiệu" and an entry without a date are in neither limitation card', async () => {
-          const running = await dscListed({ limitationState: ['RUNNING'] });
-          const expired = await dscListed({ limitationState: ['EXPIRED'] });
-          for (const name of ['not-applicable', 'no-date', 'restored']) {
-            expect(running).not.toContain(name);
-            expect(expired).not.toContain(name);
-          }
-          expect(
-            sorted(
-              await dscListed({ limitationState: ['RUNNING', 'EXPIRED'] }),
-            ),
-          ).toEqual(sorted([...running, ...expired]));
-        });
-
-        it.each<[string, () => Partial<StayListQuery>]>([
-          ['no other filter', () => ({})],
-          [
-            'a range of limitation dates',
-            () => ({
-              limitationEndsFrom: '2027-01-01',
-              limitationEndsTo: '2031-01-01',
-            }),
-          ],
-          [
-            'filters the cards stand for, already chosen (a card replaces them)',
-            () => ({
-              status: ['RESTORED'],
-              limitationState: ['EXPIRED'],
-              linked: true,
-              archived: true,
-            }),
-          ],
-        ])(
-          'with %s, every card counts exactly the rows the list shows when it is clicked',
-          async (_what, queryOf) => {
-            const query = queryOf();
-            const served = await stats(query);
-            for (const card of served.cards) {
-              const rest: Partial<StayListQuery> = { ...query };
-              for (const dimension of STAY_CARD_DIMENSIONS)
-                delete rest[dimension];
-              expect({
-                key: card.key,
-                count: card.count,
-              }).toEqual({
-                key: card.key,
-                count: (await dscListed({ ...rest, ...card.filter! })).length,
-              });
-            }
-          },
-        );
-
-        it('a reader of the suspension register only reads nothing of it, and the other way round (AC-74)', async () => {
-          const wrong = await stats({}, 'suspensionOnly');
-          expect(wrong.cards.every((card) => card.count === 0)).toBe(true);
-          expect(wrong.recordKinds).toEqual({ INCIDENT: 0, CASE: 0 });
-          const mine = await service.listStats(
-            reader('discontinuationOnly'),
-            { register: 'SUSPENSION', recordKind: 'INCIDENT' },
-            NOW,
-          );
-          expect(mine.cards.every((card) => card.count === 0)).toBe(true);
-        });
-
-        it('an alert level asked of the discontinuation register finds nothing: it has none (BR-29)', async () => {
-          expect(
-            await dscListed({
-              alertLevel: ['EXPIRED', 'RED', 'YELLOW', 'GREEN', 'NONE'],
-            }),
-          ).toEqual([]);
-        });
       });
 
       it('by limitation date descending: the latest first, the undated still last', async () => {

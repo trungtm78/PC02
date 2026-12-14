@@ -77,6 +77,11 @@ const CLASSES: Record<
     ],
     reads: ['checkExpiryRecordable'],
   },
+  'stay-link.service.ts': {
+    class: 'StayLinkService',
+    commands: ['attach', 'merge', 'restoreWithNewRecord', 'unmerge'],
+    reads: ['attachableRecords', 'compare'],
+  },
   'stay-undo.service.ts': {
     class: 'StayUndoService',
     commands: ['undoRestore', 'undoExpiry'],
@@ -86,11 +91,6 @@ const CLASSES: Record<
     class: 'StayReconcileService',
     commands: ['reconcile'],
     reads: [],
-  },
-  'stay-link.service.ts': {
-    class: 'StayLinkService',
-    commands: ['attach', 'merge', 'restoreWithNewRecord'],
-    reads: ['attachableRecords', 'compare'],
   },
   'stay-review.service.ts': {
     class: 'StayReviewService',

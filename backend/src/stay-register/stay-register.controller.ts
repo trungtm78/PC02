@@ -203,13 +203,13 @@ export class StayRegisterController {
       )),
       // The other entries of the same decision this person may be warned of (BR-15).
       duplicates: await this.queries.duplicatesOf({ id: user.id }, entry),
+      // The entry this one continues, and the one that continues it, when the person reads that register (BR-33).
+      links: await this.queries.linksOf({ id: user.id }, entry),
     };
   }
 
   /**
    * The history of an entry, newest first (AC-21): what changed, by whom and when. The read policy inside the query
-      // The entry this one continues, and the one that continues it, when the person reads that register (BR-33).
-      links: await this.queries.linksOf({ id: user.id }, entry),
    * service decides, as for the detail; what the case policy hides from the person is blank in it.
    */
   @Get(':id/history')
