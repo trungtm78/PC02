@@ -684,6 +684,156 @@ run('stay register schema on PostgreSQL', () => {
     });
   });
 
+  describe('rollback, then a second `prisma migrate deploy` (AC-88, Task 105 defect)', () => {
+    const MIGRATIONS = path.join(__dirname, '../../prisma/migrations');
+    const FIRST = '20261211100000_stay_register';
+    const BACKFILL = '20261213110000_incident_offence_date_backfill';
+    /** What the rollback script drops or empties: a migration whose SQL names one of these is part of the epic. */
+    const DROPPED_OBJECTS =
+      /stay_|ngayXayRa|capDoToiPham|defaultSeverity|stay-register|pc02_dat_tim_kiem_teams/;
+    /**
+     * (20261214090000_bam_dong_so_tam_dinh_chi names none of these objects: it only seeds two system_settings rows the
+     * script never deletes, so its record is rightly kept and it needs no entry.)
+     *
+     * Every migration at or after the first of the epic that names an object the rollback removes, and whether its
+     * record in `_prisma_migrations` must be forgotten (the data effect or the objects are gone, so `migrate deploy`
+     * has to apply it again) or kept (the script leaves everything it wrote, and an idempotent re-run would add
+     * nothing). A new migration that names a removed object fails the "is classified" case until somebody decides.
+     */
+    const EPIC: Record<string, 'forgotten' | 'kept'> = {
+      // Creates the tables, columns and switch the script drops.
+      '20261211100000_stay_register': 'forgotten',
+      // system_settings rows: the script never deletes them (an admin may have edited them), so they stay.
+      '20261213100000_stay_register_settings': 'kept',
+      // UPDATE incidents SET ngayXayRa = fromDate: the column is dropped, so the copy is lost and must be redone.
+      '20261213110000_incident_offence_date_backfill': 'forgotten',
+      // directories rows: the script never deletes them, so they stay (ON CONFLICT DO NOTHING anyway).
+      '20261213120000_stay_register_directories': 'kept',
+      // Team shadow columns, trigger and functions the script drops.
+      '20261213130000_tim_kiem_stay_register': 'forgotten',
+    };
+    const epicFolders = () =>
+      fs
+        .readdirSync(MIGRATIONS)
+        .filter(
+          (name) =>
+            name >= FIRST &&
+            !name.startsWith('9999') &&
+            fs.statSync(path.join(MIGRATIONS, name)).isDirectory() &&
+            DROPPED_OBJECTS.test(
+              fs.readFileSync(
+                path.join(MIGRATIONS, name, 'migration.sql'),
+                'utf-8',
+              ),
+            ),
+        )
+        .sort();
+
+    const inRolledBack = async (body: () => Promise<void>) => {
+      await pg.query('BEGIN');
+      try {
+        await pg.query(`DELETE FROM stay_entries`);
+        await pg.query(`DELETE FROM stay_import_batches`);
+        await pg.query(
+          `UPDATE incidents SET "capDoToiPham" = NULL, "ngayXayRa" = NULL
+            WHERE "capDoToiPham" IS NOT NULL OR "ngayXayRa" IS NOT NULL`,
+        );
+        // A database built by `db push` has no migration table; the rollback cleans the one of a deployed database.
+        await pg.query(`CREATE TABLE IF NOT EXISTS _prisma_migrations (
+          id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, migration_name varchar(255) NOT NULL,
+          started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0,
+          finished_at timestamptz, logs text, rolled_back_at timestamptz)`);
+        await pg.query(
+          `DELETE FROM _prisma_migrations WHERE migration_name >= $1 AND migration_name NOT LIKE '9999%'`,
+          [FIRST],
+        );
+        for (const name of epicFolders())
+          await pg.query(
+            `INSERT INTO _prisma_migrations (id, checksum, migration_name, finished_at, applied_steps_count)
+             VALUES ($1, 'x', $2, now(), 1)`,
+            [randomUUID(), name],
+          );
+        await body();
+      } finally {
+        await pg.query('ROLLBACK');
+      }
+    };
+
+    /** What `prisma migrate deploy` would apply now: the folders of the epic with no record. */
+    const pending = async () => {
+      const recorded = await pg.query<{ migration_name: string }>(
+        `SELECT migration_name FROM _prisma_migrations WHERE migration_name >= $1`,
+        [FIRST],
+      );
+      const have = new Set(recorded.rows.map((r) => r.migration_name));
+      return epicFolders().filter((name) => !have.has(name));
+    };
+
+    it('every migration that names an object the rollback removes is classified (forgotten or kept)', () => {
+      expect(epicFolders()).toEqual(Object.keys(EPIC).sort());
+    });
+
+    it('forgets the record of every migration whose objects or data effect the rollback undoes, and keeps the others', async () => {
+      await inRolledBack(async () => {
+        await pg.query(rollbackSql);
+
+        const left = await pg.query<{ migration_name: string }>(
+          `SELECT migration_name FROM _prisma_migrations WHERE migration_name >= $1 ORDER BY 1`,
+          [FIRST],
+        );
+        const kept = Object.entries(EPIC)
+          .filter(([, verdict]) => verdict === 'kept')
+          .map(([name]) => name)
+          .sort();
+        expect(left.rows.map((r) => r.migration_name)).toEqual(kept);
+      });
+    });
+
+    it('a "kept" migration is one the script really leaves alone: it deletes no system_settings or directories row', () => {
+      expect(rollbackSql).not.toMatch(/DELETE\s+FROM\s+"?system_settings"?/i);
+      expect(rollbackSql).not.toMatch(/DELETE\s+FROM\s+"?directories"?/i);
+    });
+
+    it('end to end: after the rollback the next deploy applies the backfill again and every incident date is back', async () => {
+      await inRolledBack(async () => {
+        const day = `TIMESTAMP '2020-05-01 00:00:00'`;
+        await pg.query(
+          `UPDATE incidents SET "fromDate" = ${day}, "ngayXayRa" = ${day} WHERE id = $1`,
+          [id.incident1],
+        );
+        await pg.query(`UPDATE incidents SET "fromDate" = NULL WHERE id = $1`, [
+          id.incident2,
+        ]);
+
+        await pg.query(rollbackSql);
+
+        // `prisma migrate deploy` now: it applies, in order, the folders with no record.
+        const toApply = await pending();
+        expect(toApply).toEqual(
+          expect.arrayContaining([FIRST, BACKFILL, SEARCH_MIGRATION]),
+        );
+        // The search migration re-creates the triggers of every table (see the script header), so the suite does not
+        // run it here: its record being pending is the proof that matters, and the case above checks the rest.
+        for (const name of toApply.filter((n) => n !== SEARCH_MIGRATION))
+          await pg.query(
+            fs.readFileSync(
+              path.join(MIGRATIONS, name, 'migration.sql'),
+              'utf-8',
+            ),
+          );
+
+        const rows = await pg.query<{ id: string; same: boolean | null }>(
+          `SELECT id, "ngayXayRa" = "fromDate" AS same FROM incidents WHERE id = ANY($1) ORDER BY id`,
+          [[id.incident1, id.incident2]],
+        );
+        expect(rows.rows).toEqual([
+          { id: id.incident1, same: true },
+          { id: id.incident2, same: null },
+        ]);
+      });
+    });
+  });
+
   it('the migration inserts the switch of the registers turned OFF (a flag without a row reads as ON)', () => {
     expect(migrationSql).toMatch(
       /INSERT INTO "feature_flags"[^;]*'stay-register'[^;]*FALSE[^;]*ON CONFLICT \("key"\) DO NOTHING;/,

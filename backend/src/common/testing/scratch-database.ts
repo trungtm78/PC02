@@ -15,6 +15,7 @@ const SCRATCH_DATABASES = [
   '/pc02_lane_t_test',
   '/pc02_lane_v_test',
   '/pc02_lane_w_test',
+  '/pc02_lane_z_test',
 ];
 
 export interface ScratchDatabase {

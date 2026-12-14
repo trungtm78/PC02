@@ -14,6 +14,8 @@
 -- registers (migration 20261213130000_tim_kiem_stay_register): the team columns, trigger and trigger functions. The
 -- records of that search migration and of every newer one are removed too: each search migration re-creates the
 -- triggers of all tables, so applying this one again after a newer one would leave the older definitions in place.
+-- The record of the offence-date backfill (20261213110000) is removed as well: it copied `fromDate` into the column
+-- this script drops, so the next deploy must copy it again.
 -- What it keeps: every enum type and enum value (PostgreSQL cannot drop an enum value that rows may still use; the
 -- migration creates them only when missing, so it applies again after this script).
 --
@@ -74,10 +76,16 @@ BEGIN
     DELETE FROM "feature_flags" WHERE "key" = 'stay-register';
 
     -- Prisma's records of the migrations: without them `prisma migrate deploy` applies them again. A database
-    -- built by `prisma db push` has no such table.
+    -- built by `prisma db push` has no such table. The offence-date backfill is listed because its DATA effect dies
+    -- with the column it filled: with its record kept, the second deploy would build `ngayXayRa` empty and never copy
+    -- `fromDate` into it again (Task 105: 93 incidents before, 0 after). The settings, directories and row-click
+    -- migrations only insert rows this script never deletes, so their records stay.
     IF to_regclass('public._prisma_migrations') IS NOT NULL THEN
         DELETE FROM "_prisma_migrations"
-         WHERE "migration_name" = '20261211100000_stay_register'
+         WHERE "migration_name" IN (
+                   '20261211100000_stay_register',
+                   '20261213110000_incident_offence_date_backfill'
+               )
             OR ("migration_name" >= '20261213130000' AND "migration_name" LIKE '%\_tim\_kiem\_%');
     END IF;
 END $$;
