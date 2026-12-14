@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { randomUUID } from "@/lib/uuid";
 import { extractApiError } from "@/lib/api-errors";
-import { stayCodeMessage } from "@/features/stay-register/errors";
+import { explainStayError, stayCodeMessage } from "@/features/stay-register/errors";
 export interface Row extends Record<string, unknown> {
   id: string;
   updatedAt?: string;
@@ -208,6 +208,8 @@ export function useCommand(refresh: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // The entry of a register that holds the place the action would take (AC-35): the refusal carries a link to it.
+  const [entryLink, setEntryLink] = useState<{ id: string; code: string } | null>(null);
   const run = async (
     path: string,
     body: Record<string, unknown> = {},
@@ -219,6 +221,7 @@ export function useCommand(refresh: () => Promise<void>) {
     setBusy(true);
     setError("");
     setNotice("");
+    setEntryLink(null);
     const signature = JSON.stringify([
       path,
       method,
@@ -251,13 +254,19 @@ export function useCommand(refresh: () => Promise<void>) {
       // A rule of the stay registers answers with a CODE and the cells concerned: the words are the screen's.
       const ofRegisters = details.code && stayCodeMessage(details.code);
       setError(ofRegisters || details.messages.join(" · "));
+      const held =
+        details.code === "STAY_RECORD_ALREADY_IN_REGISTER"
+          ? explainStayError(cause).details[0]
+          : undefined;
+      if (typeof held?.entryId === "string" && typeof held.code === "string")
+        setEntryLink({ id: held.entryId, code: held.code });
       return undefined;
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   };
-  return { busy, error, notice, run };
+  return { busy, error, notice, entryLink, run };
 }
 export type Command = ReturnType<typeof useCommand>;
 export function can(

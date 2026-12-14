@@ -129,6 +129,8 @@ export class ListStayEntriesQueryDto {
   @TheTimKiem() tk?: string[];
   /** The entries of one incident only (the register link on the incident's form, BR-39). */
   @IsOptional() @IsString() @MaxLength(64) incidentId?: string;
+  /** The entries of one case only (the register link on the case, AC-35). */
+  @IsOptional() @IsString() @MaxLength(64) caseId?: string;
 
   // ── Filters of AC-06 ──
   /** "Trạng thái bản ghi"; replaces the default (ACTIVE). */

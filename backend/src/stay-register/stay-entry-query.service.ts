@@ -211,6 +211,8 @@ export interface StayListQuery {
   tk?: string | readonly string[];
   /** The entries of one incident only (the register link on the incident's form, BR-39); the policy still applies. */
   incidentId?: string;
+  /** The entries of one case only (the register link on the case); the policy still applies. */
+  caseId?: string;
   /** These entries only (the rows ticked on the list, for an export); the policy still applies. */
   ids?: readonly string[];
 
@@ -616,6 +618,7 @@ async function filterConditions(
         : null,
     status: statusOf(query),
     incidentId: query.incidentId,
+    caseId: query.caseId,
     id: oneOf(query.ids),
     severity: oneOf(query.severity),
     source: oneOf(query.source),

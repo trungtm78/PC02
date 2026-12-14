@@ -769,6 +769,18 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       expect(b.total).toBe(0);
     });
 
+    it('narrowed to one case: its entries only (the register link of a case, AC-35)', async () => {
+      const page = await service.list(reader('caseReader'), {
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        caseId: id.normalCase,
+      });
+      expect(page.items.map((r) => r.code)).toEqual([
+        `${tag}-SUSPENSION-normal-case`,
+      ]);
+      expect(page.total).toBe(1);
+    });
+
     it('applies the same policy as the where-clause: team A never lists team B', async () => {
       const page = await service.list(reader(holder('TEAM')), {
         register: 'SUSPENSION',

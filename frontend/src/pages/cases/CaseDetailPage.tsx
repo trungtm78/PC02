@@ -3,6 +3,7 @@ import { CaseInformationTabs } from '@/features/cases/CaseInformationTabs';
 import { readCanonicalCaseField } from '@/features/cases/canonical-fields';
 import { useCaseFieldSchema } from '@/features/cases/useCaseFieldSchema';
 import { useCaseCapabilities } from '@/features/cases/useCaseCapabilities';
+import { CaseRegisterLink } from '@/features/stay-register/components/CaseRegisterLink';
 import { StayCaseDialog } from '@/features/stay-register/components/StayCaseDialog';
 import { caseStayMove, opensDirectStayDialog } from '@/features/stay-register/caseStayMove';
 import { stayRegister as stayL } from '@/locales/stayRegister.vi';
@@ -1842,6 +1843,9 @@ export default function CaseDetailPage() {
         <ArrowLeft className="w-4 h-4" />
         <span className="text-sm font-medium">Quay lại danh sách</span>
       </button>
+
+      {/* The register of stays this case is in, and the action of it that waits (AC-35, AC-98). */}
+      {id && <CaseRegisterLink caseId={id} />}
 
       {/* Header card */}
       <div className="bg-white rounded-xl border border-slate-200 p-6">

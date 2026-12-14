@@ -1,10 +1,19 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
 import { FKSelect } from "@/components/FKSelect";
 import { useCatalog } from "@/hooks/useCatalog";
+import { CaseRegisterLink } from "@/features/stay-register/components/CaseRegisterLink";
+import { RegisterFieldGroup } from "@/features/stay-register/components/RegisterFieldGroup";
+import {
+  cleanRegisterGroup,
+  hasRegisterGroup,
+  type RegisterGroupValue,
+} from "@/features/stay-register/components/registerGroup";
 import { stayCodeMessage } from "@/features/stay-register/errors";
+import { STAY_PATHS } from "@/features/stay-register/menu";
+import { StayRegisterKind } from "@/shared/enums/generated";
 import { stayRegister } from "@/locales/stayRegister.vi";
 import { CASE_CANONICAL_FIELDS } from "../canonical-fields";
 import {
@@ -71,8 +80,15 @@ function cleanPayload(payload: Record<string, unknown>) {
     "utdtSourceSnapshot",
   ])
     delete result[key];
+  // The register group is sent as the register reads it: no blank cell, no accused without a person chosen.
+  if ("register" in result) result.register = cleanRegisterGroup(result.register);
   return result;
 }
+// The entry codes tell their register: DC-<year>-<number> is the discontinuation register's, TDC-… the suspension's.
+const registerOfEntryCode = (code: string) =>
+  code.startsWith("DC-")
+    ? StayRegisterKind.DISCONTINUATION
+    : StayRegisterKind.SUSPENSION;
 
 export function LegalActionsPanel({
   caseId,
@@ -84,6 +100,10 @@ export function LegalActionsPanel({
   refresh: () => Promise<void>;
 }) {
   const command = useCommand(refresh);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Opened from the register with an action to open (AC-24, AC-27): said on the form, taken off the address once used.
+  const [fromRegister, setFromRegister] = useState(false);
+  const addressUsed = useRef(false);
   const [code, setCode] = useState("");
   const [payload, setPayload] = useState<Record<string, unknown>>({
     decision: {},
@@ -194,6 +214,39 @@ export function LegalActionsPanel({
     chooseRequest("");
     setCode(value);
   };
+  useEffect(() => {
+    if (addressUsed.current) return;
+    const requestParam = searchParams.get("action");
+    const newAction = searchParams.get("newAction");
+    const known =
+      (requestParam && data.requests.some((row) => row.id === requestParam)) ||
+      (!requestParam && newAction && data.actions.some((action) => action.code === newAction));
+    if (!known) return;
+    addressUsed.current = true;
+    if (requestParam) chooseRequest(requestParam);
+    else {
+      openAction(newAction!);
+      // What the register already knows of the decision is typed into the form.
+      const prefill = {
+        number: searchParams.get("decisionNumber"),
+        date: searchParams.get("decisionDate"),
+        legalBasis: searchParams.get("legalBasis"),
+      };
+      setPayload({
+        decision: Object.fromEntries(Object.entries(prefill).filter(([, value]) => value)),
+      });
+    }
+    setFromRegister(true);
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        for (const key of ["action", "newAction", "decisionNumber", "decisionDate", "legalBasis"]) next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the address is used once, when the data it names arrives
+  }, [searchParams, data.requests, data.actions]);
   const draft = async () => {
     if (!code || !data.snapshot) return;
     const body = request
@@ -221,6 +274,21 @@ export function LegalActionsPanel({
   return (
     <div className="space-y-5">
       <CommandFeedback command={command} />
+      {command.entryLink && (
+        <Link
+          data-testid="legal-existing-entry"
+          className="block text-sm font-medium text-blue-700 underline"
+          to={STAY_PATHS[registerOfEntryCode(command.entryLink.code)].view(command.entryLink.id)}
+        >
+          {stayRegister.caseLink.openExisting(command.entryLink.code)}
+        </Link>
+      )}
+      <CaseRegisterLink caseId={caseId} includeEnded={request?.status === "EXECUTED"} />
+      {fromRegister && (
+        <p data-testid="legal-from-register" role="status" className="text-sm text-blue-800">
+          {stayRegister.caseLink.openFromRegister}
+        </p>
+      )}
       <Panel title="Danh mục quyết định nghiệp vụ">
         <p className="text-sm text-slate-600">
           Ngày quyết định và ngày hiệu lực phải là ngày thực tế đầy đủ. Chưa xác
@@ -351,6 +419,15 @@ export function LegalActionsPanel({
           </div>
           {code === "DISCONTINUE_SUSPENDED" && (
             <DiscontinuationGround payload={payload} change={change} />
+          )}
+          {hasRegisterGroup(code) && (
+            <RegisterFieldGroup
+              caseId={caseId}
+              actionCode={code}
+              value={(payload.register as RegisterGroupValue | undefined) ?? {}}
+              onChange={(next) => change("register", next)}
+              disabled={!can(data, "operate") || request?.status === "EXECUTED"}
+            />
           )}
           {(code.includes("MERGE") || code === "LINK_RELATED") && (
             <Lookup

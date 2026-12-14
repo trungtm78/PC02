@@ -1,0 +1,201 @@
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { RegisterFieldGroup } from '../components/RegisterFieldGroup';
+import { cleanRegisterGroup, hasRegisterGroup, type RegisterGroupValue } from '../components/registerGroup';
+
+/**
+ * The register's own cells on the form of a legal action (AC-24, AC-27, AC-98): which cells each action carries, every
+ * choice cell a type-to-search box, the accused CHOSEN from the subjects of the case, and what is finally sent (no blank
+ * text, no accused without a person).
+ */
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
+
+// The type-to-search boxes scroll their highlighted row into view; jsdom has no such method.
+Element.prototype.scrollIntoView = vi.fn();
+
+const SUBJECTS = [
+  { id: 'sub-1', fullName: 'Nguyen Van A', dateOfBirth: '1985-04-02T00:00:00.000Z', type: 'SUSPECT' },
+  { id: 'sub-2', fullName: 'Tran Thi B', dateOfBirth: '1990-01-01T00:00:00.000Z', type: 'SUSPECT' },
+  { id: 'sub-3', fullName: 'Le Van Victim', dateOfBirth: null, type: 'VICTIM' },
+];
+
+beforeEach(() => {
+  vi.mocked(api.get).mockReset();
+  vi.mocked(api.get).mockImplementation(async (url: string) => {
+    if (url.includes('/subjects')) return { data: { data: SUBJECTS } };
+    if (url.startsWith('/stay-register/choices'))
+      return {
+        data: {
+          units: [{ id: 'team-1', name: 'Team One', writable: true }],
+          officers: [{ id: 'off-1', fullName: 'Officer One', isActive: true, teams: [] }],
+        },
+      };
+    return { data: [] };
+  });
+});
+
+function Harness({ actionCode, onValue }: { actionCode: string; onValue: (value: RegisterGroupValue) => void }) {
+  const [value, setValue] = useState<RegisterGroupValue>({});
+  return (
+    <RegisterFieldGroup
+      caseId="case-1"
+      actionCode={actionCode}
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onValue(next);
+      }}
+    />
+  );
+}
+
+function renderGroup(actionCode = 'SUSPEND_INITIAL') {
+  const onValue = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <Harness actionCode={actionCode} onValue={onValue} />
+    </QueryClientProvider>,
+  );
+  return onValue;
+}
+
+describe('hasRegisterGroup', () => {
+  it.each([
+    'SUSPEND_INITIAL',
+    'SUSPEND_RESTORED',
+    'SUSPEND_REINVESTIGATION',
+    'DISCONTINUE_INITIAL',
+    'DISCONTINUE_RESTORED',
+    'DISCONTINUE_REINVESTIGATION',
+    'DISCONTINUE_SUSPENDED',
+    'DISCONTINUE_EXPIRED',
+  ])('%s carries the group', (code) => expect(hasRegisterGroup(code)).toBe(true));
+
+  it.each(['REVIEW_EXPIRY', 'RESTORE_SUSPENDED', 'SPLIT_CASE', ''])('%s does not', (code) =>
+    expect(hasRegisterGroup(code)).toBe(false),
+  );
+});
+
+describe('RegisterFieldGroup', () => {
+  it('shows classification, day, custody, file status and reasons for a suspension', async () => {
+    renderGroup('SUSPEND_INITIAL');
+    expect(await screen.findByTestId('register-group')).toBeInTheDocument();
+    expect(screen.getByTestId('register-severity')).toBeInTheDocument();
+    expect(screen.getByTestId('register-occurred-on')).toBeInTheDocument();
+    expect(screen.getByTestId('register-team')).toBeInTheDocument();
+    expect(screen.getByTestId('register-officer')).toBeInTheDocument();
+    expect(screen.getByTestId('register-file-status')).toBeInTheDocument();
+    expect(screen.getByTestId('register-reasons')).toBeInTheDocument();
+  });
+
+  it('shows no reasons for a discontinuation (its ground is chosen in its own box of the form)', async () => {
+    renderGroup('DISCONTINUE_SUSPENDED');
+    expect(await screen.findByTestId('register-severity')).toBeInTheDocument();
+    expect(screen.queryByTestId('register-reasons')).toBeNull();
+  });
+
+  it('shows neither classification nor day for the expiry, which the server refuses to take', async () => {
+    renderGroup('DISCONTINUE_EXPIRED');
+    expect(await screen.findByTestId('register-team')).toBeInTheDocument();
+    expect(screen.queryByTestId('register-severity')).toBeNull();
+    expect(screen.queryByTestId('register-occurred-on')).toBeNull();
+  });
+
+  it('draws nothing for an action that has no group', () => {
+    renderGroup('REVIEW_EXPIRY');
+    expect(screen.queryByTestId('register-group')).toBeNull();
+  });
+
+  it('chooses the custody unit from the type-to-search box', async () => {
+    const onValue = renderGroup();
+    await userEvent.click(await screen.findByTestId('register-team-trigger'));
+    await userEvent.click(await screen.findByTestId('register-team-option-team-1'));
+    expect(onValue).toHaveBeenLastCalledWith(expect.objectContaining({ assignedTeamId: 'team-1' }));
+  });
+
+  it('offers the accused of the case only, each chosen and never typed, and fills the name and birth year', async () => {
+    const onValue = renderGroup();
+    await userEvent.click(await screen.findByTestId('register-accused-add'));
+    await userEvent.click(await screen.findByTestId('register-accused-0-subject-trigger'));
+    expect(await screen.findByTestId('register-accused-0-subject-option-sub-1')).toBeInTheDocument();
+    expect(screen.getByTestId('register-accused-0-subject-option-sub-2')).toBeInTheDocument();
+    // A victim is not an accused.
+    expect(screen.queryByTestId('register-accused-0-subject-option-sub-3')).toBeNull();
+    await userEvent.click(screen.getByTestId('register-accused-0-subject-option-sub-1'));
+    expect(onValue).toHaveBeenLastCalledWith({
+      accused: [{ subjectId: 'sub-1', fullName: 'Nguyen Van A', birthYear: 1985 }],
+    });
+  });
+
+  it('does not offer a subject twice: a second row sees only the one left', async () => {
+    renderGroup();
+    await userEvent.click(await screen.findByTestId('register-accused-add'));
+    await userEvent.click(await screen.findByTestId('register-accused-0-subject-trigger'));
+    await userEvent.click(await screen.findByTestId('register-accused-0-subject-option-sub-1'));
+    await userEvent.click(screen.getByTestId('register-accused-add'));
+    await userEvent.click(await screen.findByTestId('register-accused-1-subject-trigger'));
+    expect(await screen.findByTestId('register-accused-1-subject-option-sub-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('register-accused-1-subject-option-sub-1')).toBeNull();
+  });
+
+  it('removes a row of accused', async () => {
+    const onValue = renderGroup();
+    await userEvent.click(await screen.findByTestId('register-accused-add'));
+    await userEvent.click(screen.getByTestId('register-accused-0-remove'));
+    await waitFor(() => expect(onValue).toHaveBeenLastCalledWith({ accused: [] }));
+    expect(screen.queryByTestId('register-accused-0')).toBeNull();
+  });
+
+  it('types the decision numbers and days of an accused', async () => {
+    const onValue = renderGroup();
+    await userEvent.click(await screen.findByTestId('register-accused-add'));
+    await userEvent.type(screen.getByTestId('register-accused-0-prosecution-number'), 'KT-9');
+    expect(onValue).toHaveBeenLastCalledWith({ accused: [{ prosecutionDecisionNumber: 'KT-9' }] });
+  });
+
+  it('tells the person when the subjects of the case cannot be read', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.includes('/subjects')) throw new Error('boom');
+      return { data: [] };
+    });
+    renderGroup();
+    expect(await screen.findByText(/./, { selector: '[role="alert"]' })).toBeInTheDocument();
+  });
+});
+
+describe('cleanRegisterGroup', () => {
+  it('sends nothing for nothing', () => {
+    expect(cleanRegisterGroup(undefined)).toBeUndefined();
+    expect(cleanRegisterGroup({})).toBeUndefined();
+    expect(cleanRegisterGroup({ severity: '  ', reasonCodes: [], accused: [] })).toBeUndefined();
+  });
+
+  it('drops blank text and keeps the rest', () => {
+    expect(cleanRegisterGroup({ severity: 'NGHIEM_TRONG', occurredOn: '', assignedTeamId: ' t1 ' })).toEqual({
+      severity: 'NGHIEM_TRONG',
+      assignedTeamId: 't1',
+    });
+  });
+
+  it('drops an accused with no person chosen and the blank cells of one with', () => {
+    expect(
+      cleanRegisterGroup({
+        accused: [
+          { prosecutionDecisionNumber: 'KT-1' },
+          { subjectId: 's1', fullName: 'A', birthYear: 1980, stayDecisionNumber: ' ', stayDecisionDate: '2026-01-02' },
+        ],
+      }),
+    ).toEqual({
+      accused: [{ subjectId: 's1', fullName: 'A', birthYear: 1980, stayDecisionDate: '2026-01-02' }],
+    });
+  });
+
+  it('keeps the reasons chosen', () => {
+    expect(cleanRegisterGroup({ reasonCodes: ['X'] })).toEqual({ reasonCodes: ['X'] });
+  });
+});

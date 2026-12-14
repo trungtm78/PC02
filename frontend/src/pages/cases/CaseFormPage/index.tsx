@@ -11,6 +11,7 @@ import { caseDraftKey, clearCaseDraft, decodeCaseDraft, encodeCaseDraft, keepEdi
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { loiXungDot } from "@/lib/api-errors";
+import { CaseRegisterLink } from "@/features/stay-register/components/CaseRegisterLink";
 import { stayCodeMessage } from "@/features/stay-register/errors";
 import { documentNumbersApi } from "@/features/document-numbers/api";
 import { BangChiXem } from "@/components/shared/BangChiXem";
@@ -848,6 +849,9 @@ function CaseFormPage() {
       />
 
       {chiXem && <div className="mx-6 mt-4"><BangChiXem loai="Vụ án" /></div>}
+
+      {/* The register of stays the case is in, with the action of it that waits (AC-35, AC-98). */}
+      {isEditMode && id && <div className="mx-6 mt-4"><CaseRegisterLink caseId={id} /></div>}
 
       {/* v0.37.2.5 Decision 7A: top-level validation summary (aria-assertive) */}
       {Object.keys(errors).length > 0 && (

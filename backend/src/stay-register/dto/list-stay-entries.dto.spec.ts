@@ -16,6 +16,12 @@ async function parsed(query: Record<string, unknown>) {
 }
 
 describe('ListStayEntriesQueryDto', () => {
+  it('takes the case id of the register link of a case (AC-35)', async () => {
+    const { dto, failed } = await parsed({ caseId: 'case-1' });
+    expect(failed).toEqual([]);
+    expect(dto.caseId).toBe('case-1');
+  });
+
   it('takes no filter at all: nothing is invented', async () => {
     const { dto, failed } = await parsed({});
     expect(failed).toEqual([]);

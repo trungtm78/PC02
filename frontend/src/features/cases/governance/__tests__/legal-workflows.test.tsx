@@ -136,9 +136,9 @@ beforeEach(() => {
   vi.mocked(api.post).mockResolvedValue({ data: { data: {} } });
   vi.mocked(api.patch).mockResolvedValue({ data: { data: {} } });
 });
-function mount(value = data()) {
+function mount(value = data(), address = "/") {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[address]}>
       <LegalActionsPanel caseId="c1" data={value} refresh={async () => {}} />
     </MemoryRouter>,
   );
@@ -760,4 +760,148 @@ it("uses the wire code the server declares (a renamed code would leave the scree
   const code = /ACTION_NOT_IN_PUBLISHED_RULE =\s*'([A-Z_]+)'/.exec(server)?.[1];
   expect(code).toBeTruthy();
   expect(stayCodeMessage(code!)).toBe(NOT_PUBLISHED);
+});
+
+// ── The register's own cells on the form, and the way between the register and the action (AC-24, AC-27, AC-35, AC-98) ──
+/** The answers of the register's own routes, added to what the file already serves. */
+function serveRegisterRoutes() {
+  const before = vi.mocked(api.get).getMockImplementation()!;
+  vi.mocked(api.get).mockImplementation(async (url, config) => {
+    if (url.startsWith("/stay-register/choices"))
+      return {
+        data: {
+          units: [{ id: "team1", name: "Authorized team", writable: true }],
+          officers: [],
+        },
+      };
+    return before(url, config);
+  });
+}
+const registerGroup = () => screen.queryByTestId("register-group");
+
+it.each([
+  ["SUSPEND_INITIAL", true],
+  ["DISCONTINUE_INITIAL", true],
+  [discontinueSuspended.code, true],
+  ["DISCONTINUE_EXPIRED", true],
+  ["REVIEW_EXPIRY", false],
+  ["RESTORE_SUSPENDED", false],
+])(
+  "the form of %s carries the register's cells: %s",
+  async (code, carries) => {
+    mount();
+    change("Thao tác nghiệp vụ", code);
+    if (carries) expect(await screen.findByTestId("register-group")).toBeInTheDocument();
+    else expect(registerGroup()).toBeNull();
+  },
+);
+
+it("sends the register cells chosen on the form, with the decision, and nothing blank", async () => {
+  serveRegisterRoutes();
+  mount();
+  change("Thao tác nghiệp vụ", "SUSPEND_INITIAL");
+  await fillDecision();
+  fireEvent.click(await screen.findByTestId("register-team-trigger"));
+  fireEvent.click(await screen.findByTestId("register-team-option-team1"));
+  fireEvent.click(screen.getByRole("button", { name: "Lưu dự thảo quyết định" }));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      "/cases/c1/actions",
+      expect.objectContaining({
+        actionCode: "SUSPEND_INITIAL",
+        payload: expect.objectContaining({
+          decision,
+          register: { assignedTeamId: "team1" },
+        }),
+      }),
+    ),
+  );
+});
+
+it("sends no register object at all when none of its cells was filled", async () => {
+  mount();
+  change("Thao tác nghiệp vụ", "SUSPEND_INITIAL");
+  await fillDecision();
+  fireEvent.click(screen.getByRole("button", { name: "Lưu dự thảo quyết định" }));
+  await waitFor(() => expect(api.post).toHaveBeenCalled());
+  const body = vi.mocked(api.post).mock.calls[0][1] as {
+    payload: Record<string, unknown>;
+  };
+  expect(body.payload).not.toHaveProperty("register");
+});
+
+it("opened from the register with an action to open: the action is chosen, the decision prefilled, and the form says why", async () => {
+  mount(
+    data(),
+    "/?tab=legal&newAction=SUSPEND_INITIAL&decisionNumber=Q-77&decisionDate=2026-09-09&legalBasis=Basis%20from%20the%20register",
+  );
+  expect(await screen.findByTestId("legal-from-register")).toHaveTextContent(
+    stayRegister.caseLink.openFromRegister,
+  );
+  expect(screen.getByLabelText("Thao tác nghiệp vụ")).toHaveValue("SUSPEND_INITIAL");
+  expect(screen.getByLabelText("Số quyết định")).toHaveValue("Q-77");
+  expect(screen.getByLabelText("Ngày quyết định")).toHaveValue("2026-09-09");
+  expect(screen.getByLabelText("Căn cứ pháp lý")).toHaveValue(
+    "Basis from the register",
+  );
+});
+
+it("opened from an entry with a request to show: that draft is chosen", async () => {
+  mount(
+    data({
+      requests: [
+        {
+          id: "r7",
+          actionCode: discontinueSuspended.code,
+          ruleVersionId: "rule1",
+          revision: 1,
+          status: "DRAFT",
+          updatedAt: version,
+          authorId: "maker",
+          payload: { decision },
+        },
+      ],
+    }),
+    "/?tab=legal&action=r7",
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Dự thảo cần xử lý")).toHaveValue("r7"),
+  );
+  expect(screen.getByTestId("legal-from-register")).toBeInTheDocument();
+});
+
+it("an address naming an action or a request this case does not have changes nothing", async () => {
+  mount(data(), "/?newAction=NOT_AN_ACTION&action=nope");
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  expect(screen.queryByTestId("legal-from-register")).toBeNull();
+  expect(screen.getByLabelText("Thao tác nghiệp vụ")).toHaveValue("");
+});
+
+it.each([
+  ["TDC-2026-0004", "/so-tam-dinh-chi/e-4"],
+  ["DC-2026-0004", "/so-dinh-chi/e-4"],
+])(
+  "the refusal 'the case already has an entry' (%s) carries a link to that entry",
+  async (code, href) => {
+    await submitDraft(
+      refused(409, "STAY_RECORD_ALREADY_IN_REGISTER", [
+        { entryId: "e-4", code },
+      ]),
+    );
+    const link = await screen.findByTestId("legal-existing-entry");
+    expect(link).toHaveTextContent(stayRegister.caseLink.openExisting(code));
+    expect(link).toHaveAttribute("href", href);
+  },
+);
+
+it("no link to an entry when the refusal is of another kind", async () => {
+  await submitDraft(
+    refused(409, "STAY_DISCONTINUE_CASE_NOT_SUSPENDED", [
+      { status: "DANG_DIEU_TRA" },
+    ]),
+  );
+  await screen.findByText(
+    stayRegister.errors.STAY_DISCONTINUE_CASE_NOT_SUSPENDED,
+  );
+  expect(screen.queryByTestId("legal-existing-entry")).toBeNull();
 });
