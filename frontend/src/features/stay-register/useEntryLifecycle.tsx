@@ -5,6 +5,7 @@
  * same dialogs as the rows of the list.
  */
 import { useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, AlertTriangle, CheckCircle, GitMerge, ShieldAlert, Trash2, Undo2 } from 'lucide-react';
 import { BTN_SECONDARY } from '@/constants/styles';
 import { StayEntryStatus } from '@/shared/enums/generated';
@@ -49,7 +50,13 @@ export function useEntryLifecycle(
   onPurged: (code: string) => void,
 ): EntryLifecycle {
   const [target, setTarget] = useState<LifecycleTarget | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  // The words of what was done are held by the query client, not by the component: an operation gives the entry a new
+  // stamp, and a new stamp starts the form again, which would take component state away with it. `gcTime: 0` forgets
+  // them when the page of the entry is left (the form started again picks them up within the same commit).
+  const qc = useQueryClient();
+  const doneKey = ['stay-lifecycle-done', detail?.id ?? ''];
+  const { data: done } = useQuery<string | null>({ queryKey: doneKey, queryFn: () => null, enabled: false, gcTime: 0 });
+  const setDone = (words: string | null) => qc.setQueryData(doneKey, words);
   const offers = detail && mode === 'view' ? OFFERS.filter((offer) => offer.offered(detail) === true) : [];
   const open = (action: LifecycleAction) => {
     if (!detail) return;
