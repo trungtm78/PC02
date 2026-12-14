@@ -258,7 +258,10 @@ run('the import of the sheet "Vụ án ĐC" on PostgreSQL', () => {
     const shown = await preview(
       [
         caseRow(),
-        caseRow({ decisionNumber: `${tag}-other/QĐ`, accusedName: 'Lê Văn Cường' }),
+        caseRow({
+          decisionNumber: `${tag}-other/QĐ`,
+          accusedName: 'Lê Văn Cường',
+        }),
       ],
       'dcOnly',
       ['DISCONTINUATION'],
@@ -377,7 +380,7 @@ run('the import of the sheet "Vụ án ĐC" on PostgreSQL', () => {
 
     expect(again.rows[0].duplicate).toMatchObject({
       kind: 'ACTIVE',
-      entry: { code: expect.stringMatching(/^DC-/) },
+      entry: { code: expect.stringMatching(/^DC-/) as string },
     });
   });
 

@@ -10,7 +10,11 @@ import {
 } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import type { StayListItem } from './stay-entry-query.service';
-import { describeStayRows, type LinkedIncident, type RecordState } from './stay-list-rows';
+import {
+  describeStayRows,
+  type LinkedIncident,
+  type RecordState,
+} from './stay-list-rows';
 import { NO_UNDO_OFFERS, type UndoOffers } from './stay-undo-verdict';
 
 /**
@@ -71,7 +75,10 @@ interface Stored {
   /** The person is an administrator. */
   admin?: boolean;
   /** The records the rows point at, deleted ones included; a record not named is in the status of the register. */
-  records?: { incidents?: Record<string, Partial<RecordState>>; cases?: Record<string, Partial<RecordState>> };
+  records?: {
+    incidents?: Record<string, Partial<RecordState>>;
+    cases?: Record<string, Partial<RecordState>>;
+  };
   /** What the rows still have to take back. */
   offers?: Partial<Record<keyof UndoOffers, string[]>>;
 }
@@ -808,7 +815,8 @@ describe('describeStayRows: the entry and its record have diverged (AC-67, AC-10
     over: Partial<StayListItem>,
     records: Stored['records'] = {},
   ) =>
-    (await describeOne(over, everything, scope, { records })).divergesFromRecord;
+    (await describeOne(over, everything, scope, { records }))
+      .divergesFromRecord;
   const linked = { incidentId: 'inc-1' } as Partial<StayListItem>;
 
   it('is false while the record is in the status of the register', async () => {
@@ -845,7 +853,9 @@ describe('describeStayRows: the entry and its record have diverged (AC-67, AC-10
       register: StayRegisterKind.DISCONTINUATION,
     };
     expect(
-      await diverges(discontinued, { cases: { 'case-1': { status: 'DINH_CHI' } } }),
+      await diverges(discontinued, {
+        cases: { 'case-1': { status: 'DINH_CHI' } },
+      }),
     ).toBe(false);
     expect(
       await diverges(discontinued, {
@@ -893,11 +903,17 @@ describe('describeStayRows: "Đóng do đối soát" and "Xoá kèm dữ liệu"
 
   it.each([
     ['an entry linked to no record', { caseId: null }],
-    ['an entry that has ended', { incidentId: 'inc-1', status: StayEntryStatus.RESTORED }],
+    [
+      'an entry that has ended',
+      { incidentId: 'inc-1', status: StayEntryStatus.RESTORED },
+    ],
     ['an archived entry', { incidentId: 'inc-1', archivedAt: new Date() }],
-  ] as [string, Partial<StayListItem>][])('does not offer it for %s', async (_what, over) => {
-    expect((await can(over, { admin: true })).reconcile).toBe(false);
-  });
+  ] as [string, Partial<StayListItem>][])(
+    'does not offer it for %s',
+    async (_what, over) => {
+      expect((await can(over, { admin: true })).reconcile).toBe(false);
+    },
+  );
 
   it('needs the right to edit the register', async () => {
     expect(
@@ -919,7 +935,9 @@ describe('describeStayRows: "Đóng do đối soát" and "Xoá kèm dữ liệu"
   });
 
   it('never for an entry that was linked once (BR-19), nor to a person who is not the administrator', async () => {
-    expect((await can({ everLinked: true }, { admin: true })).purge).toBe(false);
+    expect((await can({ everLinked: true }, { admin: true })).purge).toBe(
+      false,
+    );
     expect((await can({}, { admin: false })).purge).toBe(false);
   });
 
@@ -953,30 +971,76 @@ describe('describeStayRows: what a person may take back (AC-68, AC-102)', () => 
     expect((await can(restored, { restore: ['e1'] })).undoRestore).toBe(true);
     expect((await can(restored, {})).undoRestore).toBe(false);
     expect(
-      (await can(restored, { restore: ['e1'] }, everything.filter((k) => k !== 'restore:SuspensionEntry'))).undoRestore,
+      (
+        await can(
+          restored,
+          { restore: ['e1'] },
+          everything.filter((k) => k !== 'restore:SuspensionEntry'),
+        )
+      ).undoRestore,
     ).toBe(false);
     expect(
-      (await can(restored, { restore: ['e1'] }, everything.filter((k) => k !== 'edit:Incident'))).undoRestore,
+      (
+        await can(
+          restored,
+          { restore: ['e1'] },
+          everything.filter((k) => k !== 'edit:Incident'),
+        )
+      ).undoRestore,
     ).toBe(false);
   });
 
   it('keeps "Huỷ phục hồi" from a person who may not change the incident the entry is linked to', async () => {
     const elsewhere = ended(StayEntryStatus.RESTORED);
-    const none: DataScope = { teamIds: [], userIds: [], writableTeamIds: [], writableUserIds: [] };
-    const fake = reader(everything, THRESHOLDS, { incidents: { 'inc-1': { assignedTeamId: 't9' } }, offers: { restore: ['e1'] } });
-    const [described] = await describeStayRows([row(elsewhere)], StayRegisterKind.SUSPENSION, scope, fake, NOW);
+    const none: DataScope = {
+      teamIds: [],
+      userIds: [],
+      writableTeamIds: [],
+      writableUserIds: [],
+    };
+    const fake = reader(everything, THRESHOLDS, {
+      incidents: { 'inc-1': { assignedTeamId: 't9' } },
+      offers: { restore: ['e1'] },
+    });
+    const [described] = await describeStayRows(
+      [row(elsewhere)],
+      StayRegisterKind.SUSPENSION,
+      scope,
+      fake,
+      NOW,
+    );
     expect(described.can.undoRestore).toBe(false);
-    expect((await can(elsewhere, { restore: ['e1'] }, everything, none)).undoRestore).toBe(false);
+    expect(
+      (await can(elsewhere, { restore: ['e1'] }, everything, none)).undoRestore,
+    ).toBe(false);
   });
 
   it('offers "Huỷ ghi nhận hết thời hiệu" for an incident entry and, with no need of an incident, for an entry linked to none', async () => {
-    expect((await can(ended(StayEntryStatus.EXPIRED), { expiry: ['e1'] })).undoExpiry).toBe(true);
-    const unlinked = { status: StayEntryStatus.EXPIRED, incidentId: null } as Partial<StayListItem>;
     expect(
-      (await can(unlinked, { expiry: ['e1'] }, everything.filter((k) => k !== 'edit:Incident'))).undoExpiry,
+      (await can(ended(StayEntryStatus.EXPIRED), { expiry: ['e1'] }))
+        .undoExpiry,
+    ).toBe(true);
+    const unlinked = {
+      status: StayEntryStatus.EXPIRED,
+      incidentId: null,
+    } as Partial<StayListItem>;
+    expect(
+      (
+        await can(
+          unlinked,
+          { expiry: ['e1'] },
+          everything.filter((k) => k !== 'edit:Incident'),
+        )
+      ).undoExpiry,
     ).toBe(true);
     expect(
-      (await can(ended(StayEntryStatus.EXPIRED), { expiry: ['e1'] }, everything.filter((k) => k !== 'edit:Incident'))).undoExpiry,
+      (
+        await can(
+          ended(StayEntryStatus.EXPIRED),
+          { expiry: ['e1'] },
+          everything.filter((k) => k !== 'edit:Incident'),
+        )
+      ).undoExpiry,
     ).toBe(false);
   });
 
@@ -985,16 +1049,34 @@ describe('describeStayRows: what a person may take back (AC-68, AC-102)', () => 
     expect((await can(merged, { unmerge: ['e1'] })).unmerge).toBe(true);
     expect((await can(merged, {})).unmerge).toBe(false);
     expect(
-      (await can(merged, { unmerge: ['e1'] }, everything.filter((k) => k !== 'edit:SuspensionEntry'))).unmerge,
+      (
+        await can(
+          merged,
+          { unmerge: ['e1'] },
+          everything.filter((k) => k !== 'edit:SuspensionEntry'),
+        )
+      ).unmerge,
     ).toBe(false);
     expect(
-      (await can(merged, { unmerge: ['e1'] }, everything.filter((k) => k !== 'edit:Incident'))).unmerge,
+      (
+        await can(
+          merged,
+          { unmerge: ['e1'] },
+          everything.filter((k) => k !== 'edit:Incident'),
+        )
+      ).unmerge,
     ).toBe(false);
   });
 
   it('asks nothing of the rows when the person has no right to any of it', async () => {
     const asked = reader(['read:SuspensionEntry']);
-    await describeStayRows([row({ status: StayEntryStatus.RESTORED })], StayRegisterKind.SUSPENSION, scope, asked, NOW);
+    await describeStayRows(
+      [row({ status: StayEntryStatus.RESTORED })],
+      StayRegisterKind.SUSPENSION,
+      scope,
+      asked,
+      NOW,
+    );
     expect(asked.undoOffers).not.toHaveBeenCalled();
     expect(NO_UNDO_OFFERS.restore.size).toBe(0);
   });
