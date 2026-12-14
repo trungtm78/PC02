@@ -64,6 +64,7 @@ import {
   duplicateKey,
   entryFlags,
   assertFieldsFilled,
+  caseTakesLegalActions,
   isCaseUnderGovernance,
   STAY_REQUIRED_FIELDS,
   transitionTarget,
@@ -1327,7 +1328,7 @@ export class StayEntryCommandService {
       throw new Error(
         'StayEntryCommandService.restoreCase needs StayCaseActionService',
       );
-    if (isCaseUnderGovernance(record)) {
+    if (await caseTakesLegalActions(this.prisma, record)) {
       const code =
         entry.register === StayRegisterKind.SUSPENSION
           ? 'RESTORE_SUSPENDED'

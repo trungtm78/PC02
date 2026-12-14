@@ -482,6 +482,34 @@ run(
         },
       );
 
+      // With the governance switch on the case screen may not change a status, taken over or not: a new case of
+      // "Tạo hồ sơ mới" has no revision yet and is restored by the legal action too (BR-17).
+      it('a case with no legal revision yet is drafted the action while the governance switch is on (BR-17)', async () => {
+        const flag = { key: 'CASE_GOVERNANCE_V1' };
+        await scratch.db.featureFlag.upsert({
+          where: flag,
+          update: { enabled: true },
+          create: { ...flag, label: 'Quản trị vụ án', enabled: true },
+        });
+        try {
+          const { record, entry } = await stayedCase('SUSPENSION', {});
+          draft.mockResolvedValue({
+            id: 'request-2',
+            actionCode: 'RESTORE_SUSPENDED',
+          });
+
+          const result = await restore(entry, { requestKey: `${tag}-sw` });
+
+          expect(result).toMatchObject({ outcome: 'ACTION_DRAFTED' });
+          expect(await caseOf(record.id)).toEqual(record);
+        } finally {
+          await scratch.db.featureFlag.update({
+            where: flag,
+            data: { enabled: false },
+          });
+        }
+      });
+
       it('an action the published rule does not name is refused with its code, and nothing is written (F3, Task 111)', async () => {
         const { record, entry } = await stayedCase('DISCONTINUATION', {
           governanceRevision: 1,

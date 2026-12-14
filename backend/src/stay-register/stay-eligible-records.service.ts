@@ -19,7 +19,7 @@ import { CaseGovernanceService } from '../cases/governance/case-governance.servi
 import { VALID_TRANSITIONS } from '../incidents/incidents.constants';
 import { PrismaService } from '../prisma/prisma.service';
 import { stayCaseMask } from './stay-case-mask';
-import { isCaseUnderGovernance } from './stay-entry.rules';
+import { caseTakesLegalActions } from './stay-entry.rules';
 
 /** How many records one answer carries. */
 export const ELIGIBLE_RECORDS_LIMIT = 20;
@@ -249,7 +249,7 @@ export class StayEligibleRecordsService {
         mask.hides(row.id, 'sourceCode') || mask.hides(row.id, 'sourceName');
       // What cannot be read cannot be searched by: a case hiding its code or name is listed only when nothing was typed.
       if (hidden && text) continue;
-      const governed = isCaseUnderGovernance(row);
+      const governed = await caseTakesLegalActions(this.prisma, row);
       const actionCode = governed
         ? legalActionIntoRegister(register, {
             status: row.status,

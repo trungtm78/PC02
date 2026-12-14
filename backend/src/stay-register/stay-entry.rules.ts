@@ -194,6 +194,27 @@ export function assertCanDelete(
 // ── Cells of a case under legal governance (BR-20) ──────────────────────────────────────────────────────────────
 
 /** Whether a case was taken under legal governance: the same three marks `PUT /cases/:id` reads (`cases.service.ts`). */
+/**
+ * Whether a change of the state of this case goes by a legal action: it was taken over, or the governance switch is on,
+ * with which the case screen refuses a status change to every case (a new case has no legal revision yet, BR-17).
+ */
+export async function caseTakesLegalActions(
+  db: {
+    featureFlag: {
+      findUnique(args: {
+        where: { key: string };
+      }): Promise<{ enabled: boolean } | null>;
+    };
+  },
+  record: Parameters<typeof isCaseUnderGovernance>[0],
+): Promise<boolean> {
+  if (isCaseUnderGovernance(record)) return true;
+  const flag = await db.featureFlag.findUnique({
+    where: { key: 'CASE_GOVERNANCE_V1' },
+  });
+  return flag?.enabled === true;
+}
+
 export function isCaseUnderGovernance(record: {
   governanceRuleVersionId: string | null;
   fieldDefinitionVersionId: string | null;
