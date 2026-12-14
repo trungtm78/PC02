@@ -385,6 +385,42 @@ run(
       await search('suspensionOnly', 'DISCONTINUATION', `*~${tag}`).expect(403);
     });
 
+    it.each(['previousEntryId', 'mergedIntoId'] as const)(
+      'an entry another entry points at (%s) is not offered for deletion, and the delete is refused (L11)',
+      async (link) => {
+        const target = await entryOf('SUSPENSION');
+        const other = await entryOf('SUSPENSION');
+        await db.stayEntry.update({
+          where: { id: other.id },
+          data: { [link]: target.id },
+        });
+        const listed = async () => {
+          const page = await as('both')
+            .get(`${BASE}?register=SUSPENSION&recordKind=CASE`)
+            .expect(200);
+          return rowOf(page.body, target.id);
+        };
+
+        expect(await listed()).toMatchObject({ can: { delete: false } });
+        const { updatedAt } = await db.stayEntry.findUniqueOrThrow({
+          where: { id: target.id },
+        });
+        const refused = await as('both')
+          .delete(
+            `${BASE}/${target.id}?expectedUpdatedAt=${updatedAt.toISOString()}`,
+          )
+          .expect(409);
+        expect(errorCode(refused.body)).toBe('STAY_ENTRY_DELETE_HAS_LINKS');
+
+        // The link gone, the row offers the delete again (and the suite leaves no link behind).
+        await db.stayEntry.update({
+          where: { id: other.id },
+          data: { [link]: null },
+        });
+        expect(await listed()).toMatchObject({ can: { delete: true } });
+      },
+    );
+
     it('in the register they hold, the same person creates, lists, reads, edits and deletes', async () => {
       const who = as('readsDiscontinuation');
       const created = await who.post(BASE).send(form('SUSPENSION')).expect(201);

@@ -55,10 +55,9 @@ import {
   STAY_SETTINGS_TRANSACTION,
   StayLimitationService,
 } from './stay-limitation.service';
-import { describeStayRows } from './stay-list-rows';
+import { describeStayRows, stayRowReader } from './stay-list-rows';
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
-import { readStaySettings } from './stay-settings';
 
 type Action =
   | 'read'
@@ -126,17 +125,19 @@ export class StayRegisterController {
     const scope = scopeOf(req);
     await this.assertHolds(user, query.register, 'read');
     const page = await this.queries.list({ id: user.id }, query);
-    const items = await describeStayRows(page.items, query.register, scope, {
-      holds: (subject, action) =>
+    const items = await describeStayRows(
+      page.items,
+      query.register,
+      scope,
+      stayRowReader(this.prisma, (subject, action) =>
         this.governance.hasEntityPermission(
           this.prisma,
           user.id,
           subject,
           action,
         ),
-      alertThresholds: async () =>
-        (await readStaySettings(this.prisma)).alertThresholds,
-    });
+      ),
+    );
     return { ...page, items };
   }
 

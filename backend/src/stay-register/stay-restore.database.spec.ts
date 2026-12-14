@@ -13,6 +13,8 @@ import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
+import type { StayListItem } from './stay-entry-query.service';
+import { describeStayRows, stayRowReader } from './stay-list-rows';
 import { STAY_ERROR } from './stay-register.codes';
 import {
   StayRegisterService,
@@ -729,5 +731,73 @@ run('Restoring an incident entry from the register on PostgreSQL', () => {
       );
       expect(added).toHaveLength(1);
     });
+  });
+
+  describe('the list offers a restore exactly when the command accepts it', () => {
+    /** What the row of the entry says to a person who holds every permission of the register and of incidents. */
+    const offered = async (entryId: string, scope: DataScope) => {
+      const rows = await scratch.db.stayEntry.findMany({
+        where: { id: entryId },
+      });
+      const [row] = await describeStayRows(
+        rows as unknown as StayListItem[],
+        'SUSPENSION',
+        scope,
+        stayRowReader(scratch.db as never, () => Promise.resolve(true)),
+        NOW,
+      );
+      return row.can.restore;
+    };
+
+    it('custody team A, incident moved to team B: neither offered nor accepted for who changes team A only', async () => {
+      const incidentId = await make();
+      const { entry } = await suspend(incidentId);
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { assignedTeamId: id.B },
+      });
+
+      expect(await offered(entry.id, changesA())).toBe(false);
+      await expect(
+        restore(entry.id, entry.updatedAt, {}, changesA()),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(await offered(entry.id, both())).toBe(true);
+      await expect(restore(entry.id, entry.updatedAt)).resolves.toMatchObject({
+        applied: true,
+      });
+      // Restored: offered no more.
+      expect(await offered(entry.id, both())).toBe(false);
+    });
+
+    it.each([
+      ['a date that is past', { limitationEndsOn: day('2093-06-01') }],
+      [
+        'no date, and the rule of its own values ran out',
+        {
+          limitationEndsOn: null,
+          severity: 'IT_NGHIEM_TRONG' as const,
+          occurredOn: day('2000-01-01'),
+        },
+      ],
+    ])(
+      'the limitation ran out (%s): neither offered nor accepted',
+      async (_name, data) => {
+        const incidentId = await make();
+        const { entry } = await suspend(incidentId);
+        const stored = await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data,
+        });
+
+        expect(await offered(entry.id, both())).toBe(false);
+        expect(
+          await refusal(restore(entry.id, stored.updatedAt)),
+        ).toMatchObject({
+          status: 409,
+          code: STAY_ERROR.RESTORE_LIMITATION_EXPIRED,
+        });
+      },
+    );
   });
 });

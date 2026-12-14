@@ -28,6 +28,7 @@ import {
   TEXTAREA_BASE,
 } from '@/constants/styles';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
+import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
@@ -668,8 +669,8 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         />
       )}
       {deleting && detail && (
-        <DeleteDialog
-          detail={detail}
+        <DeleteEntryDialog
+          id={detail.id}
           onClose={() => setDeleting(false)}
           onReload={() => {
             setDeleting(false);
@@ -684,85 +685,6 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         />
       )}
     </div>
-  );
-}
-
-/** "Xoá": names the entry and what goes with it (AC-70), and deletes with the stamp the count was read with. */
-function DeleteDialog({
-  detail,
-  onClose,
-  onDone,
-  onReload,
-}: {
-  detail: StayEntryDetail;
-  onClose: () => void;
-  onDone: (code: string) => void;
-  onReload: () => void;
-}) {
-  const D = L.form.remove;
-  const [error, setError] = useState<{ text: string; conflict: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const impact = useQuery({
-    queryKey: [...STAY_QUERY_KEYS.detail(detail.id), 'deletion-impact'],
-    queryFn: () => stayRegisterApi.deletionImpact(detail.id),
-    staleTime: 0,
-    retry: false,
-  });
-  const go = async () => {
-    if (!impact.data) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await stayRegisterApi.remove(detail.id, impact.data.updatedAt);
-      onDone(impact.data.code);
-    } catch (err) {
-      const e = explainStayError(err);
-      setError({ text: e.message, conflict: e.conflict });
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={D.title}
-      maxWidth="max-w-md"
-      footer={
-        <div className="flex justify-end gap-2">
-          <button type="button" className={BTN_SECONDARY} onClick={onClose}>
-            {D.cancel}
-          </button>
-          <button type="button" data-testid="stay-delete-confirm" className={BTN_DANGER} disabled={busy || !impact.data} onClick={() => void go()}>
-            {D.confirm}
-          </button>
-        </div>
-      }
-    >
-      <div className="space-y-3 text-sm">
-        {impact.data ? (
-          <p>{D.message(impact.data.code, impact.data.accusedCount, impact.data.reviewCount)}</p>
-        ) : impact.isError ? (
-          <p role="alert" className="text-red-700">
-            {explainStayError(impact.error).message}
-          </p>
-        ) : (
-          <p className="flex items-center gap-2 text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            {D.counting}
-          </p>
-        )}
-        {error && (
-          <div role="alert" className="flex items-center gap-2 text-red-700">
-            <p className="flex-1">{error.text}</p>
-            {error.conflict && (
-              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
-                {L.form.changed.reload}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </Modal>
   );
 }
 

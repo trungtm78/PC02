@@ -1,4 +1,6 @@
 import {
+  CapDoToiPham,
+  IncidentStatus,
   StayAlertLevel,
   StayEntryStatus,
   StayLimitationMode,
@@ -8,7 +10,7 @@ import {
 } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import type { StayListItem } from './stay-entry-query.service';
-import { describeStayRows } from './stay-list-rows';
+import { describeStayRows, type LinkedIncident } from './stay-list-rows';
 
 /**
  * What each row of a register list says beside its cells: the limitation alert of BR-10 (AC-05) and what the person
@@ -28,6 +30,7 @@ function row(over: Partial<StayListItem> = {}): StayListItem {
     source: StaySource.MANUAL,
     everLinked: false,
     incidentId: null,
+    previousEntryId: null,
     archivedAt: null,
     assignedTeamId: 't1',
     custodyOfficerId: null,
@@ -44,12 +47,48 @@ const everything = [
   'edit:Incident',
 ];
 
-function reader(held: string[] = everything, thresholds = THRESHOLDS) {
+const YEARS = {
+  IT_NGHIEM_TRONG: 5,
+  NGHIEM_TRONG: 10,
+  RAT_NGHIEM_TRONG: 15,
+  DAC_BIET_NGHIEM_TRONG: 20,
+};
+
+/** What the reads of one page answer; an incident not named is suspended and held by team t1. */
+interface Stored {
+  incidents?: Record<string, Partial<LinkedIncident> | null>;
+  links?: { mergedIntoId: string | null; previousEntryId: string | null }[];
+}
+
+function reader(
+  held: string[] = everything,
+  thresholds = THRESHOLDS,
+  stored: Stored = {},
+) {
   return {
     holds: jest.fn((subject: string, action: string) =>
       Promise.resolve(held.includes(`${action}:${subject}`)),
     ),
-    alertThresholds: jest.fn(() => Promise.resolve(thresholds)),
+    settings: jest.fn(() =>
+      Promise.resolve({
+        alertThresholds: thresholds,
+        limitationYears: YEARS,
+      }),
+    ),
+    incidents: jest.fn((ids: string[]) =>
+      Promise.resolve(
+        ids
+          .filter((id) => stored.incidents?.[id] !== null)
+          .map((id) => ({
+            id,
+            status: IncidentStatus.TAM_DINH_CHI,
+            assignedTeamId: 't1',
+            investigatorId: null,
+            ...stored.incidents?.[id],
+          })),
+      ),
+    ),
+    entryLinks: jest.fn(() => Promise.resolve(stored.links ?? [])),
   };
 }
 
@@ -65,13 +104,13 @@ const describeOne = async (
   over: Partial<StayListItem> = {},
   held?: string[],
   as: DataScope | null = scope,
-  register: StayRegisterKind = over.register ?? StayRegisterKind.SUSPENSION,
+  stored: Stored = {},
 ) => {
   const [described] = await describeStayRows(
     [row(over)],
-    register,
+    over.register ?? StayRegisterKind.SUSPENSION,
     as,
-    reader(held),
+    reader(held, THRESHOLDS, stored),
     NOW,
   );
   return described;
@@ -124,7 +163,7 @@ describe('describeStayRows: the limitation alert (AC-05, BR-10)', () => {
       StayAlertLevel.YELLOW,
       StayAlertLevel.YELLOW,
     ]);
-    expect(asked.alertThresholds).toHaveBeenCalledTimes(1);
+    expect(asked.settings).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -145,7 +184,7 @@ describe('describeStayRows: the limitation alert (AC-05, BR-10)', () => {
       NOW,
     );
     expect(described.alert).toBeNull();
-    expect(asked.alertThresholds).not.toHaveBeenCalled();
+    expect(asked.settings).not.toHaveBeenCalled();
   });
 
   it('keeps every cell of the row', async () => {
@@ -158,7 +197,7 @@ describe('describeStayRows: the limitation alert (AC-05, BR-10)', () => {
       describeStayRows([], StayRegisterKind.SUSPENSION, scope, asked, NOW),
     ).resolves.toEqual([]);
     expect(asked.holds).not.toHaveBeenCalled();
-    expect(asked.alertThresholds).not.toHaveBeenCalled();
+    expect(asked.settings).not.toHaveBeenCalled();
   });
 });
 
@@ -241,5 +280,152 @@ describe('describeStayRows: what the person may do with a row', () => {
   it('refuses the restore without the right to change incidents', async () => {
     const held = everything.filter((key) => key !== 'edit:Incident');
     expect((await describeOne(linked, held)).can.restore).toBe(false);
+  });
+});
+
+describe('describeStayRows: restore asks what the command asks of the incident and the limitation', () => {
+  const linked = { incidentId: 'i1', everLinked: true };
+  const canRestore = async (
+    over: Partial<StayListItem>,
+    stored: Stored = {},
+    as: DataScope | null = scope,
+  ) =>
+    (await describeOne({ ...linked, ...over }, everything, as, stored)).can
+      .restore;
+
+  it('refuses it when the incident is held by a team the person does not change, whoever holds the entry', async () => {
+    const stored = { incidents: { i1: { assignedTeamId: 't9' } } };
+    await expect(canRestore({}, stored)).resolves.toBe(false);
+    // Without a reach (an administrator) the incident of any team.
+    await expect(canRestore({}, stored, null)).resolves.toBe(true);
+  });
+
+  it('keeps it when the person reaches the incident as its investigator', async () => {
+    await expect(
+      canRestore(
+        {},
+        { incidents: { i1: { assignedTeamId: 't9', investigatorId: 'u1' } } },
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['that is deleted or gone', null],
+    ['that is no longer suspended', { status: IncidentStatus.DANG_XAC_MINH }],
+  ])('refuses it for an incident %s', async (_name, incident) => {
+    await expect(canRestore({}, { incidents: { i1: incident } })).resolves.toBe(
+      false,
+    );
+  });
+
+  it('refuses it once the limitation has run out (AC-91)', async () => {
+    await expect(
+      canRestore({ limitationEndsOn: day('2026-11-29') }),
+    ).resolves.toBe(false);
+    // The last day itself is still in time.
+    await expect(
+      canRestore({ limitationEndsOn: day('2026-12-11') }),
+    ).resolves.toBe(true);
+  });
+
+  it('keeps it where the limitation does not apply', async () => {
+    await expect(
+      canRestore({
+        limitationEndsOn: day('2000-01-01'),
+        limitationMode: StayLimitationMode.NOT_APPLICABLE,
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['run out', '2000-01-01', false],
+    ['not run out', '2025-01-01', true],
+    ['no day to count from', null, true],
+  ])(
+    'judges an entry that holds no date by the date of the rule: %s',
+    async (_name, occurredOn, offered) => {
+      await expect(
+        canRestore({
+          limitationEndsOn: null,
+          severity: CapDoToiPham.IT_NGHIEM_TRONG,
+          occurredOn: occurredOn === null ? null : day(occurredOn),
+          receivedOn: null,
+        }),
+      ).resolves.toBe(offered);
+    },
+  );
+
+  it('reads the incidents of the page once, only those a restore may be offered for', async () => {
+    const asked = reader();
+    await describeStayRows(
+      [
+        row({ ...linked }),
+        row({ ...linked, id: 'e2', incidentId: 'i2' }),
+        row({
+          ...linked,
+          id: 'e3',
+          incidentId: 'i3',
+          status: StayEntryStatus.RESTORED,
+        }),
+        row({ id: 'e4' }),
+      ],
+      StayRegisterKind.SUSPENSION,
+      scope,
+      asked,
+      NOW,
+    );
+    expect(asked.incidents.mock.calls).toEqual([[['i1', 'i2']]]);
+  });
+
+  it('reads no incident when no restore is possible on the page', async () => {
+    const asked = reader();
+    await describeStayRows(
+      [row()],
+      StayRegisterKind.SUSPENSION,
+      scope,
+      asked,
+      NOW,
+    );
+    expect(asked.incidents).not.toHaveBeenCalled();
+  });
+});
+
+describe('describeStayRows: delete asks what the command asks of the links between entries', () => {
+  const canDelete = async (
+    over: Partial<StayListItem> = {},
+    stored: Stored = {},
+  ) => (await describeOne(over, everything, scope, stored)).can.delete;
+
+  it.each([
+    ['another entry was merged into it', { mergedIntoId: 'e1' }],
+    ['another entry continues it', { previousEntryId: 'e1' }],
+  ])('refuses it when %s', async (_name, link) => {
+    await expect(
+      canDelete(
+        {},
+        {
+          links: [{ mergedIntoId: null, previousEntryId: null, ...link }],
+        },
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it('refuses it for an entry that continues another', async () => {
+    await expect(canDelete({ previousEntryId: 'e0' })).resolves.toBe(false);
+  });
+
+  it('reads the links of the page once, only for the rows otherwise deletable', async () => {
+    const asked = reader(everything, THRESHOLDS, {
+      links: [{ mergedIntoId: 'e2', previousEntryId: null }],
+    });
+    const described = await describeStayRows(
+      [row(), row({ id: 'e2' }), row({ id: 'e3', everLinked: true })],
+      StayRegisterKind.SUSPENSION,
+      scope,
+      asked,
+      NOW,
+    );
+    expect(described.map((r) => r.can.delete)).toEqual([true, false, false]);
+    expect(asked.entryLinks.mock.calls).toEqual([[['e1', 'e2']]]);
   });
 });

@@ -539,6 +539,24 @@ describe('deleting an entry (AC-70)', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1');
   });
 
+  it('opened again, it cannot be confirmed with the count of the opening before', async () => {
+    stay.get.mockResolvedValue(detail());
+    const counted = { id: 'e1', code: 'TDC-2026-00007', accusedCount: 0, reviewCount: 0, updatedAt: 'x' };
+    stay.deletionImpact.mockResolvedValueOnce(counted).mockReturnValue(new Promise(() => {}));
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-delete'));
+    const first = await screen.findByRole('dialog');
+    await within(first).findByText(L.form.remove.message('TDC-2026-00007', 0, 0));
+    fireEvent.click(within(first).getByRole('button', { name: L.form.remove.cancel }));
+    // The cache of a closed dialog is dropped on the next tick, sooner than a person can open it again.
+    await act(() => new Promise<void>((done) => setTimeout(done, 10)));
+
+    fireEvent.click(screen.getByTestId('stay-delete'));
+    const second = await screen.findByRole('dialog');
+    expect(within(second).getByText(L.form.remove.counting)).toBeInTheDocument();
+    expect(within(second).getByRole('button', { name: L.form.remove.confirm })).toBeDisabled();
+  });
+
   it.each([
     ['linked once', { everLinked: true }],
     ['ended', { status: 'RESTORED' as const }],

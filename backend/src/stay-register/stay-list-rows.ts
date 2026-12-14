@@ -1,9 +1,11 @@
 import { HttpException } from '@nestjs/common';
 import {
+  StayAlertLevel,
   StayEntryStatus,
   StayLimitationMode,
   StayRecordKind,
   StayRegisterKind,
+  type IncidentStatus,
 } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -11,16 +13,22 @@ import {
   recordInScope,
 } from '../common/utils/scope-filter.util';
 import {
+  REGISTER_RESTORE_TRANSITIONS,
+  RESTORE_MARKER_STATUS,
+} from '../incidents/incidents.constants';
+import type { PrismaService } from '../prisma/prisma.service';
+import {
   alertLevelOf,
   todayInVietnam,
   type AlertAssessment,
-  type AlertThresholds,
 } from './alert-level';
+import { computeLimitation } from './limitation';
 import {
   registerSubjectOf,
   type StayListItem,
 } from './stay-entry-query.service';
 import { assertCanDelete } from './stay-entry.rules';
+import { readStaySettings, type StaySettings } from './stay-settings';
 
 /** What the person may do with one row. The command checks all of it again. */
 export interface StayRowCan {
@@ -36,10 +44,58 @@ export type StayListRow = StayListItem & {
   can: StayRowCan;
 };
 
-/** Who is reading: the permissions the person holds, and the thresholds of the settings. */
+/** The incident an entry is linked to, as far as restoring the entry asks about it. */
+export interface LinkedIncident {
+  id: string;
+  status: IncidentStatus;
+  assignedTeamId: string | null;
+  investigatorId: string | null;
+}
+
+/** A link from one entry to another, which stops a plain delete of the entry linked to. */
+export interface EntryLink {
+  mergedIntoId: string | null;
+  previousEntryId: string | null;
+}
+
+/** Who is reading, and what one page asks of the database beyond its own rows: each read at most once a page. */
 export interface StayRowReader {
   holds(subject: string, action: string): Promise<boolean>;
-  alertThresholds(): Promise<AlertThresholds>;
+  settings(): Promise<
+    Pick<StaySettings, 'alertThresholds' | 'limitationYears'>
+  >;
+  /** Those of `ids` that are not deleted. */
+  incidents(ids: string[]): Promise<LinkedIncident[]>;
+  /** The links that point at one of `ids`, whoever holds the entry they come from. */
+  entryLinks(ids: string[]): Promise<EntryLink[]>;
+}
+
+/** The reads of a page on the database, for a person whose permissions `holds` answers. */
+export function stayRowReader(
+  db: PrismaService,
+  holds: StayRowReader['holds'],
+): StayRowReader {
+  return {
+    holds,
+    settings: () => readStaySettings(db),
+    incidents: (ids) =>
+      db.incident.findMany({
+        where: { id: { in: ids }, deletedAt: null },
+        select: {
+          id: true,
+          status: true,
+          assignedTeamId: true,
+          investigatorId: true,
+        },
+      }),
+    entryLinks: (ids) =>
+      db.stayEntry.findMany({
+        where: {
+          OR: [{ mergedIntoId: { in: ids } }, { previousEntryId: { in: ids } }],
+        },
+        select: { mergedIntoId: true, previousEntryId: true },
+      }),
+  };
 }
 
 /** Only an entry of the suspension register that is in force and has a date has a level (BR-10, BR-29, AC-48). */
@@ -54,6 +110,30 @@ function alerted(
   );
 }
 
+/**
+ * Whether the limitation of an entry has run out, as the restore door judges it (BR-32, AC-91): its date, else the
+ * date of the rule from its own values; never for "Không áp dụng thời hiệu".
+ */
+function runOut(
+  row: StayListItem,
+  today: Date,
+  years: StaySettings['limitationYears'],
+): boolean {
+  if (row.limitationMode === StayLimitationMode.NOT_APPLICABLE) return false;
+  const endsOn =
+    row.limitationEndsOn ??
+    computeLimitation({
+      severity: row.severity,
+      occurredOn: row.occurredOn,
+      receivedOn: row.receivedOn,
+      years,
+    }).endsOn;
+  return (
+    endsOn !== null &&
+    alertLevelOf(endsOn, today).level === StayAlertLevel.EXPIRED
+  );
+}
+
 /** Whether a rule of the registers lets the act through; anything but its refusal is a fault and is thrown on. */
 function passes(rule: () => void): boolean {
   try {
@@ -65,11 +145,77 @@ function passes(rule: () => void): boolean {
   }
 }
 
+function reachOf(row: StayListItem) {
+  return {
+    assignedTeamId: row.assignedTeamId,
+    ownerId: row.custodyOfficerId,
+  };
+}
+
 /**
- * The rows of one page of `register` with their alert and their `can`, judged by the rules of the commands themselves
- * (`StayEntryCommandService`): changing by the `edit` reach, deleting and restoring by the reach of their own
- * permission, deleting only what BR-19 allows, restoring only an incident entry in force that is linked (L5, which
- * also changes the incident). Which rows may be READ is not decided here: they come from the read policy.
+ * The ids of the rows of the page a restore may be offered for: an incident entry in force, linked and within its
+ * limitation, whose incident is still suspended and is one the person may change (L5 changes the incident too).
+ */
+async function restorableIds(
+  rows: readonly StayListItem[],
+  scope: DataScope | null,
+  reader: StayRowReader,
+  today: Date,
+  years: StaySettings['limitationYears'],
+): Promise<Set<string>> {
+  const candidates = rows.filter((row) => !runOut(row, today, years));
+  if (candidates.length === 0) return new Set();
+  const incidents = new Map(
+    (await reader.incidents(candidates.map((row) => row.incidentId!))).map(
+      (incident) => [incident.id, incident],
+    ),
+  );
+  return new Set(
+    candidates
+      .filter((row) => {
+        const incident = incidents.get(row.incidentId!);
+        return (
+          incident !== undefined &&
+          REGISTER_RESTORE_TRANSITIONS[incident.status]?.includes(
+            RESTORE_MARKER_STATUS,
+          ) === true &&
+          recordInScope(
+            {
+              assignedTeamId: incident.assignedTeamId,
+              ownerId: incident.investigatorId,
+            },
+            scope,
+            'write',
+            'Incident',
+          )
+        );
+      })
+      .map((row) => row.id),
+  );
+}
+
+/** The ids of `rows` no other entry points at and that continue none: the links are RESTRICT (L11). */
+async function unlinkedIds(
+  rows: readonly StayListItem[],
+  reader: StayRowReader,
+): Promise<Set<string>> {
+  const free = rows.filter((row) => row.previousEntryId === null);
+  if (free.length === 0) return new Set();
+  const links = await reader.entryLinks(free.map((row) => row.id));
+  const pointedAt = new Set(
+    links.flatMap((link) => [link.mergedIntoId, link.previousEntryId]),
+  );
+  return new Set(
+    free.filter((row) => !pointedAt.has(row.id)).map((row) => row.id),
+  );
+}
+
+/**
+ * The rows of one page of `register` with their alert and their `can`, judged by what the commands themselves ask
+ * (`StayEntryCommandService` and the restore door): changing by the `edit` reach; deleting by the reach of `delete`,
+ * BR-19 and the links between entries; restoring by the reach of `restore`, the limitation, and the incident (still
+ * suspended, and within the person's reach of changing incidents). Which rows may be READ is not decided here: they
+ * come from the read policy.
  */
 export async function describeStayRows(
   rows: readonly StayListItem[],
@@ -86,37 +232,51 @@ export async function describeStayRows(
     reader.holds(subject, 'restore'),
     reader.holds('Incident', 'edit'),
   ]);
-  const thresholds = rows.some(alerted)
-    ? await reader.alertThresholds()
-    : undefined;
   const today = todayInVietnam(now);
 
-  return rows.map((row) => {
-    const reached = {
-      assignedTeamId: row.assignedTeamId,
-      ownerId: row.custodyOfficerId,
-    };
-    return {
-      ...row,
-      alert: alerted(row)
-        ? alertLevelOf(row.limitationEndsOn, today, thresholds)
-        : null,
-      can: {
-        edit: edits && recordInScope(reached, scope, 'write', subject),
-        delete:
-          deletes &&
-          recordInActionScope(reached, scope, subject, 'delete') &&
-          passes(() => assertCanDelete(row, 'PLAIN')),
-        restore:
-          restores &&
-          editsIncidents &&
-          register === StayRegisterKind.SUSPENSION &&
-          row.recordKind === StayRecordKind.INCIDENT &&
-          row.incidentId !== null &&
-          row.status === StayEntryStatus.ACTIVE &&
-          row.archivedAt === null &&
-          recordInActionScope(reached, scope, subject, 'restore'),
-      },
-    };
-  });
+  const deletable = rows.filter(
+    (row) =>
+      deletes &&
+      recordInActionScope(reachOf(row), scope, subject, 'delete') &&
+      passes(() => assertCanDelete(row, 'PLAIN')),
+  );
+  const restoreAsked = rows.filter(
+    (row) =>
+      restores &&
+      editsIncidents &&
+      register === StayRegisterKind.SUSPENSION &&
+      row.recordKind === StayRecordKind.INCIDENT &&
+      row.incidentId !== null &&
+      row.status === StayEntryStatus.ACTIVE &&
+      row.archivedAt === null &&
+      recordInActionScope(reachOf(row), scope, subject, 'restore'),
+  );
+  const settings =
+    rows.some(alerted) || restoreAsked.length > 0
+      ? await reader.settings()
+      : undefined;
+  const [deleteOffered, restoreOffered] = await Promise.all([
+    unlinkedIds(deletable, reader),
+    restoreAsked.length > 0
+      ? restorableIds(
+          restoreAsked,
+          scope,
+          reader,
+          today,
+          settings!.limitationYears,
+        )
+      : new Set<string>(),
+  ]);
+
+  return rows.map((row) => ({
+    ...row,
+    alert: alerted(row)
+      ? alertLevelOf(row.limitationEndsOn, today, settings?.alertThresholds)
+      : null,
+    can: {
+      edit: edits && recordInScope(reachOf(row), scope, 'write', subject),
+      delete: deleteOffered.has(row.id),
+      restore: restoreOffered.has(row.id),
+    },
+  }));
 }

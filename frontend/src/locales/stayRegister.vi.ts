@@ -75,6 +75,7 @@ export const stayRegister = {
       editLocked: 'Bản ghi ngoài phạm vi bạn được sửa.',
       sheetTitle: (code: string) => `Thao tác với ${code}`,
       restoreLoadFailed: 'Không mở được hộp thoại Phục hồi',
+      restoreGone: 'Bản ghi không còn hiệu lực nên không phục hồi được. Danh sách đã được đọc lại.',
       close: 'Đóng',
     },
     /** The "Thời hiệu" column (AC-05): the words beside the date. A level is never said by its colour alone. */

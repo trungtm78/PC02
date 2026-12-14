@@ -1110,6 +1110,21 @@ describe('restore from a row (S-06 from S-01)', () => {
     fireEvent.click(screen.getByRole('button', { name: L.list.retry }));
     expect(await screen.findByTestId('restore-dialog')).toBeInTheDocument();
   });
+
+  it('an entry no longer in force when read is said so, without an empty form, and the list is read again', async () => {
+    get_.mockReset().mockResolvedValue({ ...detail, status: 'RESTORED' });
+    open();
+    await row('e1');
+    const before = list.mock.calls.length;
+    fireEvent.click(screen.getByTestId('btn-restore-e1'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.list.actions.restoreGone);
+    expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
+    expect(screen.queryByRole('button', { name: L.list.retry })).not.toBeInTheDocument();
+    // The cross of the dialog and the button under it are both "Đóng": either closes it.
+    fireEvent.click(screen.getAllByRole('button', { name: L.list.actions.close }).at(-1)!);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
 
 describe('a click on a row does what the administrator set for this register (M-08)', () => {

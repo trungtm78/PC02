@@ -1,10 +1,12 @@
 /**
  * "Phục hồi" from a row of the list (S-06 reached from S-01): the row does not carry what the dialog needs, so the entry
  * is read as it is now, then the dialog of the form is shown. The list is read again when the dialog closes after a
- * restore, not before: the notice of the restore stays until the person closes it.
+ * restore, not before: the notice of the restore stays until the person closes it. An entry that is found no longer in
+ * force is said so instead of an empty form, and the list behind is read again at once.
  */
-import { useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { StayEntryStatus } from '@/shared/enums/generated';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
@@ -23,20 +25,23 @@ export function ListRestoreDialog({ id, onClose }: { id: string; onClose: () => 
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const restored = useRef(false);
+  // The restore of this dialog ends the entry too: it must not be taken for somebody else's.
+  const [restored, setRestored] = useState(false);
   const reread = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+  const gone = !restored && !!entry.data && entry.data.status !== StayEntryStatus.ACTIVE;
+  useEffect(() => {
+    if (gone) void qc.invalidateQueries({ queryKey: [...STAY_QUERY_KEYS.all, 'list'] });
+  }, [gone, qc]);
 
-  if (entry.data) {
+  if (entry.data && !gone) {
     return (
       <RestoreDialog
         entry={entry.data}
         onClose={() => {
           onClose();
-          if (restored.current) reread();
+          if (restored) reread();
         }}
-        onRestored={() => {
-          restored.current = true;
-        }}
+        onRestored={() => setRestored(true)}
         onReload={() => {
           onClose();
           reread();
@@ -63,9 +68,9 @@ export function ListRestoreDialog({ id, onClose }: { id: string; onClose: () => 
         </div>
       }
     >
-      {entry.isError ? (
+      {entry.isError || gone ? (
         <p role="alert" className="text-sm text-red-700">
-          {L.list.actions.restoreLoadFailed}
+          {gone ? L.list.actions.restoreGone : L.list.actions.restoreLoadFailed}
         </p>
       ) : (
         <p role="status" className="text-sm text-slate-600">
