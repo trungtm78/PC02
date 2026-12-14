@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type {
-  StayEntry,
-  StayEntryStatus,
-  StayRegisterKind,
+import {
+  NotificationType,
+  type StayEntry,
+  type StayEntryStatus,
+  type StayRegisterKind,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
@@ -29,6 +30,7 @@ import {
 } from './stay-entry.rules';
 import { assertSameStamp } from './stay-entry-stamp';
 import { StayRuleError } from './stay-errors';
+import { STAY_ALERT_PATHS } from './stay-alerts/stay-alert.dispatch';
 import {
   STAY_AUDIT,
   STAY_CHANGE_KIND,
@@ -271,6 +273,13 @@ export class StayLifecycleService {
       await tx.stayEntryAccused.deleteMany({ where: own });
       await tx.stayEntryChange.deleteMany({ where: own });
       await tx.stayImportBatchRow.deleteMany({ where: own });
+      // The bells of the level notices open this entry: left behind they would open a page that is not there.
+      await tx.notification.deleteMany({
+        where: {
+          type: NotificationType.STAY_ALERT_LEVEL,
+          link: STAY_ALERT_PATHS.entry(entry.id),
+        },
+      });
       await tx.stayEntry.delete({ where: { id: entry.id } });
 
       await this.audit.log(

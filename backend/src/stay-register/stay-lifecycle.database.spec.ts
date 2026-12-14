@@ -701,7 +701,7 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
     });
 
     it.each(['ACTIVE', ...ENDED] as StayEntryStatus[])(
-      'deletes an entry %s with every row that names it, in one transaction, children before the entry',
+      'deletes an entry %s with every row that names it, and no row of another entry',
       async (status) => {
         const entry = await withData({
           status,
@@ -733,6 +733,111 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
         expect(await rowsOf(bystander.id)).toEqual(ALL_THERE);
       },
     );
+
+    // The five tables that name an entry take it by CASCADE, so the result above cannot tell whether the service deletes
+    // them itself. The statements it sends can: the rows that name the entry go first and the entry last, whatever the
+    // foreign keys say (the delete does not rest on how a key happens to be declared).
+    it('sends the deletes of the rows that name the entry before the delete of the entry, and none of another entry', async () => {
+      const entry = await withData({ status: 'RESTORED', endedAt: new Date() });
+      const bystander = await withData();
+      const sent: { model: string; operation: string; where: unknown }[] = [];
+      const logged = scratch.db.$extends({
+        query: {
+          $allModels: {
+            $allOperations({ model, operation, args, query }) {
+              if (operation.startsWith('delete'))
+                sent.push({
+                  model,
+                  operation,
+                  where: (args as { where?: unknown }).where,
+                });
+              return query(args);
+            },
+          },
+        },
+      });
+      const logging = new StayLifecycleService(
+        logged as never,
+        new AuditService(logged as never),
+        new StayEntryQueryService(logged as never),
+      );
+
+      await logging.deleteWithData(
+        actor('admin'),
+        undefined,
+        entry.id,
+        command(entry),
+      );
+
+      const stay = sent.filter(
+        ({ model }) =>
+          model.startsWith('StayEntry') ||
+          model.startsWith('StayAlert') ||
+          model.startsWith('StayImport'),
+      );
+      expect(
+        stay.map(({ model, operation }) => `${model}.${operation}`).sort(),
+      ).toEqual(
+        [
+          'StayAlertSent.deleteMany',
+          'StayEntry.delete',
+          'StayEntryAccused.deleteMany',
+          'StayEntryChange.deleteMany',
+          'StayEntryReview.deleteMany',
+          'StayImportBatchRow.deleteMany',
+        ].sort(),
+      );
+      // The entry is the last of them.
+      expect(stay[stay.length - 1]).toMatchObject({
+        model: 'StayEntry',
+        operation: 'delete',
+      });
+      // Every statement names this entry and no other.
+      for (const { model, where } of stay)
+        expect([model, JSON.stringify(where)].join(' ')).toContain(entry.id);
+      expect(JSON.stringify(sent)).not.toContain(bystander.id);
+      expect(await rowsOf(bystander.id)).toEqual(ALL_THERE);
+    });
+
+    it('takes with it the bells that open the deleted entry, and no other bell', async () => {
+      const entry = await withData();
+      const other = await withData();
+      const bell = (over: Partial<Prisma.NotificationUncheckedCreateInput>) =>
+        scratch.db.notification.create({
+          data: {
+            userId: id.officer,
+            type: 'STAY_ALERT_LEVEL',
+            title: `${tag} bell`,
+            message: `${tag} bell`,
+            link: `/so-tam-dinh-chi/${entry.id}`,
+            ...over,
+          },
+        });
+      const gone = [await bell({}), await bell({ userId: id.editor })];
+      const kept = [
+        await bell({ link: `/so-tam-dinh-chi/${other.id}` }),
+        await bell({
+          type: 'STAY_ALERT_DIGEST',
+          link: '/so-tam-dinh-chi?stdc_canh_bao=RED',
+        }),
+      ];
+
+      await service.deleteWithData(
+        actor('admin'),
+        undefined,
+        entry.id,
+        command(entry),
+      );
+
+      const left = async (rows: { id: string }[]) =>
+        (
+          await scratch.db.notification.findMany({
+            where: { id: { in: rows.map((row) => row.id) } },
+          })
+        ).length;
+      expect(await left(gone)).toBe(0);
+      expect(await left(kept)).toBe(2);
+    });
 
     it('writes one audit line of metadata: the code, the kind and the counts, never a name or a text of the entry (BR-24)', async () => {
       const entry = await withData();
