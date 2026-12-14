@@ -34,6 +34,9 @@ export class CaseOperationsController {
   @Get('governance/tasks') tasks(@Req() req: ScopedRequest) {
     return this.service.tasks(governanceActor(req));
   }
+  @Get('governance/pending-reviews') pendingReviews(@Req() req: ScopedRequest) {
+    return this.service.pendingReviews(governanceActor(req));
+  }
   @Get('governance/dashboard') dashboard(@Req() req: ScopedRequest) {
     return this.service.dashboard(governanceActor(req));
   }

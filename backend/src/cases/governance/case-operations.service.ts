@@ -14,6 +14,10 @@ import type { ActorContext } from './case-governance.contract';
 import { nonblank, object } from './legal-workflow.validation';
 import { civilDate } from './legal-workflow.validation';
 import { CaseInvestigationPhase } from '@prisma/client';
+import { CASE_ACTION_CATALOG } from './legal-action.catalog';
+
+/** How many of the waiting actions the first screen lists; the count is of all of them. */
+const PENDING_REVIEWS_SHOWN = 5;
 export const GOVERNANCE_QUEUES = [
   'pending',
   'assigned',
@@ -59,7 +63,7 @@ function member(
       (row.status === 'DANG_DIEU_TRA' &&
         Object.prototype.hasOwnProperty.call(row, 'investigationPhase') &&
         Object.prototype.hasOwnProperty.call(row, 'ngayKhoiTo') &&
-        (!row.investigationPhase || !row.ngayKhoiTo))
+        (!row.investigationPhase || !row.ngayKhoiTo)),
     );
   if (key === 'review') return reviews.has(row.id);
   if (key === 'overdue')
@@ -224,6 +228,67 @@ export class CaseOperationsService {
       success: true,
       data: { clock: now.toISOString(), key, items, total: items.length },
     };
+  }
+  /**
+   * The legal actions that wait for this person's opinion (QR-16): filed, on a case they read, written by somebody
+   * else, and not named to another reviewer. Nothing for who may not review.
+   */
+  async pendingReviews(actor: ActorContext) {
+    const nothing = { success: true, data: { total: 0, items: [] } };
+    if (!(await this.core.hasCapability(this.prisma, actor.actorId, 'review')))
+      return nothing;
+    const where = await this.core.readableCaseWhere(this.prisma, actor, {
+      representationCapability: 'view',
+    });
+    const requests = await this.prisma.caseActionRequest.findMany({
+      where: {
+        status: 'SUBMITTED',
+        authorId: { not: actor.actorId },
+        case: where,
+      },
+      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        caseId: true,
+        actionCode: true,
+        case: { select: { id: true, caseCode: true } },
+      },
+    });
+    const elsewhere = new Set(
+      (
+        await this.prisma.caseGovernanceTask.findMany({
+          where: {
+            type: 'ACTION_REVIEW',
+            status: 'OPEN',
+            sourceId: { in: requests.map((r) => r.id) },
+            assigneeId: { not: actor.actorId },
+          },
+          select: { sourceId: true },
+        })
+      ).map((task) => task.sourceId),
+    );
+    const mine = requests.filter((r) => !elsewhere.has(r.id));
+    const items = await Promise.all(
+      mine.slice(0, PENDING_REVIEWS_SHOWN).map(async (r) => ({
+        requestId: r.id,
+        caseId: r.caseId,
+        // As this person may read it: a hidden code is not given.
+        caseCode:
+          (
+            await this.core.serializeCaseResult(
+              this.prisma,
+              r.caseId,
+              r.case,
+              actor,
+            )
+          ).caseCode ?? null,
+        actionCode: r.actionCode,
+        actionLabel:
+          CASE_ACTION_CATALOG.find((action) => action.code === r.actionCode)
+            ?.label ?? null,
+      })),
+    );
+    return { success: true, data: { total: mine.length, items } };
   }
   async tasks(actor: ActorContext) {
     const where = await this.core.readableCaseWhere(this.prisma, actor, {
