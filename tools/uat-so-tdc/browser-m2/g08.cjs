@@ -1489,8 +1489,17 @@ const SCENARIOS = {
             AND EXISTS (SELECT 1 FROM "case_governance_grants" g WHERE g."caseId" = c."id" AND g."granteeId" = $2)`,
         [L.userId('tt1'), L.userId('ld')],
       );
-      s.check('for one unit, the total line of tt1 is smaller than ld\'s by exactly the cases tt1 cannot read', a.total - b.total === unreadableOfT1 && unreadableOfT1 >= 1, { ld: a, tt1: b, unreadableOfT1 });
-      s.check('and so is the card "Đang hiệu lực"', a.card - b.card >= 1, { ld: a, tt1: b });
+      // The reverse as well: the sample data holds a restricted case of T1 that only tt1 was granted.
+      const unreadableByLdOnly = await ctx.q.count(
+        `SELECT count(*) n FROM "stay_entries" e JOIN "cases" c ON c."id" = e."caseId"
+          WHERE e."register"::text = 'SUSPENSION' AND c."sensitivity"::text = 'RESTRICTED' AND e."assignedTeamId" = 'uat-t1' AND e."archivedAt" IS NULL
+            AND EXISTS (SELECT 1 FROM "case_governance_grants" g WHERE g."caseId" = c."id" AND g."granteeId" = $1)
+            AND NOT EXISTS (SELECT 1 FROM "case_governance_grants" g WHERE g."caseId" = c."id" AND g."granteeId" = $2)`,
+        [L.userId('tt1'), L.userId('ld')],
+      );
+      const expected = unreadableOfT1 - unreadableByLdOnly;
+      s.check('for one unit, the total lines differ by exactly the cases each cannot read', a.total - b.total === expected && unreadableOfT1 >= 1, { ld: a, tt1: b, unreadableOfT1, unreadableByLdOnly });
+      s.check('and so does the card "Đang hiệu lực"', a.card - b.card === expected, { ld: a, tt1: b, expected });
 
       const page = tt.page;
       await ui.goList(page, 'tdc', `?stdc_loai=CASE`);
