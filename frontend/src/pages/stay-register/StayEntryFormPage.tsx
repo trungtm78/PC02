@@ -65,7 +65,7 @@ import { hoTen } from '@/lib/hoTen';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayEntryStatus, StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
-import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
+import { CAP_DO_TOI_PHAM_OPTIONS, CASE_STATUS_LABEL, INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { authStore } from '@/stores/auth.store';
 
 export type StayFormMode = 'create' | 'view' | 'edit';
@@ -139,6 +139,12 @@ function listAddress(register: StayRegisterKind, kind: StayRecordKind | '', firs
   const list = STAY_PATHS[register].list;
   if (register !== StayRegisterKind.SUSPENSION) return list;
   return list + listSearchFor(sessionStorage.getItem(stayListSearchKey(register)) ?? '', kind, { firstPage });
+}
+
+/** The name of the status the source record had: a case or an incident status. Undefined when it is unknown. */
+function previousStatusName({ recordKind, previousStatus }: StayEntryDetail): string | undefined {
+  const names: Record<string, string> = recordKind === StayRecordKind.CASE ? CASE_STATUS_LABEL : INCIDENT_STATUS_LABEL;
+  return previousStatus ? names[previousStatus] : undefined;
 }
 
 /** A cell typed into (text, day, long text): a label with its * and the error right under it. */
@@ -445,6 +451,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const resultOptions = detail ? withStored(results.options, stored('resolutionResultId'), detail.resolutionResult?.name) : results.options;
   const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
   const shown = (field: StayFormField) => isShown(field, form.recordKind, register);
+  const statusBefore = detail ? previousStatusName(detail) : undefined;
 
   return (
     // Not a form element: the shortcuts are the page's; the key handler is the "next error" shortcut.
@@ -519,6 +526,12 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           <h2 id="stay-section-general" className="text-base font-semibold text-slate-800">
             {L.form.sections.general}
           </h2>
+          {detail && (
+            <div data-testid="stay-record-history" className="flex flex-wrap gap-x-8 gap-y-1 text-sm font-medium text-slate-700">
+              {statusBefore && <p>{L.form.previousStatus(statusBefore)}</p>}
+              <p>{L.form.sequenceNo(detail.sequenceNo)}</p>
+            </div>
+          )}
           <div className="grid gap-4 md:grid-cols-2">
             <div data-testid="stay-field-recordKind">
               <FKSelect

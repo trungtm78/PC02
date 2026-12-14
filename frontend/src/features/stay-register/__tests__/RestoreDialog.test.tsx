@@ -279,7 +279,7 @@ describe('RestoreDialog: confirming', () => {
     const { onReload } = renderDialog();
     await fillValid();
     await confirm();
-    expect(screen.getByTestId('restore-error')).toHaveTextContent('Bản ghi đã được người khác thay đổi');
+    expect(screen.getByTestId('restore-error')).toHaveTextContent('Bản ghi đã thay đổi: có người khác vừa sửa');
     fireEvent.click(screen.getByTestId('btn-restore-reload'));
     expect(onReload).toHaveBeenCalled();
   });

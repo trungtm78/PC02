@@ -465,6 +465,9 @@ describe('editing an entry (AC-13, AC-20)', () => {
     press('F2');
     const banner = await screen.findByTestId('stay-conflict');
     expect(banner).toHaveTextContent(L.form.changed.title);
+    // SDC-04-07: the person is told in these words, by the heading and by the message under it.
+    expect(within(banner).getByText(/^Bản ghi đã thay đổi do người khác/)).toBeInTheDocument();
+    expect(within(banner).getByText(/^Bản ghi đã thay đổi: có người khác/)).toBeInTheDocument();
     expect(screen.getByTestId('stay-note')).toHaveValue('của tt1');
     stay.get.mockResolvedValueOnce(detail({ note: 'ghi chú của cb1', updatedAt: '2026-03-05T00:00:00.000Z' }));
     fireEvent.click(within(banner).getByRole('button', { name: L.form.changed.reload }));
@@ -978,5 +981,39 @@ describe('"Lý do" on the form (SPEC L3, 7.1)', () => {
     renderAt('/so-dinh-chi/new');
     await screen.findByTestId('stay-content');
     expect(screen.queryByTestId('stay-field-reasonCodes')).not.toBeInTheDocument();
+  });
+});
+
+describe('what the record was and which time this is (BR-04, BR-07, AC-22, AC-31)', () => {
+  const history = () => screen.getByTestId('stay-record-history');
+
+  it.each(['/so-tam-dinh-chi/e1', '/so-tam-dinh-chi/e1/edit'])('%s shows both, the status by its name', async (path) => {
+    stay.get.mockResolvedValue(detail({ previousStatus: 'DANG_XAC_MINH', sequenceNo: 2 }));
+    renderAt(path);
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(within(history()).getByText('Trạng thái trước: Đang xác minh')).toBeInTheDocument();
+    expect(within(history()).getByText('Lần thứ 2')).toBeInTheDocument();
+    expect(history()).not.toHaveTextContent('DANG_XAC_MINH');
+  });
+
+  it('the status of a case entry is named from the case statuses', async () => {
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, previousStatus: 'DANG_DIEU_TRA' }));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByText('Trạng thái trước: Đang điều tra')).toBeInTheDocument();
+  });
+
+  it.each([null, 'KHONG_RO'])('previous status %s: nothing is said about it, never a code', async (previousStatus) => {
+    stay.get.mockResolvedValue(detail({ previousStatus }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(within(history()).getByText('Lần thứ 1')).toBeInTheDocument();
+    expect(history()).not.toHaveTextContent('Trạng thái trước');
+    expect(history()).not.toHaveTextContent('KHONG_RO');
+  });
+
+  it('a new entry has neither', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    expect(screen.queryByTestId('stay-record-history')).not.toBeInTheDocument();
   });
 });

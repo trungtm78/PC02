@@ -206,6 +206,9 @@ export const stayRegister = {
     },
     subtitle: (code: string) => `Mã bản ghi ${code}`,
     subtitleNew: 'Mã bản ghi được cấp khi lưu',
+    /** What the source record was before it entered the register, and which time this is (BR-04, BR-07). */
+    previousStatus: (status: string) => `Trạng thái trước: ${status}`,
+    sequenceNo: (times: number) => `Lần thứ ${times}`,
     viewing: 'Đang xem, bấm Sửa để thay đổi',
     loading: 'Đang tải bản ghi…',
     backToList: 'Về danh sách',
@@ -217,7 +220,7 @@ export const stayRegister = {
     delete: 'Xoá',
     cancelConfirm: 'Các thay đổi chưa lưu sẽ mất. Vẫn rời form?',
     resetConfirm: 'Làm trống mọi ô đã nhập?',
-    changed: { title: 'Bản ghi đã được người khác thay đổi', reload: 'Tải lại' },
+    changed: { title: 'Bản ghi đã thay đổi do người khác sửa', reload: 'Tải lại' },
     /** The server answered a repeated save with the entry an earlier save created, for other data than on the form. */
     replayed: (code: string) =>
       `Một lần lưu trước đã tạo bản ghi ${code} (phản hồi bị mất), với dữ liệu khác dữ liệu đang có trên form. Dữ liệu đang có trên form CHƯA được lưu. Mở bản ghi ${code} để kiểm tra, hoặc bấm Lưu lần nữa để tạo bản ghi mới với dữ liệu này.`,
@@ -324,7 +327,7 @@ export const stayRegister = {
       'Hành động này chỉ nhận căn cứ khác thời hiệu. Vụ án hết thời hiệu: trình "Vụ án tạm đình chỉ hết thời hiệu" trước, sau đó trình "Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu".',
 
     STAY_ENTRY_NOT_FOUND: 'Không tìm thấy bản ghi, hoặc bạn không có quyền xem bản ghi này.',
-    STAY_ENTRY_CHANGED: 'Bản ghi đã được người khác thay đổi. Tải lại để xem nội dung mới.',
+    STAY_ENTRY_CHANGED: 'Bản ghi đã thay đổi: có người khác vừa sửa. Tải lại để xem nội dung mới.',
     STAY_ENTRY_REQUEST_KEY_REUSED:
       'Lần lưu này đã được dùng cho một bản ghi khác. Mở lại form thêm mới rồi lưu.',
     STAY_DUPLICATE_DECISION: 'Sổ đã có bản ghi cùng số và ngày quyết định.',
