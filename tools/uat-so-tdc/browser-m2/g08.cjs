@@ -1370,10 +1370,15 @@ const SCENARIOS = {
       // The history was already read with the form: when the tab asks the server nothing, a command of the record does.
       if (!/login|dang-nhap/.test(page.url())) {
         s.adapter('the tab "Lịch sử" sent no request (read with the form): the server was asked by recording a review');
-        await page.getByTestId('review-record').click();
-        await page.getByTestId('review-content').fill('hết phiên');
-        await ui.pickTyped(page, 'review-conclusion', '', 'Tiếp tục TĐC').catch(() => {});
-        await page.getByTestId('review-dialog-confirm').click().catch(() => {});
+        // Opening the box already asks the server for its choices: the ended session may take the page away here, with
+        // nothing left to type into.
+        await page.getByTestId('review-record').click().catch(() => {});
+        await page.waitForTimeout(1500);
+        if (!/login|dang-nhap/.test(page.url())) {
+          await page.getByTestId('review-content').fill('hết phiên', { timeout: 5000 }).catch(() => {});
+          await ui.pickTyped(page, 'review-conclusion', '', 'Tiếp tục TĐC').catch(() => {});
+          await page.getByTestId('review-dialog-confirm').click({ timeout: 5000 }).catch(() => {});
+        }
         await page.waitForTimeout(1500);
         await page.settle();
       }
