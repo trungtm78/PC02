@@ -658,17 +658,15 @@ function expectedConditions(
     case 'TEAM_OWN':
       return [{ [owner]: holder }, { assignedTeamId: { in: ['T'] } }];
     case 'TEAM_TREE':
-      // The people of T and T1 in the order the organisation lists them. A team-bound subject drops the people but
-      // keeps the "unassigned" condition. OBSERVED DEFECT, pinned as it is today (not a requirement): a ward request's
-      // team is a required column, so the database layer REJECTS `{ assignedTeamId: null }` (see the database spec)
-      // instead of the branch matching nothing. Fixing it changes the two WardAssignment TEAM_TREE cases here and the
-      // two in enforce-end-to-end.database.spec.ts: update all four on purpose.
+      // The people of T and T1 in the order the organisation lists them. A team-bound subject drops the people. The
+      // "unassigned" condition is asked of a subject whose records may have no unit; a ward request always has one, and
+      // its column takes no null, so the condition is not asked of it (it used to be, and the database refused the list).
       return [
         ...(isTeamBound(subject)
           ? []
           : [{ [owner]: { in: [...HOLDERS, 'mate', 'kid'] } }]),
         { assignedTeamId: { in: ['T', 'T1'] } },
-        { assignedTeamId: null },
+        ...(subject === 'WardAssignment' ? [] : [{ assignedTeamId: null }]),
       ];
     case 'ALL':
       return null;
@@ -693,21 +691,9 @@ function listFilter(
   return buildScopeFilter(scope, op, subject);
 }
 
-/** Added to the title of a case that pins a defect, so that it shows when the case goes red. */
-const NOTE =
-  ' [OBSERVED DEFECT pinned, not a requirement: unassigned condition on a required column; fixing it must update this case on purpose]';
-
 const MATRIX_CASES = REACHES.flatMap((reach) =>
   MATRIX_SUBJECTS.flatMap((subject) =>
-    (['read', 'write'] as const).map(
-      (op) =>
-        [
-          reach,
-          subject,
-          op,
-          subject === 'WardAssignment' && reach === 'TEAM_TREE' ? NOTE : '',
-        ] as const,
-    ),
+    (['read', 'write'] as const).map((op) => [reach, subject, op] as const),
   ),
 );
 
@@ -717,7 +703,7 @@ describe('REGRESSION CONTRACT: every reach, for each of the four record subjects
   });
 
   it.each(MATRIX_CASES)(
-    '%s over %s (%s): the conditions generated and the records let through%s',
+    '%s over %s (%s): the conditions generated and the records let through',
     (reach, subject, op) => {
       const holder = HOLDER[reach];
       const scope = matrixScope(holder);

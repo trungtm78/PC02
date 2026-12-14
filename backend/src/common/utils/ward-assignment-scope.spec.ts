@@ -355,3 +355,48 @@ describe('scoped actions: reviewing reaches as far as the review permission, nev
     expect(actionConditions(null, 'WardAssignment', 'review')).toBeNull();
   });
 });
+
+describe('WardAssignment, permissions by team off: the unit column is required', () => {
+  const officer = {
+    teamIds: ['t-1'],
+    userIds: [ME],
+    writableTeamIds: ['t-1'],
+    writableUserIds: [ME],
+    isWardOfficer: false,
+  } as unknown as DataScope;
+
+  it('asks for no request without a unit: there is none, and the database refuses the question', () => {
+    const conditions = scopeConditions(officer, 'read', 'WardAssignment') ?? [];
+    expect(conditions).toContainEqual({ assignedTeamId: { in: ['t-1'] } });
+    expect(conditions).not.toContainEqual({ assignedTeamId: null });
+  });
+});
+
+describe('WardAssignment, permissions by team on: the unit column is required', () => {
+  const reaching = {
+    teamIds: ['W'],
+    userIds: [ME],
+    writableTeamIds: ['W'],
+    writableUserIds: [ME],
+    precise: {
+      userId: ME,
+      subjects: {
+        WardAssignment: {
+          read: {
+            ...NOTHING,
+            tree: { teamIds: ['W'], userIds: [ME], includeUnassigned: true },
+          },
+          write: NOTHING,
+        },
+      },
+      actions: {},
+    },
+  } as unknown as DataScope;
+
+  it('asks for no request without a unit, whatever the reach says of unassigned records', () => {
+    const conditions =
+      scopeConditions(reaching, 'read', 'WardAssignment') ?? [];
+    expect(conditions.length).toBeGreaterThan(0);
+    expect(conditions).not.toContainEqual({ assignedTeamId: null });
+  });
+});

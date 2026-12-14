@@ -532,7 +532,7 @@ export function ownerFieldOf(subject: RecordSubject): OwnerField {
  * `null` = no restriction (admin, or a dispatcher reading / assigning); `[]` = nothing at all.
  * The same rule as `buildScopeFilter` / `buildPetitionScopeFilter`, for callers that compose the conditions.
  */
-export function scopeConditions(
+function conditionsOfScope(
   scope: DataScope | null | undefined,
   op: ThaoTacPhamVi,
   subject: RecordSubject,
@@ -551,6 +551,21 @@ export function scopeConditions(
     );
   }
   return listsConditions(scope, op, subject);
+}
+
+/**
+ * `null` = no restriction (admin, or a dispatcher reading / assigning); `[]` = nothing at all. A ward request always
+ * has a unit: its column takes no null, so the condition "without a unit" is never asked of it (the database refuses
+ * the whole query otherwise).
+ */
+export function scopeConditions(
+  scope: DataScope | null | undefined,
+  op: ThaoTacPhamVi,
+  subject: RecordSubject,
+): Record<string, unknown>[] | null {
+  const conditions = conditionsOfScope(scope, op, subject);
+  if (conditions === null || subject !== 'WardAssignment') return conditions;
+  return conditions.filter((c) => c.assignedTeamId !== null);
 }
 
 /**

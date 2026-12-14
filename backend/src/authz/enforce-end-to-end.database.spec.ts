@@ -739,7 +739,8 @@ run(
                   },
                 ]),
             { assignedTeamId: { in: [id.T, id.T1] } },
-            { assignedTeamId: null },
+            // A ward request always has a unit: "unassigned" is not asked of it (the column takes no null).
+            ...(subject === 'WardAssignment' ? [] : [{ assignedTeamId: null }]),
           ];
         case 'ALL':
           return null;
@@ -1016,21 +1017,9 @@ run(
       await db.$disconnect();
     });
 
-    /** Added to the title of a case that pins a defect, so that it shows when the case goes red. */
-    const NOTE =
-      ' [OBSERVED DEFECT pinned, not a requirement: unassigned condition on a required column; fixing it must update this case on purpose]';
-
     const CASES = REACHES.flatMap((reach) =>
       SUBJECTS.flatMap((subject) =>
-        (['read', 'write'] as const).map(
-          (op) =>
-            [
-              reach,
-              subject,
-              op,
-              subject === 'WardAssignment' && reach === 'TEAM_TREE' ? NOTE : '',
-            ] as const,
-        ),
+        (['read', 'write'] as const).map((op) => [reach, subject, op] as const),
       ),
     );
 
@@ -1039,7 +1028,7 @@ run(
     });
 
     it.each(CASES)(
-      '%s over %s (%s): the condition generated and the records the database returns%s',
+      '%s over %s (%s): the condition generated and the records the database returns',
       async (reach, subject, op) => {
         const holder = HOLDER[reach];
         const scope = await scopeOf(holder);
@@ -1054,24 +1043,7 @@ run(
         );
 
         const expected = expectedLabels(reach, holder, subject).sort();
-        if (subject === 'WardAssignment' && reach === 'TEAM_TREE') {
-          // OBSERVED DEFECT, pinned as it is today (not a requirement; fixing it must update this case, and the two
-          // WardAssignment TEAM_TREE cases of scope-golden.spec.ts, on purpose): the conditions of a person who reaches teams "as
-          // today" and sits in no ward unit include "unassigned" (assignedTeamId is null), and a ward request's team is a
-          // required column, so Prisma refuses the query instead of the branch matching nothing. The branch is the only
-          // thing wrong: without it the list is exactly the teams' requests.
-          await expect(listed(subject, filter)).rejects.toMatchObject({
-            name: 'PrismaClientValidationError',
-          });
-          const withoutUnassigned = {
-            OR: (filter!.OR as Record<string, unknown>[]).filter(
-              (c) => c.assignedTeamId !== null,
-            ),
-          };
-          expect(await listed(subject, withoutUnassigned)).toEqual(expected);
-        } else {
-          expect(await listed(subject, filter)).toEqual(expected);
-        }
+        expect(await listed(subject, filter)).toEqual(expected);
 
         // The check of one record in hand agrees with the list on every record of the grid.
         const agreeing = gridOf(subject)
