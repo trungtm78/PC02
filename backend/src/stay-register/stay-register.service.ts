@@ -959,6 +959,56 @@ function assertRestoreNotBeforeSuspension(
 }
 
 /**
+ * What a restoration of the ACTIVE entry of a case is refused for (BR-05, BR-32): the limitation it holds, the
+ * decision typed, the day of it. The ONE place that judges it: `closeForCase` calls it before it writes, and "Tạo hồ sơ
+ * mới" calls it inside the transaction that makes the case, so that a restoration the case's edit would refuse leaves no
+ * case, no code of the counter and no attachment behind (BR-17). Returns the decision cleaned.
+ *
+ * BR-18: a refusal must not tell what the person may not read. The limitation is not a check to leave out: who may not
+ * read it restores nothing, whatever it holds (BR-32). The decision date is left unchecked for them.
+ */
+export async function assertCaseEntryRestorable(
+  tx: Tx,
+  actor: StayActor,
+  entry: StayEntry,
+  decision: CaseRestoreDecision,
+  now: Date,
+): Promise<{
+  restoreDecisionNumber: string;
+  decisionDay: Date;
+  restoreBasis: string;
+}> {
+  const unseen = await stayCellsHiddenFrom(tx, actor.id, entry);
+  if (unseen('limitationEndsOn'))
+    throw new StayRuleError(STAY_ERROR.RESTORE_LIMITATION_UNREADABLE);
+  assertLimitationNotExpired(
+    entry,
+    now,
+    (await readStaySettings(tx)).limitationYears,
+  );
+
+  const restoreDecisionNumber = trimmed(decision.number);
+  const restoreDecisionDate = calendarDay(decision.date);
+  const restoreBasis = trimmed(decision.basis);
+  assertFieldsFilled(
+    { restoreDecisionNumber, restoreDecisionDate, restoreBasis },
+    RESTORE_REQUIRED,
+  );
+  // Filled, as just asserted.
+  const decisionDay = restoreDecisionDate as Date;
+  assertDecisionDateNotFuture('restoreDecisionDate', decisionDay, now);
+  assertRestoreNotBeforeSuspension(
+    decisionDay,
+    unseen('decisionDate') ? null : entry.decisionDate,
+  );
+  return {
+    restoreDecisionNumber: restoreDecisionNumber as string,
+    decisionDay,
+    restoreBasis: restoreBasis as string,
+  };
+}
+
+/**
  * The ONE door through which a record goes into or out of suspension or discontinuation (BR-03, BR-40): it opens or
  * closes the register entry and writes the record's status and legacy columns (BR-21) in the caller's transaction.
  *
@@ -2287,31 +2337,8 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
-    // BR-18: a refusal must not tell what the person may not read. The limitation is not a check to leave out: who may
-    // not read it restores nothing, whatever it holds (BR-32). The decision date below is left unchecked for them.
-    const unseen = await stayCellsHiddenFrom(tx, actor.id, entry);
-    if (unseen('limitationEndsOn'))
-      throw new StayRuleError(STAY_ERROR.RESTORE_LIMITATION_UNREADABLE);
-    assertLimitationNotExpired(
-      entry,
-      now,
-      (await readStaySettings(tx)).limitationYears,
-    );
-
-    const restoreDecisionNumber = trimmed(input.decision.number);
-    const restoreDecisionDate = calendarDay(input.decision.date);
-    const restoreBasis = trimmed(input.decision.basis);
-    assertFieldsFilled(
-      { restoreDecisionNumber, restoreDecisionDate, restoreBasis },
-      RESTORE_REQUIRED,
-    );
-    // Filled, as just asserted.
-    const decisionDay = restoreDecisionDate as Date;
-    assertDecisionDateNotFuture('restoreDecisionDate', decisionDay, now);
-    assertRestoreNotBeforeSuspension(
-      decisionDay,
-      unseen('decisionDate') ? null : entry.decisionDate,
-    );
+    const { restoreDecisionNumber, decisionDay, restoreBasis } =
+      await assertCaseEntryRestorable(tx, actor, entry, input.decision, now);
     const restoreResult = input.decision.result ?? null;
 
     const ended = await tx.stayEntry.update({

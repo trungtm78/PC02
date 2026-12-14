@@ -99,7 +99,11 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
   /** The writes the edit of a case would make, as a double: the case's own edit has its own specs. */
   const editCase = jest.fn<
     Promise<unknown>,
-    [string, Record<string, unknown>]
+    [
+      string,
+      Record<string, unknown>,
+      { id: string; ipAddress?: string; userAgent?: string }?,
+    ]
   >();
   const draft = jest.fn();
   const tag = `slk-${randomUUID().slice(0, 8)}`;
@@ -1597,6 +1601,165 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
         });
       },
     );
+  });
+
+  describe('"Tạo hồ sơ mới" of a case: every refusal of the restoration comes BEFORE the case is made (I-1)', () => {
+    const body = (e: StayEntry, over: Record<string, unknown> = {}) => ({
+      expectedUpdatedAt: e.updatedAt.toISOString(),
+      restoreDecisionNumber: 'PH-1',
+      restoreDecisionDate: '2026-06-01',
+      restoreBasis: 'Căn cứ phục hồi',
+      ...over,
+    });
+    const fresh = (
+      marker: string,
+      over: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+    ) =>
+      entry({
+        recordKind: 'CASE',
+        content: `${tag} ${marker}\nsecond line`,
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-02'),
+        receivedOn: day('2019-02-03'),
+        decisionNumber: 'TDC-9',
+        decisionDate: day('2026-03-10'),
+        ...over,
+      });
+    const casesOf = (marker: string) =>
+      scratch.db.case.findMany({ where: { name: { contains: marker } } });
+    const counterRows = () =>
+      scratch.db.documentNumberLog.count({
+        where: { template: { name: { startsWith: tag } } },
+      });
+    /**
+     * The case's own edit as the door sees it: NOT a double that accepts anything. It runs the REAL `closeForCase` in a
+     * transaction, so a refusal of the register comes out of the register's own rules, as `CasesService.update` runs it.
+     */
+    const editThroughTheDoor = async (
+      caseId: string,
+      changes: Record<string, unknown>,
+      by?: { id: string },
+    ) => {
+      await scratch.db.$transaction(async (tx) => {
+        const record = await tx.case.findUniqueOrThrow({
+          where: { id: caseId },
+        });
+        await door.closeForCase(
+          tx,
+          {
+            register:
+              record.status === 'TAM_DINH_CHI' ? 'SUSPENSION' : 'DISCONTINUATION',
+            caseId,
+            outcome: 'RESTORED',
+            decision: {
+              number: changes.soQuyetDinhPhucHoi as string,
+              date: new Date(changes.ngayPhucHoi as string),
+              basis: changes.canCuPhucHoiVuAn as string,
+            },
+          },
+          { id: by?.id ?? id.maker },
+          NOW,
+        );
+        await tx.case.update({
+          where: { id: caseId },
+          data: { status: 'DANG_DIEU_TRA' },
+        });
+      });
+    };
+
+    beforeEach(() => {
+      editCase.mockReset();
+      editCase.mockImplementation(editThroughTheDoor);
+    });
+
+    const expectNothingLeft = async (marker: string, e: StayEntry, before: number) => {
+      expect(await casesOf(marker)).toEqual([]);
+      expect(await counterRows()).toBe(before);
+      expect(await reload(e.id)).toEqual(e);
+      expect(await changesOf(e.id)).toHaveLength(0);
+      expect(await auditsOf(e.id)).toHaveLength(0);
+      expect(editCase).not.toHaveBeenCalled();
+    };
+
+    it('a limitation that has run out refuses, and no case, no code of the counter, no attachment is left behind', async () => {
+      const e = await fresh('case-expired', {
+        occurredOn: day('2005-01-02'),
+        receivedOn: day('2005-02-03'),
+      });
+      const before = await counterRows();
+
+      const r = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e),
+          NOW,
+        ),
+      );
+
+      expect(r.code).toBe(STAY_ERROR.RESTORE_LIMITATION_EXPIRED);
+      await expectNothingLeft('case-expired', e, before);
+    });
+
+    it('a restoration dated before the decision that suspended refuses with the same code the case edit gives, and leaves nothing', async () => {
+      const e = await fresh('case-early');
+      const before = await counterRows();
+
+      const r = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e, { restoreDecisionDate: '2026-02-01' }),
+          NOW,
+        ),
+      );
+
+      expect(r.code).toBe(STAY_ERROR.RESTORE_DATE_BEFORE_DECISION);
+      await expectNothingLeft('case-early', e, before);
+    });
+
+    it('a stale stamp refuses and leaves nothing', async () => {
+      const e = await fresh('case-stale');
+      const before = await counterRows();
+
+      const r = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e, {
+            expectedUpdatedAt: new Date(e.updatedAt.getTime() - 60_000),
+          }),
+          NOW,
+        ),
+      );
+
+      expect(r.code).toBe(STAY_ERROR.ENTRY_CHANGED);
+      await expectNothingLeft('case-stale', e, before);
+    });
+
+    it('with a valid restoration the real door closes the entry of the case it just made (the refusals above are the door\'s own)', async () => {
+      const e = await fresh('case-real-door');
+
+      const done = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e),
+        NOW,
+      );
+
+      const [made] = await casesOf('case-real-door');
+      expect(made.status).toBe('DANG_DIEU_TRA');
+      expect(done.outcome).toBe('RESTORED');
+      expect(await reload(e.id)).toMatchObject({
+        caseId: made.id,
+        status: 'RESTORED',
+        restoreDecisionNumber: 'PH-1',
+      });
+    });
   });
 
   describe('a record with no status before (AC-38)', () => {

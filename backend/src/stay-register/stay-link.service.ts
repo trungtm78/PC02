@@ -62,6 +62,7 @@ import {
 } from './stay-limitation.service';
 import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
 import {
+  assertCaseEntryRestorable,
   assertIncidentReceived,
   calendarDay,
   lockCase,
@@ -604,8 +605,12 @@ export class StayLinkService {
    * An incident: in ONE transaction the incident is created in Tạm đình chỉ, the entry is attached and restored, and the
    * incident ends in Đang xác minh; a failure anywhere leaves nothing behind. A case: in one transaction the case is
    * created in Tạm đình chỉ / Đình chỉ with the entry attached and still ACTIVE, then the restoration goes on as for
-   * any case (its own edit, or the draft of the legal action when the case is under legal actions). What a restoration
-   * can refuse for its own fields is judged BEFORE the case is made.
+   * any case (its own edit, or the draft of the legal action when the case is under legal actions). Everything the
+   * restoration can refuse for its own fields (the typed decision, the limitation, the day) is judged in that first
+   * transaction, by the function of the door, so a refusal leaves no case behind. What can still refuse after it is
+   * what no one can know before: the entry touched by someone else between the two transactions, the person's reach
+   * changed, the case's own validation. That leaves a case in the phase with its entry in force, which the ordinary
+   * "Phục hồi" of the entry restores (the case's edit cannot be run inside another transaction).
    */
   async restoreWithNewRecord(
     actor: StayActor,
@@ -646,7 +651,28 @@ export class StayLinkService {
         );
         const host = await this.lockHost(tx, StayRecordKind.CASE, created.id);
         await this.audit.log(this.createdLine(actor, entry, host), tx);
-        return this.writeAttachment(tx, actor, entry, host, now);
+        const attached = await this.writeAttachment(
+          tx,
+          actor,
+          entry,
+          host,
+          now,
+        );
+        // What the case's own edit refuses a restoration for (a limitation that has run out, a day before the decision
+        // that suspended) is judged HERE, on the entry as the attachment left it and by the very function the door runs:
+        // a refusal rolls back the case, its code and the attachment together (BR-17, I-1).
+        await assertCaseEntryRestorable(
+          tx,
+          actor,
+          attached.entry,
+          {
+            number: input.restoreDecisionNumber,
+            date: restoreDay(input.restoreDecisionDate),
+            basis: input.restoreBasis,
+          },
+          now,
+        );
+        return attached;
       });
       const restored: RestoreCaseEntryResult = await door.restoreCase(
         actor,
@@ -655,6 +681,7 @@ export class StayLinkService {
         { ...input, expectedUpdatedAt: made.entry.updatedAt },
         now,
       );
+      await this.alerts?.runAfterCommand([restored.entry.id]);
       return {
         outcome: restored.outcome,
         entry: restored.entry,
