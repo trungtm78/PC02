@@ -45,6 +45,13 @@ export const STAY_ERROR = {
    */
   RESTORE_RECORD_UNSUPPORTED: 'STAY_RESTORE_RECORD_UNSUPPORTED',
 
+  // ── Creating a case (BR-40, AC-114) ──
+  /**
+   * `POST /cases` was sent a status of the suspension or discontinuance phase (details: `{ status }`): a case enters
+   * either through the register only, so none is created.
+   */
+  CASE_CREATE_STATUS_NOT_ALLOWED: 'STAY_CASE_CREATE_STATUS_NOT_ALLOWED',
+
   // ── What is filled in (BR-27, AC-79) ──
   /** A required cell is empty (details: one `{ field }` per cell). */
   REQUIRED_FIELD_MISSING: 'STAY_REQUIRED_FIELD_MISSING',
@@ -190,6 +197,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RECORD_NOT_RECEIVED]: 409,
   [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
   [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
+  [STAY_ERROR.CASE_CREATE_STATUS_NOT_ALLOWED]: 400,
   [STAY_ERROR.EXPIRY_NOT_CONFIRMED]: 409,
   [STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED]: 400,
   [STAY_ERROR.ENTRY_NOT_FOUND]: 404,

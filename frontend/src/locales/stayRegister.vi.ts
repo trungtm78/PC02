@@ -380,6 +380,8 @@ export const stayRegister = {
     STAY_RESTORE_RECORD_UNSUPPORTED:
       'Ở sổ chỉ phục hồi được bản ghi gắn Vụ việc. Bản ghi gắn Vụ án phục hồi bằng hành động pháp lý trong form Vụ án; bản ghi chưa gắn hồ sơ phải gắn hoặc tạo hồ sơ gốc trước.',
 
+    STAY_CASE_CREATE_STATUS_NOT_ALLOWED:
+      'Không tạo được Vụ án ở trạng thái Tạm đình chỉ hoặc Đình chỉ. Tạo Vụ án ở trạng thái khác, sau đó ra quyết định tạm đình chỉ hoặc đình chỉ.',
     STAY_REQUIRED_FIELD_MISSING: 'Chưa nhập đủ các ô bắt buộc.',
     STAY_DATE_INVALID: 'Ngày không hợp lệ.',
     STAY_DECISION_DATE_IN_FUTURE: 'Ngày quyết định không được sau hôm nay.',

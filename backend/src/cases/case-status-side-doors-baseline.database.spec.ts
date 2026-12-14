@@ -9,6 +9,8 @@ import {
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
+import { StayRuleError } from '../stay-register/stay-errors';
+import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { CasesService } from './cases.service';
 import { CreateCaseDto } from './dto/create-case.dto';
 
@@ -95,13 +97,6 @@ run('the status side doors of a case, on PostgreSQL', () => {
   };
   const stored = (caseId: string) =>
     scratch.db.case.findUniqueOrThrow({ where: { id: caseId } });
-  const history = (caseId: string) =>
-    scratch.db.caseStatusHistory.findMany({ where: { caseId } });
-  const audits = (caseId: string) =>
-    scratch.db.auditLog.findMany({
-      where: { subjectId: caseId },
-      orderBy: { createdAt: 'asc' },
-    });
   const remove = (caseId: string) =>
     cases.delete(caseId, `${tag} reason`, id.officer, 'OFFICER', {
       ipAddress: '10.0.0.7',
@@ -234,23 +229,62 @@ run('the status side doors of a case, on PostgreSQL', () => {
     });
 
     it.each(OUT_OF_THE_REGISTER)(
-      'BEHAVIOUR THAT CHANGES IN TASK 113: a case is created straight at %s, with no decision, no reason and no history row',
+      'CHANGED BY TASK 113 (AC-114): a body with status %s is refused with a code and no case is created',
       async (status) => {
-        const caseId = await create({ status });
-        const after = await stored(caseId);
-        expect(after).toMatchObject({
-          status,
-          deletedAt: null,
-          ngayTamDinhChi: null,
-          lyDoTamDinhChiVuAn: [],
-          soQDDinhChiVuAn: null,
-          ngayDinhChiVuAn: null,
-          soLanTamDinhChi: 0,
+        const payload = body({ status });
+        const before = await scratch.db.case.count({
+          where: { name: payload.name },
         });
-        expect(await history(caseId)).toHaveLength(0);
-        const trail = await audits(caseId);
-        expect(trail.map((a) => a.action)).toEqual(['CASE_CREATED']);
-        expect(trail[0].metadata).toMatchObject({ status });
+        const refusal = await cases
+          .create(payload as CreateCaseDto, id.officer, {
+            ipAddress: '10.0.0.7',
+            userAgent: 'jest',
+          })
+          .catch((error: unknown) => error);
+        expect(refusal).toBeInstanceOf(StayRuleError);
+        expect(refusal).toMatchObject({
+          code: STAY_ERROR.CASE_CREATE_STATUS_NOT_ALLOWED,
+        });
+        expect((refusal as StayRuleError).getStatus()).toBe(400);
+        expect((refusal as StayRuleError).getResponse()).toEqual({
+          code: STAY_ERROR.CASE_CREATE_STATUS_NOT_ALLOWED,
+          details: [{ status }],
+        });
+        expect(
+          await scratch.db.case.count({ where: { name: payload.name } }),
+        ).toBe(before);
+        expect(
+          await scratch.db.auditLog.count({
+            where: {
+              userId: id.officer,
+              action: 'CASE_CREATED',
+              metadata: { path: ['status'], equals: status },
+            },
+          }),
+        ).toBe(0);
+      },
+    );
+
+    it('a refused body leaves the case counter where it was (the check comes before any number is taken)', async () => {
+      const counter = () =>
+        scratch.db.documentNumberLog.count({
+          where: { template: { name: `${tag} codes` } },
+        });
+      const before = await counter();
+      await expect(create({ status: C.TAM_DINH_CHI })).rejects.toBeInstanceOf(
+        StayRuleError,
+      );
+      expect(await counter()).toBe(before);
+    });
+
+    it.each(
+      Object.values(C).filter(
+        (status) => !OUT_OF_THE_REGISTER.includes(status),
+      ),
+    )(
+      'a body with status %s still creates the case at that status',
+      async (status) => {
+        expect((await stored(await create({ status }))).status).toBe(status);
       },
     );
 

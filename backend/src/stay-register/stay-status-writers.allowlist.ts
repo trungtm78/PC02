@@ -10,8 +10,8 @@
  * cases); the ids are kept on each entry.
  *
  * Two stages (BR-41: incidents first, cases after): the incident part is enforced since Task 15 (Milestone 1); the case
- * part is enabled by Task 113 (Milestone 3), which fills `CASE_WRITERS` from the inventory's C1-C12 and turns its stage
- * on. Until then the gate only checks that the scanner still sees the case writers.
+ * part is enforced since Task 113 (Milestone 3), which filled `CASE_WRITERS` from the inventory's C1-C12 (plus the
+ * writers the register itself added to `cases`) and turned its stage on.
  */
 
 /** The register's one door (BR-03): the only file allowed to move a record into or out of Tạm đình chỉ. */
@@ -49,6 +49,29 @@ export const INCIDENT_REGISTER_COLUMNS = [
 ] as const;
 
 /**
+ * The columns of a case the register writes (K-02, BR-21): suspension and discontinuation decision, reasons, basis,
+ * counter, restoration, limitation and review. The two `tdcKhacPhuc*` columns (remedy of the reason) are the officer's
+ * own text and not the register's, so they are not here.
+ */
+export const CASE_REGISTER_COLUMNS = [
+  'soQuyetDinhTamDinhChi',
+  'ngayTamDinhChi',
+  'lyDoTamDinhChiVuAn',
+  'lyDoTamDinhChiText',
+  'canCuTamDinhChiVuAn',
+  'soLanTamDinhChi',
+  'soQDDinhChiVuAn',
+  'ngayDinhChiVuAn',
+  'soQuyetDinhPhucHoi',
+  'ngayPhucHoi',
+  'canCuPhucHoiVuAn',
+  'ketQuaPhucHoiVuAn',
+  'ngayHetThoiHieu',
+  'daRaSoat',
+  'ngayRaSoat',
+] as const;
+
+/**
  * Why a writer outside the door may still write a status of the suspension phase (Tạm đình chỉ, Phục hồi nguồn tin,
  * the two expiry statuses), a column of the register, or data the gate cannot read (`opaque`). A closed set: a new
  * reason is a reviewed change of this file, never a free text on an entry.
@@ -68,12 +91,29 @@ export const SUSPENSION_EXCEPTIONS = {
   /** POST /incidents and the conversions create an incident: always in Tiếp nhận, the register columns typed at creation. */
   RECORD_CREATION:
     'Creation of an incident (always Tiếp nhận, as-is H13): the columns the form sends at creation are kept by Task 109 (POST /incidents unchanged).',
+  /** PUT /cases/:id of a case not under legal actions: the status moves through the door (Task 40, AC-109). */
+  CASE_DIRECT_EDIT:
+    'PUT /cases/:id of a case not under legal actions (AC-109): a status in or out of Tạm đình chỉ / Đình chỉ is followed by the door (`openForCase`, `closeForCase`, `moveToDiscontinuation`) in the same transaction, which writes the register columns; the columns written here are those the door left empty.',
+  /** The execution of an approved legal action: the governed way into and out of the phase (BR-06). */
+  LEGAL_ACTION_EXECUTION:
+    'Execution of an approved legal action on an adopted case (BR-06, AC-27): the register door runs first and keeps the status and phase the case had; this write then moves the case to the status the plan names.',
+  /** `PATCH /cases/:id/tdc-backfill`: writes the reason of an existing suspension without the register. */
+  TDC_REASON_BACKFILL:
+    'PATCH /cases/:id/tdc-backfill (CaseTdcBackfillPage): sets the suspension reason of a case suspended before the reason was recorded; it does not move the case and does not go through the register. Listed so the gate sees it; to be reconciled with the register (BR-21).',
   /** Data the gate cannot read, read by hand (Task 108's inventory, "Calls that do not write status"). */
   READ_BY_HAND:
     'The data is built where the gate cannot follow it (a parameter, a mapper, a dynamic key); the inventory traced it by hand: no status of the suspension phase and no register column.',
 } as const;
 
 export type SuspensionException = keyof typeof SUSPENSION_EXCEPTIONS;
+
+/** The commands of the register's door a writer routes through (incidents: Task 15; cases: Task 40, Task 113). */
+export type DoorCommand =
+  | 'suspendIncident'
+  | 'restoreIncident'
+  | 'openForCase'
+  | 'closeForCase'
+  | 'moveToDiscontinuation';
 
 /** Kinds of write site the gate counts. */
 export interface WriteCounts {
@@ -100,8 +140,13 @@ export interface StatusWriterEntry {
    * - an exception: may write them, for the reason of `SUSPENSION_EXCEPTIONS`.
    */
   suspension: 'door' | 'none' | SuspensionException;
-  /** The door's commands this function must call (the legacy status door routes through them). */
-  callsDoor?: readonly ('suspendIncident' | 'restoreIncident')[];
+  /** The door's commands this function must call, itself or through a method of its class. */
+  callsDoor?: readonly DoorCommand[];
+  /**
+   * The door runs after this function's own write (a direct edit of a case writes its columns, then the door writes the
+   * entry and the register columns). Without it the gate requires the door to be reached before the first write.
+   */
+  doorAfterWrite?: true;
   /** Ids in `stay-status-writers.inventory.md` (I1-I13); empty for a site the inventory did not number. */
   inventory: readonly string[];
   /** What the site is, in a sentence. */
@@ -125,7 +170,7 @@ export const GATE_STAGES: Record<'Incident' | 'Case', GateStage> = {
     enabled: true,
     by: 'Task 15',
   },
-  Case: { delegate: 'case', table: 'cases', enabled: false, by: 'Task 113' },
+  Case: { delegate: 'case', table: 'cases', enabled: true, by: 'Task 113' },
 };
 
 /** Every writer of an incident's status or register columns (stage 1, enforced). */
@@ -313,5 +358,193 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
   },
 ];
 
-/** Stage 2 (Task 113): filled from the inventory's C1-C12 when the stage is enabled. */
-export const CASE_WRITERS: readonly StatusWriterEntry[] = [];
+/** Every writer of a case's status or register columns (stage 2, enforced since Task 113). */
+export const CASE_WRITERS: readonly StatusWriterEntry[] = [
+  // ── The register's one door ──
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'StayRegisterService.writeCaseOpening',
+    writes: { registerColumns: 1, opaque: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Opens an entry for a case and writes its decision cells, counter and limitation on the case (BR-21); the status is moved by the caller (the direct edit or the legal action), never here.',
+  },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'StayRegisterService.closeForCase',
+    writes: { registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Closes the ACTIVE entry of a case as restored and writes the restoration columns on the case (BR-05, BR-21); no status.',
+  },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'writeRecordLimitation',
+    writes: { registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Sets the legacy limitation column to the end date of the ACTIVE entry when either side is edited (BR-21, BR-34); no status.',
+  },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'writeRecordReview',
+    writes: { registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Sets the legacy review columns from the reviews of the ACTIVE suspension entry (L7, BR-21); no status.',
+  },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'writeRecordDecision',
+    writes: { registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Writes the decision, reasons and basis edited at the register on the record of its current entry (L11, BR-21); no status.',
+  },
+  // ── The cases module ──
+  {
+    file: 'cases/cases.service.ts',
+    fn: 'CasesService.create',
+    writes: { status: 1, registerColumns: 1, opaque: 3 },
+    suspension: 'RECORD_CREATION',
+    inventory: ['C1', 'C2', 'C3'],
+    reason:
+      'POST /cases (three provenance branches): the status comes from the request, and Tạm đình chỉ / Đình chỉ are refused before anything is written (Task 113, AC-114); the register columns the legacy form sends at creation are stored (as-is H13).',
+  },
+  {
+    file: 'cases/cases.service.ts',
+    fn: 'CasesService.update',
+    writes: { status: 1, registerColumns: 1, opaque: 1 },
+    suspension: 'CASE_DIRECT_EDIT',
+    callsDoor: ['openForCase', 'closeForCase', 'moveToDiscontinuation'],
+    doorAfterWrite: true,
+    inventory: ['C4'],
+    reason:
+      'PUT /cases/:id: an adopted case is refused a status change; a case not adopted goes through the door in the same transaction (Task 40, AC-109).',
+  },
+  {
+    file: 'cases/cases.service.ts',
+    fn: 'CasesService.putBack',
+    writes: { opaque: 1 },
+    suspension: 'CASE_DIRECT_EDIT',
+    inventory: [],
+    reason:
+      'Writes back the columns the door emptied although no entry took their value (`CaseStayPlan.keep`), after the door has run (Task 40).',
+  },
+  {
+    file: 'cases/cases.service.ts',
+    fn: 'CasesService.tdcBackfill',
+    writes: { registerColumns: 1 },
+    suspension: 'TDC_REASON_BACKFILL',
+    inventory: [],
+    reason:
+      'PATCH /cases/:id/tdc-backfill: one suspension reason on the case, no status change and no entry; the screen CaseTdcBackfillPage is kept (Task 100).',
+  },
+  {
+    file: 'cases/governance/legal-workflow.service.ts',
+    fn: 'LegalWorkflowService.execute',
+    writes: { status: 1 },
+    suspension: 'LEGAL_ACTION_EXECUTION',
+    callsDoor: ['openForCase', 'closeForCase', 'moveToDiscontinuation'],
+    inventory: ['C5'],
+    reason:
+      'POST /cases/:id/actions/:requestId/execute: the governed door for adopted cases (BR-06); the register door is called before the case moves.',
+  },
+  {
+    file: 'cases/governance/legal-workflow.service.ts',
+    fn: 'LegalWorkflowService.split',
+    writes: { status: 1 },
+    suspension: 'none',
+    inventory: ['C6'],
+    reason:
+      'Action SPLIT_CASE of the same route: the new case split off is created in the literal Tiếp nhận.',
+  },
+  // ── Other modules ──
+  {
+    file: 'petitions/petitions.service.ts',
+    fn: 'PetitionsService.convertToCase',
+    writes: { opaque: 1 },
+    suspension: 'READ_BY_HAND',
+    inventory: ['C7'],
+    reason:
+      'POST /petitions/:id/convert-case: the data passed to `context.prepare` carries the literal Tiếp nhận and no register column (read by hand).',
+  },
+  {
+    file: 'incidents/incidents.service.ts',
+    fn: 'IncidentsService.prosecute',
+    writes: { opaque: 1 },
+    suspension: 'READ_BY_HAND',
+    inventory: ['C8'],
+    reason:
+      'POST /incidents/:id/prosecute: the data passed to `context.prepare` carries the literal Tiếp nhận and no register column (read by hand).',
+  },
+  // ── The legacy migration: the one exception of BR-40 (reconciled after every run, Task 114) ──
+  {
+    file: 'legacy-migration/legacy-migration.service.ts',
+    fn: 'LegacyMigrationService.commit',
+    writes: { status: 1, registerColumns: 1, opaque: 2 },
+    suspension: 'LEGACY_MIGRATION',
+    inventory: ['C9'],
+    reason:
+      'POST /legacy-migration/commit (ADMIN): re-import and import of legacy cases; the case mapper puts no status and the column default is Tiếp nhận.',
+  },
+  {
+    file: 'legacy-migration/cli/enrich-status.ts',
+    fn: 'main',
+    writes: { status: 1 },
+    suspension: 'LEGACY_MIGRATION',
+    inventory: ['C10'],
+    reason:
+      'CLI enrich-status: infers the status of migrated cases (as-is H14). Listed, never run by a test.',
+  },
+  {
+    file: 'legacy-migration/trang-thai/ap-trang-thai-he-cu.ts',
+    fn: 'chay',
+    writes: { status: 1 },
+    suspension: 'LEGACY_MIGRATION',
+    inventory: ['C11'],
+    reason:
+      'CLI of the legacy status inference (--ap-dung); the target may be Tạm đình chỉ (as-is H14). Listed, never run by a test.',
+  },
+  {
+    file: 'legacy-migration/cli/backfill-consolidate.ts',
+    fn: 'main',
+    writes: { opaque: 1 },
+    suspension: 'READ_BY_HAND',
+    inventory: [],
+    reason:
+      'CLI: the dynamic key data[col] runs over STRING_COLS / DATE_COLS / BOOL_COLS of the file; none is a status or a register column (inventory, dynamic keys).',
+  },
+  {
+    file: 'legacy-migration/cli/enrich-totung.ts',
+    fn: 'main',
+    writes: { opaque: 1 },
+    suspension: 'READ_BY_HAND',
+    inventory: [],
+    reason:
+      'CLI: the dynamic key data[d.o] is typed OTroTung, a literal union without status or a register column (inventory, dynamic keys).',
+  },
+  {
+    file: 'legacy-migration/cli/backfill-case-person.ts',
+    fn: 'main',
+    writes: { rawSql: 1 },
+    suspension: 'READ_BY_HAND',
+    inventory: [],
+    reason:
+      'CLI SQL that merges the supplier name into cases.metadata; no status, no register column.',
+  },
+  {
+    file: 'reports/tdac/__fixtures__/tdac-baseline.fixture.ts',
+    fn: 'makeCase',
+    writes: { status: 1, opaque: 1 },
+    suspension: 'TEST_FIXTURE',
+    inventory: ['C12'],
+    reason:
+      'Fixture of tdac-baseline.database.spec.ts: builds cases of any status in the scratch database.',
+  },
+];

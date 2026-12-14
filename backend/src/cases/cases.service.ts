@@ -76,6 +76,7 @@ import { StayRuleError } from '../stay-register/stay-errors';
 import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { legacyBasisText } from '../stay-register/stay-record-columns';
 import { assertSanity } from '../stay-register/stay-entry.rules';
+import { assertCaseCreatedOutsideStay } from '../stay-register/stay-case-creation.rules';
 import {
   calendarDay,
   StayRegisterService,
@@ -2338,6 +2339,7 @@ export class CasesService {
     dto = normalizeCanonicalCaseWrite(
       dto as unknown as Record<string, unknown>,
     ) as unknown as CreateCaseDto;
+    assertCaseCreatedOutsideStay(dto.status);
     const reviewedDuplicateIds = assertReviewedCandidates(
       await this.findDuplicateCandidates(
         dto.name,

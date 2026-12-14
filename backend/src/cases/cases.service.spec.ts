@@ -1542,7 +1542,7 @@ describe('CasesService', () => {
         {
           ...baseProvenanceDto,
           caseProvenance: CaseProvenance.DIRECT_DISCOVERY,
-          status: CaseStatus.DINH_CHI,
+          status: CaseStatus.DA_LUU_TRU,
         },
         'actor-001',
       );

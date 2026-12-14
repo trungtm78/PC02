@@ -6,6 +6,7 @@ import { machMocGiaiQuyet } from '../common/trang-thai/trang-thai-ket-thuc';
 import { PHASE_STATUSES } from '../incidents/incidents.constants';
 import {
   CASE_DOOR_CALLERS,
+  CASE_REGISTER_COLUMNS,
   CASE_WRITERS,
   GATE_STAGES,
   INCIDENT_REGISTER_COLUMNS,
@@ -963,7 +964,7 @@ function verdict(
         problems.push(
           `${key} must route through the door's ${command}, and no longer calls it (itself or through a method of its class)`,
         );
-      } else if (routed > firstWrite) {
+      } else if (routed > firstWrite && !entry.doorAfterWrite) {
         problems.push(
           `${key} routes to the door's ${command} at :${routed}, after its own write at :${firstWrite}`,
         );
@@ -975,8 +976,7 @@ function verdict(
 
 const COLUMNS: Record<'Incident' | 'Case', ReadonlySet<string>> = {
   Incident: new Set(INCIDENT_REGISTER_COLUMNS),
-  // Stage 2 (Task 113) names the register columns of a case.
-  Case: new Set(),
+  Case: new Set(CASE_REGISTER_COLUMNS),
 };
 
 describe('One door into and out of Tạm đình chỉ: every writer of the status is on the allow-list (BR-41, AC-116)', () => {
@@ -1066,11 +1066,55 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
 
   describe('stage 2: cases (Vụ án), enabled by Task 113', () => {
     const stage = GATE_STAGES.Case;
+    const { sites, texts } = scanTree(stage, COLUMNS.Case);
 
-    it('is not enforced yet, and names the task that enables it', () => {
-      expect(stage.enabled).toBe(false);
+    it('is enabled, and names the task that enabled it', () => {
+      expect(stage.enabled).toBe(true);
       expect(stage.by).toBe('Task 113');
-      expect(CASE_WRITERS).toEqual([]);
+      expect(CASE_WRITERS.length).toBeGreaterThan(0);
+    });
+
+    it('sees the writers at all: the update of a case, the legal action, the register door and the creation of a case', () => {
+      const status = sites.filter((s) => s.status !== null);
+      expect(status.length).toBeGreaterThan(0);
+      expect(status.map((s) => `${s.file} ${s.fn}`)).toEqual(
+        expect.arrayContaining([
+          'cases/cases.service.ts CasesService.update',
+          'cases/cases.service.ts CasesService.create',
+          'cases/governance/legal-workflow.service.ts LegalWorkflowService.execute',
+        ]),
+      );
+    });
+
+    it('every write site is listed with its pinned count, every listed writer still writes, and the suspension rules hold', () => {
+      expect(verdict(sites, CASE_WRITERS, texts)).toEqual([]);
+    });
+
+    it('the two columns of a case the register does not write are not register columns', () => {
+      expect(CASE_REGISTER_COLUMNS).not.toContain('tdcKhacPhucLyDoBienPhap');
+      expect(CASE_REGISTER_COLUMNS).not.toContain('tdcKhacPhucBienBan');
+    });
+
+    it('only the door moves a case into or out of Tạm đình chỉ or Đình chỉ by name: every other literal writer is a creation, a legal action or a migration exception', () => {
+      const byName = sites.filter(
+        (s) =>
+          Array.isArray(s.status) &&
+          s.status.some((v) => v === 'TAM_DINH_CHI' || v === 'DINH_CHI'),
+      );
+      const listed = new Map(
+        CASE_WRITERS.map((e) => [`${e.file} ${e.fn}`, e.suspension]),
+      );
+      expect(
+        byName
+          .filter(
+            (s) =>
+              s.file !== STAY_DOOR_FILE &&
+              !['LEGACY_MIGRATION', 'TEST_FIXTURE'].includes(
+                listed.get(`${s.file} ${s.fn}`) ?? '',
+              ),
+          )
+          .map((s) => `${s.file}:${s.line}`),
+      ).toEqual([]);
     });
 
     it("only the listed files call the door's commands for a case, and each listed one does", () => {
@@ -1090,15 +1134,156 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
       );
       expect(found).toEqual(['rogue/a.ts']);
     });
+  });
 
-    it('the scanner already sees the writers of a case status (so stage 2 starts from a scanner that works)', () => {
-      const { sites } = scanTree(stage, COLUMNS.Case);
-      expect(sites.filter((s) => s.status !== null).map((s) => s.file)).toEqual(
+  describe('seeded faults on cases (Vụ án): the gate turns red', () => {
+    const stage = GATE_STAGES.Case;
+    const columns = COLUMNS.Case;
+    const ROGUE = 'rogue/rogue-case.service.ts';
+    const scanOne = (text: string, file = ROGUE) =>
+      scanText(file, text, stage, columns);
+    /**
+     * The real tree plus one fake file (or one real file with a changed text), judged by the problems that name `about`
+     * only: a writer another change has added to the tree meanwhile is the business of that change's own test.
+     */
+    const withFake = (text: string, about: string, file = ROGUE) => {
+      const { sites, texts } = scanTree(stage, columns);
+      const kept = sites.filter((s) => s.file !== file);
+      return verdict(
+        [...kept, ...scanOne(text, file)],
+        CASE_WRITERS,
+        new Map([...texts, [file, text]]),
+      ).filter((problem) => problem.includes(about));
+    };
+
+    it('a rogue write of a case status in a new file', () => {
+      const problems = withFake(
+        `
+        export class Rogue {
+          async suspend(id: string) {
+            await this.prisma.case.update({ where: { id }, data: { status: CaseStatus.TAM_DINH_CHI } });
+          }
+        }`,
+        ROGUE,
+      );
+      expect(problems).toEqual([
+        expect.stringContaining(`${ROGUE} Rogue.suspend :4 writes`),
+      ]);
+    });
+
+    it('a rogue write of a register column of a case in a new file', () => {
+      const problems = withFake(
+        `
+        export async function stamp(tx: any, id: string) {
+          await tx.case.update({ where: { id }, data: { ngayTamDinhChi: new Date(), soLanTamDinhChi: 2 } });
+        }`,
+        ROGUE,
+      );
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('is not on the allow-list');
+    });
+
+    it('a new writing method in a listed file is red', () => {
+      const file = 'cases/cases.service.ts';
+      const { texts } = scanTree(stage, columns);
+      const text = texts.get(file)!;
+      const marker = 'private async lockCase(';
+      expect(text).toContain(marker);
+      const extra = text.replace(
+        marker,
+        `async extraWriter() { await this.prisma.case.update({ where: { id: 'x' }, data: { status: CaseStatus.DINH_CHI } }); }\n  ${marker}`,
+      );
+      expect(withFake(extra, 'CasesService.extraWriter', file)).toEqual([
+        expect.stringContaining(
+          'cases/cases.service.ts CasesService.extraWriter',
+        ),
+      ]);
+    });
+
+    it('one more write site in a listed function breaks the pinned count', () => {
+      const { sites, texts } = scanTree(stage, columns);
+      const listed = CASE_WRITERS.find(
+        (e) => e.file === 'cases/cases.service.ts' && e.fn.endsWith('.update'),
+      )!;
+      const one = sites.find(
+        (s) => s.file === listed.file && s.fn === listed.fn,
+      )!;
+      expect(
+        verdict([...sites, { ...one, line: 99999 }], CASE_WRITERS, texts),
+      ).toEqual(
         expect.arrayContaining([
-          'cases/cases.service.ts',
-          'cases/governance/legal-workflow.service.ts',
+          expect.stringContaining(`${listed.file} ${listed.fn}: `),
         ]),
       );
+    });
+
+    it('a writer that no longer writes is a stale entry', () => {
+      const { sites, texts } = scanTree(stage, columns);
+      const listed = CASE_WRITERS.find(
+        (e) => e.file === 'cases/governance/legal-workflow.service.ts',
+      )!;
+      const without = sites.filter(
+        (s) => !(s.file === listed.file && s.fn === listed.fn),
+      );
+      expect(verdict(without, CASE_WRITERS, texts)).toEqual(
+        expect.arrayContaining([
+          `${listed.file} ${listed.fn} is on the allow-list but writes nothing: remove it`,
+        ]),
+      );
+    });
+
+    it('the scan finding zero writers is red, never green', () => {
+      expect(verdict([], CASE_WRITERS, new Map())).toEqual(
+        expect.arrayContaining([
+          'the scan found no writer at all: the gate sees nothing',
+        ]),
+      );
+    });
+
+    it('the direct edit that stops routing to the door is red', () => {
+      const file = 'cases/cases.service.ts';
+      const { sites, texts } = scanTree(stage, columns);
+      const text = texts.get(file)!;
+      const cut = text
+        .split('this.applyStayMove(')
+        .join('this.applyStayMoveNot(');
+      expect(cut).not.toEqual(text);
+      expect(
+        verdict(sites, CASE_WRITERS, new Map([...texts, [file, cut]])),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(
+            "CasesService.update must route through the door's",
+          ),
+        ]),
+      );
+    });
+
+    it('the legal action that stops calling the door before it moves the case is red', () => {
+      const file = 'cases/governance/legal-workflow.service.ts';
+      const { sites, texts } = scanTree(stage, columns);
+      const text = texts.get(file)!;
+      const cut = text
+        .split('this.applyStayRegister(')
+        .join('this.applyStayRegisterNot(');
+      expect(cut).not.toEqual(text);
+      expect(
+        verdict(sites, CASE_WRITERS, new Map([...texts, [file, cut]])),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining(
+            "LegalWorkflowService.execute must route through the door's",
+          ),
+        ]),
+      );
+    });
+
+    it('an incident write is not a case write: the stage reads its own delegate only', () => {
+      expect(
+        scanOne(
+          `async function f(tx: any) { await tx.incident.update({ where: {}, data: { status: 'TAM_DINH_CHI' } }); }`,
+        ),
+      ).toEqual([]);
     });
   });
 
