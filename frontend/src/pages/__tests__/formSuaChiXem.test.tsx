@@ -14,6 +14,8 @@ import { authStore, type AuthUser } from '@/stores/auth.store';
 import { AssignModalContext, type AssignModalArgs } from '@/features/_shared/modals/AssignModalContext';
 
 let quyenGhi: boolean | undefined;
+// Bản ghi sổ Tạm đình chỉ: máy chủ nói người mở có sửa được hay không (`canEdit`, cùng luật với dòng của danh sách).
+let soCanEdit = true;
 const moPhanCong = vi.fn<(args: AssignModalArgs) => void>();
 beforeAll(() => vi.stubGlobal('alert', vi.fn()));
 afterAll(() => vi.unstubAllGlobals());
@@ -25,9 +27,42 @@ vi.mock('@/hooks/useFormShortcuts', () => ({
   },
 }));
 
+/** Một bản ghi sổ Tạm đình chỉ vụ việc, như máy chủ trả khi mở xem (đủ trường cho form). */
+function bangGhiSo(canEdit: boolean) {
+  return {
+    id: 'e1', code: 'TDC-2026-00007', register: 'SUSPENSION', recordKind: 'INCIDENT', incidentId: null, caseId: null,
+    source: 'MANUAL', importBatchId: null, sequenceNo: 1, status: 'ACTIVE', previousStatus: null,
+    previousInvestigationPhase: null, crimeId: 'c173', crimeAbbreviation: 'TCTS', content: 'Mất xe máy',
+    receivedOn: '2026-01-05T00:00:00.000Z', occurredOn: null, severity: null, assignmentDecisionNumber: null,
+    assignmentDecisionDate: null, prosecutionDecisionNumber: null, prosecutionDecisionDate: null,
+    decisionNumber: '22/QĐ', decisionDate: '2026-03-03T00:00:00.000Z', reasonCodes: [], legalBasisClause: null,
+    legalBasisContent: null, limitationEndsOn: null, limitationMode: 'BY_OCCURRENCE', limitationAdjustReason: null,
+    fileStatusId: null, resolutionResultId: null, assignedTeamId: 't1', custodyOfficerId: null,
+    custodyOfficerName: null, missingInfo: false, missingDecision: false, officerUnassigned: false,
+    divergesFromRecord: false, everLinked: false, expiryConfirmed: false, note: null, restoreDecisionNumber: null,
+    restoreDecisionDate: null, restoreBasis: null, restoreResult: null, endedAt: null, archivedAt: null,
+    createdAt: '2026-03-03T01:00:00.000Z', updatedAt: '2026-03-03T01:00:00.000Z', accused: [],
+    canEdit, canDelete: false, canRestore: false, restoreBlock: null, sourceRecord: null, maskedCells: [], duplicates: [],
+  };
+}
+
 vi.mock('@/lib/api', () => ({
   api: {
     get: vi.fn((url: string) => {
+      if (url === '/stay-register/choices') {
+        return Promise.resolve({
+          data: { canCreate: true, canEdit: true, units: [{ id: 't1', name: 'Đội 1', writable: true }], officers: [] },
+        });
+      }
+      if (url.startsWith('/crimes')) {
+        return Promise.resolve({
+          data: { data: [{ id: 'c173', code: 'D173', name: 'Tội trộm cắp tài sản', pc02Relevant: true, articleNo: 173, defaultSeverity: null, abbreviation: 'TCTS' }] },
+        });
+      }
+      if (url.endsWith('/reviews')) {
+        return Promise.resolve({ data: { items: [], lastReviewedOn: null, overdue: false } });
+      }
+      if (url === '/stay-register/entries/e1') return Promise.resolve({ data: bangGhiSo(soCanEdit) });
       if (url.endsWith('/field-schema')) return Promise.resolve({ data: { data: null } });
       if (/^\/(cases|incidents|petitions)\/[^/]+$/.test(url)) {
         return Promise.resolve({
@@ -58,6 +93,7 @@ vi.mock('@/lib/api', () => ({
     }),
     post: vi.fn(() => Promise.resolve({ data: { success: true, data: { id: 'moi' } } })),
     put: vi.fn(() => Promise.resolve({ data: { success: true, data: {} } })),
+    patch: vi.fn(() => Promise.resolve({ data: { id: 'e1', code: 'TDC-2026-00007' } })),
   },
   authApi: { me: vi.fn() },
 }));
@@ -260,5 +296,46 @@ describe('Form xem Vụ việc dùng chung form tạo/sửa', () => {
 
     fireEvent.click(screen.getByTestId('tab-nut-case'));
     expect(screen.getByTestId('tab-case')).toBeInTheDocument();
+  });
+});
+
+describe('Form sửa bản ghi sổ Tạm đình chỉ — chỉ xem', () => {
+  const moSo = async () => {
+    const { default: StayEntryFormPage } = await import('@/pages/stay-register/StayEntryFormPage');
+    return dung('/so-tam-dinh-chi/:id/edit', '/so-tam-dinh-chi/e1/edit', <StayEntryFormPage register="SUSPENSION" mode="edit" />);
+  };
+
+  beforeEach(() => {
+    vi.mocked(api.patch).mockClear();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('canEdit = false → mở ra để xem, có dải nói vì sao, không còn nút ghi, F2 không gọi máy chủ', async () => {
+    soCanEdit = false;
+    await moSo();
+    expect(await screen.findByTestId('stay-not-editable', {}, { timeout: 5000 })).toBeInTheDocument();
+    for (const t of ['stay-save', 'stay-save-bottom', 'stay-delete']) expect(screen.queryByTestId(t)).toBeNull();
+    expect(screen.getByTestId('stay-content')).toHaveAttribute('readonly');
+    expect(phimTat.onSave).toBeUndefined();
+    await act(async () => {
+      phimTat.onSave?.();
+      await Promise.resolve();
+    });
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('canEdit = true → như trước: có nút Lưu, không có dải, F2 lưu thật (đối chứng cho ca trên)', async () => {
+    soCanEdit = true;
+    await moSo();
+    await waitFor(() => expect(screen.getByTestId('stay-save')).not.toBeDisabled(), { timeout: 5000 });
+    expect(screen.queryByTestId('stay-not-editable')).toBeNull();
+    expect(screen.getByTestId('stay-content')).not.toHaveAttribute('readonly');
+    fireEvent.change(screen.getByTestId('stay-content'), { target: { value: 'Mất xe máy tại chợ' } });
+    await act(async () => {
+      phimTat.onSave?.();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(api.patch).toHaveBeenCalled(), { timeout: 3000 });
   });
 });

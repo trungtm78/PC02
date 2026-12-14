@@ -247,7 +247,28 @@ export const stayRegister = {
 
   /** The form of an entry (S-02, S-04): create, read, edit, delete (AC-11, AC-13, AC-16, AC-17, AC-20, AC-70). */
   form: {
-    sections: { general: 'Thông tin chung', decision: 'Quyết định và căn cứ' },
+    sections: {
+      general: 'Thông tin chung',
+      decision: 'Quyết định và căn cứ',
+      accused: 'Bị can',
+      limitation: 'Thời hiệu và rà soát',
+      history: 'Lịch sử',
+    },
+    /** The tabs of the form (AC-11); a tab holding cells in error says how many. */
+    tabs: {
+      general: 'Thông tin chung',
+      decision: 'Quyết định và căn cứ',
+      accused: 'Bị can',
+      limitation: 'Thời hiệu và rà soát',
+      history: 'Lịch sử',
+      withErrors: (label: string, count: number) => `${label} (${count} lỗi)`,
+    },
+    accusedNone: 'Chưa xác định bị can',
+    /** Until the tab of the history lists the changes (Task 58). */
+    historySoon: 'Lịch sử thay đổi của bản ghi.',
+    /** A stored entry that cannot be shown: gone, or not for this person. Two sentences, never one for both. */
+    notFound: 'Không tìm thấy bản ghi này. Bản ghi có thể đã bị xoá, hoặc địa chỉ không đúng.',
+    noPermission: 'Bạn không có quyền xem bản ghi này. Nhờ quản trị hệ thống cấp quyền, hoặc quay về danh sách.',
     fields: {
       recordKind: 'Loại hồ sơ',
       crime: 'Điều luật',

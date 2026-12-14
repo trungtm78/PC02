@@ -18,6 +18,7 @@ import { FKSelect } from '@/components/FKSelect';
 import { MultiFKSelect } from '@/components/MultiFKSelect';
 import { FormActionBar } from '@/components/shared/FormActionBar';
 import { Modal } from '@/components/shared/Modal';
+import { TabBar, type TabItem } from '@/components/shared/TabBar';
 import {
   BTN_DANGER,
   BTN_PRIMARY,
@@ -124,6 +125,40 @@ function labelOf(field: StayFormField, register: StayRegisterKind): string {
   }
 }
 
+/** The five tabs of the form (AC-11). "Bị can" is for the entries of a case only; "Lịch sử" for a stored entry. */
+type StayTab = 'general' | 'decision' | 'accused' | 'limitation' | 'history';
+
+/** The tab each cell is on: an error on a cell of another tab is reached by opening that tab first. */
+const FIELD_TAB: Record<StayFormField, StayTab> = {
+  recordKind: 'general',
+  crimeId: 'general',
+  crimeAbbreviation: 'general',
+  content: 'general',
+  receivedOn: 'general',
+  occurredOn: 'general',
+  severity: 'general',
+  fileStatusId: 'general',
+  resolutionResultId: 'general',
+  assignedTeamId: 'general',
+  custodyOfficerId: 'general',
+  note: 'general',
+  assignmentDecisionNumber: 'decision',
+  assignmentDecisionDate: 'decision',
+  prosecutionDecisionNumber: 'decision',
+  prosecutionDecisionDate: 'decision',
+  decisionNumber: 'decision',
+  decisionDate: 'decision',
+  reasonCodes: 'decision',
+  legalBasisClause: 'decision',
+  legalBasisContent: 'decision',
+};
+
+/** The tab of a `data-testid` the error navigation is about (`stay-<cell>`), when it is a cell of the form. */
+function tabOfTestId(testId: string): StayTab | undefined {
+  const field = testId.replace(/^stay-/, '') as StayFormField;
+  return FIELD_TAB[field];
+}
+
 const REQUIRED: ReadonlySet<StayFormField> = new Set(STAY_FORM_REQUIRED);
 const KIND_OPTIONS = [StayRecordKind.INCIDENT, StayRecordKind.CASE].map((value) => ({ value, label: L.list.kinds[value] }));
 
@@ -183,6 +218,28 @@ function useLateDefault(
     setStart(put);
     setForm(put);
   }, [field, value, setStart, setForm]);
+}
+
+/** The accused of an entry about a case, as the entry stores them (the tab edits them from Task 57 on). */
+function AccusedPanel({ detail }: { detail: StayEntryDetail | null }) {
+  const accused = detail?.accused ?? [];
+  if (accused.length === 0) {
+    return (
+      <p data-testid="stay-accused-none" className="text-sm text-slate-600">
+        {L.form.accusedNone}
+      </p>
+    );
+  }
+  return (
+    <ol data-testid="stay-accused-list" className="list-decimal space-y-1 pl-5 text-sm text-slate-800">
+      {accused.map((person) => (
+        <li key={person.id}>
+          {person.fullName}
+          <span className="text-slate-600"> · {person.birthYear ? L.list.accused.birthYear(person.birthYear) : L.list.accused.birthYearUnknown}</span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 interface FormProps {
@@ -252,7 +309,15 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const sameDecision = detail?.duplicates ?? [];
 
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
-  const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`));
+  // The tab on screen. All the tabs stay drawn (only the one on screen is shown), so what is typed on a tab the person
+  // left is kept and a cell of any tab can be found by the error navigation.
+  const [tab, setTab] = useState<StayTab>('general');
+  // An error on a cell of another tab opens that tab first; the focus follows once it is on screen.
+  const reveal = useCallback((testId: string) => {
+    const target = tabOfTestId(testId);
+    if (target) setTab(target);
+  }, []);
+  const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`), { reveal });
 
   /** Back to the list where it was (tags, page), on the tab of the entry's kind; after a save on its page 1. */
   const toList = (state?: StayListHandoff) => {
@@ -480,6 +545,30 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   // An entry about a record always has the line, left blank when the status is not known (AC-84).
   const hasSource = Boolean(detail?.incidentId ?? detail?.caseId);
 
+  const errorsOnTab = (id: StayTab) => errorFields.filter((field) => FIELD_TAB[field] === id).length;
+  const tabs: TabItem<StayTab>[] = (
+    [
+      { id: 'general', label: L.form.tabs.general },
+      { id: 'decision', label: L.form.tabs.decision },
+      ...(form.recordKind === StayRecordKind.CASE ? [{ id: 'accused' as const, label: L.form.tabs.accused }] : []),
+      { id: 'limitation', label: L.form.tabs.limitation },
+      ...(detail ? [{ id: 'history' as const, label: L.form.tabs.history }] : []),
+    ] satisfies TabItem<StayTab>[]
+  ).map((item) => {
+    const count = errorsOnTab(item.id);
+    return count > 0 ? { ...item, label: L.form.tabs.withErrors(item.label, count) } : item;
+  });
+  // The kind of a new entry can change while the tab of the accused is on screen: then the first tab is.
+  const shownTab: StayTab = tabs.some((item) => item.id === tab) ? tab : 'general';
+  const panel = (id: StayTab) => ({
+    id: `stay-panel-${id}`,
+    role: 'tabpanel' as const,
+    'data-testid': `stay-panel-${id}`,
+    'data-active': shownTab === id ? 'true' : 'false',
+    // A class, not the `hidden` attribute: the cells of a tab out of sight stay in the document for the navigation to find.
+    className: shownTab === id ? 'space-y-4' : 'hidden',
+  });
+
   return (
     // Not a form element: the shortcuts are the page's; the key handler is the "next error" shortcut.
     <div data-testid="stay-form" className="space-y-4 p-4 sm:p-6" onKeyDown={handleFormKeyDown}>
@@ -572,7 +661,10 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         </div>
       )}
 
+      <TabBar tabs={tabs} activeTab={shownTab} onTabChange={setTab} />
+
       <CheDoXemProvider xem={!editing}>
+        <div {...panel('general')}>
         <section aria-labelledby="stay-section-general" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <h2 id="stay-section-general" className="text-base font-semibold text-slate-800">
             {L.form.sections.general}
@@ -662,18 +754,11 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               hint: !form.custodyOfficerId && detail?.custodyOfficerName ? L.form.officerNameOnly(detail.custodyOfficerName) : undefined,
             })}
           </div>
-          <LimitationSection
-            register={register}
-            detail={detail}
-            form={form}
-            masked={masked}
-            dirty={dirty}
-            onReload={reload}
-            onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
-          />
           {text('note', true)}
         </section>
+        </div>
 
+        <div {...panel('decision')}>
         <section aria-labelledby="stay-section-decision" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <h2 id="stay-section-decision" className="text-base font-semibold text-slate-800">
             {L.form.sections.decision}
@@ -705,9 +790,50 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           </div>
           {text('legalBasisContent', true)}
         </section>
-      </CheDoXemProvider>
+        {detail && (restored || detail.restoreDecisionNumber) && <RestorationSection entry={detail} masked={masked} />}
+        </div>
 
-      {detail && (restored || detail.restoreDecisionNumber) && <RestorationSection entry={detail} masked={masked} />}
+        {form.recordKind === StayRecordKind.CASE && (
+          <div {...panel('accused')}>
+            <section aria-labelledby="stay-section-accused" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 id="stay-section-accused" className="text-base font-semibold text-slate-800">
+                {L.form.sections.accused}
+              </h2>
+              <AccusedPanel detail={detail} />
+            </section>
+          </div>
+        )}
+
+        <div {...panel('limitation')}>
+          <section aria-labelledby="stay-section-limitation" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 id="stay-section-limitation" className="text-base font-semibold text-slate-800">
+              {L.form.sections.limitation}
+            </h2>
+            <LimitationSection
+              register={register}
+              detail={detail}
+              form={form}
+              masked={masked}
+              dirty={dirty}
+              onReload={reload}
+              onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
+            />
+          </section>
+        </div>
+
+        {detail && (
+          <div {...panel('history')}>
+            <section aria-labelledby="stay-section-history" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+              <h2 id="stay-section-history" className="text-base font-semibold text-slate-800">
+                {L.form.sections.history}
+              </h2>
+              <p data-testid="stay-history-soon" className="text-sm text-slate-600">
+                {L.form.historySoon}
+              </p>
+            </section>
+          </div>
+        )}
+      </CheDoXemProvider>
 
       {detail && (
         <section
@@ -807,6 +933,19 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   );
 }
 
+/**
+ * Why a stored entry cannot be shown. The server's own sentence for its code comes first (it answers one sentence for
+ * "not found" and "not yours", so as not to say which); an answer without a code is told by its status: gone (404) and
+ * not for this person (403) are two sentences, never one for both.
+ */
+function entryUnreadable(error: unknown): string {
+  const { status, code, message } = explainStayError(error);
+  if (code) return message;
+  if (status === 404) return L.form.notFound;
+  if (status === 403) return L.form.noPermission;
+  return message;
+}
+
 export default function StayEntryFormPage({ register, mode }: { register: StayRegisterKind; mode: StayFormMode }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -852,7 +991,12 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
         {detailQ.isError ? (
           <div role="alert" className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <AlertCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-            <p className="flex-1">{explainStayError(detailQ.error).message}</p>
+            <p
+              className="flex-1"
+              data-testid={detailQ.error ? `stay-unreadable-${explainStayError(detailQ.error).status ?? 'failed'}` : undefined}
+            >
+              {entryUnreadable(detailQ.error)}
+            </p>
             <button type="button" className={BTN_SECONDARY} onClick={backToList}>
               {L.form.backToList}
             </button>

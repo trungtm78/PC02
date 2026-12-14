@@ -45,4 +45,19 @@ describe('useFormErrorNavigation', () => {
     result.current.handleFormKeyDown(e);
     expect(e.preventDefault).not.toHaveBeenCalled();
   });
+
+  it('reveal: được gọi với ô sắp focus TRƯỚC khi focus (form nhiều tab mở tab chứa ô lỗi)', () => {
+    const reveal = vi.fn();
+    const { result } = renderHook(() => useFormErrorNavigation(() => ['field-x', 'field-y'], { reveal }));
+    result.current.focusFirstError();
+    expect(reveal).toHaveBeenCalledWith('field-x');
+    result.current.handleFormKeyDown(makeEvent('Enter', true));
+    // No cell is focused: the next one after none is the first.
+    expect(reveal).toHaveBeenLastCalledWith('field-x');
+  });
+
+  it('reveal: không truyền thì hành vi cũ, không lỗi', () => {
+    const { result } = renderHook(() => useFormErrorNavigation(() => ['field-x']));
+    expect(result.current.focusFirstError()).toBe(true);
+  });
 });

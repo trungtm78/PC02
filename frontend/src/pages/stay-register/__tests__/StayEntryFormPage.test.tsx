@@ -289,6 +289,182 @@ describe('the three modes and their titles (AC-11)', () => {
   });
 });
 
+describe('the five tabs of the form (AC-11, AC-12)', () => {
+  const panel = (id: string) => screen.getByTestId(`stay-panel-${id}`);
+  const shownPanels = () =>
+    screen
+      .getAllByRole('tabpanel')
+      .filter((element) => element.getAttribute('data-active') === 'true')
+      .map((element) => element.getAttribute('data-testid'));
+  const tabIds = () => screen.getAllByTestId(/^tab-(?!list)/).map((element) => element.getAttribute('data-testid'));
+
+  it('a new incident entry has three tabs: general, decision, limitation (no history yet, no accused)', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-save');
+    await choose('stay-recordKind', INCIDENT);
+    expect(tabIds()).toEqual(['tab-general', 'tab-decision', 'tab-limitation']);
+    expect(shownPanels()).toEqual(['stay-panel-general']);
+  });
+
+  it('a stored case entry has the five, in the order of the SPEC; an incident has no "Bị can"', async () => {
+    stay.get.mockResolvedValue(detail({ recordKind: CASE }));
+    const view = renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(screen.getAllByTestId(/^tab-(?!list)/).map((element) => element.textContent)).toEqual([
+      L.form.tabs.general,
+      L.form.tabs.decision,
+      L.form.tabs.accused,
+      L.form.tabs.limitation,
+      L.form.tabs.history,
+    ]);
+    view.unmount();
+    stay.get.mockResolvedValue(detail({ recordKind: INCIDENT }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(tabIds()).toEqual(['tab-general', 'tab-decision', 'tab-limitation', 'tab-history']);
+  });
+
+  it('shows one tab at a time; what is typed on a tab left is still there when it is back', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    type('stay-content', 'Mất xe máy');
+    fireEvent.click(screen.getByTestId('tab-decision'));
+    expect(shownPanels()).toEqual(['stay-panel-decision']);
+    expect(panel('general')).toHaveClass('hidden');
+    type('stay-decisionNumber', '105/QĐ');
+    fireEvent.click(screen.getByTestId('tab-general'));
+    expect(shownPanels()).toEqual(['stay-panel-general']);
+    expect(screen.getByTestId('stay-content')).toHaveValue('Mất xe máy');
+    expect(screen.getByTestId('stay-decisionNumber')).toHaveValue('105/QĐ');
+  });
+
+  it('the cells of each tab are those of the SPEC: the limitation is on its own tab, the decision on its own', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    expect(within(panel('general')).getByTestId('stay-content')).toBeInTheDocument();
+    expect(within(panel('decision')).getByTestId('stay-decisionNumber')).toBeInTheDocument();
+    expect(within(panel('decision')).getByTestId('stay-legalBasisContent')).toBeInTheDocument();
+    expect(within(panel('limitation')).getByTestId('limitation-section')).toBeInTheDocument();
+    expect(within(panel('general')).queryByTestId('limitation-section')).not.toBeInTheDocument();
+  });
+
+  it('the tab of the accused is for a case: changing a new entry to an incident takes it away and returns to the first tab', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-save');
+    await choose('stay-recordKind', CASE);
+    fireEvent.click(screen.getByTestId('tab-accused'));
+    expect(shownPanels()).toEqual(['stay-panel-accused']);
+    expect(screen.getByTestId('stay-accused-none')).toHaveTextContent(L.form.accusedNone);
+    await choose('stay-recordKind', INCIDENT);
+    expect(screen.queryByTestId('tab-accused')).not.toBeInTheDocument();
+    expect(shownPanels()).toEqual(['stay-panel-general']);
+  });
+
+  it('the accused of a case entry are listed in their order, with the year of birth when known', async () => {
+    stay.get.mockResolvedValue(
+      detail({
+        recordKind: CASE,
+        accused: [
+          { id: 'a1', entryId: 'e1', fullName: 'Lê Văn A', birthYear: 1990, position: 0 },
+          { id: 'a2', entryId: 'e1', fullName: 'Trần Thị B', birthYear: null, position: 1 },
+        ],
+      } as never),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    fireEvent.click(screen.getByTestId('tab-accused'));
+    const items = within(screen.getByTestId('stay-accused-list')).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Lê Văn A');
+    expect(items[0]).toHaveTextContent(L.list.accused.birthYear(1990));
+    expect(items[1]).toHaveTextContent(L.list.accused.birthYearUnknown);
+  });
+
+  it('F2 with a cell missing on ANOTHER tab opens that tab, focuses the cell, and names the tab with its count of errors', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    await choose('stay-recordKind', INCIDENT);
+    fireEvent.click(screen.getByTestId('stay-crimeId-trigger'));
+    fireEvent.click(await screen.findByTestId('stay-crimeId-option-D173'));
+    type('stay-content', 'Trộm cắp');
+    // Everything of the first tab is filled: only the decision (its own tab) is missing.
+    press('F2');
+    await screen.findByTestId('stay-errors');
+    await waitFor(() => expect(shownPanels()).toEqual(['stay-panel-decision']));
+    await waitFor(() => expect(screen.getByTestId('stay-decisionNumber')).toHaveFocus());
+    expect(screen.getByTestId('tab-decision')).toHaveTextContent(L.form.tabs.withErrors(L.form.tabs.decision, 2));
+    expect(screen.getByTestId('tab-general').textContent).toBe(L.form.tabs.general);
+    expect(stay.create).not.toHaveBeenCalled();
+  });
+
+  it('the summary of errors reaches a cell of a tab that is not on screen', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    type('stay-content', 'Chưa đủ');
+    press('F2');
+    const summary = await screen.findByTestId('stay-errors');
+    // The first error (the kind) is on the first tab; "Số quyết định" is on the second.
+    fireEvent.click(within(summary).getByRole('button', { name: new RegExp(L.form.fields.decisionNumber[SUSPENSION]) }));
+    await waitFor(() => expect(shownPanels()).toEqual(['stay-panel-decision']));
+    await waitFor(() => expect(screen.getByTestId('stay-decisionNumber')).toHaveFocus());
+  });
+
+  it('Shift+Enter goes to the next error, from one tab to the other', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    press('F2');
+    await screen.findByTestId('stay-errors');
+    const form = screen.getByTestId('stay-form');
+    // The kind, the article and the content are on the first tab, the decision number and day on the second.
+    await waitFor(() => expect(screen.getByTestId('stay-recordKind-trigger')).toHaveFocus());
+    fireEvent.keyDown(form, { key: 'Enter', code: 'Enter', shiftKey: true });
+    await waitFor(() => expect(screen.getByTestId('stay-crimeId-trigger')).toHaveFocus());
+    fireEvent.keyDown(form, { key: 'Enter', code: 'Enter', shiftKey: true });
+    await waitFor(() => expect(screen.getByTestId('stay-content')).toHaveFocus());
+    fireEvent.keyDown(form, { key: 'Enter', code: 'Enter', shiftKey: true });
+    await waitFor(() => expect(shownPanels()).toEqual(['stay-panel-decision']));
+    await waitFor(() => expect(screen.getByTestId('stay-decisionNumber')).toHaveFocus());
+    fireEvent.keyDown(form, { key: 'Enter', code: 'Enter', shiftKey: true });
+    await waitFor(() => expect(screen.getByTestId('stay-decisionDate')).toHaveFocus());
+    // …and round to the first again.
+    fireEvent.keyDown(form, { key: 'Enter', code: 'Enter', shiftKey: true });
+    await waitFor(() => expect(shownPanels()).toEqual(['stay-panel-general']));
+  });
+
+  it('reading shows the same tabs, every cell read-only, and the "viewing" strip', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    fireEvent.click(screen.getByTestId('tab-decision'));
+    expect(screen.getByTestId('stay-decisionNumber')).toHaveAttribute('readonly');
+    expect(screen.getByTestId('stay-viewing')).toHaveTextContent(L.form.viewing);
+  });
+});
+
+describe('an entry that cannot be shown: gone, or not for this person (AC-12)', () => {
+  it('gone, with no code of ours: its own sentence and the way back to the list', async () => {
+    stay.get.mockRejectedValue(refusal(404, ''));
+    renderAt('/so-tam-dinh-chi/zz');
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.form.notFound);
+    fireEvent.click(screen.getByRole('button', { name: L.form.backToList }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/so-tam-dinh-chi$/);
+  });
+
+  it('not for this person, with no code of ours: a different sentence, also with the way back', async () => {
+    stay.get.mockRejectedValue(refusal(403, ''));
+    renderAt('/so-tam-dinh-chi/zz');
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.form.noPermission);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(L.form.notFound);
+    expect(screen.getByRole('button', { name: L.form.backToList })).toBeInTheDocument();
+  });
+
+  it('the server answers one sentence for "gone" and "not yours" so as not to say which: that sentence is shown', async () => {
+    stay.get.mockRejectedValue(refusal(404, 'STAY_ENTRY_NOT_FOUND'));
+    renderAt('/so-tam-dinh-chi/zz');
+    expect(await screen.findByRole('alert')).toHaveTextContent(L.errors.STAY_ENTRY_NOT_FOUND);
+  });
+});
+
 describe('a new entry typed by hand (AC-13, AC-18)', () => {
   it('marks exactly the six required cells with *', async () => {
     renderAt('/so-tam-dinh-chi/new');
