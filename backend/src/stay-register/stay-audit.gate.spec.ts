@@ -49,8 +49,15 @@ const CLASSES: Record<
   },
   'stay-limitation.service.ts': {
     class: 'StayLimitationService',
-    commands: ['adjust', 'saveSettings', 'syncFromParent', 'pushToRecord'],
+    commands: [
+      'adjust',
+      'saveSettings',
+      'syncFromParent',
+      'pushToRecord',
+      'giveBackRecordColumns',
+    ],
     reads: [
+      'recordColumnsOf',
       'readSettings',
       'settingsImpact',
       'previewLimitation',
@@ -134,6 +141,10 @@ const EXEMPT: Record<string, { audit?: true; change?: true; why: string }> = {
   'StayLimitationService.pushToRecord': {
     change: true,
     why: 'A helper of update / adjust, which write the history of the entry; it writes the audit line of the RECORD it changes.',
+  },
+  'StayLimitationService.giveBackRecordColumns': {
+    change: true,
+    why: 'A step of StayLinkService.unmerge, which writes the history rows of both entries; it writes the audit line of the RECORD it changes.',
   },
 };
 

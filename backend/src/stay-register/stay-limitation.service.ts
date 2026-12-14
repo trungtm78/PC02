@@ -1148,29 +1148,64 @@ export class StayLimitationService {
     const day = (value: string | null) =>
       value === null ? null : new Date(value);
     const incident = record.kind === StayRecordKind.INCIDENT;
-    const receivedColumn = incident ? 'ngayTiepNhanNguonTin' : 'receiveDate';
-    const limitationColumn = incident ? 'ngayHetThoiHieuVV' : 'ngayHetThoiHieu';
-    const data = {
-      ...(back('severity') && { capDoToiPham: merge.before.severity }),
-      ...(back('occurredOn') && { ngayXayRa: day(merge.before.occurredOn) }),
-      ...(back('receivedOn') && {
-        [receivedColumn]: day(merge.before.receivedOn),
-      }),
-      ...(back('limitation') && {
-        [limitationColumn]: day(merge.before.limitation),
-      }),
-    };
-    const columns = Object.keys(data);
-    if (columns.length === 0) return;
-    if (incident) await tx.incident.update({ where: { id: record.id }, data });
-    else await tx.case.update({ where: { id: record.id }, data });
+    const columnOf: Record<keyof RecordColumns, string> = incident
+      ? {
+          severity: 'capDoToiPham',
+          occurredOn: 'ngayXayRa',
+          receivedOn: 'ngayTiepNhanNguonTin',
+          limitation: 'ngayHetThoiHieuVV',
+        }
+      : {
+          severity: 'capDoToiPham',
+          occurredOn: 'ngayXayRa',
+          receivedOn: 'receiveDate',
+          limitation: 'ngayHetThoiHieu',
+        };
+    const returned = (Object.keys(columnOf) as (keyof RecordColumns)[]).filter(
+      back,
+    );
+    if (returned.length === 0) return;
+    // Each column written by its own name: the writers gate reads the keys of a write.
+    if (incident) {
+      await tx.incident.update({
+        where: { id: record.id },
+        data: {
+          ...(back('severity') && { capDoToiPham: merge.before.severity }),
+          ...(back('occurredOn') && {
+            ngayXayRa: day(merge.before.occurredOn),
+          }),
+          ...(back('receivedOn') && {
+            ngayTiepNhanNguonTin: day(merge.before.receivedOn),
+          }),
+        },
+      });
+    } else {
+      await tx.case.update({
+        where: { id: record.id },
+        data: {
+          ...(back('severity') && { capDoToiPham: merge.before.severity }),
+          ...(back('occurredOn') && {
+            ngayXayRa: day(merge.before.occurredOn),
+          }),
+          ...(back('receivedOn') && {
+            receiveDate: day(merge.before.receivedOn),
+          }),
+        },
+      });
+    }
+    if (back('limitation'))
+      await writeRecordLimitation(tx, record, day(merge.before.limitation));
     await this.audit.log(
       {
         userId: actor.id,
         action: incident ? 'INCIDENT_UPDATED' : 'CASE_UPDATED',
         subject: incident ? 'Incident' : 'Case',
         subjectId: record.id,
-        metadata: { fields: columns, origin: 'REGISTER', entryId },
+        metadata: {
+          fields: returned.map((column) => columnOf[column]),
+          origin: 'REGISTER',
+          entryId,
+        },
         ipAddress: actor.ipAddress,
         userAgent: actor.userAgent,
       },
