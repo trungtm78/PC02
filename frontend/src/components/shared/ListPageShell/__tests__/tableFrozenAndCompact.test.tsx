@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { createPortal } from 'react-dom';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ListPageShell, type ColumnDef, type MatDo, type TableProps } from '..';
 import type { UseBulkSelectionResult } from '@/features/_shared/bulk/useBulkSelection';
@@ -139,13 +140,28 @@ describe('what the keyboard focuses is brought out from under the header and the
     },
   ];
   const rect = (left: number, top: number, right: number, bottom: number) => () => ({ left, top, right, bottom }) as DOMRect;
+  /** A cell of some other table, where a popover of a cell is drawn. Not a "table" to the queries of these cases. */
+  const other = document.createElement('table');
+  other.setAttribute('role', 'presentation');
+  const elsewhere = other.insertRow().insertCell();
+  const withInput: ColumnDef<Row> = {
+    key: 'input',
+    header: 'Nhập',
+    width: '10rem',
+    render: () => (
+      <>
+        <input type="text" aria-label="typed" />
+        {createPortal(<button type="button">popover</button>, elsewhere)}
+      </>
+    ),
+  };
 
   /**
    * The header ends at 100; the first pinned column covers 0 to 100 and the second 100 to 300; the frame is scrolled to
    * (500, 300).
    */
   function laidOut(options: Options = { stickyHeader: true }) {
-    table({ columns: withButtons, onSort: () => undefined, ...options });
+    table({ columns: [...withButtons, withInput], onSort: () => undefined, ...options });
     thead().getBoundingClientRect = rect(0, 40, 900, 100);
     for (const line of screen.getByRole('table').querySelectorAll('tr')) {
       (line.children[0] as HTMLElement).getBoundingClientRect = rect(0, 0, 100, 400);
@@ -208,6 +224,44 @@ describe('what the keyboard focuses is brought out from under the header and the
     const clicked = button('note');
     clicked.matches = (selector: string) => selector !== ':focus-visible' && Element.prototype.matches.call(clicked, selector);
     expect(focusAt(clicked, 200, 80)).toEqual([500, 300]);
+  });
+
+  // A popover drawn through a portal reaches the frame's handler by React, not by the page's layout.
+  it('what stands outside the frame is not the frame’s to bring out', () => {
+    laidOut();
+    document.body.append(other);
+    try {
+      expect(focusAt(button('popover'), 0, 0)).toEqual([500, 300]);
+    } finally {
+      other.remove();
+    }
+  });
+
+  // A text box matches :focus-visible on a click too.
+  it('a click into a text box moves nothing; the keyboard does again once the pointer is up', async () => {
+    laidOut();
+    const box = screen.getByRole('textbox', { name: 'typed' });
+    fireEvent.pointerDown(box);
+    expect(focusAt(box, 200, 80)).toEqual([500, 300]);
+    fireEvent.pointerUp(box);
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
+    expect(focusAt(button('note'), 200, 80)).toEqual([396, 276]);
+  });
+
+  it('coming back to the window does not scroll to what is focused; leaving it by Tab and back does', () => {
+    laidOut();
+    const note = button('note');
+    focusAt(note, 200, 80);
+    // The person scrolls away, then goes to another window: the element loses focus and stays the active one.
+    frame().scrollLeft = 500;
+    frame().scrollTop = 300;
+    fireEvent.blur(note);
+    fireEvent.focus(note);
+    expect([frame().scrollLeft, frame().scrollTop]).toEqual([500, 300]);
+    act(() => button('x').focus());
+    frame().scrollLeft = 500;
+    frame().scrollTop = 300;
+    expect(focusAt(note, 200, 80)).toEqual([396, 276]);
   });
 
   it('without stickyHeader the frame is left alone, as every other list is', () => {

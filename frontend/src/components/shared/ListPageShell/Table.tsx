@@ -39,7 +39,7 @@ import {
 } from '@/constants/styles';
 import { SortableHeader } from './SortableHeader';
 import { ThanhCuonNgangTren } from './ThanhCuonNgangTren';
-import { uncoverFocused } from './uncoverFocused';
+import { uncoverFocusHandlers } from './uncoverFocused';
 import { MAT_DO_MAC_DINH, MatDoContext, type MatDo } from './matDo';
 import { useListPageShellContext } from './ListPageShell';
 import { xuLyAuxClickDong, xuLyClickDong, xuLyDoubleClickDong } from './bamDong';
@@ -517,7 +517,7 @@ export function Table<TRow, TId extends string | number = string>({
       <div
         ref={khungRef}
         className={stickyHeader ? FRAME_CLASS : TABLE_WRAPPER}
-        onFocus={stickyHeader ? uncoverFocused : undefined}
+        {...(stickyHeader && uncoverFocusHandlers)}
       >
         <table
           id={tableId}
