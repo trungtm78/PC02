@@ -214,3 +214,18 @@ Commands: `node tools/uat-so-tdc/do-bo-cuc.cjs` (and `--tu-kiem`), `node tools/u
 Limits common to the trial: `pc02_that` is a snapshot of about 31/08/2026, so a real deploy applies fewer than the 86 pending
 migrations seen here (it is the older migrations that took the time, not the epic); durations are of a loaded machine; no unit
 spec or `tsc` was run because the new files are `.cjs`.
+
+## Task 107 - runbook trial: `docs/runbooks/so-tdc-doi-soat-sau-di-tru.md` (15/12/2026)
+
+Run as written on `pc02_uat_so_tdc_mig_b` (the migrated copy of `pc02_that` left by the rollback trial; admin `mig_qt`),
+with `npm run stay:nap-so` in place of the built file.
+
+| Step | Result |
+|------|--------|
+| 1 dry run | 146 entries to create, 146 without a limitation yet, 0 diverging |
+| 3 write with `--xac-nhan 146` | 146 created (118 incident suspensions, 28 case suspensions) |
+| 4 rerun | 0 to create |
+| migration simulated by two direct status writes (one incident into TĐC, one out of it), dry run | 1 to create, exactly 1 listed as diverging with its entry, record and both statuses (AC-117) |
+| write with `--xac-nhan 1`, rerun | 1 created, then 0 to create; the diverging entry stays listed and is not closed |
+
+Not tried: step 5 (undo of a batch) and step 6 ("Đóng do đối soát" on screen; covered by the database specs).
