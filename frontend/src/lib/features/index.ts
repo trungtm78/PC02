@@ -1,4 +1,5 @@
-export { FeatureFlagsProvider, useFeatureFlagsContext } from './FeatureFlagsContext';
+export { FeatureFlagsProvider } from './FeatureFlagsContext';
+export { useFeatureFlagsContext } from './featureFlagsContextObject';
 export { useFeature, useEnabledFeatures } from './useFeature';
 export { useMenuSections } from './useMenuSections';
 export { FEATURE_MODULES, getFeatureModule } from './featureRegistry';

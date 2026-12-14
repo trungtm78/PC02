@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Link } from 'react-router-dom';
-import { useFeatureFlagsContext } from '@/lib/features/FeatureFlagsContext';
+import { useFeatureFlagsContext } from '@/lib/features/featureFlagsContextObject';
 import { RouteLoading } from '@/lib/features/RouteBoundary';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterManifest } from '../feature.manifest';

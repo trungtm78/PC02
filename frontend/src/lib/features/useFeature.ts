@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { useFeatureFlagsContext } from './FeatureFlagsContext';
+import { useFeatureFlagsContext } from './featureFlagsContextObject';
 import { FeatureFlagsContext } from './featureFlagsContextObject';
 
 /**

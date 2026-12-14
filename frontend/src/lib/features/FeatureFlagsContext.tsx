@@ -1,21 +1,17 @@
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import { api } from '../api';
 import { authStore } from '@/stores/auth.store';
 import { rememberReturnPath } from '@/lib/returnPath';
 import { releaseLeaveGuard } from '@/lib/useLeaveGuard';
 import type { FeatureFlag } from './types';
-import { FeatureFlagsContext, type FeatureFlagsContextValue } from './featureFlagsContextObject';
+import { FeatureFlagsContext, RETRY_DELAYS_MS } from './featureFlagsContextObject';
 
 interface Props {
   children: ReactNode;
   /** Override for tests — skip network fetch and use this map directly. */
   initialFlags?: FeatureFlag[];
 }
-
-// Backoff schedule for transient network errors. 401 is handled separately.
-// Exported so tests can override with short delays.
-export const RETRY_DELAYS_MS: number[] = [500, 1500, 3000];
 
 export function FeatureFlagsProvider({ children, initialFlags }: Props) {
   const [flags, setFlags] = useState<Map<string, FeatureFlag>>(
@@ -89,12 +85,3 @@ export function FeatureFlagsProvider({ children, initialFlags }: Props) {
   );
 }
 
-export function useFeatureFlagsContext(): FeatureFlagsContextValue {
-  const ctx = useContext(FeatureFlagsContext);
-  if (!ctx) {
-    throw new Error(
-      'useFeatureFlagsContext must be used inside <FeatureFlagsProvider>',
-    );
-  }
-  return ctx;
-}

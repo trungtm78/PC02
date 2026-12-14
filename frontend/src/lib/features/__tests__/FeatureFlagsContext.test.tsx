@@ -14,11 +14,8 @@ vi.mock('@/stores/auth.store', () => ({
   },
 }));
 
-import {
-  FeatureFlagsProvider,
-  useFeatureFlagsContext,
-  RETRY_DELAYS_MS,
-} from '../FeatureFlagsContext';
+import { FeatureFlagsProvider } from '../FeatureFlagsContext';
+import { useFeatureFlagsContext, RETRY_DELAYS_MS } from '../featureFlagsContextObject';
 import { api } from '../../api';
 import { authStore } from '@/stores/auth.store';
 

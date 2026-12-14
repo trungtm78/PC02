@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -62,7 +62,9 @@ export default function LoginPage() {
   const location = useLocation();
   const successMessage = (location.state as { successMessage?: string })?.successMessage;
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  // The saved username is read once, at the first render, so the form starts filled in.
+  const [savedUsername] = useState(loadEmail);
+  const [rememberMe, setRememberMe] = useState(savedUsername !== '');
   // Lỗi do phản hồi đăng nhập không nhận ra được (máy chủ mới hơn giao diện).
   // Tách khỏi loginMutation.error vì đó là lỗi HTTP, còn đây là HTTP 200 nhưng
   // hình dạng lạ — trước đây rơi vào im lặng.
@@ -71,20 +73,11 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: '', password: '' },
+    defaultValues: { username: savedUsername, password: '' },
   });
-
-  useEffect(() => {
-    const saved = loadEmail();
-    if (saved) {
-      setValue('username', saved);
-      setRememberMe(true);
-    }
-  }, [setValue]);
 
   const loginMutation = useMutation({
     mutationFn: (values: LoginFormValues) =>
