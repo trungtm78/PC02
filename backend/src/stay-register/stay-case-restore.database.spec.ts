@@ -502,6 +502,25 @@ run(
         expect(await caseOf(record.id)).toEqual(record);
       });
 
+      it.each(['SUSPENSION', 'DISCONTINUATION'] as const)(
+        'an entry of the %s register whose limitation has run out drafts nothing (AC-91, SPEC L5)',
+        async (register) => {
+          const { record, entry } = await stayedCase(
+            register,
+            { governanceRevision: 1 },
+            '2019-06-01',
+          );
+          draft.mockClear();
+
+          expect((await refusal(restore(entry))).code).toBe(
+            STAY_ERROR.RESTORE_LIMITATION_EXPIRED,
+          );
+          expect(draft).not.toHaveBeenCalled();
+          expect(await entryOf(entry.id)).toEqual(entry);
+          expect(await caseOf(record.id)).toEqual(record);
+        },
+      );
+
       it('refuses a missing number before drafting anything', async () => {
         const { entry } = await stayedCase('SUSPENSION', {
           governanceRevision: 1,

@@ -78,6 +78,7 @@ import {
   STAY_ERROR,
 } from './stay-register.codes';
 import {
+  assertCaseEntryRestorable,
   isUniqueViolation,
   StayRegisterService,
   writeRecordDecision,
@@ -1308,6 +1309,15 @@ export class StayEntryCommandService {
           changed: ['decisionNumber', 'decisionDate'],
           decisionNumberField: 'restoreDecisionNumber',
         },
+      );
+      // Judged before a legal action is drafted, by the very function the door runs at its execution: an entry whose
+      // limitation has run out is not restored in either register (AC-91, SPEC L5).
+      await assertCaseEntryRestorable(
+        tx,
+        actor,
+        entry,
+        { number, date, basis },
+        now,
       );
       return { entry, record };
     });
