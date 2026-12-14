@@ -72,6 +72,7 @@ import {
   type StayListQuery,
   type StayListStatsQuery,
 } from '@/features/stay-register/types';
+import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
 import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
 import { useBamDong } from '@/hooks/useBamDong';
@@ -295,6 +296,8 @@ export default function SuspensionRegisterListPage() {
 
   // Unknown until the profile is loaded: shown, the server still refuses; after a refusal to read, not shown.
   const canCreate = permissions === null ? !denied : permissions.includes('write:SuspensionEntry');
+  // "Thêm từ hồ sơ" (AC-29): the register takes a record that exists already, of the kind of the tab.
+  const [adding, setAdding] = useState(false);
   const create = canCreate ? () => navigate(PATHS.create) : undefined;
   const refresh = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
   // "Ghi nhận rà soát" of the rows ticked (AC-53): the rows as they were ticked, with the stamps the list read them with.
@@ -364,6 +367,17 @@ export default function SuspensionRegisterListPage() {
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 <span>{L.list.refresh}</span>
                 <ShortcutHint action="refreshList" className="ml-1" />
+              </button>
+            )}
+            {create && (
+              <button
+                type="button"
+                data-testid="stay-add-from-record"
+                className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
+                onClick={() => setAdding(true)}
+              >
+                <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                <span>{L.addFromRecord.action}</span>
               </button>
             )}
             {create && (
@@ -607,6 +621,14 @@ export default function SuspensionRegisterListPage() {
       )}
 
       {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
+      {adding && (
+        <AddFromRecordDialog
+          register={REGISTER}
+          recordKind={kind}
+          onClose={() => setAdding(false)}
+          onChanged={refresh}
+        />
+      )}
       {deleting && (
         <DeleteEntryDialog
           id={deleting}

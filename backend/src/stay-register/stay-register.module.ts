@@ -10,6 +10,8 @@ import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayBulkController } from './stay-bulk.controller';
 import { StayBulkService } from './stay-bulk.service';
+import { StayEligibleRecordsController } from './stay-eligible-records.controller';
+import { StayEligibleRecordsService } from './stay-eligible-records.service';
 import { StayExportController } from './stay-export.controller';
 import { StayExportService } from './stay-export.service';
 import { StayLimitationService } from './stay-limitation.service';
@@ -44,6 +46,7 @@ import { StayImportReportService } from './stay-import/stay-import.report';
   controllers: [
     StayImportController,
     StayChoicesController,
+    StayEligibleRecordsController,
     StayLimitationPreviewController,
     StayBulkController,
     StayReviewBulkController,
@@ -56,6 +59,7 @@ import { StayImportReportService } from './stay-import/stay-import.report';
     StayCaseActionService,
     StayEntryCommandService,
     StayEntryQueryService,
+    StayEligibleRecordsService,
     StayLimitationService,
     StayReviewService,
     StayBulkService,
