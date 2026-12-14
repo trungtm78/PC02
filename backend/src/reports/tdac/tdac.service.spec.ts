@@ -55,7 +55,7 @@ function mockVuAnQueryResults({
     laCongNgheCao: boolean;
     soLanGiaHan: number;
     daRaSoat: boolean;
-    lyDo: string | null;
+    lyDo: string[];
   }[],
   row5Vks = [] as { caseId: string; teamId: string | null }[],
   row5Action = [] as { caseId: string; teamId: string | null }[],
@@ -152,9 +152,9 @@ describe('TdacService', () => {
         row3: [{ teamId: 'team-1', cnt: 2n }],
         row4: [{ teamId: 'team-1', cnt: 1n }],
         row5Cases: [
-          { id: 'c1', teamId: 'team-1', laCongNgheCao: false, soLanGiaHan: 0, daRaSoat: false, lyDo: null },
-          { id: 'c2', teamId: 'team-1', laCongNgheCao: true, soLanGiaHan: 2, daRaSoat: true, lyDo: 'CHUA_XAC_DINH_BI_CAN' },
-          { id: 'c3', teamId: 'team-2', laCongNgheCao: false, soLanGiaHan: 0, daRaSoat: false, lyDo: null },
+          { id: 'c1', teamId: 'team-1', laCongNgheCao: false, soLanGiaHan: 0, daRaSoat: false, lyDo: [] },
+          { id: 'c2', teamId: 'team-1', laCongNgheCao: true, soLanGiaHan: 2, daRaSoat: true, lyDo: ['CHUA_XAC_DINH_BI_CAN'] },
+          { id: 'c3', teamId: 'team-2', laCongNgheCao: false, soLanGiaHan: 0, daRaSoat: false, lyDo: [] },
         ],
       });
 

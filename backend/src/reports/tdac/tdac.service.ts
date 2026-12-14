@@ -190,16 +190,17 @@ export class TdacService {
     const row2SubRaw = await this.prisma.$queryRaw<
       { lyDo: string | null; teamId: string | null; cnt: bigint }[]
     >`
-      SELECT c."lyDoTamDinhChiVuAn"::text AS "lyDo", c."assignedTeamId" AS "teamId",
+      SELECT reason."lyDo"::text AS "lyDo", c."assignedTeamId" AS "teamId",
              COUNT(DISTINCT h."caseId") AS cnt
       FROM case_status_history h
       JOIN cases c ON c.id = h."caseId"
+      CROSS JOIN LATERAL unnest(c."lyDoTamDinhChiVuAn") AS reason("lyDo")
       WHERE c."deletedAt" IS NULL
         AND h."toStatus" = 'TAM_DINH_CHI'
         AND h."changedAt" >= ${fromDate}
         AND h."changedAt" <= ${toDate}
         AND ${tf}
-      GROUP BY c."lyDoTamDinhChiVuAn", c."assignedTeamId"
+      GROUP BY reason."lyDo", c."assignedTeamId"
     `;
 
     // ── Row 3: Số ra QĐ phục hồi ─────────────────────────────────────────────
@@ -277,12 +278,12 @@ export class TdacService {
         laCongNgheCao: boolean;
         soLanGiaHan: number;
         daRaSoat: boolean;
-        lyDo: string | null;
+        lyDo: string[];
       }[]
     >`
       SELECT DISTINCT c.id, c."assignedTeamId" AS "teamId",
              c."laCongNgheCao", c."soLanGiaHan", c."daRaSoat",
-             c."lyDoTamDinhChiVuAn"::text AS "lyDo"
+             c."lyDoTamDinhChiVuAn"::text[] AS "lyDo"
       FROM cases c
       WHERE c."deletedAt" IS NULL
         AND ${tf}
@@ -416,9 +417,10 @@ export class TdacService {
       if (c.laCongNgheCao) r51Map.set(k, (r51Map.get(k) ?? 0) + 1);
       if (c.soLanGiaHan >= 2) r52Map.set(k, (r52Map.get(k) ?? 0) + 1);
       if (c.daRaSoat) r53Map.set(k, (r53Map.get(k) ?? 0) + 1);
-      if (c.lyDo && r5LyDoMaps.has(c.lyDo)) {
-        const m = r5LyDoMaps.get(c.lyDo)!;
-        m.set(k, (m.get(k) ?? 0) + 1);
+      // One group per reason: a record with two reasons is counted in both rows.
+      for (const reason of new Set(c.lyDo)) {
+        const m = r5LyDoMaps.get(reason);
+        if (m) m.set(k, (m.get(k) ?? 0) + 1);
       }
     }
 
@@ -577,16 +579,17 @@ export class TdacService {
     const row2SubRaw = await this.prisma.$queryRaw<
       { lyDo: string | null; teamId: string | null; cnt: bigint }[]
     >`
-      SELECT i."lyDoTamDinhChiVuViec"::text AS "lyDo", i."assignedTeamId" AS "teamId",
+      SELECT reason."lyDo"::text AS "lyDo", i."assignedTeamId" AS "teamId",
              COUNT(DISTINCT h."incidentId") AS cnt
       FROM incident_status_history h
       JOIN incidents i ON i.id = h."incidentId"
+      CROSS JOIN LATERAL unnest(i."lyDoTamDinhChiVuViec") AS reason("lyDo")
       WHERE i."deletedAt" IS NULL
         AND h."toStatus" = 'TAM_DINH_CHI'
         AND h."createdAt" >= ${fromDate}
         AND h."createdAt" <= ${toDate}
         AND ${tfi}
-      GROUP BY i."lyDoTamDinhChiVuViec", i."assignedTeamId"
+      GROUP BY reason."lyDo", i."assignedTeamId"
     `;
 
     // ── Row 3: Số ra QĐ phục hồi ─────────────────────────────────────────────
@@ -663,12 +666,12 @@ export class TdacService {
         laCongNgheCaoVV: boolean;
         soLanGiaHan: number;
         daRaSoatVV: boolean;
-        lyDo: string | null;
+        lyDo: string[];
       }[]
     >`
       SELECT DISTINCT i.id, i."assignedTeamId" AS "teamId",
              i."laCongNgheCaoVV", i."soLanGiaHan", i."daRaSoatVV",
-             i."lyDoTamDinhChiVuViec"::text AS "lyDo"
+             i."lyDoTamDinhChiVuViec"::text[] AS "lyDo"
       FROM incidents i
       WHERE i."deletedAt" IS NULL
         AND ${tfi}
@@ -794,9 +797,10 @@ export class TdacService {
       if (c.laCongNgheCaoVV) r51Map.set(k, (r51Map.get(k) ?? 0) + 1);
       if (c.soLanGiaHan >= 2) r52Map.set(k, (r52Map.get(k) ?? 0) + 1);
       if (c.daRaSoatVV) r53Map.set(k, (r53Map.get(k) ?? 0) + 1);
-      if (c.lyDo && r5LyDoMaps.has(c.lyDo)) {
-        const m = r5LyDoMaps.get(c.lyDo)!;
-        m.set(k, (m.get(k) ?? 0) + 1);
+      // One group per reason: a record with two reasons is counted in both rows.
+      for (const reason of new Set(c.lyDo)) {
+        const m = r5LyDoMaps.get(reason);
+        if (m) m.set(k, (m.get(k) ?? 0) + 1);
       }
     }
 

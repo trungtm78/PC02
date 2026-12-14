@@ -23,7 +23,7 @@ import { TdacService } from './tdac.service';
  * was copied from a run. Where the code disagrees with the sensible reading, the code's behaviour is pinned and the
  * line says so:
  *
- *  - "by reason" rows (2.x and 5.6.x): see the group marked ONLY GROUP ALLOWED TO CHANGE IN TASK 98.
+ *  - "by reason" rows (2.x and 5.6.x): one group per reason since Task 98 (a record with two reasons is in both).
  *  - a record loaded without a status history (C10, I11: how the old-system loader writes a suspended record) is
  *    invisible to every history-based row of the report but is listed by Phụ lục 3 / 6 (they read the status column).
  *  - Phụ lục 1 counts a discontinued incident (DINH_CHI) and a recovered one (PHUC_HOI_NGUON_TIN) as "still being
@@ -231,14 +231,36 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
       expect(pick(table, nonReason)).toEqual(VU_AN_NON_REASON);
     });
 
-    // ONLY GROUP ALLOWED TO CHANGE IN TASK 98 (SPEC AC-R01, as-is L5): the "by reason" rows 2.1-2.8 and 5.6.1-5.6.8.
-    // Today every one of them is 0, for single-reason and multi-reason records alike. The reason is an ARRAY column
-    // (`lyDoTamDinhChiVuAn[]`) and the query groups on `"lyDoTamDinhChiVuAn"::text`, which for an array is
-    // `{A}` or `{A,B}` (braces included), never a bare reason code, so no group matches the list of reason codes the
-    // service looks for (tdac.service.ts ~193 and ~580). By the hand reading of the fixture the rows should not be 0:
-    // C1, C3, C6 and C11 each have one reason and C2 has two (C11 carries YEU_CAU_TAI_LIEU_CHUA_CO: its row would be 2.7 / 5.6.7). Task 98 groups per reason and these rows change; no other row
-    // of this report may.
-    it('ONLY GROUP ALLOWED TO CHANGE IN TASK 98: the by-reason rows are all 0 today, because the array column is grouped as text', async () => {
+    // Task 98 (SPEC AC-R01, as-is L5): the "by reason" rows 2.1-2.8 and 5.6.1-5.6.8. The reason is an ARRAY column
+    // (`lyDoTamDinhChiVuAn[]`); each reason is its own group, so a record with two reasons is counted once in EACH of
+    // its reasons (and once in the parent row), and the reason rows may add up to more than the parent row. Before
+    // Task 98 the query grouped on the text of the array (`{A,B}`) and every one of these rows was 0.
+    // Worked out from the fixture (reasons in the fixture, records as in the table above):
+    //  2.x  suspended in the period: C2 (A: CHUA_CO_KET_QUA_GIAM_DINH + BAT_KHA_KHANG), C3 (A: BI_CAN_BENH_TAM_THAN),
+    //       C11 (A: YEU_CAU_TAI_LIEU_CHUA_CO), C6 (B: BAT_KHA_KHANG)
+    //  5.6.x stock at the end: C1 (A: CHUA_XAC_DINH_BI_CAN), C2 (A, two reasons), C11 (A), C6 (B)
+    // Reason order: 1 CHUA_XAC_DINH_BI_CAN, 2 KHONG_BIET_BI_CAN_O_DAU, 3 BI_CAN_BENH_TAM_THAN, 4 CHUA_CO_KET_QUA_GIAM_DINH,
+    // 5 CHUA_CO_KET_QUA_DINH_GIA, 6 CHUA_CO_KET_QUA_TUONG_TRO, 7 YEU_CAU_TAI_LIEU_CHUA_CO, 8 BAT_KHA_KHANG.
+    const VU_AN_BY_REASON: Record<string, [a: number, b: number]> = {
+      '2.1': [0, 0],
+      '2.2': [0, 0],
+      '2.3': [1, 0],
+      '2.4': [1, 0],
+      '2.5': [0, 0],
+      '2.6': [0, 0],
+      '2.7': [1, 0],
+      '2.8': [1, 1],
+      '5.6.1': [1, 0],
+      '5.6.2': [0, 0],
+      '5.6.3': [0, 0],
+      '5.6.4': [1, 0],
+      '5.6.5': [0, 0],
+      '5.6.6': [0, 0],
+      '5.6.7': [1, 0],
+      '5.6.8': [1, 1],
+    };
+
+    it('gives every reason its own row: a record with several reasons is counted in each (Task 98)', async () => {
       const report = await asReader(() =>
         tdac().computeTdcVuAn(TDAC_PERIOD.from, TDAC_PERIOD.to, teamIds()),
       );
@@ -247,20 +269,26 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
         Object.fromEntries(
           VU_AN_REASON_ROWS.map((key) => [key, [table[key][1], table[key][2]]]),
         ),
-      ).toEqual(
-        Object.fromEntries(VU_AN_REASON_ROWS.map((key) => [key, [0, 0]])),
-      );
-      // The cause, shown on the data itself: the text of the array is what the query groups by.
-      const grouped = await scratch.db.$queryRaw<
-        { key: string; lyDo: string }[]
-      >`SELECT "caseCode" AS key, "lyDoTamDinhChiVuAn"::text AS "lyDo" FROM cases WHERE unit = ${fx.unit} AND "caseCode" IN (${`${fx.tag}-C1`}, ${`${fx.tag}-C2`}) ORDER BY "caseCode"`;
-      expect(grouped.map((row) => row.lyDo)).toEqual([
-        '{CHUA_XAC_DINH_BI_CAN}',
-        '{CHUA_CO_KET_QUA_GIAM_DINH,BAT_KHA_KHANG}',
-      ]);
+      ).toEqual(VU_AN_BY_REASON);
+      // C2 carries two reasons: team A suspended 3 records in the period but its reason rows add up to 4.
+      const reasonRowsOfA = [1, 2, 3, 4, 5, 6, 7, 8]
+        .map((i) => table[`2.${i}`][1])
+        .reduce((x, y) => x + y, 0);
+      expect(table['2'][1]).toBe(3);
+      expect(reasonRowsOfA).toBe(4);
     });
 
-    it('asked for the team nobody else was asked about, reports only that team (C9 alone: one suspension, one in the closing stock)', async () => {
+    it('does not move any row that is not a reason row when the reasons are split (Task 98)', async () => {
+      const report = await asReader(() =>
+        tdac().computeTdcVuAn(TDAC_PERIOD.from, TDAC_PERIOD.to, teamIds()),
+      );
+      const nonReason = VU_AN_ROW_ORDER.filter(
+        (key) => !VU_AN_REASON_ROWS.includes(key),
+      );
+      expect(pick(tableOf(report), nonReason)).toEqual(VU_AN_NON_REASON);
+    });
+
+    it('asked for the team nobody else was asked about, reports only that team (C9 alone: one suspension, one in the closing stock, and its reason)', async () => {
       const report = await asReader(() =>
         tdac().computeTdcVuAn(TDAC_PERIOD.from, TDAC_PERIOD.to, [fx.teams.c]),
       );
@@ -269,7 +297,8 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
           .filter((row) => row.total !== 0)
           .map((row) => [row.rowKey, row.total]),
       );
-      expect(totals).toEqual({ '2': 1, '5': 1 });
+      // C9 has the one reason CHUA_XAC_DINH_BI_CAN, so since Task 98 its reason rows 2.1 and 5.6.1 carry it too.
+      expect(totals).toEqual({ '2': 1, '2.1': 1, '5': 1, '5.6.1': 1 });
     });
   });
 
@@ -293,10 +322,28 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
       expect(pick(table, nonReason)).toEqual(VU_VIEC_NON_REASON);
     });
 
-    // ONLY GROUP ALLOWED TO CHANGE IN TASK 98 (same cause as for cases: `"lyDoTamDinhChiVuViec"::text` of an array,
-    // tdac.service.ts ~580). By the hand reading of the fixture I1, I3, I4, I5, I6, I7 have one reason each and I2 has
-    // two, so rows 2.x and 5.6.x should not be 0; today they all are.
-    it('ONLY GROUP ALLOWED TO CHANGE IN TASK 98: the by-reason rows are all 0 today, because the array column is grouped as text', async () => {
+    // Task 98: the same split for incidents (`lyDoTamDinhChiVuViec[]`). Worked out from the fixture:
+    //  2.x  suspended in the period: I2 (A: YEU_CAU_TAI_LIEU_CHUA_CO + CAN_CU_KHAC), I3 (A: BAT_KHA_KHANG),
+    //       I7 (B: CAN_CU_KHAC)
+    //  5.6.x stock at the end: I1 (A: CHUA_CO_KET_QUA_GIAM_DINH), I2 (A, two reasons), I7 (B: CAN_CU_KHAC)
+    // Reason order: 1 CHUA_CO_KET_QUA_GIAM_DINH, 2 CHUA_CO_KET_QUA_DINH_GIA, 3 CHUA_CO_KET_QUA_TUONG_TRO,
+    // 4 YEU_CAU_TAI_LIEU_CHUA_CO, 5 BAT_KHA_KHANG, 6 CAN_CU_KHAC.
+    const VU_VIEC_BY_REASON: Record<string, [a: number, b: number]> = {
+      '2.1': [0, 0],
+      '2.2': [0, 0],
+      '2.3': [0, 0],
+      '2.4': [1, 0],
+      '2.5': [1, 0],
+      '2.6': [1, 1],
+      '5.6.1': [1, 0],
+      '5.6.2': [0, 0],
+      '5.6.3': [0, 0],
+      '5.6.4': [1, 0],
+      '5.6.5': [0, 0],
+      '5.6.6': [1, 1],
+    };
+
+    it('gives every reason its own row: a record with several reasons is counted in each (Task 98)', async () => {
       const report = await asReader(() =>
         tdac().computeTdcVuViec(TDAC_PERIOD.from, TDAC_PERIOD.to, teamIds()),
       );
@@ -308,9 +355,13 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
             [table[key][1], table[key][2]],
           ]),
         ),
-      ).toEqual(
-        Object.fromEntries(VU_VIEC_REASON_ROWS.map((key) => [key, [0, 0]])),
-      );
+      ).toEqual(VU_VIEC_BY_REASON);
+      // I2 carries two reasons: team A suspended 2 records in the period but its reason rows add up to 3.
+      const reasonRowsOfA = [1, 2, 3, 4, 5, 6]
+        .map((i) => table[`2.${i}`][1])
+        .reduce((x, y) => x + y, 0);
+      expect(table['2'][1]).toBe(2);
+      expect(reasonRowsOfA).toBe(3);
     });
 
     it('does not count an incident that left suspension for TDC_HET_THOI_HIEU in the closing stock (I6), nor a record without history (I11)', async () => {
