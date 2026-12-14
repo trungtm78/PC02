@@ -83,3 +83,35 @@ Honest limits:
 - `selftest` (6 checks) proves the comparison turns red for a changed parent row, a changed card, a missing row and an
   unreadable read.
 - The registers' own cards (after only): SUSPENSION/INCIDENT active 118, SUSPENSION/CASE active 28, DISCONTINUATION 0.
+
+## Performance at 5,000 entries (Task 104: NF-02, AC-85, AC-86, AC-87)
+
+Ceilings (SPEC): p95 of 50 calls (the third slowest) of the list (page of 20, filtered and searched) and of the cards
+<= 1,000 ms; preview of 2,000 rows <= 20 s, confirmation <= 30 s; bell calculator over 5,000 entries <= 60 s and two
+runs at once never tell a person twice. Machine: the development PC, PostgreSQL 18 at 127.0.0.1:5433, other agents and a
+5,000-entry loader were running on the same machine and cluster during the measures (so the numbers are NOT those of a quiet
+machine; they are all far under the ceilings and the same order in every repeat).
+
+| What | Where | Result |
+|------|-------|--------|
+| 50 list calls, 10 filter/search shapes, ALL-reach reader | service, `pc02_lane_t_test`, 5,000 entries | p50 95 / **p95 216** / max 282 ms |
+| the same, a team leader (TEAM reach) | service | p50 69 / **p95 163** / max 199 ms |
+| the same, discontinuation register | service | p50 70 / **p95 114** / max 142 ms |
+| 50 card calls (suspension, ALL / TEAM; discontinuation) | service | p95 **152 / 160 / 89** ms |
+| 50 list + 50 card calls, 3 rounds, admin and team leader | real HTTP API, `pc02_uat_so_tdc_perf` (SPEC 7.3 mix, linked records, case mask) | list p95 **301-353** ms (admin), **269-298** (leader); cards p95 **280-311** (admin), **245-300** (leader); discontinuation list **225-246**, cards **131-171** ms |
+| preview of 2,000 rows into a register of 5,000 | service / HTTP | **1.5 s** / **1.6 s** |
+| confirmation of the same rows (100 of them repeat decisions already there, skipped) | service / HTTP | **8.1 s** (1,900 added, 100 skipped) / **8.5 s** (2,000 added) |
+| bell calculator, the 5,000 as seeded (1,610 items, 3,220 marks, 16 notices) | service | **3.7 s**; a second run of the day: nothing |
+| bell calculator, all 5,000 due, TWO runs at once (each its own connection pool) | service | **9.2 s**: one run took all 5,000 level changes, the other 0; 10,000 marks, none twice; what each person was told adds up to their marks |
+
+EXPLAIN ANALYZE (HTTP set, 4,980 entries): the all-column search `tim_kiem_bd LIKE '%nguyen van%'` uses
+`stay_entries_tim_kiem_bd_trgm`, 0.9 ms; the alert-level range uses `stay_entries_limitationEndsOn_idx`, 9.3 ms. The
+database part of a call is a few milliseconds; the rest is Prisma and the row shaping. No ceiling was missed, so NO index
+was added (nothing to compare before/after).
+
+Seeded faults (the ceilings can fail): `STAY_PERF_FAULT_MS=1100` on the spec made the list test red (`Received 1304` for
+`<= 1000`, exit 1); `node tools/uat-so-tdc/do-hieu-nang.cjs --gieo-loi 1100 --bo-nhap` exited 1 (see the report of the task).
+Commands: `DYN_REPORTS_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/pc02_lane_t_test npx jest --runInBand
+--no-coverage src/stay-register/stay-performance.database.spec.ts` (15 tests) and `node tools/uat-so-tdc/do-hieu-nang.cjs --lan 3`.
+Limits: the spec's entries are not linked to a case (HTTP set is); "two processes" are two connection pools in one process
+(the database sees the same two sessions; no second OS process was started); the machine was busy.

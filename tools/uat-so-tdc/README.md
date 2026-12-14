@@ -118,3 +118,19 @@ changed: the preview answers `STAY_IMPORT_HEADER_MISMATCH`), `m73-co-macro.xlsx`
   script prints the refusals; the counts of SPEC 7.3 can still agree. At the time of writing, restoring an entry about a
   CASE answers 500 (`StayEntryCommandService.restoreCase needs StayCaseActionService`), so the 10 planned restored case
   entries stay in force (30 incident entries are restored). Run again after the product is fixed: the step is retried.
+
+## Performance at 5,000 entries (Task 104, NF-02, AC-85, AC-86)
+
+```
+E2E_DB=postgresql://postgres:postgres@127.0.0.1:5433/pc02_uat_so_tdc_perf UAT_API_PORT=3104 \
+  node tools/uat-so-tdc/gieo-du-lieu.cjs --5000 --recreate --ra C:/PC02/Refs/uat-so-tdc/perf-excel   # once
+node tools/uat-so-tdc/do-hieu-nang.cjs --lan 3        # 3 rounds; exit 1 when any measure is over its ceiling
+node tools/uat-so-tdc/do-hieu-nang.cjs --gieo-loi 1100   # seeded fault: MUST exit 1
+node tools/uat-so-tdc/do-hieu-nang.cjs selftest       # the verdict can go red (no server needed)
+```
+
+Over the real HTTP API: 50 list calls (page of 20, filtered and searched, ten shapes) and 50 card calls for an
+administrator and a team leader, the third slowest call (p95 of 50) at most 1,000 ms; the preview of the 2,000-row file at
+most 20 s and its confirmation at most 30 s. The entries the import wrote are taken out again afterwards (SQL on the
+scratch database only, by the id of the batch), so the next run starts from the same 5,000. The bell calculator has no
+HTTP door and is measured in `backend/src/stay-register/stay-performance.database.spec.ts` (see its header).
