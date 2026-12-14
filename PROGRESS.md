@@ -1,9 +1,9 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T07:50+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: checkpoint mốc 1 (bộ đầy đủ, UAT, dùng thử)
+Cập nhật: 2026-12-14T13:04+07:00 | Milestone: M2/13 (mốc 1 đã đóng, nhãn `milestone-1`) | Task: 55/118 xong (1-32, 34-38, 47-51, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: Task 44
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
-Quyết định thay blocker chờ duyệt: 5 | Giả định nghiệp vụ chờ duyệt: 7
+Quyết định thay blocker chờ duyệt: 7 | Giả định nghiệp vụ chờ duyệt: 7
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
 
@@ -18,10 +18,10 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 - [x] Duyệt (`/sdlc approve all`): 33 giả định thành "đã duyệt", giữ T1..T13
 
 ## Đang làm dở
-Task: checkpoint mốc 1 (§6)
-Đã làm: bộ đầy đủ xanh; đối chiếu AC (`.superpowers/sdd/PLAN/m1-ac-check.md`) và Codex đã vá; dùng thử như người dùng thật xong (`docs/user-trial-report.md`: 3 cao, 16 vừa, 11 thấp); stub-check sạch.
-BƯỚC TIẾP THEO: (1) đợi UAT mốc 1 (kết quả ở `.superpowers/sdd/PLAN/m1-uat-results.md`); (2) sửa theo `.superpowers/sdd/PLAN/m1-fix-brief.md` (nhóm R máy chủ đang làm; R giao diện, I, L giao sau khi UAT trình duyệt xong) và các ca UAT đỏ; (3) ui-runtime-audit các màn mốc 1, chạy lại ca UAT bị ảnh hưởng, cập nhật trạng thái BH-n, gắn nhãn `milestone-1`; (4) theo thứ tự PLAN.md: 33, 39–46, 111–113, 117, 52–60, 65–74, …
-File liên quan: `.superpowers/sdd/PLAN/progress.md` (sổ từng task), `.superpowers/sdd/PLAN/m1-fix-brief.md`, `tools/uat-so-tdc/`
+Task: 44 (hộp thoại TĐC/ĐC/phục hồi cho Vụ án chưa nhận quản trị; làm sớm vì Task 40 để lại điểm yếu)
+Đã làm: mốc 1 đóng (bộ đầy đủ, UAT 0 FAIL, dùng thử không còn mức cao, review, các bộ CSDL riêng).
+BƯỚC TIẾP THEO: Task 44 (xem các dòng HANDOFF Task 44 trong sổ), rồi 33, 112, 39, 42, 113, 41, 43, 45, 46, 117, 52–60, 65–74, …
+File liên quan: `.superpowers/sdd/PLAN/progress.md` (sổ từng task), `tools/uat-so-tdc/`
 
 ## Hàng đợi task kế tiếp
 1. Task 1 → các task ghim hành vi còn lại của Milestone 1 theo thứ tự xuất hiện trong `PLAN.md` (Task 108 đứng trước Task 15).
@@ -51,6 +51,9 @@ File liên quan: `.superpowers/sdd/PLAN/progress.md` (sổ từng task), `.super
 | docs/spec/SPEC.md AC-115 | Service có ghi `daRaSoatVV`, `ketQuaPhucHoiVuViec` nhưng `UpdateIncidentDto` không khai hai ô: hôm nay `PUT /incidents/:id` kèm chúng bị ValidationPipe trả 400 (đã ghim ở Task 108) | Task 109 phải khai hai ô vào DTO rồi bỏ qua chúng để đạt đúng câu chữ AC-115 |
 | docs/spec/SPEC.md BR-27 (Task 36) | Luật "ngày QĐ không trước ngày tiếp nhận" nay chặn cả hành động TĐC/ĐC của Vụ án ngay ở bước trình; `receiveDate` của Vụ án di trú có thể sai nên quyết định hợp lệ có thể bị chặn | Chủ dự án xác nhận giữ luật cho Vụ án di trú hay nới (vd chỉ kiểm Vụ án tạo mới); xem docs/decisions.md 13/12/2026 Task 36 |
 
+| UAT SDC-02-05 bước 3 | Gõ rồi xoá trống một ô vốn trống không tính là "ô vừa đổi" (BR-27), nên lưu được | Sửa kịch bản: xoá một ô bắt buộc đang có giá trị |
+| UAT SDC-04-04 bước 3 | Báo cáo TĐC chỉ có số đếm theo tổ, không có số và ngày QĐ phục hồi theo hồ sơ | Sửa kịch bản: kiểm bằng số đếm |
+
 ## Quyết định thay blocker
 | Mã (QĐ-n) | Vướng mắc (kèm log) | Phương án đã thử | Quyết định theo decision-rules | AC hoặc task bị ảnh hưởng | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -59,11 +62,17 @@ File liên quan: `.superpowers/sdd/PLAN/progress.md` (sổ từng task), `.super
 | QĐ-3 | Task 99: tiêu chí "không còn danh sách trạng thái kết thúc thứ hai trong scheduler/" không đạt theo nghĩa đen: `REMINDER_RESOLVED_STATUSES` (deadline.scheduler.ts) lệch `TRANG_THAI_KET_THUC`; gộp sẽ đổi nhắc hạn (Vụ án DA_CHUYEN_DON_VI/DA_NHAP_VU_KHAC/CHUYEN_XPHC và Vụ việc DINH_CHI im lặng; Vụ việc PHUC_HOI_NGUON_TIN được nhắc; 9 trạng thái Đơn thư im lặng) | Gộp hai danh sách (đổi hành vi người dùng thấy) | Giữ danh sách riêng, chỉ tách TĐC ra nhóm "tạm dừng" lấy từ `TRANG_THAI_TAM_DINH_CHI`; hành vi mọi trạng thái khác giữ nguyên từng byte (Task 6 đã ghim) | Task 99, AC-R08 | Gộp nhầm làm đổi người nhận nhắc hạn của hồ sơ đã xử lý | Thống nhất định nghĩa "kết thúc" ở một task riêng nếu chủ dự án muốn |
 | QĐ-4 | `check:quick` đỏ ở ca giao diện không thuộc lượt này (`TrackingPage.test.tsx` hết hạn `waitFor`, `configuration-editors.test.tsx` quá 20 giây, `StatusDashboardPage.test.tsx`) khi máy đang chạy nhiều tác tử hoặc bộ kiểm khác cùng lúc | Chạy riêng từng tệp: 60/60, 8/8 và 18/18 đạt; nhánh không sửa các màn đó | Không sửa ca kiểm, không nới hạn; chạy lại toàn bộ trên cây yên ở checkpoint mốc 1, còn đỏ thì điều tra tiếp | Checkpoint M1 | Một lỗi thật bị coi là do tải | Đối chiếu lại ở lượt chạy đầy đủ của mốc 1 |
 | QĐ-5 | Dùng thử mốc 1: năm điểm mức vừa/thấp thuộc màn hoặc hành vi chưa tới lượt làm (BH-13, BH-14 rời form dở và hết phiên; BH-18, BH-26 màn Sổ đình chỉ còn trống; BH-30 thời hiệu trên chi tiết) | Sửa ngay trong mốc 1 (làm trước task đã có trong kế hoạch, lệch thứ tự phụ thuộc) | Để đúng task đã lên kế hoạch: BH-13/14 = Task 60, BH-18/26 = Task 84, BH-30 = Task 56; công tắc của sổ mặc định TẮT nên người dùng chưa thấy | AC-107, Task 56, 60, 84 | Bật công tắc trước khi ba task đó xong thì người dùng gặp lại | Làm sớm ba task đó; không bật công tắc trước khi xong |
+| QĐ-6 | BR-18 (thông tin hạn chế) đụng BR-15/AC-17 (cảnh báo trùng quyết định): cảnh báo lúc lưu sẽ xác nhận cho người bị che một phỏng đoán đúng | Cảnh báo cả người bị che (lộ giá trị) | BR-18 thắng: người bị che không được báo, bản ghi vẫn lưu; người đọc được cả hai bản thấy cảnh báo ở màn chi tiết (docs/decisions.md 14/12) | AC-17, BR-15, BR-18 | Bản ghi trùng do người bị che nhập chỉ được phát hiện khi người đọc được mở màn chi tiết | Bật lại cảnh báo lúc lưu, chấp nhận lộ có/không |
+| QĐ-7 | BR-32 (không phục hồi bản ghi hết thời hiệu) cần đọc ngày hết thời hiệu mà người thao tác bị che | Bỏ kiểm với họ (cho phục hồi vụ đã hết thời hiệu); kiểm ngầm rồi từ chối theo giá trị (lộ giá trị) | Người bị che không phục hồi được bản ghi sổ đó, câu trả lời không đổi theo giá trị (403 `STAY_RESTORE_LIMITATION_UNREADABLE`) | BR-32, BR-18, Task 40 | Người không được đọc phải nhờ người được đọc phục hồi | Bỏ điều kiện chặn trong `stay-case-mask` |
 
 ## Trạng thái test
-Full suite (mốc 1, 14/12): backend 14.817 ca, 14.535 đạt, 6 đỏ đã xử lý (5 cần CSDL riêng, 1 ca hẹn giờ đã sửa), 276 bỏ qua · frontend 7.818 ca, 7.814 đạt, 4 đỏ do tải (chạy riêng 79/79) | Patch coverage: theo từng task | Test fail: không còn lỗi thật | Quản trị Vụ án (bản sao tạm trên cổng 5433 thay 55441): 32/32 đạt sau `68dba671`
+UAT mốc 1 (54 kịch bản): 40 đạt (19 nguyên văn, 21 qua adapter), 0 FAIL, 2 nghi sai kịch bản, 1 ngoài mốc 1, 11 chưa kết luận (8 chờ mốc sau; SDC-11-08, 11-11, 11-16 thiếu dữ liệu hoặc chưa đúng ngày của kịch bản, chạy lại ở UAT cuối). Chi tiết `.superpowers/sdd/PLAN/m1-uat-results.md`.
+Dùng thử (kiểm lại trên `61659503`): 21 phát hiện đã sửa, không còn mức cao; BH-31, BH-32 sửa ở `e5723fdb`, `a3cc42fc`, `e54cea42`; còn mở BH-13, 14 (Task 60), 18, 26 (Task 84) và các mục thấp.
+Full suite (mốc 1, 14/12): backend 15.017 ca, 14.736 đạt, 5 đỏ do spec đòi CSDL riêng (chạy trên CSDL đó: 5/5), 276 bỏ qua · frontend 7.981 ca, 7.980 đạt, 1 đỏ do tải (chạy riêng 47/47) | Sau bộ đầy đủ còn các commit `e5723fdb`, `a3cc42fc`, `e54cea42`, `50f776db`: đã chạy lại phần bị ảnh hưởng (giao diện 270/270, `src/stay-register` + `src/incidents` 2.472 đạt, UAT hộp thoại 8/8) | Bộ quản trị Vụ án bản sao tạm (cổng 5433 thay 55441): 84/84; chuyển hồ sơ Vụ việc 15/16 (1 đỏ có sẵn, QĐ-1) | Bỏ qua còn lại là spec CSDL cần biến môi trường riêng (tìm kiếm Đơn thư, OCR, LLM, graph-access): không đụng mã, CHƯA KIỂM trong lượt này
 
 ## Nợ kỹ thuật / rủi ro
+- Có sẵn trên `main`, chưa sửa (ngoài lượt này): sửa thường một Vụ án trả lời khác nhau (403 so với 200) khi đoán sai giá trị của ô bị che; hành động pháp lý ghi đè được số, ngày, căn cứ quyết định bị hạn chế.
+- Có sẵn trên `main`: `/reports/tdac` luôn báo không có dữ liệu (`TdacReportPage.tsx` dùng khoá `row1..`, máy chủ trả `1, 2, 3`); `/ward-assignments` trả 500 ở chế độ quyền OFF (production chạy ENFORCE).
 - Ca hẹn giờ có sẵn trên `main`: `processing-results.database.spec.ts` đỏ từ sau 11/12/2026 (ngày viết cứng), nên cổng CSDL trên CI của `main` sẽ đỏ ở lần đẩy kế tiếp; đã sửa trên nhánh này ở `def3ed38` (cherry-pick nếu cần merge việc khác trước).
 - Phát hiện khi ghim (Task 5): với người không thuộc tổ phường/xã có phạm vi TEAM_TREE trên `read/edit:WardAssignment`, điều kiện sinh ra là `{assignedTeamId: null}` và Prisma từ chối (cột bắt buộc): lỗi sẵn có của hệ thống, ghim nguyên trạng ở scope-golden/enforce-end-to-end; xử lý cùng Task 10.
 - Codex review vòng 2 của đặc tả dừng do hết hạn mức tài khoản; chạy lại một lượt khi implement Milestone 1.

@@ -843,7 +843,7 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
     const stats = await incidents.getStats(query, sendScope);
     expect(stats.total).toBe(result.total);
     // A restoration returns the incident to its status before the suspension (SPEC BR-05, BR-31, AC-32, AC-R03): it was
-    // in Đang xác minh. Phục hồi nguồn tin is only the marker row of the history, which the filter above reads.
+    // in Đang xác minh. Phục hồi nguồn tin is only the marker row of the history; the filter above reads the Tạm đình chỉ one.
     expect(
       (await db.incident.findUniqueOrThrow({ where: { id: source.id } }))
         .status,
