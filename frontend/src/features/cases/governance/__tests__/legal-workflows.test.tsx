@@ -823,10 +823,11 @@ it("sends no register object at all when none of its cells was filled", async ()
   change("Thao tác nghiệp vụ", "SUSPEND_INITIAL");
   await fillDecision();
   fireEvent.click(screen.getByRole("button", { name: "Lưu dự thảo quyết định" }));
-  await waitFor(() => expect(api.post).toHaveBeenCalled());
-  const body = vi.mocked(api.post).mock.calls[0][1] as {
-    payload: Record<string, unknown>;
-  };
+  // The form also asks for the limitation day of the cells (AC-15), so the create call is picked by its route.
+  const created = () =>
+    vi.mocked(api.post).mock.calls.find(([url]) => url === "/cases/c1/actions");
+  await waitFor(() => expect(created()).toBeDefined());
+  const body = created()![1] as { payload: Record<string, unknown> };
   expect(body.payload).not.toHaveProperty("register");
 });
 

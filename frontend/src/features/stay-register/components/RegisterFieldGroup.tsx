@@ -14,10 +14,12 @@ import { MultiFKSelect } from '@/components/MultiFKSelect';
 import { BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE } from '@/constants/styles';
 import { useCatalog } from '@/hooks/useCatalog';
 import { api } from '@/lib/api';
+import { toDateInput } from '@/lib/dates';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
-import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
+import { StayRecordKind, StayRegisterKind, type CapDoToiPham } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '../useStayChoices';
+import { LimitationPreview } from './LimitationPreview';
 import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
 import { REGISTER_GROUP_LAYOUTS, type RegisterAccusedValue, type RegisterGroupValue } from './registerGroup';
 
@@ -48,6 +50,27 @@ function useCaseSubjects(caseId: string) {
   });
 }
 
+/** What the case already holds of the limitation: a cell of the group left empty counts it, as the server does (BR-08). */
+interface CaseLimitationFacts {
+  capDoToiPham?: CapDoToiPham | null;
+  ngayXayRa?: string | null;
+  receiveDate?: string | null;
+}
+
+function useCaseLimitationFacts(caseId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['stay-register', 'case-limitation-facts', caseId],
+    queryFn: async (): Promise<CaseLimitationFacts> => {
+      const res = await api.get(`/cases/${encodeURIComponent(caseId)}`);
+      const body = res.data as { data?: CaseLimitationFacts };
+      return body.data ?? (res.data as CaseLimitationFacts);
+    },
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 const yearOf = (value: string | null | undefined): number | null => {
   if (!value) return null;
   const year = new Date(value).getUTCFullYear();
@@ -69,6 +92,7 @@ export function RegisterFieldGroup({ caseId, actionCode, value, onChange, disabl
   const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, StayRecordKind.CASE);
   const { options: reasonCatalog } = useCatalog(SUSPENSION_REASONS);
   const subjects = useCaseSubjects(caseId);
+  const caseFacts = useCaseLimitationFacts(caseId, !!layout?.facts);
   if (!layout) return null;
 
   const set = <K extends keyof RegisterGroupValue>(key: K, next: RegisterGroupValue[K]) => onChange({ ...value, [key]: next });
@@ -161,6 +185,19 @@ export function RegisterFieldGroup({ caseId, actionCode, value, onChange, disabl
           testId="register-file-status"
         />
       </div>
+      {/* The limitation day of these cells, shown and changed before anything is saved (AC-15). */}
+      {layout.facts && caseFacts.data && (
+        <LimitationPreview
+          severity={(value.severity || caseFacts.data.capDoToiPham || '') as CapDoToiPham | ''}
+          occurredOn={value.occurredOn || toDateInput(caseFacts.data.ngayXayRa)}
+          receivedOn={toDateInput(caseFacts.data.receiveDate)}
+        />
+      )}
+      {layout.facts && caseFacts.isError && (
+        <p role="alert" data-testid="register-limitation-failed" className={FIELD_ERROR_TEXT}>
+          {L.limitation.failed}
+        </p>
+      )}
       {layout.reasons && (
         <MultiFKSelect
           label={T.fields.reasons}

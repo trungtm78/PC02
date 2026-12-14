@@ -12,7 +12,7 @@ import { cleanRegisterGroup, hasRegisterGroup, type RegisterGroupValue } from '.
  * choice cell a type-to-search box, the accused CHOSEN from the subjects of the case, and what is finally sent (no blank
  * text, no accused without a person).
  */
-vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 
 // The type-to-search boxes scroll their highlighted row into view; jsdom has no such method.
 Element.prototype.scrollIntoView = vi.fn();
@@ -239,5 +239,73 @@ describe('RegisterFieldGroup: the limitation set by hand the time before is only
     await screen.findByTestId('register-group');
     expect(api.get).not.toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything());
     expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
+  });
+});
+
+describe('RegisterFieldGroup: the limitation day is shown before saving (AC-15)', () => {
+  const COMPUTED = {
+    status: 'COMPUTED',
+    endsOn: '2030-05-05',
+    mode: 'BY_OCCURRENCE',
+    explanation: { anchor: 'OCCURRED_ON', anchorOn: '2020-05-05', years: 10, severity: 'NGHIEM_TRONG' },
+    missing: [],
+  };
+  /** `receiveDate` is midnight in Viet Nam of 10/01/2026. */
+  const holds = (record: Record<string, unknown>) => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, ...rest) => {
+      if (url === '/cases/case-1') return { data: { success: true, data: { id: 'case-1', ...record } } };
+      return answer(url, ...rest);
+    });
+  };
+
+  beforeEach(() => {
+    vi.mocked(api.post).mockReset();
+    vi.mocked(api.post).mockResolvedValue({ data: COMPUTED });
+  });
+
+  it('asks with the cells typed and the day the case was received, and shows the day', async () => {
+    holds({ capDoToiPham: null, ngayXayRa: null, receiveDate: '2026-01-09T17:00:00.000Z' });
+    renderGroup('SUSPEND_INITIAL');
+    await userEvent.click(await screen.findByTestId('register-severity-trigger'));
+    await userEvent.click(await screen.findByTestId('register-severity-option-NGHIEM_TRONG'));
+    await userEvent.type(screen.getByTestId('register-occurred-on'), '2020-05-05');
+    await waitFor(() => expect(screen.getByTestId('limitation-date')).toHaveTextContent('05/05/2030'));
+    expect(api.post).toHaveBeenLastCalledWith('/stay-register/limitation/preview', {
+      severity: 'NGHIEM_TRONG',
+      occurredOn: '2020-05-05',
+      receivedOn: '2026-01-10',
+    });
+  });
+
+  it('a cell left empty counts what the case already holds, as the server does', async () => {
+    holds({ capDoToiPham: 'IT_NGHIEM_TRONG', ngayXayRa: '2021-03-01T00:00:00.000Z', receiveDate: null });
+    renderGroup('DISCONTINUE_INITIAL');
+    await waitFor(() =>
+      expect(api.post).toHaveBeenLastCalledWith('/stay-register/limitation/preview', {
+        severity: 'IT_NGHIEM_TRONG',
+        occurredOn: '2021-03-01',
+        receivedOn: null,
+      }),
+    );
+  });
+
+  it('says so, and computes nothing, when the case cannot be read', async () => {
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, ...rest) => {
+      if (url === '/cases/case-1') throw new Error('boom');
+      return answer(url, ...rest);
+    });
+    renderGroup('SUSPEND_INITIAL');
+    expect(await screen.findByTestId('register-limitation-failed')).toHaveAttribute('role', 'alert');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('an action that takes no classification shows no limitation day', async () => {
+    renderGroup('DISCONTINUE_EXPIRED');
+    await screen.findByTestId('register-team');
+    expect(screen.queryByTestId('limitation-preview')).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalledWith('/cases/case-1');
   });
 });
