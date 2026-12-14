@@ -310,3 +310,39 @@ export interface StayRestoreResult {
   applied: boolean;
   incident: { id: string; code: string };
 }
+
+/** What the form shows for the limitation before anything is saved (`POST /stay-register/limitation/preview`, AC-15). */
+export type StayLimitationPreview =
+  | {
+      status: 'COMPUTED';
+      /** Calendar day `YYYY-MM-DD`. */
+      endsOn: string;
+      mode: 'BY_OCCURRENCE' | 'PROVISIONAL';
+      explanation: {
+        anchor: 'OCCURRED_ON' | 'RECEIVED_ON';
+        anchorOn: string;
+        years: number;
+        severity: CapDoToiPham;
+      };
+      missing: [];
+    }
+  | {
+      status: 'INSUFFICIENT';
+      endsOn: null;
+      mode: null;
+      explanation: null;
+      missing: ('SEVERITY' | 'DATES')[];
+    };
+
+/** The cells the preview is computed from; a cell left empty is `null`. Days `YYYY-MM-DD`. */
+export interface StayLimitationPreviewInput {
+  severity: CapDoToiPham | null;
+  occurredOn: string | null;
+  receivedOn: string | null;
+}
+
+/** The three commands on the limitation of an entry (BR-09); each carries the stamp the screen read. */
+export type StayLimitationCommand =
+  | { kind: 'MANUAL'; endsOn: string; reason: string; expectedUpdatedAt: string }
+  | { kind: 'NOT_APPLICABLE'; reason: string; expectedUpdatedAt: string }
+  | { kind: 'RECOMPUTE'; expectedUpdatedAt: string };

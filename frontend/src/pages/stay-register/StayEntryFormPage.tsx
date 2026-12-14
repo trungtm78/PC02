@@ -8,7 +8,7 @@
  * person may do with a stored entry is the server's verdict, read with it. A cell the case's field policy hides from
  * the person says so, takes nothing and is not sent (BR-18).
  */
-import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
@@ -30,6 +30,7 @@ import {
 } from '@/constants/styles';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
+import { LimitationSection } from '@/features/stay-register/components/LimitationSection';
 import { RestorationSection } from '@/features/stay-register/components/RestorationSection';
 import { RestoreBlockedNotice } from '@/features/stay-register/components/RestoreBlockedNotice';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
@@ -659,6 +660,15 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               hint: !form.custodyOfficerId && detail?.custodyOfficerName ? L.form.officerNameOnly(detail.custodyOfficerName) : undefined,
             })}
           </div>
+          <LimitationSection
+            register={register}
+            detail={detail}
+            form={form}
+            masked={masked}
+            dirty={dirty}
+            onReload={reload}
+            onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
+          />
           {text('note', true)}
         </section>
 
@@ -795,6 +805,9 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
   });
   const { permissions } = usePermission();
   const backToList = () => navigate(listAddress(register, detailQ.data?.recordKind ?? ''));
+  const { refetch } = detailQ;
+  // Stable: a dialog that takes it re-arms its focus handling whenever it changes.
+  const reload = useCallback(() => void refetch(), [refetch]);
 
   // Without the right to add to this register there is no form to fill (the server would refuse the save).
   if (mode === 'create' && permissions !== null && !permissions.includes(`write:${stayResourceOf(register)}`)) {
@@ -841,7 +854,7 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
       register={register}
       mode={mode}
       detail={detail}
-      reload={() => void detailQ.refetch()}
+      reload={reload}
     />
   );
 }

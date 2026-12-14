@@ -41,6 +41,7 @@ import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
 import { STAY_FORM_DIRECTORY, useStayDirectory } from '../useStayChoices';
 import { useCanOpenRegister } from '../useRegisterLink';
+import { LimitationPreview } from './LimitationPreview';
 
 const T = L.suspendIncident;
 const SUSPENSION_REASONS = 'LY_DO_TAM_DINH_CHI_VU_VIEC';
@@ -612,6 +613,13 @@ export function SuspendIncidentDialog({
                   />
                 )}
               </TextField>
+              <div className="md:col-span-2">
+                <LimitationPreview
+                  severity={values.severity as CapDoToiPham | ''}
+                  occurredOn={values.occurredOn}
+                  receivedOn={toDateInput(filledFrom.ngayTiepNhanNguonTin)}
+                />
+              </div>
               <p className="text-xs text-slate-500 md:col-span-2">{T.recordCellsHint}</p>
 
               <FKSelect

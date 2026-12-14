@@ -12,6 +12,7 @@ import { StayExportService } from './stay-export.service';
 import { StayLimitationService } from './stay-limitation.service';
 import {
   StayChoicesController,
+  StayLimitationPreviewController,
   StayRegisterController,
   StaySettingsController,
 } from './stay-register.controller';
@@ -37,6 +38,8 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
   controllers: [
     StayImportController,
     StayChoicesController,
+    StayChoicesController,
+    StayLimitationPreviewController,
     StayExportController,
     StayRegisterController,
     StaySettingsController,

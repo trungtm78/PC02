@@ -16,6 +16,9 @@ import { alertLevelOf, todayInVietnam } from './alert-level';
 import {
   computeLimitation,
   limitationUnsettlesExpiry,
+  previewLimitation,
+  type LimitationInput,
+  type LimitationPreview,
   type LimitationYears,
 } from './limitation';
 import { stayCellsHiddenFrom } from './stay-case-mask';
@@ -888,6 +891,18 @@ export class StayLimitationService {
     changes: Record<string, string>,
   ): Promise<StaySettingsSaved> {
     return saveStaySettings(tx, this.audit, actor, changes);
+  }
+
+  /**
+   * The date a form would show for these cells (AC-15), computed with the years of the settings and written nowhere:
+   * the one rule, so the screen holds no copy of it.
+   */
+  async previewLimitation(
+    db: Tx,
+    values: Pick<LimitationInput, 'severity' | 'occurredOn' | 'receivedOn'>,
+  ): Promise<LimitationPreview> {
+    const { limitationYears } = await readStaySettings(db);
+    return previewLimitation({ ...values, years: limitationYears });
   }
 
   /** The limitation an entry stores for `values`, with the years of the settings (the one reader). */

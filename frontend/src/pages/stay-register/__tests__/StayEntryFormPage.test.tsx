@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { api } from '@/lib/api';
 import { stayRegisterApi } from '@/features/stay-register/api';
-import type { StayEntryDetail } from '@/features/stay-register/types';
+import type { StayEntryDetail, StayLimitationPreview } from '@/features/stay-register/types';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { CATALOG_LEGAL } from '@/shared/catalog/catalog.generated';
 import { StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
@@ -23,6 +23,8 @@ vi.mock('@/features/stay-register/api', async (orig) => {
       deletionImpact: vi.fn(),
       remove: vi.fn(),
       restore: vi.fn(),
+      previewLimitation: vi.fn(),
+      adjustLimitation: vi.fn(),
     },
   };
 });
@@ -57,6 +59,14 @@ const choicesBody = (over: Partial<{ units: unknown[]; officers: unknown[] }> = 
 const CRIMES = [
   { id: 'c173', code: 'D173', name: 'Tội trộm cắp tài sản', pc02Relevant: true, articleNo: 173, defaultSeverity: null, abbreviation: 'TCTS' },
 ];
+
+const LIMITATION_INSUFFICIENT: StayLimitationPreview = {
+  status: 'INSUFFICIENT',
+  endsOn: null,
+  mode: null,
+  explanation: null,
+  missing: ['SEVERITY', 'DATES'],
+};
 
 function serveLookups(choices: ReturnType<typeof choicesBody> = choicesBody()) {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
@@ -220,6 +230,7 @@ beforeEach(() => {
   held.permissions = null;
   sessionStorage.clear();
   serveLookups();
+  stay.previewLimitation.mockResolvedValue(LIMITATION_INSUFFICIENT);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -1553,5 +1564,132 @@ describe('another entry of the same decision', () => {
     fireEvent.change(screen.getByTestId('stay-note'), { target: { value: 'ghi chú mới' } });
     expect(within(warning).queryByRole('button')).not.toBeInTheDocument();
     expect(warning).toHaveTextContent('TDC-2026-00008');
+  });
+});
+
+// AC-15, AC-45 to AC-48: the date shown while the cells are filled, and the commands on it.
+describe('the limitation on the form', () => {
+  const computed = (over: Record<string, unknown> = {}) => ({
+    status: 'COMPUTED',
+    endsOn: '2028-03-08',
+    mode: 'BY_OCCURRENCE',
+    explanation: { anchor: 'OCCURRED_ON', anchorOn: '2018-03-08', years: 10, severity: 'NGHIEM_TRONG' },
+    missing: [],
+    ...over,
+  });
+  const adjusters = ['edit:SuspensionEntry', 'adjustLimitation:SuspensionEntry'];
+
+  it('V-04: "Nghiêm trọng" + a day of the offence shows 08/03/2028 and its line, before anything is saved', async () => {
+    stay.previewLimitation.mockResolvedValue(computed() as never);
+    renderAt('/so-tam-dinh-chi/new');
+    await choose('stay-severity', 'NGHIEM_TRONG');
+    type('stay-occurredOn', '2018-03-08');
+    await waitFor(() => expect(screen.getByTestId('limitation-date')).toHaveTextContent('08/03/2028'));
+    expect(screen.getByTestId('limitation-explanation')).toHaveTextContent('Ngày xảy ra 08/03/2018 + 10 năm');
+    expect(stay.previewLimitation).toHaveBeenLastCalledWith({
+      severity: 'NGHIEM_TRONG',
+      occurredOn: '2018-03-08',
+      receivedOn: null,
+    });
+    expect(stay.create).not.toHaveBeenCalled();
+  });
+
+  it('V-05: without the day of the offence it counts from the day of receipt and says "Tạm tính"', async () => {
+    stay.previewLimitation.mockImplementation(async (input) =>
+      (input.occurredOn
+        ? computed()
+        : computed({
+            endsOn: '2036-01-05',
+            mode: 'PROVISIONAL',
+            explanation: { anchor: 'RECEIVED_ON', anchorOn: '2026-01-05', years: 10, severity: 'NGHIEM_TRONG' },
+          })) as never,
+    );
+    renderAt('/so-tam-dinh-chi/new');
+    await choose('stay-severity', 'NGHIEM_TRONG');
+    type('stay-receivedOn', '2026-01-05');
+    await waitFor(() => expect(screen.getByTestId('limitation-provisional')).toHaveTextContent(L.limitation.provisional));
+    expect(screen.getByTestId('limitation-explanation')).toHaveTextContent('Ngày tiếp nhận 05/01/2026 + 10 năm');
+    // The day of the offence typed later takes the label away (AC-45).
+    type('stay-occurredOn', '2018-03-08');
+    await waitFor(() => expect(screen.queryByTestId('limitation-provisional')).not.toBeInTheDocument());
+  });
+
+  it('a new entry has no command to adjust: there is nothing stored to adjust', async () => {
+    held.permissions = ['write:SuspensionEntry', ...adjusters];
+    renderAt('/so-tam-dinh-chi/new');
+    expect(await screen.findByTestId('limitation-preview')).toBeInTheDocument();
+    expect(screen.queryByTestId('limitation-action-manual')).not.toBeInTheDocument();
+  });
+
+  it('an entry set by hand shows its date with the reason and offers to go back to the rule', async () => {
+    held.permissions = adjusters;
+    stay.get.mockResolvedValue(
+      detail({ limitationMode: 'MANUAL', limitationEndsOn: '2031-06-30T00:00:00.000Z', limitationAdjustReason: 'Theo công văn 12' }),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('limitation-date')).toHaveTextContent('30/06/2031');
+    expect(screen.getByText(L.limitation.reason('Theo công văn 12'))).toBeInTheDocument();
+    expect(stay.previewLimitation).not.toHaveBeenCalled();
+    expect(screen.getByTestId('limitation-action-recompute')).toBeInTheDocument();
+    expect(screen.getByTestId('limitation-action-manual')).toBeInTheDocument();
+  });
+
+  it('who holds the right sees the three commands; the dialog saves with the stamp read and the entry is read again', async () => {
+    held.permissions = adjusters;
+    stay.get.mockResolvedValue(detail({ severity: 'NGHIEM_TRONG', occurredOn: '2018-03-08T00:00:00.000Z' }));
+    stay.previewLimitation.mockResolvedValue(computed() as never);
+    stay.adjustLimitation.mockResolvedValue({} as never);
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('limitation-action-not-applicable'));
+    fireEvent.change(await screen.findByTestId('limitation-adjust-reason'), { target: { value: 'Tội danh không có thời hiệu' } });
+    fireEvent.click(screen.getByTestId('limitation-adjust-confirm'));
+    expect(await screen.findByTestId('limitation-adjust-done')).toBeInTheDocument();
+    expect(stay.adjustLimitation).toHaveBeenCalledWith('e1', {
+      kind: 'NOT_APPLICABLE',
+      reason: 'Tội danh không có thời hiệu',
+      expectedUpdatedAt: '2026-03-03T01:00:00.000Z',
+    });
+    stay.get.mockClear();
+    fireEvent.click(screen.getByTestId('limitation-adjust-close'));
+    await waitFor(() => expect(stay.get).toHaveBeenCalled());
+  });
+
+  it('without the right to adjust the limitation there is no command', async () => {
+    held.permissions = ['edit:SuspensionEntry'];
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('limitation-preview')).toBeInTheDocument();
+    expect(screen.queryByTestId('limitation-action-manual')).not.toBeInTheDocument();
+  });
+
+  // The routes answer 403 to who the case's policy hides the limitation from: the buttons are not offered at all.
+  it('a limitation the case hides from the person: said to be restricted, no command, nothing computed', async () => {
+    held.permissions = adjusters;
+    stay.get.mockResolvedValue(detail({ maskedCells: ['limitationEndsOn'] }));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('limitation-restricted')).toHaveTextContent(L.restricted);
+    expect(screen.queryByTestId('limitation-action-manual')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('limitation-action-not-applicable')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('limitation-action-recompute')).not.toBeInTheDocument();
+    expect(stay.previewLimitation).not.toHaveBeenCalled();
+  });
+
+  it('with a cell typed and not saved, the commands wait: they act on the entry as stored', async () => {
+    held.permissions = adjusters;
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    expect(await screen.findByTestId('limitation-action-manual')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('stay-note'), { target: { value: 'ghi chú mới' } });
+    expect(screen.queryByTestId('limitation-action-manual')).not.toBeInTheDocument();
+    expect(screen.getByTestId('limitation-save-first')).toHaveTextContent(L.limitation.adjust.saveFirst);
+  });
+
+  it('an entry that has ended keeps the date it ended with and has no command', async () => {
+    held.permissions = adjusters;
+    stay.get.mockResolvedValue(detail({ status: 'EXPIRED', limitationEndsOn: '2026-02-01T00:00:00.000Z' }));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('limitation-date')).toHaveTextContent('01/02/2026');
+    expect(screen.getByText(L.limitation.ended)).toBeInTheDocument();
+    expect(screen.queryByTestId('limitation-action-manual')).not.toBeInTheDocument();
   });
 });

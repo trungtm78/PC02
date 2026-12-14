@@ -143,6 +143,42 @@ export function computeLimitation(input: LimitationInput): LimitationResult {
   };
 }
 
+/** A calendar day as the wire carries it: `YYYY-MM-DD`. */
+const dayText = (date: Date): string => date.toISOString().slice(0, 10);
+
+/** What the form shows before saving (AC-15): the result of `computeLimitation` with its days as `YYYY-MM-DD`. */
+export type LimitationPreview =
+  | {
+      status: 'COMPUTED';
+      endsOn: string;
+      mode: ComputedLimitationMode;
+      explanation: Omit<LimitationExplanation, 'anchorOn'> & {
+        anchorOn: string;
+      };
+      missing: [];
+    }
+  | {
+      status: 'INSUFFICIENT';
+      endsOn: null;
+      mode: null;
+      explanation: null;
+      missing: LimitationGap[];
+    };
+
+/** The one rule of the limitation, for a form that has not saved yet: the same computation, days written as text. */
+export function previewLimitation(input: LimitationInput): LimitationPreview {
+  const result = computeLimitation(input);
+  if (result.status === 'INSUFFICIENT') return result;
+  return {
+    ...result,
+    endsOn: dayText(result.endsOn),
+    explanation: {
+      ...result.explanation,
+      anchorOn: dayText(result.explanation.anchorOn),
+    },
+  };
+}
+
 /** The limitation as an entry stores it: the last day of the period and how it was set. */
 interface StoredLimitation {
   limitationEndsOn: Date | null;

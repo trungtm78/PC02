@@ -38,6 +38,7 @@ import {
   ListStayEntriesQueryDto,
   ListStayStatsQueryDto,
 } from './dto/list-stay-entries.dto';
+import { PreviewLimitationDto } from './dto/preview-limitation.dto';
 import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
 import { StayChoicesQueryDto } from './dto/stay-choices-query.dto';
 import { DeleteStayEntryQueryDto } from './dto/stay-entry-query.dto';
@@ -530,5 +531,40 @@ export class StaySettingsController {
       (tx) => this.limitation.saveSettings(tx, actorOf(user, req), body.values),
       STAY_SETTINGS_TRANSACTION,
     );
+  }
+}
+
+/**
+ * The date the form of an entry (and the dialog that suspends an incident) shows while it is being filled (AC-15), at
+ * `stay-register/limitation`: a controller of its own, the routes of the entries all sitting under
+ * `stay-register/entries`. It computes and writes nothing, with the same rule the save uses (`computeLimitation`), so
+ * the screen holds no second copy of it. Open to whoever reaches a screen that shows the date: a reader of either
+ * register, or a person who edits the incident or the case the dialog is opened from.
+ */
+@Controller('stay-register/limitation')
+@UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
+@FeatureFlag('stay-register')
+export class StayLimitationPreviewController {
+  constructor(
+    private readonly limitation: StayLimitationService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Post('preview')
+  @HttpCode(HttpStatus.OK)
+  @RequireAnyPermissions(
+    { action: 'read', subject: 'SuspensionEntry' },
+    { action: 'read', subject: 'DiscontinuationEntry' },
+    { action: 'edit', subject: 'Incident' },
+    { action: 'edit', subject: 'Case' },
+  )
+  preview(@Body() body: PreviewLimitationDto) {
+    const dayOf = (value?: string | null) =>
+      value ? new Date(`${value}T00:00:00.000Z`) : null;
+    return this.limitation.previewLimitation(this.prisma, {
+      severity: body.severity ?? null,
+      occurredOn: dayOf(body.occurredOn),
+      receivedOn: dayOf(body.receivedOn),
+    });
   }
 }

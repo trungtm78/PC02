@@ -12,6 +12,9 @@ import type {
   StayEntryDeletionImpact,
   StayEntryDetail,
   StayEntryFields,
+  StayLimitationCommand,
+  StayLimitationPreview,
+  StayLimitationPreviewInput,
   StayListPage,
   StayListQuery,
   StayRestoreInput,
@@ -20,6 +23,8 @@ import type {
 
 const BASE = '/stay-register/entries';
 const at = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
+const LIMITATION = '/stay-register/limitation';
 
 const data = <T>(response: { data: T }): T => response.data;
 
@@ -34,6 +39,15 @@ export const stayRegisterApi = {
     api.delete<StayEntryDeletion>(at(id), { params: { expectedUpdatedAt } }).then(data),
   /** "Phục hồi" (S-06): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
   restore: (id: string, body: StayRestoreInput) => api.post<StayRestoreResult>(`${at(id)}/restore`, body).then(data),
+  /** The date the form shows while it is filled (AC-15): computed by the server's one rule, nothing is written. */
+  previewLimitation: (body: StayLimitationPreviewInput) =>
+    api.post<StayLimitationPreview>(`${LIMITATION}/preview`, body).then(data),
+  /** "Sửa tay", "Không áp dụng", "Tính lại theo quy tắc" (BR-09): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
+  adjustLimitation: (id: string, command: StayLimitationCommand) => {
+    const { kind, ...body } = command;
+    const route = { MANUAL: 'manual', NOT_APPLICABLE: 'not-applicable', RECOMPUTE: 'recompute' }[kind];
+    return api.post<StayEntry>(`${at(id)}/limitation/${route}`, body).then(data);
+  },
 };
 
 export const STAY_QUERY_KEYS = {

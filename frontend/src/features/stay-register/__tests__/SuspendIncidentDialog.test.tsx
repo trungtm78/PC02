@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { authStore, type AuthUser } from '@/stores/auth.store';
 import { FeatureFlagsContext } from '@/lib/features/featureFlagsContextObject';
 import type { FeatureFlag } from '@/lib/features/types';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { SuspendIncidentDialog } from '../components/SuspendIncidentDialog';
 
 /**
@@ -16,7 +17,7 @@ import { SuspendIncidentDialog } from '../components/SuspendIncidentDialog';
  * on (BR-39). AC-25: an incident that already has an active entry is led to it; a changed incident is a 409.
  */
 vi.mock('@/lib/api', () => ({
-  api: { get: vi.fn(), patch: vi.fn() },
+  api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() },
 }));
 
 // The type-to-search boxes scroll their highlighted row into view; jsdom has no such method.
@@ -166,12 +167,31 @@ const save = () =>
     fireEvent.click(screen.getByTestId('btn-suspend-save'));
   });
 
+/** What the server's rule answers for the cells the dialog sends: 10 years for "Nghiêm trọng", nothing without a class. */
+function previewOf({ severity, occurredOn }: { severity: string | null; occurredOn: string | null }) {
+  if (!severity || !occurredOn) {
+    return { status: 'INSUFFICIENT', endsOn: null, mode: null, explanation: null, missing: [severity ? 'DATES' : 'SEVERITY'] };
+  }
+  const endsOn = `${Number(occurredOn.slice(0, 4)) + 10}${occurredOn.slice(4)}`;
+  return {
+    status: 'COMPUTED',
+    endsOn,
+    mode: 'BY_OCCURRENCE',
+    explanation: { anchor: 'OCCURRED_ON', anchorOn: occurredOn, years: 10, severity },
+    missing: [],
+  };
+}
+
 beforeEach(() => {
   // "Today" in Việt Nam is 11/12/2026 (the clock of the locked scenarios).
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-11T02:00:00.000Z'));
   serveIncident();
   vi.mocked(api.patch).mockResolvedValue({ data: SUSPENDED });
+  vi.mocked(api.post).mockImplementation(async (url: string, body?: unknown) => {
+    if (url !== '/stay-register/limitation/preview') throw new Error(`unexpected POST ${url}`);
+    return { data: previewOf(body as { severity: string | null; occurredOn: string | null }) };
+  });
 });
 
 afterEach(() => {
@@ -894,5 +914,36 @@ describe('SuspendIncidentDialog: opened again, the incident is read afresh', () 
     render(dialog());
     await loaded();
     expect(screen.getByTestId('suspend-severity-trigger')).toHaveTextContent('Rất nghiêm trọng');
+  });
+});
+
+describe('SuspendIncidentDialog: the limitation shown before saving (AC-15, V-04)', () => {
+  it('shows the date the incident would have, with its line, from the class and the day it already has', async () => {
+    renderDialog();
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('limitation-date')).toHaveTextContent('20/01/2036'));
+    expect(screen.getByTestId('limitation-explanation')).toHaveTextContent('Ngày xảy ra 20/01/2026 + 10 năm');
+    expect(api.post).toHaveBeenCalledWith('/stay-register/limitation/preview', {
+      severity: 'NGHIEM_TRONG',
+      occurredOn: '2026-01-20',
+      receivedOn: '2026-02-02',
+    });
+  });
+
+  it('follows the cells as they are changed, before anything is saved', async () => {
+    renderDialog();
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('limitation-date')).toHaveTextContent('20/01/2036'));
+    fireEvent.change(screen.getByTestId('suspend-occurred-on'), { target: { value: '2018-03-08' } });
+    await waitFor(() => expect(screen.getByTestId('limitation-date')).toHaveTextContent('08/03/2028'));
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('an incident without a class says what is missing instead of a date', async () => {
+    serveIncident({ ...INCIDENT, capDoToiPham: null });
+    renderDialog();
+    await loaded();
+    expect(await screen.findByTestId('limitation-insufficient')).toHaveTextContent(L.limitation.needs(L.limitation.needSeverity));
+    expect(screen.queryByTestId('limitation-date')).toBeNull();
   });
 });

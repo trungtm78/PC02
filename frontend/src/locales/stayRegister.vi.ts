@@ -174,6 +174,56 @@ export const stayRegister = {
     },
   },
 
+  /** The limitation of an entry on its form and in the dialog that suspends an incident (AC-15, AC-45 to AC-48). */
+  limitation: {
+    title: 'Thời hiệu',
+    endsOn: 'Ngày hết thời hiệu',
+    calculating: 'Đang tính ngày hết thời hiệu…',
+    failed:
+      'Chưa tính được ngày hết thời hiệu lúc này. Việc lưu không bị ảnh hưởng: ngày được tính khi lưu.',
+    retry: 'Thử lại',
+    insufficient: 'Chưa đủ dữ liệu để tính',
+    needs: (items: string) => `Cần nhập: ${items}.`,
+    needSeverity: 'Phân loại',
+    needDates: 'Ngày xảy ra hoặc Ngày tiếp nhận',
+    provisional: 'Tạm tính',
+    provisionalHint: 'Tính từ ngày tiếp nhận vì chưa có ngày xảy ra. Bổ sung Ngày xảy ra thì ngày được tính lại.',
+    notApplicable: 'Không áp dụng',
+    notApplicableHint: 'Bản ghi này không áp dụng thời hiệu nên không có mức cảnh báo.',
+    byHand: 'Sửa tay',
+    reason: (text: string) => `Lý do: ${text}`,
+    ended: 'Bản ghi đã kết thúc: giữ ngày hết thời hiệu lúc kết thúc.',
+    anchors: { OCCURRED_ON: 'Ngày xảy ra', RECEIVED_ON: 'Ngày tiếp nhận' },
+    /** "Ngày xảy ra 08/03/2018 + 10 năm". */
+    explanation: (anchor: string, day: string, years: number) => `${anchor} ${day} + ${years} năm`,
+    adjust: {
+      manual: 'Sửa tay',
+      notApplicable: 'Không áp dụng thời hiệu',
+      recompute: 'Tính lại theo quy tắc',
+      saveFirst: 'Lưu hoặc huỷ các thay đổi đang nhập rồi mới sửa thời hiệu được.',
+      titles: {
+        MANUAL: 'Sửa tay ngày hết thời hiệu',
+        NOT_APPLICABLE: 'Không áp dụng thời hiệu',
+        RECOMPUTE: 'Tính lại thời hiệu theo quy tắc',
+      },
+      fields: { endsOn: 'Ngày hết thời hiệu mới', reason: 'Lý do' },
+      required: 'Bắt buộc nhập ô này.',
+      notApplicableWarning: 'Bản ghi sẽ không có ngày hết thời hiệu, không có mức cảnh báo và không nhận thông báo chuông.',
+      recomputeWarning: 'Ngày hết thời hiệu trở về giá trị tính theo quy tắc. Ngày đã sửa tay không còn.',
+      recomputeResult: 'Theo quy tắc, ngày hết thời hiệu sẽ là:',
+      confirm: { MANUAL: 'Lưu ngày sửa tay', NOT_APPLICABLE: 'Đánh dấu không áp dụng', RECOMPUTE: 'Tính lại' },
+      saving: 'Đang lưu…',
+      cancel: 'Huỷ',
+      close: 'Đóng',
+      reload: 'Tải lại bản ghi',
+      done: {
+        MANUAL: 'Đã lưu ngày hết thời hiệu sửa tay.',
+        NOT_APPLICABLE: 'Đã đánh dấu không áp dụng thời hiệu.',
+        RECOMPUTE: 'Đã tính lại ngày hết thời hiệu theo quy tắc.',
+      },
+    },
+  },
+
   /** The form of an entry (S-02, S-04): create, read, edit, delete (AC-11, AC-13, AC-16, AC-17, AC-20, AC-70). */
   form: {
     sections: { general: 'Thông tin chung', decision: 'Quyết định và căn cứ' },
