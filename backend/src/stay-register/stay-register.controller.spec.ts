@@ -69,6 +69,7 @@ interface Route {
     | 'list'
     | 'listStats'
     | 'detail'
+    | 'entryHistory'
     | 'create'
     | 'update'
     | 'deletionImpact'
@@ -109,6 +110,14 @@ const ROUTES: Route[] = [
     path: () => `${BASE}/e1`,
     status: 200,
     reaches: 'detail',
+  },
+  {
+    handler: 'entryHistory',
+    method: 'get',
+    action: 'read',
+    path: () => `${BASE}/e1/history`,
+    status: 200,
+    reaches: 'entryHistory',
   },
   {
     handler: 'create',
@@ -202,6 +211,20 @@ const ROUTES: Route[] = [
     reaches: 'restore',
   },
   {
+    handler: 'recogniseExpiry',
+    method: 'post',
+    action: 'restore',
+    path: () => `${BASE}/e1/recognise-expiry`,
+    body: () => ({
+      expectedUpdatedAt: STAMP,
+      decisionNumber: '40/QĐ-HTH',
+      decisionDate: '2026-12-10',
+      reason: 'b',
+    }),
+    status: 200,
+    reaches: 'recogniseExpiry',
+  },
+  {
     handler: 'setLimitationByHand',
     method: 'post',
     action: 'adjustLimitation',
@@ -232,20 +255,6 @@ const ROUTES: Route[] = [
     status: 200,
     reaches: 'adjustLimitation',
   },
-];
-
-/** The three commands on the limitation of an entry. */
-const LIMITATION_COMMANDS = [
-  'setLimitationByHand',
-  'markLimitationNotApplicable',
-  'recomputeLimitation',
-];
-
-/** The reads of one entry: the read policy inside the services decides them, not the controller. */
-const DECIDED_BY_THE_READ_POLICY = ['detail', 'reviewHistory'];
-
-describe('StayRegisterController: what each route declares', () => {
-  const handlerOf = (name: string) =>
   {
     handler: 'archive',
     method: 'post',
@@ -264,6 +273,20 @@ describe('StayRegisterController: what each route declares', () => {
     status: 200,
     reaches: 'unarchive',
   },
+];
+
+/** The three commands on the limitation of an entry. */
+const LIMITATION_COMMANDS = [
+  'setLimitationByHand',
+  'markLimitationNotApplicable',
+  'recomputeLimitation',
+];
+
+/** The reads of one entry: the read policy inside the services decides them, not the controller. */
+const DECIDED_BY_THE_READ_POLICY = ['detail', 'entryHistory', 'reviewHistory'];
+
+describe('StayRegisterController: what each route declares', () => {
+  const handlerOf = (name: string) =>
     Object.getOwnPropertyDescriptor(StayRegisterController.prototype, name)!
       .value as object;
 
@@ -327,6 +350,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     list: jest.fn(),
     listStats: jest.fn(),
     detail: jest.fn(),
+    entryHistory: jest.fn(),
     duplicatesOf: jest.fn().mockResolvedValue([]),
   };
   const reviews = {
@@ -400,6 +424,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         { provide: StayEntryCommandService, useValue: commands },
         { provide: StayEntryQueryService, useValue: queries },
         { provide: StayReviewService, useValue: reviews },
+        { provide: StayLifecycleService, useValue: lifecycle },
         {
           provide: FeatureFlagsService,
           useValue: {
@@ -414,7 +439,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
               findMany: () => Promise.resolve(rolePermissions()),
             },
             systemSetting: { findMany: () => Promise.resolve([]) },
-        { provide: StayLifecycleService, useValue: lifecycle },
             user: {
               findUnique: () =>
                 Promise.resolve({
@@ -474,6 +498,13 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     commands.create.mockResolvedValue({ entry: entryOf('SUSPENSION') });
     commands.update.mockResolvedValue(entryOf('SUSPENSION'));
     commands.adjustLimitation.mockResolvedValue(entryOf('SUSPENSION'));
+    lifecycle.archive.mockResolvedValue(entryOf('SUSPENSION'));
+    lifecycle.unarchive.mockResolvedValue(entryOf('SUSPENSION'));
+    commands.recogniseExpiry.mockResolvedValue({
+      outcome: 'RECORDED',
+      entry: entryOf('SUSPENSION'),
+      continuation: null,
+    });
     queries.list.mockResolvedValue(found([]));
     queries.detail.mockResolvedValue(entryOf('SUSPENSION'));
   });
@@ -488,13 +519,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       holding(route.action, ...REGISTERS);
       await send(route, 'SUSPENSION').expect(404);
       expect(reached()).toBe(0);
-    lifecycle.archive.mockResolvedValue(entryOf('SUSPENSION'));
-    lifecycle.unarchive.mockResolvedValue(entryOf('SUSPENSION'));
-    commands.recogniseExpiry.mockResolvedValue({
-      outcome: 'RECORDED',
-      entry: entryOf('SUSPENSION'),
-      continuation: null,
-    });
       expect(queries.detail).not.toHaveBeenCalled();
     },
   );
@@ -548,6 +572,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'correctReview',
         'restore',
         'recogniseExpiry',
+        'archive',
+        'unarchive',
         ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
@@ -562,8 +588,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       expect((res.body as { error: { code: string } }).error.code).toBe(
         'STAY_ENTRY_NOT_FOUND',
       );
-        'archive',
-        'unarchive',
       expect(reached()).toBe(0);
     },
   );
@@ -680,11 +704,29 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     'register=SUSPENSION&recordKind=CASE&page=2',
     'register=SUSPENSION&recordKind=CASE&sortBy=code',
     'register=SUSPENSION&recordKind=CASE&alertLevel=PURPLE',
+    'register=DISCONTINUATION&recordKind=CASE&limitationState=SOON',
     'register=SUSPENSION&recordKind=CASE&decisionDateFrom=2026-03-02&decisionDateTo=2026-03-01',
   ])('list-stats refuses the query %s (400)', async (query) => {
     holding('read', ...REGISTERS);
     await request(http()).get(`${BASE}/list-stats?${query}`).expect(400);
     expect(queries.listStats).not.toHaveBeenCalled();
+  });
+
+  it('list-stats of the discontinuation register takes the limitation filter its cards stand for (S-03)', async () => {
+    holding('read', 'DISCONTINUATION');
+    await request(http())
+      .get(
+        `${BASE}/list-stats?register=DISCONTINUATION&recordKind=CASE&limitationState=RUNNING&limitationState=EXPIRED`,
+      )
+      .expect(200);
+    expect(queries.listStats).toHaveBeenCalledWith(
+      { id: 'u-1' },
+      {
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        limitationState: ['RUNNING', 'EXPIRED'],
+      },
+    );
   });
 
   it('detail asks the query service as the person signed in', async () => {
@@ -716,6 +758,32 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     expect(commands.create).toHaveBeenCalledWith(actor, scope, body);
     expect(resolveScope).toHaveBeenCalledWith('u-1', 'OFFICER', false);
   });
+
+  it('archive and unarchive hand the lifecycle service the actor, the scope, the id and the stamp', async () => {
+    held = ['edit:SuspensionEntry'];
+    const server = http();
+    for (const [route, service] of [
+      ['archive', lifecycle.archive],
+      ['unarchive', lifecycle.unarchive],
+    ] as const) {
+      await request(server)
+        .post(`${BASE}/e1/${route}`)
+        .set('User-Agent', 'spec-agent')
+        .send({ expectedUpdatedAt: STAMP })
+        .expect(200);
+      expect(service).toHaveBeenCalledWith(actor, scope, 'e1', STAMP);
+    }
+  });
+
+  it.each(['archive', 'unarchive'])(
+    '%s refuses a body without the stamp the screen read (400)',
+    async (route) => {
+      held = ['edit:SuspensionEntry'];
+      await request(http()).post(`${BASE}/e1/${route}`).send({}).expect(400);
+      expect(lifecycle.archive).not.toHaveBeenCalled();
+      expect(lifecycle.unarchive).not.toHaveBeenCalled();
+    },
+  );
 
   it('the delete with data hands the lifecycle service the actor, the scope, the id, the code typed back and the stamp', async () => {
     held = ['delete:SuspensionEntry'];
@@ -788,32 +856,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       reviewedOn: '2026-12-11',
       period: 'YEAR',
       conclusionId: 'd1',
-  it('archive and unarchive hand the lifecycle service the actor, the scope, the id and the stamp', async () => {
-    held = ['edit:SuspensionEntry'];
-    const server = http();
-    for (const [route, service] of [
-      ['archive', lifecycle.archive],
-      ['unarchive', lifecycle.unarchive],
-    ] as const) {
-      await request(server)
-        .post(`${BASE}/e1/${route}`)
-        .set('User-Agent', 'spec-agent')
-        .send({ expectedUpdatedAt: STAMP })
-        .expect(200);
-      expect(service).toHaveBeenCalledWith(actor, scope, 'e1', STAMP);
-    }
-  });
-
-  it.each(['archive', 'unarchive'])(
-    '%s refuses a body without the stamp the screen read (400)',
-    async (route) => {
-      held = ['edit:SuspensionEntry'];
-      await request(http()).post(`${BASE}/e1/${route}`).send({}).expect(400);
-      expect(lifecycle.archive).not.toHaveBeenCalled();
-      expect(lifecycle.unarchive).not.toHaveBeenCalled();
-    },
-  );
-
       content: 'c',
     };
     await request(server).get(`${BASE}/e1/reviews`).expect(200);
@@ -821,7 +863,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       .post(`${BASE}/e1/reviews`)
       .set('User-Agent', 'spec-agent')
       .send(body)
-    'register=DISCONTINUATION&recordKind=CASE&limitationState=SOON',
       .expect(201);
     await request(server)
       .post(`${BASE}/e1/reviews/r1/correction`)
@@ -829,23 +870,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       .send({ expectedUpdatedAt: STAMP, content: 'c' })
       .expect(201);
     expect(reviews.history).toHaveBeenCalledWith({ id: 'u-1' }, 'e1');
-  it('list-stats of the discontinuation register takes the limitation filter its cards stand for (S-03)', async () => {
-    holding('read', 'DISCONTINUATION');
-    await request(http())
-      .get(
-        `${BASE}/list-stats?register=DISCONTINUATION&recordKind=CASE&limitationState=RUNNING&limitationState=EXPIRED`,
-      )
-      .expect(200);
-    expect(queries.listStats).toHaveBeenCalledWith(
-      { id: 'u-1' },
-      {
-        register: 'DISCONTINUATION',
-        recordKind: 'CASE',
-        limitationState: ['RUNNING', 'EXPIRED'],
-      },
-    );
-  });
-
     expect(reviews.record).toHaveBeenCalledWith(actor, scope, 'e1', body);
     expect(reviews.correct).toHaveBeenCalledWith(actor, scope, 'e1', 'r1', {
       expectedUpdatedAt: STAMP,
@@ -970,6 +994,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'correctReview',
         'restore',
         'recogniseExpiry',
+        'archive',
+        'unarchive',
         ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
@@ -984,8 +1010,6 @@ describe('StayRegisterController (HTTP, real guards)', () => {
   );
 
   describe('restore (L5, S-06)', () => {
-        'archive',
-        'unarchive',
     const body = {
       expectedUpdatedAt: STAMP,
       requestKey: 'k-1',

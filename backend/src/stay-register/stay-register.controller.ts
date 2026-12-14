@@ -201,6 +201,16 @@ export class StayRegisterController {
     };
   }
 
+  /**
+   * The history of an entry, newest first (AC-21): what changed, by whom and when. The read policy inside the query
+   * service decides, as for the detail; what the case policy hides from the person is blank in it.
+   */
+  @Get(':id/history')
+  @ofEitherRegister('read')
+  entryHistory(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.queries.entryHistory({ id: user.id }, id);
+  }
+
   @Post()
   @ofEitherRegister('write')
   async create(

@@ -264,7 +264,6 @@ export const stayRegister = {
       withErrors: (label: string, count: number) => `${label} (${count} lỗi)`,
     },
     accusedNone: 'Chưa xác định bị can',
-    /** Until the tab of the history lists the changes (Task 58). */
     /** The tab "Bị can" (AC-19): rows of people, each with the decisions that concern them. */
     accused: {
       add: 'Thêm bị can',
@@ -301,7 +300,6 @@ export const stayRegister = {
       readOnly: 'Chỉ xem: bản ghi không ở chế độ sửa.',
       restoredReadOnly: 'Bản ghi đã phục hồi: chỉ còn sửa được Ghi chú.',
     },
-    historySoon: 'Lịch sử thay đổi của bản ghi.',
     /** A stored entry that cannot be shown: gone, or not for this person. Two sentences, never one for both. */
     notFound: 'Không tìm thấy bản ghi này. Bản ghi có thể đã bị xoá, hoặc địa chỉ không đúng.',
     noPermission: 'Bạn không có quyền xem bản ghi này. Nhờ quản trị hệ thống cấp quyền, hoặc quay về danh sách.',
@@ -444,6 +442,8 @@ export const stayRegister = {
     STAY_DELETE_EVER_LINKED: 'Bản ghi đã từng gắn hồ sơ gốc nên không xoá được. Khi bản ghi đã kết thúc, lưu trữ để ẩn khỏi sổ.',
     STAY_DELETE_SOURCE_NOT_HAND_ENTERED: 'Chỉ xoá được bản ghi nhập tay hoặc nhập từ Excel.',
     STAY_DELETE_NOT_ACTIVE: 'Chỉ xoá được bản ghi đang hiệu lực. Bản ghi đã kết thúc thì lưu trữ.',
+    STAY_DELETE_WITH_DATA_ADMIN_ONLY: 'Chỉ quản trị viên được xoá kèm dữ liệu. Bản ghi đã kết thúc thì lưu trữ để ẩn khỏi sổ.',
+    STAY_DELETE_CODE_MISMATCH: 'Mã gõ lại không khớp với mã của bản ghi. Gõ đúng mã để xác nhận xoá.',
 
     STAY_RESTORE_TARGET_REQUIRED:
       'Không rõ trạng thái trước khi tạm đình chỉ. Chọn trạng thái Vụ việc sẽ trở về.',
@@ -480,8 +480,6 @@ export const stayRegister = {
     STAY_RECORD_NOT_IN_REGISTER: 'Hồ sơ không có bản ghi đang hiệu lực trong sổ.',
     STAY_RECORD_NOT_RECEIVED:
       'Hồ sơ đang chờ xác nhận nhận (vừa được giao cho tổ khác hoặc chưa được nhận). Chỉ thực hiện được sau khi hồ sơ được xác nhận nhận.',
-    STAY_DELETE_WITH_DATA_ADMIN_ONLY: 'Chỉ quản trị viên được xoá kèm dữ liệu. Bản ghi đã kết thúc thì lưu trữ để ẩn khỏi sổ.',
-    STAY_DELETE_CODE_MISMATCH: 'Mã gõ lại không khớp với mã của bản ghi. Gõ đúng mã để xác nhận xoá.',
 
     STAY_DISCONTINUE_CASE_NOT_SUSPENDED:
       'Vụ án không ở trạng thái Tạm đình chỉ nên không dùng được hành động này.',
@@ -506,13 +504,15 @@ export const stayRegister = {
     STAY_DUPLICATE_DECISION: 'Sổ đã có bản ghi cùng số và ngày quyết định.',
     STAY_CUSTODY_OUT_OF_REACH:
       'Đơn vị lưu giữ hoặc cán bộ quản lý đã chọn nằm ngoài phạm vi bạn được ghi. Chọn trong phạm vi của bạn.',
+    STAY_BULK_FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này với bản ghi này.',
+    STAY_BULK_ITEM_FAILED: 'Không thực hiện được với bản ghi này. Tải lại danh sách rồi thử lại.',
     STAY_ENTRY_DELETE_HAS_LINKS:
       'Bản ghi đang liên kết với bản ghi khác nên không xoá thường được. Lưu trữ bản ghi, hoặc nhờ quản trị viên xoá kèm dữ liệu.',
     STAY_LIMITATION_ENTRY_ENDED:
       'Bản ghi đã kết thúc nên giữ nguyên thời hiệu lúc kết thúc, không sửa được nữa.',
     STAY_ENTRY_RESTORED_NOTE_ONLY: 'Bản ghi đã phục hồi chỉ còn sửa được Ghi chú.',
-
     STAY_ACCUSED_ONLY_FOR_CASE: 'Chỉ bản ghi của Vụ án mới có danh sách bị can.',
+
     STAY_REVIEW_ENTRY_ENDED: 'Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được.',
     STAY_REVIEW_DATE_IN_FUTURE: 'Ngày rà soát không được sau hôm nay.',
     STAY_REVIEW_DATE_BEFORE_DECISION: 'Ngày rà soát không được trước ngày quyết định.',
@@ -525,8 +525,6 @@ export const stayRegister = {
     STAY_SETTING_THRESHOLDS_NOT_DECREASING:
       'Ba ngưỡng cảnh báo phải giảm dần: Xanh lớn hơn Vàng, Vàng lớn hơn Đỏ.',
   } as Record<string, string>,
-    STAY_BULK_FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này với bản ghi này.',
-    STAY_BULK_ITEM_FAILED: 'Không thực hiện được với bản ghi này. Tải lại danh sách rồi thử lại.',
 
   /**
    * By code of the legal actions of a case (`cases/governance`): an action no published rule version names yet
@@ -565,6 +563,17 @@ export const stayRegister = {
     STAY_IMPORT_TOO_MANY_ROWS: 'Tệp có hơn 5.000 dòng dữ liệu. Tách tệp rồi nhập lần lượt.',
     STAY_IMPORT_NO_ROWS: 'Sheet đã chọn không có dòng dữ liệu nào.',
     STAY_IMPORT_FILE_CONTENT_TOO_LARGE: 'Tệp chứa quá nhiều chữ cho một lần nhập. Tách tệp thành nhiều tệp nhỏ hơn rồi nhập lần lượt.',
+    STAY_IMPORT_PREVIEW_NOT_FOUND: 'Không tìm thấy bản xem trước này. Chọn lại tệp để xem trước.',
+    STAY_IMPORT_PREVIEW_OTHER_USER: 'Bản xem trước này của người khác tạo, chỉ người đó mới xác nhận được. Chọn lại tệp để tạo bản của bạn.',
+    STAY_IMPORT_PREVIEW_USED: 'Bản xem trước này đã được xác nhận rồi, không nhập lại lần nữa. Xem danh sách để kiểm tra các dòng đã nhập.',
+    STAY_IMPORT_PREVIEW_EXPIRED: 'Bản xem trước đã quá 30 phút nên hết hiệu lực. Chọn lại tệp để xem trước rồi xác nhận.',
+    STAY_IMPORT_CONFIRM_BLOCKED: 'Còn dòng có lỗi chặn nên chưa nhập được dòng nào. Sửa tệp rồi chọn lại tệp.',
+    STAY_IMPORT_CHOICE_MISSING: 'Còn dòng trùng bản ghi đã có chưa chọn cách xử lý. Chọn Bỏ qua, Cập nhật hoặc Tạo bản ghi mới cho từng dòng.',
+    STAY_IMPORT_CHOICE_NOT_OFFERED: 'Cách xử lý đã chọn không áp dụng được cho dòng này. Chọn lại cho dòng đó.',
+    STAY_IMPORT_UPDATE_NOT_PERMITTED: 'Bạn không có quyền sửa bản ghi của sổ này nên không chọn Cập nhật được. Chọn Bỏ qua cho các dòng đó.',
+    STAY_IMPORT_ROW_REFUSED: 'Sổ từ chối một dòng khi ghi nên chưa dòng nào được nhập. Xem dòng bị nêu, sửa tệp rồi xem trước lại.',
+    STAY_IMPORT_PREVIEW_FILE_DIFFERS: 'Tệp này không phải tệp đã xem trước. Chọn đúng tệp vừa xem trước để tải tệp lỗi.',
+    STAY_IMPORT_PREVIEW_RATE_LIMITED: 'Bạn xem trước quá nhiều lần trong một phút. Chờ một lát rồi thử lại.',
 
     STAY_IMPORT_REQUIRED_CELL_EMPTY: 'Ô bắt buộc đang trống. Điền ô này rồi nhập lại.',
     STAY_IMPORT_SEVERITY_UNKNOWN:
@@ -610,17 +619,6 @@ export const stayRegister = {
       note: 'Ghi chú',
     },
     recordCellsHint: 'Phân loại và ngày xảy ra là ô của Vụ việc: sửa ở đây thì Vụ việc cũng được sửa theo.',
-    STAY_IMPORT_PREVIEW_NOT_FOUND: 'Không tìm thấy bản xem trước này. Chọn lại tệp để xem trước.',
-    STAY_IMPORT_PREVIEW_OTHER_USER: 'Bản xem trước này của người khác tạo, chỉ người đó mới xác nhận được. Chọn lại tệp để tạo bản của bạn.',
-    STAY_IMPORT_PREVIEW_USED: 'Bản xem trước này đã được xác nhận rồi, không nhập lại lần nữa. Xem danh sách để kiểm tra các dòng đã nhập.',
-    STAY_IMPORT_PREVIEW_EXPIRED: 'Bản xem trước đã quá 30 phút nên hết hiệu lực. Chọn lại tệp để xem trước rồi xác nhận.',
-    STAY_IMPORT_CONFIRM_BLOCKED: 'Còn dòng có lỗi chặn nên chưa nhập được dòng nào. Sửa tệp rồi chọn lại tệp.',
-    STAY_IMPORT_CHOICE_MISSING: 'Còn dòng trùng bản ghi đã có chưa chọn cách xử lý. Chọn Bỏ qua, Cập nhật hoặc Tạo bản ghi mới cho từng dòng.',
-    STAY_IMPORT_CHOICE_NOT_OFFERED: 'Cách xử lý đã chọn không áp dụng được cho dòng này. Chọn lại cho dòng đó.',
-    STAY_IMPORT_UPDATE_NOT_PERMITTED: 'Bạn không có quyền sửa bản ghi của sổ này nên không chọn Cập nhật được. Chọn Bỏ qua cho các dòng đó.',
-    STAY_IMPORT_ROW_REFUSED: 'Sổ từ chối một dòng khi ghi nên chưa dòng nào được nhập. Xem dòng bị nêu, sửa tệp rồi xem trước lại.',
-    STAY_IMPORT_PREVIEW_FILE_DIFFERS: 'Tệp này không phải tệp đã xem trước. Chọn đúng tệp vừa xem trước để tải tệp lỗi.',
-    STAY_IMPORT_PREVIEW_RATE_LIMITED: 'Bạn xem trước quá nhiều lần trong một phút. Chờ một lát rồi thử lại.',
     custodyHint:
       'Mặc định là tổ đang giữ Vụ việc và điều tra viên. Chỉ chọn được đơn vị trong phạm vi bạn được ghi của Sổ tạm đình chỉ.',
     choicesFailed: 'Không tải được danh sách đơn vị và cán bộ. Vẫn lưu được với đơn vị và cán bộ mặc định.',

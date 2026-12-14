@@ -29,7 +29,6 @@ import {
   LABEL_REQUIRED_MARKER,
   TEXTAREA_BASE,
 } from '@/constants/styles';
-import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import {
   accusedCellLabel,
   accusedErrorsOf,
@@ -41,12 +40,14 @@ import {
   type AccusedRow,
   type AccusedRowErrors,
 } from '@/features/stay-register/accusedModel';
-import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
+import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { AccusedTable } from '@/features/stay-register/components/AccusedTable';
+import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { LimitationSection } from '@/features/stay-register/components/LimitationSection';
 import { ExpiryConfirmedNotice, PendingActionNotice } from '@/features/stay-register/components/PendingActionNotice';
 import { RecogniseExpiryDialog } from '@/features/stay-register/components/RecogniseExpiryDialog';
 import { RestorationSection } from '@/features/stay-register/components/RestorationSection';
+import { HistoryTab } from '@/features/stay-register/components/HistoryTab';
 import { ReviewSection } from '@/features/stay-register/components/ReviewSection';
 import { RestoreBlockedNotice } from '@/features/stay-register/components/RestoreBlockedNotice';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
@@ -76,8 +77,8 @@ import {
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayEntryDetail } from '@/features/stay-register/types';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '@/features/stay-register/useStayChoices';
-import { useCatalog } from '@/hooks/useCatalog';
 import { useAccusedSubjects } from '@/features/stay-register/useAccusedSubjects';
+import { useCatalog } from '@/hooks/useCatalog';
 import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { usePermission } from '@/hooks/usePermission';
@@ -170,8 +171,8 @@ const FIELD_TAB: Record<StayFormField, StayTab> = {
 
 /** The tab of a `data-testid` the error navigation is about (`stay-<cell>`), when it is a cell of the form. */
 function tabOfTestId(testId: string): StayTab | undefined {
-  const field = testId.replace(/^stay-/, '') as StayFormField;
   if (testId.startsWith('stay-accused-')) return 'accused';
+  const field = testId.replace(/^stay-/, '') as StayFormField;
   return FIELD_TAB[field];
 }
 
@@ -256,10 +257,10 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   // BR-05, AC-40: a restored entry keeps every cell but the note (the server refuses the others).
   const restored = detail?.status === StayEntryStatus.RESTORED;
   const editable = (field: StayFormField) => editing && (!restored || field === 'note');
-
   const hiddenAccused = useMemo(() => hiddenAccusedColumns(detail?.maskedCells ?? []), [detail]);
   // The people of the case, to choose the accused from: asked only while the list can be edited.
   const accusedSubjects = useAccusedSubjects(detail?.caseId, editing && !restored);
+
   const choices = useStayRegisterChoices(register);
   const writableUnits = choices.data?.writableUnits ?? [];
   const activeOfficers = choices.data?.activeOfficers ?? [];
@@ -271,11 +272,11 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const blankForm = () => emptyStayForm(register, { assignedTeamId: ownTeam, custodyOfficerId: ownOfficer });
   const [start, setStart] = useState<StayFormState>(() => (detail ? formFromEntry(detail) : blankForm()));
   const [form, setForm] = useState<StayFormState>(start);
-  const [errors, setErrors] = useState<Errors>({});
   // The accused (AC-19): a list of rows beside the cells, saved with them, whole.
   const [accusedStart] = useState<AccusedRow[]>(() => accusedRowsFrom(detail?.accused ?? []));
   const [accused, setAccused] = useState<AccusedRow[]>(accusedStart);
   const [accusedErrors, setAccusedErrors] = useState<Record<string, AccusedRowErrors>>({});
+  const [errors, setErrors] = useState<Errors>({});
   const [banner, setBanner] = useState<Banner>(null);
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -332,7 +333,6 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const sameDecision = detail?.duplicates ?? [];
 
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
-  // The tab on screen. All the tabs stay drawn (only the one on screen is shown), so what is typed on a tab the person
   // What is wrong with the rows of the accused, in the order of the rows and of their cells.
   const accusedErrorList = accused.flatMap((row, index) =>
     (Object.entries(accusedErrors[row.key] ?? {}) as [keyof AccusedRowErrors, string][]).map(([cell, message]) => ({
@@ -341,6 +341,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       message,
     })),
   );
+  // The tab on screen. All the tabs stay drawn (only the one on screen is shown), so what is typed on a tab the person
   // left is kept and a cell of any tab can be found by the error navigation.
   const [tab, setTab] = useState<StayTab>('general');
   // An error on a cell of another tab opens that tab first; the focus follows once it is on screen.
@@ -373,7 +374,6 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       focusField(`stay-${missing[0]}`);
       return;
     }
-    running.current = true;
     // The list of accused is held to its own rules before anything is sent.
     const wrongRows = withAccused && accusedChanged ? validateAccused(accused, new Date().getFullYear()) : {};
     if (Object.keys(wrongRows).length > 0) {
@@ -385,6 +385,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       focusField(`stay-accused-${first}-${cell}`);
       return;
     }
+    running.current = true;
     setBusy(true);
     setBanner(null);
     setReplayed(null);
@@ -428,7 +429,6 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         setDuplicate(same);
         return;
       }
-      const onCells = fieldErrorsOf(e);
       const onRows = withAccused ? accusedErrorsOf(e, accused) : {};
       if (Object.keys(onRows).length > 0) {
         setAccusedErrors(onRows);
@@ -436,6 +436,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         focusField(`stay-accused-${row}-${Object.keys(onRows[accused[row].key])[0]}`);
         return;
       }
+      const onCells = fieldErrorsOf(e);
       const first = FIELD_ORDER.find((field) => onCells[field]);
       if (first) {
         setErrors(onCells);
@@ -456,9 +457,9 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const onReset = () => {
     if (!window.confirm(L.form.resetConfirm)) return;
     setForm(blankForm());
-    setErrors({});
     setAccused([]);
     setAccusedErrors({});
+    setErrors({});
     setBanner(null);
     setReplayed(null);
     // Another entry: another key, or a save of it would be answered with the entry the previous key created.
@@ -730,7 +731,6 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
                 </button>
               </li>
             ))}
-          </ul>
             {accusedErrorList.map((error) => (
               <li key={error.testId}>
                 <button type="button" className="text-left underline" onClick={() => focusField(error.testId)}>
@@ -738,6 +738,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
                 </button>
               </li>
             ))}
+          </ul>
         </div>
       )}
 
@@ -925,9 +926,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               <h2 id="stay-section-history" className="text-base font-semibold text-slate-800">
                 {L.form.sections.history}
               </h2>
-              <p data-testid="stay-history-soon" className="text-sm text-slate-600">
-                {L.form.historySoon}
-              </p>
+              <HistoryTab entryId={detail.id} register={detail.register} updatedAt={detail.updatedAt} />
             </section>
           </div>
         )}

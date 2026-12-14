@@ -70,6 +70,7 @@ const LIMITATION_INSUFFICIENT: StayLimitationPreview = {
 };
 
 const REVIEWS_NONE = { items: [], lastReviewedOn: null, overdue: false };
+const HISTORY_NONE = { items: [], truncated: false };
 
 function serveLookups(choices: ReturnType<typeof choicesBody> = choicesBody()) {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
@@ -77,6 +78,7 @@ function serveLookups(choices: ReturnType<typeof choicesBody> = choicesBody()) {
     if (url.startsWith('/crimes')) return { data: { data: CRIMES } };
     if (url === '/directories') return { data: { data: [{ id: 'fs1', name: 'Kiểm diện' }] } };
     if (url.endsWith('/reviews')) return { data: REVIEWS_NONE };
+    if (url.endsWith('/history')) return { data: HISTORY_NONE };
     return { data: [] };
   });
 }
@@ -617,7 +619,6 @@ describe('the same decision already in the register (AC-17)', () => {
   });
 });
 
-describe('editing an entry (AC-13, AC-20)', () => {
 describe('the tab of the accused (AC-19, E-13)', () => {
   const PEOPLE = [
     { id: 'a1', entryId: 'e1', fullName: 'Lê Văn A', birthYear: 1990, prosecutionDecisionNumber: '12/QĐ-KT', prosecutionDecisionDate: '2026-02-01T00:00:00.000Z', stayDecisionNumber: null, stayDecisionDate: null, subjectId: null, position: 0 },
@@ -850,6 +851,7 @@ describe('the tab of the accused (AC-19, E-13)', () => {
   });
 });
 
+describe('editing an entry (AC-13, AC-20)', () => {
   it('sends only the cells changed, with the stamp read, then goes back to the list', async () => {
     stay.get.mockResolvedValue(detail());
     stay.update.mockResolvedValue({ ...detail(), updatedAt: '2026-03-04T00:00:00.000Z' });
@@ -2236,5 +2238,40 @@ describe('recognising the expiry of an entry (S-11, AC-41, AC-42, AC-43)', () =>
     await screen.findByTestId('stay-form');
     expect(screen.queryByTestId('pending-action')).not.toBeInTheDocument();
     expect(screen.queryByTestId('expiry-confirmed')).not.toBeInTheDocument();
+  });
+});
+
+describe('the tab of the history (AC-21)', () => {
+  const ROW = {
+    id: 'ch1',
+    kind: 'UPDATE',
+    at: '2026-12-10T03:00:00.000Z',
+    by: { id: 'u1', firstName: 'An', lastName: 'Nguyễn', username: 'an' },
+    field: 'decisionNumber',
+    oldValue: '21/QĐ',
+    newValue: '22/QĐ',
+    reason: null,
+    restricted: false,
+  };
+
+  it('lists what the server recorded for the entry, in place of the note that said "later"', async () => {
+    stay.get.mockResolvedValue(detail());
+    const lookups = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: object) =>
+      url === '/stay-register/entries/e1/history' ? { data: { items: [ROW], truncated: false } } : lookups(url, config),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    fireEvent.click(await screen.findByTestId('tab-history'));
+    const row = await screen.findByTestId('stay-history-row');
+    expect(row).toHaveTextContent('Sửa ô “Số QĐ tạm đình chỉ”');
+    expect(row).toHaveTextContent('21/QĐ → 22/QĐ');
+    expect(screen.queryByTestId('stay-history-soon')).not.toBeInTheDocument();
+  });
+
+  it('a new entry has no history tab: nothing was recorded yet', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('tab-history')).not.toBeInTheDocument();
   });
 });

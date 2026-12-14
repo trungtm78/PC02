@@ -1,0 +1,86 @@
+/** One row of `StayEntryChange` with the person who wrote it, as it is read. */
+export interface StayChangeRow {
+  id: string;
+  kind: string;
+  field: string | null;
+  oldValue: unknown;
+  newValue: unknown;
+  reason: string | null;
+  changedAt: Date;
+  changedBy: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    username: string;
+  };
+}
+
+/** One row of the tab "Lịch sử", newest first. WIRE FORMAT: the tab translates `kind` and `field`. */
+export interface StayHistoryItem {
+  id: string;
+  kind: string;
+  at: Date;
+  by: StayChangeRow['changedBy'];
+  field: string | null;
+  oldValue: unknown;
+  newValue: unknown;
+  reason: string | null;
+  /** The row says a cell the person may not read changed: the cell is named, its values are not given. */
+  restricted: boolean;
+}
+
+/** The most rows one entry's history gives: a register entry has dozens, not thousands. */
+export const STAY_HISTORY_MAX = 500;
+
+/**
+ * What the values of a kind that carries more than cells and counts may show. A row written for a kind not named here
+ * and not a plain cell change gives its scalar identifiers only: a name or a text never travels in a history (AC-78).
+ */
+const SAFE_KEYS: Record<string, readonly string[]> = {
+  ACCUSED_ADDED_BY_IMPORT: ['importBatchId'],
+  MERGE: ['role', 'otherEntryId', 'otherEntryCode', 'status'],
+  ATTACH: ['recordId', 'recordKind', 'status', 'previousStatus'],
+};
+
+const PERSONAL_KEYS = /^(fullName|birthYear|name|content|accused|note)$/;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A row of the history as one person may read it. A cell that person may not read (`hides`, the case policy) is blanked
+ * wherever it appears: as the field of a change, and as a key of the cells a record of the expiry carries.
+ */
+export function presentHistoryRow(
+  row: StayChangeRow,
+  hides: (cell: string) => boolean,
+): StayHistoryItem {
+  let restricted = row.field !== null && hides(row.field);
+  const project = (value: unknown): unknown => {
+    if (row.field !== null) return restricted ? null : value;
+    if (!isObject(value)) return value ?? null;
+    const safe = SAFE_KEYS[row.kind];
+    const shown: Record<string, unknown> = {};
+    for (const [key, cell] of Object.entries(value)) {
+      if (safe ? !safe.includes(key) : PERSONAL_KEYS.test(key)) continue;
+      if (hides(key)) {
+        shown[key] = null;
+        restricted = true;
+      } else shown[key] = cell;
+    }
+    return shown;
+  };
+  const oldValue = project(row.oldValue);
+  const newValue = project(row.newValue);
+  return {
+    id: row.id,
+    kind: row.kind,
+    at: row.changedAt,
+    by: row.changedBy,
+    field: row.field,
+    oldValue,
+    newValue,
+    reason: restricted ? null : row.reason,
+    restricted,
+  };
+}

@@ -37,6 +37,11 @@ import {
   type StayCaseMask,
 } from './stay-case-mask';
 import { DUPLICATE_CELLS, duplicateKey } from './stay-entry.rules';
+import {
+  presentHistoryRow,
+  STAY_HISTORY_MAX,
+  type StayHistoryItem,
+} from './stay-history';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { reviewOverdueCutoff } from './stay-review.rules';
@@ -221,10 +226,10 @@ export interface StayListQuery {
   status?: readonly StayEntryStatus[];
   /** The alert level of BR-10, turned into a range of limitation dates at query time: only ACTIVE suspension entries. */
   alertLevel?: readonly StayAlertLevel[];
-  severity?: readonly CapDoToiPham[];
-  source?: readonly StaySource[];
   /** The words of the limitation (`STAY_LIMITATION_STATES`), for the discontinuation register's cards; only ACTIVE entries. */
   limitationState?: readonly StayLimitationState[];
+  severity?: readonly CapDoToiPham[];
+  source?: readonly StaySource[];
   crimeId?: readonly string[];
   assignedTeamId?: readonly string[];
   custodyOfficerId?: readonly string[];
@@ -433,8 +438,6 @@ function alertLevelWhere(
   };
 }
 
-/** A yes/no filter: `true` the condition, `false` exactly the entries it leaves out, absent nothing. */
-function yesNo(
 /**
  * `limitationState` as a condition on the last day of the limitation, judged at `today` (the Vietnamese day of the
  * request): the same arithmetic as `alertLevelWhere` for "expired" (before today), without levels or thresholds.
@@ -454,6 +457,8 @@ function limitationStateWhere(
   };
 }
 
+/** A yes/no filter: `true` the condition, `false` exactly the entries it leaves out, absent nothing. */
+function yesNo(
   asked: boolean | undefined,
   condition: Prisma.StayEntryWhereInput,
 ): Prisma.StayEntryWhereInput[] {
@@ -755,6 +760,7 @@ export const STAY_CARD_DIMENSIONS = [
   'archived',
   'status',
   'alertLevel',
+  'limitationState',
   'linked',
   'reviewOverdue',
 ] as const;
@@ -763,7 +769,6 @@ export type StayCardFilter = Pick<
   StayListQuery,
   (typeof STAY_CARD_DIMENSIONS)[number]
 >;
-  'limitationState',
 
 /**
  * The cards of the suspension register, in the order of AC-04, each as the filter of the list it stands for.
@@ -1245,5 +1250,53 @@ export class StayEntryQueryService {
         })
       : null;
     return entry ?? entryNotFound();
+  }
+
+  /**
+   * The history of one entry, newest first (AC-21, AC-78): one row per change of `StayEntryChange`, with the person and
+   * the time. `ENTRY_NOT_FOUND` when the entry is not there or not for this person to read, as its detail. The cells the
+   * case policy hides from this person are blank in it, and no row carries a name (`presentHistoryRow`).
+   */
+  async entryHistory(
+    reader: StayReader,
+    id: string,
+  ): Promise<{ items: StayHistoryItem[]; truncated: boolean }> {
+    const located = await this.prisma.stayEntry.findUnique({
+      where: { id },
+      select: { register: true },
+    });
+    const readable = await stayReadWhere(
+      this.prisma,
+      reader,
+      located?.register ?? StayRegisterKind.SUSPENSION,
+    );
+    const entry = located
+      ? await this.prisma.stayEntry.findFirst({
+          where: { AND: [{ id }, readable] },
+          select: { id: true, register: true, caseId: true },
+        })
+      : null;
+    if (!entry) return entryNotFound();
+    const mask = await stayCaseMask(this.prisma, reader.id, entry.register, [
+      entry.caseId,
+    ]);
+    const rows = await this.prisma.stayEntryChange.findMany({
+      where: { entryId: entry.id },
+      orderBy: [{ changedAt: 'desc' }, { id: 'desc' }],
+      take: STAY_HISTORY_MAX + 1,
+      include: {
+        changedBy: {
+          select: { id: true, firstName: true, lastName: true, username: true },
+        },
+      },
+    });
+    return {
+      items: rows
+        .slice(0, STAY_HISTORY_MAX)
+        .map((row) =>
+          presentHistoryRow(row, (cell) => mask.hides(entry.caseId, cell)),
+        ),
+      truncated: rows.length > STAY_HISTORY_MAX,
+    };
   }
 }
