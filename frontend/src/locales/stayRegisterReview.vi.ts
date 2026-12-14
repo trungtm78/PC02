@@ -30,6 +30,11 @@ export const stayRegisterReview = {
       `Việc ghi nhận bị dừng giữa chừng: ${remaining.toLocaleString('vi-VN')} bản ghi chưa được gửi. Các bản ghi đã ghi nhận vẫn được giữ; hãy chọn lại các bản ghi còn lại và ghi nhận lần nữa.`,
     refusedTitle: (count: number) => `${count.toLocaleString('vi-VN')} bản ghi chưa ghi nhận được:`,
     reviewedTitle: (count: number) => `${count.toLocaleString('vi-VN')} bản ghi đã ghi nhận:`,
+    willWrite: (written: number, not: number) =>
+      `${written.toLocaleString('vi-VN')} bản ghi sẽ được ghi, ${not.toLocaleString('vi-VN')} bản ghi không ghi được:`,
+    written: 'sẽ được ghi',
+    notWritten: (reason: string) => `không ghi được: ${reason}`,
+    ended: (status: string) => `bản ghi đã kết thúc (trạng thái "${status}")`,
   },
   list: {
     title: 'Các lần rà soát',

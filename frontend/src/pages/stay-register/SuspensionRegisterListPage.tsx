@@ -702,7 +702,7 @@ export default function SuspensionRegisterListPage() {
       />
       {reviewing && (
         <ReviewDialog
-          target={{ kind: 'many', rows: reviewing.map(({ id, code, updatedAt }) => ({ id, code, updatedAt })) }}
+          target={{ kind: 'many', rows: reviewing.map(({ id, code, updatedAt, status }) => ({ id, code, updatedAt, status })) }}
           onClose={() => setReviewing(null)}
           onDone={() => {
             // At least one row has its review: the list and its counters read again at once.

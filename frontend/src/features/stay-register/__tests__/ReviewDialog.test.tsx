@@ -162,6 +162,33 @@ describe('ReviewDialog', () => {
       expect(screen.queryByTestId('review-dialog-refused')).toBeNull();
     });
 
+    it('says before anything is saved which rows will be written and which will not, and why (AC-53)', async () => {
+      const rows: ReviewRow[] = rowsOf(3).map((row, at) => ({
+        ...row,
+        status: (['ACTIVE', 'RESTORED', 'EXPIRED'] as const)[at],
+      }));
+      open({ kind: 'many', rows });
+      const list = screen.getByTestId('review-eligibility');
+      expect(list).toHaveTextContent(T.willWrite(1, 2));
+      expect(list).toHaveTextContent(`${rows[0].code}: ${T.written}`);
+      expect(list).toHaveTextContent(`${rows[1].code}: ${T.notWritten(T.ended(L.status.RESTORED))}`);
+      expect(list).toHaveTextContent(`${rows[2].code}: ${T.notWritten(T.ended(L.status.EXPIRED))}`);
+      expect(api.post).not.toHaveBeenCalled();
+    });
+
+    it('says in the result in which state a refused row has ended', async () => {
+      const rows = rowsOf(1);
+      vi.mocked(api.post).mockResolvedValue({
+        data: { reviewed: [], refused: [{ id: 'e-1', code: 'STAY_REVIEW_ENTRY_ENDED', details: [{ status: 'RESTORED' }] }] },
+      });
+      open({ kind: 'many', rows });
+      await pickConclusion();
+      await userEvent.click(screen.getByTestId('review-dialog-confirm'));
+      expect(await screen.findByTestId('review-dialog-refused-row')).toHaveTextContent(
+        `${rows[0].code}: ${T.ended(L.status.RESTORED)}`,
+      );
+    });
+
     it('lists the rows that were refused with their reasons, and the others are told done', async () => {
       const rows = rowsOf(4);
       vi.mocked(api.post).mockResolvedValue({

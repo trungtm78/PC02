@@ -15,7 +15,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE, L
 import { today } from '@/lib/dates';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
-import { StayReviewPeriod } from '@/shared/enums/generated';
+import { StayEntryStatus, StayReviewPeriod } from '@/shared/enums/generated';
 import { explainStayError, stayCodeMessage } from '../errors';
 import {
   STAY_BULK_REVIEW_MAX_ROWS,
@@ -24,6 +24,7 @@ import {
   type StayReviewInput,
 } from '../review.api';
 import { STAY_FORM_DIRECTORY, useStayDirectory } from '../useStayChoices';
+import { BulkEligibilityList } from './BulkEligibilityList';
 
 const T = stayRegisterReview.dialog;
 
@@ -32,6 +33,8 @@ export interface ReviewRow {
   id: string;
   code: string;
   updatedAt: string;
+  /** As the list showed it: a row that has ended is said before anything is saved. */
+  status?: StayEntryStatus;
 }
 
 export type ReviewTarget = { kind: 'one'; entry: ReviewRow } | { kind: 'many'; rows: ReviewRow[] };
@@ -54,6 +57,17 @@ const PERIOD_OPTIONS: FKOption[] = Object.values(StayReviewPeriod).map((value) =
 }));
 
 const isCell = (field: unknown): field is Cell => field === 'reviewedOn' || field === 'conclusionId' || field === 'content';
+
+/** Why the row will not take a review; `null` when it will (the server judges every row again). */
+const endedRefusal = (status: StayEntryStatus | undefined): string | null =>
+  status === undefined || status === StayEntryStatus.ACTIVE ? null : T.ended(L.status[status]);
+
+/** The reason of a refused row: an ended one says in which state it ended. */
+function refusedReason({ code, details }: StayBulkReviewResult['refused'][number]): string {
+  const status = details?.find((detail) => typeof detail.status === 'string')?.status as StayEntryStatus | undefined;
+  const ended = code === 'STAY_REVIEW_ENTRY_ENDED' ? endedRefusal(status) : null;
+  return ended ?? stayCodeMessage(code) ?? L.unknownError;
+}
 
 export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialogProps) {
   const rows = target.kind === 'one' ? [target.entry] : target.rows;
@@ -192,7 +206,7 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
                   <li key={row.id} data-testid="review-dialog-refused-row" className="rounded bg-red-50 p-2 text-red-800">
                     <span className="font-medium">{codeOf(row.id)}</span>
                     {': '}
-                    {stayCodeMessage(row.code) ?? L.unknownError}
+                    {refusedReason(row)}
                   </li>
                 ))}
               </ul>
@@ -202,6 +216,22 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
       ) : (
         <div className="space-y-4 text-sm">
           {target.kind === 'many' && <p className="text-slate-600">{T.manyRule}</p>}
+          {target.kind === 'many' && rows.some((row) => row.status !== undefined) && (
+            <div data-testid="review-eligibility" className="space-y-2">
+              <p className="font-medium text-slate-700">
+                {T.willWrite(
+                  rows.filter((row) => endedRefusal(row.status) === null).length,
+                  rows.filter((row) => endedRefusal(row.status) !== null).length,
+                )}
+              </p>
+              <BulkEligibilityList
+                rows={rows}
+                refusal={(row) => endedRefusal(row.status)}
+                taken={T.written}
+                refused={T.notWritten}
+              />
+            </div>
+          )}
           <div data-testid="review-field-reviewedOn">
             <label className="block">
               <span className={LABEL_BASE}>

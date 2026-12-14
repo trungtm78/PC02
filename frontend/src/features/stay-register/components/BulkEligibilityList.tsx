@@ -4,15 +4,20 @@
  */
 import type { StayListItem } from '../types';
 
-interface Props {
-  rows: StayListItem[];
+interface Props<Row extends Pick<StayListItem, 'id' | 'code'>> {
+  rows: Row[];
   /** The line of a row: `refused` holds the reason when the command leaves the row. */
-  refusal: (row: StayListItem) => string | null;
+  refusal: (row: Row) => string | null;
   taken: string;
   refused: (reason: string) => string;
 }
 
-export function BulkEligibilityList({ rows, refusal, taken, refused }: Props) {
+export function BulkEligibilityList<Row extends Pick<StayListItem, 'id' | 'code'>>({
+  rows,
+  refusal,
+  taken,
+  refused,
+}: Props<Row>) {
   return (
     <ul data-testid="stay-bulk-eligibility" className="max-h-64 space-y-1 overflow-y-auto">
       {rows.map((row) => {
