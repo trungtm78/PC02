@@ -9,11 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import {
-  StayRecordKind,
-  StayRegisterKind,
-  type StayEntry,
-} from '@prisma/client';
+import { StayRecordKind, type StayEntry } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireAnyPermissions } from '../auth/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -106,12 +102,7 @@ export class StayCorrectionController {
     // The entry that went with it was one of the other register: its code is told only to who reads that (BR-18).
     const readsContinuation =
       done.removedContinuationCode !== null &&
-      (await this.governance.hasEntityPermission(
-        this.prisma,
-        user.id,
-        registerSubjectOf(StayRegisterKind.DISCONTINUATION),
-        'read',
-      ));
+      (await this.queries.mayBeToldRemovedContinuation({ id: user.id }, id));
     return {
       ...done,
       removedContinuationCode: readsContinuation

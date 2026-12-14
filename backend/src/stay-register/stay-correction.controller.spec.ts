@@ -24,9 +24,8 @@ describe('StayCorrectionController: "Huỷ ghi nhận hết thời hiệu"', () 
     async (reads, code) => {
       jest
         .spyOn(CaseGovernanceService.prototype, 'hasEntityPermission')
-        .mockImplementation((_db, _user, subject) =>
-          Promise.resolve(subject === 'DiscontinuationEntry' ? reads : true),
-        );
+        .mockResolvedValue(true);
+      const mayBeToldRemovedContinuation = jest.fn().mockResolvedValue(reads);
       const undo = {
         undoExpiry: jest.fn().mockResolvedValue({
           entry: { register: 'SUSPENSION', caseId: 'c-1' },
@@ -37,6 +36,7 @@ describe('StayCorrectionController: "Huỷ ghi nhận hết thời hiệu"', () 
         detail: jest
           .fn()
           .mockResolvedValue({ register: 'SUSPENSION', incidentId: null }),
+        mayBeToldRemovedContinuation,
       };
       const controller = new StayCorrectionController(
         undo as unknown as StayUndoService,
@@ -54,6 +54,11 @@ describe('StayCorrectionController: "Huỷ ghi nhận hết thời hiệu"', () 
       );
 
       expect(answered.removedContinuationCode).toBe(code);
+      // As the history tab judges it: the reader's reach in that register over the entry the continuation was made from.
+      expect(mayBeToldRemovedContinuation).toHaveBeenCalledWith(
+        { id: 'u-1' },
+        'e-1',
+      );
     },
   );
 });

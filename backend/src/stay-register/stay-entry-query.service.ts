@@ -1313,6 +1313,32 @@ export class StayEntryQueryService {
   }
 
   /**
+   * Whether the reader may be told the code of a continuation that an undo removed: it can no longer be read by anyone,
+   * so it is told to who reaches, in the discontinuation register, the custody of the entry it was made from, as the
+   * history of that entry tells it (BR-18).
+   */
+  async mayBeToldRemovedContinuation(
+    reader: StayReader,
+    originId: string,
+  ): Promise<boolean> {
+    const rows = await this.prisma.stayEntry.count({
+      where: {
+        AND: [
+          { id: originId },
+          await stayReadWhere(
+            this.prisma,
+            reader,
+            StayRegisterKind.DISCONTINUATION,
+            this.prisma,
+            { anyRegisterRows: true },
+          ),
+        ],
+      },
+    });
+    return rows > 0;
+  }
+
+  /**
    * One entry with its accused in order, archived or not; `ENTRY_NOT_FOUND` when it is not there or not for this
    * person to see, the same answer for both. The policy is computed even for an id that does not exist, which keeps
    * the work of the two paths close (not identical: the entry itself is only read when it exists).
