@@ -206,6 +206,14 @@ function comparable(value: unknown): string {
   if (value === undefined) return '__missing__';
   return canonicalJson(value);
 }
+/** A value that writes "nothing": what a form sends for a cell it shows blank. */
+function isEmptyValue(value: unknown): boolean {
+  return (
+    value === null ||
+    value === '' ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
 export function assertNativeFieldWrites(
   input: unknown,
   existing: unknown,
@@ -225,7 +233,12 @@ export function assertNativeFieldWrites(
       const next = [...path, key];
       if (names.has(key) || rawContainers.has(key)) {
         const old = atPath(existing, next);
-        if (comparable(desc.value) !== comparable(old))
+        // An empty value for a hidden field is refused whatever is stored: answering by the stored one would tell
+        // whether there is one.
+        if (
+          (names.has(key) && isEmptyValue(desc.value)) ||
+          comparable(desc.value) !== comparable(old)
+        )
           throw new ForbiddenException(`Protected native field write: ${key}`);
       } else visit(desc.value, next);
     }

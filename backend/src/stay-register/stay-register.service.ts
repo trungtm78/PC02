@@ -33,6 +33,7 @@ import { congNgay } from '../incidents/tinh-thoi-han';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
 import { computeLimitation, type LimitationYears } from './limitation';
+import { stayCellsHiddenFrom } from './stay-case-mask';
 import { nextStayCode } from './stay-entry-code';
 import {
   assertDecisionDateNotFuture,
@@ -1443,11 +1444,14 @@ export class StayRegisterService {
       },
       'RESTORE',
     );
-    assertLimitationNotExpired(
-      entry,
-      now,
-      (await readStaySettings(tx)).limitationYears,
-    );
+    // BR-18: what the person may not read is not checked against (BR-32 here, BR-05 below).
+    const unseen = await stayCellsHiddenFrom(tx, actor.id, entry);
+    if (!unseen('limitationEndsOn'))
+      assertLimitationNotExpired(
+        entry,
+        now,
+        (await readStaySettings(tx)).limitationYears,
+      );
 
     const restoreDecisionNumber = trimmed(input.decision.number);
     const restoreDecisionDate = calendarDay(input.decision.date);
@@ -1459,7 +1463,10 @@ export class StayRegisterService {
     // Filled, as just asserted.
     const decisionDay = restoreDecisionDate as Date;
     assertDecisionDateNotFuture('restoreDecisionDate', decisionDay, now);
-    assertRestoreNotBeforeSuspension(decisionDay, entry.decisionDate);
+    assertRestoreNotBeforeSuspension(
+      decisionDay,
+      unseen('decisionDate') ? null : entry.decisionDate,
+    );
     const restoreResult = input.decision.result ?? null;
 
     const ended = await tx.stayEntry.update({

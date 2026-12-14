@@ -7,7 +7,7 @@ import type {
   CaseStatus,
   StayEntry,
 } from '@prisma/client';
-import { LyDoKhongKhoiTo } from '@prisma/client';
+import { LyDoKhongKhoiTo, LyDoTamDinhChiVuAn } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import {
   ensurePermissions,
@@ -433,6 +433,42 @@ run(
     });
     const requestsOf = (caseId: string) =>
       scratch.db.caseActionRequest.findMany({ where: { caseId } });
+    /** Runs `during` with `field` of the case restricted: the pinned definition of the case. */
+    const restricted = async (
+      caseId: string,
+      field: string,
+      during: () => Promise<void>,
+    ) => {
+      const code = `${tag}-restricted-${randomUUID().slice(0, 8)}`;
+      const definition = await scratch.db.caseFieldDefinitionVersion.create({
+        data: {
+          code,
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          authorId: id.author,
+          contentHash: code,
+          definition: {
+            fields: [],
+            fieldPolicies: [{ key: field, sensitivity: 'RESTRICTED' }],
+          },
+        },
+      });
+      await scratch.db.case.update({
+        where: { id: caseId },
+        data: { fieldDefinitionVersionId: definition.id },
+      });
+      try {
+        await during();
+      } finally {
+        await scratch.db.case.update({
+          where: { id: caseId },
+          data: { fieldDefinitionVersionId: null },
+        });
+        await scratch.db.caseFieldDefinitionVersion.delete({
+          where: { id: definition.id },
+        });
+      }
+    };
     /** What a refused command was refused with: the code of the register and its details. */
     const refusal = async (promise: Promise<unknown>) => {
       const error = await promise.then(
@@ -1607,6 +1643,22 @@ run(
         expect((await stored(caseId)).status).toBe('DINH_CHI');
       });
 
+      // BR-18: nothing over an empty column is what the server worked out, not a write anybody asked for.
+      it('an action that leaves an empty restricted column empty is not refused', async () => {
+        const { caseId, documentId } = await fixture('TAM_DINH_CHI', null);
+        const target = await fixture('TAM_DINH_CHI', null);
+        await restricted(caseId, 'investigationPhase', async () => {
+          await through(
+            caseId,
+            documentId,
+            'DISCONTINUE_SUSPENDED',
+            target.caseId,
+            onGround,
+          );
+        });
+        expect((await stored(caseId)).status).toBe('DINH_CHI');
+      });
+
       it.each([
         ['DANG_DIEU_TRA', 'INITIAL'],
         ['DINH_CHI', null],
@@ -2329,6 +2381,162 @@ run(
           });
         }
       });
+
+      // BR-18: the door compares a restoration with cells of the entry; a refusal would tell the hidden one.
+      it.each([
+        [
+          'ngayTamDinhChi',
+          { decisionDate: new Date('2026-12-01T00:00:00.000Z') },
+          STAY_ERROR.RESTORE_DATE_BEFORE_DECISION,
+        ],
+        [
+          'ngayHetThoiHieu',
+          {
+            limitationMode: 'MANUAL' as const,
+            limitationEndsOn: new Date('2000-01-01T00:00:00.000Z'),
+            limitationAdjustReason: 'Synthetic adjustment',
+          },
+          STAY_ERROR.RESTORE_LIMITATION_EXPIRED,
+        ],
+      ])(
+        'a restoration is answered alike whatever the hidden %s is',
+        async (field, stored, refusal) => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          const [entry] = await entriesOf(caseId);
+          await scratch.db.stayEntry.update({
+            where: { id: entry.id },
+            data: stored,
+          });
+          await restricted(caseId, field, async () => {
+            const requestId = await draft(
+              caseId,
+              documentId,
+              'RESTORE_SUSPENDED',
+              target.caseId,
+            );
+            const grant = await scratch.db.caseGovernanceGrant.create({
+              data: {
+                caseId,
+                granteeId: id.author,
+                capabilities: ['read_sensitive'],
+                startsAt: new Date('2020-01-01T00:00:00.000Z'),
+                createdById: id.reviewer,
+              },
+            });
+            try {
+              await expect(submit(caseId, requestId)).rejects.toMatchObject({
+                code: refusal,
+              });
+            } finally {
+              await scratch.db.caseGovernanceGrant.delete({
+                where: { id: grant.id },
+              });
+            }
+            await submit(caseId, requestId);
+            await review(caseId, requestId, true);
+            await execute(caseId, requestId);
+          });
+          const [closed] = await entriesOf(caseId);
+          expect(closed.status).toBe('RESTORED');
+        },
+      );
+
+      // BR-18: the register group writes the case, so it is held to the field policy like any write of the case.
+      it.each([
+        ['capDoToiPham', () => ({ severity: 'IT_NGHIEM_TRONG' })],
+        ['ngayXayRa', () => ({ occurredOn: '2019-01-02' })],
+        ['assignedTeamId', () => ({ assignedTeamId: id.team })],
+        ['investigatorId', () => ({ custodyOfficerId: id.investigator })],
+        ['lyDoTamDinhChiVuAn', () => ({})],
+      ] as [string, () => Record<string, string>][])(
+        'the register group cannot write %s for who may not read it, right or wrong',
+        async (field, group) => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const code = `${tag}-group-${field}`;
+          const definition = await scratch.db.caseFieldDefinitionVersion.create(
+            {
+              data: {
+                code,
+                status: 'PUBLISHED',
+                publishedAt: new Date(),
+                authorId: id.author,
+                contentHash: code,
+                definition: {
+                  fields: [],
+                  fieldPolicies: [{ key: field, sensitivity: 'RESTRICTED' }],
+                },
+              },
+            },
+          );
+          // The case already holds what the group sends: accepting it would confirm a guess.
+          await scratch.db.case.update({
+            where: { id: caseId },
+            data: {
+              fieldDefinitionVersionId: definition.id,
+              capDoToiPham: 'IT_NGHIEM_TRONG',
+              ngayXayRa: new Date('2019-01-02T00:00:00.000Z'),
+            },
+          });
+          try {
+            const requestId = await draft(
+              caseId,
+              documentId,
+              'SUSPEND_INITIAL',
+              target.caseId,
+              id.author,
+              {
+                register: {
+                  ...group(),
+                  ...(field === 'lyDoTamDinhChiVuAn' && {
+                    reasonCodes: [Object.values(LyDoTamDinhChiVuAn)[0]],
+                  }),
+                },
+              },
+            );
+            const before = await stored(caseId);
+            await expect(submit(caseId, requestId)).rejects.toMatchObject({
+              status: 403,
+              message: `Protected native field write: ${field}`,
+            });
+            expect(await stored(caseId)).toEqual(before);
+            expect(await entriesOf(caseId)).toEqual([]);
+            // With sensitive access to this case the same action goes through.
+            const grant = await scratch.db.caseGovernanceGrant.create({
+              data: {
+                caseId,
+                granteeId: id.author,
+                capabilities: ['read_sensitive'],
+                startsAt: new Date('2020-01-01T00:00:00.000Z'),
+                createdById: id.reviewer,
+              },
+            });
+            try {
+              await submit(caseId, requestId);
+            } finally {
+              await scratch.db.caseGovernanceGrant.delete({
+                where: { id: grant.id },
+              });
+            }
+          } finally {
+            await scratch.db.case.update({
+              where: { id: caseId },
+              data: { fieldDefinitionVersionId: null },
+            });
+            await scratch.db.caseFieldDefinitionVersion.delete({
+              where: { id: definition.id },
+            });
+          }
+        },
+      );
 
       it('the door refusing what the group names refuses the submission, and later the execution takes back everything: case, decision, history, request, entry', async () => {
         const { caseId, documentId } = await fixture(

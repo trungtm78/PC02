@@ -83,6 +83,26 @@ describe('CG-FP01 native132 governed sensitivity', () => {
       assertNativeFieldWrites({ cccdCungCap: 'new' }, existing, policies, true),
     ).not.toThrow();
   });
+  it('answers an empty value sent for a hidden field alike, whether or not one is stored', () => {
+    for (const sent of [null, '', []])
+      for (const stored of ['123', null, '', [], undefined])
+        expect(() =>
+          assertNativeFieldWrites(
+            { cccdCungCap: sent },
+            { cccdCungCap: stored },
+            policies,
+            false,
+          ),
+        ).toThrow('Protected native field write: cccdCungCap');
+    expect(() =>
+      assertNativeFieldWrites(
+        { cccdCungCap: null },
+        { cccdCungCap: null },
+        policies,
+        true,
+      ),
+    ).not.toThrow();
+  });
   it('exportable false remains enforced for a sensitive business actor', () => {
     const p: NativeFieldPolicy[] = [
       { key: 'cccdCungCap', sensitivity: 'NORMAL', exportable: false },

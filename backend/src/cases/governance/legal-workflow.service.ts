@@ -67,6 +67,26 @@ import {
 import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
 type Tx = Prisma.TransactionClient;
+/** What the register group of an action writes, by the field of the case each value is (or mirrors). Only what is sent. */
+function registerGroupWrites(plan: LegalActionPlan): Record<string, unknown> {
+  const group = plan.register;
+  if (!group) return {};
+  const { severity, occurredOn, assignedTeamId, custodyOfficerId } =
+    group.fields;
+  const reasons =
+    plan.stayRegister?.register === 'SUSPENSION' && group.reasonCodes?.length
+      ? group.reasonCodes
+      : null;
+  return Object.fromEntries(
+    Object.entries({
+      capDoToiPham: severity,
+      ngayXayRa: occurredOn,
+      assignedTeamId,
+      investigatorId: custodyOfficerId,
+      lyDoTamDinhChiVuAn: reasons,
+    }).filter(([, value]) => value !== null && value !== undefined),
+  );
+}
 /** What a rule version says of an action; `undefined` when it does not name it (a draft may not be well formed). */
 function namedAction(
   definition: unknown,
@@ -799,25 +819,47 @@ export class LegalWorkflowService {
       });
       if (!schema || !isPublishedFieldSchema(schema))
         throw new ForbiddenException('Pinned field policy unavailable');
+      const sensitive = await this.core.hasSensitiveAccess(
+        tx,
+        record.id,
+        actor,
+      );
+      const policies =
+        (schema.definition as unknown as FieldDefinition).fieldPolicies ?? [];
+      // BR-18, the register group. Compared with nothing: a value sent for a restricted field is refused whether or not
+      // it is the stored one, which accepting it would confirm.
       assertNativeFieldWrites(
-        {
-          status: plan.status,
-          investigationPhase: plan.investigationPhase,
-          deadline: deadlineEffect.deadline,
-          ...(row.actionCode === 'CLASSIFY_SENSITIVITY'
-            ? { sensitivity: payload.sensitivity }
-            : {}),
-          ...machMocGiaiQuyet(
-            'case',
-            record.status,
-            plan.status,
-            record.ngayGiaiQuyet,
-            plan.decision.effectiveDate,
+        registerGroupWrites(plan),
+        {},
+        policies,
+        sensitive,
+      );
+      const own = {
+        status: plan.status,
+        investigationPhase: plan.investigationPhase,
+        deadline: deadlineEffect.deadline,
+        ...(row.actionCode === 'CLASSIFY_SENSITIVITY'
+          ? { sensitivity: payload.sensitivity }
+          : {}),
+        ...machMocGiaiQuyet(
+          'case',
+          record.status,
+          plan.status,
+          record.ngayGiaiQuyet,
+          plan.decision.effectiveDate,
+        ),
+      };
+      // Worked out by the server, not sent: nothing over an empty column writes nothing and is not asked of the policy.
+      assertNativeFieldWrites(
+        Object.fromEntries(
+          Object.entries(own).filter(
+            ([key, value]) =>
+              value !== null || record[key as keyof Case] !== null,
           ),
-        },
+        ),
         record,
-        (schema.definition as unknown as FieldDefinition).fieldPolicies ?? [],
-        await this.core.hasSensitiveAccess(tx, record.id, actor),
+        policies,
+        sensitive,
       );
     }
     return { plan, payload, rule, deadlineEffect };

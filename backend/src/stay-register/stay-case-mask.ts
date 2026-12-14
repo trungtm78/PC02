@@ -327,3 +327,23 @@ export function stayCaseMask(
 ): Promise<StayCaseMask> {
   return stayCasePolicy(prisma, actorId, register, client).maskOf(caseIds);
 }
+
+/**
+ * Which cells of `entry` the person `actorId` may not read, asked inside the transaction of a write on its record. What
+ * such a write checks against one of them is not checked: the refusal would tell the value.
+ */
+export async function stayCellsHiddenFrom(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  entry: { register: StayRegisterKind; caseId: string | null },
+): Promise<(cell: StayCell) => boolean> {
+  // `tx` reads everything the mask asks: the service is only what the case policy is built from.
+  const mask = await stayCaseMask(
+    tx as unknown as PrismaService,
+    actorId,
+    entry.register,
+    [entry.caseId],
+    tx,
+  );
+  return (cell) => mask.hides(entry.caseId, cell);
+}
