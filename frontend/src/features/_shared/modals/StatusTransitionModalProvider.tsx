@@ -34,6 +34,8 @@ const INPUT_BASE =
   "block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100";
 const LABEL_BASE = "block text-sm font-medium text-slate-700 mb-1";
 const T = incidentStatus.transition;
+/** The statuses that end a suspension because the limitation has run out (L6.3). */
+const EXPIRY_STATUSES = ["TDC_HET_THOI_HIEU", "TDC_HTH_KHONG_KT"];
 
 function getValidTransitions(currentStatus: string): string[] {
   const commandOnly = new Set(["DA_CHUYEN_VU_AN", "DA_NHAP_VU_KHAC"]);
@@ -136,11 +138,11 @@ export function StatusTransitionModalProvider({
   };
 
   const requiresLyDo = targetStatus === "KHONG_KHOI_TO";
-  const requiresDecision = [
-    "DA_PHAN_CONG",
-    "KHONG_KHOI_TO",
-    "PHUC_HOI_NGUON_TIN",
-  ].includes(targetStatus);
+  // The two expiry statuses are recorded in the register with the decision: the server refuses them without it.
+  const recordsExpiry = EXPIRY_STATUSES.includes(targetStatus);
+  const requiresDecision =
+    recordsExpiry ||
+    ["DA_PHAN_CONG", "KHONG_KHOI_TO", "PHUC_HOI_NGUON_TIN"].includes(targetStatus);
   // The required cells left empty, in the order the dialog shows them: what locks "Xác nhận" is also what it says.
   const missing = [
     requiresDecision && !decisionNumber.trim() && T.fields.decisionNumber,
@@ -255,8 +257,9 @@ export function StatusTransitionModalProvider({
                     />
                   </label>
                   <label className={LABEL_BASE}>
-                    Căn cứ / nội dung quyết định
+                    {recordsExpiry ? T.expiry.basis : "Căn cứ / nội dung quyết định"}
                     <textarea
+                      data-testid="transition-basis"
                       className={INPUT_BASE}
                       value={canCu}
                       onChange={(e) => setCanCu(e.target.value)}
@@ -307,6 +310,14 @@ export function StatusTransitionModalProvider({
                 {validOptions.length === 0 && (
                   <p className="mt-1 text-xs text-amber-600">
                     Trạng thái hiện tại không có phép chuyển tiếp.
+                  </p>
+                )}
+                {recordsExpiry && (
+                  <p
+                    data-testid="transition-expiry-notice"
+                    className="mt-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900"
+                  >
+                    {T.expiry.notice}
                   </p>
                 )}
                 {targetStatus === "PHUC_HOI_NGUON_TIN" && (

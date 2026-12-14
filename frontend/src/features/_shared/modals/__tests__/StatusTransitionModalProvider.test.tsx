@@ -12,6 +12,7 @@ import { MemoryRouter } from "react-router-dom";
 import { StatusTransitionModalProvider } from "../StatusTransitionModalProvider";
 import { useStatusTransitionModal } from "../StatusTransitionModalContext";
 import { stayRegister } from "@/locales/stayRegister.vi";
+import { incidentStatus } from "@/locales/incidentStatus.vi";
 
 // CatalogSelect (dùng trong modal) gọi useQuery → cần QueryClient (như app thật ở root).
 function renderWithQC(ui: ReactElement) {
@@ -362,6 +363,47 @@ describe("StatusTransitionModalProvider", () => {
     expect(screen.queryByTestId("transition-restore-notice")).not.toBeInTheDocument();
   });
 
+  // The register records the expiry with the decision (L6.3, BR-12): the server answers 400 without its number and date,
+  // so this dialog explains what the two statuses do and asks for both before it sends anything (I-3).
+  it.each(["TDC_HET_THOI_HIEU", "TDC_HTH_KHONG_KT"])(
+    "choosing %s explains the recording of the expiry and asks for the decision number and date",
+    async (target) => {
+      openOn("TAM_DINH_CHI");
+      expect(screen.queryByTestId("transition-expiry-notice")).not.toBeInTheDocument();
+      // Changing the target takes the explanation away; choosing it again brings it back.
+      chooseTarget(target);
+      chooseTarget("PHUC_HOI_NGUON_TIN");
+      expect(screen.queryByTestId("transition-expiry-notice")).not.toBeInTheDocument();
+      chooseTarget(target);
+      const notice = screen.getByTestId("transition-expiry-notice");
+      expect(notice).toHaveTextContent(incidentStatus.transition.expiry.notice);
+      expect(notice).toHaveTextContent("Sổ tạm đình chỉ");
+      const confirm = screen.getByTestId("btn-confirm-transition");
+      expect(confirm).toBeDisabled();
+      expect(screen.getByTestId("transition-missing")).toHaveTextContent(
+        "Còn thiếu: Số quyết định, Ngày quyết định.",
+      );
+      fireEvent.change(screen.getByTestId("transition-decision-number"), { target: { value: "99/QĐ-HTH" } });
+      fireEvent.change(screen.getByTestId("transition-decision-date"), { target: { value: "2026-01-04" } });
+      fireEvent.change(screen.getByTestId("transition-basis"), { target: { value: "Hết thời hiệu theo Điều 27" } });
+      expect(confirm).not.toBeDisabled();
+      await act(async () => {
+        fireEvent.click(confirm);
+      });
+      expect(patchMock).toHaveBeenCalledTimes(1);
+      expect(patchMock).toHaveBeenCalledWith(
+        "/incidents/I1/status",
+        expect.objectContaining({
+          status: target,
+          decisionNumber: "99/QĐ-HTH",
+          decisionDate: "2026-01-04",
+          canCu: "Hết thời hiệu theo Điều 27",
+          expectedUpdatedAt: "2026-01-01T00:00:00Z",
+        }),
+      );
+    },
+  );
+
   it("a locked Xác nhận looks locked and the missing cells are named (BH-11)", () => {
     openOn("TAM_DINH_CHI");
     const confirm = screen.getByTestId("btn-confirm-transition");
@@ -457,12 +499,20 @@ describe("StatusTransitionModalProvider", () => {
 
     expect(screen.getByTestId("status-transition-modal")).toHaveTextContent("Trạng thái hiện tại: Tạm đình chỉ");
     chooseTarget("TDC_HET_THOI_HIEU");
+    // The server refuses the two expiry statuses without the decision: this dialog asks for it (I-3).
+    fireEvent.change(screen.getByTestId("transition-decision-number"), { target: { value: "99/QĐ-HTH" } });
+    fireEvent.change(screen.getByTestId("transition-decision-date"), { target: { value: "2026-01-04" } });
     await act(async () => {
       fireEvent.click(screen.getByTestId("btn-confirm-transition"));
     });
     expect(patchMock).toHaveBeenLastCalledWith(
       "/incidents/I1/status",
-      expect.objectContaining({ status: "TDC_HET_THOI_HIEU", expectedUpdatedAt: "2026-01-03T00:00:00Z" }),
+      expect.objectContaining({
+        status: "TDC_HET_THOI_HIEU",
+        expectedUpdatedAt: "2026-01-03T00:00:00Z",
+        decisionNumber: "99/QĐ-HTH",
+        decisionDate: "2026-01-04",
+      }),
     );
   });
 

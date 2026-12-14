@@ -28,6 +28,12 @@ export const incidentStatus = {
       reasonNotProsecuted: 'Lý do không khởi tố',
     },
     missing: (names: string[]) => `Còn thiếu: ${names.join(', ')}.`,
+    /** The two expiry statuses record the expiry in the register with the decision (L6.3, BR-12): said before it is asked. */
+    expiry: {
+      notice:
+        'Đây là ghi nhận hết thời hiệu: bản ghi đang hiệu lực trong Sổ tạm đình chỉ được kết thúc với kết quả bạn chọn cùng quyết định bạn nhập, và Vụ việc đổi trạng thái trong cùng một lần. Chỉ ghi nhận được khi thời hiệu đã qua; nếu hệ thống chưa tính được thời hiệu thì ghi lý do vào ô bên dưới. Cần số và ngày quyết định.',
+      basis: 'Căn cứ / lý do (bắt buộc khi hệ thống chưa tính được thời hiệu)',
+    },
     /** The older way to restore a suspended incident (BR-31): where the incident really goes. */
     restores:
       'Đây là phục hồi: Vụ việc trở về trạng thái trước khi tạm đình chỉ (không dừng ở “Phục hồi nguồn tin”) và bản ghi đang hiệu lực trong Sổ tạm đình chỉ được đóng. Trạng thái trước là Quá hạn hoặc không rõ thì về Đã phân công khi có điều tra viên, chưa có thì về Đang xác minh.',
