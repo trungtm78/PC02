@@ -12,6 +12,7 @@ export const stayRegisterHistory = {
   empty: 'Bản ghi chưa có thay đổi nào được ghi lại.',
   truncated: (count: number) => `Chỉ hiện ${count.toLocaleString('vi-VN')} thay đổi gần nhất.`,
   unknownPerson: 'Không rõ người thực hiện',
+  openOtherEntry: (code: string) => `Mở bản ghi ${code}`,
   /** A value the person may not read, and a value that is no longer there. */
   restricted: 'Ô này bị giới hạn xem: không hiện giá trị.',
   blank: '(trống)',

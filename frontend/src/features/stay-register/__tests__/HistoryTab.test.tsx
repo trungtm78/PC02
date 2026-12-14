@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { stayRegisterHistory as T } from '@/locales/stayRegisterHistory.vi';
@@ -36,9 +37,11 @@ const answer = (items: StayHistoryItem[], truncated = false) =>
 function show(register: StayRegisterKind = StayRegisterKind.SUSPENSION, updatedAt = '2026-12-10T03:00:00.000Z') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const element = (stamp: string) => (
-    <QueryClientProvider client={client}>
-      <HistoryTab entryId="e-1" register={register} updatedAt={stamp} />
-    </QueryClientProvider>
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <HistoryTab entryId="e-1" register={register} updatedAt={stamp} />
+      </QueryClientProvider>
+    </MemoryRouter>
   );
   const view = render(element(updatedAt));
   return { ...view, stamp: (next: string) => view.rerender(element(next)) };
@@ -49,6 +52,18 @@ const rows = async () => (await screen.findAllByTestId('stay-history-row')).map(
 describe('HistoryTab', () => {
   beforeEach(() => {
     vi.mocked(api.get).mockReset();
+  });
+
+  it('opens the other entry of a merge from its row, and offers nothing when the server did not name it (AC-68)', async () => {
+    answer([
+      item({ id: 'c-2', kind: 'MERGE', newValue: { role: 'TARGET', entryId: 'e-9', code: 'TDC-2026-00009' } }),
+      item({ id: 'c-1', kind: 'UNMERGE', newValue: { role: 'TARGET' } }),
+    ]);
+    show(StayRegisterKind.DISCONTINUATION);
+    await rows();
+
+    expect(screen.getByRole('link', { name: T.openOtherEntry('TDC-2026-00009') })).toHaveAttribute('href', '/so-dinh-chi/e-9');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
   it('reads the history of the entry from the server, once', async () => {

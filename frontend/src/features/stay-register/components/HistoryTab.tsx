@@ -6,7 +6,8 @@
  * cell the person may not read is named without its value.
  */
 import { useQuery } from '@tanstack/react-query';
-import { BTN_SECONDARY } from '@/constants/styles';
+import { Link } from 'react-router-dom';
+import { A11Y_FOCUS_RING, BTN_SECONDARY } from '@/constants/styles';
 import { formatVNDate, formatVNDateTime } from '@/lib/dates';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterHistory as T } from '@/locales/stayRegisterHistory.vi';
@@ -17,6 +18,7 @@ import {
   stayHistoryApi,
   type StayHistoryItem,
 } from '../history.api';
+import { STAY_PATHS } from '../menu';
 
 interface Props {
   entryId: string;
@@ -117,6 +119,20 @@ function describe(row: StayHistoryItem, register: StayRegisterKind): { title: st
   }
 }
 
+/**
+ * The other entry of a merge or of its undo, opened from the history (AC-68: the merged entry leaves the default list).
+ * The server names it only to a person who may read it.
+ */
+function OtherEntryLink({ row, register }: { row: StayHistoryItem; register: StayRegisterKind }) {
+  const { entryId, code } = record(row.newValue);
+  if ((row.kind !== 'MERGE' && row.kind !== 'UNMERGE') || typeof entryId !== 'string' || typeof code !== 'string') return null;
+  return (
+    <Link className={`mt-1 inline-block text-blue-700 underline ${A11Y_FOCUS_RING}`} to={STAY_PATHS[register].view(entryId)}>
+      {T.openOtherEntry(code)}
+    </Link>
+  );
+}
+
 export function HistoryTab({ entryId, register, updatedAt }: Props) {
   const history = useQuery({
     queryKey: STAY_HISTORY_QUERY_KEYS.of(entryId, updatedAt),
@@ -158,6 +174,7 @@ export function HistoryTab({ entryId, register, updatedAt }: Props) {
               <p className="font-medium text-slate-800">{title}</p>
               {detail && <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{detail}</p>}
               {row.reason && !row.restricted && <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{T.reason(row.reason)}</p>}
+              <OtherEntryLink row={row} register={register} />
               <p className="mt-1 text-xs text-slate-500">
                 {formatVNDateTime(row.at)} · {personOf(row.by)}
               </p>
