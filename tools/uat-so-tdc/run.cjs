@@ -25,6 +25,10 @@ const db = L.database();
 L.readAccounts(db.name);
 const BASE = `http://127.0.0.1:${API_PORT}/api/v1`;
 const WEB = `http://127.0.0.1:${WEB_PORT}`;
+// One offset for the server and for the baseline harness: started at different moments, each would otherwise run its own
+// clock, seconds apart, and a duration measured across the two would be wrong.
+const NOW = '2026-12-11T09:00:00+07:00';
+process.env.UAT_CLOCK_OFFSET_MS = String(Date.parse(NOW) - Date.now());
 
 const free = (port) =>
   new Promise((resolve) => {
@@ -71,7 +75,7 @@ const run = (script, env, args = []) =>
     {
       cwd: L.BACKEND,
       stdio: ['ignore', log, log],
-      env: { ...process.env, DATABASE_URL: db.url, PORT: String(API_PORT), THROTTLE_DISABLE: 'true', FEATURE_FLAG_CACHE_TTL_MS: '1000', NODE_ENV: 'development', UAT_FAKE_NOW: '2026-12-11T09:00:00+07:00' },
+      env: { ...process.env, DATABASE_URL: db.url, PORT: String(API_PORT), THROTTLE_DISABLE: 'true', FEATURE_FLAG_CACHE_TTL_MS: '1000', NODE_ENV: 'development', UAT_FAKE_NOW: NOW },
     },
   );
   let web = null;

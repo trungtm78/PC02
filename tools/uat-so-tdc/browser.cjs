@@ -488,7 +488,10 @@ async function launch() {
     await tid(page, 'stay-form').waitFor();
     s.check('the band opens the right entry', page.url().includes(e.id), page.url());
     await page.waitForTimeout(800);
-    s.check('the entry has a link back to VV-PC-1', (await page.locator('a[href*="/vu-viec/uat-inc-VV-PC-1"]').count()) > 0);
+    const back = page.locator('a[href*="/vu-viec/uat-inc-VV-PC-1"]');
+    if (!s.check('the entry has a link back to VV-PC-1', await shows(back, 5000), await textOf(tid(page, 'stay-source-record')))) return;
+    await back.first().click();
+    s.check('the link opens the incident', await shows(tid(page, 'incident-current-status'), 30000) && page.url().includes('uat-inc-VV-PC-1'), page.url());
   });
 
   await web('SDC-03-07', 'without any right on the register: suspension works, no link and no band', async (s) => {
@@ -1057,7 +1060,7 @@ async function launch() {
     s.check('after confirming: the list with a notice', await shows(tid(page, 'stay-list-notice')) && /xoá|xóa/i.test(await notices(page)), await notices(page));
     s.check('the entry and its accused and reviews are gone', (await countEntries(`"id" = $1`, [id])) === 0);
     for (const kind of ['INCIDENT', 'CASE']) {
-      await goList(page, `?loai=${kind}&${await allStatuses()}`);
+      await goList(page, `?stdc_loai=${kind}&${await allStatuses()}`);
       s.check(`not listed on the tab ${kind} with every status`, (await rowOf(page, id).count()) === 0 && !(await textOf(tid(page, 'stay-list-table'))).includes(entry.code));
     }
     await page.goto(`${LIST}/${id}`);
@@ -1071,7 +1074,7 @@ async function launch() {
   async function searchBoth(page, words) {
     const found = [];
     for (const kind of ['INCIDENT', 'CASE']) {
-      await goList(page, `?loai=${kind}&${await allStatuses()}`);
+      await goList(page, `?stdc_loai=${kind}&${await allStatuses()}`);
       const box = tid(page, 'stay-search').locator('input[role="combobox"]');
       await box.fill(words);
       const answered = page.waitForResponse((r) => r.url().includes('/stay-register/entries?') && r.url().includes(`recordKind=${kind}`) && r.url().includes('tk='));
@@ -1126,14 +1129,14 @@ async function launch() {
     const tt1 = await s.person('tt1');
     const byLeader = await searchBoth(tt1, hc.code);
     s.check('tt1 finds R-HC by its code', byLeader.includes(hc.id), { code: hc.code, id: hc.id, found: byLeader });
-    await goList(tt1, `?loai=CASE&${await allStatuses()}`);
+    await goList(tt1, `?stdc_loai=CASE&${await allStatuses()}`);
     const seenByLeader = await kindCount(tt1, 'Vụ án');
     const page = await s.person('cb1');
     for (const words of [hc.code, hc.decisionNumber]) {
       const found = await searchBoth(page, words);
       s.check(`cb1 searching "${words}" does not find R-HC`, !found.includes(hc.id), found);
     }
-    await goList(page, `?loai=CASE&${await allStatuses()}`);
+    await goList(page, `?stdc_loai=CASE&${await allStatuses()}`);
     const seenByOfficer = await kindCount(page, 'Vụ án');
     // The entries on restricted cases inside the units of T1 that cb1 cannot read and tt1 can: R-HC alone (R-HC-2 neither).
     s.check('the count of the tab "Vụ án" of cb1 is smaller than that of tt1 by exactly 1', seenByLeader !== null && seenByOfficer === seenByLeader - 1, { tt1: seenByLeader, cb1: seenByOfficer });
