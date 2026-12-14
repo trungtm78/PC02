@@ -349,6 +349,7 @@ export const stayRegister = {
     subtitleNew: 'Mã bản ghi được cấp khi lưu',
     /** What the source record was before it entered the register, and which time this is (BR-04, BR-07). */
     previousStatus: (status: string) => `Trạng thái trước: ${status}`,
+    previousPhase: (phase: string) => `Giai đoạn trước: ${phase}`,
     sequenceNo: (times: number) => `Lần thứ ${times}`,
     status: (status: string) => `Trạng thái: ${status}`,
     source: (source: string) => `Nguồn: ${source}`,
@@ -855,6 +856,13 @@ export const stayRegister = {
       DISCONTINUE_SUSPENDED: 'Đình chỉ vụ án tạm đình chỉ (căn cứ khác thời hiệu)',
       DISCONTINUE_EXPIRED: 'Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu',
       REVIEW_EXPIRY: 'Vụ án tạm đình chỉ hết thời hiệu',
+      // The actions that will open an entry: the label is on the case only, as long as there is no entry yet.
+      SUSPEND_INITIAL: 'Tạm đình chỉ điều tra vụ án',
+      SUSPEND_RESTORED: 'Tạm đình chỉ đối với vụ án phục hồi',
+      SUSPEND_REINVESTIGATION: 'Tạm đình chỉ vụ án đối với án điều tra lại',
+      DISCONTINUE_INITIAL: 'Đình chỉ điều tra vụ án',
+      DISCONTINUE_RESTORED: 'Đình chỉ vụ án đối với vụ án phục hồi',
+      DISCONTINUE_REINVESTIGATION: 'Đình chỉ vụ án đối với án điều tra lại',
     } as Record<string, string>,
     expiryConfirmed: 'Đã xác nhận hết thời hiệu',
     expiryConfirmedNext:

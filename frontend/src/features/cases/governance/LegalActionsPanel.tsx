@@ -283,7 +283,15 @@ export function LegalActionsPanel({
           {stayRegister.caseLink.openExisting(command.entryLink.code)}
         </Link>
       )}
-      <CaseRegisterLink caseId={caseId} includeEnded={request?.status === "EXECUTED"} />
+      <CaseRegisterLink
+        caseId={caseId}
+        includeEnded={request?.status === "EXECUTED"}
+        requests={data.requests.map((row) => ({
+          id: String(row.id),
+          actionCode: String(row.actionCode),
+          status: String(row.status),
+        }))}
+      />
       {fromRegister && (
         <p data-testid="legal-from-register" role="status" className="text-sm text-blue-800">
           {stayRegister.caseLink.openFromRegister}

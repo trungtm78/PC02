@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayEntryStatus, StayRegisterKind } from '@/shared/enums/generated';
+import { api } from '@/lib/api';
 import { stayRegisterApi } from '../api';
 import { CaseRegisterLink } from '../components/CaseRegisterLink';
 import { legalActionAddress } from '../components/legalActionAddress';
@@ -18,6 +19,7 @@ const allowed = vi.hoisted(() => ({ suspension: true, discontinuation: false }))
 vi.mock('../useRegisterLink', () => ({
   useCanOpenRegister: (register: string) => (register === 'SUSPENSION' ? allowed.suspension : allowed.discontinuation),
 }));
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>();
   return { ...real, stayRegisterApi: { ...real.stayRegisterApi, list: vi.fn() } };
@@ -34,7 +36,7 @@ const entry = (over: Record<string, unknown> = {}) => ({
 });
 const page = (items: unknown[]) => ({ items, total: items.length, page: 1, pageSize: 20 });
 
-function renderLink(props: { includeEnded?: boolean } = {}) {
+function renderLink(props: Partial<Parameters<typeof CaseRegisterLink>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -49,9 +51,15 @@ const listed = (bySuspension: unknown[], byDiscontinuation: unknown[] = []) =>
     page(query.register === StayRegisterKind.SUSPENSION ? bySuspension : byDiscontinuation) as never,
   );
 
+/** What the legal actions of the case answer: the requests of the case, newest first. */
+const filed = (...requests: Record<string, unknown>[]) =>
+  vi.mocked(api.get).mockResolvedValue({ data: { success: true, data: { requests, decisions: [] } } } as never);
+
 describe('CaseRegisterLink', () => {
   beforeEach(() => {
     vi.mocked(stayRegisterApi.list).mockReset();
+    vi.mocked(api.get).mockReset();
+    filed();
     allowed.suspension = true;
     allowed.discontinuation = false;
   });
@@ -136,6 +144,70 @@ describe('CaseRegisterLink', () => {
     renderLink();
     expect(await screen.findByTestId('case-register-link-e-2')).toHaveTextContent(L.caseLink.discontinued('DC-2026-0002'));
     expect(screen.getByTestId('case-register-link-e-1')).toBeInTheDocument();
+  });
+});
+
+/** An action that will open an entry has none to carry its label: the case itself says it waits (L2 step 7). */
+describe('CaseRegisterLink: an action that waits and has no entry yet', () => {
+  beforeEach(() => {
+    vi.mocked(stayRegisterApi.list).mockReset();
+    vi.mocked(api.get).mockReset();
+    allowed.suspension = true;
+    allowed.discontinuation = false;
+    listed([]);
+  });
+
+  it.each(['SUBMITTED', 'APPROVED'])('says "Đang chờ duyệt: <action>" for a %s suspension, with the way to it', async (status) => {
+    filed({ id: 'req-1', actionCode: 'SUSPEND_INITIAL', status });
+    renderLink();
+    expect(await screen.findByTestId('pending-action')).toHaveTextContent(
+      L.pending.label(L.pending.actionNames.SUSPEND_INITIAL),
+    );
+    expect(L.pending.actionNames.SUSPEND_INITIAL).toBe('Tạm đình chỉ điều tra vụ án');
+    expect(screen.getByTestId('pending-action-open')).toHaveAttribute('href', legalActionAddress('case-1', 'req-1'));
+    expect(api.get).toHaveBeenCalledWith('/cases/case-1/actions');
+  });
+
+  it.each(['DRAFT', 'REJECTED', 'EXECUTED'])('says nothing for a %s request', async (status) => {
+    filed({ id: 'req-1', actionCode: 'SUSPEND_INITIAL', status });
+    renderLink();
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(screen.queryByTestId('pending-action')).toBeNull();
+  });
+
+  it('leaves the actions that label an entry to their entry, and ignores actions that touch no register', async () => {
+    filed(
+      { id: 'req-1', actionCode: 'RESTORE_SUSPENDED', status: 'SUBMITTED' },
+      { id: 'req-2', actionCode: 'CONCLUDE_INITIAL', status: 'SUBMITTED' },
+    );
+    renderLink();
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(screen.queryByTestId('pending-action')).toBeNull();
+  });
+
+  it('says nothing of a register the person may not read', async () => {
+    filed({ id: 'req-1', actionCode: 'DISCONTINUE_INITIAL', status: 'SUBMITTED' });
+    renderLink();
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(screen.queryByTestId('pending-action')).toBeNull();
+  });
+
+  it('takes the requests a page already holds, and asks for none', async () => {
+    renderLink({ requests: [{ id: 'req-2', actionCode: 'SUSPEND_INITIAL', status: 'SUBMITTED' }] });
+    expect(await screen.findByTestId('pending-action')).toHaveTextContent(L.pending.actionNames.SUSPEND_INITIAL);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing of a person who may open neither register', () => {
+    allowed.suspension = false;
+    renderLink();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('says so when the actions cannot be read, instead of nothing', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('down'));
+    renderLink();
+    expect(await screen.findByTestId('case-register-link-failed')).toHaveTextContent(L.caseLink.loadFailed);
   });
 });
 
