@@ -88,6 +88,37 @@ export const ACCUSED_CELLS = {
   stayDecisionDate: 'decisionDate',
 } as const satisfies Record<string, StayCell>;
 
+/**
+ * What a row says that is computed from cells, and so tells them: the key, the cells it is computed from (hidden when
+ * the person may not read ANY of them) and what it says instead. A flag that a hidden cell is blank, or a verdict on a
+ * hidden date, confirms a guess of the value as much as the value does. The stored flags stay (the save and the
+ * filters judge on them); only what travels is blanked, and the filters on them leave such entries out of both sides
+ * (`filteredCells`).
+ * - `alert` (BR-10), `limitationState` (AC-97): from the end of the limitation.
+ * - `officerUnassigned`: from the custody officer.
+ * - `missingDecision`: from the decision number. `missingInfo`: from every cell the form requires (BR-27).
+ */
+/** The cells of the form marked * that are copies of the case (`STAY_REQUIRED_FIELDS`, BR-27): the flag "Thiếu thông tin" is computed from them. */
+export const MISSING_INFO_CELLS = [
+  'crimeId',
+  'content',
+  'decisionNumber',
+  'decisionDate',
+  'assignedTeamId',
+] as const satisfies readonly StayCell[];
+
+const DERIVED_FROM: readonly (readonly [
+  key: string,
+  cells: readonly StayCell[],
+  blank: unknown,
+])[] = [
+  ['alert', ['limitationEndsOn'], null],
+  ['limitationState', ['limitationEndsOn'], null],
+  ['officerUnassigned', ['custodyOfficerId'], false],
+  ['missingDecision', ['decisionNumber'], false],
+  ['missingInfo', MISSING_INFO_CELLS, false],
+];
+
 /** Stored copies of the cells (snapshots, search shadows): they never travel with an entry that hides something. */
 const STORED_COPIES = /(Snapshot|Bd)$/;
 
@@ -132,9 +163,10 @@ export class StayCaseMask {
             ? false
             : null;
     }
-    if (hidden.has('custodyOfficerId') && 'officerUnassigned' in shown)
-      shown.officerUnassigned = false;
-    if (hidden.has('limitationEndsOn') && 'alert' in shown) shown.alert = null;
+    // What the row says of a hidden cell is as hidden as the cell (BR-18): see `DERIVED_FROM`.
+    for (const [key, cells, blank] of DERIVED_FROM)
+      if (key in shown && cells.some((cell) => hidden.has(cell)))
+        shown[key] = blank;
     if (Array.isArray(shown.accused))
       shown.accused = (shown.accused as Record<string, unknown>[]).map(
         (person) => ({

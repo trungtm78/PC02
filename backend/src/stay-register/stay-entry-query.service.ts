@@ -31,6 +31,7 @@ import {
   type AlertThresholds,
 } from './alert-level';
 import {
+  MISSING_INFO_CELLS,
   stayCaseMask,
   stayCasePolicy,
   type StayCaseFilter,
@@ -710,6 +711,12 @@ function filteredCells(query: StayListQuery): string[] {
     ],
     // `reviewOverdue` is not here: it reads the decision date only for an entry never reviewed (`reviewOverdueWhere`).
     [!!query.decisionDateFrom || !!query.decisionDateTo, 'decisionDate'],
+    // The flags say whether a cell is blank (BR-27): asking for them is a reading of those cells, as `DERIVED_FROM` says.
+    [query.missingDecision !== undefined, 'decisionNumber'],
+    ...MISSING_INFO_CELLS.map((cell): [boolean, string] => [
+      query.missingInfo !== undefined,
+      cell,
+    ]),
     [
       !!query.limitationEndsFrom ||
         !!query.limitationEndsTo ||

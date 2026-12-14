@@ -184,6 +184,7 @@ run('Case field policy on the reads of the stay registers', () => {
         'adjustLimitation',
         'restore',
       ].map((action) => `${action}:SuspensionEntry`),
+      'read:DiscontinuationEntry',
       'read:Case',
       'read_sensitive:CaseGovernance',
     ];
@@ -836,6 +837,8 @@ run('Case field policy on the reads of the stay registers', () => {
     });
   });
 
+  // BR-18: nothing the row says may be computed from a cell the reader cannot read: neither a verdict on the date of
+  // the limitation nor a flag that says a hidden cell is blank. Decision recorded in docs/decisions.md (14/12/2026).
   it('a masked custody officer is not offered for keeping the entry', async () => {
     const offered = async (who: string) =>
       (
@@ -859,5 +862,89 @@ run('Case field policy on the reads of the stay registers', () => {
         data: { custodyOfficerId: id.keeper },
       });
     }
+  });
+
+  describe('what the row says is not derived from a hidden cell', () => {
+    const rowOf = async (
+      who: string,
+      entry: StayEntry,
+      query: Record<string, string> = {},
+    ) =>
+      (
+        await listed(who, {
+          register: entry.register,
+          sortBy: 'code',
+          ...query,
+        })
+      ).items.find((item) => item.id === entry.id);
+
+    it.each([
+      ['2000-01-01', 'EXPIRED'],
+      ['2090-03-04', 'RUNNING'],
+    ])(
+      'gives no verdict on a limitation ending %s that the case hides (discontinuation register)',
+      async (endsOn, state) => {
+        const hidden = await caseEntry(true, {
+          register: 'DISCONTINUATION',
+          limitationEndsOn: day(endsOn),
+        });
+        const shown = await caseEntry(false, {
+          register: 'DISCONTINUATION',
+          limitationEndsOn: day(endsOn),
+        });
+        const [forOfficer, forSensitive, plain] = await Promise.all([
+          rowOf('officer', hidden),
+          rowOf('sensitive', hidden),
+          rowOf('officer', shown),
+        ]);
+        expect(forOfficer).toMatchObject({
+          limitationEndsOn: null,
+          limitationState: null,
+          alert: null,
+        });
+        expect(forSensitive).toMatchObject({ limitationState: state });
+        // An entry that hides nothing keeps its words.
+        expect(plain).toMatchObject({ limitationState: state });
+      },
+    );
+
+    it('says nothing of a blank decision number or of a missing cell the case hides, and filters and counts agree', async () => {
+      const blind = await caseEntry(true, {
+        decisionNumber: null,
+        missingDecision: true,
+        missingInfo: true,
+      });
+      const plain = await caseEntry(false, {
+        decisionNumber: null,
+        missingDecision: true,
+        missingInfo: true,
+      });
+      expect(await rowOf('officer', blind)).toMatchObject({
+        decisionNumber: null,
+        missingDecision: false,
+        missingInfo: false,
+      });
+      expect(await rowOf('sensitive', blind)).toMatchObject({
+        missingDecision: true,
+        missingInfo: true,
+      });
+      expect(await rowOf('officer', plain)).toMatchObject({
+        missingDecision: true,
+        missingInfo: true,
+      });
+      // A filter on the flag is a reading of the hidden cell: the entry is matched by neither side of it.
+      for (const flag of ['missingDecision', 'missingInfo']) {
+        const ids = async (who: string, value: 'true' | 'false') =>
+          (await listed(who, { [flag]: value })).items.map((item) => item.id);
+        for (const value of ['true', 'false'] as const) {
+          expect(await ids('officer', value)).not.toContain(blind.id);
+        }
+        // Who may read the cell is told, and the same filter for an entry that hides nothing is unchanged.
+        expect(await ids('sensitive', 'true')).toContain(blind.id);
+        expect(await ids('sensitive', 'false')).not.toContain(blind.id);
+        expect(await ids('officer', 'true')).toContain(plain.id);
+        expect(await ids('officer', 'false')).not.toContain(plain.id);
+      }
+    });
   });
 });
