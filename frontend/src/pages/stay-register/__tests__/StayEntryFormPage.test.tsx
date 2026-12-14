@@ -2708,6 +2708,34 @@ describe('an entry that has no record (BR-17, L8, AC-18, AC-39)', () => {
     expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['carries on with the restoration once the record is attached', true],
+    ['does not carry on where the entry can no longer be restored (merged into another)', false],
+  ])('"Gắn hồ sơ có sẵn" from the Restore box %s', async (_name, canRestore) => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail(FREE_ENTRY));
+    stay.attachableRecords.mockResolvedValue({ items: [CANDIDATE] });
+    stay.attach.mockResolvedValue({
+      entry: detail({ incidentId: 'inc-1' }),
+      record: { kind: INCIDENT, id: 'inc-1', code: '2026-00042' },
+    });
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-restore'));
+    fireEvent.click(await screen.findByTestId('restore-choice-attach'));
+    fireEvent.click(screen.getByTestId('btn-restore-confirm'));
+    fireEvent.click(await screen.findByTestId('attach-pick-inc-1'));
+    stay.get.mockResolvedValue(detail({ incidentId: 'inc-1', canAttach: false, canRestore, updatedAt: '2026-03-11T01:00:00.000Z' }));
+    fireEvent.click(screen.getByTestId('attach-confirm'));
+    await screen.findByTestId('attach-done');
+    fireEvent.click(screen.getByTestId('attach-close'));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+    if (canRestore) expect(await screen.findByTestId('restore-dialog')).toBeInTheDocument();
+    else {
+      await waitFor(() => expect(screen.queryByTestId('stay-attach')).not.toBeInTheDocument());
+      expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
+    }
+  });
+
   it('attaches from "Gắn hồ sơ gốc", and closing the dialog reads the entry again', async () => {
     held.permissions = HOLDER;
     stay.get.mockResolvedValue(detail(FREE_ENTRY));

@@ -8,7 +8,7 @@
  * person may do with a stored entry is the server's verdict, read with it. A cell the case's field policy hides from
  * the person says so, takes nothing and is not sent (BR-18).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, Hourglass, Info, Link2, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
@@ -269,9 +269,11 @@ interface FormProps {
   mode: StayFormMode;
   detail: StayEntryDetail | null;
   reload: () => void;
+  /** "Gắn hồ sơ có sẵn" was chosen in the Restore box: held above the form, which starts again once attached. */
+  resumeRestore: RefObject<boolean>;
 }
 
-function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
+function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore }: FormProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const paths = STAY_PATHS[register];
@@ -319,7 +321,11 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const [banner, setBanner] = useState<Banner>(null);
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  // Once attached, the restoration carries on where the entry, read again, can be restored (L8, BR-17).
+  const [restoring, setRestoring] = useState(() => resumeRestore.current && !!detail?.canRestore);
+  useEffect(() => {
+    resumeRestore.current = false;
+  }, [resumeRestore]);
   // "Gắn hồ sơ gốc" / "Gộp" (S-09): an entry with no record is given one.
   const [attaching, setAttaching] = useState(false);
   // "Ghi nhận hết thời hiệu" from a row of the list arrives with `?recogniseExpiry=1`: the dialog opens once the entry is read.
@@ -1096,6 +1102,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
                   canAttach: detail.canAttach,
                   // The choice "Gắn hồ sơ có sẵn": the dialog of S-09 takes over; once attached the entry is restored as any other.
                   onAttach: () => {
+                    resumeRestore.current = true;
                     setRestoring(false);
                     setAttaching(true);
                   },
@@ -1126,6 +1133,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
             setAttaching(false);
             // Read again only now: a new stamp starts the form again, which would take the answer away with the dialog.
             if (outdated.current) void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+            else resumeRestore.current = false;
             outdated.current = false;
           }}
           onDone={() => {
@@ -1209,6 +1217,7 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
   const { refetch } = detailQ;
   // Stable: a dialog that takes it re-arms its focus handling whenever it changes.
   const reload = useCallback(() => void refetch(), [refetch]);
+  const resumeRestore = useRef(false);
 
   // Without the right to add to this register there is no form to fill (the server would refuse the save).
   if (mode === 'create' && permissions !== null && !permissions.includes(`write:${stayResourceOf(register)}`)) {
@@ -1261,6 +1270,7 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
       mode={mode}
       detail={detail}
       reload={reload}
+      resumeRestore={resumeRestore}
     />
   );
 }
