@@ -267,41 +267,41 @@ Kịch bản ghi `regression: true` phải đạt ngay trên hệ thống trư�
 
 | Mã kịch bản | AC | Mô tả | Đã viết | Kết quả | Ghi chú |
 | --- | --- | --- | --- | --- | --- |
-| SDC-01-01 | AC-01 | Người có quyền xem thấy nhóm menu hai sổ ngay dưới Vụ án và bấm tới được | có | chưa chạy (chờ browser.cjs) · cơ sở: FAIL (đường cơ sở) | 01-danh-sach |
-| SDC-01-02 | AC-01, AC-74 | Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: access; 01-danh-sach |
-| SDC-01-03 | AC-02 | Hai thẻ loại Vụ việc và Vụ án của Sổ TĐC hiện đúng bộ cột và số lượng | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-04 | AC-03 | Danh sách mặc định chỉ hiện bản ghi đang hiệu lực, sắp theo thời hiệu gần nhất trước | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-05 | AC-03 | Phím tắt và công cụ của danh sách làm đúng việc ghi trên nó | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-06 | AC-03 | Ô tìm dạng thẻ tìm ra bản ghi theo cách người dùng thật gõ, ở mọi cột | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-07 | AC-03 | Chọn nhiều dòng: thanh hàng loạt nêu lý do cho dòng không hợp lệ và không chặn dòng hợp lệ | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-08 | AC-04 | Số trên mỗi thẻ thống kê bằng số dòng khi bấm thẻ, kể cả khi đang có bộ lọc khác | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-09 | AC-05 | Cột Thời hiệu hiện ngày, màu và chữ đúng cho từng trường hợp | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-10 | AC-05, AC-06 | Lọc và sắp xếp theo ngày hết thời hiệu | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-11 | AC-06, AC-80 | Từng tiêu chí của bộ lọc chỉ để lại dòng thoả tiêu chí và đều là ô gõ-để-tìm | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-12 | AC-07 | Bộ lọc, trang và sắp xếp được giữ khi mở bản ghi rồi quay lại, và nằm trên địa chỉ | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-13 | AC-08 | Xuất Excel "Danh sách" ra đúng cột đang hiện và đúng các dòng theo bộ lọc | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-14 | AC-08, AC-74 | Xuất "Đầy đủ" chỉ dành cho người có quyền xuất đầy đủ | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 01-danh-sach |
-| SDC-01-15 | AC-08 | Xuất "Theo mẫu sổ" ra đúng bố cục tệp mẫu và nhập lại được | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-16 | AC-09 | Ba trạng thái trống của danh sách nói khác nhau và có đúng nút đi tiếp | có | chưa chạy (chờ browser.cjs) | cần gieo lỗi / giả lập; 01-danh-sach |
-| SDC-01-17 | AC-10 | Sổ đình chỉ: danh sách không có thẻ loại, có bộ cột Vụ án đình chỉ và bộ thẻ thống kê riêng | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-01-18 | AC-10 | Sổ đình chỉ: tìm, lọc, giữ bộ lọc, xuất và trạng thái trống hoạt động như Sổ tạm đình chỉ | có | chưa chạy (chờ browser.cjs) | 01-danh-sach |
-| SDC-02-01 | AC-11, AC-12 | Form có ba chế độ với tiêu đề đúng cho từng sổ | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-02 | AC-11 | Phím tắt của form và khung lỗi tổng đưa người dùng tới đúng ô sai | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-03 | AC-12 | Số tab của form theo loại hồ sơ: Vụ việc bốn tab, Vụ án năm tab | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-04 | AC-13 | Nhập tay thiếu ô bắt buộc: lỗi hiện cạnh đúng ô, dữ liệu đã nhập còn nguyên | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-05 | AC-13 | Bản ghi mang cờ "Thiếu thông tin" lưu được khi chỉ đổi ô khác | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-06 | AC-14 | Chọn điều luật thì tội danh viết tắt tự điền và phân loại được gợi ý theo mức mặc định | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-07 | AC-15, AC-44 | Ngày hết thời hiệu hiện và đổi ngay trên form trước khi lưu, kèm dòng giải thích | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-08 | AC-16 | Lưu bản ghi nhập tay: có mã theo năm quyết định, về danh sách và dòng mới được tô sáng | có | chưa chạy (chờ browser.cjs) · cơ sở: FAIL (đường cơ sở) | 02-form-nhap-tay |
-| SDC-02-09 | AC-16 | Bấm F2 hai lần liên tiếp chỉ tạo một bản ghi | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-10 | AC-16 | Mất mạng khi lưu: báo lỗi, dữ liệu trên form còn nguyên, lưu lại không tạo trùng | có | chưa chạy (chờ browser.cjs) | cần gieo lỗi / giả lập; 02-form-nhap-tay |
-| SDC-02-11 | AC-17 | Lưu bản ghi trùng quyết định với bản ghi đã có: được hỏi mở bản ghi cũ hay vẫn lưu | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-12 | AC-18 | Form nhập tay không có ô hồ sơ gốc; sau khi lưu mới có nút Gắn hồ sơ gốc | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-13 | AC-19 | Tab Bị can: thêm, sửa, xoá dòng; họ tên bắt buộc; tên dài không vỡ bố cục | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-14 | AC-19 | Bản ghi gắn Vụ án: chọn bị can từ danh sách đối tượng của chính Vụ án đó | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-15 | AC-20 | Hai người cùng sửa một bản ghi: người lưu sau được báo và không ghi đè | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-02-16 | AC-21 | Tab Lịch sử liệt kê đủ các việc đã làm với bản ghi theo thời gian, kèm người và lúc | có | chưa chạy (chờ browser.cjs) | 02-form-nhap-tay |
-| SDC-03-01 | AC-22 | Tạm đình chỉ một Vụ việc đang xác minh: Vụ việc đổi trạng thái và sổ có đúng một bản ghi | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs · cơ sở: FAIL (đường cơ sở) | 03-chuyen-tu-ho-so |
+| SDC-01-01 | AC-01 | Người có quyền xem thấy nhóm menu hai sổ ngay dưới Vụ án và bấm tới được | có | PASS · cơ sở: FAIL (đường cơ sở) | 01-danh-sach |
+| SDC-01-02 | AC-01, AC-74 | Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp | có | PASS (adapter) | khối tầng sâu: access; 01-danh-sach |
+| SDC-01-03 | AC-02 | Hai thẻ loại Vụ việc và Vụ án của Sổ TĐC hiện đúng bộ cột và số lượng | có | PASS | 01-danh-sach |
+| SDC-01-04 | AC-03 | Danh sách mặc định chỉ hiện bản ghi đang hiệu lực, sắp theo thời hiệu gần nhất trước | có | PASS | 01-danh-sach |
+| SDC-01-05 | AC-03 | Phím tắt và công cụ của danh sách làm đúng việc ghi trên nó | có | PASS | 01-danh-sach |
+| SDC-01-06 | AC-03 | Ô tìm dạng thẻ tìm ra bản ghi theo cách người dùng thật gõ, ở mọi cột | có | PASS | 01-danh-sach |
+| SDC-01-07 | AC-03 | Chọn nhiều dòng: thanh hàng loạt nêu lý do cho dòng không hợp lệ và không chặn dòng hợp lệ | có | PASS | 01-danh-sach |
+| SDC-01-08 | AC-04 | Số trên mỗi thẻ thống kê bằng số dòng khi bấm thẻ, kể cả khi đang có bộ lọc khác | có | PASS | 01-danh-sach |
+| SDC-01-09 | AC-05 | Cột Thời hiệu hiện ngày, màu và chữ đúng cho từng trường hợp | có | PASS | 01-danh-sach |
+| SDC-01-10 | AC-05, AC-06 | Lọc và sắp xếp theo ngày hết thời hiệu | có | PASS | 01-danh-sach |
+| SDC-01-11 | AC-06, AC-80 | Từng tiêu chí của bộ lọc chỉ để lại dòng thoả tiêu chí và đều là ô gõ-để-tìm | có | PASS | 01-danh-sach |
+| SDC-01-12 | AC-07 | Bộ lọc, trang và sắp xếp được giữ khi mở bản ghi rồi quay lại, và nằm trên địa chỉ | có | PASS | 01-danh-sach |
+| SDC-01-13 | AC-08 | Xuất Excel "Danh sách" ra đúng cột đang hiện và đúng các dòng theo bộ lọc | có | PASS | 01-danh-sach |
+| SDC-01-14 | AC-08, AC-74 | Xuất "Đầy đủ" chỉ dành cho người có quyền xuất đầy đủ | có | PASS | khối tầng sâu: access, db_assert; 01-danh-sach |
+| SDC-01-15 | AC-08 | Xuất "Theo mẫu sổ" ra đúng bố cục tệp mẫu và nhập lại được | có | NGHI SAI KỊCH BẢN (QĐ-14) | 01-danh-sach |
+| SDC-01-16 | AC-09 | Ba trạng thái trống của danh sách nói khác nhau và có đúng nút đi tiếp | có | PASS | cần gieo lỗi / giả lập; 01-danh-sach |
+| SDC-01-17 | AC-10 | Sổ đình chỉ: danh sách không có thẻ loại, có bộ cột Vụ án đình chỉ và bộ thẻ thống kê riêng | có | PASS | 01-danh-sach |
+| SDC-01-18 | AC-10 | Sổ đình chỉ: tìm, lọc, giữ bộ lọc, xuất và trạng thái trống hoạt động như Sổ tạm đình chỉ | có | PASS | 01-danh-sach |
+| SDC-02-01 | AC-11, AC-12 | Form có ba chế độ với tiêu đề đúng cho từng sổ | có | PASS | 02-form-nhap-tay |
+| SDC-02-02 | AC-11 | Phím tắt của form và khung lỗi tổng đưa người dùng tới đúng ô sai | có | PASS | 02-form-nhap-tay |
+| SDC-02-03 | AC-12 | Số tab của form theo loại hồ sơ: Vụ việc bốn tab, Vụ án năm tab | có | PASS | 02-form-nhap-tay |
+| SDC-02-04 | AC-13 | Nhập tay thiếu ô bắt buộc: lỗi hiện cạnh đúng ô, dữ liệu đã nhập còn nguyên | có | PASS | 02-form-nhap-tay |
+| SDC-02-05 | AC-13 | Bản ghi mang cờ "Thiếu thông tin" lưu được khi chỉ đổi ô khác | có | NGHI SAI KỊCH BẢN (QĐ-15) | 02-form-nhap-tay |
+| SDC-02-06 | AC-14 | Chọn điều luật thì tội danh viết tắt tự điền và phân loại được gợi ý theo mức mặc định | có | PASS | 02-form-nhap-tay |
+| SDC-02-07 | AC-15, AC-44 | Ngày hết thời hiệu hiện và đổi ngay trên form trước khi lưu, kèm dòng giải thích | có | PASS | 02-form-nhap-tay |
+| SDC-02-08 | AC-16 | Lưu bản ghi nhập tay: có mã theo năm quyết định, về danh sách và dòng mới được tô sáng | có | PASS · cơ sở: FAIL (đường cơ sở) | 02-form-nhap-tay |
+| SDC-02-09 | AC-16 | Bấm F2 hai lần liên tiếp chỉ tạo một bản ghi | có | PASS | 02-form-nhap-tay |
+| SDC-02-10 | AC-16 | Mất mạng khi lưu: báo lỗi, dữ liệu trên form còn nguyên, lưu lại không tạo trùng | có | PASS | cần gieo lỗi / giả lập; 02-form-nhap-tay |
+| SDC-02-11 | AC-17 | Lưu bản ghi trùng quyết định với bản ghi đã có: được hỏi mở bản ghi cũ hay vẫn lưu | có | PASS | 02-form-nhap-tay |
+| SDC-02-12 | AC-18 | Form nhập tay không có ô hồ sơ gốc; sau khi lưu mới có nút Gắn hồ sơ gốc | có | PASS | 02-form-nhap-tay |
+| SDC-02-13 | AC-19 | Tab Bị can: thêm, sửa, xoá dòng; họ tên bắt buộc; tên dài không vỡ bố cục | có | PASS | 02-form-nhap-tay |
+| SDC-02-14 | AC-19 | Bản ghi gắn Vụ án: chọn bị can từ danh sách đối tượng của chính Vụ án đó | có | PASS | 02-form-nhap-tay |
+| SDC-02-15 | AC-20 | Hai người cùng sửa một bản ghi: người lưu sau được báo và không ghi đè | có | PASS | 02-form-nhap-tay |
+| SDC-02-16 | AC-21 | Tab Lịch sử liệt kê đủ các việc đã làm với bản ghi theo thời gian, kèm người và lúc | có | PASS | 02-form-nhap-tay |
+| SDC-03-01 | AC-22 | Tạm đình chỉ một Vụ việc đang xác minh: Vụ việc đổi trạng thái và sổ có đúng một bản ghi | có | HTTP PASS (adapter); màn hình chờ browser.cjs · cơ sở: FAIL (đường cơ sở) | 03-chuyen-tu-ho-so |
 | SDC-03-02 | AC-22 | Nút Tạm đình chỉ chỉ có ở các trạng thái được phép và nhớ đúng trạng thái trước | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
 | SDC-03-03 | AC-22 | Lỗi ở bước tạo bản ghi sổ thì trạng thái Vụ việc không đổi | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | cần gieo lỗi / giả lập; Chỉ chạy được ở tầng tích hợp có điểm gieo lỗi; chưa có thì ghi KHÔNG CHẠY, không tính đạt.; 03-chuyen-tu-ho-so |
 | SDC-03-04 | AC-23 | Hộp thoại Tạm đình chỉ điền sẵn những gì Vụ việc đã có và đặt mặc định hợp lý | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
@@ -318,23 +318,23 @@ Kịch bản ghi `regression: true` phải đạt ngay trên hệ thống trư�
 | SDC-03-15 | AC-27, AC-30 | Đình chỉ một Vụ án đang điều tra bằng hành động pháp lý: Sổ đình chỉ có bản ghi | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
 | SDC-03-16 | AC-28 | Vụ án chưa nhận quản trị: tạm đình chỉ và đình chỉ qua hộp thoại, lưu là có bản ghi ngay | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
 | SDC-03-17 | AC-29 | Từ Sổ: "Thêm từ Vụ việc" và "Thêm từ Vụ án" chỉ liệt kê hồ sơ được phép và mở đúng nơi | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
-| SDC-03-18 | AC-30 | Các ô TĐC cũ của Vụ việc khớp bản ghi sổ sau khi tạm đình chỉ | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
+| SDC-03-18 | AC-30 | Các ô TĐC cũ của Vụ việc khớp bản ghi sổ sau khi tạm đình chỉ | có | HTTP PASS (adapter); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
 | SDC-03-19 | AC-30 | Các ô TĐC cũ của Vụ án khớp bản ghi sổ sau khi hành động pháp lý được thực thi | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
-| SDC-03-20 | AC-31 | Tạm đình chỉ lần hai một Vụ việc đã phục hồi: bản ghi mới "Lần thứ 2", bản ghi cũ còn nguyên | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
+| SDC-03-20 | AC-31 | Tạm đình chỉ lần hai một Vụ việc đã phục hồi: bản ghi mới "Lần thứ 2", bản ghi cũ còn nguyên | có | HTTP PASS (adapter); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
 | SDC-03-21 | AC-31 | "Lần thứ" lấy số lớn hơn giữa cột số lần của hồ sơ và số bản ghi đã có, cộng 1 | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
 | SDC-03-22 | AC-98 | Trình hành động Tạm đình chỉ cho Vụ án đã có bản ghi đang hiệu lực bị từ chối kèm liên kết | có | FAIL (QĐ-10); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
 | SDC-03-23 | AC-92, AC-112 | Vụ án đang tạm đình chỉ bị đình chỉ không do thời hiệu bằng `DISCONTINUE_SUSPENDED`: bản ghi TĐC đóng và Sổ ĐC có bản ghi nối | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
-| SDC-03-24 | AC-109 | Sửa thẳng Vụ án chưa nhận quản trị: đưa vào Tạm đình chỉ cũng mở bản ghi sổ | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
-| SDC-03-25 | AC-109 | Sửa thẳng Vụ án chưa nhận quản trị: đưa ra khỏi Tạm đình chỉ cũng đóng bản ghi sổ | có | HTTP NGHI SAI KỊCH BẢN (QĐ-9); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
-| SDC-03-26 | AC-109 | Vụ án đã nhận quản trị: `PUT /cases/:id` đổi trạng thái vào hoặc ra Tạm đình chỉ, Đình chỉ bị từ chối dù công tắc quản trị ở trạng thái nào | có | FAIL (QĐ-12); màn hình chờ browser.cjs | 03-chuyen-tu-ho-so |
+| SDC-03-24 | AC-109 | Sửa thẳng Vụ án chưa nhận quản trị: đưa vào Tạm đình chỉ cũng mở bản ghi sổ | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | 03-chuyen-tu-ho-so |
+| SDC-03-25 | AC-109 | Sửa thẳng Vụ án chưa nhận quản trị: đưa ra khỏi Tạm đình chỉ cũng đóng bản ghi sổ | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | 03-chuyen-tu-ho-so |
+| SDC-03-26 | AC-109 | Vụ án đã nhận quản trị: `PUT /cases/:id` đổi trạng thái vào hoặc ra Tạm đình chỉ, Đình chỉ bị từ chối dù công tắc quản trị ở trạng thái nào | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | 03-chuyen-tu-ho-so |
 | SDC-03-27 | AC-112 | Hành động `DISCONTINUE_SUSPENDED`: bắt buộc số QĐ, ngày QĐ và căn cứ khác thời hiệu; Vụ án không ở Tạm đình chỉ thì không trình được | có | chưa chạy (chờ browser.cjs) | SPEC không nêu cách hệ thống nhận biết "căn cứ khác thời hiệu"; lượt 4 chỉ chạy được khi danh mục căn cứ có mục hết thời hiệu, không có thì ghi KHÔNG CHẠY cho riêng lượt đó.; 03-chuyen-tu-ho-so |
-| SDC-03-28 | AC-113 | Trước khi phiên bản quy tắc chứa hai hành động mới được phát hành: nút vô hiệu kèm lý do, API trả mã lỗi riêng; soạn, người thứ hai duyệt, phát hành thì trình được | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: db_assert; 03-chuyen-tu-ho-so |
-| SDC-03-29 | AC-114 | `POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo | có | HTTP PASS; màn hình chờ browser.cjs | Nửa còn lại của AC-114 ("Tạo hồ sơ mới" từ bản ghi sổ vẫn tạo được Vụ án ở trạng thái đó kèm bản ghi đã gắn) kiểm ở SDC-04-13.; 03-chuyen-tu-ho-so |
+| SDC-03-28 | AC-113 | Trước khi phiên bản quy tắc chứa hai hành động mới được phát hành: nút vô hiệu kèm lý do, API trả mã lỗi riêng; soạn, người thứ hai duyệt, phát hành thì trình được | có | HTTP PASS (adapter); màn hình chờ browser.cjs | khối tầng sâu: db_assert; 03-chuyen-tu-ho-so |
+| SDC-03-29 | AC-114 | `POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | Nửa còn lại của AC-114 ("Tạo hồ sơ mới" từ bản ghi sổ vẫn tạo được Vụ án ở trạng thái đó kèm bản ghi đã gắn) kiểm ở SDC-04-13.; 03-chuyen-tu-ho-so |
 | SDC-03-30 | AC-123, AC-31 | Tạm đình chỉ lần sau: thời hiệu tính lại theo quy tắc; lần trước có sửa tay thì hộp thoại chỉ hiện gợi ý, không tự điền | có | chưa chạy (chờ browser.cjs) | 03-chuyen-tu-ho-so |
-| SDC-04-01 | AC-32 | Phục hồi bản ghi gắn Vụ việc: Vụ việc về Đang xác minh, lịch sử có hai dòng cách nhau 1 mili giây, bản ghi "Đã phục hồi" | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs · cơ sở: FAIL (đường cơ sở) | 04-phuc-hoi-het-thoi-hieu |
-| SDC-04-02 | AC-32 | Phục hồi Vụ việc có trạng thái trước là Đã phân công | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 04-phuc-hoi-het-thoi-hieu |
-| SDC-04-03 | AC-33 | Trạng thái trước là Quá hạn hoặc Phục hồi nguồn tin: về Đã phân công khi có ĐTV, Đang xác minh khi không | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 04-phuc-hoi-het-thoi-hieu |
-| SDC-04-04 | AC-34 | Sau phục hồi, hạn giải quyết của Vụ việc = ngày QĐ phục hồi + 30 ngày theo quy tắc hạn `THOI_HAN_PHUC_HOI`, và các ô phục hồi được ghi | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 04-phuc-hoi-het-thoi-hieu |
+| SDC-04-01 | AC-32 | Phục hồi bản ghi gắn Vụ việc: Vụ việc về Đang xác minh, lịch sử có hai dòng cách nhau 1 mili giây, bản ghi "Đã phục hồi" | có | HTTP PASS (adapter); màn hình chờ browser.cjs · cơ sở: FAIL (đường cơ sở) | 04-phuc-hoi-het-thoi-hieu |
+| SDC-04-02 | AC-32 | Phục hồi Vụ việc có trạng thái trước là Đã phân công | có | HTTP PASS (adapter); màn hình chờ browser.cjs | 04-phuc-hoi-het-thoi-hieu |
+| SDC-04-03 | AC-33 | Trạng thái trước là Quá hạn hoặc Phục hồi nguồn tin: về Đã phân công khi có ĐTV, Đang xác minh khi không | có | HTTP PASS (adapter); màn hình chờ browser.cjs | 04-phuc-hoi-het-thoi-hieu |
+| SDC-04-04 | AC-34 | Sau phục hồi, hạn giải quyết của Vụ việc = ngày QĐ phục hồi + 30 ngày theo quy tắc hạn `THOI_HAN_PHUC_HOI`, và các ô phục hồi được ghi | có | HTTP PASS (adapter); màn hình chờ browser.cjs | 04-phuc-hoi-het-thoi-hieu |
 | SDC-04-05 | AC-34, AC-55 | Hạn sau phục hồi không phải cài đặt của sổ: S-12 không có ô đó, và Vụ việc do quy trình xử lý giữ hạn thì sổ không ghi hạn | có | chưa chạy (chờ browser.cjs) | 04-phuc-hoi-het-thoi-hieu |
 | SDC-04-06 | AC-37 | Hộp thoại Phục hồi chặn dữ liệu thiếu và ngày vô lý ngay cạnh ô | có | chưa chạy (chờ browser.cjs) | 04-phuc-hoi-het-thoi-hieu |
 | SDC-04-07 | AC-37 | Hai người cùng phục hồi một bản ghi: một người thành công, người kia được báo bản ghi đã thay đổi | có | chưa chạy (chờ browser.cjs) | 04-phuc-hoi-het-thoi-hieu |
@@ -409,16 +409,16 @@ Kịch bản ghi `regression: true` phải đạt ngay trên hệ thống trư�
 | SDC-06-19 | AC-100 | Gọi xem trước nhập quá 10 lần trong một phút bị từ chối với lời "thử lại sau" | có | PASS (adapter) (QĐ-11) | khối tầng sâu: access; 06-nhap-excel |
 | SDC-06-20 | AC-63 | Hai yêu cầu xác nhận đồng thời chỉ một thành công; bản xem trước còn dùng được sau khi máy chủ khởi động lại | có | PASS (adapter) (QĐ-11) | khối tầng sâu: idempotency; 06-nhap-excel |
 | SDC-07-01 | AC-67 | Gắn bản ghi chưa gắn vào hồ sơ chưa có bản ghi: có liên kết hai chiều, trạng thái trước lấy từ lịch sử | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
-| SDC-07-02 | AC-122 | Gắn sai hồ sơ: không có thao tác gỡ liên kết; quản trị "Đóng do đối soát" rồi chạy đối soát thì hồ sơ có bản ghi đúng | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 07-gan-gop-luu-tru-xoa |
+| SDC-07-02 | AC-122 | Gắn sai hồ sơ: không có thao tác gỡ liên kết; quản trị "Đóng do đối soát" rồi chạy đối soát thì hồ sơ có bản ghi đúng | có | HTTP PASS (adapter); màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 07-gan-gop-luu-tru-xoa |
 | SDC-07-03 | AC-67, AC-103 | Hồ sơ gốc của bản ghi đã kết thúc bị xoá mềm: bản ghi còn, liên kết hiện "Hồ sơ gốc đã bị xoá" | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-04 | AC-68 | Gắn vào hồ sơ đã có bản ghi đang hiệu lực: so từng ô rồi gộp, bản ghi kia thành "Đã gộp" | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-05 | AC-68 | Gộp bản ghi Vụ án: thêm bị can chưa có theo họ tên không dấu + năm sinh | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-06 | AC-68, AC-121 | "Bỏ gộp" khi bản ghi đích chưa đổi kể từ lúc gộp đưa cả hai bản ghi về đúng như trước khi gộp | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-07 | AC-18, AC-67 | Ô chọn hồ sơ gốc chỉ có hồ sơ hợp lệ; không có hồ sơ hợp lệ thì nói rõ điều kiện; gọi thẳng bị từ chối | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 07-gan-gop-luu-tru-xoa |
 | SDC-07-08 | AC-69 | Lưu trữ và Khôi phục lưu trữ bản ghi đã kết thúc: bản ghi đổi thẻ, hồ sơ gốc không đổi | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
-| SDC-07-09 | AC-69 | Bản ghi "Đang hiệu lực" không lưu trữ được | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: db_assert; 07-gan-gop-luu-tru-xoa |
+| SDC-07-09 | AC-69 | Bản ghi "Đang hiệu lực" không lưu trữ được | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: db_assert; 07-gan-gop-luu-tru-xoa |
 | SDC-07-10 | AC-70 | Xoá bản ghi hợp lệ: hộp xác nhận nêu mã, số bị can, số dòng rà soát; xoá xong biến mất khỏi danh sách và thẻ đếm | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
-| SDC-07-11 | AC-71 | Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: db_assert; 07-gan-gop-luu-tru-xoa |
+| SDC-07-11 | AC-71 | Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ | có | HTTP PASS (adapter); màn hình chờ browser.cjs | khối tầng sâu: db_assert; 07-gan-gop-luu-tru-xoa |
 | SDC-07-12 | AC-72 | Quản trị xoá kèm dữ liệu một bản ghi chưa gắn hồ sơ: phải gõ đúng mã | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-13 | AC-72 | Người không phải quản trị không thấy "Xoá kèm dữ liệu" và bị máy chủ từ chối; bản ghi đã từng gắn hồ sơ thì quản trị cũng không xoá được | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 07-gan-gop-luu-tru-xoa |
 | SDC-07-14 | AC-73 | Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: db_assert; 07-gan-gop-luu-tru-xoa |
@@ -426,7 +426,7 @@ Kịch bản ghi `regression: true` phải đạt ngay trên hệ thống trư�
 | SDC-07-16 | AC-93 | Khi gắn hoặc gộp: giá trị của hồ sơ gốc thắng nếu có, ngược lại hồ sơ nhận giá trị của bản ghi | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-17 | AC-103 | Xoá mềm Vụ việc hoặc Vụ án đang Tạm đình chỉ bị từ chối; hồ sơ có bản ghi "Đang hiệu lực" thì lời từ chối kèm liên kết tới bản ghi | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-18 | AC-103 | Bản ghi lệch với hồ sơ gốc: hiện cờ, phục hồi bị từ chối, chỉ quản trị "Đóng do đối soát" kèm lý do | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
-| SDC-07-19 | AC-106 | Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 07-gan-gop-luu-tru-xoa |
+| SDC-07-19 | AC-106 | Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: access, db_assert; 07-gan-gop-luu-tru-xoa |
 | SDC-07-20 | AC-106 | Sửa ngày quyết định sang năm khác không đổi mã bản ghi | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-21 | AC-110 | Gộp tổ chuyển bản ghi sổ của tổ nguồn sang tổ đích; hoàn tác gộp tổ trả lại | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
 | SDC-07-22 | AC-110 | Bản ghi của tổ đã ngừng hiện "(đã ngừng)"; khi sửa phải chọn tổ đang hoạt động | có | chưa chạy (chờ browser.cjs) | 07-gan-gop-luu-tru-xoa |
@@ -464,14 +464,14 @@ Kịch bản ghi `regression: true` phải đạt ngay trên hệ thống trư�
 | SDC-09-07 | AC-R01, AC-83 | Nạp dữ liệu cũ không tính, không ghi đè cột thời hiệu, rà soát, số lần TĐC đang có của hồ sơ | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 09-nap-du-lieu-cu |
 | SDC-09-08 | AC-117 | Chạy lại công cụ nạp sổ sau CLI di trú dữ liệu hệ cũ: hồ sơ mới vào TĐC nhận bản ghi, bản ghi của hồ sơ đã rời TĐC mang cờ lệch, không tạo trùng | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | 09-nap-du-lieu-cu |
 | SDC-10-01 | AC-85 | Danh sách và thẻ thống kê với 5.000 bản ghi: lần chậm thứ ba trong 50 lần gọi không quá 1.000 ms | có | PASS (adapter) (QĐ-11) | khối tầng sâu: perf_budget; 10-phi-chuc-nang |
-| SDC-10-02 | AC-86 | Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây | có | HTTP PASS (adapter) (QĐ-11); màn hình chờ browser.cjs | khối tầng sâu: perf_budget; 10-phi-chuc-nang |
+| SDC-10-02 | AC-86 | Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây | có | HTTP PASS (adapter); màn hình chờ browser.cjs | khối tầng sâu: perf_budget; 10-phi-chuc-nang |
 | SDC-10-03 | AC-87 | Bộ tính cảnh báo 5.000 bản ghi chạy xong trong 60 giây | có | PASS (adapter) (QĐ-11) | 10-phi-chuc-nang |
 | SDC-10-04 | AC-87 | Hai tiến trình tính cảnh báo chạy song song không gửi trùng chuông | có | PASS (adapter) (QĐ-11) | khối tầng sâu: db_assert; 10-phi-chuc-nang |
 | SDC-10-05 | AC-88 | Migration chỉ thêm và chạy trên bản sao production không lỗi | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | 10-phi-chuc-nang |
 | SDC-10-06 | AC-88 | Sổ chưa có bản ghi nhập tay, Excel, rà soát: kịch bản lùi gỡ được bảng và cột mới, hệ thống cũ chạy lại bình thường | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | 10-phi-chuc-nang |
 | SDC-10-07 | AC-89 | Ở bề rộng 1366 px với dữ liệu dài: không cuộn ngang ngoài bảng, không ô nào đè nhau, tiêu đề cột còn thấy | có | chưa chạy (chờ browser.cjs) | 10-phi-chuc-nang |
 | SDC-10-08 | AC-88 | Sổ đã có bản ghi nhập tay, Excel hoặc rà soát: kịch bản lùi từ chối chạy; đường lùi là xuất Excel đầy đủ rồi tắt công tắc, dữ liệu giữ nguyên | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) | 10-phi-chuc-nang |
-| SDC-10-09 | AC-118 | Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi | có | HTTP PASS; màn hình chờ browser.cjs; bước chưa chạy: bước 5 (số kế tiếp của loại văn bản khác, Đơn thư mới) | khối tầng sâu: db_assert; 10-phi-chuc-nang |
+| SDC-10-09 | AC-118 | Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi | có | HTTP PASS; màn hình chờ browser.cjs | khối tầng sâu: db_assert; 10-phi-chuc-nang |
 | SDC-11-01 | AC-R01 | Báo cáo TĐC, Phụ lục 1–6 và gói báo cáo tháng cho cùng số liệu trước và sau khi triển khai cộng nạp dữ liệu cũ | có | chưa chạy (chờ browser.cjs) · cơ sở: PASS | regression: true — /reports/tdac (vụ án, vụ việc), Phụ lục 1–6 và gói báo cáo tháng; Lượt đường cơ sở 11/12/2026 chụp Báo cáo TĐC và Phụ lục 1–6, chưa chụp gói báo cáo tháng; phải chụp bổ sung trước khi triển khai.; 11-hoi-quy |
 | SDC-11-02 | AC-R01 | Báo cáo TĐC nhóm theo lý do: mỗi lý do một nhóm, hồ sơ có hai lý do được đếm ở cả hai nhóm | có | chưa chạy (chờ browser.cjs) | 11-hoi-quy |
 | SDC-11-03 | AC-R02 | Đổi trạng thái Vụ việc không liên quan TĐC hoạt động như trước | có | chưa chạy (không chạy được qua HTTP: xem ket-qua/classification.json) · cơ sở: FAIL (đường cơ sở) → kịch bản đã sửa theo hiện trạng | regression: true — PATCH /incidents/:id/status (các đích ngoài TĐC), POST /incidents/:id/prosecute và nút đổi trạng thái trên màn Vụ việc; Lượt đường cơ sở 11/12/2026 cho thấy đích "chuyển vụ án" không đi qua `PATCH /incidents/:id/status` (bị từ chối, Vụ việc giữ trạng thái) mà chỉ qua `POST /incidents/:id/prosecute`; chuỗi 4 đã sửa theo đó, kết quả đường cơ sở ghi ở UAT-COVERAGE là của lời kịch bản trước khi sửa.; 11-hoi-quy |

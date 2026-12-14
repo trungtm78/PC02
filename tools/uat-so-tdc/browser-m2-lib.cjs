@@ -397,6 +397,7 @@ async function pickTyped(page, testId, typed, label) {
 /** Downloads what a click starts; returns the path (under the shots folder) and the name. */
 async function download(page, click, name) {
   const wait = page.waitForEvent('download', { timeout: 60000 });
+  wait.catch(() => {}); // a click that fails leaves this waiting; its later rejection must not end the whole run
   await click();
   const file = await wait;
   const to = path.join(SHOTS, 'downloads', `${name}-${Date.now()}.xlsx`);
