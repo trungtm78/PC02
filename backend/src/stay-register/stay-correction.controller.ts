@@ -9,7 +9,11 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { StayRecordKind, type StayEntry } from '@prisma/client';
+import {
+  StayRecordKind,
+  StayRegisterKind,
+  type StayEntry,
+} from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireAnyPermissions } from '../auth/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -99,7 +103,22 @@ export class StayCorrectionController {
       id,
       body,
     );
-    return { ...done, entry: await this.shown(user, done.entry) };
+    // The entry that went with it was one of the other register: its code is told only to who reads that (BR-18).
+    const readsContinuation =
+      done.removedContinuationCode !== null &&
+      (await this.governance.hasEntityPermission(
+        this.prisma,
+        user.id,
+        registerSubjectOf(StayRegisterKind.DISCONTINUATION),
+        'read',
+      ));
+    return {
+      ...done,
+      removedContinuationCode: readsContinuation
+        ? done.removedContinuationCode
+        : null,
+      entry: await this.shown(user, done.entry),
+    };
   }
 
   /** "Bỏ gộp": `edit` of the register and of the kind of record, as the merge it takes back asked. */
