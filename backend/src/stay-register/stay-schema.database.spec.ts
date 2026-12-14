@@ -507,6 +507,104 @@ run('stay register schema on PostgreSQL', () => {
       },
     );
 
+    /** An entry the loader or a status change made, and the only history row those write: its creation. */
+    const derivedEntry = async (source: 'LEGACY' | 'FROM_INCIDENT') => {
+      const entryId = await insertEntry({
+        source,
+        incidentId: id.incident1,
+      });
+      await historyRow(entryId, 'CREATE');
+      return entryId;
+    };
+    const historyRow = (entryId: string, kind: string) =>
+      pg.query(
+        `INSERT INTO stay_entry_changes (id, "entryId", kind, "changedById") VALUES ($1, $2, $3, $4)`,
+        [randomUUID(), entryId, kind, id.user],
+      );
+    /** The record held by the team and officer of the entry, as the moment an entry is opened leaves them. */
+    const recordHeldAsTheEntry = () =>
+      pg.query(
+        `UPDATE incidents SET "assignedTeamId" = $2, "investigatorId" = NULL WHERE id = $1`,
+        [id.incident1, id.team],
+      );
+    const expectRefused = async () => {
+      const failure = await rollbackFailure();
+      expect(failure?.code).toBe('P0001');
+      expect(failure?.message).toContain('STAY_REGISTER_IN_USE');
+    };
+
+    it.each([
+      'UPDATE',
+      'RESTORE',
+      'ARCHIVE',
+      'RECORD_EXPIRY',
+      'ATTACH',
+    ] as const)(
+      'refuses while a loaded entry carries a %s row: somebody worked on it in the register',
+      async (kind) => {
+        await inRolledBackTransaction(async () => {
+          await historyRow(await derivedEntry('LEGACY'), kind);
+          await expectRefused();
+        });
+      },
+    );
+
+    it.each([
+      ['a note', `note = 'đang chờ giám định'`],
+      ['a crime abbreviation', `"crimeAbbreviation" = 'Trộm cắp'`],
+      ['the content of the basis', `"legalBasisContent" = 'Nội dung'`],
+      [
+        'the reason a limitation was set by hand',
+        `"limitationAdjustReason" = 'Lý do'`,
+      ],
+      ['an officer written by name', `"custodyOfficerName" = 'Nguyễn Văn A'`],
+      ['a restoration decision', `"restoreDecisionNumber" = '12/QĐ'`],
+      ['a recorded expiry', `"expiryDecisionNumber" = '13/QĐ'`],
+    ])(
+      'refuses while an entry of an existing record holds %s, which no record holds',
+      async (_what, assignment) => {
+        await inRolledBackTransaction(async () => {
+          const entryId = await derivedEntry('LEGACY');
+          await pg.query(
+            `UPDATE stay_entries SET ${assignment} WHERE id = $1`,
+            [entryId],
+          );
+          await expectRefused();
+        });
+      },
+    );
+
+    it('refuses while a status-change entry names another holder of the file than the record does', async () => {
+      await inRolledBackTransaction(async () => {
+        await derivedEntry('FROM_INCIDENT');
+        await recordHeldAsTheEntry();
+        await pg.query(
+          `UPDATE stay_entries SET "custodyOfficerId" = $2 WHERE "incidentId" = $1`,
+          [id.incident1, id.user],
+        );
+        await expectRefused();
+      });
+    });
+
+    it('a status-change entry held as its record is, with its creation row alone, does not stop it', async () => {
+      await inRolledBackTransaction(async () => {
+        await derivedEntry('FROM_INCIDENT');
+        await recordHeldAsTheEntry();
+        expect(await rollbackFailure()).toBeNull();
+      });
+    });
+
+    it('a loaded entry whose record was assigned anew since does not stop it: nobody typed the register’s copy', async () => {
+      await inRolledBackTransaction(async () => {
+        await derivedEntry('LEGACY');
+        await pg.query(
+          `UPDATE incidents SET "investigatorId" = $2 WHERE id = $1`,
+          [id.incident1, id.user],
+        );
+        expect(await rollbackFailure()).toBeNull();
+      });
+    });
+
     it('an offence day equal to fromDate (the backfill copy) does not stop it: fromDate keeps the value', async () => {
       await inRolledBackTransaction(async () => {
         await pg.query(
@@ -560,6 +658,8 @@ run('stay register schema on PostgreSQL', () => {
           source: 'FROM_INCIDENT',
           incidentId: id.incident1,
         });
+        // As the status door leaves it: the file held by the team that holds the record.
+        await recordHeldAsTheEntry();
         await insertEntry({
           source: 'LEGACY',
           recordKind: 'CASE',

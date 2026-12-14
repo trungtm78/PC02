@@ -25,28 +25,62 @@
 --   - an incident with an offence day (`ngayXayRa`) that is NOT a copy of `fromDate`: migration
 --     20261213110000_incident_offence_date_backfill copied `fromDate` into `ngayXayRa`, and `fromDate` stays after this
 --     script, so an offence day equal to `fromDate` loses nothing. One typed with no `fromDate`, or a different one,
---     exists nowhere else and stops it.
--- Entries opened from a record's status change and entries loaded from existing records can be rebuilt from the
--- records, so they do not stop it. `crimes.defaultSeverity` does not stop it either: it is catalogue data an
--- administrator or the seed sets and can set again. Once the registers are in use, the way back is to turn the
--- `stay-register` switch off (the data stays) and export the registers in full before anything is removed.
+--     exists nowhere else and stops it;
+--   - an entry opened from a record's status change, or loaded from existing records, that somebody has since worked on,
+--     which no rebuild gives back: it has a history row other than its creation; or one of the columns only the
+--     register holds is filled (note, crime abbreviation, content of the basis, reason of a limitation set by hand, file
+--     status, resolution result, officer written by name, restoration and recorded expiry); or, for a status-change
+--     entry in force, its team or officer is not the record's (the dialog chose them, or the record was assigned anew
+--     since: nobody can tell which, so it stops).
+-- Entries opened from a record's status change and entries loaded from existing records that carry nothing of this can
+-- be rebuilt from the records, so they do not stop it. `crimes.defaultSeverity` does not stop it either: it is
+-- catalogue data an administrator or the seed sets and can set again. Once the registers are in use, the way back is to
+-- turn the `stay-register` switch off (the data stays) and export the registers in full before anything is removed.
 
 DO $$
 DECLARE
     typed_in  BIGINT;
     reviews   BIGINT;
     incidents BIGINT;
+    worked_on BIGINT;
 BEGIN
-    LOCK TABLE "stay_entries", "stay_entry_reviews", "incidents" IN ACCESS EXCLUSIVE MODE;
+    LOCK TABLE "stay_entries", "stay_entry_reviews", "stay_entry_changes", "incidents", "cases"
+        IN ACCESS EXCLUSIVE MODE;
 
     SELECT count(*) INTO typed_in FROM "stay_entries" WHERE "source" IN ('MANUAL', 'EXCEL');
     SELECT count(*) INTO reviews FROM "stay_entry_reviews";
     SELECT count(*) INTO incidents FROM "incidents"
      WHERE "capDoToiPham" IS NOT NULL
         OR ("ngayXayRa" IS NOT NULL AND "ngayXayRa" IS DISTINCT FROM "fromDate");
-    IF typed_in > 0 OR reviews > 0 OR incidents > 0 THEN
-        RAISE EXCEPTION 'STAY_REGISTER_IN_USE: % register entries entered by hand or imported, % review rows, % incidents with a crime gravity or an offence day that `fromDate` does not hold',
-            typed_in, reviews, incidents
+    -- The loader and the status door write one CREATE row and none of these columns: anything more is somebody's work.
+    SELECT count(*) INTO worked_on FROM "stay_entries" e
+     WHERE e."source" NOT IN ('MANUAL', 'EXCEL')
+       AND (
+           EXISTS (SELECT 1 FROM "stay_entry_changes" c WHERE c."entryId" = e."id" AND c."kind" <> 'CREATE')
+           OR num_nonnulls(
+                  e."note", e."crimeAbbreviation", e."legalBasisContent", e."limitationAdjustReason",
+                  e."fileStatusId", e."resolutionResultId", e."custodyOfficerName",
+                  e."restoreDecisionNumber", e."restoreDecisionDate", e."restoreBasis", e."restoreResult",
+                  e."expiryDecisionNumber", e."expiryDecisionDate", e."expiryResult", e."expiryReason"
+              ) > 0
+           OR (
+               e."source" IN ('FROM_INCIDENT', 'FROM_CASE') AND e."status" = 'ACTIVE'
+               AND EXISTS (
+                   SELECT 1 FROM "incidents" i
+                    WHERE i."id" = e."incidentId"
+                      AND (i."assignedTeamId" IS DISTINCT FROM e."assignedTeamId"
+                           OR i."investigatorId" IS DISTINCT FROM e."custodyOfficerId")
+                   UNION ALL
+                   SELECT 1 FROM "cases" k
+                    WHERE k."id" = e."caseId"
+                      AND (k."assignedTeamId" IS DISTINCT FROM e."assignedTeamId"
+                           OR k."investigatorId" IS DISTINCT FROM e."custodyOfficerId")
+               )
+           )
+       );
+    IF typed_in > 0 OR reviews > 0 OR incidents > 0 OR worked_on > 0 THEN
+        RAISE EXCEPTION 'STAY_REGISTER_IN_USE: % register entries entered by hand or imported, % review rows, % incidents with a crime gravity or an offence day that `fromDate` does not hold, % entries of existing records worked on in the register',
+            typed_in, reviews, incidents, worked_on
             USING HINT = 'Turn the stay-register feature flag off instead (the data stays) and export the registers in full first.';
     END IF;
 
