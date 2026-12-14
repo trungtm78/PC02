@@ -444,14 +444,15 @@ describe('RestoreDialog: "Tải lại" after somebody else changed the entry', (
     expect(asked).not.toHaveBeenCalled();
   });
 
-  it('no longer restorable: asks before the text goes; refused, it stays and nothing can be confirmed', async () => {
+  // The reload itself asks nothing: the reason must be on screen before anybody is asked to give the text up.
+  it('no longer restorable: says why and keeps the text, asks nothing and lets nothing be confirmed', async () => {
     const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { onClose } = await reloadAfterConflict({
       ...NEWER,
       canRestore: false,
       restoreBlock: { reason: 'RECORD_NOT_SUSPENDED', recordStatus: 'DA_GIAI_QUYET' },
     });
-    expect(asked).toHaveBeenCalledWith(L.suspendIncident.discardConfirm);
+    expect(asked).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expectTypedKept();
     expect(screen.getByTestId('restore-no-longer')).toHaveTextContent('Hồ sơ gốc đang ở trạng thái Đã giải quyết');
@@ -459,14 +460,18 @@ describe('RestoreDialog: "Tải lại" after somebody else changed the entry', (
     expect(screen.queryByTestId('restore-target-sentence')).toBeNull();
   });
 
-  it('no longer restorable and the text given up: the dialog closes', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('no longer restorable: leaving afterwards still asks before the text goes', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { onClose } = await reloadAfterConflict({ ...NEWER, canRestore: false });
+    fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    expect(asked).toHaveBeenCalledWith(L.suspendIncident.discardConfirm);
+    expect(onClose).not.toHaveBeenCalled();
+    asked.mockReturnValue(true);
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('no longer restorable with no reason named says so in its own words', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     await reloadAfterConflict({ ...NEWER, canRestore: false });
     expect(screen.getByTestId('restore-no-longer')).toHaveTextContent(L.restore.noLongerRestorable);
   });

@@ -628,6 +628,31 @@ describe("StatusTransitionModalProvider: leaving with something typed", () => {
     expect(modal()).toBeInTheDocument();
   });
 
+  // Choosing "Tạm đình chỉ" hands the incident to the suspension dialog, which drops what was typed here.
+  it("asks before switching to the suspension dialog throws away what was typed", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open();
+    choose("DA_GIAI_QUYET");
+    type("transition-note", "typed");
+    choose("TAM_DINH_CHI");
+    expect(asked).toHaveBeenCalledWith(stayRegister.suspendIncident.discardConfirm);
+    expect(screen.queryByTestId("suspend-incident-dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("status-transition-select")).toHaveValue("DA_GIAI_QUYET");
+    expect(screen.getByTestId("transition-note")).toHaveValue("typed");
+    asked.mockReturnValue(true);
+    choose("TAM_DINH_CHI");
+    expect(await screen.findByTestId("suspend-incident-dialog")).toBeInTheDocument();
+    expect(modal()).not.toBeInTheDocument();
+  });
+
+  it("switches to the suspension dialog unasked when nothing was typed", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open();
+    choose("TAM_DINH_CHI");
+    expect(await screen.findByTestId("suspend-incident-dialog")).toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("asks nothing when only the target was chosen", () => {
     const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
     open();

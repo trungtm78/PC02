@@ -10,8 +10,7 @@
  * the newer stamp is the one sent. Done: "Đã phục hồi, hồ sơ … trở về trạng
  * thái …" with a link to the incident (S-06), and the form behind stays on the entry, now read-only.
  *
- * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ", a reload that finds the entry no longer
- * restorable), with the words of the suspension dialog.
+ * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ"), with the words of the suspension dialog.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -281,7 +280,10 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
     onClose();
   };
 
-  /** The entry and its incident read again, here: what was typed stays. */
+  /**
+   * The entry and its incident read again, here: what was typed stays. No longer restorable, the dialog says why and
+   * offers no confirmation; nothing is asked until the person leaves, the reason in front of them.
+   */
   const reload = async () => {
     setReloading(true);
     let newer: StayEntryDetail | null = null;
@@ -300,8 +302,6 @@ export function RestoreDialog({ entry, onClose, onRestored, onOutdated }: Restor
     setLatest(newer);
     setCellErrors({});
     setFailure(null);
-    // Nothing left to confirm: the text is of use only to copy, so it goes when the person lets it.
-    if (!newer.canRestore) leave();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

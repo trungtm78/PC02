@@ -126,11 +126,13 @@ export function StatusTransitionModalProvider({
 
   const apiObj = useMemo<StatusTransitionModalApi>(() => ({ open }), [open]);
 
-  /** The close button and "Hủy": what was typed is asked about first, with the words of the suspension dialog. */
-  const leave = () => {
+  /** Asked before what was typed is dropped, with the words of the suspension dialog. */
+  const mayDiscard = () => {
     const typed = [note, lyDoKhongKhoiTo, decisionNumber, decisionDate, canCu, transferUnit].some(Boolean);
-    if (typed && !window.confirm(stayRegister.suspendIncident.discardConfirm)) return;
-    close();
+    return !typed || window.confirm(stayRegister.suspendIncident.discardConfirm);
+  };
+  const leave = () => {
+    if (mayDiscard()) close();
   };
 
   const requiresLyDo = targetStatus === "KHONG_KHOI_TO";
@@ -277,6 +279,8 @@ export function StatusTransitionModalProvider({
                   value={targetStatus}
                   onChange={(e) => {
                     if (e.target.value === "TAM_DINH_CHI" && lifecycle.args) {
+                      // Declined: the dialog and the target chosen before stay.
+                      if (!mayDiscard()) return;
                       setSuspending({ args: lifecycle.args, fromChoice: true });
                       close();
                       return;
