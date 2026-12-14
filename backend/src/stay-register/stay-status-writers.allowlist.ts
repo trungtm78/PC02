@@ -18,6 +18,18 @@
 export const STAY_DOOR_FILE = 'stay-register/stay-register.service.ts';
 
 /**
+ * The files that may call the door's commands for a case (Vụ án): `openForCase`, `closeForCase`,
+ * `moveToDiscontinuation` (BR-03, BR-06, BR-40). They move the case themselves and leave the register's columns to the
+ * door. A new caller is a change of this list, reviewed.
+ */
+export const CASE_DOOR_CALLERS: readonly string[] = [
+  // PUT /cases/:id of a case not under legal actions (AC-109).
+  'cases/cases.service.ts',
+  // The execution of a legal action on an adopted case (AC-27).
+  'cases/governance/legal-workflow.service.ts',
+];
+
+/**
  * The columns of an incident the register writes (K-02, BR-21): suspension decision, reasons, basis, counter,
  * restoration, limitation and review. A write of any of them outside the door is a writer of the gate too.
  */

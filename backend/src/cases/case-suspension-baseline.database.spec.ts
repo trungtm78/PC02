@@ -14,15 +14,18 @@ import {
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import { IncidentsService } from '../incidents/incidents.service';
+import { StayRegisterService } from '../stay-register/stay-register.service';
 import { CasesService } from './cases.service';
 
 /**
- * REGRESSION CONTRACT: what the direct edit of a case (Vụ án), `CasesService.update` (PUT /cases/:id), does TODAY
- * when a case goes into and out of suspension (Tạm đình chỉ) or discontinuance (Đình chỉ), for a case that has not
- * adopted the governed workflow and for one that has, with the governance switch `CASE_GOVERNANCE_V1` off and on;
- * and the counts on the "Tạm đình chỉ" and "Đình chỉ" cards of the case list and the "tam-dinh-chi" card of the
- * incident list. Pinned on a real PostgreSQL BEFORE the suspension register changes the service, so that the change
- * can show what it kept and what it altered (SPEC AC-R04, AC-R05; as-is H2, H5).
+ * REGRESSION CONTRACT: what the direct edit of a case (Vụ án), `CasesService.update` (PUT /cases/:id), does when a
+ * case goes into and out of suspension (Tạm đình chỉ) or discontinuance (Đình chỉ), for a case that has not adopted
+ * the governed workflow and for one that has, with the governance switch `CASE_GOVERNANCE_V1` off and on; and the
+ * counts on the "Tạm đình chỉ" and "Đình chỉ" cards of the case list and the "tam-dinh-chi" card of the incident
+ * list. Pinned on a real PostgreSQL before the suspension register changed the service, so that the change shows
+ * what it kept and what it altered (SPEC AC-R04, AC-R05; as-is H2, H5). The altered part (AC-28, AC-109): an edit
+ * of an unadopted case into or out of the two states opens or closes its register entry through the register's one
+ * door, in the same transaction.
  *
  * These tests state what the code does, including what looks odd (an unadopted case may be edited into suspension
  * with no decision number and no legal basis; the counter only ever goes up; with the switch on even an unadopted
@@ -61,6 +64,23 @@ const REFUSED_COLUMN =
   'Use a governed legal action to change adopted legal dates, reasons or deadlines';
 const REFUSED_BY_SWITCH =
   'Governed Case changes require versioned legal commands';
+const RESTORATION = {
+  soQuyetDinhPhucHoi: '5/QĐ-PH',
+  ngayPhucHoi: LATER_DAY,
+  canCuPhucHoiVuAn: 'Điều 235',
+};
+const REGISTER_FLAG = 'stay-register';
+/** What the edit answers about the entry it opened or closed. */
+type Answer = {
+  stayEntry?: {
+    id: string;
+    code: string;
+    register: string;
+    previousEntry?: { id: string; code: string };
+    previousRecordLimitation?: { date: string } | null;
+    previousManualLimitation?: unknown;
+  };
+};
 
 /** How a case came to be adopted by the governed workflow: any one of the three marks is enough. */
 type Adoption = 'revision' | 'rule' | 'fields';
@@ -69,6 +89,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
   jest.setTimeout(120_000);
   let scratch: ScratchDatabase;
   let cases: CasesService;
+  let casesWithoutDoor: CasesService;
   let incidents: IncidentsService;
   let permissions: EnsuredPermissions;
   let flagCreated = false;
@@ -143,6 +164,18 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       )
       .sort();
   const iso = (value: Date | null) => value?.toISOString() ?? null;
+  /** The audit row of `action`: rows of one transaction share their instant, so their order says nothing. */
+  const ofAction = <T extends { action: string }>(rows: T[], action: string) =>
+    rows.find((row) => row.action === action)!;
+  /** The register entries of a case, oldest first. */
+  const entries = (caseId: string) =>
+    scratch.db.stayEntry.findMany({
+      where: { caseId },
+      orderBy: { createdAt: 'asc' },
+    });
+  /** "register status" of every entry of a case, oldest first. */
+  const register = async (caseId: string) =>
+    (await entries(caseId)).map((e) => `${e.register} ${e.status}`);
 
   /** Runs an edit that must succeed and returns the case before and after, with its history and audit rows. */
   const apply = async (caseId: string, dto: Record<string, unknown>) => {
@@ -162,6 +195,9 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
   /** Runs an edit that must be refused and shows that nothing was written at all. */
   const refuse = async (caseId: string, dto: Record<string, unknown>) => {
     const before = await stored(caseId);
+    const registered = await entries(caseId);
+    const historyRows = await history(caseId);
+    const auditRows = await audits(caseId);
     const error = await edit(caseId, dto).then(
       () => {
         throw new Error('expected the edit to be refused');
@@ -170,8 +206,9 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         e as { getStatus(): number; getResponse(): unknown; message: string },
     );
     expect(await stored(caseId)).toEqual(before);
-    expect(await history(caseId)).toHaveLength(0);
-    expect(await audits(caseId)).toHaveLength(0);
+    expect(await entries(caseId)).toEqual(registered);
+    expect(await history(caseId)).toEqual(historyRows);
+    expect(await audits(caseId)).toEqual(auditRows);
     return error;
   };
 
@@ -274,7 +311,28 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           denNgay: null,
         }),
     };
+    const deadlineRules = new DeadlineRulesService(
+      db as never,
+      audit,
+      {} as never,
+    );
     cases = new CasesService(
+      db as never,
+      audit,
+      settings as never,
+      {} as never,
+      { emit: () => false } as never,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new StayRegisterService(audit, deadlineRules, {} as never),
+    );
+    // As a service built without the register's door: it must not move a case past the register.
+    casesWithoutDoor = new CasesService(
       db as never,
       audit,
       settings as never,
@@ -285,7 +343,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       db as never,
       audit,
       settings as never,
-      new DeadlineRulesService(db as never, audit, {} as never),
+      deadlineRules,
       {} as never,
       { emit: () => false } as never,
       {} as never,
@@ -313,6 +371,14 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           OR: [{ userId: { in: users } }, { subjectId: { in: mine } }],
         },
       });
+      const registered = { entry: { caseId: { in: mine } } };
+      await db.stayEntryChange.deleteMany({ where: registered });
+      await db.stayEntryAccused.deleteMany({ where: registered });
+      // A discontinuation entry points at the suspension entry it continues: it goes first.
+      await db.stayEntry.deleteMany({
+        where: { caseId: { in: mine }, previousEntryId: { not: null } },
+      });
+      await db.stayEntry.deleteMany({ where: { caseId: { in: mine } } });
       await db.caseStatusHistory.deleteMany({
         where: { caseId: { in: mine } },
       });
@@ -387,14 +453,16 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         toStatus: C.TAM_DINH_CHI,
         changedById: id.officer,
       });
-      expect(logs.map((l) => l.action)).toEqual([
-        'CASE_UPDATED',
+      expect(logs.map((l) => l.action).sort()).toEqual([
         'CASE_STATUS_CHANGED',
+        'CASE_UPDATED',
       ]);
-      expect(logs[1].metadata).toMatchObject({
+      expect(ofAction(logs, 'CASE_STATUS_CHANGED').metadata).toMatchObject({
         fromStatus: C.DANG_DIEU_TRA,
         toStatus: C.TAM_DINH_CHI,
       });
+      // AC-28: saved, the register holds the entry at once.
+      expect(await register(caseId)).toEqual(['SUSPENSION ACTIVE']);
     });
 
     it('takes the decision number, the legal basis and the free-text reason when they are sent, and nothing else of its own', async () => {
@@ -438,6 +506,11 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         });
         expect(after.status).toBe(C.TAM_DINH_CHI);
         expect(after.soLanTamDinhChi).toBe(1);
+        expect((await entries(caseId))[0]).toMatchObject({
+          register: 'SUSPENSION',
+          status: 'ACTIVE',
+          previousStatus: from,
+        });
       },
     );
 
@@ -491,7 +564,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
     it('counts one more suspension each time it goes in: the counter is never lowered', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
-      await edit(caseId, { status: C.DANG_DIEU_TRA });
+      await edit(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
       expect((await stored(caseId)).soLanTamDinhChi).toBe(1);
       await edit(caseId, {
         status: C.TAM_DINH_CHI,
@@ -507,6 +580,11 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         'DANG_DIEU_TRA>TAM_DINH_CHI',
         'TAM_DINH_CHI>DANG_DIEU_TRA',
         'DANG_DIEU_TRA>TAM_DINH_CHI',
+      ]);
+      expect((await entries(caseId)).map((e) => e.sequenceNo)).toEqual([1, 2]);
+      expect(await register(caseId)).toEqual([
+        'SUSPENSION RESTORED',
+        'SUSPENSION ACTIVE',
       ]);
     });
 
@@ -526,6 +604,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(columns).toEqual(['ghiChuKhac', 'metadata', 'updatedAt']);
       expect(rows).toHaveLength(0);
       expect(logs.map((l) => l.action)).toEqual(['CASE_UPDATED']);
+      expect(await entries(caseId)).toHaveLength(0);
     });
 
     // observed behaviour; as-is.md differs (see PROGRESS)
@@ -554,10 +633,17 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         fromStatus: C.DANG_DIEU_TRA,
         toStatus: C.DINH_CHI,
       });
-      expect(logs.map((l) => l.action)).toEqual([
-        'CASE_UPDATED',
+      expect(logs.map((l) => l.action).sort()).toEqual([
         'CASE_STATUS_CHANGED',
+        'CASE_UPDATED',
       ]);
+      // The entry is saved however incomplete, and flagged (BR-27).
+      expect(await register(caseId)).toEqual(['DISCONTINUATION ACTIVE']);
+      expect((await entries(caseId))[0]).toMatchObject({
+        missingDecision: true,
+        decisionNumber: null,
+        decisionDate: null,
+      });
     });
 
     // observed behaviour; as-is.md differs (see PROGRESS)
@@ -578,6 +664,12 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         'status',
         'updatedAt',
       ]);
+      expect((await entries(caseId))[0]).toMatchObject({
+        register: 'DISCONTINUATION',
+        decisionNumber: '33/QĐ-ĐC',
+        decisionDate: new Date(DAY_ISO),
+        missingDecision: false,
+      });
     });
 
     // observed behaviour; as-is.md differs (see PROGRESS)
@@ -601,6 +693,8 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         'status',
         'updatedAt',
       ]);
+      // Suspended before the register existed: no entry to move, one opens in the discontinuation register (BR-03).
+      expect(await register(caseId)).toEqual(['DISCONTINUATION ACTIVE']);
     });
 
     it('comes back from suspension to investigating with the status alone: the suspension columns stay as they were', async () => {
@@ -634,6 +728,8 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         fromStatus: C.TAM_DINH_CHI,
         toStatus: C.DANG_DIEU_TRA,
       });
+      // Suspended before the register existed: there is no entry to close, and none is made up.
+      expect(await entries(caseId)).toHaveLength(0);
     });
 
     // observed behaviour; as-is.md differs (see PROGRESS)
@@ -727,6 +823,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       });
       expect(error.getStatus()).toBe(400);
       expect(error.message).toBe(REFUSED_BY_SWITCH);
+      expect(await entries(caseId)).toHaveLength(0);
     });
 
     it('is refused a status change into discontinuance, and one back to investigating, even with the stamp', async () => {
@@ -922,6 +1019,344 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
   );
 
   // ---------------------------------------------------------------------------------------------------------------
+  describe('the suspension register follows the direct edit of an unadopted case (AC-28, AC-109)', () => {
+    beforeAll(() => setSwitch(false));
+
+    const suspended = async (
+      over: Partial<Prisma.CaseUncheckedCreateInput> = {},
+    ) => {
+      const caseId = await make(C.DANG_DIEU_TRA, over);
+      await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      return caseId;
+    };
+    const stayCode = (error: { getResponse(): unknown }) =>
+      (error.getResponse() as { code?: string }).code;
+
+    it('opens the suspension entry with the decision of the edit, the status and phase before, and answers with it', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        investigationPhase: 'INITIAL',
+      });
+      const {
+        after,
+        result,
+        audits: logs,
+      } = await apply(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+        canCuTamDinhChiVuAn: 'Điều 229 khoản 1',
+      });
+      const [entry, ...others] = await entries(caseId);
+      expect(others).toHaveLength(0);
+      expect(entry).toMatchObject({
+        register: 'SUSPENSION',
+        status: 'ACTIVE',
+        source: 'FROM_CASE',
+        recordKind: 'CASE',
+        sequenceNo: 1,
+        previousStatus: C.DANG_DIEU_TRA,
+        previousInvestigationPhase: 'INITIAL',
+        decisionNumber: '12/QĐ-TĐC',
+        decisionDate: new Date(DAY_ISO),
+        reasonCodes: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+        legalBasisClause: 'Điều 229 khoản 1',
+        assignedTeamId: id.team,
+        custodyOfficerId: id.investigator,
+        createdById: id.officer,
+        missingDecision: false,
+      });
+      // AC-30: the old columns of the case say what the entry says.
+      expect(after.soQuyetDinhTamDinhChi).toBe('12/QĐ-TĐC');
+      expect(after.canCuTamDinhChiVuAn).toBe('Điều 229 khoản 1');
+      expect((result.data as Answer).stayEntry).toMatchObject({
+        id: entry.id,
+        code: entry.code,
+        register: 'SUSPENSION',
+      });
+      // The audit of the edit shows what the edit changed, the columns the register wrote included.
+      expect(JSON.stringify(ofAction(logs, 'CASE_UPDATED').metadata)).toContain(
+        '12/QĐ-TĐC',
+      );
+      const created = await audits(entry.id);
+      expect(created.map((l) => l.action)).toEqual(['STAY_ENTRY_CREATED']);
+      expect(created[0]).toMatchObject({
+        userId: id.officer,
+        ipAddress: '10.0.0.7',
+      });
+    });
+
+    it('keeps one limitation date on the case and the entry, from the class and the day sent in the same edit', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      const { after, result } = await apply(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        capDoToiPham: 'NGHIEM_TRONG',
+        ngayXayRa: '2025-06-15',
+        ngayHetThoiHieu: '2027-01-01',
+      });
+      const [entry] = await entries(caseId);
+      expect(entry.severity).toBe('NGHIEM_TRONG');
+      expect(iso(entry.limitationEndsOn)).toBe('2035-06-15T00:00:00.000Z');
+      expect(iso(after.ngayHetThoiHieu)).toBe(iso(entry.limitationEndsOn));
+      // The date typed by hand is not lost: it is answered as a suggestion (AC-30).
+      expect(
+        (result.data as Answer).stayEntry?.previousRecordLimitation,
+      ).toEqual({ date: '2027-01-01' });
+    });
+
+    it('moves the suspension entry to the discontinuation register when the case is discontinued', async () => {
+      const caseId = await suspended();
+      const { after, result } = await apply(caseId, {
+        status: C.DINH_CHI,
+        soQDDinhChiVuAn: '33/QĐ-ĐC',
+        ngayDinhChiVuAn: LATER_DAY,
+      });
+      const [first, second] = await entries(caseId);
+      expect(await register(caseId)).toEqual([
+        'SUSPENSION MOVED_TO_DISCONTINUATION',
+        'DISCONTINUATION ACTIVE',
+      ]);
+      expect(second.previousEntryId).toBe(first.id);
+      expect(second).toMatchObject({
+        previousStatus: C.TAM_DINH_CHI,
+        decisionNumber: '33/QĐ-ĐC',
+        decisionDate: new Date(LATER_DAY_ISO),
+      });
+      expect(after.soQDDinhChiVuAn).toBe('33/QĐ-ĐC');
+      expect(after.soLanTamDinhChi).toBe(1);
+      expect(iso(after.ngayTamDinhChi)).toBe(DAY_ISO);
+      expect((result.data as Answer).stayEntry).toMatchObject({
+        id: second.id,
+        register: 'DISCONTINUATION',
+        previousEntry: { id: first.id, code: first.code },
+      });
+    });
+
+    it('gives the entry it ends the class and the day changed in the same edit, before ending it (BR-34)', async () => {
+      const caseId = await suspended();
+      await edit(caseId, {
+        status: C.DINH_CHI,
+        capDoToiPham: 'NGHIEM_TRONG',
+        ngayXayRa: '2025-06-15',
+      });
+      for (const entry of await entries(caseId)) {
+        expect(entry.severity).toBe('NGHIEM_TRONG');
+        expect(iso(entry.limitationEndsOn)).toBe('2035-06-15T00:00:00.000Z');
+      }
+      expect(iso((await stored(caseId)).ngayHetThoiHieu)).toBe(
+        '2035-06-15T00:00:00.000Z',
+      );
+    });
+
+    it.each([
+      ['suspension', C.TAM_DINH_CHI, 'SUSPENSION'],
+      ['discontinuance', C.DINH_CHI, 'DISCONTINUATION'],
+    ])(
+      'closes the entry as restored when the case leaves %s with the decision of the restoration',
+      async (_name, state, kind) => {
+        const caseId = await make(C.DANG_DIEU_TRA);
+        await edit(caseId, { status: state, ...SUSPENSION });
+        const { after, result } = await apply(caseId, {
+          status: C.DANG_DIEU_TRA,
+          ...RESTORATION,
+          ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH',
+        });
+        const [entry, ...others] = await entries(caseId);
+        expect(others).toHaveLength(0);
+        expect(entry).toMatchObject({
+          register: kind,
+          status: 'RESTORED',
+          restoreDecisionNumber: '5/QĐ-PH',
+          restoreDecisionDate: new Date(LATER_DAY_ISO),
+          restoreBasis: 'Điều 235',
+          restoreResult: 'DANG_DIEU_TRA_XAC_MINH',
+        });
+        expect(entry.endedAt).not.toBeNull();
+        expect(after.status).toBe(C.DANG_DIEU_TRA);
+        expect(after.soQuyetDinhPhucHoi).toBe('5/QĐ-PH');
+        expect(iso(after.ngayPhucHoi)).toBe(LATER_DAY_ISO);
+        expect(after.canCuPhucHoiVuAn).toBe('Điều 235');
+        expect((result.data as Answer).stayEntry).toEqual({
+          id: entry.id,
+          code: entry.code,
+          register: kind,
+        });
+      },
+    );
+
+    it.each([
+      ['suspension', C.TAM_DINH_CHI],
+      ['discontinuance', C.DINH_CHI],
+    ])(
+      'is refused leaving %s without the decision of the restoration: nothing is written (BR-05)',
+      async (_name, state) => {
+        const caseId = await make(C.DANG_DIEU_TRA);
+        await edit(caseId, { status: state, ...SUSPENSION });
+        const error = await refuse(caseId, {
+          status: C.DANG_DIEU_TRA,
+          ghiChuKhac: 'note',
+        });
+        expect(error.getStatus()).toBe(400);
+        expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+      },
+    );
+
+    it('is refused restoring an entry whose limitation has run out: nothing is written (BR-32)', async () => {
+      const caseId = await suspended({
+        capDoToiPham: 'IT_NGHIEM_TRONG',
+        ngayXayRa: new Date('2015-01-01'),
+      });
+      const error = await refuse(caseId, {
+        status: C.DANG_DIEU_TRA,
+        ...RESTORATION,
+      });
+      expect(stayCode(error)).toBe('STAY_RESTORE_LIMITATION_EXPIRED');
+    });
+
+    it('closes the discontinuation entry and opens a suspension one when a discontinued case is suspended', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await edit(caseId, { status: C.DINH_CHI });
+      const { after } = await apply(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...RESTORATION,
+        ngayTamDinhChi: LATER_DAY,
+        lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn,
+      });
+      expect(await register(caseId)).toEqual([
+        'DISCONTINUATION RESTORED',
+        'SUSPENSION ACTIVE',
+      ]);
+      expect(after.soLanTamDinhChi).toBe(1);
+    });
+
+    it.each([
+      [
+        'a suspension decision dated after today',
+        { status: C.TAM_DINH_CHI, ...SUSPENSION, ngayTamDinhChi: '2999-01-01' },
+      ],
+      [
+        'a discontinuance decision dated after today',
+        { status: C.DINH_CHI, ngayDinhChiVuAn: '2999-01-01' },
+      ],
+    ])(
+      'is taken back whole when the register refuses %s (BR-27)',
+      async (_label, dto) => {
+        const caseId = await make(C.DANG_DIEU_TRA);
+        const error = await refuse(caseId, dto);
+        expect(error.getStatus()).toBe(400);
+        expect(await entries(caseId)).toHaveLength(0);
+      },
+    );
+
+    it('keeps the number typed on a case before its first entry, and never takes that of an earlier suspension', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
+        canCuTamDinhChiVuAn: 'Điều 229',
+      });
+      await edit(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      expect((await entries(caseId))[0]).toMatchObject({
+        decisionNumber: '1/QĐ-TĐC',
+        legalBasisClause: 'Điều 229',
+      });
+      expect((await stored(caseId)).soQuyetDinhTamDinhChi).toBe('1/QĐ-TĐC');
+
+      await edit(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
+      await edit(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: LATER_DAY,
+        lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn,
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: null,
+        legalBasisClause: null,
+        missingDecision: true,
+      });
+      expect((await stored(caseId)).soQuyetDinhTamDinhChi).toBeNull();
+    });
+
+    it('keeps the discontinuance decision typed on a case before it is discontinued with the status alone', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        soQDDinhChiVuAn: '9/QĐ-ĐC',
+        ngayDinhChiVuAn: new Date(DAY_ISO),
+      });
+      await edit(caseId, { status: C.DINH_CHI });
+      const after = await stored(caseId);
+      expect(after.soQDDinhChiVuAn).toBe('9/QĐ-ĐC');
+      expect(iso(after.ngayDinhChiVuAn)).toBe(DAY_ISO);
+      expect((await entries(caseId))[0].decisionNumber).toBe('9/QĐ-ĐC');
+    });
+
+    it('opens the entry with the register screens switched off (BR-26)', async () => {
+      const found = await scratch.db.featureFlag.findUnique({
+        where: { key: REGISTER_FLAG },
+      });
+      await scratch.db.featureFlag.upsert({
+        where: { key: REGISTER_FLAG },
+        update: { enabled: false },
+        create: { key: REGISTER_FLAG, label: tag, enabled: false },
+      });
+      try {
+        const caseId = await suspended();
+        expect(await register(caseId)).toEqual(['SUSPENSION ACTIVE']);
+      } finally {
+        if (found)
+          await scratch.db.featureFlag.update({
+            where: { key: REGISTER_FLAG },
+            data: { enabled: found.enabled },
+          });
+        else
+          await scratch.db.featureFlag.delete({
+            where: { key: REGISTER_FLAG },
+          });
+      }
+    });
+
+    it('refuses to move a case at all when the register door is not there: nothing is written', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await expect(
+        casesWithoutDoor.update(
+          caseId,
+          { status: C.TAM_DINH_CHI, ...SUSPENSION } as never,
+          id.officer,
+        ),
+      ).rejects.toThrow('Stay register door unavailable');
+      expect((await stored(caseId)).status).toBe(C.DANG_DIEU_TRA);
+      expect(await entries(caseId)).toHaveLength(0);
+    });
+
+    it.each([
+      ['off', false],
+      ['on', true],
+    ])(
+      'leaves the entry as it is once the case is adopted, and refuses the status by this door, switch %s (E-15)',
+      async (_name, enabled) => {
+        const caseId = await suspended();
+        await scratch.db.case.update({
+          where: { id: caseId },
+          data: { governanceRevision: 1 },
+        });
+        await setSwitch(enabled);
+        try {
+          const registered = await entries(caseId);
+          const error = await refuse(caseId, {
+            status: C.DANG_DIEU_TRA,
+            ...RESTORATION,
+            ...(await stamp(caseId)),
+          });
+          expect(error.message).toBe(REFUSED_STATUS);
+          await edit(caseId, {
+            ghiChuKhac: 'note',
+            ...(await stamp(caseId)),
+          });
+          expect(await entries(caseId)).toEqual(registered);
+        } finally {
+          await setSwitch(false);
+        }
+      },
+    );
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
   describe('the counts on the cards of the lists', () => {
     beforeAll(() => setSwitch(false));
     const caseCards = async () => {
@@ -991,7 +1426,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(cards.suspended).toBe(before.suspended);
       expect(cards.discontinued).toBe(before.discontinued + 1);
 
-      await edit(caseId, { status: C.DANG_DIEU_TRA });
+      await edit(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
       cards = await caseCards();
       expect(cards.suspended).toBe(before.suspended);
       expect(cards.discontinued).toBe(before.discontinued);

@@ -15,6 +15,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  InternalServerErrorException,
   Optional,
 } from '@nestjs/common';
 import {
@@ -63,11 +64,22 @@ import {
   Incident,
   Petition,
   StayRecordKind,
+  StayRegisterKind,
+  StayEntryStatus,
+  type Case,
 } from '@prisma/client';
 import {
   StayLimitationService,
+  previousRecordLimitation,
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
+import {
+  StayRegisterService,
+  type CaseRestoreDecision,
+  type CaseStayDecision,
+  type StayActor,
+} from '../stay-register/stay-register.service';
+import type { ExecutedStayEntry } from './governance/legal-workflow.service';
 import { TrangThaiPhanHoi } from './dto/query-cases.dto';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -126,6 +138,37 @@ import type { DongXuatDayDuModel } from '../common/xuat-danh-sach/xuat-day-du-mo
 
 type JsonInput = Prisma.InputJsonValue;
 type PrismaTx = Prisma.TransactionClient;
+
+/** The register an entry of a case in this status stands in (BR-03); a case in any other status has none. */
+const STAY_REGISTER_OF_STATUS: Partial<Record<CaseStatus, StayRegisterKind>> = {
+  [CaseStatus.TAM_DINH_CHI]: StayRegisterKind.SUSPENSION,
+  [CaseStatus.DINH_CHI]: StayRegisterKind.DISCONTINUATION,
+};
+
+/** What a status change of the direct edit asks of the register's door. */
+interface CaseStayPlan {
+  /** The ACTIVE entry the case leaves behind, closed as restored. */
+  restore: {
+    register: StayRegisterKind;
+    decision: CaseRestoreDecision;
+  } | null;
+  /** The entry of the status the case goes to; `moves`: the ACTIVE suspension entry goes on into it (BR-33). */
+  open: {
+    register: StayRegisterKind;
+    decision: CaseStayDecision;
+    moves: boolean;
+  } | null;
+}
+
+/** Takes a column out of the edit's write: the register's door writes it instead. */
+function takeColumn<T>(
+  data: Prisma.CaseUncheckedUpdateInput,
+  column: keyof Prisma.CaseUncheckedUpdateInput,
+): T | undefined {
+  const value = data[column] as T | undefined;
+  delete data[column];
+  return value;
+}
 
 // ─── UTDT pure helpers (exported for testing) ────────────────────────────────
 
@@ -393,6 +436,7 @@ export class CasesService {
     @Optional() private readonly stepAccess?: RecordStepAccessService,
     @Optional() private readonly listAlerts?: RecordListAlertService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayRegister?: StayRegisterService,
   ) {}
 
   /**
@@ -401,6 +445,182 @@ export class CasesService {
    */
   private get limitation(): StayLimitationService {
     return this.stayLimitation ?? new StayLimitationService(this.audit);
+  }
+
+  /**
+   * What a status change of the direct edit does to the registers (BR-03, AC-109); `null` when the case neither enters
+   * nor leaves Tạm đình chỉ / Đình chỉ, or only leaves it with no entry to end (stayed before the registers existed:
+   * the edit writes it as before). Takes out of `data` the columns the door is going to write.
+   */
+  private async planStayMove(
+    tx: PrismaTx,
+    before: Case,
+    status: CaseStatus | undefined,
+    data: Prisma.CaseUncheckedUpdateInput,
+  ): Promise<CaseStayPlan | null> {
+    if (status === undefined || status === before.status) return null;
+    const leaving = STAY_REGISTER_OF_STATUS[before.status];
+    const entering = STAY_REGISTER_OF_STATUS[status];
+    if (!leaving && !entering) return null;
+    // Never past the register: without the door the case does not move at all.
+    if (!this.stayRegister)
+      throw new InternalServerErrorException(
+        'Stay register door unavailable: the case cannot be moved',
+      );
+    const held = leaving
+      ? await tx.stayEntry.findFirst({
+          where: {
+            caseId: before.id,
+            register: leaving,
+            status: StayEntryStatus.ACTIVE,
+          },
+          select: { id: true },
+        })
+      : null;
+    const moves =
+      held !== null &&
+      leaving === StayRegisterKind.SUSPENSION &&
+      entering === StayRegisterKind.DISCONTINUATION;
+    // The decision of a restoration is what this edit sends: the one stored may be of an earlier time.
+    const restore =
+      held && leaving && !moves
+        ? {
+            register: leaving,
+            decision: {
+              number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
+              date: takeColumn<Date | null>(data, 'ngayPhucHoi'),
+              basis: takeColumn<string | null>(data, 'canCuPhucHoiVuAn'),
+              result: takeColumn<KetQuaPhucHoiVuAn | null>(
+                data,
+                'ketQuaPhucHoiVuAn',
+              ),
+            },
+          }
+        : null;
+    const open = entering
+      ? {
+          register: entering,
+          decision: await this.stayDecisionOfEdit(tx, before, entering, data),
+          moves,
+        }
+      : null;
+    return restore || open ? { restore, open } : null;
+  }
+
+  /**
+   * The decision of the entry the edit opens: what it sends. A cell it leaves out is the one stored on the case only
+   * the first time the case enters that register (as the door does for an incident): after that the columns hold the
+   * EARLIER decision.
+   */
+  private async stayDecisionOfEdit(
+    tx: PrismaTx,
+    before: Case,
+    register: StayRegisterKind,
+    data: Prisma.CaseUncheckedUpdateInput,
+  ): Promise<CaseStayDecision> {
+    const suspension = register === StayRegisterKind.SUSPENSION;
+    const first =
+      (!suspension || before.soLanTamDinhChi === 0) &&
+      (await tx.stayEntry.count({
+        where: { caseId: before.id, register },
+      })) === 0;
+    const cell = <T>(sent: T | undefined, stored: T): T | null =>
+      sent !== undefined ? sent : first ? stored : null;
+    if (!suspension)
+      return {
+        number: cell(
+          takeColumn<string | null>(data, 'soQDDinhChiVuAn'),
+          before.soQDDinhChiVuAn,
+        ),
+        date: cell(
+          takeColumn<Date | null>(data, 'ngayDinhChiVuAn'),
+          before.ngayDinhChiVuAn,
+        ),
+      };
+    return {
+      number: cell(
+        takeColumn<string | null>(data, 'soQuyetDinhTamDinhChi'),
+        before.soQuyetDinhTamDinhChi,
+      ),
+      // The day and the reasons are required of the edit itself.
+      date: takeColumn<Date | null>(data, 'ngayTamDinhChi'),
+      reasonCodes: takeColumn<string[]>(data, 'lyDoTamDinhChiVuAn'),
+      legalBasisClause: cell(
+        takeColumn<string | null>(data, 'canCuTamDinhChiVuAn'),
+        before.canCuTamDinhChiVuAn,
+      ),
+    };
+  }
+
+  /**
+   * Runs `plan` through the register's door, in the transaction of the edit, after the case took the new status:
+   * `before` is the case as it was (BR-04). Returns the entry the edit opened, else the one it closed, as the execution
+   * of a legal action answers it.
+   */
+  private async applyStayMove(
+    tx: PrismaTx,
+    plan: CaseStayPlan,
+    before: Case,
+    data: Prisma.CaseUncheckedUpdateInput,
+    actor: StayActor,
+  ): Promise<ExecutedStayEntry | undefined> {
+    const door = this.stayRegister as StayRegisterService;
+    // An entry about to end first takes what this edit changes of the values it shares with the case (BR-34).
+    if (writesSharedValue(StayRecordKind.CASE, data, before))
+      await this.limitation.syncFromParent(
+        tx,
+        { kind: StayRecordKind.CASE, id: before.id },
+        actor,
+      );
+    let closed: ExecutedStayEntry | undefined;
+    if (plan.restore) {
+      const { entry } = await door.closeForCase(
+        tx,
+        {
+          register: plan.restore.register,
+          caseId: before.id,
+          outcome: StayEntryStatus.RESTORED,
+          decision: plan.restore.decision,
+        },
+        actor,
+      );
+      closed = { id: entry.id, code: entry.code, register: entry.register };
+    }
+    if (!plan.open) return closed;
+    const opening = {
+      caseRecord: {
+        id: before.id,
+        status: before.status,
+        investigationPhase: before.investigationPhase,
+      },
+      decision: plan.open.decision,
+    };
+    const moved = plan.open.moves
+      ? await door.moveToDiscontinuation(tx, opening, actor)
+      : null;
+    const opened =
+      moved ??
+      (await door.openForCase(
+        tx,
+        { register: plan.open.register, ...opening },
+        actor,
+      ));
+    return {
+      id: opened.entry.id,
+      code: opened.entry.code,
+      register: opened.entry.register,
+      ...(moved && {
+        previousEntry: { id: moved.closed.id, code: moved.closed.code },
+      }),
+      previousManualLimitation: await this.limitation.previousManualLimitation(
+        tx,
+        opened.entry,
+      ),
+      previousRecordLimitation: previousRecordLimitation(
+        opened.recordLimitationBefore,
+        opened.entry,
+      ),
+    };
   }
 
   private async lockCase(tx: PrismaTx, id: string): Promise<void> {
@@ -2745,7 +2965,7 @@ export class CasesService {
       ...legacyFormParityData(dto as unknown as Record<string, unknown>),
     };
 
-    // Auto-set ngayTamDinhChi and increment soLanTamDinhChi when transitioning TO TAM_DINH_CHI
+    // A case going into suspension carries a real decision date; the register's door counts the suspension (BR-07).
     if (
       dto.status === CaseStatus.TAM_DINH_CHI &&
       dto.status !== existing.status
@@ -2760,7 +2980,6 @@ export class CasesService {
           'A real suspension decision date is required',
         );
       }
-      updateData.soLanTamDinhChi = { increment: 1 };
     }
 
     // v0.30: CASE_UPDATED via wrapUpdate so audit captures full before/after for inline diff.
@@ -2788,6 +3007,7 @@ export class CasesService {
       sensitivity: existing.sensitivity,
     };
     let record: Prisma.CaseGetPayload<{ include: typeof chonDieuTraVien }>;
+    let stayEntry: ExecutedStayEntry | undefined;
     try {
       record = await this.prisma.$transaction(async (tx) => {
         await this.lockCase(tx, id);
@@ -2927,6 +3147,12 @@ export class CasesService {
         );
         updateData.metadata = custom.metadata as JsonInput;
         updateData.fieldDefinitionVersionId = custom.fieldDefinitionVersionId;
+        const stayMove = await this.planStayMove(
+          tx,
+          currentCase,
+          dto.status,
+          updateData,
+        );
         const sau = await this.audit.wrapUpdate<
           Prisma.CaseGetPayload<{
             include: typeof chonDieuTraVien;
@@ -2940,12 +3166,30 @@ export class CasesService {
             if (!before) throw new NotFoundException('Case not found');
             return before;
           },
-          updateFn: () =>
-            tx.case.update({
+          updateFn: async () => {
+            const updated = await tx.case.update({
               where: { id, ...khoaLacQuan },
               data: updateData,
               include: chonDieuTraVien,
-            }),
+            });
+            if (!stayMove) return updated;
+            stayEntry = await this.applyStayMove(
+              tx,
+              stayMove,
+              currentCase,
+              updateData,
+              {
+                id: actorId,
+                ipAddress: meta?.ipAddress,
+                userAgent: meta?.userAgent,
+              },
+            );
+            // Read again: the audit of this edit shows the columns the door wrote too.
+            return tx.case.findUniqueOrThrow({
+              where: { id },
+              include: chonDieuTraVien,
+            });
+          },
           action: 'CASE_UPDATED',
           subject: 'Case',
           subjectId: id,
@@ -3063,7 +3307,11 @@ export class CasesService {
 
     return {
       success: true,
-      data: await this.serializeCase(record, actorId),
+      data: {
+        ...(await this.serializeCase(record, actorId)),
+        // Only an edit that opened or closed a register entry answers with it: any other answers as before (AC-R04).
+        ...(stayEntry ? { stayEntry } : {}),
+      },
       message: 'Cập nhật vụ án thành công',
     };
   }
