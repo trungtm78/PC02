@@ -28,6 +28,14 @@ export const STAY_IMPORT_DUPLICATE = {
 /** WIRE FORMAT: the names of the sheets of the template, which the import reads by name. */
 export const STAY_IMPORT_SHEET_NAMES = ['Vụ việc TĐC', 'Vụ án TĐC', 'Vụ án ĐC'] as const;
 
+/**
+ * The sheet an import opened from a register has chosen already: the discontinuation register's own. The suspension
+ * register chooses none: its two sheets are told apart by the file, as the server reads it.
+ */
+export function defaultSheetOf(register: StayRegisterKind | undefined): string {
+  return register === 'DISCONTINUATION' ? STAY_IMPORT_SHEET_NAMES[2] : '';
+}
+
 /** The largest file the import takes (`STAY_IMPORT_MAX_BYTES` of the server): checked before anything is sent. */
 export const STAY_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 

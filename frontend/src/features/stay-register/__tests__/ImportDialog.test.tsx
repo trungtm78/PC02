@@ -90,13 +90,13 @@ const refusal = (status: number, code: string) =>
 const xlsx = (name = 'so.xlsx', size = 100) =>
   new File([new Uint8Array(size)], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 
-function renderDialog() {
+function renderDialog(register?: 'SUSPENSION' | 'DISCONTINUATION') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   const onImported = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <ImportDialog onClose={onClose} onImported={onImported} />
+      <ImportDialog onClose={onClose} onImported={onImported} register={register} />
     </QueryClientProvider>,
   );
   return { onClose, onImported };
@@ -329,5 +329,34 @@ describe('ImportDialog (S-05)', () => {
     await screen.findByTestId('stay-import-row-5');
     const body = vi.mocked(api.post).mock.calls[1][1] as FormData;
     expect(body.get('sheet')).toBe('Vụ án TĐC');
+  });
+
+  describe('opened from the discontinuation register (S-03, AC-56)', () => {
+    it('has the sheet "Vụ án ĐC" chosen already, and sends it with the file', async () => {
+      renderDialog('DISCONTINUATION');
+      expect(screen.getByTestId('stay-import-sheet-trigger')).toHaveTextContent('Vụ án ĐC');
+      await previewOf(preview([row(2)], { sheet: 'Vụ án ĐC', register: 'DISCONTINUATION', recordKind: 'CASE' }));
+
+      const body = vi.mocked(api.post).mock.calls[0][1] as FormData;
+      expect(body.get('sheet')).toBe('Vụ án ĐC');
+    });
+
+    it('lets the person choose another sheet, as from the suspension register', async () => {
+      renderDialog('DISCONTINUATION');
+      await userEvent.click(screen.getByTestId('stay-import-sheet-trigger'));
+      await userEvent.click(screen.getByTestId('stay-import-sheet-option-Vụ án TĐC'));
+      await previewOf(preview([row(2)], { sheet: 'Vụ án TĐC' }));
+
+      const body = vi.mocked(api.post).mock.calls[0][1] as FormData;
+      expect(body.get('sheet')).toBe('Vụ án TĐC');
+    });
+
+    it('the suspension register leaves the sheet to the server, as before', async () => {
+      renderDialog('SUSPENSION');
+      await previewOf(preview([row(2)]));
+
+      const body = vi.mocked(api.post).mock.calls[0][1] as FormData;
+      expect(body.get('sheet')).toBeNull();
+    });
   });
 });

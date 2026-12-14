@@ -16,6 +16,7 @@ import { Modal } from '@/components/shared/Modal';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { parseBlobError, triggerDownload } from '@/features/document-templates/export.api';
 import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
+import type { StayRegisterKind } from '@/shared/enums/generated';
 import { STAY_QUERY_KEYS } from '../api';
 import { explainStayError, stayCodeMessage } from '../errors';
 import {
@@ -24,6 +25,7 @@ import {
   STAY_IMPORT_MAX_BYTES,
   STAY_IMPORT_SHEET_NAMES,
   blockedRows,
+  defaultSheetOf,
   rowsToChoose,
   stayImportApi,
   type ImportIssue,
@@ -47,6 +49,8 @@ const DEAD_PREVIEW_CODES = new Set([
 type Busy = 'template' | 'preview' | 'confirm' | 'errors' | null;
 
 export interface ImportDialogProps {
+  /** The register the dialog is opened from: its own sheet is chosen already (AC-56). */
+  register?: StayRegisterKind;
   onClose: () => void;
   /** The import is done: the screen behind opens its list on this batch. */
   onImported: (result: ImportResult) => void;
@@ -68,10 +72,10 @@ function rowTone(row: ImportPreviewRow): string {
   return '';
 }
 
-export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
+export function ImportDialog({ register, onClose, onImported }: ImportDialogProps) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
-  const [sheet, setSheet] = useState('');
+  const [sheet, setSheet] = useState(() => defaultSheetOf(register));
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [choices, setChoices] = useState<Record<number, StayImportChoice>>({});
   const [busy, setBusy] = useState<Busy>(null);
