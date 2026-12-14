@@ -485,7 +485,8 @@ const SCENARIOS = {
       const header = out.rows[headerAt] ?? [];
       const body = out.rows.slice(headerAt + 1).filter((r) => r.some((c) => /TDC-\d{4}-\d{5}/.test(c)));
       s.check('step 7: the file has as many data rows as the card says', body.length === soon, [body.length, soon]);
-      const missing = header.filter((h) => h.trim() && !shownHeaders.some((x) => x === h.trim()));
+      // "STT" numbers the rows of the file, as in every list export of the system; it is no column of the list.
+      const missing = header.filter((h) => h.trim() && h.trim() !== 'STT' && !shownHeaders.some((x) => x === h.trim()));
       s.check('step 7: its columns are the ones on screen', headerAt >= 0 && missing.length === 0, { header, shownHeaders });
       const dates = body.flat().filter((c) => /\d{4}-\d{2}-\d{2}/.test(c) && !/TDC|QĐ/.test(c));
       s.check('step 7: days are written dd/mm/yyyy', dates.length === 0, dates.slice(0, 5));
