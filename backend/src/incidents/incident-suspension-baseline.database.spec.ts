@@ -1241,12 +1241,37 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
       },
     );
 
+    // Task 42 (BR-12, AC-41): the two expiry statuses are the recording of the expiry, taken through the register's door.
+    const EXPIRY_DECISION = {
+      decisionNumber: '7/QĐ-HTH',
+      decisionDate: '2026-06-01',
+    };
+
     it.each([S.TDC_HET_THOI_HIEU, S.TDC_HTH_KHONG_KT])(
-      'going to %s needs no decision, writes the status and closes the resolution date',
+      'going to %s without the number and date of the decision is refused (400), nothing written',
+      async (to) => {
+        const incidentId = await suspended();
+        const before = await stored(incidentId);
+        const error = await refuse(incidentId, { status: to, note: 'expired' });
+        expect(error.getStatus()).toBe(400);
+        expect(error.message).toBe(
+          'Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này',
+        );
+        expect(await stored(incidentId)).toEqual(before);
+        expect(await entries(incidentId)).toHaveLength(0);
+      },
+    );
+
+    it.each([S.TDC_HET_THOI_HIEU, S.TDC_HTH_KHONG_KT])(
+      'going to %s with the decision writes the status, closes the resolution date and ends a register entry EXPIRED',
       async (to) => {
         const incidentId = await suspended();
         const before = new Date();
-        const done = await apply(incidentId, { status: to, note: 'expired' });
+        const done = await apply(incidentId, {
+          status: to,
+          note: 'expired',
+          ...EXPIRY_DECISION,
+        });
         expect(done.columns).toEqual(['ngayGiaiQuyet', 'status', 'updatedAt']);
         expect(done.after.status).toBe(to);
         expect(done.after.ngayGiaiQuyet!.getTime()).toBeGreaterThanOrEqual(
@@ -1259,19 +1284,39 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
         expect(done.history[0]).toMatchObject({
           fromStatus: S.TAM_DINH_CHI,
           toStatus: to,
-          note: 'expired',
         });
-        expect(done.audits[0].metadata).toEqual({
-          from: S.TAM_DINH_CHI,
-          to,
-          note: 'expired',
+        // The incident held no entry: the door opened one for the old suspension and ended it with the decision typed.
+        const [entry] = await entries(incidentId);
+        expect(entry).toMatchObject({
+          status: 'EXPIRED',
+          expiryConfirmed: true,
+          expiryDecisionNumber: EXPIRY_DECISION.decisionNumber,
+          expiryResult: to,
+          expiryReason: 'expired',
         });
+        expect(await entries(incidentId)).toHaveLength(1);
       },
     );
 
+    it('going to an expiry status for a limitation that cannot be computed needs a reason (BR-12)', async () => {
+      const incidentId = await suspended();
+      const before = await stored(incidentId);
+      const error = await refuse(incidentId, {
+        status: S.TDC_HET_THOI_HIEU,
+        ...EXPIRY_DECISION,
+      });
+      expect(error.getStatus()).toBe(400);
+      expect(await stored(incidentId)).toEqual(before);
+      expect(await entries(incidentId)).toHaveLength(0);
+    });
+
     it('going to TDC_HET_THOI_HIEU does not write the limitation date column (ngayHetThoiHieuVV): it is only ever typed in', async () => {
       const incidentId = await suspended();
-      const done = await apply(incidentId, { status: S.TDC_HET_THOI_HIEU });
+      const done = await apply(incidentId, {
+        status: S.TDC_HET_THOI_HIEU,
+        note: 'expired',
+        ...EXPIRY_DECISION,
+      });
       expect(done.after.ngayHetThoiHieuVV).toBeNull();
     });
 
@@ -1547,12 +1592,8 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
         decisionDate: '2026-04-02',
         lyDoKhongKhoiTo: 'KHONG_CO_SU_VIEC',
       });
-      // The expiry of a suspension is routed through the register by Task 42, not yet.
-      const expired = await make({ status: S.TAM_DINH_CHI });
-      await change(expired, { status: S.TDC_HET_THOI_HIEU });
       expect(await entries(assigned)).toHaveLength(0);
       expect(await entries(notProsecuted)).toHaveLength(0);
-      expect(await entries(expired)).toHaveLength(0);
     });
 
     it('the deadline is never touched by a status change', async () => {

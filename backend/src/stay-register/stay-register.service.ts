@@ -1,5 +1,6 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
+  CaseStatus,
   IncidentIntakeStage,
   IncidentStatus,
   LyDoTamDinhChiVuAn,
@@ -12,7 +13,6 @@ import {
   type CapDoToiPham,
   type Case,
   type CaseInvestigationPhase,
-  type CaseStatus,
   type Incident,
   type KetQuaPhucHoiVuAn,
   type KetQuaPhucHoiVuViec,
@@ -48,7 +48,9 @@ import {
   entryFlags,
   incidentRestoreTarget,
   isBlank,
+  isCaseUnderGovernance,
   nextSequenceNo,
+  assertCaseSuspended,
   transitionTarget,
   type StayRequiredField,
   type StaySanityField,
@@ -287,6 +289,79 @@ export interface RecordExpiryForCaseResult {
 }
 
 /**
+ * "Ghi nhận hết thời hiệu" of an incident (L6.3): the decision that records the expiry sends the incident from Tạm đình
+ * chỉ to one of the two expiry statuses and ends its ACTIVE suspension entry EXPIRED.
+ */
+export interface RecordExpiryForIncidentInput {
+  incidentId: string;
+  /** The entry the person opened in the register; left out, the incident's ACTIVE suspension entry. */
+  entryId?: string | null;
+  /** The `updatedAt` of the incident the person acted on; left out, not compared. */
+  expectedUpdatedAt?: string | Date | null;
+  /** The `updatedAt` of the entry the person acted on; left out, not compared. */
+  expectedEntryUpdatedAt?: string | Date | null;
+  /** Against a command sent twice: the same key on the same incident gives back the recording already done. */
+  requestKey?: string | null;
+  decisionNumber?: string | null;
+  /** The calendar day of the decision, as a date-only value (midnight UTC); read as a day in Việt Nam. */
+  decisionDate?: Date | null;
+  /** The status the incident goes to: `TDC_HET_THOI_HIEU` or `TDC_HTH_KHONG_KT`. */
+  result?: string | null;
+  /** Required when the limitation cannot be computed (BR-12). */
+  reason?: string | null;
+  /** The caller's right to act on the incident, asked once it is locked and before anything is written. */
+  assertReach?: (incident: Incident) => Promise<void>;
+  /** The legacy status door: an incident in Tạm đình chỉ without an ACTIVE entry first gets one of source LEGACY. */
+  openLegacyWhenMissing?: boolean;
+  /** The note of the status history row. */
+  note?: string | null;
+}
+
+export interface RecordExpiryForIncidentResult {
+  entry: StayEntry;
+  /** The status the incident went to. */
+  status: IncidentStatus;
+  /** False when the request key had already recorded this expiry: nothing was written this time. */
+  applied: boolean;
+}
+
+/** The expiry of an entry linked to no record (L6.5, AC-90): the entry alone is changed, no record is touched. */
+export interface RecordExpiryOfUnlinkedInput {
+  entryId: string;
+  /** The `updatedAt` of the entry the person acted on; left out, not compared. */
+  expectedUpdatedAt?: string | Date | null;
+  decisionNumber?: string | null;
+  decisionDate?: Date | null;
+  /** An incident entry: `TDC_HET_THOI_HIEU` or `TDC_HTH_KHONG_KT`. A case entry has no choice. */
+  result?: string | null;
+  reason?: string | null;
+}
+
+export interface RecordExpiryOfUnlinkedResult {
+  /** The entry as it ended: EXPIRED, or MOVED_TO_DISCONTINUATION for a case entry. */
+  entry: StayEntry;
+  /** A case entry only: the entry of the discontinuation register that continues it. */
+  continuation: StayEntry | null;
+}
+
+/** The expiry of a suspended case NOT under legal actions: recorded and discontinued in one transaction (L6.4). */
+export interface DiscontinueCaseByExpiryInput {
+  caseId: string;
+  expectedUpdatedAt?: string | Date | null;
+  expectedEntryUpdatedAt?: string | Date | null;
+  decision: CaseExpiryDecision;
+  /** The caller's right to act on the case, asked once it is locked and before anything is written. */
+  assertReach?: (record: Case) => Promise<void>;
+}
+
+export interface DiscontinueCaseByExpiryResult {
+  /** The suspension entry the move ended. */
+  closed: StayEntry;
+  /** The discontinuation entry that continues it. */
+  entry: StayEntry;
+}
+
+/**
  * The discontinuation of a case in Tạm đình chỉ (BR-33): `DISCONTINUE_EXPIRED` (after `REVIEW_EXPIRY`), or
  * `DISCONTINUE_SUSPENDED`. The decision and the register group are the discontinuation's; the cells left out carry
  * over from the suspension entry it ends.
@@ -377,6 +452,35 @@ interface RestoreSnapshot {
   historyIds: [string, string];
   requestKey: string | null;
 }
+
+/**
+ * The record before an expiry was recorded, kept on the entry (`recordSnapshot`): what the undo puts back (BR-35, Task
+ * 90) and the status history row it removes. Dates as ISO strings. An entry with no record keeps no more than who it
+ * continues.
+ */
+interface ExpirySnapshot {
+  action: 'RECORD_EXPIRY';
+  recordKind: StayRecordKind;
+  /** The status of the incident before; none for an entry with no record. */
+  status: IncidentStatus | null;
+  deadline: string | null;
+  columns: { ngayGiaiQuyet: string | null };
+  /** The expiry status the incident went to. */
+  recordedAs: IncidentStatus | null;
+  /** The row of the status history the recording wrote. */
+  historyIds: string[];
+  /** The discontinuation entry that continues the one ended (a case entry with no record). */
+  continuedById: string | null;
+  requestKey: string | null;
+}
+
+/** The only steps a recorded expiry takes an incident through (BR-12, L6.3). */
+const EXPIRY_TRANSITIONS: Record<string, readonly IncidentStatus[]> = {
+  [IncidentStatus.TAM_DINH_CHI]: [
+    IncidentStatus.TDC_HET_THOI_HIEU,
+    IncidentStatus.TDC_HTH_KHONG_KT,
+  ],
+};
 
 /** The fields of a restoration the dialog requires (BR-05), named as the entry's columns. */
 const RESTORE_REQUIRED = [
@@ -547,6 +651,38 @@ async function restoreReplayOf(
   return null;
 }
 
+/**
+ * The recording of an expiry a request key already did (L6, AC-16): given back when it is this command's own (the same
+ * incident, still ended by it); refused as a reused key when the key did something else. `null` when the key is new.
+ * The caller holds the key's advisory lock.
+ */
+async function expiryReplayOf(
+  tx: Tx,
+  requestKey: string,
+  incidentId: string,
+): Promise<RecordExpiryForIncidentResult | null> {
+  const done = await tx.stayEntry.findFirst({
+    where: { recordSnapshot: { path: ['requestKey'], equals: requestKey } },
+  });
+  if (done) {
+    const snapshot = done.recordSnapshot as unknown as ExpirySnapshot;
+    if (
+      done.incidentId !== incidentId ||
+      done.status !== StayEntryStatus.EXPIRED ||
+      snapshot.action !== 'RECORD_EXPIRY' ||
+      snapshot.recordedAs === null
+    )
+      refuseReusedKey();
+    return { entry: done, status: snapshot.recordedAs, applied: false };
+  }
+  const opened = await tx.stayEntry.findUnique({
+    where: { requestKey },
+    select: { id: true },
+  });
+  if (opened) refuseReusedKey();
+  return null;
+}
+
 /** The ACTIVE entry that holds the record's place for `opening`, if any. */
 function activeHolderOf(tx: Tx, opening: EntryOpening) {
   return tx.stayEntry.findFirst({
@@ -697,15 +833,7 @@ function assertLimitationNotExpired(
   now: Date,
   years: LimitationYears,
 ): void {
-  if (entry.limitationMode === StayLimitationMode.NOT_APPLICABLE) return;
-  const endsOn =
-    entry.limitationEndsOn ??
-    computeLimitation({
-      severity: entry.severity,
-      occurredOn: entry.occurredOn,
-      receivedOn: entry.receivedOn,
-      years,
-    }).endsOn;
+  const { endsOn } = limitationOf(entry, years);
   if (endsOn === null) return;
   if (
     alertLevelOf(endsOn, todayInVietnam(now)).level === StayAlertLevel.EXPIRED
@@ -715,6 +843,97 @@ function assertLimitationNotExpired(
     });
 }
 
+/**
+ * The last day of the limitation of `entry` as the rules read it: the date it holds, else the rule's date of its own
+ * values (an entry loaded from legacy data holds none, BR-28); `applies` is false for "Không áp dụng thời hiệu", which
+ * has no end. `endsOn` is `null` when there is no end to judge by (it does not apply, or no class or day to compute it
+ * from). Nothing is written.
+ */
+function limitationOf(
+  entry: StayEntry,
+  years: LimitationYears,
+): { applies: boolean; endsOn: Date | null } {
+  if (entry.limitationMode === StayLimitationMode.NOT_APPLICABLE)
+    return { applies: false, endsOn: null };
+  return {
+    applies: true,
+    endsOn:
+      entry.limitationEndsOn ??
+      computeLimitation({
+        severity: entry.severity,
+        occurredOn: entry.occurredOn,
+        receivedOn: entry.receivedOn,
+        years,
+      }).endsOn,
+  };
+}
+
+/**
+ * "Ghi nhận hết thời hiệu" is for an entry whose limitation has run out (BR-12, AC-41): the level "Đã hết thời hiệu"
+ * (today in Việt Nam after the last day). An entry with no date computable is recorded too, with a reason. One that is
+ * still running, or to which the limitation does not apply, is refused with its last day. BR-18: who may not read the
+ * limitation of the case records no expiry of it, whatever it holds, as for a restoration (the answer would tell it).
+ * The one place that code is raised, together with its unreadable twin.
+ */
+async function assertExpiryRecordable(
+  tx: Tx,
+  actor: StayActor,
+  entry: StayEntry,
+  now: Date,
+  reason: string | null,
+): Promise<void> {
+  const unseen = await stayCellsHiddenFrom(tx, actor.id, entry);
+  if (unseen('limitationEndsOn'))
+    throw new StayRuleError(STAY_ERROR.EXPIRY_LIMITATION_UNREADABLE);
+  const { applies, endsOn } = limitationOf(
+    entry,
+    (await readStaySettings(tx)).limitationYears,
+  );
+  if (applies && endsOn === null) {
+    // No date to judge by: the person's reason stands in for it.
+    assertFieldsFilled({ expiryReason: reason }, ['expiryReason']);
+    return;
+  }
+  if (
+    endsOn === null ||
+    alertLevelOf(endsOn, todayInVietnam(now)).level !== StayAlertLevel.EXPIRED
+  )
+    throw new StayRuleError(STAY_ERROR.EXPIRY_NOT_REACHED, {
+      limitationEndsOn: endsOn === null ? null : dateOnlyText(endsOn),
+    });
+}
+
+/**
+ * The decision that records an expiry (BR-12): its number and its day given, the number short enough, the day neither
+ * after today, nor before the receipt of the entry, nor before the decision that suspended. Returns them cleaned.
+ */
+function assertExpiryDecision(
+  entry: StayEntry,
+  input: { decisionNumber?: string | null; decisionDate?: Date | null },
+  now: Date,
+): { number: string; day: Date } {
+  const number = trimmed(input.decisionNumber);
+  const day = calendarDay(input.decisionDate);
+  assertFieldsFilled(
+    { expiryDecisionNumber: number, expiryDecisionDate: day },
+    ['expiryDecisionNumber', 'expiryDecisionDate'],
+  );
+  assertSanity(
+    { decisionNumber: number, decisionDate: day, receivedOn: entry.receivedOn },
+    {
+      today: now,
+      changed: ['decisionNumber', 'decisionDate'],
+      decisionNumberField: 'expiryDecisionNumber',
+    },
+  );
+  assertRestoreNotBeforeSuspension(
+    day as Date,
+    entry.decisionDate,
+    'expiryDecisionDate',
+  );
+  return { number: number as string, day: day as Date };
+}
+
 /** The limitation date a record held before an opening, as its creation row keeps it: the day in Việt Nam, or none. */
 function recordLimitationOf(before: Date | null): {
   recordLimitationEndsOn: string | null;
@@ -722,15 +941,19 @@ function recordLimitationOf(before: Date | null): {
   return { recordLimitationEndsOn: before === null ? null : ngayVN(before) };
 }
 
-/** The restoration decision is not dated before the decision that suspended (the one place that code is raised). */
+/**
+ * The restoration decision, or the decision recording the expiry (`field`), is not dated before the decision that
+ * suspended (the one place that code is raised).
+ */
 function assertRestoreNotBeforeSuspension(
   restoreDecisionDate: Date,
   suspensionDecisionDate: Date | null,
+  field = 'restoreDecisionDate',
 ): void {
   if (suspensionDecisionDate === null) return;
   if (ngayVN(restoreDecisionDate) < ngayVN(suspensionDecisionDate)) {
     throw new StayRuleError(STAY_ERROR.RESTORE_DATE_BEFORE_DECISION, {
-      field: 'restoreDecisionDate',
+      field,
     });
   }
 }
@@ -1223,6 +1446,14 @@ export class StayRegisterService {
       },
       'CONFIRM_EXPIRY',
     );
+    // BR-12: only a limitation that ran out (or one that cannot be computed, with a reason) is recorded as expired.
+    await assertExpiryRecordable(
+      tx,
+      actor,
+      entry,
+      now,
+      trimmed(input.decision.reason),
+    );
     const expiryDecisionNumber = trimmed(input.decision.number);
     const expiryDecisionDate = calendarDay(input.decision.date);
     assertFieldsFilled({ expiryDecisionNumber, expiryDecisionDate }, [
@@ -1274,6 +1505,479 @@ export class StayRegisterService {
       tx,
     );
     return { entry: recorded };
+  }
+
+  /**
+   * Whether the expiry of `entry` may be recorded today (BR-12, BR-18), without recording it: the check of a command that
+   * only drafts the action (a case under legal actions). Raises the codes `recordExpiryForCase` would. Nothing is written.
+   *
+   * @param now the clock: "today" of the level.
+   */
+  async checkExpiryRecordable(
+    tx: Tx,
+    entry: StayEntry,
+    actor: StayActor,
+    reason: string | null | undefined,
+    now: Date = new Date(),
+  ): Promise<void> {
+    await assertExpiryRecordable(tx, actor, entry, now, trimmed(reason));
+  }
+
+  /**
+   * Records the expiry of an incident's suspension (L6.3, BR-12, AC-42), in the caller's transaction: the incident locked,
+   * the request key, the handoff guard, the stamps compared, the incident still in Tạm đình chỉ and the entry ACTIVE; the
+   * limitation having run out, or being impossible to compute with a reason given (`assertExpiryRecordable`); the
+   * decision number and date given, the date neither after today nor before the suspension decision. Then: the incident
+   * to the expiry status chosen, with the row of its status history; the entry EXPIRED with the four cells of the decision
+   * and the record as it was (`recordSnapshot`, for the undo, BR-35); its change row and the audit lines.
+   *
+   * @param now the clock: "today" of the date checks, and the end of the entry.
+   */
+  async recordExpiryForIncident(
+    tx: Tx,
+    input: RecordExpiryForIncidentInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<RecordExpiryForIncidentResult> {
+    const incident = await lockIncident(tx, input.incidentId);
+    await input.assertReach?.(incident);
+
+    const requestKey = trimmed(input.requestKey);
+    if (requestKey !== null) {
+      // Commands sent with the same key wait for each other, whatever incident they name.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`stay-expiry:${requestKey}`}))`;
+      const replay = await expiryReplayOf(tx, requestKey, incident.id);
+      if (replay) return replay;
+    }
+    assertIncidentReceived(incident);
+    if (input.openLegacyWhenMissing)
+      await openLegacySuspensionIfMissing(tx, incident, actor, this.audit, now);
+
+    // The entry the person opened is compared before the incident's status, as a restoration does.
+    const named = trimmed(input.entryId);
+    const record = { kind: StayRecordKind.INCIDENT, id: incident.id };
+    const suspension = StayRegisterKind.SUSPENSION;
+    const opened =
+      named === null
+        ? null
+        : await lockedEntry(tx, record, suspension, { id: named });
+    assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
+    if (opened) assertEntryUnchanged(opened, input.expectedEntryUpdatedAt);
+    const entry =
+      opened ??
+      (await lockedEntry(tx, record, suspension, {
+        status: StayEntryStatus.ACTIVE,
+      }));
+    if (!opened) assertEntryUnchanged(entry, input.expectedEntryUpdatedAt);
+    const endedStatus = transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: true,
+      },
+      'RECORD_EXPIRY',
+    );
+
+    const target = trimmed(input.result) as IncidentStatus | null;
+    assertFieldsFilled({ expiryResult: target }, ['expiryResult']);
+    assertIncidentTransition(
+      incident.status,
+      target as IncidentStatus,
+      EXPIRY_TRANSITIONS,
+    );
+    const recordedAs = target as IncidentStatus;
+    const reason = trimmed(input.reason);
+    await assertExpiryRecordable(tx, actor, entry, now, reason);
+    const decision = assertExpiryDecision(entry, input, now);
+
+    const written = await tx.incident.update({
+      where: { id: incident.id },
+      data: {
+        status: recordedAs,
+        ...machMocGiaiQuyet(
+          'incident',
+          incident.status,
+          recordedAs,
+          incident.ngayGiaiQuyet,
+          now,
+        ),
+      },
+      select: { id: true },
+    });
+    const row = await tx.incidentStatusHistory.create({
+      data: {
+        incidentId: written.id,
+        fromStatus: incident.status,
+        toStatus: recordedAs,
+        changedById: actor.id,
+        note: input.note ?? null,
+      },
+      select: { id: true },
+    });
+    const snapshot: ExpirySnapshot = {
+      action: 'RECORD_EXPIRY',
+      recordKind: StayRecordKind.INCIDENT,
+      status: incident.status,
+      deadline: incident.deadline?.toISOString() ?? null,
+      columns: { ngayGiaiQuyet: incident.ngayGiaiQuyet?.toISOString() ?? null },
+      recordedAs,
+      historyIds: [row.id],
+      continuedById: null,
+      requestKey,
+    };
+    const ended = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        status: endedStatus,
+        expiryConfirmed: true,
+        expiryDecisionNumber: decision.number,
+        expiryDecisionDate: decision.day,
+        expiryResult: recordedAs,
+        expiryReason: reason,
+        endedAt: now,
+        recordSnapshot: snapshot as unknown as Prisma.InputJsonObject,
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.RECORD_EXPIRY,
+        oldValue: { status: entry.status, ...expiryCellsOf(entry) },
+        newValue: {
+          status: endedStatus,
+          recordStatus: recordedAs,
+          ...expiryCellsOf(ended),
+        },
+        changedById: actor.id,
+      },
+    });
+    const origin = { ipAddress: actor.ipAddress, userAgent: actor.userAgent };
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: INCIDENT_STATUS_CHANGED,
+        subject: 'Incident',
+        subjectId: incident.id,
+        metadata: {
+          from: incident.status,
+          to: recordedAs,
+          note: input.note ?? undefined,
+          decision: {
+            number: decision.number,
+            date: decision.day.toISOString(),
+          },
+        },
+        ...origin,
+      },
+      tx,
+    );
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_EXPIRY_RECORDED,
+        subject: 'SuspensionEntry',
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          incidentId: incident.id,
+          register: entry.register,
+          recordStatus: recordedAs,
+        },
+        ...origin,
+      },
+      tx,
+    );
+    return { entry: ended, status: recordedAs, applied: true };
+  }
+
+  /**
+   * Records the expiry of an entry linked to no record (L6.5, BR-12, AC-90), in the caller's transaction, which has
+   * locked the entry; no record is read or changed. An incident entry ends EXPIRED. A case entry ends
+   * MOVED_TO_DISCONTINUATION and an entry of the discontinuation register, linked to no record either and carrying its
+   * cells and its accused, continues it, the two joined both ways. Both keep the four cells of the decision and what the
+   * undo needs (`recordSnapshot`, BR-35).
+   *
+   * @param now the clock: "today" of the date checks, and the end of the entry.
+   */
+  async recordExpiryOfUnlinked(
+    tx: Tx,
+    input: RecordExpiryOfUnlinkedInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<RecordExpiryOfUnlinkedResult> {
+    await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id = ${input.entryId} FOR NO KEY UPDATE`;
+    const entry = await tx.stayEntry.findUniqueOrThrow({
+      where: { id: input.entryId },
+    });
+    if (entry.incidentId !== null || entry.caseId !== null)
+      throw new Error(
+        'recordExpiryOfUnlinked is for an entry linked to no record',
+      );
+    assertEntryUnchanged(entry, input.expectedUpdatedAt);
+    const ofCase = entry.recordKind === StayRecordKind.CASE;
+    const endedStatus = transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: false,
+      },
+      ofCase ? 'MOVE_TO_DISCONTINUATION' : 'RECORD_EXPIRY',
+    );
+    let recordedAs: IncidentStatus | null = null;
+    if (!ofCase) {
+      const target = trimmed(input.result) as IncidentStatus | null;
+      assertFieldsFilled({ expiryResult: target }, ['expiryResult']);
+      assertIncidentTransition(
+        IncidentStatus.TAM_DINH_CHI,
+        target as IncidentStatus,
+        EXPIRY_TRANSITIONS,
+      );
+      recordedAs = target;
+    }
+    const reason = trimmed(input.reason);
+    await assertExpiryRecordable(tx, actor, entry, now, reason);
+    const decision = assertExpiryDecision(entry, input, now);
+
+    let continuation: StayEntry | null = null;
+    if (ofCase) {
+      const flags = entryFlags(entry.source, {
+        recordKind: StayRecordKind.CASE,
+        crimeId: entry.crimeId,
+        content: entry.content,
+        decisionNumber: decision.number,
+        decisionDate: decision.day,
+        assignedTeamId: entry.assignedTeamId,
+      });
+      continuation = await tx.stayEntry.create({
+        data: {
+          code: await nextStayCode(
+            tx,
+            StayRegisterKind.DISCONTINUATION,
+            decision.day,
+            now,
+          ),
+          register: StayRegisterKind.DISCONTINUATION,
+          recordKind: StayRecordKind.CASE,
+          source: entry.source,
+          sequenceNo: nextSequenceNo({ recordCounter: 0, existingEntries: 0 }),
+          previousStatus: entry.previousStatus,
+          previousInvestigationPhase: entry.previousInvestigationPhase,
+          crimeId: entry.crimeId,
+          crimeAbbreviation: entry.crimeAbbreviation,
+          content: entry.content,
+          receivedOn: entry.receivedOn,
+          occurredOn: entry.occurredOn,
+          severity: entry.severity,
+          prosecutionDecisionNumber: entry.prosecutionDecisionNumber,
+          prosecutionDecisionDate: entry.prosecutionDecisionDate,
+          decisionNumber: decision.number,
+          decisionDate: decision.day,
+          limitationEndsOn: entry.limitationEndsOn,
+          limitationMode: entry.limitationMode,
+          limitationAdjustReason: entry.limitationAdjustReason,
+          fileStatusId: entry.fileStatusId,
+          assignedTeamId: entry.assignedTeamId,
+          custodyOfficerId: entry.custodyOfficerId,
+          custodyOfficerName: entry.custodyOfficerName,
+          missingInfo: flags.missingInfo,
+          missingDecision: flags.missingDecision,
+          officerUnassigned: entry.officerUnassigned,
+          everLinked: entry.everLinked,
+          previousEntryId: entry.id,
+          createdById: actor.id,
+          accused: {
+            createMany: { data: await carriedAccused(tx, entry.id) },
+          },
+        },
+      });
+    }
+    const snapshot: ExpirySnapshot = {
+      action: 'RECORD_EXPIRY',
+      recordKind: entry.recordKind,
+      status: null,
+      deadline: null,
+      columns: { ngayGiaiQuyet: null },
+      recordedAs,
+      historyIds: [],
+      continuedById: continuation?.id ?? null,
+      requestKey: null,
+    };
+    const ended = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        status: endedStatus,
+        expiryConfirmed: true,
+        expiryDecisionNumber: decision.number,
+        expiryDecisionDate: decision.day,
+        expiryResult: recordedAs,
+        expiryReason: reason,
+        endedAt: now,
+        recordSnapshot: snapshot as unknown as Prisma.InputJsonObject,
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.RECORD_EXPIRY,
+        oldValue: { status: entry.status, ...expiryCellsOf(entry) },
+        newValue: {
+          status: endedStatus,
+          ...expiryCellsOf(ended),
+          ...(continuation && {
+            continuedById: continuation.id,
+            continuedByCode: continuation.code,
+          }),
+        },
+        changedById: actor.id,
+      },
+    });
+    const origin = { ipAddress: actor.ipAddress, userAgent: actor.userAgent };
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_EXPIRY_RECORDED,
+        subject: entrySubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          register: entry.register,
+          recordKind: entry.recordKind,
+          ...(continuation && { continuedByCode: continuation.code }),
+        },
+        ...origin,
+      },
+      tx,
+    );
+    if (continuation) {
+      await tx.stayEntryChange.create({
+        data: {
+          entryId: continuation.id,
+          kind: STAY_CHANGE_KIND.CREATE,
+          newValue: {
+            source: continuation.source,
+            sequenceNo: continuation.sequenceNo,
+            previousEntryId: entry.id,
+          },
+          changedById: actor.id,
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: STAY_AUDIT.ENTRY_CREATED,
+          subject: entrySubjectOf(continuation.register),
+          subjectId: continuation.id,
+          metadata: {
+            code: continuation.code,
+            register: continuation.register,
+            recordKind: continuation.recordKind,
+            source: continuation.source,
+            previousEntryId: entry.id,
+          },
+          ...origin,
+        },
+        tx,
+      );
+    }
+    return { entry: ended, continuation };
+  }
+
+  /**
+   * Records the expiry of a suspended case that legal actions have NOT taken over and discontinues it, in the caller's
+   * transaction (L6.4, BR-12, AC-43): the case locked, then its ACTIVE suspension entry; the expiry recorded on it as
+   * `REVIEW_EXPIRY` does (`recordExpiryForCase`), the entry moved to the discontinuation register
+   * (`moveToDiscontinuation`, with the same decision) and the case written Đình chỉ, with its status history and audit
+   * lines. A case taken over meanwhile is refused (`CASE_UNDER_GOVERNANCE`): its expiry is recorded by the action.
+   *
+   * @param now the clock: "today" of the date checks, the end of the suspension entry and the day it was resolved.
+   */
+  async discontinueCaseByExpiry(
+    tx: Tx,
+    input: DiscontinueCaseByExpiryInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<DiscontinueCaseByExpiryResult> {
+    const record = await lockCase(tx, input.caseId);
+    await input.assertReach?.(record);
+    if (isCaseUnderGovernance(record))
+      throw new StayRuleError(STAY_ERROR.CASE_UNDER_GOVERNANCE, {
+        caseId: record.id,
+      });
+    assertUnchanged(input.expectedUpdatedAt, record.updatedAt);
+    assertCaseSuspended(record.status);
+    const suspension = await lockedEntry(
+      tx,
+      { kind: StayRecordKind.CASE, id: record.id },
+      StayRegisterKind.SUSPENSION,
+      { status: StayEntryStatus.ACTIVE },
+    );
+    assertEntryUnchanged(suspension, input.expectedEntryUpdatedAt);
+
+    await this.recordExpiryForCase(
+      tx,
+      { caseId: record.id, decision: input.decision },
+      actor,
+      now,
+    );
+    const moved = await this.moveToDiscontinuation(
+      tx,
+      {
+        caseRecord: {
+          id: record.id,
+          status: record.status,
+          investigationPhase: record.investigationPhase,
+        },
+        decision: {
+          number: input.decision.number,
+          date: input.decision.date,
+        },
+        requiresConfirmedExpiry: true,
+      },
+      actor,
+      now,
+    );
+    const decisionDay = calendarDay(input.decision.date) as Date;
+    await tx.case.update({
+      where: { id: record.id },
+      data: {
+        status: CaseStatus.DINH_CHI,
+        investigationPhase: null,
+        ...machMocGiaiQuyet(
+          'case',
+          record.status,
+          CaseStatus.DINH_CHI,
+          record.ngayGiaiQuyet,
+          decisionDay,
+        ),
+      },
+    });
+    await tx.caseStatusHistory.create({
+      data: {
+        caseId: record.id,
+        fromStatus: record.status,
+        toStatus: CaseStatus.DINH_CHI,
+        changedById: actor.id,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: 'CASE_STATUS_CHANGED',
+        subject: 'Case',
+        subjectId: record.id,
+        metadata: {
+          fromStatus: record.status,
+          toStatus: CaseStatus.DINH_CHI,
+          changedAt: now.toISOString(),
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return { closed: moved.closed, entry: moved.entry };
   }
 
   /**

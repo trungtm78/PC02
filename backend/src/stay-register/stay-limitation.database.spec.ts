@@ -852,7 +852,9 @@ run(
               },
             },
             actor(),
-            NOW,
+            // The real clock: the limitation of an offence of 2020 has run out today, not on the 1972 clock of the rest
+            // of this file (BR-12: the door records an expiry only for a limitation that has run out).
+            new Date(),
           ),
         );
         return {

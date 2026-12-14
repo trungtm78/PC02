@@ -109,6 +109,21 @@ export const STAY_ERROR = {
    * (BR-12): those are corrected on the case first. Judged on what was sent alone (details: `{ field }` each).
    */
   EXPIRY_FACTS_NOT_ACCEPTED: 'STAY_EXPIRY_FACTS_NOT_ACCEPTED',
+  /**
+   * "Ghi nhận hết thời hiệu" of an entry whose limitation has not run out (BR-12, AC-41; details: `{ limitationEndsOn }`,
+   * the last day or `null` for "Không áp dụng"). An entry with no date computable is recorded with a reason instead.
+   */
+  EXPIRY_NOT_REACHED: 'STAY_EXPIRY_NOT_REACHED',
+  /**
+   * The case's field policy hides the limitation from the person (BR-18), so whether it ran out cannot be judged for
+   * them: they record no expiry of that case, whatever it holds. A person who may read it does.
+   */
+  EXPIRY_LIMITATION_UNREADABLE: 'STAY_EXPIRY_LIMITATION_UNREADABLE',
+  /**
+   * The case has been taken over by legal actions meanwhile (details: `{ caseId }`): its expiry is recorded by the
+   * action `REVIEW_EXPIRY`, not by this command.
+   */
+  CASE_UNDER_GOVERNANCE: 'STAY_CASE_UNDER_GOVERNANCE',
 
   // ── Commands on an entry: create by hand, edit, delete (L3, L11, BR-15, BR-20, BR-39) ──
   /** The entry does not exist, or is outside the person's reach for the command (AC-74: "không tìm thấy"). */
@@ -204,6 +219,9 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.CASE_CREATE_STATUS_NOT_ALLOWED]: 400,
   [STAY_ERROR.EXPIRY_NOT_CONFIRMED]: 409,
   [STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED]: 400,
+  [STAY_ERROR.EXPIRY_NOT_REACHED]: 409,
+  [STAY_ERROR.EXPIRY_LIMITATION_UNREADABLE]: 403,
+  [STAY_ERROR.CASE_UNDER_GOVERNANCE]: 409,
   [STAY_ERROR.ENTRY_NOT_FOUND]: 404,
   [STAY_ERROR.ENTRY_CHANGED]: 409,
   [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,
@@ -255,6 +273,11 @@ export const STAY_CHANGE_KIND = {
   CONFIRM_EXPIRY: 'CONFIRM_EXPIRY',
   /** That record taken off because the limitation moved (`oldValue` keeps the decision that no longer holds). */
   CLEAR_EXPIRY: 'CLEAR_EXPIRY',
+  /**
+   * The expiry recognised by the register, which ended the entry (`EXPIRED`, or `MOVED_TO_DISCONTINUATION` for a case
+   * entry with no record): `newValue` holds the status, the recorded cells and the status of the record.
+   */
+  RECORD_EXPIRY: 'RECORD_EXPIRY',
   /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
   MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',
   /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */

@@ -39,6 +39,7 @@ import {
   ListStayStatsQueryDto,
 } from './dto/list-stay-entries.dto';
 import { PreviewLimitationDto } from './dto/preview-limitation.dto';
+import { RecogniseExpiryDto } from './dto/recognise-expiry.dto';
 import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
 import { StayChoicesQueryDto } from './dto/stay-choices-query.dto';
 import { DeleteStayEntryQueryDto } from './dto/stay-entry-query.dto';
@@ -309,17 +310,70 @@ export class StayRegisterController {
     const scope = scopeOf(req);
     const entry = await this.queries.detail({ id: user.id }, id);
     await this.assertHolds(user, entry.register, 'restore');
-    if (entry.incidentId) {
-      const editsIncidents = await this.governance.hasEntityPermission(
+    const linked = entry.incidentId ? 'Incident' : entry.caseId ? 'Case' : null;
+    if (
+      linked &&
+      !(await this.governance.hasEntityPermission(
         this.prisma,
         user.id,
-        'Incident',
+        linked,
         'edit',
+      ))
+    )
+      throw new ForbiddenException('Insufficient permissions');
+    if (entry.caseId) {
+      const done = await this.commands.restoreCase(
+        actorOf(user, req),
+        scope,
+        id,
+        body,
       );
-      if (!editsIncidents)
-        throw new ForbiddenException('Insufficient permissions');
+      return { ...done, entry: await this.shown(user, done.entry) };
     }
     return this.commands.restore(actorOf(user, req), scope, id, body);
+  }
+
+  /**
+   * "Ghi nhận hết thời hiệu" (L6, S-11): `restore` of the entry's register, and the right to change the record it is
+   * linked to (an incident or a case); how far both reach is the command's. A case under legal actions answers with the
+   * draft action to open instead of a change.
+   */
+  @Post(':id/recognise-expiry')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('restore')
+  async recogniseExpiry(
+    @Param('id') id: string,
+    @Body() body: RecogniseExpiryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    const entry = await this.queries.detail({ id: user.id }, id);
+    await this.assertHolds(user, entry.register, 'restore');
+    const linked = entry.incidentId ? 'Incident' : entry.caseId ? 'Case' : null;
+    if (
+      linked &&
+      !(await this.governance.hasEntityPermission(
+        this.prisma,
+        user.id,
+        linked,
+        'edit',
+      ))
+    )
+      throw new ForbiddenException('Insufficient permissions');
+    const result = await this.commands.recogniseExpiry(
+      actorOf(user, req),
+      scope,
+      id,
+      body,
+    );
+    return {
+      ...result,
+      entry: await this.shown(user, result.entry),
+      continuation: result.continuation
+        ? await this.shown(user, result.continuation)
+        : null,
+    };
   }
 
   /** "Sửa tay" the last day of the limitation, with a reason (BR-09, AC-47). */

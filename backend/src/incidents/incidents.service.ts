@@ -2113,6 +2113,12 @@ export class IncidentsService {
       );
     if (dto.status === IncidentStatus.PHUC_HOI_NGUON_TIN)
       return this.restoreThroughRegister(existing, dto, actorId, meta);
+    // The two expiry statuses end the suspension entry EXPIRED in the same transaction (L6.3, BR-12).
+    if (
+      dto.status === IncidentStatus.TDC_HET_THOI_HIEU ||
+      dto.status === IncidentStatus.TDC_HTH_KHONG_KT
+    )
+      return this.expireThroughRegister(existing, dto, actorId, meta);
 
     // The decision of an assignment or of "không khởi tố", written with the status.
     const assignment =
@@ -2464,6 +2470,55 @@ export class IncidentsService {
       );
       return {
         entry: restored.entry,
+        record: await tx.incident.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: WITH_INVESTIGATOR,
+        }),
+      };
+    });
+    return {
+      success: true,
+      data: record,
+      stayEntry: { id: entry.id, code: entry.code },
+      message: 'Cập nhật trạng thái thành công',
+    };
+  }
+
+  /**
+   * `PATCH /incidents/:id/status` to `TDC_HET_THOI_HIEU` or `TDC_HTH_KHONG_KT`, taken as the recording of the expiry (L6.3,
+   * BR-12, AC-41): only once the limitation has run out, or cannot be computed and a reason is given (`canCu`, else
+   * `note`); the number and the date of the decision are required. The door opens a legacy entry when the incident has
+   * none, ends the entry EXPIRED and moves the incident, in one transaction.
+   */
+  private async expireThroughRegister(
+    existing: Incident,
+    dto: UpdateStatusDto,
+    actorId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const decision = legacyDecision(dto, null, null);
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    const { record, entry } = await this.prisma.$transaction(async (tx) => {
+      const recorded = await this.door.recordExpiryForIncident(
+        tx,
+        {
+          incidentId: existing.id,
+          expectedUpdatedAt: dto.expectedUpdatedAt,
+          decisionNumber: decision.number,
+          decisionDate: decision.date,
+          result: dto.status,
+          reason: dto.canCu ?? dto.note,
+          openLegacyWhenMissing: true,
+          note: dto.note,
+        },
+        actor,
+      );
+      return {
+        entry: recorded.entry,
         record: await tx.incident.findUniqueOrThrow({
           where: { id: existing.id },
           include: WITH_INVESTIGATOR,

@@ -1529,6 +1529,21 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
         expiryResult: entry.expiryResult,
         expiryReason: entry.expiryReason,
       });
+      /**
+       * A suspended case whose limitation has run out on 01/06/2087, before the clock (BR-12: the expiry is recorded only
+       * then, or when the limitation cannot be computed).
+       */
+      const expired = async () => {
+        const held = await suspended();
+        await scratch.db.stayEntry.update({
+          where: { id: held.suspension.id },
+          data: {
+            limitationMode: 'MANUAL',
+            limitationEndsOn: day('2087-06-01'),
+          },
+        });
+        return held;
+      };
       const RECORDED = {
         status: 'ACTIVE',
         expiryConfirmed: true,
@@ -1539,7 +1554,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       };
 
       it('a second record on the same entry replaces the decision and keeps the first in its history', async () => {
-        const { record: held, suspension } = await suspended();
+        const { record: held, suspension } = await expired();
         await record({ caseId: held.id, decision: EXPIRY_DECISION });
         await record({
           caseId: held.id,
@@ -1570,7 +1585,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       });
 
       it('keeps the entry ACTIVE, marks it confirmed with the four cells of the decision, and leaves the case alone', async () => {
-        const { record: held, suspension } = await suspended();
+        const { record: held, suspension } = await expired();
         const result = await record({
           caseId: held.id,
           decision: EXPIRY_DECISION,
@@ -1651,7 +1666,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
           'decisionNumber',
         ],
       ])('refuses %s, writing nothing', async (_, over, code, field) => {
-        const { record: held } = await suspended();
+        const { record: held } = await expired();
         const before = await footprint(held.id);
         expect(
           await refusal(
@@ -1662,6 +1677,58 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
           ),
         ).toMatchObject({ code, details: [{ field }] });
         expect(await footprint(held.id)).toEqual(before);
+      });
+
+      it('refuses an entry whose limitation is still running with its last day, writing nothing (BR-12, AC-41)', async () => {
+        const { record: held, suspension } = await suspended();
+        const before = await footprint(held.id);
+        expect(
+          await refusal(record({ caseId: held.id, decision: EXPIRY_DECISION })),
+        ).toEqual({
+          status: 409,
+          code: STAY_ERROR.EXPIRY_NOT_REACHED,
+          details: [{ limitationEndsOn: isoDay(suspension.limitationEndsOn) }],
+        });
+        expect(await footprint(held.id)).toEqual(before);
+      });
+
+      it('an entry whose limitation cannot be computed is recorded with a reason, and refused without one (BR-12)', async () => {
+        const { record: held, suspension } = await suspended();
+        await scratch.db.stayEntry.update({
+          where: { id: suspension.id },
+          data: { limitationEndsOn: null, severity: null, occurredOn: null },
+        });
+        const before = await footprint(held.id);
+        expect(
+          await refusal(
+            record({
+              caseId: held.id,
+              decision: { ...EXPIRY_DECISION, reason: '  ' },
+            }),
+          ),
+        ).toMatchObject({
+          code: STAY_ERROR.REQUIRED_FIELD_MISSING,
+          details: [{ field: 'expiryReason' }],
+        });
+        expect(await footprint(held.id)).toEqual(before);
+
+        await record({ caseId: held.id, decision: EXPIRY_DECISION });
+        expect(expiryOf(await entryOf(suspension.id))).toEqual(RECORDED);
+      });
+
+      it('an entry to which no limitation applies has no expiry to record (BR-09, BR-12)', async () => {
+        const { record: held, suspension } = await suspended();
+        await scratch.db.stayEntry.update({
+          where: { id: suspension.id },
+          data: { limitationMode: 'NOT_APPLICABLE', limitationEndsOn: null },
+        });
+        expect(
+          (
+            await refusal(
+              record({ caseId: held.id, decision: EXPIRY_DECISION }),
+            )
+          ).code,
+        ).toBe(STAY_ERROR.EXPIRY_NOT_REACHED);
       });
 
       it('refuses a case with no ACTIVE suspension entry, writing nothing', async () => {
@@ -1678,7 +1745,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       });
 
       it('a move that asks for the confirmed expiry is refused until it is recorded, writing nothing', async () => {
-        const { record: held, suspension } = await suspended();
+        const { record: held, suspension } = await expired();
         const input: MoveToDiscontinuationInput = {
           caseRecord: held,
           decision: DISCONTINUATION_DECISION,
@@ -1713,7 +1780,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       ])(
         'a move by expiry refuses a %s sent with it, confirmed or not, writing nothing',
         async (field, registerFields) => {
-          const { record: held } = await suspended();
+          const { record: held } = await expired();
           const input: MoveToDiscontinuationInput = {
             caseRecord: held,
             decision: DISCONTINUATION_DECISION,
@@ -1738,7 +1805,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       );
 
       it('a failure of the caller after the door takes the recording back', async () => {
-        const { record: held } = await suspended();
+        const { record: held } = await expired();
         const before = await footprint(held.id);
         await expect(
           scratch.db.$transaction(async (tx: Prisma.TransactionClient) => {

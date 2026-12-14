@@ -1,4 +1,8 @@
-import { IncidentStatus, KetQuaPhucHoiVuViec } from '@prisma/client';
+import {
+  IncidentStatus,
+  KetQuaPhucHoiVuAn,
+  KetQuaPhucHoiVuViec,
+} from '@prisma/client';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
 import { IsDay } from './create-stay-entry.dto';
@@ -17,10 +21,16 @@ export class RestoreStayEntryDto {
     | null;
   @IsOptional() @IsDay() restoreDecisionDate?: string | null;
   @IsOptional() @IsString() @MaxLength(5000) restoreBasis?: string | null;
-  /** "Kết quả phục hồi": the catalogue of the incident's column. */
+  /**
+   * "Kết quả phục hồi": the catalogue of the column of the record the entry is linked to (an incident's, or a case's:
+   * the service refuses a value of the other one).
+   */
   @IsOptional()
-  @IsIn(Object.values(KetQuaPhucHoiVuViec))
-  restoreResult?: KetQuaPhucHoiVuViec | null;
+  @IsIn([
+    ...Object.values(KetQuaPhucHoiVuViec),
+    ...Object.values(KetQuaPhucHoiVuAn),
+  ])
+  restoreResult?: string | null;
   /** Where the incident goes back to when its status before is unknown (AC-38); the rules judge the choice. */
   @IsOptional()
   @IsIn([IncidentStatus.DANG_XAC_MINH, IncidentStatus.DA_PHAN_CONG])

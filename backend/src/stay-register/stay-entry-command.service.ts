@@ -1,6 +1,13 @@
-import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
+import {
+  CaseStatus,
   IncidentStatus,
+  KetQuaPhucHoiVuAn,
   KetQuaPhucHoiVuViec,
   LyDoTamDinhChiVuAn,
   LyDoTamDinhChiVuViec,
@@ -41,8 +48,10 @@ import {
   DUPLICATE_CELLS,
   duplicateKey,
   entryFlags,
+  assertFieldsFilled,
   isCaseUnderGovernance,
   STAY_REQUIRED_FIELDS,
+  transitionTarget,
   type StayRequiredField,
   type StaySanityField,
   type StaySanityInput,
@@ -67,6 +76,10 @@ import {
   type LimitationCommand,
 } from './stay-limitation.service';
 import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
+import {
+  StayCaseActionService,
+  type DraftedCaseAction,
+} from './stay-case-action.service';
 
 type Tx = Prisma.TransactionClient;
 type Scope = DataScope | null | undefined;
@@ -124,7 +137,8 @@ export interface RestoreStayEntryInput {
   /** A calendar day `YYYY-MM-DD`. */
   restoreDecisionDate?: string | null;
   restoreBasis?: string | null;
-  restoreResult?: KetQuaPhucHoiVuViec | null;
+  /** The catalogue of the record's column: `KetQuaPhucHoiVuViec` for an incident, `KetQuaPhucHoiVuAn` for a case. */
+  restoreResult?: string | null;
   /** Where the incident goes back to when its status before is unknown (AC-38). */
   chosenStatus?: string | null;
 }
@@ -136,6 +150,47 @@ export interface RestoreStayEntryResult {
   /** False when the request key had already restored this entry. */
   applied: boolean;
   incident: { id: string; code: string };
+}
+
+/** "Ghi nhận hết thời hiệu" (L6): what the person typed. */
+export interface RecogniseExpiryInput {
+  /** The `updatedAt` of the entry the person acted on (E-08). */
+  expectedUpdatedAt: string | Date;
+  requestKey?: string | null;
+  decisionNumber?: string | null;
+  /** A calendar day `YYYY-MM-DD`. */
+  decisionDate?: string | null;
+  /** An incident: `TDC_HET_THOI_HIEU` or `TDC_HTH_KHONG_KT`. */
+  result?: string | null;
+  /** Required when the limitation cannot be computed (BR-12). */
+  reason?: string | null;
+}
+
+/**
+ * What the recording did: `RECORDED` (the entry ended, or the case discontinued) or `ACTION_DRAFTED` (a case under legal
+ * actions: the draft `REVIEW_EXPIRY` the screen opens, the entry untouched).
+ */
+export interface RecogniseExpiryResult {
+  outcome: 'RECORDED' | 'ACTION_DRAFTED';
+  entry: StayEntry;
+  /** The status an incident went to. */
+  recordStatus: IncidentStatus | null;
+  /** A case discontinued, or an unlinked case entry moved: the entry of the discontinuation register that continues it. */
+  continuation: StayEntry | null;
+  action: DraftedCaseAction | null;
+  /** False when the request key had already recorded this expiry. */
+  applied: boolean;
+}
+
+/**
+ * What the restoration of an entry linked to a case did: `RESTORED` (the case went back to investigation and the entry
+ * is closed) or `ACTION_DRAFTED` (a case under legal actions: the draft the screen opens, the entry untouched).
+ */
+export interface RestoreCaseEntryResult {
+  outcome: 'RESTORED' | 'ACTION_DRAFTED';
+  entry: StayEntry;
+  action: DraftedCaseAction | null;
+  case: { id: string };
 }
 
 export interface CreateStayEntryResult {
@@ -158,7 +213,7 @@ export interface StayEntryDeletionImpact extends StayEntryDeletion {
 }
 
 /** The cells, in the order of the form (a history row, an audit line and an error name them in this order). */
-const ENTRY_FIELDS = [
+export const ENTRY_FIELDS = [
   'crimeId',
   'crimeAbbreviation',
   'content',
@@ -445,7 +500,7 @@ async function replayOf(
  * limitation, by the reach of their own permission (scoped actions: "Sổ: cán bộ" edits the team's entries and deletes
  * only its own). `lock` holds the row for the rest of the transaction first.
  */
-async function reachableEntry(
+export async function reachableEntry(
   prisma: PrismaService,
   client: Tx,
   actor: StayActor,
@@ -479,6 +534,44 @@ async function reachableEntry(
     ).has(entry.id);
   if (!readable) entryNotFound();
   return entry;
+}
+
+/** The one place that refuses a restoration the entry's record cannot take: the incident route and the case route each take their own kind. */
+function refuseRestoreOfRecord(
+  entry: { recordKind: StayRecordKind },
+  linked: boolean,
+): never {
+  throw new StayRuleError(STAY_ERROR.RESTORE_RECORD_UNSUPPORTED, {
+    recordKind: entry.recordKind,
+    linked,
+  });
+}
+
+/** 403 unless the person may change the case (as the case edit asks: the write scope of the case). */
+function assertCaseReach(
+  record: { assignedTeamId: string | null; investigatorId: string | null },
+  scope: Scope,
+): void {
+  if (
+    !recordInScope(
+      { assignedTeamId: record.assignedTeamId, ownerId: record.investigatorId },
+      scope,
+      'write',
+      'Case',
+    )
+  )
+    throw new ForbiddenException('Insufficient permissions');
+}
+
+/** A value of a Prisma enum, or a 400: the route accepts both restoration catalogues, the record takes one. */
+function catalogValue<T extends string>(
+  value: string | null | undefined,
+  catalogue: Record<string, T>,
+): T | null | undefined {
+  if (value === null || value === undefined) return value;
+  if (!Object.values(catalogue).includes(value as T))
+    throw new BadRequestException('Restoration result of another record');
+  return value as T;
 }
 
 /** The request key a restoration of the entry was made with (kept in its `recordSnapshot` by the door). */
@@ -571,6 +664,7 @@ export class StayEntryCommandService {
     @Optional() private readonly stayLimitation?: StayLimitationService,
     @Optional() private readonly stayDoor?: StayRegisterService,
     @Optional() private readonly alerts?: StayAlertDispatchService,
+    @Optional() private readonly caseActions?: StayCaseActionService,
   ) {}
 
   /** The limitation of the registers (the module provides it; a service built by hand makes its own, stateless). */
@@ -943,10 +1037,7 @@ export class StayEntryCommandService {
       // moment meet again under the door's lock, which compares the same stamp with the same answer.
       if (!replay) assertSameStamp(entry, input.expectedUpdatedAt);
       if (entry.incidentId === null)
-        throw new StayRuleError(STAY_ERROR.RESTORE_RECORD_UNSUPPORTED, {
-          recordKind: entry.recordKind,
-          linked: entry.caseId !== null,
-        });
+        refuseRestoreOfRecord(entry, entry.caseId !== null);
       // "Số QĐ phục hồi" over 50 characters, as the register refuses any decision number (AC-79), next to its cell.
       assertSanity(
         { decisionNumber: input.restoreDecisionNumber },
@@ -966,7 +1057,7 @@ export class StayEntryCommandService {
           restoreDecisionNumber: input.restoreDecisionNumber,
           restoreDecisionDate: dayOf(input.restoreDecisionDate),
           restoreBasis: input.restoreBasis,
-          restoreResult: input.restoreResult,
+          restoreResult: catalogValue(input.restoreResult, KetQuaPhucHoiVuViec),
           chosenStatus: input.chosenStatus,
           // Judged on the rows as they are once the door holds the incident: an assignment committed since the read
           // above counts. The entry is locked here too (record, then entry: the door's order).
@@ -1002,6 +1093,340 @@ export class StayEntryCommandService {
         select: { code: true },
       });
       return { ...restored, incident: { id: entry.incidentId, code } };
+    });
+  }
+
+  /**
+   * "Phục hồi" of an entry linked to a CASE (L5, S-06, BR-05, AC-28, AC-35): the entry within the reach of `restore` and
+   * readable, the case one the person may change, the number, the date and the basis given. A case under legal actions
+   * is not restored here: the draft `RESTORE_SUSPENDED` / `RESTORE_DISCONTINUED` is made with them (the entry stays
+   * ACTIVE; an action absent from the published rule: `ACTION_NOT_IN_PUBLISHED_RULE`). A case not under them goes back to
+   * investigation at once, by the case's own edit, which closes the entry in its transaction.
+   */
+  async restoreCase(
+    actor: StayActor,
+    scope: Scope,
+    id: string,
+    input: RestoreStayEntryInput,
+    now: Date = new Date(),
+  ): Promise<RestoreCaseEntryResult> {
+    const requestKey = trimmed(input.requestKey);
+    const number = trimmed(input.restoreDecisionNumber);
+    const date = dayOf(input.restoreDecisionDate);
+    const basis = trimmed(input.restoreBasis);
+    const result = catalogValue(input.restoreResult, KetQuaPhucHoiVuAn);
+    const read = await this.prisma.$transaction(async (tx) => {
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'restore',
+        false,
+      );
+      if (entry.caseId === null) refuseRestoreOfRecord(entry, false);
+      assertSameStamp(entry, input.expectedUpdatedAt);
+      transitionTarget(
+        {
+          register: entry.register,
+          recordKind: entry.recordKind,
+          status: entry.status,
+          linked: true,
+        },
+        'RESTORE',
+      );
+      const record = await tx.case.findUniqueOrThrow({
+        where: { id: entry.caseId },
+      });
+      assertCaseReach(record, scope);
+      assertFieldsFilled(
+        {
+          restoreDecisionNumber: number,
+          restoreDecisionDate: date,
+          restoreBasis: basis,
+        },
+        ['restoreDecisionNumber', 'restoreDecisionDate', 'restoreBasis'],
+      );
+      assertSanity(
+        { decisionNumber: number, decisionDate: date },
+        {
+          today: now,
+          changed: ['decisionNumber', 'decisionDate'],
+          decisionNumberField: 'restoreDecisionNumber',
+        },
+      );
+      return { entry, record };
+    });
+    const { entry, record } = read;
+    const actions = this.caseActions;
+    if (!actions)
+      throw new Error(
+        'StayEntryCommandService.restoreCase needs StayCaseActionService',
+      );
+    if (isCaseUnderGovernance(record)) {
+      const code =
+        entry.register === StayRegisterKind.SUSPENSION
+          ? 'RESTORE_SUSPENDED'
+          : 'RESTORE_DISCONTINUED';
+      const action = await actions.draft(
+        record.id,
+        code,
+        {
+          decision: {
+            type: code,
+            number,
+            date: date?.toISOString().slice(0, 10) ?? null,
+            legalBasis: basis,
+          },
+        },
+        { id: actor.id, dataScope: scope },
+        requestKey,
+      );
+      return {
+        outcome: 'ACTION_DRAFTED',
+        entry,
+        action,
+        case: { id: record.id },
+      };
+    }
+    // Not under legal actions: the case's edit moves the registers; its stamp is the one read just now.
+    await actions.editCase(
+      record.id,
+      {
+        status: CaseStatus.DANG_DIEU_TRA,
+        soQuyetDinhPhucHoi: number as string,
+        ngayPhucHoi: date?.toISOString(),
+        canCuPhucHoiVuAn: basis as string,
+        ...(result ? { ketQuaPhucHoiVuAn: result } : {}),
+        expectedUpdatedAt: record.updatedAt.toISOString(),
+      },
+      actor,
+      scope,
+    );
+    return {
+      outcome: 'RESTORED',
+      entry: await this.prisma.stayEntry.findUniqueOrThrow({ where: { id } }),
+      action: null,
+      case: { id: record.id },
+    };
+  }
+
+  /**
+   * "Ghi nhận hết thời hiệu" (L6, S-11, BR-12, AC-41-43, AC-90) from the register. The entry within the reach of `restore`
+   * and readable; the recording needs the number and the date of the decision. By what the entry is linked to:
+   * an incident - the door ends the entry EXPIRED and moves the incident to the status chosen; a case under legal
+   * actions - only the draft `REVIEW_EXPIRY` is made (the entry stays ACTIVE until it is executed, then the person files
+   * `DISCONTINUE_EXPIRED`); a case not under them - the expiry is recorded and the case discontinued, in one
+   * transaction; no record - the entry alone changes (an incident entry EXPIRED, a case entry moved to the discontinuation
+   * register). Only once the limitation has run out, or cannot be computed and a reason is given (the door's rule).
+   */
+  async recogniseExpiry(
+    actor: StayActor,
+    scope: Scope,
+    id: string,
+    input: RecogniseExpiryInput,
+    now: Date = new Date(),
+  ): Promise<RecogniseExpiryResult> {
+    const door = this.stayDoor;
+    if (!door)
+      throw new Error(
+        'StayEntryCommandService.recogniseExpiry needs the register door (StayRegisterService)',
+      );
+    const requestKey = trimmed(input.requestKey);
+    const decisionNumber = trimmed(input.decisionNumber);
+    const decisionDate = dayOf(input.decisionDate);
+    const reason = trimmed(input.reason);
+
+    // A case under legal actions is not changed here: the person is handed the action, drafted with what was typed.
+    const governed = await this.prisma.$transaction(async (tx) => {
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'restore',
+        false,
+      );
+      if (entry.caseId === null) return null;
+      const record = await tx.case.findUniqueOrThrow({
+        where: { id: entry.caseId },
+      });
+      if (!isCaseUnderGovernance(record)) return null;
+      assertSameStamp(entry, input.expectedUpdatedAt);
+      transitionTarget(
+        {
+          register: entry.register,
+          recordKind: entry.recordKind,
+          status: entry.status,
+          linked: true,
+        },
+        'CONFIRM_EXPIRY',
+      );
+      assertCaseReach(record, scope);
+      assertFieldsFilled(
+        {
+          expiryDecisionNumber: decisionNumber,
+          expiryDecisionDate: decisionDate,
+        },
+        ['expiryDecisionNumber', 'expiryDecisionDate'],
+      );
+      await door.checkExpiryRecordable(tx, entry, actor, reason, now);
+      return { entry, caseId: record.id };
+    });
+    if (governed) {
+      const drafts = this.caseActions;
+      if (!drafts)
+        throw new Error(
+          'StayEntryCommandService.recogniseExpiry needs StayCaseActionService for a case under legal actions',
+        );
+      const action = await drafts.draft(
+        governed.caseId,
+        'REVIEW_EXPIRY',
+        {
+          decision: {
+            type: 'REVIEW_EXPIRY',
+            number: decisionNumber,
+            date: decisionDate?.toISOString().slice(0, 10) ?? null,
+            legalBasis: reason,
+          },
+          expirationEvaluation: 'EXPIRED_VERIFIED',
+        },
+        { id: actor.id, dataScope: scope },
+        requestKey,
+      );
+      return {
+        outcome: 'ACTION_DRAFTED',
+        entry: governed.entry,
+        recordStatus: null,
+        continuation: null,
+        action,
+        applied: true,
+      };
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const entry = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        id,
+        'restore',
+        false,
+      );
+      const recorded = {
+        outcome: 'RECORDED' as const,
+        action: null,
+        applied: true,
+      };
+      if (entry.incidentId !== null) {
+        const done = await door.recordExpiryForIncident(
+          tx,
+          {
+            incidentId: entry.incidentId,
+            entryId: entry.id,
+            expectedEntryUpdatedAt: input.expectedUpdatedAt,
+            requestKey,
+            decisionNumber,
+            decisionDate,
+            result: input.result,
+            reason,
+            // Judged on the rows as they are once the door holds the incident, as a restoration is.
+            assertReach: async (locked) => {
+              await reachableEntry(
+                this.prisma,
+                tx,
+                actor,
+                scope,
+                id,
+                'restore',
+                true,
+              );
+              if (
+                !recordInScope(
+                  {
+                    assignedTeamId: locked.assignedTeamId,
+                    ownerId: locked.investigatorId,
+                  },
+                  scope,
+                  'write',
+                  'Incident',
+                )
+              )
+                throw new ForbiddenException('Insufficient permissions');
+            },
+          },
+          actor,
+          now,
+        );
+        return {
+          ...recorded,
+          entry: done.entry,
+          recordStatus: done.status,
+          continuation: null,
+          applied: done.applied,
+        };
+      }
+      if (entry.caseId !== null) {
+        assertSameStamp(entry, input.expectedUpdatedAt);
+        const done = await door.discontinueCaseByExpiry(
+          tx,
+          {
+            caseId: entry.caseId,
+            expectedEntryUpdatedAt: input.expectedUpdatedAt,
+            decision: {
+              number: decisionNumber,
+              date: decisionDate,
+              result: 'EXPIRED_VERIFIED',
+              reason,
+            },
+            assertReach: async (locked) => {
+              await reachableEntry(
+                this.prisma,
+                tx,
+                actor,
+                scope,
+                id,
+                'restore',
+                true,
+              );
+              assertCaseReach(locked, scope);
+            },
+          },
+          actor,
+          now,
+        );
+        return {
+          ...recorded,
+          entry: done.closed,
+          recordStatus: null,
+          continuation: done.entry,
+        };
+      }
+      // An entry linked to no record: the entry alone changes (L6.5, AC-90).
+      await reachableEntry(this.prisma, tx, actor, scope, id, 'restore', true);
+      const done = await door.recordExpiryOfUnlinked(
+        tx,
+        {
+          entryId: entry.id,
+          expectedUpdatedAt: input.expectedUpdatedAt,
+          decisionNumber,
+          decisionDate,
+          result: input.result,
+          reason,
+        },
+        actor,
+        now,
+      );
+      return {
+        ...recorded,
+        entry: done.entry,
+        recordStatus:
+          (done.entry.expiryResult as IncidentStatus | null) ?? null,
+        continuation: done.continuation,
+      };
     });
   }
 
@@ -1148,7 +1573,10 @@ export class StayEntryCommandService {
  * leave a link dangling or fail on the foreign key. Refused with the links found; the way out is archiving, or the
  * administrator's delete with data.
  */
-async function assertNoEntryLinks(client: Tx, entry: StayEntry): Promise<void> {
+export async function assertNoEntryLinks(
+  client: Tx,
+  entry: StayEntry,
+): Promise<void> {
   const links: { link: string }[] = [];
   if (await client.stayEntry.count({ where: { mergedIntoId: entry.id } }))
     links.push({ link: 'mergedFrom' });

@@ -5,6 +5,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
 import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { StayAlertScheduler } from './stay-alerts/stay-alert.scheduler';
+import { StayCaseActionService } from './stay-case-action.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayBulkController } from './stay-bulk.controller';
@@ -50,6 +51,7 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
   ],
   providers: [
     StayRegisterService,
+    StayCaseActionService,
     StayEntryCommandService,
     StayEntryQueryService,
     StayLimitationService,

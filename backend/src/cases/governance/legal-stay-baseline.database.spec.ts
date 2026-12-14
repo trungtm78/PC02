@@ -3227,6 +3227,26 @@ run(
             STAY_ERROR.EXPIRY_NOT_CONFIRMED,
           );
 
+          // BR-12: while the limitation is running the expiry cannot be recorded, whatever the reason given.
+          const running = await file('REVIEW_EXPIRY');
+          expect((await refusal(submit(caseId, running))).code).toBe(
+            STAY_ERROR.EXPIRY_NOT_REACHED,
+          );
+
+          // Moved back to a day that has passed, the evaluation records it again.
+          await scratch.db.$transaction(async (tx) =>
+            new StayLimitationService(audit).adjust(
+              tx,
+              await tx.stayEntry.findFirstOrThrow({ where: { caseId } }),
+              {
+                kind: 'MANUAL',
+                endsOn: '2001-01-01',
+                reason: 'Xác định lại tội danh lần hai',
+                expectedUpdatedAt: new Date(),
+              },
+              { id: id.author },
+            ),
+          );
           await act('REVIEW_EXPIRY');
           expect((await entriesOf(caseId))[0].expiryConfirmed).toBe(true);
           expect((await expiryRows(caseId)).map((row) => row.kind)).toEqual([

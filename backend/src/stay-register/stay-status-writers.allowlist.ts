@@ -87,7 +87,7 @@ export const SUSPENSION_EXCEPTIONS = {
     'Side door of as-is H11/H13 that Task 109 closes for Tạm đình chỉ (AC-R12, AC-115): assigning an investigator, PUT /incidents/:id.',
   /** The legacy status door: Tạm đình chỉ and Phục hồi nguồn tin are routed through the door (Task 15). */
   EXPIRY_UNTIL_TASK_42:
-    'The legacy status door (PATCH /incidents/:id/status): suspension and restoration go through the door; the generic write still leaves Tạm đình chỉ for the two expiry statuses until Task 42 routes them (L6).',
+    'The legacy status door (PATCH /incidents/:id/status): suspension, restoration and the two expiry statuses (Task 42, L6) go through the door; the generic write that follows moves the other statuses.',
   /** POST /incidents and the conversions create an incident: always in Tiếp nhận, the register columns typed at creation. */
   RECORD_CREATION:
     'Creation of an incident (always Tiếp nhận, as-is H13): the columns the form sends at creation are kept by Task 109 (POST /incidents unchanged).',
@@ -111,6 +111,7 @@ export type SuspensionException = keyof typeof SUSPENSION_EXCEPTIONS;
 export type DoorCommand =
   | 'suspendIncident'
   | 'restoreIncident'
+  | 'recordExpiryForIncident'
   | 'openForCase'
   | 'closeForCase'
   | 'moveToDiscontinuation';
@@ -196,6 +197,15 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
   },
   {
     file: STAY_DOOR_FILE,
+    fn: 'StayRegisterService.recordExpiryForIncident',
+    writes: { status: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Ends the suspension entry EXPIRED and sends the incident to the expiry status the person chose (L6.3, BR-12); no register column of the incident.',
+  },
+  {
+    file: STAY_DOOR_FILE,
     fn: 'writeRecordLimitation',
     writes: { registerColumns: 1 },
     suspension: 'door',
@@ -227,10 +237,14 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     fn: 'IncidentsService.updateStatus',
     writes: { status: 1 },
     suspension: 'EXPIRY_UNTIL_TASK_42',
-    callsDoor: ['suspendIncident', 'restoreIncident'],
+    callsDoor: [
+      'suspendIncident',
+      'restoreIncident',
+      'recordExpiryForIncident',
+    ],
     inventory: ['I2'],
     reason:
-      'PATCH /incidents/:id/status: Tạm đình chỉ and Phục hồi nguồn tin go to the door before this generic write (Task 15).',
+      'PATCH /incidents/:id/status: Tạm đình chỉ, Phục hồi nguồn tin and the two expiry statuses go to the door before this generic write (Task 15, Task 42).',
   },
   {
     file: 'incidents/incidents.service.ts',
@@ -378,6 +392,15 @@ export const CASE_WRITERS: readonly StatusWriterEntry[] = [
     inventory: [],
     reason:
       'Closes the ACTIVE entry of a case as restored and writes the restoration columns on the case (BR-05, BR-21); no status.',
+  },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'StayRegisterService.discontinueCaseByExpiry',
+    writes: { status: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Records the expiry on the suspension entry of a case no legal action has taken over, moves the entry to the discontinuation register and writes Đình chỉ on the case in one transaction (L6.4, BR-12, BR-33, AC-43).',
   },
   {
     file: STAY_DOOR_FILE,

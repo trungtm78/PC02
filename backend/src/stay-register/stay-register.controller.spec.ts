@@ -279,6 +279,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     deletionImpact: jest.fn(),
     adjustLimitation: jest.fn(),
     restore: jest.fn(),
+    restoreCase: jest.fn(),
+    recogniseExpiry: jest.fn(),
   };
   const queries = {
     list: jest.fn(),
@@ -488,6 +490,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'recordReview',
         'correctReview',
         'restore',
+        'recogniseExpiry',
         ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
@@ -822,6 +825,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         'recordReview',
         'correctReview',
         'restore',
+        'recogniseExpiry',
         ...LIMITATION_COMMANDS,
       ].includes(r.handler),
     ),
@@ -869,6 +873,38 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       expect(reached()).toBe(0);
     });
 
+    const linkedToACase = () =>
+      queries.detail.mockResolvedValue(
+        entryOf('SUSPENSION', { caseId: 'c-1', incidentId: null }),
+      );
+
+    it('an entry linked to a case needs the right to change cases (403 without it), and goes to the case restoration (AC-28)', async () => {
+      holding('restore', 'SUSPENSION');
+      linkedToACase();
+      await restoring().expect(403);
+      expect(reached()).toBe(0);
+
+      held = ['restore:SuspensionEntry', 'edit:Case'];
+      commands.restoreCase.mockResolvedValue({
+        outcome: 'ACTION_DRAFTED',
+        entry: entryOf('SUSPENSION'),
+        action: { id: 'r-1', actionCode: 'RESTORE_SUSPENDED' },
+        case: { id: 'c-1' },
+      });
+      const res = await restoring().expect(200);
+      expect(commands.restoreCase).toHaveBeenCalledWith(
+        actor,
+        scope,
+        'e1',
+        body,
+      );
+      expect(commands.restore).not.toHaveBeenCalled();
+      expect(res.body).toMatchObject({
+        outcome: 'ACTION_DRAFTED',
+        action: { id: 'r-1' },
+      });
+    });
+
     it.each<[string, object]>([
       ['no stamp', { restoreDecisionNumber: '1' }],
       [
@@ -889,6 +925,66 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       held = ['restore:SuspensionEntry', 'edit:Incident'];
       linkedToAnIncident();
       await restoring(sent).expect(400);
+      expect(reached()).toBe(0);
+    });
+  });
+
+  describe('recognise-expiry (L6, S-11)', () => {
+    const body = {
+      expectedUpdatedAt: STAMP,
+      decisionNumber: '40/QĐ-HTH',
+      decisionDate: '2026-12-10',
+      result: 'TDC_HET_THOI_HIEU',
+      reason: 'Khoản 2 Điều 27',
+    };
+    const recognising = (sent: object = body) =>
+      request(http())
+        .post(`${BASE}/e1/recognise-expiry`)
+        .set('User-Agent', 'spec-agent')
+        .send(sent);
+
+    it.each([
+      ['an incident', { incidentId: 'i-1' }, 'Incident'],
+      ['a case', { caseId: 'c-1' }, 'Case'],
+    ])(
+      'an entry linked to %s needs the right to change that record (403 without it)',
+      async (_name, link, subject) => {
+        holding('restore', 'SUSPENSION');
+        queries.detail.mockResolvedValue(entryOf('SUSPENSION', link));
+        await recognising().expect(403);
+        expect(reached()).toBe(0);
+
+        held = ['restore:SuspensionEntry', `edit:${subject}`];
+        await recognising().expect(200);
+        expect(commands.recogniseExpiry).toHaveBeenCalledWith(
+          actor,
+          scope,
+          'e1',
+          body,
+        );
+      },
+    );
+
+    it('an entry linked to no record needs the right to restore only', async () => {
+      holding('restore', 'SUSPENSION');
+      await recognising().expect(200);
+      expect(commands.recogniseExpiry).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[string, object]>([
+      ['no stamp', { decisionNumber: '1' }],
+      [
+        'a decision date that is no day',
+        { ...body, decisionDate: '2026-02-30' },
+      ],
+      [
+        'a result that is no expiry status',
+        { ...body, result: 'DANG_XAC_MINH' },
+      ],
+      ['an unknown cell', { ...body, restoreBasis: 'x' }],
+    ])('refuses %s (400)', async (_name, sent) => {
+      holding('restore', 'SUSPENSION');
+      await recognising(sent).expect(400);
       expect(reached()).toBe(0);
     });
   });
