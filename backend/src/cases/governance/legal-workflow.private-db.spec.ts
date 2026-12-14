@@ -329,6 +329,10 @@ suite(
           gravity: 'IT_NGHIEM_TRONG',
           authority: 'VKS',
         },
+        // Discontinuing a suspended case names its ground in the register, and it may not be the limitation expiry.
+        ...(code === 'DISCONTINUE_SUSPENDED'
+          ? { register: { reasonCodes: ['KHONG_CO_SU_VIEC'] } }
+          : {}),
       };
       const request = (
         await legal.create(
