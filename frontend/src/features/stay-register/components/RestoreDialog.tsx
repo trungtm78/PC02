@@ -8,6 +8,8 @@
  * number, day and basis are required; the day is neither after today nor before the suspension decision. A refusal is
  * shown next to its cell; an entry changed meanwhile offers to load it again. Done: "Đã phục hồi, hồ sơ … trở về trạng
  * thái …" with a link to the incident (S-06), and the form behind stays on the entry, now read-only.
+ *
+ * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ"), with the words of the suspension dialog.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -82,6 +84,11 @@ const EMPTY: Values = {
   result: '',
   target: '',
 };
+
+/** Whether the person has put anything in the dialog that closing it would lose. */
+function hasTyped(values: Values): boolean {
+  return JSON.stringify(values) !== JSON.stringify(EMPTY);
+}
 
 /** The refusals the dialog gives before sending (the server checks the same again). */
 function checkValues(values: Values, suspendedOn: string, choosing: boolean): CellErrors {
@@ -249,11 +256,18 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
     }
   };
 
+  /** Every way out before the restoration is saved: typed data is asked about first. */
+  const leave = () => {
+    if (saving) return;
+    if (!done && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
+    onClose();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // An open list of a choice box takes its own Escape (it stops it): this one closes the dialog.
     if (event.key === 'Escape' && !saving) {
       event.stopPropagation();
-      onClose();
+      leave();
       return;
     }
     trapTab(event, panelRef.current);
@@ -283,7 +297,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
           <button
             type="button"
             data-testid="btn-restore-x"
-            onClick={onClose}
+            onClick={leave}
             disabled={saving}
             className={`rounded p-1 hover:bg-slate-100 ${A11Y_FOCUS_RING}`}
             aria-label={T.close}
@@ -455,7 +469,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload, onOutdated
                 type="button"
                 data-testid="btn-restore-cancel"
                 className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                onClick={onClose}
+                onClick={leave}
                 disabled={saving}
               >
                 {T.cancel}

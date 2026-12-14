@@ -519,3 +519,36 @@ describe("StatusTransitionModalProvider", () => {
     ce.mockRestore();
   });
 });
+
+// BH-32: with the restore-source option the dialog is taller than a laptop viewport. jsdom has no layout, so the
+// structure that lets it scroll is asserted: a panel bounded by the viewport, one scrolling body, and the title, the
+// close button and the actions outside that body.
+describe("StatusTransitionModalProvider: a short viewport", () => {
+  it("scrolls the body inside a panel bounded by the viewport, with title and actions outside the body", () => {
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer currentStatus="TAM_DINH_CHI" />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+    fireEvent.change(screen.getByTestId("status-transition-select"), {
+      target: { value: "PHUC_HOI_NGUON_TIN" },
+    });
+
+    expect(screen.getByTestId("status-transition-panel")).toHaveClass("flex", "flex-col", "max-h-[90vh]");
+    const body = screen.getByTestId("status-transition-body");
+    expect(body).toHaveClass("min-h-0", "overflow-y-auto");
+    expect(body).toContainElement(screen.getByTestId("status-transition-select"));
+    expect(body).toContainElement(screen.getByTestId("transition-restore-notice"));
+    expect(body).toContainElement(screen.getByTestId("transition-note"));
+    for (const fixed of [
+      screen.getByRole("heading"),
+      screen.getByRole("button", { name: "Đóng" }),
+      screen.getByTestId("transition-missing"),
+      screen.getByTestId("btn-cancel-transition"),
+      screen.getByTestId("btn-confirm-transition"),
+    ]) {
+      expect(body).not.toContainElement(fixed);
+    }
+  });
+});

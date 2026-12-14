@@ -1118,7 +1118,13 @@ describe('restore from a row (S-06 from S-01)', () => {
     fireEvent.click(screen.getByTestId('btn-restore-confirm'));
     await screen.findByTestId('restore-error');
     const before = list.mock.calls.length;
+    // Typed text is asked about first (BH-31): refused, the dialog stays; agreed, it closes.
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByTestId('btn-restore-x'));
+    expect(screen.getByTestId('restore-dialog')).toBeInTheDocument();
+    asked.mockReturnValue(true);
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
+    asked.mockRestore();
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before));
   });
 

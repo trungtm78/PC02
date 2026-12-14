@@ -339,6 +339,52 @@ describe('RestoreDialog: around the form', () => {
     expect(onClose).toHaveBeenCalledTimes(4);
   });
 
+  // BH-31: the three ways out ask before typed text is lost, as the suspension dialog does.
+  it.each([
+    ['Escape', () => fireEvent.keyDown(screen.getByTestId('restore-dialog'), { key: 'Escape' })],
+    ['the cancel button', () => fireEvent.click(screen.getByTestId('btn-restore-cancel'))],
+    ['the cross', () => fireEvent.click(screen.getByTestId('btn-restore-x'))],
+  ])('asks before %s throws away what was typed', async (_name, leave) => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await fillValid();
+    leave();
+    expect(asked).toHaveBeenCalledWith(L.suspendIncident.discardConfirm);
+    expect(onClose).not.toHaveBeenCalled();
+    expect((screen.getByTestId('restore-basis') as HTMLTextAreaElement).value).toBe(' đã bắt được đối tượng ');
+    asked.mockReturnValue(true);
+    leave();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    asked.mockRestore();
+  });
+
+  it('a choice alone counts as typed', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.click(screen.getByTestId('restore-result-trigger'));
+    fireEvent.click(await screen.findByTestId('restore-result-option-QUYET_DINH_KHOI_TO'));
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
+  it('asks nothing when nothing was typed, or once the entry is restored', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.keyDown(screen.getByTestId('restore-dialog'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await fillValid();
+    await confirm();
+    fireEvent.keyDown(screen.getByTestId('restore-dialog'), { key: 'Escape' });
+    fireEvent.click(screen.getByTestId('btn-restore-x'));
+    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
   it('keeps Tab inside the dialog', async () => {
     renderDialog();
     await loaded();

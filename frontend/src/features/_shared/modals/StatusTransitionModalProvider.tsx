@@ -173,11 +173,26 @@ export function StatusTransitionModalProvider({
           aria-modal="true"
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4"
         >
-          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <h2 className="text-lg font-semibold text-slate-900">
-                Chuyển trạng thái Vụ việc
-              </h2>
+          {/* Bounded by the viewport: only the body scrolls, the title and the actions stay reachable. */}
+          <div
+            data-testid="status-transition-panel"
+            className="flex max-h-[90vh] w-full max-w-md flex-col rounded-lg bg-white shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Chuyển trạng thái Vụ việc
+                </h2>
+                <p className="mt-1 text-xs text-slate-600">
+                  Trạng thái hiện tại:{" "}
+                  <strong>
+                    {INCIDENT_STATUS_LABEL[
+                      lifecycle.args
+                        .currentStatus as keyof typeof INCIDENT_STATUS_LABEL
+                    ] ?? lifecycle.args.currentStatus}
+                  </strong>
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={close}
@@ -188,17 +203,11 @@ export function StatusTransitionModalProvider({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
-              Trạng thái hiện tại:{" "}
-              <strong>
-                {INCIDENT_STATUS_LABEL[
-                  lifecycle.args
-                    .currentStatus as keyof typeof INCIDENT_STATUS_LABEL
-                ] ?? lifecycle.args.currentStatus}
-              </strong>
-            </p>
 
-            <div className="mt-4 space-y-3">
+            <div
+              data-testid="status-transition-body"
+              className="min-h-0 space-y-3 overflow-y-auto px-6 py-4"
+            >
               {targetStatus === "DA_CHUYEN_DON_VI" && (
                 <label className={LABEL_BASE}>
                   {T.fields.transferUnit} *
@@ -350,31 +359,33 @@ export function StatusTransitionModalProvider({
               )}
             </div>
 
-            {missing.length > 0 && validOptions.length > 0 && (
-              <p id={missingId} data-testid="transition-missing" className="mt-4 text-sm text-amber-700">
-                {T.missing(missing)}
-              </p>
-            )}
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                data-testid="btn-cancel-transition"
-                className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                onClick={close}
-                disabled={lifecycle.isLoading}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                data-testid="btn-confirm-transition"
-                className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} disabled:cursor-not-allowed disabled:opacity-50`}
-                onClick={handleSubmit}
-                disabled={!canSubmit || lifecycle.isLoading}
-                aria-describedby={missing.length > 0 && validOptions.length > 0 ? missingId : undefined}
-              >
-                {lifecycle.isLoading ? "Đang xử lý..." : "Xác nhận"}
-              </button>
+            <div className="border-t border-slate-200 px-6 py-4">
+              {missing.length > 0 && validOptions.length > 0 && (
+                <p id={missingId} data-testid="transition-missing" className="mb-3 text-sm text-amber-700">
+                  {T.missing(missing)}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="btn-cancel-transition"
+                  className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                  onClick={close}
+                  disabled={lifecycle.isLoading}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-confirm-transition"
+                  className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} disabled:cursor-not-allowed disabled:opacity-50`}
+                  onClick={handleSubmit}
+                  disabled={!canSubmit || lifecycle.isLoading}
+                  aria-describedby={missing.length > 0 && validOptions.length > 0 ? missingId : undefined}
+                >
+                  {lifecycle.isLoading ? "Đang xử lý..." : "Xác nhận"}
+                </button>
+              </div>
             </div>
           </div>
         </div>

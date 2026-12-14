@@ -940,7 +940,13 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     // Not while the dialog is open: what was typed and the refusal stay.
     expect(stay.get).toHaveBeenCalledTimes(1);
     stay.get.mockResolvedValue(detail({ ...LINKED, canRestore: false, ...now }));
+    // Typed text is asked about first (BH-31): refused, the dialog stays; agreed, it closes.
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    expect(screen.getByTestId('restore-dialog')).toBeInTheDocument();
+    asked.mockReturnValue(true);
+    fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    asked.mockRestore();
     expect(await screen.findByTestId('stay-restore-blocked')).toHaveTextContent(words);
     expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
   });
@@ -959,7 +965,10 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-restore-confirm'));
     });
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByTestId('btn-restore-cancel'));
+    asked.mockRestore();
+    expect(screen.queryByTestId('restore-dialog')).not.toBeInTheDocument();
     await act(() => new Promise<void>((done) => setTimeout(done, 10)));
     expect(stay.get).toHaveBeenCalledTimes(1);
   });
