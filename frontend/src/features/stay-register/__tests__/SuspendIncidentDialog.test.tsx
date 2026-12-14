@@ -101,6 +101,7 @@ interface Options {
   onSuspended?: () => void;
   onClose?: () => void;
   onCancel?: () => void;
+  onReload?: () => void;
   expectedUpdatedAt?: string;
 }
 
@@ -110,6 +111,7 @@ function renderDialog({
   onSuspended = vi.fn(),
   onClose = vi.fn(),
   onCancel,
+  onReload,
   expectedUpdatedAt = '2026-12-10T01:00:00.000Z',
 }: Options = {}) {
   authStore.setProfile(profile(permissions));
@@ -135,6 +137,7 @@ function renderDialog({
         onClose={onClose}
         onCancel={onCancel}
         onSuspended={onSuspended}
+        onReload={onReload}
       />,
     ),
   );
@@ -639,5 +642,224 @@ describe('SuspendIncidentDialog: keyboard and the way back', () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('btn-suspend-x'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SuspendIncidentDialog: a link of the dialog closes it (BH-4)', () => {
+  it('"Mở bản ghi" of the notice closes the dialog on the way to the entry', async () => {
+    const { onClose } = renderDialog();
+    await fillValid();
+    await save();
+    fireEvent.click(await screen.findByTestId('suspend-entry-link'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('entry-page')).toBeInTheDocument();
+  });
+
+  it('the link to the entry that already holds the incident closes it too', async () => {
+    vi.mocked(api.patch).mockRejectedValue(
+      refusal(409, 'STAY_RECORD_ALREADY_IN_REGISTER', [{ entryId: 'e-1', code: 'TDC-2026-00001' }]),
+    );
+    const { onClose } = renderDialog();
+    await fillValid();
+    await save();
+    fireEvent.click(await screen.findByTestId('suspend-existing-entry-link'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SuspendIncidentDialog: typed data is not thrown away unasked (BH-12)', () => {
+  const escape = () => fireEvent.keyDown(screen.getByTestId('suspend-decision-number'), { key: 'Escape' });
+  const pressBackdrop = () => {
+    const backdrop = screen.getByTestId('suspend-incident-dialog');
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+  };
+  const typeNumber = () =>
+    fireEvent.change(screen.getByTestId('suspend-decision-number'), { target: { value: '61/QĐ' } });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['Escape', escape],
+    ['a click on the backdrop', pressBackdrop],
+  ])('%s with something typed asks first; refused, the dialog stays with what was typed', async (_, leave) => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await loaded();
+    typeNumber();
+    leave();
+    expect(ask).toHaveBeenCalledWith(
+      'Bỏ nội dung đã nhập? Đóng hộp thoại bây giờ thì các ô vừa nhập bị mất, chưa có gì được ghi.',
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect((screen.getByTestId('suspend-decision-number') as HTMLInputElement).value).toBe('61/QĐ');
+  });
+
+  it.each([
+    ['Escape', escape],
+    ['a click on the backdrop', pressBackdrop],
+  ])('%s, confirmed, closes', async (_, leave) => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { onClose } = renderDialog();
+    await loaded();
+    typeNumber();
+    leave();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a chosen reason counts as typed', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderDialog();
+    await loaded();
+    fireEvent.click(screen.getByTestId('suspend-reasons-trigger'));
+    fireEvent.click(await screen.findByTestId('suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH'));
+    escape();
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('nothing typed: the backdrop closes without a question, a click inside the dialog does not close', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.click(screen.getByTestId('suspend-decision-number'));
+    expect(onClose).not.toHaveBeenCalled();
+    pressBackdrop();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('a drag that starts inside a cell and ends on the backdrop is not a click on the backdrop', async () => {
+    const { onClose } = renderDialog();
+    await loaded();
+    fireEvent.mouseDown(screen.getByTestId('suspend-decision-number'));
+    fireEvent.click(screen.getByTestId('suspend-incident-dialog'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('once suspended there is nothing left to lose: Escape closes unasked', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await fillValid();
+    await save();
+    fireEvent.keyDown(await screen.findByTestId('btn-suspend-close'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('SuspendIncidentDialog: "Hồ sơ đã thay đổi" offers to load it again (BH-28)', () => {
+  const CHANGED = refusal(409, 'STAY_RECORD_CHANGED', [{ updatedAt: '2026-12-11T01:00:00.000Z' }]);
+  /** The incident as the other person left it. */
+  const NEWER = {
+    ...INCIDENT,
+    updatedAt: '2026-12-11T01:00:00.000Z',
+    assignedTeamId: 'team-2',
+    capDoToiPham: 'RAT_NGHIEM_TRONG',
+  };
+  const reload = () =>
+    act(async () => {
+      fireEvent.click(screen.getByTestId('btn-suspend-reload'));
+    });
+
+  async function refusedAsChanged(onReload = vi.fn()) {
+    vi.mocked(api.patch).mockRejectedValueOnce(CHANGED);
+    renderDialog({ onReload });
+    await fillValid();
+    await save();
+    await screen.findByTestId('suspend-error');
+    return onReload;
+  }
+
+  it('reads the incident again: what was typed is kept, the cells of the record follow it, the new stamp is sent', async () => {
+    const onReload = await refusedAsChanged();
+    expect(screen.getByTestId('btn-suspend-reload')).toHaveTextContent('Tải lại');
+    fireEvent.change(screen.getByTestId('suspend-occurred-on'), { target: { value: '2026-01-10' } });
+    serveIncident(NEWER);
+    await reload();
+    expect(onReload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId('suspend-custody-team-trigger')).toHaveTextContent('Tổ 2'));
+    expect(screen.getByTestId('suspend-severity-trigger')).toHaveTextContent('Rất nghiêm trọng');
+    expect((screen.getByTestId('suspend-decision-number') as HTMLInputElement).value).toBe(' 150/QĐ-TĐC ');
+    expect((screen.getByTestId('suspend-occurred-on') as HTMLInputElement).value).toBe('2026-01-10');
+    expect(screen.queryByTestId('suspend-error')).toBeNull();
+
+    await save();
+    const body = vi.mocked(api.patch).mock.calls[1][1] as Record<string, unknown>;
+    expect(body).toHaveProperty('expectedUpdatedAt', '2026-12-11T01:00:00.000Z');
+    expect(body).toHaveProperty('ngayXayRa', '2026-01-10');
+    // Cells the person did not touch are not sent back over the other person's change.
+    expect(body).not.toHaveProperty('capDoToiPham');
+    expect(body).not.toHaveProperty('assignedTeamId');
+    expect(await screen.findByTestId('suspend-done')).toBeInTheDocument();
+  });
+
+  it('the other person suspended it: said with the status it has now, and nothing left to save', async () => {
+    await refusedAsChanged();
+    serveIncident({ ...NEWER, status: 'TAM_DINH_CHI' });
+    await reload();
+    expect(await screen.findByTestId('suspend-no-longer')).toHaveTextContent(
+      'Vụ việc nay ở trạng thái Tạm đình chỉ nên không tạm đình chỉ được nữa.',
+    );
+    expect(screen.queryByTestId('btn-suspend-save')).toBeNull();
+  });
+
+  it('the incident left the person\'s reach of writing: said so, not blamed on its status', async () => {
+    await refusedAsChanged();
+    serveIncident({ ...NEWER, quyenGhi: false });
+    await reload();
+    expect(await screen.findByTestId('suspend-no-longer')).toHaveTextContent(
+      'Vụ việc nay không còn trong phạm vi bạn được ghi nên không tạm đình chỉ được.',
+    );
+    expect(screen.queryByTestId('btn-suspend-save')).toBeNull();
+  });
+
+  it('the reload itself fails: said, the form and what was typed stay, and it can be tried again', async () => {
+    await refusedAsChanged();
+    const usual = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string, ...rest: unknown[]) =>
+      url === '/incidents/inc-1' ? Promise.reject(refusal(500, 'BOOM')) : usual(url, ...(rest as [])),
+    );
+    await reload();
+    expect(await screen.findByTestId('suspend-error')).toHaveTextContent('Không tải lại được');
+    expect((screen.getByTestId('suspend-decision-number') as HTMLInputElement).value).toBe(' 150/QĐ-TĐC ');
+    serveIncident(NEWER);
+    await reload();
+    await waitFor(() => expect(screen.queryByTestId('suspend-error')).toBeNull());
+  });
+
+  it('a refusal that is not a change by another person offers no reload', async () => {
+    vi.mocked(api.patch).mockRejectedValue(refusal(403, 'FORBIDDEN'));
+    renderDialog();
+    await fillValid();
+    await save();
+    await screen.findByTestId('suspend-error');
+    expect(screen.queryByTestId('btn-suspend-reload')).toBeNull();
+  });
+});
+
+describe('SuspendIncidentDialog: opened again, the incident is read afresh', () => {
+  it('cells are filled from the incident as it is now, not as an earlier opening cached it', async () => {
+    authStore.setProfile(profile(READER));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const dialog = () => (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <SuspendIncidentDialog incidentId="inc-1" onClose={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const first = render(dialog());
+    await loaded();
+    first.unmount();
+    // Cache entries with no reader are dropped on a timer of zero length.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    serveIncident({ ...INCIDENT, capDoToiPham: 'RAT_NGHIEM_TRONG' });
+    render(dialog());
+    await loaded();
+    expect(screen.getByTestId('suspend-severity-trigger')).toHaveTextContent('Rất nghiêm trọng');
   });
 });

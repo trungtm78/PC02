@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { AlertCircle, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
 import { INCIDENT_STATUS_LABEL } from "@/shared/enums/status-labels";
 import { CatalogSelect } from "@/components/CatalogSelect";
+import { incidentStatus } from "@/locales/incidentStatus.vi";
 import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
 import {
   BTN_PRIMARY,
@@ -31,6 +32,7 @@ import {
 const INPUT_BASE =
   "block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100";
 const LABEL_BASE = "block text-sm font-medium text-slate-700 mb-1";
+const T = incidentStatus.transition;
 
 function getValidTransitions(currentStatus: string): string[] {
   const commandOnly = new Set(["DA_CHUYEN_VU_AN", "DA_NHAP_VU_KHAC"]);
@@ -59,6 +61,8 @@ export function StatusTransitionModalProvider({
     args: StatusTransitionArgs;
     fromChoice: boolean;
   } | null>(null);
+
+  const missingId = useId();
 
   const lifecycle = useModalLifecycle<
     StatusTransitionArgs,
@@ -127,12 +131,15 @@ export function StatusTransitionModalProvider({
     "KHONG_KHOI_TO",
     "PHUC_HOI_NGUON_TIN",
   ].includes(targetStatus);
-  const canSubmit =
-    targetStatus !== "" &&
-    (targetStatus !== "DA_CHUYEN_DON_VI" || transferUnit.trim() !== "") &&
-    (!requiresLyDo || lyDoKhongKhoiTo !== "") &&
-    (!requiresDecision ||
-      (decisionNumber.trim() !== "" && decisionDate !== ""));
+  // The required cells left empty, in the order the dialog shows them: what locks "Xác nhận" is also what it says.
+  const missing = [
+    requiresDecision && !decisionNumber.trim() && T.fields.decisionNumber,
+    requiresDecision && !decisionDate && T.fields.decisionDate,
+    !targetStatus && T.fields.target,
+    targetStatus === "DA_CHUYEN_DON_VI" && !transferUnit.trim() && T.fields.transferUnit,
+    requiresLyDo && !lyDoKhongKhoiTo && T.fields.reasonNotProsecuted,
+  ].filter((name): name is string => typeof name === "string");
+  const canSubmit = missing.length === 0;
 
   const handleSubmit = async () => {
     if (!lifecycle.args || !canSubmit) return;
@@ -194,7 +201,7 @@ export function StatusTransitionModalProvider({
             <div className="mt-4 space-y-3">
               {targetStatus === "DA_CHUYEN_DON_VI" && (
                 <label className={LABEL_BASE}>
-                  Đơn vị nhận *
+                  {T.fields.transferUnit} *
                   <input
                     className={INPUT_BASE}
                     data-testid="transition-transfer-unit"
@@ -207,7 +214,7 @@ export function StatusTransitionModalProvider({
               {requiresDecision && (
                 <>
                   <label className={LABEL_BASE}>
-                    Số quyết định *
+                    {T.fields.decisionNumber} *
                     <input
                       data-testid="transition-decision-number"
                       className={INPUT_BASE}
@@ -218,7 +225,7 @@ export function StatusTransitionModalProvider({
                     />
                   </label>
                   <label className={LABEL_BASE}>
-                    Ngày quyết định *
+                    {T.fields.decisionDate} *
                     <input
                       data-testid="transition-decision-date"
                       type="date"
@@ -245,7 +252,7 @@ export function StatusTransitionModalProvider({
                   className={LABEL_BASE}
                   htmlFor="transition-status-select"
                 >
-                  Chuyển sang trạng thái <span className="text-red-500">*</span>
+                  {T.fields.target} <span className="text-red-500">*</span>
                 </label>
                 <select
                   id="transition-status-select"
@@ -281,12 +288,21 @@ export function StatusTransitionModalProvider({
                     Trạng thái hiện tại không có phép chuyển tiếp.
                   </p>
                 )}
+                {targetStatus === "PHUC_HOI_NGUON_TIN" && (
+                  <p
+                    data-testid="transition-restore-notice"
+                    className="mt-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900"
+                  >
+                    {T.restores}
+                  </p>
+                )}
               </div>
 
               {requiresLyDo && (
                 <div data-testid="field-ly-do-khong-khoi-to">
                   <label className={LABEL_BASE} htmlFor="ly-do-select">
-                    Lý do không khởi tố <span className="text-red-500">*</span>
+                    {T.fields.reasonNotProsecuted}{" "}
+                    <span className="text-red-500">*</span>
                     <span className="text-xs text-slate-500">
                       {" "}
                       (Điều 157 BLTTHS)
@@ -334,7 +350,12 @@ export function StatusTransitionModalProvider({
               )}
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
+            {missing.length > 0 && validOptions.length > 0 && (
+              <p id={missingId} data-testid="transition-missing" className="mt-4 text-sm text-amber-700">
+                {T.missing(missing)}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 data-testid="btn-cancel-transition"
@@ -347,9 +368,10 @@ export function StatusTransitionModalProvider({
               <button
                 type="button"
                 data-testid="btn-confirm-transition"
-                className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
+                className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} disabled:cursor-not-allowed disabled:opacity-50`}
                 onClick={handleSubmit}
                 disabled={!canSubmit || lifecycle.isLoading}
+                aria-describedby={missing.length > 0 && validOptions.length > 0 ? missingId : undefined}
               >
                 {lifecycle.isLoading ? "Đang xử lý..." : "Xác nhận"}
               </button>
@@ -362,6 +384,8 @@ export function StatusTransitionModalProvider({
           incidentId={suspending.args.recordId}
           expectedUpdatedAt={suspending.args.currentUpdatedAt}
           onSuspended={() => suspending.args.onSuccess?.()}
+          // Changed by another person and read again in the dialog: the row behind is read again too.
+          onReload={() => suspending.args.onSuccess?.()}
           onClose={() => setSuspending(null)}
           // From the choice of a target, "Huỷ" goes back to it; the close button and Escape close.
           onCancel={

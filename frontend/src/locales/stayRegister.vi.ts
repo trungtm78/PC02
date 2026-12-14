@@ -451,6 +451,12 @@ export const stayRegister = {
     done: (code: string) => `Đã tạm đình chỉ, mã sổ ${code}`,
     openEntry: (code: string) => `Mở bản ghi ${code}`,
     entryCode: (code: string) => `Mã bản ghi: ${code}`,
+    discardConfirm: 'Bỏ nội dung đã nhập? Đóng hộp thoại bây giờ thì các ô vừa nhập bị mất, chưa có gì được ghi.',
+    reload: 'Tải lại',
+    reloadFailed: 'Không tải lại được thông tin Vụ việc. Nội dung đã nhập còn nguyên: bấm Tải lại để thử lần nữa.',
+    noLongerSuspendable: (status: string) =>
+      `Vụ việc nay ở trạng thái ${status} nên không tạm đình chỉ được nữa.`,
+    outOfReachNow: 'Vụ việc nay không còn trong phạm vi bạn được ghi nên không tạm đình chỉ được.',
   },
 
   /** S-06: "Phục hồi" of an entry linked to an incident (L5, AC-32, AC-37, AC-38). */

@@ -23,6 +23,13 @@ vi.mock('@/features/document-numbers/api', () => ({
 }));
 
 Element.prototype.scrollIntoView = vi.fn();
+window.scrollTo = vi.fn();
+
+/** The dispatch window of the app, standing in: a test saves an assignment through it. */
+const assign = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('@/features/_shared/modals/AssignModalContext', () => ({
+  useAssignModalSafe: () => assign,
+}));
 
 const VERIFYING = {
   id: 'inc-1',
@@ -78,8 +85,8 @@ function serve(row: Record<string, unknown>) {
 const registerCalls = () => vi.mocked(api.get).mock.calls.filter(([url]) => url === '/stay-register/entries');
 const incidentCalls = () => vi.mocked(api.get).mock.calls.filter(([url]) => url === '/incidents/inc-1');
 
-async function renderForm({ permissions = READER, switchOn = true } = {}) {
-  authStore.setProfile(profile(permissions));
+async function renderForm({ permissions = READER, switchOn = true, readOnly = false, canDispatch = false } = {}) {
+  authStore.setProfile({ ...profile(permissions), canDispatch });
   const { IncidentFormPage } = await import('../IncidentFormPage');
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const switches = new Map([
@@ -94,7 +101,7 @@ async function renderForm({ permissions = READER, switchOn = true } = {}) {
         <FeatureFlagsContext.Provider value={{ flags: switches, isLoading: false, error: null, refresh: vi.fn() }}>
           <MemoryRouter initialEntries={['/vu-viec/inc-1']}>
             <Routes>
-              <Route path="/vu-viec/:id" element={<IncidentFormPage />} />
+              <Route path="/vu-viec/:id" element={<IncidentFormPage readOnly={readOnly} />} />
               <Route path="/so-tam-dinh-chi/:id" element={<div data-testid="entry-page" />} />
             </Routes>
           </MemoryRouter>
@@ -256,5 +263,160 @@ describe('IncidentFormPage: the band to the register on a suspended incident (AC
     await renderForm();
     expect(await screen.findByTestId('register-link-failed')).toBeInTheDocument();
     expect(screen.queryByTestId('register-link-banner')).toBeNull();
+  });
+});
+
+describe('IncidentFormPage: "Tạm đình chỉ" does not throw away what is being typed (BH-1)', () => {
+  const SAVE_FIRST = 'Form đang có thay đổi chưa lưu';
+  const nameCell = () => screen.getByTestId('field-name') as HTMLInputElement;
+  const type = (value: string) => fireEvent.change(nameCell(), { target: { value } });
+  const pressSuspend = () => fireEvent.click(screen.getByTestId('btn-suspend-incident'));
+  // The save asks first whether the record looks like another one.
+  beforeEach(() => {
+    vi.mocked(api.post).mockResolvedValue({ data: [] });
+  });
+
+  it('with an unsaved change the dialog does not open; the person is told why and keeps what was typed', async () => {
+    serve(VERIFYING);
+    await renderForm();
+    type('Tên đang gõ dở');
+    pressSuspend();
+    expect(screen.queryByTestId('suspend-incident-dialog')).toBeNull();
+    const notice = screen.getByTestId('suspend-save-first');
+    expect(notice).toHaveAttribute('role', 'alert');
+    expect(notice).toHaveTextContent(SAVE_FIRST);
+    expect(notice).toHaveTextContent('chữ chưa lưu sẽ mất');
+    expect(nameCell().value).toBe('Tên đang gõ dở');
+    expect(incidentCalls()).toHaveLength(1);
+  });
+
+  it('a change taken back leaves the form clean: the dialog opens, nothing is said', async () => {
+    serve(VERIFYING);
+    await renderForm();
+    type('Khác đi');
+    type(VERIFYING.name);
+    pressSuspend();
+    expect(await screen.findByTestId('suspend-decision-number')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-save-first')).toBeNull();
+  });
+
+  it('"Lưu rồi tạm đình chỉ" saves what was typed, then opens the dialog with the stamp of that save', async () => {
+    serve(VERIFYING);
+    vi.mocked(api.put).mockResolvedValue({ data: { data: { id: 'inc-1', updatedAt: '2026-12-11T03:00:00.000Z' } } });
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { success: true, data: SUSPENDED, stayEntry: { id: 'e-7', code: 'TDC-2026-00007' } },
+    });
+    await renderForm();
+    type('Tên đã sửa xong');
+    pressSuspend();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save-then-suspend'));
+    });
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('suspend-decision-number')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-save-first')).toBeNull();
+    expect(nameCell().value).toBe('Tên đã sửa xong');
+
+    fireEvent.change(screen.getByTestId('suspend-decision-number'), { target: { value: '150/QĐ-TĐC' } });
+    fireEvent.change(screen.getByTestId('suspend-decision-date'), { target: { value: '2026-12-10' } });
+    fireEvent.click(screen.getByTestId('suspend-reasons-trigger'));
+    fireEvent.click(await screen.findByTestId('suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH'));
+    fireEvent.change(screen.getByTestId('suspend-basis-clause'), { target: { value: 'Điều 148 BLTTHS' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-suspend-save'));
+    });
+    expect(api.patch).toHaveBeenCalledWith(
+      '/incidents/inc-1/status',
+      expect.objectContaining({ expectedUpdatedAt: '2026-12-11T03:00:00.000Z' }),
+    );
+  });
+
+  it('a save that is refused opens nothing and keeps what was typed', async () => {
+    serve(VERIFYING);
+    vi.mocked(api.put).mockRejectedValue(new Error('down'));
+    await renderForm();
+    type('Tên đã sửa xong');
+    pressSuspend();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-save-then-suspend'));
+    });
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('suspend-incident-dialog')).toBeNull();
+    expect(screen.getByTestId('suspend-save-first')).toBeInTheDocument();
+    expect(nameCell().value).toBe('Tên đã sửa xong');
+  });
+
+  it('a value the form rewrites by itself when the record is read is not a change of the person', async () => {
+    // A source that does not belong to the source type is emptied by the form as soon as the record is shown.
+    serve({ ...VERIFYING, loaiDonVu: 'TO_GIAC', nguonPhatTin: 'NOT_A_SOURCE_OF_THIS_TYPE' });
+    await renderForm();
+    pressSuspend();
+    expect(await screen.findByTestId('suspend-decision-number')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-save-first')).toBeNull();
+  });
+
+  it('an assignment saved through the dispatch window is not an unsaved change', async () => {
+    serve(VERIFYING);
+    assign.open.mockImplementation((args: { onSuccess: (response: unknown) => void }) =>
+      args.onSuccess({ data: { assignedTeamId: 'team-2', investigatorId: 'u-cb2', updatedAt: '2026-12-10T05:00:00.000Z' } }),
+    );
+    await renderForm({ canDispatch: true });
+    fireEvent.click(screen.getByTestId('btn-assign-incident-form'));
+    pressSuspend();
+    expect(await screen.findByTestId('suspend-decision-number')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-save-first')).toBeNull();
+  });
+
+  it('after the suspension the form is clean again and reads the record', async () => {
+    serve(VERIFYING);
+    vi.mocked(api.patch).mockImplementation(() => {
+      served.row = SUSPENDED;
+      return Promise.resolve({
+        data: { success: true, data: SUSPENDED, stayEntry: { id: 'e-7', code: 'TDC-2026-00007' } },
+      });
+    });
+    vi.mocked(api.patch).mockRejectedValueOnce(
+      Object.assign(new Error('x'), {
+        isAxiosError: true,
+        response: { status: 409, data: { error: { code: 'STAY_RECORD_CHANGED', details: [] } } },
+      }),
+    );
+    await renderForm();
+    pressSuspend();
+    await screen.findByTestId('suspend-decision-number');
+    fireEvent.change(screen.getByTestId('suspend-decision-number'), { target: { value: '150/QĐ-TĐC' } });
+    fireEvent.change(screen.getByTestId('suspend-decision-date'), { target: { value: '2026-12-10' } });
+    fireEvent.click(screen.getByTestId('suspend-reasons-trigger'));
+    fireEvent.click(await screen.findByTestId('suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH'));
+    fireEvent.change(screen.getByTestId('suspend-basis-clause'), { target: { value: 'Điều 148 BLTTHS' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-suspend-save'));
+    });
+    // The record changed: loading it again keeps the dialog open, and the form behind reads it once the dialog closes.
+    served.row = { ...VERIFYING, name: 'Tên người khác vừa sửa', updatedAt: '2026-12-11T01:00:00.000Z' };
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('btn-suspend-reload'));
+    });
+    expect(screen.getByTestId('suspend-incident-dialog')).toBeInTheDocument();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('btn-suspend-cancel'));
+    });
+    await waitFor(() => expect(nameCell().value).toBe('Tên người khác vừa sửa'));
+  });
+});
+
+describe('IncidentFormPage: "Chỉ xem, ngoài phạm vi ghi" only when the server says so (BH-5)', () => {
+  it('the view page of a record the person may write says no such thing and offers "Chỉnh sửa"', async () => {
+    serve(VERIFYING);
+    await renderForm({ readOnly: true });
+    expect(screen.getByTestId('btn-edit-incident')).toBeInTheDocument();
+    expect(screen.queryByTestId('bang-chi-xem')).toBeNull();
+  });
+
+  it('the view page of a record the person may not write says so', async () => {
+    serve({ ...VERIFYING, quyenGhi: false });
+    await renderForm({ readOnly: true });
+    expect(screen.getByTestId('bang-chi-xem')).toHaveTextContent('nằm ngoài phạm vi ghi của bạn');
   });
 });

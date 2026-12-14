@@ -336,6 +336,90 @@ describe("StatusTransitionModalProvider", () => {
     expect(patchMock).not.toHaveBeenCalled();
   });
 
+  const openOn = (currentStatus: string) => {
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer currentStatus={currentStatus} />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+  };
+  const chooseTarget = (value: string) =>
+    fireEvent.change(screen.getByTestId("status-transition-select"), { target: { value } });
+
+  it("restoring a suspended incident says it returns to the status before the suspension (BH-10, BR-31)", () => {
+    openOn("TAM_DINH_CHI");
+    expect(screen.queryByTestId("transition-restore-notice")).not.toBeInTheDocument();
+    chooseTarget("PHUC_HOI_NGUON_TIN");
+    const notice = screen.getByTestId("transition-restore-notice");
+    expect(notice).toHaveTextContent("trở về trạng thái trước khi tạm đình chỉ");
+    expect(notice).toHaveTextContent("không dừng ở “Phục hồi nguồn tin”");
+    expect(notice).toHaveTextContent("Sổ tạm đình chỉ");
+    chooseTarget("TDC_HET_THOI_HIEU");
+    expect(screen.queryByTestId("transition-restore-notice")).not.toBeInTheDocument();
+  });
+
+  it("a locked Xác nhận looks locked and the missing cells are named (BH-11)", () => {
+    openOn("TAM_DINH_CHI");
+    const confirm = screen.getByTestId("btn-confirm-transition");
+    const missing = () => screen.getByTestId("transition-missing");
+    expect(confirm).toBeDisabled();
+    expect(confirm.className).toContain("disabled:opacity-50");
+    expect(confirm.className).toContain("disabled:cursor-not-allowed");
+    expect(missing()).toHaveTextContent("Còn thiếu: Chuyển sang trạng thái.");
+
+    chooseTarget("PHUC_HOI_NGUON_TIN");
+    expect(missing()).toHaveTextContent("Còn thiếu: Số quyết định, Ngày quyết định.");
+    expect(confirm).toHaveAttribute("aria-describedby", missing().id);
+    fireEvent.change(screen.getByTestId("transition-decision-number"), { target: { value: "1/QĐ" } });
+    expect(missing()).toHaveTextContent("Còn thiếu: Ngày quyết định.");
+    fireEvent.change(screen.getByTestId("transition-decision-date"), { target: { value: "2026-01-02" } });
+    expect(screen.queryByTestId("transition-missing")).not.toBeInTheDocument();
+    expect(confirm).not.toBeDisabled();
+    expect(confirm).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("names the destination of a transfer and the reason of a refusal to prosecute when they are missing (BH-11)", () => {
+    openOn("PHUC_HOI_NGUON_TIN");
+    chooseTarget("DA_CHUYEN_DON_VI");
+    expect(screen.getByTestId("transition-missing")).toHaveTextContent("Còn thiếu: Đơn vị nhận.");
+    chooseTarget("KHONG_KHOI_TO");
+    expect(screen.getByTestId("transition-missing")).toHaveTextContent(
+      "Còn thiếu: Số quyết định, Ngày quyết định, Lý do không khởi tố.",
+    );
+  });
+
+  it("reading a changed incident again in S-10 refreshes the row behind too (BH-28)", async () => {
+    const onSuccess = vi.fn();
+    patchMock.mockRejectedValue(
+      Object.assign(new Error("x"), {
+        isAxiosError: true,
+        response: { status: 409, data: { error: { code: "STAY_RECORD_CHANGED", details: [] } } },
+      }),
+    );
+    renderWithQC(
+      <StatusTransitionModalProvider>
+        <Consumer currentStatus="DANG_XAC_MINH" onSuccessSpy={onSuccess} />
+      </StatusTransitionModalProvider>,
+    );
+    act(() => screen.getByTestId("open-transition").click());
+    chooseTarget("TAM_DINH_CHI");
+    fireEvent.change(await screen.findByTestId("suspend-decision-number"), { target: { value: "150/QĐ-TĐC" } });
+    fireEvent.change(screen.getByTestId("suspend-decision-date"), { target: { value: "2026-01-02" } });
+    fireEvent.click(screen.getByTestId("suspend-reasons-trigger"));
+    fireEvent.click(await screen.findByTestId("suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH"));
+    fireEvent.change(screen.getByTestId("suspend-basis-clause"), { target: { value: "Điều 148 BLTTHS" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-suspend-save"));
+    });
+    expect(onSuccess).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId("btn-suspend-reload"));
+    });
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("suspend-incident-dialog")).toBeInTheDocument();
+  });
+
   it("throws if hook called outside provider", () => {
     const Bad = () => {
       useStatusTransitionModal();

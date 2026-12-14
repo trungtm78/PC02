@@ -9,12 +9,16 @@
  * (`GET /incidents/:id/suspension-choices`). The decision, a reason and the basis are required HERE, although the older
  * API does not require the basis (AC-23). An earlier decision stored on the incident is never offered: it belongs to
  * the earlier suspension. Only what the person changed is sent: the body of an untouched cell is the legacy body.
+ *
+ * Nothing typed is thrown away unasked (Escape, the backdrop), and "Hồ sơ đã thay đổi" offers to read the incident
+ * again: what was typed stays, the untouched cells follow the newer record and its stamp is the one sent.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { canSuspendIncident } from '@/features/incidents/row-actions';
 import { toDateInput, today } from '@/lib/dates';
 import { hoTen, type NguoiDungCoTen } from '@/lib/hoTen';
 import { useCatalog } from '@/hooks/useCatalog';
@@ -29,7 +33,7 @@ import {
   TEXTAREA_BASE,
   getInputClass,
 } from '@/constants/styles';
-import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
+import { CAP_DO_TOI_PHAM_OPTIONS, INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { CapDoToiPham, IncidentStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { STAY_QUERY_KEYS } from '../api';
@@ -49,6 +53,9 @@ const FOCUSABLE =
 interface IncidentForSuspension {
   id: string;
   updatedAt: string;
+  status: string;
+  intakeStage?: string | null;
+  quyenGhi?: boolean;
   ngayTiepNhanNguonTin?: string | null;
   /** "Ngày phát hiện". */
   toDate?: string | null;
@@ -131,6 +138,23 @@ function initialValues(incident: IncidentForSuspension): Values {
     fileStatusId: '',
     note: '',
   };
+}
+
+/** The cells filled from the incident: untouched, they follow the incident when it is read again. */
+const CELLS_OF_RECORD = ['severity', 'occurredOn', 'teamId', 'officerId'] as const;
+
+/** What was typed, with the cells left as the old reading had them taken from the new one. */
+function onNewerRecord(values: Values, before: IncidentForSuspension, after: IncidentForSuspension): Values {
+  const was = initialValues(before);
+  const is = initialValues(after);
+  const next = { ...values };
+  for (const key of CELLS_OF_RECORD) if (values[key] === was[key]) next[key] = is[key];
+  return next;
+}
+
+/** Whether the person has put anything in the dialog that closing it would lose. */
+function hasTyped(values: Values, filledFrom: IncidentForSuspension): boolean {
+  return JSON.stringify(values) !== JSON.stringify(initialValues(filledFrom));
 }
 
 /** The refusals the dialog gives before sending (the server checks the same again). */
@@ -247,6 +271,8 @@ export interface SuspendIncidentDialogProps {
   onCancel?: () => void;
   /** The incident is suspended (the notice stays open until the person closes it). */
   onSuspended?: (response: SuspendIncidentResponse) => void;
+  /** The incident changed meanwhile and the dialog read it again: the screen behind is out of date too. */
+  onReload?: () => void;
 }
 
 export function SuspendIncidentDialog({
@@ -255,6 +281,7 @@ export function SuspendIncidentDialog({
   onClose,
   onCancel,
   onSuspended,
+  onReload,
 }: SuspendIncidentDialogProps) {
   const titleId = useId();
   const queryClient = useQueryClient();
@@ -269,6 +296,8 @@ export function SuspendIncidentDialog({
     },
     retry: false,
     staleTime: 0,
+    // The cells are filled once from the first answer: an earlier opening's copy must not be that answer.
+    gcTime: 0,
   });
   const choicesQ = useQuery({
     queryKey: ['incidents', incidentId, 'suspension-choices'],
@@ -284,6 +313,10 @@ export function SuspendIncidentDialog({
   const incident = incidentQ.data;
 
   const [values, setValues] = useState<Values | null>(null);
+  // The reading of the incident the cells stand on. A later one (a refetch of the app's own) replaces it only through
+  // "Tải lại", so what is judged and sent is never compared with a record the person has not seen.
+  const [filledFrom, setFilledFrom] = useState<IncidentForSuspension | null>(null);
+  const [reloaded, setReloaded] = useState(false);
   const [cellErrors, setCellErrors] = useState<CellErrors>({});
   const [failure, setFailure] = useState<StayExplainedError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -291,12 +324,18 @@ export function SuspendIncidentDialog({
   const sending = useRef(false);
   const numberRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const pressedOnBackdrop = useRef(false);
 
   // Filled from the incident once, when it is read: a later read never overwrites what the person typed.
   useEffect(() => {
-    if (incident && values === null) setValues(initialValues(incident));
+    if (incident && values === null) {
+      setValues(initialValues(incident));
+      setFilledFrom(incident);
+    }
   }, [incident, values]);
-  const ready = incident !== undefined && values !== null;
+  const ready = filledFrom !== null && values !== null;
+  // "Đã thay đổi" and read again: it may no longer be an incident that can be suspended.
+  const noLongerSuspendable = reloaded && filledFrom !== null && !canSuspendIncident(filledFrom);
   useEffect(() => {
     if (ready) numberRef.current?.focus();
   }, [ready]);
@@ -307,8 +346,8 @@ export function SuspendIncidentDialog({
   };
 
   const save = async () => {
-    if (!incident || !values || sending.current) return;
-    const found = checkValues(values, incident);
+    if (!filledFrom || !values || sending.current) return;
+    const found = checkValues(values, filledFrom);
     setCellErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) return;
@@ -317,7 +356,7 @@ export function SuspendIncidentDialog({
     try {
       const res = await api.patch<SuspendIncidentResponse>(
         `/incidents/${encodeURIComponent(incidentId)}/status`,
-        bodyOf(values, incident, expectedUpdatedAt ?? incident.updatedAt),
+        bodyOf(values, filledFrom, reloaded ? filledFrom.updatedAt : (expectedUpdatedAt ?? filledFrom.updatedAt)),
       );
       setDone(res.data.stayEntry);
       // The register has a new entry: its lists are read again wherever they are shown.
@@ -338,11 +377,34 @@ export function SuspendIncidentDialog({
     }
   };
 
+  const reload = async () => {
+    if (!filledFrom) return;
+    const [read] = await Promise.all([incidentQ.refetch(), choicesQ.refetch()]);
+    const newer = read.data;
+    if (read.isError || !newer) {
+      setFailure((prev) => prev && { ...prev, message: T.reloadFailed });
+      return;
+    }
+    setValues((prev) => prev && onNewerRecord(prev, filledFrom, newer));
+    setFilledFrom(newer);
+    setReloaded(true);
+    setCellErrors({});
+    setFailure(null);
+    onReload?.();
+  };
+
+  /** Escape and the backdrop: ways out that are easy to take by accident, so typed data is asked about first. */
+  const leave = () => {
+    if (saving) return;
+    if (!done && filledFrom && values && hasTyped(values, filledFrom) && !window.confirm(T.discardConfirm)) return;
+    onClose();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // An open list of a choice box takes its own Escape (it stops it): this one closes the dialog.
     if (event.key === 'Escape' && !saving) {
       event.stopPropagation();
-      onClose();
+      leave();
       return;
     }
     trapTab(event, panelRef.current);
@@ -372,6 +434,13 @@ export function SuspendIncidentDialog({
       aria-modal="true"
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
+      // A click on the backdrop itself, not a drag that started in a cell and ended outside the panel.
+      onMouseDown={(event) => {
+        pressedOnBackdrop.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedOnBackdrop.current && event.target === event.currentTarget) leave();
+      }}
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4"
     >
       <div ref={panelRef} className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl">
@@ -405,6 +474,7 @@ export function SuspendIncidentDialog({
                   <Link
                     to={STAY_PATHS[StayRegisterKind.SUSPENSION].view(done.id)}
                     data-testid="suspend-entry-link"
+                    onClick={onClose}
                     className="font-medium text-blue-700 hover:underline"
                   >
                     {T.openEntry(done.code)}
@@ -412,7 +482,7 @@ export function SuspendIncidentDialog({
                 )}
               </div>
             </div>
-          ) : incidentQ.isError ? (
+          ) : incidentQ.isError && !ready ? (
             <div role="alert" data-testid="suspend-load-failed" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
               <p>{T.loadFailed}</p>
               <button
@@ -424,7 +494,7 @@ export function SuspendIncidentDialog({
                 {T.retry}
               </button>
             </div>
-          ) : !incident || !values ? (
+          ) : !filledFrom || !values ? (
             <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
               {T.loading}
@@ -531,9 +601,9 @@ export function SuspendIncidentDialog({
                 label={T.fields.custodyTeam}
                 value={values.teamId}
                 // Emptied, the unit goes back to the default: the team holding the incident.
-                onChange={(next) => set('teamId', next || (incident.assignedTeamId ?? ''))}
+                onChange={(next) => set('teamId', next || (filledFrom.assignedTeamId ?? ''))}
                 options={unitOptions}
-                placeholder={incident.assignedTeamId ? T.pick : T.noTeam}
+                placeholder={filledFrom.assignedTeamId ? T.pick : T.noTeam}
                 loading={choicesQ.isLoading}
                 error={cellErrors.teamId}
                 disabled={saving}
@@ -542,9 +612,9 @@ export function SuspendIncidentDialog({
               <FKSelect
                 label={T.fields.custodyOfficer}
                 value={values.officerId}
-                onChange={(next) => set('officerId', next || (incident.investigatorId ?? ''))}
+                onChange={(next) => set('officerId', next || (filledFrom.investigatorId ?? ''))}
                 options={officerOptions}
-                placeholder={incident.investigatorId ? T.pick : T.noOfficer}
+                placeholder={filledFrom.investigatorId ? T.pick : T.noOfficer}
                 loading={choicesQ.isLoading}
                 error={cellErrors.officerId}
                 disabled={saving}
@@ -592,9 +662,33 @@ export function SuspendIncidentDialog({
                   <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <div className="space-y-1">
                     <p>{failure.message}</p>
-                    <ExistingEntry failure={failure} canOpen={canOpenRegister} />
+                    <ExistingEntry failure={failure} canOpen={canOpenRegister} onOpen={onClose} />
+                    {failure.conflict && (
+                      <button
+                        type="button"
+                        data-testid="btn-suspend-reload"
+                        className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                        onClick={() => void reload()}
+                        disabled={incidentQ.isFetching}
+                      >
+                        {T.reload}
+                      </button>
+                    )}
                   </div>
                 </div>
+              )}
+              {noLongerSuspendable && (
+                <p
+                  role="alert"
+                  data-testid="suspend-no-longer"
+                  className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800 md:col-span-2"
+                >
+                  {filledFrom.quyenGhi === false
+                    ? T.outOfReachNow
+                    : T.noLongerSuspendable(
+                        INCIDENT_STATUS_LABEL[filledFrom.status as IncidentStatus] ?? filledFrom.status,
+                      )}
+                </p>
               )}
             </div>
           )}
@@ -621,7 +715,7 @@ export function SuspendIncidentDialog({
               >
                 {T.cancel}
               </button>
-              {ready && (
+              {ready && !noLongerSuspendable && (
                 <button
                   type="button"
                   data-testid="btn-suspend-save"
@@ -641,7 +735,15 @@ export function SuspendIncidentDialog({
 }
 
 /** "Đã có bản ghi" (AC-25): the entry that holds the incident, as a link for a reader of the register, else its code. */
-function ExistingEntry({ failure, canOpen }: { failure: StayExplainedError; canOpen: boolean }) {
+function ExistingEntry({
+  failure,
+  canOpen,
+  onOpen,
+}: {
+  failure: StayExplainedError;
+  canOpen: boolean;
+  onOpen: () => void;
+}) {
   if (failure.code !== 'STAY_RECORD_ALREADY_IN_REGISTER') return null;
   const holder = failure.details.find((detail) => typeof detail.code === 'string');
   if (!holder) return null;
@@ -651,6 +753,7 @@ function ExistingEntry({ failure, canOpen }: { failure: StayExplainedError; canO
       <Link
         to={STAY_PATHS[StayRegisterKind.SUSPENSION].view(holder.entryId)}
         data-testid="suspend-existing-entry-link"
+        onClick={onOpen}
         className="font-medium text-blue-700 hover:underline"
       >
         {T.openEntry(code)}
