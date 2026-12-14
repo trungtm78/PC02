@@ -5,11 +5,7 @@ import { LABEL_BASE, FIELD_ERROR_TEXT } from '@/constants/styles';
 import { useCrimeOptions } from '@/hooks/useCrimeOptions';
 import { useListboxNav } from '@/hooks/useListboxNav';
 import { useCheDoXem } from '@/components/form/CheDoXem';
-import { visibleCrimes, type CrimeOption } from './crime-select-utils';
-
-function crimeLabel(c: CrimeOption): string {
-  return `Điều ${c.articleNo} · ${c.name}`;
-}
+import { crimeLabel, visibleCrimes, type CrimeOption } from './crime-select-utils';
 
 interface CrimeSelectProps {
   label: string;

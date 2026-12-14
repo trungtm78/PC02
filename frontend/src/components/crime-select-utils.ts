@@ -1,3 +1,4 @@
+import { smartMatch } from '@/components/fk-match';
 import type { CapDoToiPham } from '@/shared/enums/generated';
 
 // Logic thuần cho CrimeSelect — tách để TDD.
@@ -15,22 +16,9 @@ export interface CrimeOption {
   abbreviation?: string;
 }
 
-const VN_MAP: Record<string, string> = {
-  a: 'aàảãáạăằẳẵắặâầẩẫấậ',
-  d: 'dđ',
-  e: 'eèẻẽéẹêềểễếệ',
-  i: 'iìỉĩíị',
-  o: 'oòỏõóọôồổỗốộơờởỡớợ',
-  u: 'uùủũúụưừửữứự',
-  y: 'yỳỷỹýỵ',
-};
-
-function noDiacritics(str: string): string {
-  let r = str.toLowerCase();
-  for (const [latin, chars] of Object.entries(VN_MAP)) {
-    for (const ch of chars) r = r.replaceAll(ch, latin);
-  }
-  return r;
+/** How the box names an article; the search reads this same text, so "Điều 173" finds what it shows. */
+export function crimeLabel(c: CrimeOption): string {
+  return `Điều ${c.articleNo} · ${c.name}`;
 }
 
 function byArticle(a: CrimeOption, b: CrimeOption): number {
@@ -43,12 +31,7 @@ export function visibleCrimes(
 ): CrimeOption[] {
   const q = opts.search.trim();
   if (q) {
-    const nq = noDiacritics(q);
-    return all
-      .filter(
-        (c) => noDiacritics(c.name).includes(nq) || noDiacritics(c.code).includes(nq),
-      )
-      .sort(byArticle);
+    return all.filter((c) => smartMatch(crimeLabel(c), q) || smartMatch(c.code, q)).sort(byArticle);
   }
   const base = opts.showAll ? all : all.filter((c) => c.pc02Relevant);
   return [...base].sort(byArticle);
