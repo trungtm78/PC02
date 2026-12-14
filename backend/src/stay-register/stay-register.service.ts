@@ -1,5 +1,6 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import {
+  IncidentIntakeStage,
   IncidentStatus,
   LyDoTamDinhChiVuAn,
   StayAlertLevel,
@@ -616,6 +617,20 @@ function assertUnchanged(
 }
 
 /**
+ * An incident handed to another team and not received there yet (its intake stage set and not "Đã nhận") takes no
+ * business action (`IncidentsService.checkReceivedForBusiness`), suspension and restoration included. Judged on the row
+ * the door locked, so a handoff sent between a caller's read and the lock refuses too, whoever the caller is. The one
+ * place that code is raised.
+ */
+function assertIncidentReceived(incident: Incident): void {
+  const { intakeStage } = incident;
+  if (intakeStage !== null && intakeStage !== IncidentIntakeStage.DA_NHAN)
+    throw new StayRuleError(STAY_ERROR.RECORD_NOT_RECEIVED, {
+      intakeStage,
+    });
+}
+
+/**
  * The entry of the record in `register` a closing ends, its row locked after the record's (the order every command of
  * the door takes): the one `where` picks, or `RECORD_NOT_IN_REGISTER` (the one place that code is raised).
  */
@@ -736,6 +751,8 @@ export class StayRegisterService {
       if (sent) return replayOf(sent, opening);
     }
 
+    // Before the stamp: a handoff sent since the caller's read is named for what it is, not as a mere change.
+    assertIncidentReceived(incident);
     assertUnchanged(input.expectedUpdatedAt, incident.updatedAt);
     input.assertCustody?.(incident);
 
@@ -920,6 +937,9 @@ export class StayRegisterService {
       const replay = await restoreReplayOf(tx, requestKey, incident.id);
       if (replay) return replay;
     }
+    // Before anything is opened or compared: a handoff sent since the caller's read refuses the restoration as it
+    // refuses a suspension, whichever route called.
+    assertIncidentReceived(incident);
     // Only now, with the rule read and the incident locked: the code counter's row lock the opening takes is held by a
     // transaction that never waits for another connection of the pool.
     if (input.openLegacyWhenMissing) {

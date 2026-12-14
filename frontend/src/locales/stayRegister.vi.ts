@@ -348,6 +348,8 @@ export const stayRegister = {
     STAY_REQUEST_KEY_REUSED:
       'Lần lưu này đã được dùng cho hồ sơ khác. Đóng hộp thoại, mở lại rồi lưu.',
     STAY_RECORD_NOT_IN_REGISTER: 'Hồ sơ không có bản ghi đang hiệu lực trong sổ.',
+    STAY_RECORD_NOT_RECEIVED:
+      'Hồ sơ đang chờ xác nhận nhận (vừa được giao cho tổ khác hoặc chưa được nhận). Chỉ thực hiện được sau khi hồ sơ được xác nhận nhận.',
 
     STAY_DISCONTINUE_CASE_NOT_SUSPENDED:
       'Vụ án không ở trạng thái Tạm đình chỉ nên không dùng được hành động này.',

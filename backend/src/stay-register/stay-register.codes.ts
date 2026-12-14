@@ -76,6 +76,11 @@ export const STAY_ERROR = {
   REQUEST_KEY_REUSED: 'STAY_REQUEST_KEY_REUSED',
   /** The record has no ACTIVE entry to end, or the entry named is not one of the record's (details: `{ recordKind }`). */
   RECORD_NOT_IN_REGISTER: 'STAY_RECORD_NOT_IN_REGISTER',
+  /**
+   * The incident was handed to another team and is not received yet (its intake stage is set and not "Đã nhận"): it
+   * takes no business action, suspension and restoration included, until received (details: `{ intakeStage }`).
+   */
+  RECORD_NOT_RECEIVED: 'STAY_RECORD_NOT_RECEIVED',
 
   // ── Discontinuing a suspended case on another ground than the limitation (BR-33, K-06) ──
   /** `DISCONTINUE_SUSPENDED` is for a case in Tạm đình chỉ (AC-112; details: `{ status }`). */
@@ -170,6 +175,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
   [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
   [STAY_ERROR.RECORD_NOT_IN_REGISTER]: 409,
+  [STAY_ERROR.RECORD_NOT_RECEIVED]: 409,
   [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
   [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
   [STAY_ERROR.ENTRY_NOT_FOUND]: 404,

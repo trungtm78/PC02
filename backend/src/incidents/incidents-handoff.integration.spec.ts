@@ -17,11 +17,16 @@ import { AuditService } from '../audit/audit.service';
 import { IncidentsHandoffService } from './incidents-handoff.service';
 import { IncidentsService } from './incidents.service';
 import { IncidentsBulkService } from './bulk/incidents.bulk.service';
+import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import { StayRegisterService } from '../stay-register/stay-register.service';
+import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
   ForbiddenException,
   ConflictException,
   BadRequestException,
+  HttpException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -32,6 +37,21 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
   let db: PrismaService;
   let service: IncidentsHandoffService;
   let audit: AuditService;
+
+  /** The service as the module builds it: with the register's door, without which no suspension is written (BR-03). */
+  function incidentsService(...args: unknown[]): IncidentsService {
+    const door = new StayRegisterService(
+      audit,
+      new DeadlineRulesService(db as never, audit, {} as never),
+      new RecordDeadlineWriter(db as never, {} as never),
+    );
+    const optional = [undefined, undefined, undefined, undefined, undefined];
+    return new IncidentsService(
+      ...([...args, ...optional, door] as unknown as ConstructorParameters<
+        typeof IncidentsService
+      >),
+    );
+  }
   let sender: string;
   let receiver: string;
   let receiver2: string;
@@ -259,7 +279,7 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
   });
   it('pending không đi vòng qua status hoặc khởi tố thường', async () => {
     const x = await send();
-    const incidents = new IncidentsService(
+    const incidents = incidentsService(
       db,
       audit,
       {} as never,
@@ -308,7 +328,7 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
   });
   it('PUT không phân công hồ sơ phân loại trước nhận', async () => {
     const source = await createSource();
-    const incidents = new IncidentsService(
+    const incidents = incidentsService(
       db,
       audit,
       {} as never,
@@ -341,7 +361,7 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
       const ready = await db.incident.findUniqueOrThrow({
         where: { id: source.id },
       });
-      const incidents = new IncidentsService(
+      const incidents = incidentsService(
         db,
         audit,
         {} as never,
@@ -422,7 +442,19 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
           sendScope,
         );
         release();
-        expect(await outcome).toBeInstanceOf(ConflictException);
+        const error = await outcome;
+        if (operation === 'status') {
+          // A suspension goes through the register's door, which re-reads the handoff under its lock: still a 409, with
+          // the register's code that says the incident is waiting to be received.
+          expect(error).toBeInstanceOf(HttpException);
+          expect((error as HttpException).getStatus()).toBe(409);
+          expect((error as HttpException).getResponse()).toMatchObject({
+            code: STAY_ERROR.RECORD_NOT_RECEIVED,
+            details: [{ intakeStage: 'CHO_NHAN' }],
+          });
+        } else {
+          expect(error).toBeInstanceOf(ConflictException);
+        }
         const after = await db.incident.findUniqueOrThrow({
           where: { id: ready.id },
         });
@@ -526,7 +558,7 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
         status: IncidentStatus.PHUC_HOI_NGUON_TIN,
       },
     });
-    const incidents = new IncidentsService(
+    const incidents = incidentsService(
       db,
       audit,
       {} as never,
@@ -751,7 +783,7 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
       where: { id: source.id },
       data: { intakeStage: 'DA_NHAN' },
     });
-    const incidents = new IncidentsService(
+    const incidents = incidentsService(
       db,
       audit,
       {
@@ -810,9 +842,11 @@ suite('DB integration: giao/nhận/rollback/concurrency trên UAT cô lập', ()
     expect(result.historyNotice).toContain('chưa xác minh');
     const stats = await incidents.getStats(query, sendScope);
     expect(stats.total).toBe(result.total);
+    // A restoration returns the incident to its status before the suspension (SPEC BR-05, BR-31, AC-32, AC-R03): it was
+    // in Đang xác minh. Phục hồi nguồn tin is only the marker row of the history, which the filter above reads.
     expect(
       (await db.incident.findUniqueOrThrow({ where: { id: source.id } }))
         .status,
-    ).toBe(IncidentStatus.PHUC_HOI_NGUON_TIN);
+    ).toBe(IncidentStatus.DANG_XAC_MINH);
   });
 });

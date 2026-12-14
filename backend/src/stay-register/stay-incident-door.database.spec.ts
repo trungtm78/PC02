@@ -763,6 +763,49 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       expect(created).toBe(true);
     });
 
+    // An incident handed to another team and not yet received takes no business action (checkReceivedForBusiness of
+    // the incidents): the door judges it on the row it locked, so every caller is covered.
+    it.each(['CHO_NHAN', 'PHAN_LOAI'] as const)(
+      'an incident whose intake stage is %s (not received) is refused as waiting to be received (409), nothing written',
+      async (intakeStage) => {
+        const incidentId = await make({ intakeStage });
+        const before = await footprint(incidentId);
+        expect(await refusal(suspend({ incidentId, ...FULL }))).toEqual({
+          status: 409,
+          code: STAY_ERROR.RECORD_NOT_RECEIVED,
+          details: [{ intakeStage }],
+        });
+        expect(await footprint(incidentId)).toEqual(before);
+      },
+    );
+
+    it('a handoff sent between the read of the caller and the lock is refused as waiting to be received, not written over, with or without the stamp read', async () => {
+      const incidentId = await make({ intakeStage: 'DA_NHAN' });
+      const read = await stored(incidentId);
+      // The handoff, as IncidentsHandoffService.send writes it, after the caller read the incident.
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { intakeStage: 'CHO_NHAN' },
+      });
+      const before = await footprint(incidentId);
+      for (const expectedUpdatedAt of [undefined, read.updatedAt]) {
+        expect(
+          await refusal(suspend({ incidentId, ...FULL, expectedUpdatedAt })),
+        ).toEqual({
+          status: 409,
+          code: STAY_ERROR.RECORD_NOT_RECEIVED,
+          details: [{ intakeStage: 'CHO_NHAN' }],
+        });
+      }
+      expect(await footprint(incidentId)).toEqual(before);
+    });
+
+    it('an incident received by its team (DA_NHAN) is suspended', async () => {
+      const incidentId = await make({ intakeStage: 'DA_NHAN' });
+      const { created } = await suspend({ incidentId, ...FULL });
+      expect(created).toBe(true);
+    });
+
     it('an incident that does not exist, or is deleted, is not found (404)', async () => {
       const deleted = await make({ deletedAt: new Date() });
       for (const incidentId of [`${tag}-nothing`, deleted]) {
@@ -1866,6 +1909,58 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
           details: [{ recordKind: 'INCIDENT' }],
         });
       }
+    });
+
+    it.each(['CHO_NHAN', 'PHAN_LOAI'] as const)(
+      'a suspended incident whose intake stage is %s (not received) is refused as waiting to be received (409), nothing written',
+      async (intakeStage) => {
+        const { incidentId, entry } = await suspendedByHand({
+          incident: { intakeStage },
+        });
+        const before = await footprint(incidentId);
+        for (const named of [{}, { entryId: entry.id }]) {
+          expect(
+            await refusal(restore({ incidentId, ...RESTORE, ...named })),
+          ).toEqual({
+            status: 409,
+            code: STAY_ERROR.RECORD_NOT_RECEIVED,
+            details: [{ intakeStage }],
+          });
+        }
+        expect(await footprint(incidentId)).toEqual(before);
+      },
+    );
+
+    it('a handoff sent after the caller read the incident refuses the restoration, and the legacy route opens no entry first', async () => {
+      const incidentId = await make({
+        status: S.TAM_DINH_CHI,
+        intakeStage: 'DA_NHAN',
+      });
+      const read = await stored(incidentId);
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { intakeStage: 'CHO_NHAN' },
+      });
+      const before = await footprint(incidentId);
+      for (const expectedUpdatedAt of [undefined, read.updatedAt]) {
+        expect(
+          await refusal(
+            restore({
+              incidentId,
+              ...RESTORE,
+              expectedUpdatedAt,
+              basisOptional: true,
+              openLegacyWhenMissing: true,
+              defaultTargetByInvestigator: true,
+            }),
+          ),
+        ).toEqual({
+          status: 409,
+          code: STAY_ERROR.RECORD_NOT_RECEIVED,
+          details: [{ intakeStage: 'CHO_NHAN' }],
+        });
+      }
+      expect(await footprint(incidentId)).toEqual(before);
     });
 
     it('the legacy door may leave the basis out (BR-31): accepted, the basis stays empty', async () => {
