@@ -235,6 +235,10 @@ export const STAY_AUDIT = {
   ENTRY_LIMITATION_ADJUSTED: 'STAY_ENTRY_LIMITATION_ADJUSTED',
   ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',
   ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
+  /** The load of the register from the records already in Tạm đình chỉ / Đình chỉ (BR-28): who, the counts; never a value. */
+  BACKFILL_RUN: 'STAY_BACKFILL_RUN',
+  /** A load undone by batch (BR-28): who, how many entries removed and how many kept. */
+  BACKFILL_UNDONE: 'STAY_BACKFILL_UNDONE',
 } as const;
 
 /** Kinds of a row of an entry's history (`StayEntryChange.kind`). WIRE FORMAT: the History tab translates them. */
