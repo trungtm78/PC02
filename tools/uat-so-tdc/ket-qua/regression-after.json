@@ -1,5 +1,5 @@
 {
- "at": "2026-12-14T22:17:18.801Z",
+ "at": "2026-12-14T23:21:25.697Z",
  "control": "sdc-af09e3f9",
  "fresh": {
   "snapshot": {
@@ -22106,49 +22106,49 @@
      "Đơn thư": 3,
      "Vụ việc": 21,
      "Vụ án": 7,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     },
     "cb2": {
      "Đơn thư": 1,
      "Vụ việc": 1,
      "Vụ án": 1,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     },
     "tt1": {
      "Đơn thư": 3,
      "Vụ việc": 21,
      "Vụ án": 7,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     },
     "tt2": {
      "Đơn thư": 1,
      "Vụ việc": 1,
      "Vụ án": 1,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     },
     "ld": {
      "Đơn thư": 0,
      "Vụ việc": 0,
      "Vụ án": 0,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     },
     "qt": {
      "Đơn thư": 4,
      "Vụ việc": 23,
      "Vụ án": 9,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": 0
     },
     "kq": {
      "Đơn thư": 0,
      "Vụ việc": 1,
      "Vụ án": 0,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     },
     "ht": {
      "Đơn thư": 4,
      "Vụ việc": 22,
      "Vụ án": 8,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 500"
     }
    },
    "direct": {
@@ -22409,7 +22409,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:20.681Z",
+       "generatedAt": "2026-12-11T02:00:46.070Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -22627,7 +22627,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:20.715Z"
+       "generatedAt": "2026-12-11T02:00:46.130Z"
       }
      },
      "phu-luc-1": {
@@ -22892,7 +22892,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:21.093Z",
+       "generatedAt": "2026-12-11T02:00:46.751Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -23110,7 +23110,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:21.133Z"
+       "generatedAt": "2026-12-11T02:00:46.809Z"
       }
      },
      "phu-luc-1": {
@@ -28207,55 +28207,56 @@
     }
    }
   },
+  "mode": "ENFORCE",
   "enforce": {
    "totals": {
     "cb1": {
      "Đơn thư": 3,
      "Vụ việc": 21,
      "Vụ án": 7,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 403"
     },
     "cb2": {
      "Đơn thư": 1,
      "Vụ việc": 1,
      "Vụ án": 1,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 403"
     },
     "tt1": {
      "Đơn thư": 3,
      "Vụ việc": 21,
      "Vụ án": 7,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 403"
     },
     "tt2": {
      "Đơn thư": 1,
      "Vụ việc": 1,
      "Vụ án": 1,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 403"
     },
     "ld": {
-     "Đơn thư": 0,
-     "Vụ việc": 0,
-     "Vụ án": 0,
-     "Hồ sơ phân công": "HTTP 404"
+     "Đơn thư": 4,
+     "Vụ việc": 23,
+     "Vụ án": 9,
+     "Hồ sơ phân công": 0
     },
     "qt": {
      "Đơn thư": 4,
      "Vụ việc": 23,
      "Vụ án": 9,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": 0
     },
     "kq": {
      "Đơn thư": 0,
      "Vụ việc": 1,
      "Vụ án": 0,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 403"
     },
     "ht": {
      "Đơn thư": 4,
      "Vụ việc": 22,
      "Vụ án": 8,
-     "Hồ sơ phân công": "HTTP 404"
+     "Hồ sơ phân công": "HTTP 403"
     }
    },
    "direct": {
@@ -28280,9 +28281,9 @@
      "Đơn thư": 403
     },
     "ld": {
-     "Vụ việc": 403,
-     "Vụ án": 403,
-     "Đơn thư": 403
+     "Vụ việc": 200,
+     "Vụ án": 200,
+     "Đơn thư": 200
     },
     "qt": {
      "Vụ việc": 200,
