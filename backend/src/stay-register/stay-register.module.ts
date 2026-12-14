@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { DeadlineRulesModule } from '../deadline-rules/deadline-rules.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
+import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
+import { StayAlertScheduler } from './stay-alerts/stay-alert.scheduler';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
+import { StayExportController } from './stay-export.controller';
+import { StayExportService } from './stay-export.service';
 import { StayLimitationService } from './stay-limitation.service';
 import {
   StayChoicesController,
@@ -19,13 +24,20 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
  * The stay registers ("Sổ Tạm đình chỉ", "Sổ Đình chỉ"). `StayRegisterService` is the one door that opens and closes
  * entries with the status of their records; it is exported for the modules whose status doors call it.
  * DeadlineRulesModule: the deadline after a restoration is the versioned rule's (BR-30). ProcessingFlowModule: whether a
- * flow keeps the incident's deadline, in which case the register does not write it.
+ * flow keeps the incident's deadline, in which case the register does not write it. NotificationsModule: the bells of the
+ * register are rows of the notification centre, and its screens are rung (SSE) after the commit.
  */
 @Module({
-  imports: [AuditModule, DeadlineRulesModule, ProcessingFlowModule],
+  imports: [
+    AuditModule,
+    DeadlineRulesModule,
+    NotificationsModule,
+    ProcessingFlowModule,
+  ],
   controllers: [
     StayImportController,
     StayChoicesController,
+    StayExportController,
     StayRegisterController,
     StaySettingsController,
   ],
@@ -35,9 +47,16 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
     StayEntryQueryService,
     StayLimitationService,
     StayReviewService,
+    StayExportService,
     StayImportPreviewService,
+    StayAlertDispatchService,
+    StayAlertScheduler,
   ],
   // StayLimitationService: the case and incident edits keep an ACTIVE entry and its record one value (BR-34).
-  exports: [StayRegisterService, StayLimitationService],
+  exports: [
+    StayRegisterService,
+    StayLimitationService,
+    StayAlertDispatchService,
+  ],
 })
 export class StayRegisterModule {}

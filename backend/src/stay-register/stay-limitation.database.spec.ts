@@ -13,6 +13,7 @@ import {
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AuditService } from '../audit/audit.service';
+import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { DataScopeInterceptor } from '../auth/interceptors/data-scope.interceptor';
 import {
@@ -1744,6 +1745,62 @@ run(
           entry: provisional,
           record: provisional,
         });
+      });
+    });
+
+    describe('the bell of the entry follows its new date (L9.1, Task 81)', () => {
+      const withBell = (
+        seen: { ids: readonly string[]; endsOn: Date | null }[],
+      ) =>
+        new StayEntryCommandService(
+          scratch.db as never,
+          new AuditService(scratch.db as never),
+          limitation,
+          undefined,
+          {
+            runAfterCommand: async (ids: readonly string[]) => {
+              seen.push({
+                ids,
+                endsOn: (await entryOf(ids[0])).limitationEndsOn,
+              });
+            },
+          } as unknown as StayAlertDispatchService,
+        );
+
+      it('a command that moved the limitation asks for one run on that entry, once it is committed', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        const seen: { ids: readonly string[]; endsOn: Date | null }[] = [];
+        await withBell(seen).adjustLimitation(actor(), scope(), entry.id, {
+          kind: 'MANUAL',
+          endsOn: '1990-03-08',
+          reason: REASON,
+          expectedUpdatedAt: entry.updatedAt,
+        });
+        // The run found the new date already stored.
+        expect(seen).toEqual([{ ids: [entry.id], endsOn: day('1990-03-08') }]);
+      });
+
+      it('a refused command asks for no run', async () => {
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const { entry } = await suspend(incidentId);
+        await editEntry(entry.id, { note: `${tag} moved on` });
+        const seen: { ids: readonly string[]; endsOn: Date | null }[] = [];
+        await expect(
+          withBell(seen).adjustLimitation(actor(), scope(), entry.id, {
+            kind: 'MANUAL',
+            endsOn: '1990-03-08',
+            reason: REASON,
+            expectedUpdatedAt: entry.updatedAt,
+          }),
+        ).rejects.toBeDefined();
+        expect(seen).toEqual([]);
       });
     });
 

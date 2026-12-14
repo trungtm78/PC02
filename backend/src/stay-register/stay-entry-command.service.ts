@@ -66,6 +66,7 @@ import {
   StayLimitationService,
   type LimitationCommand,
 } from './stay-limitation.service';
+import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 
 type Tx = Prisma.TransactionClient;
 type Scope = DataScope | null | undefined;
@@ -569,6 +570,7 @@ export class StayEntryCommandService {
     private readonly audit: AuditService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
     @Optional() private readonly stayDoor?: StayRegisterService,
+    @Optional() private readonly alerts?: StayAlertDispatchService,
   ) {}
 
   /** The limitation of the registers (the module provides it; a service built by hand makes its own, stateless). */
@@ -1014,7 +1016,7 @@ export class StayEntryCommandService {
     id: string,
     command: LimitationCommand,
   ): Promise<StayEntry> {
-    return this.prisma.$transaction(async (tx) => {
+    const adjusted = await this.prisma.$transaction(async (tx) => {
       const lockedLink = await this.limitation.lockRecordOf(tx, id);
       const entry = await reachableEntry(
         this.prisma,
@@ -1041,6 +1043,9 @@ export class StayEntryCommandService {
       assertSameStamp(entry, command.expectedUpdatedAt);
       return this.limitation.adjust(tx, entry, command, actor);
     });
+    // The bell of the entry follows its new date at once (L9.1); the command is committed and is not failed by it.
+    await this.alerts?.runAfterCommand([id]);
+    return adjusted;
   }
 
   /**

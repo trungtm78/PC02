@@ -201,6 +201,8 @@ export interface StayListQuery {
   tk?: string | readonly string[];
   /** The entries of one incident only (the register link on the incident's form, BR-39); the policy still applies. */
   incidentId?: string;
+  /** These entries only (the rows ticked on the list, for an export); the policy still applies. */
+  ids?: readonly string[];
 
   // Filters of AC-06 (the two review filters come with the reviews). An empty list is no filter.
   /** Replaces the default status (ACTIVE); the "Đã lưu trữ" tab has no default status. */
@@ -242,7 +244,7 @@ export interface StayListQuery {
  * columns (AC-02): the names behind the ids, the number of accused and the last review that counts (BR-13: neither
  * corrected nor itself a correction).
  */
-const LIST_ROW_SELECT = {
+export const LIST_ROW_SELECT = {
   id: true,
   code: true,
   register: true,
@@ -495,6 +497,7 @@ async function filterConditions(
     archivedAt: query.archived ? { not: null } : null,
     status: statusOf(query),
     incidentId: query.incidentId,
+    id: oneOf(query.ids),
     severity: oneOf(query.severity),
     source: oneOf(query.source),
     crimeId: oneOf(query.crimeId),
@@ -579,6 +582,44 @@ function filteredCells(query: StayListQuery): string[] {
     ],
   ];
   return asked.filter(([filtered]) => filtered).map(([, cell]) => cell);
+}
+
+/**
+ * The order of the list, by the one rule of the list and of its export: the sorted column, nearest limitation date first
+ * by default, empty values last, then by code. Entries that hide the sorted cell take no place in the order (their place
+ * would tell the value): `behind` says there are such entries, `ahead` is the condition of the others; the others
+ * follow, by code.
+ */
+function listOrdering(
+  query: Pick<StayListQuery, 'sortBy' | 'sortOrder'>,
+  filter: StayCaseFilter,
+  where: Prisma.StayEntryWhereInput,
+) {
+  const orderBy = buildListOrderBy({
+    sortBy: query.sortBy,
+    sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
+    allowed: STAY_SORT_FIELDS,
+    defaultField: 'limitationEndsOn',
+    nullableFields: NULLABLE_SORT_FIELDS,
+    tieBreakField: 'code',
+  }) as Prisma.StayEntryOrderByWithRelationInput[];
+  const sorted =
+    STAY_SORT_FIELDS.find((field) => field === query.sortBy) ??
+    'limitationEndsOn';
+  const behind = filter.hidesAny([sorted]);
+  const ahead: Prisma.StayEntryWhereInput = behind
+    ? { AND: [where, filter.visible([sorted])] }
+    : where;
+  return { orderBy, sorted, behind, ahead };
+}
+
+/** The list as it is now filtered, for an export: how many rows, which ids in which order, and what to hide of them. */
+export interface StayExportPlan {
+  where: Prisma.StayEntryWhereInput;
+  count(): Promise<number>;
+  /** The ids in the order the list shows them (every page), at most `max`. */
+  orderedIds(max: number): Promise<string[]>;
+  maskOf: (caseIds: readonly (string | null)[]) => Promise<StayCaseMask>;
 }
 
 /**
@@ -858,23 +899,11 @@ export class StayEntryQueryService {
       query,
       now,
     );
-    const orderBy = buildListOrderBy({
-      sortBy: query.sortBy,
-      sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
-      allowed: STAY_SORT_FIELDS,
-      defaultField: 'limitationEndsOn',
-      nullableFields: NULLABLE_SORT_FIELDS,
-      tieBreakField: 'code',
-    }) as Prisma.StayEntryOrderByWithRelationInput[];
-    const sorted =
-      STAY_SORT_FIELDS.find((field) => field === query.sortBy) ??
-      'limitationEndsOn';
-    // Entries that hide the sorted cell take no place in the order (their place would tell the value): they follow
-    // the others, by code.
-    const behind = filter.hidesAny([sorted]);
-    const ahead: Prisma.StayEntryWhereInput = behind
-      ? { AND: [where, filter.visible([sorted])] }
-      : where;
+    const { orderBy, behind, ahead, sorted } = listOrdering(
+      query,
+      filter,
+      where,
+    );
     const [total, aheadTotal] = await Promise.all([
       this.prisma.stayEntry.count({ where }),
       behind ? this.prisma.stayEntry.count({ where: ahead }) : 0,
@@ -899,6 +928,51 @@ export class StayEntryQueryService {
       );
     const mask = await policy.maskOf(items.map((item) => item.caseId));
     return { items, total, page, pageSize: STAY_PAGE_SIZE, mask };
+  }
+
+  /**
+   * The list as it is now filtered, every page of it, for an export: the SAME condition and order as `list` (the read
+   * policy, the filters, the search tags, the sorted column), so the file holds the rows the screen shows and no other.
+   * `narrow` is a further condition the caller adds (the reach of an export in full), ANDed to the policy.
+   */
+  async exportPlan(
+    reader: StayReader,
+    query: StayListQuery,
+    now: Date = new Date(),
+    narrow: Prisma.StayEntryWhereInput = {},
+  ): Promise<StayExportPlan> {
+    const {
+      policy,
+      filter,
+      where: listed,
+    } = await this.listCondition(reader, query, now);
+    const where: Prisma.StayEntryWhereInput = { AND: [listed, narrow] };
+    const { orderBy, behind, ahead, sorted } = listOrdering(
+      query,
+      filter,
+      where,
+    );
+    return {
+      where,
+      maskOf: (caseIds) => policy.maskOf(caseIds),
+      count: () => this.prisma.stayEntry.count({ where }),
+      orderedIds: async (max) => {
+        const first = await this.prisma.stayEntry.findMany({
+          where: ahead,
+          orderBy,
+          select: { id: true },
+          take: max,
+        });
+        if (!behind || first.length >= max) return first.map((r) => r.id);
+        const rest = await this.prisma.stayEntry.findMany({
+          where: { AND: [where, filter.hiding([sorted])] },
+          orderBy: { code: 'asc' },
+          select: { id: true },
+          take: max - first.length,
+        });
+        return [...first, ...rest].map((r) => r.id);
+      },
+    };
   }
 
   /**

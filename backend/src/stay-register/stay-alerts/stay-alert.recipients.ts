@@ -2,6 +2,7 @@ import type { StayRegisterKind } from '@prisma/client';
 import { enforcement } from '../../authz/enforcement';
 import { readersOf } from '../../authz/record-readers';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { stayCasePolicy } from '../stay-case-mask';
 import { registerSubjectOf, stayReadWhere } from '../stay-entry-query.service';
 import type { StayAlertDb, StayAlertItem } from './stay-alert.calculator';
 
@@ -20,6 +21,10 @@ import type { StayAlertDb, StayAlertItem } from './stay-alert.calculator';
  *   register is not told of it (F11).
  * The policy is built once per person for the whole batch (it reloads the person each time it is built) and applied
  * with one query per person and chunk of entries.
+ *
+ * A third check, the field policy of the case (BR-18): a bell says the level of the limitation, and the level says the date.
+ * Whoever may not read the limitation of the case the entry copies it from (`stayCaseMask`, cell `limitationEndsOn`) is not
+ * told, however much of the entry they may open: telling them would be a read path around the mask.
  *
  * Inactive people are left out BEFORE the policy is built: it refuses them (403). One locked between that read and the
  * policy makes the pass fail and be taken back whole; the next pass leaves them out.
@@ -51,6 +56,7 @@ export type StayAlertNotice =
 interface RecipientEntry {
   id: string;
   register: StayRegisterKind;
+  caseId: string | null;
   assignedTeamId: string | null;
   custodyOfficerId: string | null;
   officerUnassigned: boolean;
@@ -77,6 +83,7 @@ async function readEntries(
         select: {
           id: true,
           register: true,
+          caseId: true,
           assignedTeamId: true,
           custodyOfficerId: true,
           officerUnassigned: true,
@@ -165,6 +172,7 @@ export async function stayAlertRecipients(
       return recipients;
     }
   }
+  const caseOf = new Map(entries.map((entry) => [entry.id, entry.caseId]));
   const leaders = await leadersOf(db, [
     ...new Set(
       entries.flatMap((entry) =>
@@ -204,7 +212,13 @@ export async function stayAlertRecipients(
         where: { AND: [policy, { id: { in: chunk } }] },
         select: { id: true },
       });
-      for (const { id } of readable) recipients.get(id)!.push(userId);
+      const mask = await stayCasePolicy(prisma, userId, register, db).maskOf(
+        readable.map(({ id }) => caseOf.get(id) ?? null),
+      );
+      for (const { id } of readable) {
+        if (mask.hides(caseOf.get(id) ?? null, 'limitationEndsOn')) continue;
+        recipients.get(id)!.push(userId);
+      }
     }
   }
   return recipients;

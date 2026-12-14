@@ -329,7 +329,13 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
     authz?.onModuleDestroy();
     if (!scratch) return;
     await db.stayEntry.deleteMany({ where: { code: { startsWith: tag } } });
+    await db.caseGovernanceGrant.deleteMany({
+      where: { case: { name: { startsWith: tag } } },
+    });
     await db.case.deleteMany({ where: { name: { startsWith: tag } } });
+    await db.caseFieldDefinitionVersion.deleteMany({
+      where: { code: { startsWith: tag } },
+    });
     await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
     await db.userPermissionOverride.deleteMany({
       where: { reason: `${tag} spec` },
@@ -421,6 +427,51 @@ run('recipients of the bells of the suspension register, on PostgreSQL', () => {
     expect(await recipientsOf(normal)).toEqual(
       names('officer', 'leader', 'secondLeader'),
     );
+  });
+
+  it('a case whose limitation date the person may not read (field policy): not told; told once the person may read it (BR-18, F11)', async () => {
+    const definition = await db.caseFieldDefinitionVersion.create({
+      data: {
+        code: `${tag}-def`,
+        status: 'PUBLISHED',
+        publishedAt: new Date(),
+        authorId: id.officer,
+        contentHash: `${tag}-def`,
+        definition: {
+          fields: [],
+          fieldPolicies: [
+            { key: 'ngayHetThoiHieu', sensitivity: 'RESTRICTED' },
+          ],
+        },
+      },
+    });
+    const hiding = await db.case.create({
+      data: {
+        name: `${tag} case hiding the limitation`,
+        assignedTeamId: id.T,
+        createdById: id.officer,
+        investigatorId: id.officer,
+        caseProvenance: 'DIRECT_DISCOVERY',
+        fieldDefinitionVersionId: definition.id,
+      },
+    });
+    const entryId = await entry({
+      recordKind: 'CASE',
+      caseId: hiding.id,
+      everLinked: true,
+    });
+    // Everybody could open the entry, but the level would tell the date they may not read.
+    expect(await recipientsOf(entryId)).toEqual([]);
+    await db.caseGovernanceGrant.create({
+      data: {
+        caseId: hiding.id,
+        granteeId: id.leader,
+        capabilities: ['read_sensitive'],
+        startsAt: new Date('2020-01-01T00:00:00.000Z'),
+        createdById: id.officer,
+      },
+    });
+    expect(await recipientsOf(entryId)).toEqual(names('leader'));
   });
 
   it('linked to an incident of another team: the officer who reads every incident is told, the leaders who read their own team only are not', async () => {

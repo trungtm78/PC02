@@ -37,6 +37,7 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
+import { StayExportButtons } from '@/features/stay-register/components/StayExportButtons';
 import { explainStayError } from '@/features/stay-register/errors';
 import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
 import {
@@ -365,6 +366,18 @@ export default function SuspensionRegisterListPage() {
               onApply={listFilters.apply}
               onReset={listFilters.reset}
               hasUnappliedChanges={listFilters.hasUnappliedChanges && reversed.length === 0}
+              hanhDongPhu={
+                <StayExportButtons
+                  register={REGISTER}
+                  recordKind={kind}
+                  params={{ ...narrowed, ...order?.params }}
+                  columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
+                  total={waiting ? null : total}
+                  hasUnappliedChanges={listFilters.hasUnappliedChanges}
+                  onApply={listFilters.apply}
+                  canExportFull={permissions === null || permissions.includes('exportFull:SuspensionEntry')}
+                />
+              }
               dynamicOptions={{
                 ...choices.options,
                 importBatchId: batches.map((id) => ({ value: id, label: L.list.filters.batch(id) })),
