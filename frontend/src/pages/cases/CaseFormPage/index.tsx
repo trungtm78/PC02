@@ -517,6 +517,7 @@ function CaseFormPage() {
           includeFalseStatisticFlags: Boolean(id || createdId),
           includeClearedArrays: Boolean(id || createdId),
           manualCaseCode,
+          createMode: !(id || createdId),
           // Mục nào không gửi lên được thì phải nói ra. Loại im lặng là cách chắc chắn nhất
           // để dữ liệu biến mất mà cán bộ vẫn tưởng đã lưu.
           onSubjectBiLoai: (ten, lyDo) => subjectBiLoai.push(`${ten} — ${lyDo}`),
@@ -783,7 +784,7 @@ function CaseFormPage() {
   // ─── Shared tab props ──────────────────────────────────────────────────
 
   const readableFormData = { ...INITIAL_FORM_DATA, ...omitDeniedNativeFields(formData as unknown as Record<string, unknown>, nativePolicies, 'readable') } as CaseFormData;
-  const tabProps = { formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
+  const tabProps = { formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, isCreateMode: !(id || createdId), ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
 
   // ─── Render ────────────────────────────────────────────────────────────
 

@@ -1,6 +1,7 @@
 import type { CaseFormData, Subject, Evidence } from './types';
 import { normalizeCanonicalCasePayload, preservePartialCaseDates, preserveUnchangedCaseFallbacks } from '@/features/cases/canonical-fields';
 import { parseVND, parsePhone } from '../../../shared/utils/formatters';
+import { isStatusAllowedOnCreate } from './createStatusOptions';
 
 // PR 1 v0.38.0.0 — Sub-entity inline DTOs (match backend CreateSubjectInlineDto/CreateEvidenceInlineDto)
 export interface SubjectPayload {
@@ -226,6 +227,11 @@ export function buildCreateCasePayload(
     includeClearedArrays?: boolean;
     manualCaseCode?: boolean;
     /**
+     * The record is being created (not saved again). POST /cases refuses a case born suspended or discontinued, so
+     * those two statuses are not sent; the register records the decision afterwards.
+     */
+    createMode?: boolean;
+    /**
      * Gọi lại khi một mục trong danh sách đối tượng KHÔNG gửi lên được.
      *
      * Loại bỏ im lặng là cách chắc chắn nhất để dữ liệu biến mất mà không ai biết. Nơi gọi
@@ -239,7 +245,7 @@ export function buildCreateCasePayload(
     name: formData.caseTitle,
     crime: formData.criminalType || null,
     crimeChinhId: formData.crimeChinhId || null, // FK master Crime — tội danh chính
-    status: formData.status || undefined,
+    status: options?.createMode && !isStatusAllowedOnCreate(formData.status) ? undefined : formData.status || undefined,
     deadline: formData.investigationDeadline || null,
     // Ô "Đơn vị giải quyết" ghi vào `donViGiaiQuyet`, KHÔNG phải `unit` — `unit` là
     // ĐƠN VỊ TIẾP NHẬN, một khái niệm khác. Xem chú thích ở binding Đơn thư.

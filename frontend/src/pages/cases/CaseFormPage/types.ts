@@ -381,6 +381,8 @@ export interface TabProps {
   isDraftCodeLoading?: boolean;
   onCaseCodeOverride?: () => void;
   isManualCaseCode?: boolean;
+  /** The record is not saved yet: the status choices leave out the two stay statuses (the register records them). */
+  isCreateMode?: boolean;
   /** Notes shown under fields that were filled from scanned images, by field. */
   ocrNotes?: Record<string, React.ReactNode>;
 }
