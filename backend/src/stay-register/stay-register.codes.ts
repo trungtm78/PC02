@@ -26,6 +26,23 @@ export const STAY_ERROR = {
   /** The code typed back to confirm the delete with data is not the code of the entry (AC-72). */
   DELETE_CODE_MISMATCH: 'STAY_DELETE_CODE_MISMATCH',
 
+  // ── Undoing a restoration or a recorded expiry, un-merging, closing by reconciliation (BR-16, BR-35, BR-36) ──
+  /**
+   * There is nothing to undo here: the entry did not end the way this command undoes, or what it ended with was not
+   * kept (an entry loaded from older data has no snapshot of the record; details: `{ status }`).
+   */
+  UNDO_NOTHING_TO_UNDO: 'STAY_UNDO_NOTHING_TO_UNDO',
+  /** The days an ending can be taken back have passed, counted in Việt Nam (details: `{ endedOn, days }`; BR-35, AC-102). */
+  UNDO_WINDOW_PASSED: 'STAY_UNDO_WINDOW_PASSED',
+  /** The record has moved on since the ending, so putting it back would undo what a person did later (details: `{ status }`). */
+  UNDO_RECORD_MOVED_ON: 'STAY_UNDO_RECORD_MOVED_ON',
+  /** An entry of a case is undone by a new legal action, not here (BR-35; details: `{ recordKind }`). */
+  UNDO_NEEDS_LEGAL_ACTION: 'STAY_UNDO_NEEDS_LEGAL_ACTION',
+  /** The entry merged into was changed after the merge, so it is not put back (details: one `{ field }` per cell changed; BR-16, AC-121). */
+  UNMERGE_TARGET_CHANGED: 'STAY_UNMERGE_TARGET_CHANGED',
+  /** "Đóng do đối soát" is the administrator's alone (BR-36). */
+  RECONCILE_ADMIN_ONLY: 'STAY_RECONCILE_ADMIN_ONLY',
+
   // ── Restoring an incident (BR-05, AC-38) ──
   /** The status before is unknown and the person has not chosen where the incident goes back to. */
   RESTORE_TARGET_REQUIRED: 'STAY_RESTORE_TARGET_REQUIRED',
@@ -213,6 +230,12 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.DELETE_NOT_ACTIVE]: 409,
   [STAY_ERROR.DELETE_WITH_DATA_ADMIN_ONLY]: 403,
   [STAY_ERROR.DELETE_CODE_MISMATCH]: 400,
+  [STAY_ERROR.UNDO_NOTHING_TO_UNDO]: 409,
+  [STAY_ERROR.UNDO_WINDOW_PASSED]: 409,
+  [STAY_ERROR.UNDO_RECORD_MOVED_ON]: 409,
+  [STAY_ERROR.UNDO_NEEDS_LEGAL_ACTION]: 409,
+  [STAY_ERROR.UNMERGE_TARGET_CHANGED]: 409,
+  [STAY_ERROR.RECONCILE_ADMIN_ONLY]: 403,
   [STAY_ERROR.RESTORE_TARGET_REQUIRED]: 400,
   [STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED]: 400,
   [STAY_ERROR.RESTORE_DATE_BEFORE_DECISION]: 400,
@@ -286,6 +309,12 @@ export const STAY_AUDIT = {
   /** An ended entry hidden in the archive, and taken out of it (BR-19): who, which entry; never a value. */
   ENTRY_ARCHIVED: 'STAY_ENTRY_ARCHIVED',
   ENTRY_UNARCHIVED: 'STAY_ENTRY_UNARCHIVED',
+  /** A restoration or a recorded expiry taken back, and a merge undone (BR-16, BR-35): who, which entry; never a value. */
+  ENTRY_RESTORE_UNDONE: 'STAY_ENTRY_RESTORE_UNDONE',
+  ENTRY_EXPIRY_UNDONE: 'STAY_ENTRY_EXPIRY_UNDONE',
+  ENTRY_UNMERGED: 'STAY_ENTRY_UNMERGED',
+  /** An entry closed by an administrator because it no longer matches its record (BR-36): who, which entry; never a value. */
+  ENTRY_RECONCILED: 'STAY_ENTRY_RECONCILED',
   /** An entry attached to its record, and one merged into the entry of the record (BR-16, BR-24): who, which; never a value. */
   ENTRY_ATTACHED: 'STAY_ENTRY_ATTACHED',
   ENTRY_MERGED: 'STAY_ENTRY_MERGED',
@@ -323,6 +352,13 @@ export const STAY_CHANGE_KIND = {
   /** The entry hidden in the archive, and taken out of it (`newValue`: the status it has). */
   ARCHIVE: 'ARCHIVE',
   UNARCHIVE: 'UNARCHIVE',
+  /** A restoration or a recorded expiry taken back (`reason` holds the reason; `newValue`: the status the entry has again). */
+  UNDO_RESTORE: 'UNDO_RESTORE',
+  UNDO_EXPIRY: 'UNDO_EXPIRY',
+  /** The merge undone, on both entries (`newValue`: the role, the other entry, the cells put back, the accused removed). */
+  UNMERGE: 'UNMERGE',
+  /** The entry closed by reconciliation (`reason` holds the reason). */
+  RECONCILE: 'RECONCILE',
   /** The entry attached to a record (`newValue`: the record, the status before, the limitation the record held). */
   ATTACH: 'ATTACH',
   /** The merge, on both entries (`newValue`: the role, the other entry, the cells filled, the accused copied). */

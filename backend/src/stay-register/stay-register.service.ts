@@ -17,7 +17,8 @@ import {
   type KetQuaPhucHoiVuAn,
   type KetQuaPhucHoiVuViec,
   type LyDoTamDinhChiVuViec,
-  type Prisma,
+  NotificationType,
+  Prisma,
   type StayEntry,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -33,6 +34,7 @@ import {
 import { congNgay } from '../incidents/tinh-thoi-han';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
+import { STAY_ALERT_PATHS } from './stay-alerts/stay-alert.dispatch';
 import { computeLimitation, type LimitationYears } from './limitation';
 import { stayCellsHiddenFrom } from './stay-case-mask';
 import { nextStayCode } from './stay-entry-code';
@@ -72,6 +74,15 @@ import {
 } from './stay-record-columns';
 import { readStaySettings } from './stay-settings';
 import { assertEntryUnchanged } from './stay-entry-stamp';
+import {
+  assertUndoable,
+  assertUndoWindow,
+  recordMovedOn,
+  refuseMovedOn,
+  type ExpirySnapshot,
+  type RestoreSnapshot,
+  type UndoKind,
+} from './stay-undo.rules';
 
 type Tx = Prisma.TransactionClient;
 
@@ -344,6 +355,38 @@ export interface RecordExpiryOfUnlinkedResult {
   continuation: StayEntry | null;
 }
 
+/** Takes back the restoration or the recorded expiry of an entry linked to an incident (BR-35). */
+export interface UndoIncidentEndingInput {
+  incidentId: string;
+  entryId: string;
+  /** Which ending is taken back: the entry must have ended that way. */
+  kind: UndoKind;
+  /** Why: required, kept on the entry's change row (never in the audit). */
+  reason?: string | null;
+  /** The `updatedAt` of the entry the person acted on (BR-20). */
+  expectedEntryUpdatedAt?: string | Date | null;
+  /** The caller's right to act on the incident, asked once it is locked and before anything is written. */
+  assertReach?: (incident: Incident) => Promise<void>;
+}
+
+/** Takes back the recorded expiry of an entry linked to no record (BR-35). */
+export interface UndoUnlinkedExpiryInput {
+  entryId: string;
+  /** Which ending the person asked to take back (an entry with no record can only have its expiry taken back). */
+  kind: UndoKind;
+  reason?: string | null;
+  expectedEntryUpdatedAt?: string | Date | null;
+}
+
+export interface UndoEndingResult {
+  /** The entry, ACTIVE again. */
+  entry: StayEntry;
+  /** The status the incident went back to; none for an entry with no record. */
+  recordStatus: IncidentStatus | null;
+  /** The code of the discontinuation entry removed with the undo of a case entry's expiry. */
+  removedContinuationCode: string | null;
+}
+
 /** The expiry of a suspended case NOT under legal actions: recorded and discontinued in one transaction (L6.4). */
 export interface DiscontinueCaseByExpiryInput {
   caseId: string;
@@ -429,51 +472,6 @@ interface CaseOpeningValues {
   caseShared: { capDoToiPham?: CapDoToiPham | null; ngayXayRa?: Date | null };
 }
 
-/**
- * The record before a restoration, kept on the entry (`recordSnapshot`): what the undo puts back (BR-35, Task 90) and
- * the two status history rows it removes. Dates as ISO strings.
- */
-interface RestoreSnapshot {
-  action: 'RESTORE';
-  status: IncidentStatus;
-  deadline: string | null;
-  /** False when the incident's processing flow keeps its deadline: the register did not write it (BR-30). */
-  deadlineWritten: boolean;
-  deadlineRuleVersionId: string | null;
-  columns: {
-    soQuyetDinhPhucHoiVV: string | null;
-    ngayPhucHoiVV: string | null;
-    ketQuaPhucHoiVuViec: KetQuaPhucHoiVuViec | null;
-    ngayGiaiQuyet: string | null;
-  };
-  /** The status the incident went back to: the undo finds it still there, or the incident has moved on. */
-  restoredTo: IncidentStatus;
-  /** The marker row, then the row of the status before. */
-  historyIds: [string, string];
-  requestKey: string | null;
-}
-
-/**
- * The record before an expiry was recorded, kept on the entry (`recordSnapshot`): what the undo puts back (BR-35, Task
- * 90) and the status history row it removes. Dates as ISO strings. An entry with no record keeps no more than who it
- * continues.
- */
-interface ExpirySnapshot {
-  action: 'RECORD_EXPIRY';
-  recordKind: StayRecordKind;
-  /** The status of the incident before; none for an entry with no record. */
-  status: IncidentStatus | null;
-  deadline: string | null;
-  columns: { ngayGiaiQuyet: string | null };
-  /** The expiry status the incident went to. */
-  recordedAs: IncidentStatus | null;
-  /** The row of the status history the recording wrote. */
-  historyIds: string[];
-  /** The discontinuation entry that continues the one ended (a case entry with no record). */
-  continuedById: string | null;
-  requestKey: string | null;
-}
-
 /** The only steps a recorded expiry takes an incident through (BR-12, L6.3). */
 const EXPIRY_TRANSITIONS: Record<string, readonly IncidentStatus[]> = {
   [IncidentStatus.TAM_DINH_CHI]: [
@@ -519,6 +517,48 @@ interface SuspensionValues {
 
 /** The audit action the legacy status door writes; the door keeps writing the same line (AC-R02). */
 const INCIDENT_STATUS_CHANGED = 'INCIDENT_STATUS_CHANGED';
+
+/** The cells a restoration wrote on the entry, emptied when it is undone. */
+const EMPTY_RESTORATION = {
+  restoreDecisionNumber: null,
+  restoreDecisionDate: null,
+  restoreBasis: null,
+  restoreResult: null,
+} satisfies Prisma.StayEntryUpdateInput;
+
+/** The cells a recorded expiry wrote on the entry, emptied when it is undone. */
+const EMPTY_EXPIRY = {
+  expiryConfirmed: false,
+  expiryDecisionNumber: null,
+  expiryDecisionDate: null,
+  expiryResult: null,
+  expiryReason: null,
+} satisfies Prisma.StayEntryUpdateInput;
+
+/** A date kept in a snapshot as an ISO string, back as a date (`null` stays `null`). */
+const dateOf = (iso: string | null): Date | null =>
+  iso === null ? null : new Date(iso);
+
+/**
+ * An entry taken away with everything that hangs on it, written out in that order (the schema would take most by CASCADE,
+ * but the delete does not rest on how it is declared): its alert marks, reviews, accused, change rows and import rows;
+ * the bells of its level notices, which would open a page that is not there; then the entry.
+ */
+async function deleteEntryWithRows(tx: Tx, entryId: string): Promise<void> {
+  const own = { entryId };
+  await tx.stayAlertSent.deleteMany({ where: own });
+  await tx.stayEntryReview.deleteMany({ where: own });
+  await tx.stayEntryAccused.deleteMany({ where: own });
+  await tx.stayEntryChange.deleteMany({ where: own });
+  await tx.stayImportBatchRow.deleteMany({ where: own });
+  await tx.notification.deleteMany({
+    where: {
+      type: NotificationType.STAY_ALERT_LEVEL,
+      link: STAY_ALERT_PATHS.entry(entryId),
+    },
+  });
+  await tx.stayEntry.delete({ where: { id: entryId } });
+}
 
 const trimmed = (value: string | null | undefined): string | null => {
   const text = value?.trim();
@@ -692,7 +732,10 @@ function activeHolderOf(tx: Tx, opening: EntryOpening) {
 }
 
 /** BR-02 refused, leading to the entry that holds the place (the one place that code is raised). */
-export function refuseSecondActive(active: { id: string; code: string }): never {
+export function refuseSecondActive(active: {
+  id: string;
+  code: string;
+}): never {
   throw new StayRuleError(STAY_ERROR.RECORD_ALREADY_IN_REGISTER, {
     entryId: active.id,
     code: active.code,
@@ -1935,6 +1978,278 @@ export class StayRegisterService {
   }
 
   /**
+   * Takes back a restoration or a recorded expiry of an entry linked to an INCIDENT (BR-35, AC-102, AC-119), in the
+   * caller's transaction. The incident locked, the handoff guard (an incident handed to another team and not received
+   * takes no business action, undoing included), the entry locked and compared with the stamp the person read; the entry
+   * must have ended by `kind` and kept the record as it was; a reason is given; the ending is inside the window of days
+   * counted in Việt Nam; no other entry holds the place (BR-02); the incident is still in the status the ending left it
+   * in and no later row of its status history says somebody moved it since. Then: the incident goes back to the status,
+   * the deadline (when the register wrote it) and the columns it had; the rows of the status history the ending wrote
+   * are DELETED by the ids kept, and no reversing row is written, so every report counts the incident as it did before
+   * (K-08); the entry is ACTIVE again with the cells of the ending emptied; its change row (with the reason) and the
+   * audit lines, which name no value.
+   *
+   * @param now the clock: "today" of the window.
+   */
+  async undoIncidentEnding(
+    tx: Tx,
+    input: UndoIncidentEndingInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<UndoEndingResult> {
+    const { undoRestoreDays } = await readStaySettings(tx);
+    const incident = await lockIncident(tx, input.incidentId);
+    await input.assertReach?.(incident);
+    assertIncidentReceived(incident);
+    const entry = await lockedEntry(
+      tx,
+      { kind: StayRecordKind.INCIDENT, id: incident.id },
+      StayRegisterKind.SUSPENSION,
+      { id: input.entryId },
+    );
+    assertEntryUnchanged(entry, input.expectedEntryUpdatedAt);
+    const snapshot = assertUndoable(entry, input.kind);
+    transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: true,
+      },
+      'UNDO_ENDING',
+    );
+    const reason = trimmed(input.reason);
+    assertFieldsFilled({ reason }, ['reason']);
+    assertUndoWindow(entry, now, undoRestoreDays);
+    const holder = await activeHolderOf(tx, incidentOpening(incident.id));
+    if (holder) refuseSecondActive(holder);
+
+    const endedWith =
+      snapshot.action === 'RESTORE' ? snapshot.restoredTo : snapshot.recordedAs;
+    const before = snapshot.status;
+    const newest = await tx.incidentStatusHistory.findFirst({
+      where: { incidentId: incident.id },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    });
+    if (
+      endedWith === null ||
+      before === null ||
+      recordMovedOn({
+        recordStatus: incident.status,
+        endedWith,
+        newestHistoryId: newest?.id ?? null,
+        historyIds: snapshot.historyIds,
+      })
+    )
+      refuseMovedOn(incident.status);
+
+    await tx.incident.update({
+      where: { id: incident.id },
+      data:
+        snapshot.action === 'RESTORE'
+          ? {
+              status: before,
+              soQuyetDinhPhucHoiVV: snapshot.columns.soQuyetDinhPhucHoiVV,
+              ngayPhucHoiVV: dateOf(snapshot.columns.ngayPhucHoiVV),
+              ketQuaPhucHoiVuViec: snapshot.columns.ketQuaPhucHoiVuViec,
+              ngayGiaiQuyet: dateOf(snapshot.columns.ngayGiaiQuyet),
+              ...(snapshot.deadlineWritten
+                ? { deadline: dateOf(snapshot.deadline) }
+                : {}),
+            }
+          : {
+              status: before,
+              ngayGiaiQuyet: dateOf(snapshot.columns.ngayGiaiQuyet),
+            },
+    });
+    await tx.incidentStatusHistory.deleteMany({
+      where: { id: { in: snapshot.historyIds }, incidentId: incident.id },
+    });
+
+    const back = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        status: StayEntryStatus.ACTIVE,
+        endedAt: null,
+        recordSnapshot: Prisma.DbNull,
+        ...(snapshot.action === 'RESTORE' ? EMPTY_RESTORATION : EMPTY_EXPIRY),
+      },
+    });
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind:
+          snapshot.action === 'RESTORE'
+            ? STAY_CHANGE_KIND.UNDO_RESTORE
+            : STAY_CHANGE_KIND.UNDO_EXPIRY,
+        reason,
+        oldValue: { status: entry.status },
+        newValue: { status: back.status, recordStatus: before },
+        changedById: actor.id,
+      },
+    });
+    const origin = { ipAddress: actor.ipAddress, userAgent: actor.userAgent };
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: INCIDENT_STATUS_CHANGED,
+        subject: 'Incident',
+        subjectId: incident.id,
+        metadata: {
+          from: incident.status,
+          to: before,
+          undone: snapshot.action,
+        },
+        ...origin,
+      },
+      tx,
+    );
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action:
+          snapshot.action === 'RESTORE'
+            ? STAY_AUDIT.ENTRY_RESTORE_UNDONE
+            : STAY_AUDIT.ENTRY_EXPIRY_UNDONE,
+        subject: 'SuspensionEntry',
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          incidentId: incident.id,
+          recordStatus: before,
+        },
+        ...origin,
+      },
+      tx,
+    );
+    return { entry: back, recordStatus: before, removedContinuationCode: null };
+  }
+
+  /**
+   * Takes back the recorded expiry of an entry linked to NO record (BR-35, L6.7, AC-102), in the caller's transaction,
+   * which has locked the entry: no record is read or changed. The entry must have ended by the expiry and kept its
+   * snapshot, a reason is given and the ending is inside the window. A case entry that was moved to the discontinuation
+   * register takes back the entry that continues it, deleted with its accused and rows, unless somebody has used it since
+   * (it is no longer in force, was linked to a record, reviewed, edited, archived, or something continues or merges into it).
+   *
+   * @param now the clock: "today" of the window.
+   */
+  async undoUnlinkedExpiry(
+    tx: Tx,
+    input: UndoUnlinkedExpiryInput,
+    actor: StayActor,
+    now: Date = new Date(),
+  ): Promise<UndoEndingResult> {
+    const { undoRestoreDays } = await readStaySettings(tx);
+    await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id = ${input.entryId} FOR NO KEY UPDATE`;
+    const entry = await tx.stayEntry.findUniqueOrThrow({
+      where: { id: input.entryId },
+    });
+    assertEntryUnchanged(entry, input.expectedEntryUpdatedAt);
+    // What the person asked for first (a restoration of an entry with no record is nothing to undo), then the expiry.
+    assertUndoable(entry, input.kind);
+    const snapshot = assertUndoable(entry, 'RECORD_EXPIRY');
+    if (entry.incidentId !== null || entry.caseId !== null)
+      throw new Error('undoUnlinkedExpiry is for an entry linked to no record');
+    transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: false,
+      },
+      'UNDO_ENDING',
+    );
+    const reason = trimmed(input.reason);
+    assertFieldsFilled({ reason }, ['reason']);
+    assertUndoWindow(entry, now, undoRestoreDays);
+
+    const continuation =
+      snapshot.action === 'RECORD_EXPIRY' && snapshot.continuedById
+        ? await this.continuationToTakeBack(tx, entry, snapshot.continuedById)
+        : null;
+    const back = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        status: StayEntryStatus.ACTIVE,
+        endedAt: null,
+        recordSnapshot: Prisma.DbNull,
+        ...EMPTY_EXPIRY,
+      },
+    });
+    if (continuation) await deleteEntryWithRows(tx, continuation.id);
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.UNDO_EXPIRY,
+        reason,
+        oldValue: { status: entry.status },
+        newValue: {
+          status: back.status,
+          ...(continuation && { removedContinuationCode: continuation.code }),
+        },
+        changedById: actor.id,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_EXPIRY_UNDONE,
+        subject: entrySubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          register: entry.register,
+          recordKind: entry.recordKind,
+          ...(continuation && { removedContinuationCode: continuation.code }),
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return {
+      entry: back,
+      recordStatus: null,
+      removedContinuationCode: continuation?.code ?? null,
+    };
+  }
+
+  /**
+   * The entry of the discontinuation register that the expiry of `entry` created, locked, when nobody has used it since
+   * (`UNDO_RECORD_MOVED_ON` naming its status when somebody has). Gone already is no obstacle: nothing is left to remove.
+   */
+  private async continuationToTakeBack(
+    tx: Tx,
+    entry: StayEntry,
+    continuationId: string,
+  ): Promise<StayEntry | null> {
+    await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id = ${continuationId} FOR UPDATE`;
+    const continuation = await tx.stayEntry.findUnique({
+      where: { id: continuationId },
+      include: {
+        continuedBy: { select: { id: true } },
+        _count: { select: { reviews: true, changes: true, mergedFrom: true } },
+      },
+    });
+    if (!continuation) return null;
+    const untouched =
+      continuation.previousEntryId === entry.id &&
+      continuation.status === StayEntryStatus.ACTIVE &&
+      continuation.archivedAt === null &&
+      continuation.incidentId === null &&
+      continuation.caseId === null &&
+      continuation._count.reviews === 0 &&
+      // Its own CREATE row and nothing after it: an edit, a limitation set by hand, a list of accused saved.
+      continuation._count.changes <= 1 &&
+      continuation._count.mergedFrom === 0 &&
+      continuation.continuedBy === null;
+    if (!untouched) refuseMovedOn(continuation.status);
+    return continuation;
+  }
+
+  /**
    * Records the expiry of a suspended case that legal actions have NOT taken over and discontinues it, in the caller's
    * transaction (L6.4, BR-12, AC-43): the case locked, then its ACTIVE suspension entry; the expiry recorded on it as
    * `REVIEW_EXPIRY` does (`recordExpiryForCase`), the entry moved to the discontinuation register
@@ -3112,7 +3427,10 @@ export async function writeRecordDecision(
  * UPDATE`: two commands on the incident still wait for each other, while rows of other tables that merely point at it
  * (a foreign-key check takes KEY SHARE) are not held up.
  */
-export async function lockIncident(tx: Tx, incidentId: string): Promise<Incident> {
+export async function lockIncident(
+  tx: Tx,
+  incidentId: string,
+): Promise<Incident> {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM "incidents" WHERE id = ${incidentId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
   if (locked.length === 0) refuseMissingRecord(StayRecordKind.INCIDENT);

@@ -461,6 +461,17 @@ export const stayRegister = {
     STAY_DELETE_NOT_ACTIVE: 'Chỉ xoá được bản ghi đang hiệu lực. Bản ghi đã kết thúc thì lưu trữ.',
     STAY_DELETE_WITH_DATA_ADMIN_ONLY: 'Chỉ quản trị viên được xoá kèm dữ liệu. Bản ghi đã kết thúc thì lưu trữ để ẩn khỏi sổ.',
     STAY_DELETE_CODE_MISMATCH: 'Mã gõ lại không khớp với mã của bản ghi. Gõ đúng mã để xác nhận xoá.',
+    STAY_UNDO_NOTHING_TO_UNDO:
+      'Bản ghi này không có lần phục hồi hay ghi nhận hết thời hiệu nào để huỷ. Tải lại bản ghi để xem trạng thái mới nhất.',
+    STAY_UNDO_WINDOW_PASSED:
+      'Đã quá thời hạn huỷ. Chỉ huỷ được trong số ngày quy định kể từ ngày phục hồi hoặc ghi nhận; sau đó phải sửa bằng một thao tác mới trên hồ sơ.',
+    STAY_UNDO_RECORD_MOVED_ON:
+      'Hồ sơ gốc đã sang trạng thái khác (hoặc bản ghi kế tiếp đã được dùng) kể từ lần này, nên không kéo ngược về được. Xem trạng thái hiện tại của hồ sơ rồi xử lý ở đó.',
+    STAY_UNDO_NEEDS_LEGAL_ACTION:
+      'Bản ghi gắn Vụ án: muốn đưa Vụ án trở lại thì lập hành động pháp lý mới tại Vụ án, không huỷ ở sổ.',
+    STAY_UNMERGE_TARGET_CHANGED:
+      'Không bỏ gộp được vì bản ghi đích đã thay đổi kể từ lúc gộp, bỏ gộp sẽ ghi đè việc đã làm sau đó. Các ô đã đổi được nêu cùng lời báo này.',
+    STAY_RECONCILE_ADMIN_ONLY: 'Chỉ quản trị viên được đóng bản ghi do đối soát.',
 
     STAY_RESTORE_TARGET_REQUIRED:
       'Không rõ trạng thái trước khi tạm đình chỉ. Chọn trạng thái Vụ việc sẽ trở về.',

@@ -1,7 +1,13 @@
+import { AuditService } from '../../audit/audit.service';
 import {
+  dropOwnDeadlineRules,
   openScratchDatabase,
+  ownActiveDeadlineRules,
   type ScratchDatabase,
 } from '../../common/testing/scratch-database';
+import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
+import { RecordDeadlineWriter } from '../../processing-flow/records/record-deadline-writer.service';
+import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { CaseGraphAccessService } from '../graph-access/case-graph-access.service';
 import {
   seedTdacBaseline,
@@ -497,6 +503,112 @@ run('Monthly report package baseline, on PostgreSQL', () => {
         '4.case': 1,
         '5.case': 1,
       });
+    });
+  });
+
+  // AC-102, AC-119: a restoration taken back leaves the package as it was. I2 (suspended 05/03) is restored inside the
+  // period with the real door and the restoration undone with the real door; the package with the restoration counts
+  // one more restoration (PL07 rows 3 and 3.3 go from 2 to 3, by the hand-derived rule "ngayPhucHoiVV inside the
+  // period"), the package after the undo is the one built before, metric by metric and row by row.
+  describe('a restoration taken back (AC-119): the package counts as if it never happened', () => {
+    let door: StayRegisterService;
+    let entryId: string;
+    const shapeOf = (list: MonthlyAppendixSnapshot[]) =>
+      list.map((item) => ({
+        code: item.code,
+        metrics: item.metrics.map((metric) => [metric.key, metric.value]),
+        rows: item.rows.map((row) => row.recordId).sort(),
+      }));
+
+    beforeAll(async () => {
+      const { db } = scratch;
+      const audit = new AuditService(db as never);
+      await ownActiveDeadlineRules(scratch, fx.tag, { THOI_HAN_PHUC_HOI: 30 });
+      door = new StayRegisterService(
+        audit,
+        new DeadlineRulesService(db as never, audit, {} as never),
+        new RecordDeadlineWriter(db as never, {} as never),
+      );
+      entryId = (
+        await db.stayEntry.create({
+          data: {
+            code: `${fx.tag}-E-I2`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            source: 'LEGACY',
+            incidentId: fx.incidents.I2,
+            everLinked: true,
+            previousStatus: 'DANG_XAC_MINH',
+            decisionNumber: `${fx.tag}/QĐ-TĐC`,
+            decisionDate: new Date('2026-03-05T00:00:00.000Z'),
+            assignedTeamId: fx.teams.a,
+            limitationMode: 'MANUAL',
+            limitationEndsOn: new Date('2099-12-31T00:00:00.000Z'),
+          },
+        })
+      ).id;
+    });
+
+    afterAll(async () => {
+      const { db } = scratch;
+      await db.auditLog.deleteMany({
+        where: { OR: [{ subjectId: entryId }, { subjectId: fx.incidents.I2 }] },
+      });
+      await db.stayEntry.deleteMany({ where: { id: entryId } });
+      await dropOwnDeadlineRules(scratch, fx.tag);
+    });
+
+    it('counts one more restoration while I2 is restored, and the same package as before once it is taken back', async () => {
+      const { db } = scratch;
+      const before = shapeOf(appendices);
+      const now = new Date();
+      await db.$transaction((tx) =>
+        door.restoreIncident(
+          tx,
+          {
+            incidentId: fx.incidents.I2,
+            entryId,
+            restoreDecisionNumber: '28/QĐ-PH',
+            restoreDecisionDate: new Date('2026-03-25T00:00:00.000Z'),
+            restoreBasis: 'Đã có kết quả giám định',
+            defaultTargetByInvestigator: true,
+          },
+          { id: fx.officerId },
+          now,
+        ),
+      );
+      const restored = (await build([fx.teams.a, fx.teams.b])).snapshot
+        .appendices;
+      const restoredPl07 = Object.fromEntries(
+        restored
+          .find((item) => item.code === 'PL07')!
+          .metrics.filter((metric) => ['3', '3.3'].includes(metric.key))
+          .map((metric) => [metric.key, metric.value]),
+      );
+      expect(restoredPl07).toEqual({ '3': 3, '3.3': 3 });
+      expect(shapeOf(restored)).not.toEqual(before);
+
+      const ended = await db.stayEntry.findUniqueOrThrow({
+        where: { id: entryId },
+      });
+      await db.$transaction((tx) =>
+        door.undoIncidentEnding(
+          tx,
+          {
+            incidentId: fx.incidents.I2,
+            entryId,
+            kind: 'RESTORE',
+            reason: 'nhập nhầm quyết định phục hồi',
+            expectedEntryUpdatedAt: ended.updatedAt,
+          },
+          { id: fx.officerId },
+          now,
+        ),
+      );
+
+      const after = (await build([fx.teams.a, fx.teams.b])).snapshot
+        .appendices;
+      expect(shapeOf(after)).toEqual(before);
     });
   });
 });

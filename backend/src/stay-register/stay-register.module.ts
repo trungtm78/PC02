@@ -6,6 +6,7 @@ import { ProcessingFlowModule } from '../processing-flow/processing-flow.module'
 import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { StayAlertScheduler } from './stay-alerts/stay-alert.scheduler';
 import { StayCaseActionService } from './stay-case-action.service';
+import { StayCorrectionController } from './stay-correction.controller';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayBulkController } from './stay-bulk.controller';
@@ -26,7 +27,9 @@ import {
 } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
 import { StayReviewBulkController } from './stay-review-bulk.controller';
+import { StayReconcileService } from './stay-reconcile.service';
 import { StayReviewService } from './stay-review.service';
+import { StayUndoService } from './stay-undo.service';
 import { StayImportConfirmService } from './stay-import/stay-import.confirm';
 import { StayImportController } from './stay-import/stay-import.controller';
 import { StayImportPreviewService } from './stay-import/stay-import.preview';
@@ -52,6 +55,7 @@ import { StayImportReportService } from './stay-import/stay-import.report';
     StayEligibleRecordsController,
     StayLimitationPreviewController,
     StayLinkController,
+    StayCorrectionController,
     StayBulkController,
     StayReviewBulkController,
     StayExportController,
@@ -70,6 +74,8 @@ import { StayImportReportService } from './stay-import/stay-import.report';
     StayExportService,
     StayLifecycleService,
     StayLinkService,
+    StayUndoService,
+    StayReconcileService,
     StayImportPreviewService,
     StayImportConfirmService,
     StayImportReportService,

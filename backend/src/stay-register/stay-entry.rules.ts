@@ -95,7 +95,8 @@ const TRANSITIONS: Record<StayAction, TransitionRule> = {
   // The entry merged is the one not attached yet: a record has at most one ACTIVE entry per register (BR-02).
   MERGE: { from: [ACTIVE], to: MERGED, when: (e) => !e.linked },
   UNMERGE: { from: [MERGED], to: ACTIVE },
-  RECONCILE: { from: [ACTIVE], to: RECONCILED },
+  // Only an entry linked to a record diverges from it or is linked wrongly (BR-36); one with no record is deleted instead.
+  RECONCILE: { from: [ACTIVE], to: RECONCILED, when: (e) => e.linked },
   // BR-35, L6.7: an incident or an unattached entry; a case under legal actions is undone by a new action instead.
   // An unattached case entry is also undone from MOVED_TO_DISCONTINUATION (L6.5 closes it that way when its expiry is
   // recorded); the service that undoes it also removes the discontinuation entry that step created. This rule only

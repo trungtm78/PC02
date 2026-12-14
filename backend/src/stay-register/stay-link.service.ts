@@ -57,6 +57,14 @@ import {
 } from './stay-link.rules';
 import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import {
+  cellFromSnapshot,
+  cellsChangedSince,
+  mergeSnapshotOf,
+  refuseNothingToUndo,
+  refuseUnmergeTargetChanged,
+  type MergeSnapshot,
+} from './stay-undo.rules';
+import {
   clearUnsettledExpiry,
   StayLimitationService,
 } from './stay-limitation.service';
@@ -108,6 +116,19 @@ export interface AttachStayEntryResult {
 export interface MergeStayEntryInput extends AttachStayEntryInput {
   /** The `updatedAt` of the entry of the record as the comparison showed it: a merge never writes over a newer one. */
   targetExpectedUpdatedAt: string | Date;
+}
+
+/** `POST /stay-register/entries/:id/unmerge`: the entry merged in as the screen last read it, and why it is taken back. */
+export interface UnmergeStayEntryInput {
+  expectedUpdatedAt: string | Date;
+  reason?: string | null;
+}
+
+export interface UnmergeStayEntryResult {
+  /** The entry that was merged in, ACTIVE again. */
+  unmerged: StayEntry;
+  /** The entry of the record, with the cells it had before the merge. */
+  target: StayEntry;
 }
 
 export interface MergeStayEntryResult {
@@ -1236,6 +1257,219 @@ export class StayLinkService {
     });
     await this.alerts?.runAfterCommand([result.target.id]);
     return result;
+  }
+
+  /**
+   * "Bỏ gộp" (L8, BR-16, AC-68, AC-121): takes a merge back, in one transaction. The record locked first, then the two
+   * entries in id order; the stamp of the entry merged in compared (BR-20), a reason given; and the target must still be
+   * as the merge left it (its stamp is the one the snapshot kept): when it is not, nothing is written and the cells that
+   * changed are named, so that nothing a person or a process did since is written over. Then the target's cells go back to
+   * the values before the merge (the expiry mark the merge took off included), the accused the merge copied are removed by
+   * their ids, the record follows (BR-34), and the entry merged in is ACTIVE again with no link and no snapshot. Each entry
+   * has its history rows (the reason on them) and one audit line names no value.
+   */
+  async unmerge(
+    actor: StayActor,
+    scope: Scope,
+    entryId: string,
+    input: UnmergeStayEntryInput,
+  ): Promise<UnmergeStayEntryResult> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const probe = await tx.stayEntry.findUnique({
+        where: { id: entryId },
+        select: { status: true, mergeSnapshot: true, mergedIntoId: true },
+      });
+      if (!probe) entryNotFound();
+      const kept = mergeSnapshotOf(probe);
+      if (kept === null || probe.mergedIntoId === null)
+        return refuseNothingToUndo(probe.status);
+      // The record locked first, then the entries in id order (the order every command of the register takes).
+      const host = await this.lockHost(tx, kept.record.kind, kept.record.id);
+      await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id IN (${entryId}, ${kept.targetId}) ORDER BY id FOR UPDATE`;
+      const source = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        entryId,
+        'change',
+        true,
+      );
+      assertSameStamp(source, input.expectedUpdatedAt);
+      const snapshot = mergeSnapshotOf(source);
+      if (snapshot === null || source.mergedIntoId !== snapshot.targetId)
+        return refuseNothingToUndo(source.status);
+      const status = transitionTarget(factsOf(source), 'UNMERGE');
+      const reason = input.reason?.trim() || null;
+      assertFieldsFilled({ reason }, ['reason']);
+      const target = await reachableEntry(
+        this.prisma,
+        tx,
+        actor,
+        scope,
+        snapshot.targetId,
+        'change',
+        true,
+      );
+      if (target.updatedAt.toISOString() !== snapshot.target.updatedAt)
+        return refuseUnmergeTargetChanged(
+          await this.cellsChangedAfterMerge(tx, source, target, snapshot),
+          target.status,
+        );
+      await this.assertHostTakesEntry(tx, actor, scope, target, host);
+
+      const mask = await this.maskOf(tx, actor, target);
+      const cells = Object.keys(snapshot.target.before);
+      if (
+        [...cells, ...LINK_HIDDEN_CELLS].some((cell) =>
+          mask.hides(target.caseId, cell),
+        )
+      )
+        throw new ForbiddenException(
+          'Protected native field write: limitationEndsOn',
+        );
+      const restored = await tx.stayEntry.update({
+        where: { id: target.id },
+        data: Object.fromEntries(
+          cells.map((cell) => [
+            cell,
+            cellFromSnapshot(
+              snapshot.target.before[cell],
+              target[cell as keyof StayEntry],
+            ),
+          ]),
+        ) as Prisma.StayEntryUncheckedUpdateInput,
+      });
+      await tx.stayEntryAccused.deleteMany({
+        where: {
+          id: { in: snapshot.accusedCopied.map((person) => person.id) },
+          entryId: target.id,
+        },
+      });
+      await this.limitation.pushToRecord(
+        tx,
+        restored,
+        [...SHARED_CELLS, 'limitationEndsOn', 'limitationMode'],
+        actor,
+        target.limitationEndsOn,
+      );
+      const back = await tx.stayEntry.update({
+        where: { id: source.id },
+        data: {
+          status,
+          mergedIntoId: null,
+          endedAt: null,
+          mergeSnapshot: Prisma.DbNull,
+        },
+      });
+      await tx.stayEntryChange.createMany({
+        data: [
+          ...cells.map((cell) => ({
+            entryId: target.id,
+            kind: STAY_CHANGE_KIND.UPDATE,
+            field: cell,
+            oldValue: historyCell(target[cell as keyof StayEntry]),
+            newValue: historyCell(restored[cell as keyof StayEntry]),
+            changedById: actor.id,
+          })),
+          {
+            entryId: target.id,
+            kind: STAY_CHANGE_KIND.UNMERGE,
+            reason,
+            oldValue: Prisma.DbNull,
+            newValue: {
+              role: 'TARGET',
+              entryId: source.id,
+              code: source.code,
+              fields: cells,
+              accusedRemoved: snapshot.accusedCopied.length,
+            },
+            changedById: actor.id,
+          },
+          {
+            entryId: source.id,
+            kind: STAY_CHANGE_KIND.UNMERGE,
+            reason,
+            oldValue: { status: source.status },
+            newValue: {
+              role: 'SOURCE',
+              status: back.status,
+              entryId: target.id,
+              code: target.code,
+            },
+            changedById: actor.id,
+          },
+        ],
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: STAY_AUDIT.ENTRY_UNMERGED,
+          subject: registerSubjectOf(source.register),
+          subjectId: source.id,
+          metadata: {
+            code: source.code,
+            from: target.code,
+            register: source.register,
+            recordKind: host.kind,
+            recordId: host.id,
+            cells: cells.length,
+            accusedRemoved: snapshot.accusedCopied.length,
+          },
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+        tx,
+      );
+      return {
+        unmerged: back,
+        target: await tx.stayEntry.findUniqueOrThrow({
+          where: { id: target.id },
+        }),
+      };
+    });
+    await this.alerts?.runAfterCommand([result.target.id, result.unmerged.id]);
+    return result;
+  }
+
+  /**
+   * The cells of the target that were changed since the merge, to name them in the refusal: those its own change rows
+   * after the merge row say, and those whose value is no longer the one the merge left (a write that kept no row).
+   */
+  private async cellsChangedAfterMerge(
+    tx: Tx,
+    source: StayEntry,
+    target: StayEntry,
+    snapshot: MergeSnapshot,
+  ): Promise<string[]> {
+    const mergeRow = await tx.stayEntryChange.findFirst({
+      where: {
+        entryId: target.id,
+        kind: STAY_CHANGE_KIND.MERGE,
+        newValue: { path: ['entryId'], equals: source.id },
+      },
+      orderBy: { changedAt: 'desc' },
+      select: { changedAt: true },
+    });
+    const later = mergeRow
+      ? await tx.stayEntryChange.findMany({
+          where: {
+            entryId: target.id,
+            kind: STAY_CHANGE_KIND.UPDATE,
+            changedAt: { gt: mergeRow.changedAt },
+            field: { not: null },
+          },
+          select: { field: true },
+        })
+      : [];
+    const cells = new Set<string>([
+      ...later.flatMap((row) => (row.field ? [row.field] : [])),
+      ...cellsChangedSince(
+        snapshot,
+        target as unknown as Record<string, unknown>,
+      ),
+    ]);
+    return [...cells];
   }
 
   // ── Shared steps ───────────────────────────────────────────────────────────────────────────────────────────────

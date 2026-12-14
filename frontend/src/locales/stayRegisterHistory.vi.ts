@@ -37,6 +37,10 @@ export const stayRegisterHistory = {
     UNARCHIVE: 'Đưa ra khỏi lưu trữ',
     ATTACH: 'Gắn bản ghi với hồ sơ gốc',
     MERGE: 'Gộp bản ghi',
+    UNMERGE: 'Bỏ gộp bản ghi',
+    UNDO_RESTORE: 'Huỷ phục hồi',
+    UNDO_EXPIRY: 'Huỷ ghi nhận hết thời hiệu',
+    RECONCILE: 'Đóng do đối soát',
     ACCUSED_ADDED_BY_IMPORT: 'Nhập từ Excel: thêm một bị can',
     ACCUSED_UPDATED: 'Cập nhật danh sách bị can',
     accusedCounts: (counts: { count: number; added: number; edited: number; removed: number; moved: number }) =>

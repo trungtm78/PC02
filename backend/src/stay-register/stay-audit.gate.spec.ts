@@ -72,8 +72,20 @@ const CLASSES: Record<
       'discontinueCaseByExpiry',
       'moveToDiscontinuation',
       'closeForCase',
+      'undoIncidentEnding',
+      'undoUnlinkedExpiry',
     ],
     reads: ['checkExpiryRecordable'],
+  },
+  'stay-undo.service.ts': {
+    class: 'StayUndoService',
+    commands: ['undoRestore', 'undoExpiry'],
+    reads: [],
+  },
+  'stay-reconcile.service.ts': {
+    class: 'StayReconcileService',
+    commands: ['reconcile'],
+    reads: [],
   },
   'stay-link.service.ts': {
     class: 'StayLinkService',

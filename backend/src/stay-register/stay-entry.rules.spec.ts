@@ -239,6 +239,11 @@ describe('lifecycle of an entry (SPEC 7.2)', () => {
     ],
     ['unmerging a reconciled entry', entry({ status: RECONCILED }), 'UNMERGE'],
     [
+      'reconciling an entry linked to no record (there is nothing to diverge from: it is deleted)',
+      entry({ linked: false }),
+      'RECONCILE',
+    ],
+    [
       'reconciling an entry already ended',
       entry({ status: RESTORED }),
       'RECONCILE',

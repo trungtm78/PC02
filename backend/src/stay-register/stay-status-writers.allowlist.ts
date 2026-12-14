@@ -124,6 +124,7 @@ export type DoorCommand =
   | 'suspendIncident'
   | 'restoreIncident'
   | 'recordExpiryForIncident'
+  | 'undoIncidentEnding'
   | 'openForCase'
   | 'closeForCase'
   | 'moveToDiscontinuation';
@@ -215,6 +216,15 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     inventory: [],
     reason:
       'Ends the suspension entry EXPIRED and sends the incident to the expiry status the person chose (L6.3, BR-12); no register column of the incident.',
+  },
+  {
+    file: STAY_DOOR_FILE,
+    fn: 'StayRegisterService.undoIncidentEnding',
+    writes: { status: 1, registerColumns: 1 },
+    suspension: 'door',
+    inventory: [],
+    reason:
+      'Takes back a restoration or a recorded expiry within the window (BR-35, AC-102): the incident goes back to the status, the restoration columns and the deadline it had, and the status history rows the ending wrote are deleted by their ids.',
   },
   {
     file: STAY_DOOR_FILE,

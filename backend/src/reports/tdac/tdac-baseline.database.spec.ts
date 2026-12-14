@@ -1,9 +1,15 @@
 import { PassThrough } from 'node:stream';
 import * as ExcelJS from 'exceljs';
+import { AuditService } from '../../audit/audit.service';
 import {
+  dropOwnDeadlineRules,
   openScratchDatabase,
+  ownActiveDeadlineRules,
   type ScratchDatabase,
 } from '../../common/testing/scratch-database';
+import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
+import { RecordDeadlineWriter } from '../../processing-flow/records/record-deadline-writer.service';
+import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { CaseGraphAccessService } from '../graph-access/case-graph-access.service';
 import { PhuLuc16ExportService } from '../phu-luc-1-6/phu-luc-1-6-export.service';
 import { PhuLuc16Service } from '../phu-luc-1-6/phu-luc-1-6.service';
@@ -685,6 +691,141 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
           '31/12/2099',
         ],
       ]);
+    });
+  });
+
+  // AC-102, AC-119: taking a restoration back puts the incident, its status history and its columns exactly where they
+  // were, so every report counts it as it did before. I2 (team A: suspended 05/03, in the stock at the end) is restored
+  // with the real door and the restoration undone with the real door; the table with the restoration is hand-derived
+  // (the restoration is in the period: rows 3, 3.1, 3.3 of team A go from 1 to 2), the table after the undo is the pinned one.
+  describe('a restoration taken back (AC-119): the reports count as if it never happened', () => {
+    const reason = 'nhập nhầm quyết định phục hồi';
+    let door: StayRegisterService;
+    let entryId: string;
+
+    const vuViec = async () =>
+      tableOf(
+        await asReader(() =>
+          tdac().computeTdcVuViec(TDAC_PERIOD.from, TDAC_PERIOD.to, teamIds()),
+        ),
+      );
+    const entry = () =>
+      scratch.db.stayEntry.findUniqueOrThrow({ where: { id: entryId } });
+    const actor = () => ({ id: fx.officerId, ipAddress: '10.0.0.7', userAgent: 'jest' });
+
+    beforeAll(async () => {
+      const { db } = scratch;
+      const audit = new AuditService(db as never);
+      await ownActiveDeadlineRules(scratch, fx.tag, { THOI_HAN_PHUC_HOI: 30 });
+      door = new StayRegisterService(
+        audit,
+        new DeadlineRulesService(db as never, audit, {} as never),
+        new RecordDeadlineWriter(db as never, {} as never),
+      );
+      // The entry of I2 as the legacy loader leaves it: ACTIVE, linked to the incident, the limitation far ahead.
+      entryId = (
+        await db.stayEntry.create({
+          data: {
+            code: `${fx.tag}-E-I2`,
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            source: 'LEGACY',
+            incidentId: fx.incidents.I2,
+            everLinked: true,
+            previousStatus: 'DANG_XAC_MINH',
+            decisionNumber: `${fx.tag}/QĐ-TĐC`,
+            decisionDate: new Date('2026-03-05T00:00:00.000Z'),
+            assignedTeamId: fx.teams.a,
+            limitationMode: 'MANUAL',
+            limitationEndsOn: new Date('2099-12-31T00:00:00.000Z'),
+          },
+        })
+      ).id;
+    });
+
+    afterAll(async () => {
+      const { db } = scratch;
+      await db.auditLog.deleteMany({
+        where: { OR: [{ subjectId: entryId }, { subjectId: fx.incidents.I2 }] },
+      });
+      await db.stayEntry.deleteMany({ where: { id: entryId } });
+      await dropOwnDeadlineRules(scratch, fx.tag);
+    });
+
+    it('restoring I2 moves the restoration rows of team A; undoing it gives back the pinned table, the stored columns and the history', async () => {
+      const { db } = scratch;
+      const incidentBefore = await db.incident.findUniqueOrThrow({
+        where: { id: fx.incidents.I2 },
+      });
+      const historyBefore = await db.incidentStatusHistory.findMany({
+        where: { incidentId: fx.incidents.I2 },
+        orderBy: { createdAt: 'asc' },
+      });
+      const pinned = await vuViec();
+      expect(pick(pinned, ['3', '3.1', '3.2', '3.3'])).toEqual({
+        '3': VU_VIEC_NON_REASON['3'],
+        '3.1': VU_VIEC_NON_REASON['3.1'],
+        '3.2': VU_VIEC_NON_REASON['3.2'],
+        '3.3': VU_VIEC_NON_REASON['3.3'],
+      });
+
+      const now = new Date();
+      await db.$transaction((tx) =>
+        door.restoreIncident(
+          tx,
+          {
+            incidentId: fx.incidents.I2,
+            entryId,
+            restoreDecisionNumber: '28/QĐ-PH',
+            restoreDecisionDate: new Date('2026-03-25T00:00:00.000Z'),
+            restoreBasis: 'Đã có kết quả giám định',
+            defaultTargetByInvestigator: true,
+          },
+          { id: fx.officerId },
+          now,
+        ),
+      );
+      // I2 was suspended and is restored inside the period: its restoration is a second one of team A in the period.
+      const restored = await vuViec();
+      expect(pick(restored, ['3', '3.1', '3.2', '3.3'])).toEqual({
+        '3': ['Số ra QĐ phục hồi', 2, 1],
+        '3.1': ['TĐC trong kỳ, phục hồi trong kỳ', 2, 0],
+        '3.2': ['TĐC trước kỳ, phục hồi trong kỳ', 0, 1],
+        '3.3': ['Tổng phục hồi (= Row 3)', 2, 1],
+      });
+
+      const ended = await entry();
+      await db.$transaction((tx) =>
+        door.undoIncidentEnding(
+          tx,
+          {
+            incidentId: fx.incidents.I2,
+            entryId,
+            kind: 'RESTORE',
+            reason,
+            expectedEntryUpdatedAt: ended.updatedAt,
+          },
+          { id: fx.officerId },
+          now,
+        ),
+      );
+
+      // Every number of the report is the pinned one again, reason rows included.
+      expect(await vuViec()).toEqual(pinned);
+      // The incident is as the fixture made it (the stamp of its last edit aside), and its history has the same rows.
+      const { updatedAt: _after, ...incidentAfter } =
+        await db.incident.findUniqueOrThrow({ where: { id: fx.incidents.I2 } });
+      const { updatedAt: _before, ...incidentWas } = incidentBefore;
+      void _after;
+      void _before;
+      expect(incidentAfter).toEqual(incidentWas);
+      expect(
+        await db.incidentStatusHistory.findMany({
+          where: { incidentId: fx.incidents.I2 },
+          orderBy: { createdAt: 'asc' },
+        }),
+      ).toEqual(historyBefore);
+      expect((await entry()).status).toBe('ACTIVE');
     });
   });
 });
