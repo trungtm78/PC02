@@ -163,6 +163,14 @@ export interface StayEntryVerdict {
   canEdit: boolean;
   canDelete: boolean;
   canRestore: boolean;
+  /** The lifecycle operations of the entry, as its row says them (`StayRowCan`). */
+  canArchive?: boolean;
+  canUnarchive?: boolean;
+  canUndoRestore?: boolean;
+  canUndoExpiry?: boolean;
+  canUnmerge?: boolean;
+  canReconcile?: boolean;
+  canPurge?: boolean;
   restoreBlock: StayRestoreBlock | null;
   /** "Gắn hồ sơ gốc" (L8): the entry is in force with no record, and the person may change it and the kind of record. */
   canAttach: boolean;
@@ -280,6 +288,17 @@ export interface StayRowCan {
   edit: boolean;
   delete: boolean;
   restore: boolean;
+  /** "Lưu trữ" / "Khôi phục lưu trữ" (AC-69): an ended entry not archived yet / an archived one. */
+  archive?: boolean;
+  unarchive?: boolean;
+  /** "Huỷ phục hồi", "Huỷ ghi nhận hết thời hiệu", "Bỏ gộp" (AC-68, AC-102): something to take back, in the window. */
+  undoRestore?: boolean;
+  undoExpiry?: boolean;
+  unmerge?: boolean;
+  /** "Đóng do đối soát" (AC-103): an administrator, an entry in force that no longer matches its record. */
+  reconcile?: boolean;
+  /** "Xoá kèm dữ liệu" (AC-72): an administrator, an entry never linked to a record. */
+  purge?: boolean;
 }
 
 /**

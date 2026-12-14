@@ -57,6 +57,7 @@ import { recordKindOfSheet, type ImportResult } from '@/features/stay-register/i
 import { reversedRanges, stayFilterQuery, type StayFilterValue } from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import { stayRowActions } from '@/features/stay-register/row-actions';
+import { useRowLifecycle } from '@/features/stay-register/useRowLifecycle';
 import type { StayListItem, StayListQuery, StayListStatsQuery } from '@/features/stay-register/types';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
 import { useBamDong } from '@/hooks/useBamDong';
@@ -201,11 +202,13 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const closeDelete = useCallback(() => setDeleting(null), []);
   const closeRestore = useCallback(() => setRestoring(null), []);
+  // The lifecycle operations of a row (archive, undo, un-merge, reconcile, delete with data): one hook for both registers.
+  const lifecycle = useRowLifecycle();
   const mayEdit = permissions === null || permissions.includes(`edit:${subject}`);
   const columns = useMemo(() => {
     const actions = stayRowActions(
       { edit: mayEdit },
-      { restore: (r) => setRestoring(r.id), delete: (r) => setDeleting(r.id) },
+      { restore: (r) => setRestoring(r.id), delete: (r) => setDeleting(r.id), lifecycle: lifecycle.open },
     );
     const context: ActionContext = {
       navigate,
@@ -240,7 +243,7 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
         : c,
     );
     return [actionColumn, ...dataColumns];
-  }, [kind, mayEdit, navigate, screen]);
+  }, [kind, lifecycle.open, mayEdit, navigate, screen]);
   const layout = useBoCucCot(screen.layoutKey, columns);
   const [matDo, setMatDo] = useMatDoDong(screen.layoutKey);
   const rowClick = useBamDong<StayListItem>(screen.rowClickKey, {
@@ -472,6 +475,8 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
         </div>
       )}
 
+      {lifecycle.notice}
+
       {denied ? (
         <div role="alert" className="m-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
           <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-600" aria-hidden="true" />
@@ -683,6 +688,7 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
         rows={items}
         columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
         canDelete={permissions === null || permissions.includes(`delete:${subject}`)}
+        canArchive={mayEdit}
         onReview={
           permissions === null || permissions.includes(`recordReview:${subject}`)
             ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
@@ -702,6 +708,7 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
         />
       )}
       {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
+      {lifecycle.dialog}
       {viewingHistory && (
         <ImportHistoryDialog
           register={register}

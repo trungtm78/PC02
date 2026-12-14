@@ -72,6 +72,7 @@ import {
 } from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import { stayRowActions } from '@/features/stay-register/row-actions';
+import { useRowLifecycle } from '@/features/stay-register/useRowLifecycle';
 import {
   STAY_CARD_KEYS,
   type StayCardKey,
@@ -197,11 +198,13 @@ export default function SuspensionRegisterListPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const closeDelete = useCallback(() => setDeleting(null), []);
   const closeRestore = useCallback(() => setRestoring(null), []);
+  // The lifecycle operations of a row (archive, undo, un-merge, reconcile, delete with data): one hook for both registers.
+  const lifecycle = useRowLifecycle();
   const mayEdit = permissions === null || permissions.includes('edit:SuspensionEntry');
   const columns = useMemo(() => {
     const actions = stayRowActions(
       { edit: mayEdit },
-      { restore: (r) => setRestoring(r.id), delete: (r) => setDeleting(r.id) },
+      { restore: (r) => setRestoring(r.id), delete: (r) => setDeleting(r.id), lifecycle: lifecycle.open },
     );
     const context: ActionContext = {
       navigate,
@@ -236,7 +239,7 @@ export default function SuspensionRegisterListPage() {
         : c,
     );
     return [actionColumn, ...dataColumns];
-  }, [kind, mayEdit, navigate]);
+  }, [kind, lifecycle.open, mayEdit, navigate]);
   // The keys are literals: the gate of the server's list of tables reads them from the source.
   const layout = useBoCucCot('stay-suspension', columns);
   const [matDo, setMatDo] = useMatDoDong('stay-suspension');
@@ -466,6 +469,8 @@ export default function SuspensionRegisterListPage() {
         </div>
       )}
 
+      {lifecycle.notice}
+
       {denied ? (
         <div
           role="alert"
@@ -678,6 +683,7 @@ export default function SuspensionRegisterListPage() {
         rows={items}
         columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
         canDelete={permissions === null || permissions.includes('delete:SuspensionEntry')}
+        canArchive={mayEdit}
         onReview={
           permissions === null || permissions.includes('recordReview:SuspensionEntry')
             ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
@@ -697,6 +703,7 @@ export default function SuspensionRegisterListPage() {
         />
       )}
       {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
+      {lifecycle.dialog}
       {viewingHistory && (
         <ImportHistoryDialog
           register={REGISTER}

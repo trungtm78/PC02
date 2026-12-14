@@ -105,6 +105,10 @@ function describe(row: StayHistoryItem, register: StayRegisterKind): { title: st
     case 'UNARCHIVE':
     case 'ATTACH':
     case 'MERGE':
+    case 'UNMERGE':
+    case 'UNDO_RESTORE':
+    case 'UNDO_EXPIRY':
+    case 'RECONCILE':
     case 'ACCUSED_ADDED_BY_IMPORT':
     case 'REVIEW_CORRECTION':
       return { title: T.kinds[row.kind], detail: null };

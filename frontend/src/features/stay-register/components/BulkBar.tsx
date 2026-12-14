@@ -1,7 +1,7 @@
 /**
  * The bar of the rows ticked on a register list (AC-03, AC-53): "Xuất Excel" of the rows ticked, "Ghi nhận rà soát"
- * and "Xoá". A button is drawn only for a command that exists and that the person holds the right to (QR-17, QR-27); the
- * command of "Lưu trữ" comes when its route does. The server judges each row on its own and says why a row was
+ * "Lưu trữ" and "Xoá". A button is drawn only for a command that exists and that the person holds the right to (QR-17,
+ * QR-27). The server judges each row on its own and says why a row was
  * not done: this bar lists those rows and the others are done all the same.
  */
 import { useState } from 'react';
@@ -19,6 +19,7 @@ import type { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated'
 import { STAY_BULK_MAX_ITEMS, stayBulkApi, type StayBulkDeleteResult } from '../bulk.api';
 import { explainStayError, stayCodeMessage } from '../errors';
 import type { StayListItem } from '../types';
+import { BulkArchiveButton } from './BulkArchiveButton';
 
 const T = stayRegisterIo.bulk;
 
@@ -32,6 +33,8 @@ interface Props {
   columns: string[];
   /** Whether the person holds `delete` of the register; the server asks it again for every row. */
   canDelete: boolean;
+  /** Whether the person holds `edit` of the register: "Lưu trữ" of the rows ticked is drawn for them (AC-69). */
+  canArchive?: boolean;
   /** "Ghi nhận rà soát" of the rows ticked; the button is drawn only when the command is given (QR-17). */
   onReview?: () => void;
   /** Rows were deleted: the list reads again. */
@@ -44,7 +47,7 @@ interface Outcome {
   codes: Record<string, string>;
 }
 
-export function BulkBar({ register, recordKind, selection, rows, columns, canDelete, onReview, onChanged }: Props) {
+export function BulkBar({ register, recordKind, selection, rows, columns, canDelete, canArchive, onReview, onChanged }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -155,6 +158,15 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
                   <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                   {stayRegisterReview.list.record}
                 </button>
+              )}
+              {canArchive && (
+                <BulkArchiveButton
+                  rows={chosen}
+                  onChanged={() => {
+                    selection.clear();
+                    onChanged();
+                  }}
+                />
               )}
               {canDelete && (
                 <button

@@ -122,7 +122,7 @@ describe('several rows at once (AC-03, AC-53)', () => {
     expect(screen.queryByTestId('stay-bulk-delete')).toBeNull();
   });
 
-  it('offers only the commands that exist: the review is there, the archive is not drawn yet (QR-17)', async () => {
+  it('offers only the commands that exist: the review and the archive are there, in this order (QR-17)', async () => {
     open();
     await tick('a');
     const buttons = within(screen.getByTestId('stay-bulk-bar')).getAllByRole('button');
@@ -130,6 +130,7 @@ describe('several rows at once (AC-03, AC-53)', () => {
       'stay-bulk-clear',
       'stay-bulk-export',
       'stay-bulk-review',
+      'stay-bulk-archive',
       'stay-bulk-delete',
     ]);
   });

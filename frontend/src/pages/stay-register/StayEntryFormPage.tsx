@@ -54,6 +54,7 @@ import { AttachRecordDialog } from '@/features/stay-register/components/AttachRe
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
 import { SourceRecordLine } from '@/features/stay-register/components/SourceRecordLine';
 import { StayEntryLinkBanner } from '@/features/stay-register/components/StayEntryLinkBanner';
+import { useEntryLifecycle } from '@/features/stay-register/useEntryLifecycle';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
@@ -365,6 +366,13 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const canAttach = mode === 'view' && !!detail?.canAttach;
   const canRecogniseExpiry = mode === 'view' && !!detail?.canRecogniseExpiry;
   const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
+  // Archive, undo, un-merge, reconcile, delete with data (the same dialogs as the rows of the list).
+  const lifecycle = useEntryLifecycle(detail ?? undefined, mode, (code) => {
+    // Away first, then forget the entry: reading it again here would answer "not found" over the form.
+    toList({ stayEntryDeleted: { code } });
+    if (detail) qc.removeQueries({ queryKey: STAY_QUERY_KEYS.detail(detail.id) });
+    void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+  });
   // BR-15: asked of the server, which names only what this person may be warned of.
   const sameDecision = detail?.duplicates ?? [];
 
@@ -562,6 +570,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           {L.recogniseExpiry.action}
         </button>
       )}
+      {lifecycle.buttons(at)}
       {canDelete && (
         <button type="button" data-testid={`stay-delete${at}`} className={`${BTN_DANGER} flex items-center gap-2`} disabled={busy} onClick={() => setDeleting(true)}>
           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -732,6 +741,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       )}
       {detail && <StayEntryLinkBanner register={register} links={detail.links} />}
       {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}
+      {lifecycle.divergence}
+      {lifecycle.notice}
       {detail?.pendingAction && <PendingActionNotice pending={detail.pendingAction} caseId={detail.caseId} />}
       {detail && !detail.pendingAction && <ExpiryConfirmedNotice entry={detail} />}
       {sameDecision.length > 0 && (
@@ -1013,7 +1024,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         </section>
       )}
 
-      {(editing || canEdit || canDelete || canRestore || canRecogniseExpiry) && (
+      {(editing || canEdit || canDelete || canRestore || canRecogniseExpiry || lifecycle.any) && (
         <FormActionBar
           actionsOnly
           testId="form-action-bar-bottom"
@@ -1124,6 +1135,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           }}
         />
       )}
+      {lifecycle.dialog}
       {deleting && detail && (
         <DeleteEntryDialog
           id={detail.id}
