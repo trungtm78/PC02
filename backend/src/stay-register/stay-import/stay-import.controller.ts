@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  Param,
   HttpStatus,
   Injectable,
   PayloadTooLargeException,
@@ -31,9 +32,13 @@ import { uploadedFileName } from '../../documents/document-upload-policy';
 import { FeatureFlag } from '../../feature-flags/decorators/feature-flag.decorator';
 import { FeatureFlagGuard } from '../../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ConfirmStayImportDto } from '../dto/confirm-stay-import.dto';
 import { registerSubjectOf } from '../stay-entry-query.service';
 import type { Observable } from 'rxjs';
 import { STAY_IMPORT_ERROR, STAY_IMPORT_MAX_BYTES } from './stay-import.codes';
+import { StayImportPreviewThrottleGuard } from './stay-import-preview-throttle.guard';
+import { StayImportConfirmService } from './stay-import.confirm';
+import { StayImportReportService } from './stay-import.report';
 import { refuse } from './stay-import.file';
 import { StayImportPreviewService } from './stay-import.preview';
 import {
@@ -97,6 +102,8 @@ export class StayImportController {
   constructor(
     private readonly previews: StayImportPreviewService,
     private readonly prisma: PrismaService,
+    private readonly confirmation: StayImportConfirmService,
+    private readonly reports: StayImportReportService,
   ) {
     this.governance = new CaseGovernanceService(prisma);
   }
@@ -122,6 +129,7 @@ export class StayImportController {
   @Post('preview')
   @HttpCode(HttpStatus.OK)
   @ofEitherRegister()
+  @UseGuards(StayImportPreviewThrottleGuard)
   @UseInterceptors(StayImportUploadInterceptor)
   async preview(
     @UploadedFile() file: Express.Multer.File | undefined,
@@ -145,6 +153,71 @@ export class StayImportController {
         importable: await this.importable(user.id),
       },
     );
+  }
+
+  /**
+   * L4 step 3 (BR-14; AC-60, AC-62, AC-63): the rows of the preview written in one transaction, each duplicate row as
+   * the person chose. The registers the person holds `import` of are checked again inside the transaction.
+   */
+  @Post('confirm')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister()
+  confirm(
+    @Body() body: ConfirmStayImportDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    if (req.dataScope === undefined)
+      throw new ForbiddenException('Insufficient permissions');
+    return this.confirmation.confirm(
+      { previewId: body.previewId, choices: body.choices },
+      {
+        actor: {
+          id: user.id,
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'],
+        },
+        scope: req.dataScope,
+      },
+    );
+  }
+
+  /**
+   * AC-65: the file the person sent, with the column "Lỗi" on the rows the preview found fault with. The file is sent
+   * again (the server keeps no copy of an upload) and must be the one the preview was made from.
+   */
+  @Post('preview/:token/errors')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister()
+  @UseInterceptors(StayImportUploadInterceptor)
+  async errorFile(
+    @Param('token') token: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @CurrentUser() user: { id: string },
+    @Res() res: Response,
+  ): Promise<void> {
+    const built = await this.reports.errorFile(token, user.id, {
+      buffer: file?.buffer ?? Buffer.alloc(0),
+      fileName: file ? uploadedFileName(file.originalname) : '',
+    });
+    res.setHeader('Content-Type', XLSX_CONTENT_TYPE);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="loi.xlsx"; filename*=UTF-8''${encodeURIComponent(built.fileName)}`,
+    );
+    res.send(built.buffer);
+  }
+
+  /** AC-65, AC-99: the imports of the registers the person may import into, within their scope. */
+  @Get('batches')
+  @ofEitherRegister()
+  async batches(@CurrentUser() user: { id: string }) {
+    return {
+      items: await this.reports.history(
+        user.id,
+        await this.importable(user.id),
+      ),
+    };
   }
 
   /** The registers the person holds the `import` permission of (the guard only saw "either register"). */

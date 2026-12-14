@@ -72,9 +72,12 @@ describe('the import template route', () => {
 
   it('sends the template workbook as an .xlsx attachment', async () => {
     const res = { setHeader: jest.fn(), send: jest.fn<void, [Buffer]>() };
-    await new StayImportController({} as never, {} as never).template(
-      res as never,
-    );
+    await new StayImportController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ).template(res as never);
 
     expect(res.setHeader).toHaveBeenCalledWith(
       'Content-Type',
@@ -108,7 +111,12 @@ describe('the import preview route', () => {
   /** A controller whose permission check answers from `held`, and whose service records what it was given. */
   function controller(held: string[]) {
     const preview = jest.fn().mockResolvedValue({ previewId: 'p1' });
-    const subject = new StayImportController({ preview } as never, {} as never);
+    const subject = new StayImportController(
+      { preview } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
     const permissionOf = jest
       .spyOn(
         (subject as unknown as { governance: CaseGovernanceService })

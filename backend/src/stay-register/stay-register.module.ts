@@ -22,8 +22,10 @@ import {
 import { StayRegisterService } from './stay-register.service';
 import { StayReviewBulkController } from './stay-review-bulk.controller';
 import { StayReviewService } from './stay-review.service';
+import { StayImportConfirmService } from './stay-import/stay-import.confirm';
 import { StayImportController } from './stay-import/stay-import.controller';
 import { StayImportPreviewService } from './stay-import/stay-import.preview';
+import { StayImportReportService } from './stay-import/stay-import.report';
 
 /**
  * The stay registers ("Sổ Tạm đình chỉ", "Sổ Đình chỉ"). `StayRegisterService` is the one door that opens and closes
@@ -59,6 +61,8 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
     StayBulkService,
     StayExportService,
     StayImportPreviewService,
+    StayImportConfirmService,
+    StayImportReportService,
     StayAlertDispatchService,
     StayAlertScheduler,
   ],

@@ -286,6 +286,8 @@ export const STAY_CHANGE_KIND = {
   REVIEW: 'REVIEW',
   /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
   REVIEW_CORRECTION: 'REVIEW_CORRECTION',
+  /** An accused the Excel import added to an entry it updated (`newValue`: the name, the year and the batch). */
+  ACCUSED_ADDED_BY_IMPORT: 'ACCUSED_ADDED_BY_IMPORT',
 } as const;
   /** An Excel export of the list ("Danh sách", "Đầy đủ" or "Theo mẫu sổ"): who, when, register, number of rows; never a value (BR-24). */
   ENTRIES_EXPORTED: 'STAY_ENTRIES_EXPORTED',

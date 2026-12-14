@@ -29,26 +29,63 @@ export const STAY_IMPORT_ERROR = {
   NO_ROWS: 'STAY_IMPORT_NO_ROWS',
   /** The rows read hold more text than one preview keeps (details: `{ maxCharacters }`): split the file. */
   FILE_CONTENT_TOO_LARGE: 'STAY_IMPORT_FILE_CONTENT_TOO_LARGE',
+
+  // ── The confirmation (SPEC L4 step 3; BR-14; AC-60, AC-62, AC-63) ──
+  /** No preview of that token (it never existed, or was removed). */
+  PREVIEW_NOT_FOUND: 'STAY_IMPORT_PREVIEW_NOT_FOUND',
+  /** The preview was made by another person: only its creator confirms it. */
+  PREVIEW_OTHER_USER: 'STAY_IMPORT_PREVIEW_OTHER_USER',
+  /** The preview was confirmed already (a second confirmation, or the loser of two at once). */
+  PREVIEW_USED: 'STAY_IMPORT_PREVIEW_USED',
+  /** The preview is older than 30 minutes: the file must be sent again. */
+  PREVIEW_EXPIRED: 'STAY_IMPORT_PREVIEW_EXPIRED',
+  /** A row has a blocking finding (details: `{ rows }`, the numbers of the blocked rows). */
+  CONFIRM_BLOCKED: 'STAY_IMPORT_CONFIRM_BLOCKED',
+  /** A row the register has already was given no choice (details: `{ rows }`). */
+  CHOICE_MISSING: 'STAY_IMPORT_CHOICE_MISSING',
+  /** A choice the row does not offer, or for a row that has none (details: `{ rowNumber, choice }`). */
+  CHOICE_NOT_OFFERED: 'STAY_IMPORT_CHOICE_NOT_OFFERED',
+  /** "Cập nhật" chosen by a person who may not edit entries of the register. */
+  UPDATE_NOT_PERMITTED: 'STAY_IMPORT_UPDATE_NOT_PERMITTED',
+  /** The register refused one row when it was written; nothing was written (details: `{ rowNumber, code, details }`). */
+  ROW_REFUSED: 'STAY_IMPORT_ROW_REFUSED',
+  /** The file sent for the error file is not the one the preview was made from (its hash differs). */
+  PREVIEW_FILE_DIFFERS: 'STAY_IMPORT_PREVIEW_FILE_DIFFERS',
+  /** More previews in a minute than one person may ask for (AC-100). */
+  PREVIEW_RATE_LIMITED: 'STAY_IMPORT_PREVIEW_RATE_LIMITED',
 } as const;
 
 export type StayImportErrorCode =
   (typeof STAY_IMPORT_ERROR)[keyof typeof STAY_IMPORT_ERROR];
 
 /** The HTTP status each file refusal travels with. */
-export const STAY_IMPORT_ERROR_STATUS: Record<StayImportErrorCode, 400 | 403> =
-  {
-    [STAY_IMPORT_ERROR.FILE_NOT_XLSX]: 400,
-    [STAY_IMPORT_ERROR.FILE_TOO_LARGE]: 400,
-    [STAY_IMPORT_ERROR.FILE_HAS_MACRO]: 400,
-    [STAY_IMPORT_ERROR.FILE_HAS_EXTERNAL_LINK]: 400,
-    [STAY_IMPORT_ERROR.FILE_UNREADABLE]: 400,
-    [STAY_IMPORT_ERROR.SHEET_NOT_FOUND]: 400,
-    [STAY_IMPORT_ERROR.SHEET_NOT_PERMITTED]: 403,
-    [STAY_IMPORT_ERROR.HEADER_MISMATCH]: 400,
-    [STAY_IMPORT_ERROR.TOO_MANY_ROWS]: 400,
-    [STAY_IMPORT_ERROR.NO_ROWS]: 400,
-    [STAY_IMPORT_ERROR.FILE_CONTENT_TOO_LARGE]: 400,
-  };
+export const STAY_IMPORT_ERROR_STATUS: Record<
+  StayImportErrorCode,
+  400 | 403 | 404 | 409 | 429
+> = {
+  [STAY_IMPORT_ERROR.FILE_NOT_XLSX]: 400,
+  [STAY_IMPORT_ERROR.FILE_TOO_LARGE]: 400,
+  [STAY_IMPORT_ERROR.FILE_HAS_MACRO]: 400,
+  [STAY_IMPORT_ERROR.FILE_HAS_EXTERNAL_LINK]: 400,
+  [STAY_IMPORT_ERROR.FILE_UNREADABLE]: 400,
+  [STAY_IMPORT_ERROR.SHEET_NOT_FOUND]: 400,
+  [STAY_IMPORT_ERROR.SHEET_NOT_PERMITTED]: 403,
+  [STAY_IMPORT_ERROR.HEADER_MISMATCH]: 400,
+  [STAY_IMPORT_ERROR.TOO_MANY_ROWS]: 400,
+  [STAY_IMPORT_ERROR.NO_ROWS]: 400,
+  [STAY_IMPORT_ERROR.FILE_CONTENT_TOO_LARGE]: 400,
+  [STAY_IMPORT_ERROR.PREVIEW_NOT_FOUND]: 404,
+  [STAY_IMPORT_ERROR.PREVIEW_OTHER_USER]: 403,
+  [STAY_IMPORT_ERROR.PREVIEW_USED]: 409,
+  [STAY_IMPORT_ERROR.PREVIEW_EXPIRED]: 409,
+  [STAY_IMPORT_ERROR.CONFIRM_BLOCKED]: 400,
+  [STAY_IMPORT_ERROR.CHOICE_MISSING]: 400,
+  [STAY_IMPORT_ERROR.CHOICE_NOT_OFFERED]: 400,
+  [STAY_IMPORT_ERROR.UPDATE_NOT_PERMITTED]: 403,
+  [STAY_IMPORT_ERROR.ROW_REFUSED]: 409,
+  [STAY_IMPORT_ERROR.PREVIEW_FILE_DIFFERS]: 400,
+  [STAY_IMPORT_ERROR.PREVIEW_RATE_LIMITED]: 429,
+};
 
 /**
  * What the preview says about one row (returned, never thrown). Each finding names the column and the cell, so the

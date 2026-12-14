@@ -123,6 +123,18 @@ export interface CreateStayEntryInput extends StayEntryFields {
   confirmDuplicate?: boolean;
 }
 
+/**
+ * What makes an entry not typed by hand: the Excel import creates entries of source `EXCEL`, keeps the officer's name
+ * when it matches no account (BR-37) and names the batch it was created by.
+ */
+export interface CreateOrigin {
+  source?: StaySource;
+  custodyOfficerName?: string | null;
+  importBatchId?: string | null;
+  /** The confirmation of the duplicate covers an ended entry only (the Excel choice "Tạo bản ghi mới"). */
+  confirmEndedOnly?: boolean;
+}
+
 export interface UpdateStayEntryInput extends StayEntryFields {
   /** The `updatedAt` of the entry the person acted on (BR-20). */
   expectedUpdatedAt: string | Date;
@@ -667,6 +679,17 @@ export class StayEntryCommandService {
     @Optional() private readonly caseActions?: StayCaseActionService,
   ) {}
 
+  /**
+   * `work` in the caller's transaction when it gives one (the Excel import writes all its rows in one), else in a
+   * transaction of its own.
+   */
+  private inTransaction<T>(
+    within: Tx | undefined,
+    work: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    return within ? work(within) : this.prisma.$transaction(work);
+  }
+
   /** The limitation of the registers (the module provides it; a service built by hand makes its own, stateless). */
   private get limitation(): StayLimitationService {
     return this.stayLimitation ?? new StayLimitationService(this.audit);
@@ -684,8 +707,11 @@ export class StayEntryCommandService {
     scope: Scope,
     input: CreateStayEntryInput,
     now: Date = new Date(),
+    within?: Tx,
+    origin: CreateOrigin = {},
   ): Promise<CreateStayEntryResult> {
-    return this.prisma.$transaction(async (tx) => {
+    const source = origin.source ?? StaySource.MANUAL;
+    return this.inTransaction(within, async (tx) => {
       assertRegisterAcceptsRecord(input.register, input.recordKind);
       const requestKey = trimmed(input.requestKey);
       if (requestKey !== null) {
@@ -697,7 +723,7 @@ export class StayEntryCommandService {
         ENTRY_FIELDS.map((field) => [field, storedValue(field, input[field])]),
       ) as EntryValues;
       assertRequiredOnSave({
-        source: StaySource.MANUAL,
+        source,
         operation: 'CREATE',
         values: requiredOf(input.recordKind, all),
       });
@@ -713,7 +739,10 @@ export class StayEntryCommandService {
         input.recordKind,
         all,
         input.confirmDuplicate === true,
+        origin.confirmEndedOnly === true,
       );
+      // "Thiếu thông tin" is set only where saving incomplete is allowed: never for an entry typed by hand.
+      const flagsOf = entryFlags(source, requiredOf(input.recordKind, all));
       // BR-08: computed from the entry's own cells (an entry typed by hand is not linked to a record).
       const limitation = await this.limitation.limitationFor(tx, all, null);
 
@@ -735,12 +764,11 @@ export class StayEntryCommandService {
             code,
             register: input.register,
             recordKind: input.recordKind,
-            source: StaySource.MANUAL,
-            missingDecision: entryFlags(
-              StaySource.MANUAL,
-              requiredOf(input.recordKind, all),
-            ).missingDecision,
+            source,
+            ...flagsOf,
             officerUnassigned: all.custodyOfficerId === null,
+            custodyOfficerName: origin.custodyOfficerName ?? null,
+            importBatchId: origin.importBatchId ?? null,
             requestKey,
             createdById: actor.id,
           },
@@ -801,8 +829,9 @@ export class StayEntryCommandService {
     id: string,
     input: UpdateStayEntryInput,
     now: Date = new Date(),
+    within?: Tx,
   ): Promise<StayEntry> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.inTransaction(within, async (tx) => {
       // The record first, then the entry: the order of the door, which an edit of a linked entry also writes (BR-34).
       const lockedLink = await this.limitation.lockRecordOf(tx, id);
       const entry = await reachableEntry(
@@ -1688,6 +1717,8 @@ async function judgeDuplicates(
   recordKind: StayRecordKind,
   values: EntryValues,
   confirmed: boolean,
+  /** With `confirmed`: only an ended entry of the decision is confirmed; an ACTIVE one still refuses (Excel "Tạo bản ghi mới"). */
+  confirmedEndedOnly = false,
 ): Promise<{ duplicateOf?: string[] }> {
   const key = duplicateKey({ register, recordKind, ...values });
   if (key === null) return {};
@@ -1709,9 +1740,14 @@ async function judgeDuplicates(
     DUPLICATE_CELLS.some((cell) => mask.hides(c.caseId, cell));
   const told = same.filter((c) => !matchHidden(c));
   const untold = same.filter(matchHidden).map((c) => c.id);
-  if (told.length > 0 && !confirmed) {
+  const standing = confirmed
+    ? told.filter(
+        (c) => confirmedEndedOnly && c.status === StayEntryStatus.ACTIVE,
+      )
+    : told;
+  if (standing.length > 0) {
     // The ACTIVE one first: it is the one the person most likely means.
-    told.sort(
+    standing.sort(
       (a, b) =>
         Number(b.status === StayEntryStatus.ACTIVE) -
         Number(a.status === StayEntryStatus.ACTIVE),
@@ -1721,9 +1757,9 @@ async function judgeDuplicates(
       tx,
       reader,
       register,
-      told.map((c) => c.id),
+      standing.map((c) => c.id),
     );
-    const visible = told.find((c) => readable.has(c.id));
+    const visible = standing.find((c) => readable.has(c.id));
     throw new StayRuleError(
       STAY_ERROR.DUPLICATE_DECISION,
       visible

@@ -211,6 +211,11 @@ const GOVERNED_CELLS: ReadonlySet<string> = new Set([
   'legalBasisContent',
 ]);
 
+/** Whether `field` is a cell of the decision that a legal action of the case owns, not the register. */
+export function isGovernedCell(field: string): boolean {
+  return GOVERNED_CELLS.has(field);
+}
+
 /** Refuses the cells among `changed` that the register may not change on an entry of a governed case. */
 export function assertGovernedCellsKept(changed: readonly string[]): void {
   const refused = changed.filter((field) => GOVERNED_CELLS.has(field));
