@@ -31,4 +31,13 @@ export const stayDiscontinuation = {
       EXPIRED: 'Đã hết thời hiệu',
     } satisfies Record<StayLimitationState, string>,
   },
+  /** "Phục hồi" of an entry about a case, from either register (S-06, AC-36, AC-91). */
+  restoreCase: {
+    sentence:
+      'Vụ án trở về Đang điều tra. Vụ án đã nhận quản trị thì việc phục hồi được soạn thành hành động pháp lý chờ duyệt, Vụ án chưa nhận quản trị thì được phục hồi ngay.',
+    done: 'Đã phục hồi. Vụ án trở về Đang điều tra.',
+    drafted: 'Đã soạn hành động pháp lý phục hồi cho Vụ án, chờ trình và duyệt. Bản ghi sổ chưa đổi.',
+    openCase: 'Mở Vụ án',
+    openAction: 'Mở hành động pháp lý',
+  },
 } as const;

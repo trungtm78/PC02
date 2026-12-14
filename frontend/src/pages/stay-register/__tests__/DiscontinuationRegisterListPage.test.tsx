@@ -687,6 +687,26 @@ describe('the actions of a row and the click on a row (AC-03, M-08)', () => {
     expect(first.queryByTestId('btn-delete-d1')).not.toBeInTheDocument();
   });
 
+  it('"Phuc hoi" on a row opens the dialog of a case (Task 86): its own sentence, no status to choose, no incident read', async () => {
+    vi.mocked(stayRegisterApi.get).mockResolvedValue({
+      id: 'd1',
+      incidentId: null,
+      caseId: 'case1',
+      recordKind: 'CASE',
+      register: 'DISCONTINUATION',
+      status: 'ACTIVE',
+      previousStatus: 'DANG_DIEU_TRA',
+      decisionDate: '2026-03-03T00:00:00.000Z',
+      updatedAt: '2026-12-10T01:00:00.000Z',
+      canRestore: true,
+    } as never);
+    open();
+    fireEvent.click(within(await row('d1')).getByTestId('btn-restore-d1'));
+    expect(await screen.findByTestId('restore-case-sentence')).toBeInTheDocument();
+    expect(screen.queryByTestId('restore-target-sentence')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith(expect.stringContaining('/incidents/'));
+  });
+
   it('the view and edit buttons go to the entry of this register', async () => {
     open();
     fireEvent.click(within(await row('d1')).getByTestId('btn-edit-d1'));

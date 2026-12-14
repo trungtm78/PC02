@@ -34,14 +34,27 @@ import {
 import { api } from '@/lib/api';
 import { formatVNDate, toDateInput, today } from '@/lib/dates';
 import { randomUUID } from '@/lib/uuid';
+import { stayDiscontinuation as D } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
-import { IncidentStatus, KetQuaPhucHoiVuAn, KetQuaPhucHoiVuViec, StayRecordKind } from '@/shared/enums/generated';
+import {
+  IncidentStatus,
+  KetQuaPhucHoiVuAn,
+  KetQuaPhucHoiVuViec,
+  StayRecordKind,
+  StayRegisterKind,
+} from '@/shared/enums/generated';
 import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { stayRegisterApi } from '../api';
 import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
-import type { StayEntryDetail, StayRestoreNewRecordResult, StayRestoreResult } from '../types';
+import type {
+  StayEntryDetail,
+  StayRestoreCaseResult,
+  StayRestoreNewRecordResult,
+  StayRestoreResult,
+} from '../types';
+import { legalActionAddress } from './legalActionAddress';
 
 const T = L.restore;
 const U = L.restoreUnattached;
@@ -185,7 +198,7 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>, panel: HTMLDivElement | n
 export interface RestoreDialogProps {
   /** The entry as the form read it: its stamp is sent, its suspension day bounds the restoration day. */
   entry: Pick<StayEntryDetail, 'id' | 'incidentId' | 'previousStatus' | 'decisionDate' | 'updatedAt'> &
-    Partial<Pick<StayEntryDetail, 'recordKind'>>;
+    Partial<Pick<StayEntryDetail, 'recordKind' | 'caseId' | 'register'>>;
   /**
    * Set for an entry that has no record (BR-17): the box asks how it is given one. `canCreateRecord` and `canAttach`
    * are the verdict of the server for this person; `onAttach` opens the dialog of S-09 (this one closes).
@@ -196,7 +209,7 @@ export interface RestoreDialogProps {
   /** Closes the dialog (the close button, Escape, Huỷ, and Đóng once done). */
   onClose: () => void;
   /** The entry is restored: the screen behind reads it again (the notice stays until the person closes it). */
-  onRestored: (result: StayRestoreResult) => void;
+  onRestored: (result: StayRestoreResult | StayRestoreCaseResult) => void;
   /**
    * Refused for what the screen behind did not know, or the entry changed meanwhile: it reads the entry again once the
    * dialog is closed (not before: that would start it, and this dialog with it, afresh).
@@ -213,6 +226,8 @@ export function RestoreDialog({
   onOutdated,
 }: RestoreDialogProps) {
   const asksChoice = unattached !== undefined;
+  // An entry about a case: no incident to read and no status to choose; the case goes back to investigation (AC-36).
+  const isCase = !asksChoice && !!entry.caseId;
   const titleId = useId();
   const incidentId = entry.incidentId ?? '';
   const incidentQ = useQuery({
@@ -221,12 +236,32 @@ export function RestoreDialog({
       const res = await api.get<{ data: IncidentForRestore }>(`/incidents/${encodeURIComponent(incidentId)}`);
       return res.data.data;
     },
-    // An entry with no record has no incident to read.
-    enabled: !asksChoice,
+    // An entry with no record has no incident to read, nor has one about a case.
+    enabled: !asksChoice && !isCase,
     retry: false,
     staleTime: 0,
   });
   const incident = incidentQ.data;
+  // The legal action that restores the case, and whether the rule version that names it is published (BR-42, Task 111).
+  const caseId = entry.caseId ?? '';
+  const restoreActionCode =
+    entry.register === StayRegisterKind.DISCONTINUATION ? 'RESTORE_DISCONTINUED' : 'RESTORE_SUSPENDED';
+  const readinessQ = useQuery({
+    queryKey: ['cases', caseId, 'restore-readiness'],
+    queryFn: async () => {
+      const res = await api.get<{ data: { actions?: { code: string; reasons: string[] }[] } }>(
+        `/cases/${encodeURIComponent(caseId)}/actions/capabilities`,
+      );
+      return res.data.data.actions ?? [];
+    },
+    // Only a case under legal actions answers this; where it cannot be read nothing is locked, the server decides.
+    enabled: isCase,
+    retry: false,
+    staleTime: 0,
+  });
+  const unpublished =
+    isCase &&
+    !!readinessQ.data?.find((action) => action.code === restoreActionCode)?.reasons.includes('ACTION_NOT_IN_PUBLISHED_RULE');
 
   const [values, setValues] = useState<Values>(EMPTY);
   const [cellErrors, setCellErrors] = useState<CellErrors>({});
@@ -234,6 +269,7 @@ export function RestoreDialog({
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<StayRestoreResult | null>(null);
   const [doneNew, setDoneNew] = useState<StayRestoreNewRecordResult | null>(null);
+  const [doneCase, setDoneCase] = useState<StayRestoreCaseResult | null>(null);
   const [choice, setChoice] = useState<Choice>('');
   const [choiceError, setChoiceError] = useState<string | null>(null);
   // The entry as "Tải lại" read it: from then on it stands for the one the dialog was opened with.
@@ -256,7 +292,7 @@ export function RestoreDialog({
   const numberRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const ready = asksChoice || incident !== undefined;
+  const ready = asksChoice || isCase || incident !== undefined;
   useEffect(() => {
     if (ready) numberRef.current?.focus();
   }, [ready]);
@@ -264,7 +300,7 @@ export function RestoreDialog({
   const hasInvestigator = !!incident?.investigatorId;
   const ruled = restoreTargetOf(current.previousStatus, hasInvestigator);
   // A new incident always goes back to Đang xác minh: nothing to choose for an entry with no record.
-  const choosing = !asksChoice && ruled === null;
+  const choosing = !asksChoice && !isCase && ruled === null;
   const target = ruled ?? (values.target || null);
   const targetOptions = [IncidentStatus.DANG_XAC_MINH, ...(hasInvestigator ? [IncidentStatus.DA_PHAN_CONG] : [])].map(
     (value) => ({ value, label: INCIDENT_STATUS_LABEL[value] }),
@@ -287,7 +323,8 @@ export function RestoreDialog({
         unattached.onAttach();
         return;
       }
-    } else if (!incident) return;
+    } else if (!isCase && !incident) return;
+    if (unpublished) return;
     const found = checkValues(values, suspendedOn, choosing);
     setCellErrors(found);
     setFailure(null);
@@ -309,6 +346,11 @@ export function RestoreDialog({
         const made = await stayRegisterApi.restoreNewRecord(current.id, common);
         setDoneNew(made);
         onRestoredNew?.(made);
+      } else if (isCase) {
+        const made = await stayRegisterApi.restoreCase(current.id, common);
+        setDoneCase(made);
+        // A drafted action leaves the entry as it is: the screen behind has nothing to read again.
+        if (made.outcome === 'RESTORED') onRestored(made);
       } else {
         const result = await stayRegisterApi.restore(current.id, {
           ...common,
@@ -337,7 +379,7 @@ export function RestoreDialog({
   /** Every way out before the restoration is saved: typed data is asked about first. */
   const leave = () => {
     if (saving) return;
-    if (!done && !doneNew && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
+    if (!done && !doneNew && !doneCase && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
     onClose();
   };
 
@@ -351,7 +393,7 @@ export function RestoreDialog({
     try {
       const [read, record] = await Promise.all([
         stayRegisterApi.get(entry.id),
-        asksChoice ? Promise.resolve(null) : incidentQ.refetch(),
+        asksChoice || isCase ? Promise.resolve(null) : incidentQ.refetch(),
       ]);
       if (!record?.isError) newer = read;
     } catch {
@@ -436,6 +478,30 @@ export function RestoreDialog({
                 </Link>
               </div>
             </div>
+          ) : doneCase ? (
+            <div
+              role="status"
+              data-testid="restore-done-case"
+              className="flex items-start gap-2 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div className="space-y-1">
+                <p className="font-medium">
+                  {doneCase.outcome === 'ACTION_DRAFTED' ? D.restoreCase.drafted : D.restoreCase.done}
+                </p>
+                <Link
+                  to={
+                    doneCase.outcome === 'ACTION_DRAFTED'
+                      ? legalActionAddress(doneCase.case.id, doneCase.action?.id)
+                      : `${PAGE_OF_RECORD[StayRecordKind.CASE]}/${encodeURIComponent(doneCase.case.id)}`
+                  }
+                  data-testid="restore-record-link"
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  {doneCase.outcome === 'ACTION_DRAFTED' ? D.restoreCase.openAction : D.restoreCase.openCase}
+                </Link>
+              </div>
+            </div>
           ) : done ? (
             <div
               role="status"
@@ -454,7 +520,7 @@ export function RestoreDialog({
                 </Link>
               </div>
             </div>
-          ) : !asksChoice && incidentQ.isError && !incident ? (
+          ) : !asksChoice && !isCase && incidentQ.isError && !incident ? (
             <div
               role="alert"
               data-testid="restore-load-failed"
@@ -470,7 +536,7 @@ export function RestoreDialog({
                 {T.retry}
               </button>
             </div>
-          ) : !asksChoice && !incident ? (
+          ) : !asksChoice && !isCase && !incident ? (
             <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
               {T.loading}
@@ -537,6 +603,23 @@ export function RestoreDialog({
                   className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
                 >
                   {target ? T.willReturn(incident.code, statusLabel(target)) : T.unknownBefore(incident.code)}
+                </p>
+              )}
+              {isCase && !noLongerRestorable && (
+                <p
+                  data-testid="restore-case-sentence"
+                  className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
+                >
+                  {D.restoreCase.sentence}
+                </p>
+              )}
+              {unpublished && (
+                <p
+                  role="alert"
+                  data-testid="restore-unpublished"
+                  className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800"
+                >
+                  {L.legalActionErrors.ACTION_NOT_IN_PUBLISHED_RULE}
                 </p>
               )}
               {choosing && (
@@ -608,7 +691,7 @@ export function RestoreDialog({
                     label={T.fields.result}
                     value={values.result}
                     onChange={(next) => set('result', next)}
-                    options={entry.recordKind === StayRecordKind.CASE ? CASE_RESULT_OPTIONS : RESULT_OPTIONS}
+                    options={entry.recordKind === StayRecordKind.CASE || isCase ? CASE_RESULT_OPTIONS : RESULT_OPTIONS}
                     placeholder={T.pick}
                     disabled={locked}
                     testId="restore-result"
@@ -653,7 +736,7 @@ export function RestoreDialog({
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
-          {done || doneNew ? (
+          {done || doneNew || doneCase ? (
             <button
               type="button"
               data-testid="btn-restore-close"
@@ -679,7 +762,7 @@ export function RestoreDialog({
                   data-testid="btn-restore-confirm"
                   className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
                   onClick={() => void save()}
-                  disabled={locked}
+                  disabled={locked || unpublished}
                 >
                   {asksChoice
                     ? choice === 'ATTACH'

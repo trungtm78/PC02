@@ -434,6 +434,14 @@ export interface StayRecogniseExpiryInput {
   /** The entry as the screen read it. */
   expectedUpdatedAt: string;
   /** The same for every confirmation of one dialog, so a confirmation sent twice records once. */
+/** The answer of the restore of an entry about a CASE: restored at once, or the legal action drafted (the entry untouched). */
+export interface StayRestoreCaseResult {
+  outcome: 'RESTORED' | 'ACTION_DRAFTED';
+  entry: StayEntry;
+  action: StayDraftedAction | null;
+  case: { id: string };
+}
+
   requestKey: string;
   decisionNumber: string;
   decisionDate: string;
