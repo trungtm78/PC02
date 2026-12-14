@@ -281,13 +281,16 @@ run('Locked cells of an entry on PostgreSQL', () => {
 
   describe('what the detail hands the form', () => {
     /** `lockedFields` of the detail of an entry, for the person who wrote it. */
-    const lockedOf = async (entryId: string) => {
+    const lockedOf = async (
+      entryId: string,
+      mask: StayCaseMask = new StayCaseMask(new Map()),
+    ) => {
       const detail = await queries.detail({ id: id.writer }, entryId);
       const shown = await describeStayEntry(
         detail,
         scope(),
         stayRowReader(scratch.db as never, () => Promise.resolve(true)),
-        new StayCaseMask(new Map()),
+        mask,
         NOW,
       );
       return shown.lockedFields;
@@ -311,6 +314,40 @@ run('Locked cells of an entry on PostgreSQL', () => {
           'legalBasisContent',
         ].map((field) => ({ field, reason: 'GOVERNED_BY_CASE' })),
       );
+    });
+
+    it('no cell the reader may not read: the lock of a hidden cell would say that the case took legal governance (M-3, BR-18)', async () => {
+      const entry = await caseEntry({ governanceRevision: 1 });
+      const hides = ['decisionNumber', 'legalBasisContent'];
+      const locked = await lockedOf(
+        entry.id,
+        new StayCaseMask(new Map([[entry.caseId!, new Set(hides)]])),
+      );
+      expect(locked.map((l) => l.field)).toEqual([
+        'decisionDate',
+        'reasonCodes',
+        'legalBasisClause',
+      ]);
+      // A reader who hides every governed cell is told of no lock at all.
+      expect(
+        await lockedOf(
+          entry.id,
+          new StayCaseMask(
+            new Map([
+              [
+                entry.caseId!,
+                new Set([
+                  'decisionNumber',
+                  'decisionDate',
+                  'reasonCodes',
+                  'legalBasisClause',
+                  'legalBasisContent',
+                ]),
+              ],
+            ]),
+          ),
+        ),
+      ).toEqual([]);
     });
 
     it('every cell but the note, and the accused, for a restored entry; the same list the save refuses by', async () => {

@@ -94,12 +94,13 @@ export async function describeStayEntry(
   delete columns.incident;
   delete columns.case;
   // What the form may not write (BR-05, BR-20): the one list the save refuses by.
+  // Without a cell the reader may not read: the lock of a hidden cell would say that the case took legal governance (M-3).
   const locked = lockedFields(
     entry,
     entry.case ? { kind: StayRecordKind.CASE } : null,
     entry.case,
     ENTRY_FIELDS,
-  );
+  ).filter(({ field }) => !mask.hides(entry.caseId, field));
   return {
     ...mask.apply(columns as Omit<StayEntryDetail, 'incident' | 'case'>),
     lockedFields: locked,
