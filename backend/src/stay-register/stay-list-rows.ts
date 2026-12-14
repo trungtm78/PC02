@@ -34,6 +34,7 @@ import {
   assertCanDelete,
   assertCanUnarchive,
 } from './stay-entry.rules';
+import { attachableStatus } from './stay-link.rules';
 import { readStaySettings, type StaySettings } from './stay-settings';
 
 /** What the person may do with one row. The command checks all of it again. */
@@ -45,6 +46,8 @@ export interface StayRowCan {
   archive: boolean;
   /** "Khôi phục lưu trữ": an archived entry, by the same right. */
   unarchive: boolean;
+  /** "Gắn hồ sơ gốc" (L8): an entry in force with no record, by `edit` of the register and of the kind of record. */
+  attach: boolean;
 }
 
 /**
@@ -448,6 +451,17 @@ export async function describeStayRows<Row extends StayJudgedRow>(
         edits &&
         recordInScope(reachOf(row), scope, 'write', subject) &&
         passes(() => assertCanUnarchive({ archived: row.archivedAt !== null })),
+      attach:
+        edits &&
+        (row.recordKind === StayRecordKind.INCIDENT
+          ? editsIncidents
+          : editsCases) &&
+        recordInScope(reachOf(row), scope, 'write', subject) &&
+        row.status === StayEntryStatus.ACTIVE &&
+        row.archivedAt === null &&
+        row.incidentId === null &&
+        row.caseId === null &&
+        attachableStatus(row.register, row.recordKind) !== null,
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
       : (restoreOf.get(row.id) ?? null),

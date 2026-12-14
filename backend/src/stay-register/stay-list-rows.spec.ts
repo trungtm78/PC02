@@ -248,12 +248,13 @@ describe('describeStayRows: what the person may do with a row', () => {
   const linked = { incidentId: 'i1', everLinked: true };
 
   it('offers edit and delete of an entry typed by hand, within reach', async () => {
-    expect((await describeOne()).can).toEqual({
+    expect((await describeOne({ caseId: null })).can).toEqual({
       edit: true,
       delete: true,
       restore: false,
       archive: false,
       unarchive: false,
+      attach: true,
     });
   });
 
@@ -264,6 +265,7 @@ describe('describeStayRows: what the person may do with a row', () => {
       restore: true,
       archive: false,
       unarchive: false,
+      attach: false,
     });
   });
 
@@ -276,6 +278,7 @@ describe('describeStayRows: what the person may do with a row', () => {
       restore: false,
       archive: false,
       unarchive: false,
+      attach: false,
     });
   });
 
@@ -292,6 +295,7 @@ describe('describeStayRows: what the person may do with a row', () => {
       restore: false,
       archive: false,
       unarchive: false,
+      attach: false,
     });
   });
 
@@ -683,10 +687,69 @@ describe('describeStayRows: "Ghi nhận hết thời hiệu" is offered only whe
     });
     expect(Object.keys(described.can).sort()).toEqual([
       'archive',
+      'attach',
       'delete',
       'edit',
       'restore',
       'unarchive',
     ]);
+  });
+});
+
+describe('describeStayRows: "Gắn hồ sơ gốc" is offered where the command takes it (AC-18)', () => {
+  /** A row as the database gives it: the key of the record it is not linked to is null, not absent. */
+  const attach = async (
+    over: Partial<StayListItem>,
+    held?: string[],
+    as: DataScope | null = scope,
+  ) =>
+    (await describeOne({ incidentId: null, caseId: null, ...over }, held, as))
+      .can.attach;
+
+  it('is offered for an entry in force that has no record, within reach', async () => {
+    expect(await attach({})).toBe(true);
+    expect(
+      await attach({ recordKind: StayRecordKind.CASE }, [
+        ...everything,
+        'edit:Case',
+      ]),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['an entry linked to an incident', { incidentId: 'i1' }],
+    ['an entry linked to a case', { caseId: 'c1' }],
+    ['an ended entry', { status: StayEntryStatus.RESTORED }],
+    ['an archived entry', { archivedAt: day('2026-01-01') }],
+    ['an entry out of the reach of changing', { assignedTeamId: 't9' }],
+  ])('is not offered for %s', async (_name, over) => {
+    expect(await attach(over as Partial<StayListItem>)).toBe(false);
+  });
+
+  it('asks the right to edit the register AND the kind of record the entry is about', async () => {
+    expect(
+      await attach(
+        {},
+        everything.filter((key) => key !== 'edit:SuspensionEntry'),
+      ),
+    ).toBe(false);
+    expect(
+      await attach(
+        {},
+        everything.filter((key) => key !== 'edit:Incident'),
+      ),
+    ).toBe(false);
+    expect(await attach({ recordKind: StayRecordKind.CASE }, everything)).toBe(
+      false,
+    );
+  });
+
+  it('is not offered in the discontinuation register for an incident (BR-01): it takes cases only', async () => {
+    expect(
+      await attach({
+        register: 'DISCONTINUATION',
+        recordKind: StayRecordKind.INCIDENT,
+      }),
+    ).toBe(false);
   });
 });

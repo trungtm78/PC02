@@ -480,6 +480,10 @@ export const stayRegister = {
     STAY_RECORD_NOT_IN_REGISTER: 'Hồ sơ không có bản ghi đang hiệu lực trong sổ.',
     STAY_RECORD_NOT_RECEIVED:
       'Hồ sơ đang chờ xác nhận nhận (vừa được giao cho tổ khác hoặc chưa được nhận). Chỉ thực hiện được sau khi hồ sơ được xác nhận nhận.',
+    STAY_LINK_RECORD_NOT_ATTACHABLE:
+      'Hồ sơ này không nhận được bản ghi: hồ sơ phải ở đúng trạng thái của sổ (Tạm đình chỉ cho sổ Tạm đình chỉ, Đình chỉ cho sổ Đình chỉ) và bản ghi chỉ gộp được vào bản ghi của cùng một sổ.',
+    STAY_LINK_RECORD_HAS_NO_ACTIVE_ENTRY:
+      'Hồ sơ này không có bản ghi đang hiệu lực để gộp vào. Tải lại danh sách hồ sơ rồi chọn lại.',
 
     STAY_DISCONTINUE_CASE_NOT_SUSPENDED:
       'Vụ án không ở trạng thái Tạm đình chỉ nên không dùng được hành động này.',

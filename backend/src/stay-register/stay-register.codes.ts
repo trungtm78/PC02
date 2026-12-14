@@ -157,6 +157,15 @@ export const STAY_ERROR = {
   /** Accused are listed on an entry of a case only (AC-19): an entry of an incident has none to write. */
   ACCUSED_ONLY_FOR_CASE: 'STAY_ACCUSED_ONLY_FOR_CASE',
 
+  // ── Attaching an entry to its record, and merging it into the entry of the record (L8, BR-16, AC-18, AC-67, AC-68) ──
+  /**
+   * The record cannot take the entry: not in the status of the register (suspended for the suspension register,
+   * discontinued for the discontinuation register), or of the other register (details: `{ reason, status }`).
+   */
+  LINK_RECORD_NOT_ATTACHABLE: 'STAY_LINK_RECORD_NOT_ATTACHABLE',
+  /** A merge into a record that has no entry in force: the entry is attached to it instead (details: `{ recordKind }`). */
+  LINK_RECORD_HAS_NO_ACTIVE_ENTRY: 'STAY_LINK_RECORD_HAS_NO_ACTIVE_ENTRY',
+
   // ── Review of an entry (L7, BR-13) ──
   /** Only an ACTIVE entry is reviewed (details: `{ status }`; AC-40, BR-29). */
   REVIEW_ENTRY_ENDED: 'STAY_REVIEW_ENTRY_ENDED',
@@ -240,6 +249,8 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY]: 409,
   [STAY_ERROR.DECISION_GOVERNED_BY_CASE]: 409,
   [STAY_ERROR.ACCUSED_ONLY_FOR_CASE]: 400,
+  [STAY_ERROR.LINK_RECORD_NOT_ATTACHABLE]: 409,
+  [STAY_ERROR.LINK_RECORD_HAS_NO_ACTIVE_ENTRY]: 409,
   [STAY_ERROR.REVIEW_ENTRY_ENDED]: 409,
   [STAY_ERROR.REVIEW_DATE_IN_FUTURE]: 400,
   [STAY_ERROR.REVIEW_DATE_BEFORE_DECISION]: 400,
@@ -272,6 +283,9 @@ export const STAY_AUDIT = {
   /** An ended entry hidden in the archive, and taken out of it (BR-19): who, which entry; never a value. */
   ENTRY_ARCHIVED: 'STAY_ENTRY_ARCHIVED',
   ENTRY_UNARCHIVED: 'STAY_ENTRY_UNARCHIVED',
+  /** An entry attached to its record, and one merged into the entry of the record (BR-16, BR-24): who, which; never a value. */
+  ENTRY_ATTACHED: 'STAY_ENTRY_ATTACHED',
+  ENTRY_MERGED: 'STAY_ENTRY_MERGED',
   ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
   /** The load of the register from the records already in Tạm đình chỉ / Đình chỉ (BR-28): who, the counts; never a value. */
   BACKFILL_RUN: 'STAY_BACKFILL_RUN',
@@ -304,6 +318,10 @@ export const STAY_CHANGE_KIND = {
   /** The entry hidden in the archive, and taken out of it (`newValue`: the status it has). */
   ARCHIVE: 'ARCHIVE',
   UNARCHIVE: 'UNARCHIVE',
+  /** The entry attached to a record (`newValue`: the record, the status before, the limitation the record held). */
+  ATTACH: 'ATTACH',
+  /** The merge, on both entries (`newValue`: the role, the other entry, the cells filled, the accused copied). */
+  MERGE: 'MERGE',
   ACCUSED_ADDED_BY_IMPORT: 'ACCUSED_ADDED_BY_IMPORT',
   /** The list of accused saved from the form (`oldValue` / `newValue`: counts only, never a name; AC-19). */
   ACCUSED_UPDATED: 'ACCUSED_UPDATED',

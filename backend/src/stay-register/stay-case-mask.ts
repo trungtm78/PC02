@@ -265,8 +265,14 @@ export function stayCasePolicy(
   };
 
   return {
-    /** The mask over the entries of the cases named. */
-    async maskOf(caseIds: readonly (string | null)[]): Promise<StayCaseMask> {
+    /**
+     * The mask over the entries of the cases named. `unregistered`: also for a case that has no entry in the register
+     * yet (the case an entry is about to be attached to, or merged into: the cells it would copy are the case's already).
+     */
+    async maskOf(
+      caseIds: readonly (string | null)[],
+      options: { unregistered?: boolean } = {},
+    ): Promise<StayCaseMask> {
       const asked = caseIds.filter((id): id is string => id !== null);
       const byCase = new Map<string, ReadonlySet<string>>();
       if (asked.length === 0) return new StayCaseMask(byCase);
@@ -274,7 +280,9 @@ export function stayCasePolicy(
         where: {
           id: { in: asked },
           fieldDefinitionVersionId: { not: null },
-          stayEntries: { some: { register } },
+          ...(options.unregistered
+            ? {}
+            : { stayEntries: { some: { register } } }),
         },
         select: { id: true, fieldDefinitionVersionId: true },
       });
@@ -332,8 +340,12 @@ export function stayCaseMask(
   register: StayRegisterKind,
   caseIds: readonly (string | null)[],
   client: Prisma.TransactionClient = prisma,
+  options: { unregistered?: boolean } = {},
 ): Promise<StayCaseMask> {
-  return stayCasePolicy(prisma, actorId, register, client).maskOf(caseIds);
+  return stayCasePolicy(prisma, actorId, register, client).maskOf(
+    caseIds,
+    options,
+  );
 }
 
 /**

@@ -692,7 +692,7 @@ function activeHolderOf(tx: Tx, opening: EntryOpening) {
 }
 
 /** BR-02 refused, leading to the entry that holds the place (the one place that code is raised). */
-function refuseSecondActive(active: { id: string; code: string }): never {
+export function refuseSecondActive(active: { id: string; code: string }): never {
   throw new StayRuleError(STAY_ERROR.RECORD_ALREADY_IN_REGISTER, {
     entryId: active.id,
     code: active.code,
@@ -782,7 +782,7 @@ function assertUnchanged(
  * the door locked, so a handoff sent between a caller's read and the lock refuses too, whoever the caller is. The one
  * place that code is raised.
  */
-function assertIncidentReceived(incident: Incident): void {
+export function assertIncidentReceived(incident: Incident): void {
   const { intakeStage } = incident;
   if (intakeStage !== null && intakeStage !== IncidentIntakeStage.DA_NHAN)
     throw new StayRuleError(STAY_ERROR.RECORD_NOT_RECEIVED, {
@@ -3085,7 +3085,7 @@ export async function writeRecordDecision(
  * UPDATE`: two commands on the incident still wait for each other, while rows of other tables that merely point at it
  * (a foreign-key check takes KEY SHARE) are not held up.
  */
-async function lockIncident(tx: Tx, incidentId: string): Promise<Incident> {
+export async function lockIncident(tx: Tx, incidentId: string): Promise<Incident> {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM "incidents" WHERE id = ${incidentId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
   if (locked.length === 0) refuseMissingRecord(StayRecordKind.INCIDENT);
@@ -3093,7 +3093,7 @@ async function lockIncident(tx: Tx, incidentId: string): Promise<Incident> {
 }
 
 /** The case's row, locked as `lockIncident` locks an incident; `RECORD_NOT_FOUND` when absent or deleted. */
-async function lockCase(tx: Tx, caseId: string): Promise<Case> {
+export async function lockCase(tx: Tx, caseId: string): Promise<Case> {
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM "cases" WHERE id = ${caseId} AND "deletedAt" IS NULL FOR NO KEY UPDATE`;
   if (locked.length === 0) refuseMissingRecord(StayRecordKind.CASE);
@@ -3101,6 +3101,6 @@ async function lockCase(tx: Tx, caseId: string): Promise<Case> {
 }
 
 /** The record is absent or deleted (the one place that code is raised). */
-function refuseMissingRecord(recordKind: StayRecordKind): never {
+export function refuseMissingRecord(recordKind: StayRecordKind): never {
   throw new StayRuleError(STAY_ERROR.RECORD_NOT_FOUND, { recordKind });
 }

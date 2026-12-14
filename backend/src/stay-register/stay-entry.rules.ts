@@ -33,6 +33,7 @@ export type StayAction =
   | 'RECORD_EXPIRY' // Ghi nhận hết thời hiệu, Vụ việc
   | 'CONFIRM_EXPIRY' // REVIEW_EXPIRY on a case: stays ACTIVE with the label "Đã xác nhận hết thời hiệu"
   | 'MOVE_TO_DISCONTINUATION' // DISCONTINUE_EXPIRED / DISCONTINUE_SUSPENDED, or the expiry of a case not under legal actions
+  | 'ATTACH' // Gắn hồ sơ gốc cho bản ghi chưa gắn (the entry stays ACTIVE)
   | 'MERGE' // Gộp vào bản ghi khác
   | 'UNMERGE' // Bỏ gộp
   | 'RECONCILE' // Đóng do đối soát (ADMIN)
@@ -89,6 +90,8 @@ const TRANSITIONS: Record<StayAction, TransitionRule> = {
     to: MOVED_TO_DISCONTINUATION,
     when: suspensionOf(StayRecordKind.CASE),
   },
+  // Attaching is not a change of status: the entry stays ACTIVE, and only an ACTIVE one that has no record yet is attached.
+  ATTACH: { from: [ACTIVE], to: ACTIVE, when: (e) => !e.linked },
   // The entry merged is the one not attached yet: a record has at most one ACTIVE entry per register (BR-02).
   MERGE: { from: [ACTIVE], to: MERGED, when: (e) => !e.linked },
   UNMERGE: { from: [MERGED], to: ACTIVE },
