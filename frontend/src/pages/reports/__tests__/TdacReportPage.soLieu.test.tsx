@@ -20,7 +20,7 @@ vi.mock('@/lib/api', () => ({
       Promise.resolve(
         url === '/teams/options'
           ? { data: { data: [{ id: 't-1', name: 'Tổ công tác Số 1' }] } }
-          : { data: { rows: [row('2', 'Số ra QĐ TĐC trong kỳ', 7, 5), row('2.1', 'Lý do thứ nhất', 4, 3)] } },
+          : { data: { rows: [row('2', 'Số ra QĐ TĐC trong kỳ', 7, 5), row('2.1', 'Lý do thứ nhất', 4, 3), row('2.1.1', 'Chi tiết của lý do', 1, 1)] } },
       ),
     ),
     post: vi.fn(),
@@ -47,5 +47,8 @@ describe('TdacReportPage figures', () => {
 
     expect(cells('Số ra QĐ TĐC trong kỳ').slice(2)).toEqual(['7', '5']);
     expect(cells('Lý do thứ nhất').slice(2)).toEqual(['4', '3']);
+    // The number of an item is the one of the report's form (the server's row key), not its place in the list.
+    expect(cells('Số ra QĐ TĐC trong kỳ')[0]).toBe('2');
+    expect(cells('Chi tiết của lý do')[0]).toBe('2.1.1');
   });
 });

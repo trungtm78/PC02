@@ -368,7 +368,7 @@ export default function TdacReportPage() {
                 </tr>
               </thead>
               <tbody>
-                {sections.map((section, sIdx) => {
+                {sections.map((section) => {
                   const headerRow = (reportData?.rows ?? []).find((r) => r.rowKey === section.key);
                   const isOpen = !collapsed[section.key];
                   return (
@@ -378,7 +378,7 @@ export default function TdacReportPage() {
                         className="bg-slate-100 border-b border-slate-200 cursor-pointer hover:bg-slate-150"
                         onClick={() => toggleSection(section.key)}
                       >
-                        <td className="py-3 px-3 text-center font-bold text-slate-700">{sIdx + 1}</td>
+                        <td className="py-3 px-3 text-center font-bold text-slate-700">{section.key}</td>
                         <td className="py-3 px-4 font-bold text-slate-800 flex items-center gap-2">
                           {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                           {section.label}
@@ -393,7 +393,7 @@ export default function TdacReportPage() {
 
                       {/* Sub-rows */}
                       {isOpen &&
-                        section.children.map((row, rIdx) => (
+                        section.children.map((row) => (
                           <tr
                             key={row.rowKey}
                             className={`border-b border-slate-100 hover:bg-slate-50 ${
@@ -401,7 +401,7 @@ export default function TdacReportPage() {
                             }`}
                           >
                             <td className="py-2.5 px-3 text-center text-slate-500">
-                              {sIdx + 1}.{rIdx + 1}
+                              {row.rowKey}
                             </td>
                             <td className="py-2.5 px-4 pl-8 text-slate-700">{row.label}</td>
                             <td className="py-2.5 px-3 text-center">{row.total}</td>
