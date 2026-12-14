@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import { useLeaveGuard } from '../useLeaveGuard';
 
@@ -100,6 +100,54 @@ describe('useLeaveGuard (AC-107, BH-13: the left menu and a reload ask when some
       expect(confirm).not.toHaveBeenCalled();
     },
   );
+
+  /** What the browser does on "back" inside the app: the address is already the other one when the event arrives. */
+  const back = (path: string, idx: number) => {
+    window.history.replaceState({ idx }, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { idx } }));
+  };
+  /** A router: it listens to the history from the start of the app, before any screen. */
+  const router = vi.fn();
+  beforeAll(() => window.addEventListener('popstate', router));
+  afterAll(() => window.removeEventListener('popstate', router));
+
+  it('the back button asks; answered no, the router never hears of it and the page is returned to', () => {
+    window.history.replaceState({ idx: 3 }, '', '/so/e-1/edit');
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    confirm.mockReturnValue(false);
+    router.mockClear();
+    render(<Screen dirty />);
+    back('/so', 2);
+    expect(confirm).toHaveBeenCalledWith(MESSAGE);
+    expect(go).toHaveBeenCalledWith(1);
+    expect(router).not.toHaveBeenCalled();
+    // The return is a "popstate" too: nothing is asked of it, and the router does not hear it either.
+    back('/so/e-1/edit', 3);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(router).not.toHaveBeenCalled();
+    go.mockRestore();
+  });
+
+  it('the back button answered yes goes through to the router', () => {
+    window.history.replaceState({ idx: 3 }, '', '/so/e-1/edit');
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    confirm.mockReturnValue(true);
+    router.mockClear();
+    render(<Screen dirty />);
+    back('/so', 2);
+    expect(router).toHaveBeenCalledTimes(1);
+    expect(go).not.toHaveBeenCalled();
+    go.mockRestore();
+  });
+
+  it('a step of history that stays on the page, or with nothing unsaved, is not asked about', () => {
+    window.history.replaceState({ idx: 3 }, '', '/so/e-1/edit');
+    const { rerender } = render(<Screen dirty />);
+    back('/so/e-1/edit#history', 2);
+    rerender(<Screen dirty={false} />);
+    back('/so', 1);
+    expect(confirm).not.toHaveBeenCalled();
+  });
 
   it('a reload or closing the tab shows the question of the browser while something is unsaved', () => {
     render(<Screen dirty />);

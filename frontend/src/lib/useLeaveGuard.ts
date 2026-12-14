@@ -8,10 +8,14 @@ export function releaseLeaveGuard(): void {
   released = true;
 }
 
+/** The place of the current entry in the router's history; `undefined` outside it. */
+const historyIndex = (state: unknown): number | undefined => (state as { idx?: number } | null)?.idx;
+
 /**
  * Asks before a screen with unsaved changes is left (AC-107, BH-13). The app uses `<BrowserRouter>`, which has no
- * blocker, so the two ways out the screen does not own are caught here:
+ * blocker, so the ways out the screen does not own are caught here:
  * - a click on any link to another page of the app (the left menu, the breadcrumb, a link in the page) asks `message`;
+ * - the back and forward buttons, within the app, ask `message`; answered no, the browser is sent back to the screen;
  * - closing the tab or reloading shows the browser's own question, which cannot carry words of ours.
  * With nothing unsaved, nothing is installed and every way out goes straight through.
  */
@@ -42,11 +46,30 @@ export function useLeaveGuard(dirty: boolean, message: string): void {
         event.stopPropagation();
       }
     };
+    const path = window.location.pathname;
+    const index = historyIndex(window.history.state);
+    let returning = false;
+    const onPopState = (event: PopStateEvent) => {
+      // The return asked for below: the router never heard of the step, so it must not hear of the way back.
+      if (returning) {
+        returning = false;
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (window.location.pathname === path || window.confirm(message)) return;
+      event.stopImmediatePropagation();
+      returning = true;
+      const to = historyIndex(event.state);
+      window.history.go(index !== undefined && to !== undefined ? index - to : 1);
+    };
     window.addEventListener('beforeunload', onUnload);
+    // Capture phase of the window: before the router's own listener, which was installed first.
+    window.addEventListener('popstate', onPopState, true);
     // Capture phase: before the router's own handler of the link, which would navigate.
     document.addEventListener('click', onClick, true);
     return () => {
       window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('popstate', onPopState, true);
       document.removeEventListener('click', onClick, true);
     };
   }, [dirty, message]);
