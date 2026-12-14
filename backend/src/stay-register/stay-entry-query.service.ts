@@ -1306,6 +1306,8 @@ export class StayEntryQueryService {
         },
       },
     });
+    const shown = rows.slice(0, STAY_HISTORY_MAX);
+    const duplicates = await this.readableDuplicates(reader, entry, shown);
     return {
       items: shown.map((row) =>
         presentHistoryRow(
@@ -1313,7 +1315,11 @@ export class StayEntryQueryService {
           (cell) => mask.hides(entry.caseId, cell),
           duplicates,
         ),
+      ),
       truncated: rows.length > STAY_HISTORY_MAX,
+    };
+  }
+
   /**
    * The ids the history of `entry` may name as `duplicateOf` for this reader: the same rule as `duplicatesOf`: an entry
    * the reader reads, when they read the decision cells of both it and `entry` (BR-18, BR-15). Asked at read time, since
@@ -1351,10 +1357,4 @@ export class StayEntryQueryService {
       others.filter((other) => !hidesMatch(other.caseId)).map((o) => o.id),
     );
   }
-
-    };
-  }
 }
-    const shown = rows.slice(0, STAY_HISTORY_MAX);
-    const duplicates = await this.readableDuplicates(reader, entry, shown);
-      ),
