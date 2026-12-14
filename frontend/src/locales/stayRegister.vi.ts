@@ -391,6 +391,10 @@ export const stayRegister = {
     notEditable:
       'Bạn không được sửa bản ghi này (chưa có quyền sửa sổ, hoặc bản ghi ngoài phạm vi ghi của bạn) nên màn mở ở chế độ xem.',
     /** A restored entry (AC-40): read-only but for the note. */
+    /** What reads a cell that the server locks (`lockedFields`): the cell is read-only and this says how it changes. */
+    locked: {
+      governed: 'Đổi bằng hành động pháp lý tại Vụ án',
+    },
     restoredNoteOnly: 'Bản ghi đã phục hồi: chỉ còn sửa được Ghi chú, các ô khác giữ nguyên.',
     restore: 'Phục hồi',
     remove: {

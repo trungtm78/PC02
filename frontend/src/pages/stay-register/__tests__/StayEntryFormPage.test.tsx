@@ -83,6 +83,38 @@ function serveLookups(choices: ReturnType<typeof choicesBody> = choicesBody()) {
   });
 }
 
+/** The cells of the entry the server locks (`lockedFields`): what `GET /stay-register/entries/:id` answers with. */
+const ENTRY_CELLS = [
+  'crimeId',
+  'crimeAbbreviation',
+  'content',
+  'receivedOn',
+  'occurredOn',
+  'severity',
+  'assignmentDecisionNumber',
+  'assignmentDecisionDate',
+  'prosecutionDecisionNumber',
+  'prosecutionDecisionDate',
+  'decisionNumber',
+  'decisionDate',
+  'reasonCodes',
+  'legalBasisClause',
+  'legalBasisContent',
+  'fileStatusId',
+  'resolutionResultId',
+  'assignedTeamId',
+  'custodyOfficerId',
+  'note',
+];
+const GOVERNED = ['decisionNumber', 'decisionDate', 'reasonCodes', 'legalBasisClause', 'legalBasisContent'];
+const lockedBy = (status: string) =>
+  status !== 'RESTORED'
+    ? []
+    : [...ENTRY_CELLS.filter((cell) => cell !== 'note'), 'accused'].map((field) => ({
+        field,
+        reason: 'RESTORED',
+      }));
+
 function detail(over: Partial<StayEntryDetail> = {}): StayEntryDetail {
   return {
     id: 'e1',
@@ -151,6 +183,7 @@ function detail(over: Partial<StayEntryDetail> = {}): StayEntryDetail {
     sourceRecord: null,
     maskedCells: [],
     duplicates: [],
+    lockedFields: lockedBy(over.status ?? 'ACTIVE'),
     ...over,
   } as StayEntryDetail;
 }
@@ -2273,5 +2306,89 @@ describe('the tab of the history (AC-21)', () => {
     renderAt('/so-tam-dinh-chi/new');
     await screen.findByTestId('stay-form');
     expect(screen.queryByTestId('tab-history')).not.toBeInTheDocument();
+  });
+});
+
+describe('cells the server locks (BR-05, BR-20, BR-34; AC-40, AC-73)', () => {
+  const governed = GOVERNED.map((field) => ({ field, reason: 'GOVERNED_BY_CASE' }));
+  const CASE_LOCKED = { recordKind: CASE, caseId: 'c1', lockedFields: governed } as Partial<StayEntryDetail>;
+
+  it('a case under legal governance: the number, the date and the grounds are read-only and say how to change them (AC-73)', async () => {
+    stay.get.mockResolvedValue(detail(CASE_LOCKED));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    for (const cell of ['stay-decisionNumber', 'stay-decisionDate', 'stay-legalBasisClause', 'stay-legalBasisContent'])
+      expect(screen.getByTestId(cell)).toHaveAttribute('readonly');
+    for (const field of GOVERNED)
+      expect(screen.getByTestId(`stay-locked-${field}`)).toHaveTextContent(L.form.locked.governed);
+    expect(L.form.locked.governed).toBe('Đổi bằng hành động pháp lý tại Vụ án');
+    expect(screen.getByTestId('stay-content')).not.toHaveAttribute('readonly');
+    expect(screen.getByTestId('stay-note')).not.toHaveAttribute('readonly');
+    expect(screen.queryByTestId('stay-locked-content')).not.toBeInTheDocument();
+  });
+
+  it('the note is on the same screen in reading mode', async () => {
+    stay.get.mockResolvedValue(detail(CASE_LOCKED));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(screen.getByTestId('stay-locked-decisionNumber')).toHaveTextContent(L.form.locked.governed);
+  });
+
+  it('saving after another cell changed sends that cell and none of the locked ones', async () => {
+    stay.get.mockResolvedValue(detail(CASE_LOCKED));
+    stay.update.mockResolvedValue(detail(CASE_LOCKED));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    type('stay-note', 'ghi chú mới');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stay-save'));
+    });
+    expect(stay.update).toHaveBeenCalledWith('e1', { note: 'ghi chú mới' }, '2026-03-03T01:00:00.000Z');
+  });
+
+  it('an entry in force with nothing locked keeps every cell open and shows no note', async () => {
+    stay.get.mockResolvedValue(detail({ lockedFields: [] }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    expect(screen.getByTestId('stay-decisionNumber')).not.toHaveAttribute('readonly');
+    expect(screen.queryByTestId('stay-locked-decisionNumber')).not.toBeInTheDocument();
+  });
+
+  it.each(['EXPIRED', 'MOVED_TO_DISCONTINUATION', 'MERGED', 'RECONCILED'])(
+    'an entry ended as %s but not restored keeps its cells open: the server locks nothing of it (BR-05)',
+    async (status) => {
+      stay.get.mockResolvedValue(detail({ status } as never));
+      renderAt('/so-tam-dinh-chi/e1/edit');
+      await screen.findByTestId('stay-form');
+      expect(screen.queryByTestId('stay-restored-note-only')).not.toBeInTheDocument();
+      for (const cell of ['stay-content', 'stay-decisionNumber', 'stay-legalBasisClause'])
+        expect(screen.getByTestId(cell)).not.toHaveAttribute('readonly');
+    },
+  );
+
+  it('the server refusing a locked cell is worded, never shown as its code', async () => {
+    stay.get.mockResolvedValue(detail({ lockedFields: [] }));
+    stay.update.mockRejectedValue(refusal(409, 'STAY_ENTRY_RESTORED_NOTE_ONLY', [{ field: 'content' }]));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    type('stay-content', 'khác');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stay-save'));
+    });
+    expect(await screen.findByText(L.errors.STAY_ENTRY_RESTORED_NOTE_ONLY)).toBeInTheDocument();
+    expect(L.errors.STAY_ENTRY_RESTORED_NOTE_ONLY).toBe('Bản ghi đã phục hồi chỉ còn sửa được Ghi chú.');
+  });
+
+  it('an entry flagged "Thiếu thông tin" is saved when only another cell changes (AC-13)', async () => {
+    const flagged = detail({ missingInfo: true, source: 'EXCEL', decisionNumber: null, decisionDate: null, content: '' } as never);
+    stay.get.mockResolvedValue(flagged);
+    stay.update.mockResolvedValue(flagged);
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByTestId('stay-form');
+    type('stay-note', 'bổ sung sau');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stay-save'));
+    });
+    expect(stay.update).toHaveBeenCalledWith('e1', { note: 'bổ sung sau' }, '2026-03-03T01:00:00.000Z');
   });
 });

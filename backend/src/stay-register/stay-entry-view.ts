@@ -3,6 +3,8 @@ import type { DataScope } from '../auth/services/unit-scope.service';
 import type { StayCaseMask } from './stay-case-mask';
 import type { StayEntryDetail, StayListPage } from './stay-entry-query.service';
 import { describeStayRows, type StayRowReader } from './stay-list-rows';
+import { ENTRY_FIELDS } from './stay-entry-command.service';
+import { lockedFields } from './stay-locked-fields';
 import type { PendingAction } from './stay-pending-action';
 
 /** The record an entry is about, as its screen names and links it. */
@@ -89,8 +91,16 @@ export async function describeStayEntry(
   const columns: Partial<StayEntryDetail> = { ...entry };
   delete columns.incident;
   delete columns.case;
+  // What the form may not write (BR-05, BR-20): the one list the save refuses by.
+  const locked = lockedFields(
+    entry,
+    entry.case ? { kind: StayRecordKind.CASE } : null,
+    entry.case,
+    ENTRY_FIELDS,
+  );
   return {
     ...mask.apply(columns as Omit<StayEntryDetail, 'incident' | 'case'>),
+    lockedFields: locked,
     canEdit: can.edit,
     canDelete: can.delete,
     canRestore: can.restore,

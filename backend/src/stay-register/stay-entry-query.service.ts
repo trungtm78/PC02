@@ -362,7 +362,16 @@ const DETAIL_RELATIONS = {
   accused: { orderBy: { position: 'asc' } },
   incident: { select: { id: true, code: true, name: true, deletedAt: true } },
   case: {
-    select: { id: true, caseCode: true, name: true, deletedAt: true },
+    select: {
+      id: true,
+      caseCode: true,
+      name: true,
+      deletedAt: true,
+      // The marks of legal governance: what the form may not write (`lockedFields`, BR-20). Never sent as they are.
+      governanceRuleVersionId: true,
+      fieldDefinitionVersionId: true,
+      governanceRevision: true,
+    },
   },
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },

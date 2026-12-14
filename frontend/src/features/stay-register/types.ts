@@ -135,8 +135,22 @@ export interface StaySourceRecord {
   deleted: boolean;
 }
 
+/**
+ * Why a cell is read-only (`backend/src/stay-register/stay-locked-fields.ts`): the entry was restored (BR-05), or a legal
+ * action of its case owns the cell (BR-20, AC-73).
+ */
+export type StayLockReason = 'RESTORED' | 'GOVERNED_BY_CASE';
+
+export interface StayLockedField {
+  /** A cell of the form (its server name), or `accused` for the list of accused. */
+  field: string;
+  reason: StayLockReason;
+}
+
 /** What `GET /stay-register/entries/:id` adds to the entry. The answers of POST and PATCH do not carry it. */
 export interface StayEntryVerdict {
+  /** The cells no edit may write: the form shows them read-only, the save refuses them. Empty for an entry that is free. */
+  lockedFields: StayLockedField[];
   /** The role may edit this register and this entry is within the person's write reach. */
   canEdit: boolean;
   canDelete: boolean;

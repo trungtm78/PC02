@@ -219,16 +219,6 @@ export function isGovernedCell(field: string): boolean {
   return GOVERNED_CELLS.has(field);
 }
 
-/** Refuses the cells among `changed` that the register may not change on an entry of a governed case. */
-export function assertGovernedCellsKept(changed: readonly string[]): void {
-  const refused = changed.filter((field) => GOVERNED_CELLS.has(field));
-  if (refused.length > 0)
-    throw new StayRuleError(
-      STAY_ERROR.DECISION_GOVERNED_BY_CASE,
-      ...refused.map((field) => ({ field })),
-    );
-}
-
 /**
  * BR-12: a discontinuation by expiry takes neither of the facts the limitation is computed from. Sent with it, they
  * would move the limitation that the recorded evaluation judged, on the entry and on the case it writes. Judged on what

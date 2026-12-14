@@ -53,7 +53,6 @@ import {
 import {
   assertCanDelete,
   assertDecisionDateNotFuture,
-  assertGovernedCellsKept,
   assertKnownDirectoryEntry,
   assertRegisterAcceptsRecord,
   assertRequiredOnSave,
@@ -69,6 +68,7 @@ import {
   type StaySanityField,
   type StaySanityInput,
 } from './stay-entry.rules';
+import { assertLockedFieldsKept, lockedFields } from './stay-locked-fields';
 import {
   STAY_AUDIT,
   STAY_CHANGE_KIND,
@@ -618,23 +618,6 @@ function snapshotKeyOf(entry: StayEntry): string | null {
   return typeof snapshot.requestKey === 'string' ? snapshot.requestKey : null;
 }
 
-/**
- * BR-05, AC-40: a restored entry keeps every cell but the note. The cells changed otherwise are refused, one detail
- * each (the one place that code is raised).
- */
-function assertRestoredKeepsCells(
-  entry: StayEntry,
-  changed: readonly (EntryField | 'accused')[],
-): void {
-  if (entry.status !== StayEntryStatus.RESTORED) return;
-  const refused = changed.filter((field) => field !== 'note');
-  if (refused.length > 0)
-    throw new StayRuleError(
-      STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY,
-      ...refused.map((field) => ({ field })),
-    );
-}
-
 /** BR-20: re-exported, the review service compares the stamp with it too. */
 export { assertSameStamp };
 
@@ -894,24 +877,30 @@ export class StayEntryCommandService {
           ? null
           : await this.planAccusedSave(tx, entry, input.accused, mask, now);
       if (changed.length === 0 && accusedPlan === null) return entry;
-      assertRestoredKeepsCells(entry, [
-        ...changed,
-        ...(accusedPlan === null ? [] : (['accused'] as const)),
-      ]);
+      // What a restored entry, or a case under legal governance, keeps from this edit (BR-05, BR-20): the same
+      // list the detail hands the form. Read under the lock of the case taken above: an adoption committed before it is seen.
+      const linked =
+        entry.caseId === null
+          ? null
+          : await tx.case.findUniqueOrThrow({
+              where: { id: entry.caseId },
+              select: {
+                governanceRuleVersionId: true,
+                fieldDefinitionVersionId: true,
+                governanceRevision: true,
+              },
+            });
+      assertLockedFieldsKept(
+        lockedFields(
+          entry,
+          linked === null ? null : { kind: StayRecordKind.CASE },
+          linked,
+          ENTRY_FIELDS,
+        ),
+        [...changed, ...(accusedPlan === null ? [] : ['accused'])],
+      );
       if (changed.length === 0 && accusedPlan !== null)
         return this.saveAccusedOnly(tx, actor, entry, accusedPlan, now);
-      if (entry.caseId !== null) {
-        // Read under the lock of the case taken above: an adoption committed before it is seen.
-        const linked = await tx.case.findUniqueOrThrow({
-          where: { id: entry.caseId },
-          select: {
-            governanceRuleVersionId: true,
-            fieldDefinitionVersionId: true,
-            governanceRevision: true,
-          },
-        });
-        if (isCaseUnderGovernance(linked)) assertGovernedCellsKept(changed);
-      }
       const after: EntryValues = {
         ...pick(entry, ENTRY_FIELDS),
         ...pick(given as EntryValues, changed),

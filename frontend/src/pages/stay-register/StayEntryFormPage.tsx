@@ -204,7 +204,21 @@ function previousStatusName({ recordKind, previousStatus }: StayEntryDetail): st
 }
 
 /** A cell typed into (text, day, long text): a label with its * and the error right under it. */
-function Cell({ field, label, required, error, children }: { field: StayFormField; label: string; required: boolean; error?: string; children: ReactNode }) {
+function Cell({
+  field,
+  label,
+  required,
+  error,
+  note,
+  children,
+}: {
+  field: StayFormField;
+  label: string;
+  required: boolean;
+  error?: string;
+  note?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div data-testid={`stay-field-${field}`}>
       <label className="block">
@@ -215,6 +229,7 @@ function Cell({ field, label, required, error, children }: { field: StayFormFiel
         {children}
       </label>
       {error && <p className={FIELD_ERROR_TEXT}>{error}</p>}
+      {note}
     </div>
   );
 }
@@ -254,12 +269,24 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const mode: StayFormMode = refused ? 'view' : asked;
   const editing = mode !== 'view';
   const masked: readonly string[] = detail?.maskedCells ?? [];
-  // BR-05, AC-40: a restored entry keeps every cell but the note (the server refuses the others).
+  // The cells the server locks, and why (BR-05, BR-20): it refuses a save that writes one, so the form shows each
+  // read-only. A restored entry has every cell but the note locked (AC-40).
+  const locks = useMemo(() => new Map((detail?.lockedFields ?? []).map(({ field, reason }) => [field, reason])), [detail]);
   const restored = detail?.status === StayEntryStatus.RESTORED;
-  const editable = (field: StayFormField) => editing && (!restored || field === 'note');
+  const accusedLocked = locks.has('accused');
+  // Set when every cell but the note is locked (the list of accused is locked with them): why, for the line that says so.
+  const noteOnly = locks.get('accused') ?? null;
+  const editable = (field: StayFormField) => editing && !locks.has(field);
+  /** The line under a cell a legal action of the case owns (AC-73); a cell locked for another reason needs no line of its own. */
+  const lockNote = (field: StayFormField) =>
+    locks.get(field) === 'GOVERNED_BY_CASE' ? (
+      <p data-testid={`stay-locked-${field}`} className="mt-1 text-xs text-slate-600">
+        {L.form.locked.governed}
+      </p>
+    ) : null;
   const hiddenAccused = useMemo(() => hiddenAccusedColumns(detail?.maskedCells ?? []), [detail]);
   // The people of the case, to choose the accused from: asked only while the list can be edited.
-  const accusedSubjects = useAccusedSubjects(detail?.caseId, editing && !restored);
+  const accusedSubjects = useAccusedSubjects(detail?.caseId, editing && !accusedLocked);
 
   const choices = useStayRegisterChoices(register);
   const writableUnits = choices.data?.writableUnits ?? [];
@@ -542,7 +569,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       maxLength: STAY_MAX_LENGTH[field],
     };
     return (
-      <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]}>
+      <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]} note={lockNote(field)}>
         {multiline ? <textarea rows={3} className={TEXTAREA_BASE} {...props} /> : <input type="text" className={INPUT_BASE} {...props} />}
       </Cell>
     );
@@ -551,7 +578,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
     masked.includes(field) ? (
       restrictedCell(field)
     ) : (
-    <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]}>
+    <Cell field={field} label={labelOf(field, register)} required={REQUIRED.has(field)} error={errors[field]} note={lockNote(field)}>
       <input
         type="date"
         data-testid={`stay-${field}`}
@@ -684,7 +711,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
             ))}
         </div>
       )}
-      {editing && restored && (
+      {editing && noteOnly === 'RESTORED' && (
         <p
           data-testid="stay-restored-note-only"
           className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
@@ -865,6 +892,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
                   disabled={!editable('reasonCodes')}
                   onChange={(value) => set('reasonCodes', value)}
                 />
+                {lockNote('reasonCodes')}
               </div>
             )}
             {text('legalBasisClause')}
@@ -880,7 +908,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               <h2 id="stay-section-accused" className="text-base font-semibold text-slate-800">
                 {L.form.sections.accused}
               </h2>
-              {restored && editing && (
+              {accusedLocked && editing && (
                 <p data-testid="stay-accused-restored" className="text-sm text-slate-600">
                   {L.form.accused.restoredReadOnly}
                 </p>
@@ -894,7 +922,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
                 register={register}
                 rows={accused}
                 onChange={setAccused}
-                editable={editing && !restored}
+                editable={editing && !accusedLocked}
                 hidden={hiddenAccused}
                 errors={accusedErrors}
                 subjects={accusedSubjects}
