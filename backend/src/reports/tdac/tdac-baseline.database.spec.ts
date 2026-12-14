@@ -711,7 +711,6 @@ run('TĐC report and Phụ lục 1-6 baseline, on PostgreSQL', () => {
       );
     const entry = () =>
       scratch.db.stayEntry.findUniqueOrThrow({ where: { id: entryId } });
-    const actor = () => ({ id: fx.officerId, ipAddress: '10.0.0.7', userAgent: 'jest' });
 
     beforeAll(async () => {
       const { db } = scratch;

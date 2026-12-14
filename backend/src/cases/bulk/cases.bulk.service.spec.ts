@@ -9,10 +9,14 @@ import type { Response } from 'express';
 const snapshotDate = new Date('2026-10-06T00:00:00Z');
 function governanceFixture() {
   return {
-    featureFlag: { findUnique: async () => ({ enabled: false }) },
-    team: { findFirst: jest.fn().mockResolvedValue({ id: 'team-A', isActive: true }) },
+    featureFlag: { findUnique: () => Promise.resolve({ enabled: false }) },
+    team: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'team-A', isActive: true }),
+    },
     userTeam: {
-      findFirst: jest.fn().mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
     },
     caseFieldDefinitionVersion: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -58,18 +62,20 @@ function governanceFixture() {
   };
 }
 function parentFixture() {
-  return jest.fn(async ({ where }: { where: { id: string } }) => ({
-    id: where.id,
-    status: 'TIEP_NHAN',
-    sensitivity: 'NORMAL',
-    metadata: null,
-    deletedAt: null,
-    intakeStage: null,
-    governanceRevision: 0,
-    assignedTeamId: null,
-    investigatorId: null,
-    updatedAt: snapshotDate,
-  }));
+  return jest.fn(({ where }: { where: { id: string } }) =>
+    Promise.resolve({
+      id: where.id,
+      status: 'TIEP_NHAN',
+      sensitivity: 'NORMAL',
+      metadata: null,
+      deletedAt: null,
+      intakeStage: null,
+      governanceRevision: 0,
+      assignedTeamId: null,
+      investigatorId: null,
+      updatedAt: snapshotDate,
+    }),
+  );
 }
 type MockTransaction = {
   case: { update: jest.Mock; findFirst?: jest.Mock };
@@ -228,10 +234,10 @@ describe('CasesBulkService.bulkAssign — v0.48 B3a', () => {
   });
   it('flag-on bulk assignment rejects cross-team transfer and omitted Case versions before update', async () => {
     const update = jest.fn();
-    mockPrisma.$transaction.mockImplementation((cb: any) =>
+    mockPrisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
       cb({
         ...governanceFixture(),
-        featureFlag: { findUnique: async () => ({ enabled: true }) },
+        featureFlag: { findUnique: () => Promise.resolve({ enabled: true }) },
         team: mockPrisma.team,
         userTeam: mockPrisma.userTeam,
         case: {

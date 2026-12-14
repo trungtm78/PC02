@@ -1261,13 +1261,19 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
 
     it('a team that was stopped keeps its entries: the row and the detail still name it, with the status the screens say "(đã ngừng)" by (E-05, AC-110)', async () => {
       const stopped = await db.team.create({
-        data: { code: `${tag}-STOP`, name: `${tag} stopped`, status: 'INACTIVE' },
+        data: {
+          code: `${tag}-STOP`,
+          name: `${tag} stopped`,
+          status: 'INACTIVE',
+        },
       });
       const made = await entry('SUSPENSION', 'stopped-team', {
         assignedTeamId: stopped.id,
       });
       try {
-        expect((await row(`${tag}-SUSPENSION-stopped-team`)).assignedTeam).toEqual({
+        expect(
+          (await row(`${tag}-SUSPENSION-stopped-team`)).assignedTeam,
+        ).toEqual({
           name: `${tag} stopped`,
           status: 'INACTIVE',
         });
@@ -2137,7 +2143,9 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
             },
             NOW,
           );
-          names.push(...served.items.map((r) => r.code.slice(dscPrefix.length)));
+          names.push(
+            ...served.items.map((r) => r.code.slice(dscPrefix.length)),
+          );
           if (served.items.length < served.pageSize) return names;
         }
       };
@@ -2257,12 +2265,12 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       it('"Còn thời hiệu" and "Đã hết thời hiệu" are the ACTIVE entries by their last day, a day that is today still running', async () => {
         const filterOf = async (key: string) =>
           (await stats()).cards.find((card) => card.key === key)!.filter!;
-        expect(
-          sorted(await dscListed(await filterOf('running'))),
-        ).toEqual(sorted(['run-far', 'run-today', 'run-linked']));
-        expect(
-          sorted(await dscListed(await filterOf('expired'))),
-        ).toEqual(sorted(['exp-yesterday', 'exp-old']));
+        expect(sorted(await dscListed(await filterOf('running')))).toEqual(
+          sorted(['run-far', 'run-today', 'run-linked']),
+        );
+        expect(sorted(await dscListed(await filterOf('expired')))).toEqual(
+          sorted(['exp-yesterday', 'exp-old']),
+        );
       });
 
       it('"Không áp dụng thời hiệu" and an entry without a date are in neither limitation card', async () => {
@@ -2302,7 +2310,8 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
           const served = await stats(query);
           for (const card of served.cards) {
             const rest: Partial<StayListQuery> = { ...query };
-            for (const dimension of STAY_CARD_DIMENSIONS) delete rest[dimension];
+            for (const dimension of STAY_CARD_DIMENSIONS)
+              delete rest[dimension];
             expect({
               key: card.key,
               count: card.count,

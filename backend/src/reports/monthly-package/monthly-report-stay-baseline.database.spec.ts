@@ -606,8 +606,7 @@ run('Monthly report package baseline, on PostgreSQL', () => {
         ),
       );
 
-      const after = (await build([fx.teams.a, fx.teams.b])).snapshot
-        .appendices;
+      const after = (await build([fx.teams.a, fx.teams.b])).snapshot.appendices;
       expect(shapeOf(after)).toEqual(before);
     });
   });
