@@ -3054,6 +3054,71 @@ export class CasesService {
   }
 
   // ─────────────────────────────────────────────
+  // CREATE FROM A REGISTER ENTRY (BR-17)
+  // ─────────────────────────────────────────────
+  /**
+   * "Tạo hồ sơ mới" of the stay registers (BR-17): the case an entry that has none is restored through, created in the
+   * status of its register (Tạm đình chỉ / Đình chỉ) in the caller's transaction, with the next code of the case counter
+   * and the entry's data filled in. The one exception to `POST /cases` refusing those statuses (BR-40): the register
+   * attaches the entry to the case before the transaction ends, so no case is ever left in the phase without its entry.
+   * It never passes through a request body.
+   */
+  async createForStayEntry(
+    tx: PrismaTx,
+    seed: {
+      register: StayRegisterKind;
+      name: string;
+      description: string | null;
+      severity: Case['capDoToiPham'];
+      occurredOn: Date | null;
+      receivedOn: Date | null;
+      assignedTeamId: string | null;
+      investigatorId: string | null;
+      decisionNumber: string | null;
+      decisionDate: Date | null;
+    },
+    actorId: string,
+  ): Promise<{ id: string; caseCode: string }> {
+    const suspended = seed.register === StayRegisterKind.SUSPENSION;
+    const committed = await this.docNums.commitWithTx(
+      'CASE',
+      { userId: actorId },
+      tx,
+    );
+    const created = await tx.case.create({
+      data: {
+        caseCode: committed.number,
+        name: seed.name,
+        status: suspended ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI,
+        caseProvenance: CaseProvenance.OTHER_LEGAL_SOURCE,
+        createdById: actorId,
+        moTaChiTiet: seed.description,
+        capDoToiPham: seed.severity,
+        ngayXayRa: seed.occurredOn,
+        receiveDate: seed.receivedOn,
+        assignedTeamId: seed.assignedTeamId,
+        investigatorId: seed.investigatorId,
+        ...(suspended
+          ? {
+              soQuyetDinhTamDinhChi: seed.decisionNumber,
+              ngayTamDinhChi: seed.decisionDate,
+            }
+          : {
+              soQDDinhChiVuAn: seed.decisionNumber,
+              ngayDinhChiVuAn: seed.decisionDate,
+            }),
+      },
+      select: { id: true, caseCode: true },
+    });
+    await tx.documentNumberLog.update({
+      where: { id: committed.logId },
+      data: { documentId: created.id },
+    });
+    await this.processingOutbox?.enqueue(tx, 'CASE', created.id, 'CREATED');
+    return { id: created.id, caseCode: created.caseCode ?? committed.number };
+  }
+
+  // ─────────────────────────────────────────────
   // UPDATE
   // ─────────────────────────────────────────────
   async update(

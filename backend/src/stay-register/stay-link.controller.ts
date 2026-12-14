@@ -27,6 +27,7 @@ import {
   MergeComparisonQueryDto,
   MergeStayEntryDto,
 } from './dto/stay-link.dto';
+import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
 import { stayCaseMask } from './stay-case-mask';
 import {
   registerSubjectOf,
@@ -38,6 +39,11 @@ import type { StayActor } from './stay-register.service';
 const EDIT_EITHER_REGISTER = RequireAnyPermissions(
   { action: 'edit', subject: 'SuspensionEntry' },
   { action: 'edit', subject: 'DiscontinuationEntry' },
+);
+
+const RESTORE_EITHER_REGISTER = RequireAnyPermissions(
+  { action: 'restore', subject: 'SuspensionEntry' },
+  { action: 'restore', subject: 'DiscontinuationEntry' },
 );
 
 /**
@@ -135,6 +141,49 @@ export class StayLinkController {
       merged: await this.shown(user, done.merged),
       target: await this.shown(user, done.target),
     };
+  }
+
+  /**
+   * "Tạo hồ sơ mới từ bản ghi này" (BR-17, AC-39): restores an entry that has no record by making one. `restore` of the
+   * register and the right to create the kind of record (`write`, as `POST /incidents` and `POST /cases` ask); without
+   * it the person is told no (the screen does not offer the choice).
+   */
+  @Post('restore-new-record')
+  @HttpCode(HttpStatus.OK)
+  @RESTORE_EITHER_REGISTER
+  async restoreNew(
+    @Param('id') id: string,
+    @Body() body: RestoreStayEntryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const { register, recordKind } = await this.queries.detail(
+      { id: user.id },
+      id,
+    );
+    const [restores, creates] = await Promise.all([
+      this.governance.hasEntityPermission(
+        this.prisma,
+        user.id,
+        registerSubjectOf(register),
+        'restore',
+      ),
+      this.governance.hasEntityPermission(
+        this.prisma,
+        user.id,
+        recordKind === StayRecordKind.INCIDENT ? 'Incident' : 'Case',
+        'write',
+      ),
+    ]);
+    if (!restores || !creates)
+      throw new ForbiddenException('Insufficient permissions');
+    const done = await this.links.restoreWithNewRecord(
+      actorOf(user, req),
+      scopeOf(req),
+      id,
+      body,
+    );
+    return { ...done, entry: await this.shown(user, done.entry) };
   }
 
   /** `edit` of the register of the entry and of the kind of record it is about; the entry is read under the read policy first. */

@@ -1,11 +1,11 @@
 import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import {
   IncidentIntakeStage,
+  IncidentStatus,
   Prisma,
   StayEntryStatus,
   StayRecordKind,
   type CaseStatus,
-  type IncidentStatus,
   type StayEntry,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -20,10 +20,14 @@ import {
   stayCaseMask,
   type StayCaseMask,
 } from './stay-case-mask';
+import { StayCaseActionService } from './stay-case-action.service';
 import {
   assertCustodyInReach,
   ENTRY_FIELDS,
   reachableEntry,
+  StayEntryCommandService,
+  type RestoreCaseEntryResult,
+  type RestoreStayEntryInput,
 } from './stay-entry-command.service';
 import {
   entryNotFound,
@@ -32,6 +36,8 @@ import {
 } from './stay-entry-query.service';
 import { assertSameStamp } from './stay-entry-stamp';
 import {
+  assertFieldsFilled,
+  assertSanity,
   entryFlags,
   isCaseUnderGovernance,
   transitionTarget,
@@ -62,6 +68,7 @@ import {
   lockIncident,
   refuseMissingRecord,
   refuseSecondActive,
+  StayRegisterService,
   type StayActor,
 } from './stay-register.service';
 
@@ -140,6 +147,17 @@ interface PickerRow {
   >[];
 }
 
+/** What "Tạo hồ sơ mới" did (WIRE FORMAT): the entry as it is now, the record made, and where the restoration stands. */
+export interface RestoreWithNewRecordResult {
+  /** `RESTORED`, or `ACTION_DRAFTED` for a case under legal actions (the entry stays ACTIVE). */
+  outcome: 'RESTORED' | 'ACTION_DRAFTED';
+  entry: StayEntry;
+  record: { kind: StayRecordKind; id: string; code: string };
+  /** The status the incident came back to; `null` for a case. */
+  status: string | null;
+  action: RestoreCaseEntryResult['action'];
+}
+
 /** The record as the attachment reads it, whichever kind it is. */
 interface HostRecord {
   kind: StayRecordKind;
@@ -188,6 +206,31 @@ function historyCell(
   return plain(value) ?? Prisma.DbNull;
 }
 
+/** The data of the record made for an entry: the entry's own, named by its content (its code when it has none). */
+function seedOf(entry: StayEntry) {
+  const text = (entry.content ?? '').trim();
+  return {
+    name: text.split(/\r?\n/)[0].slice(0, 200).trim() || entry.code,
+    description: text || null,
+    severity: entry.severity,
+    occurredOn: entry.occurredOn,
+    receivedOn: entry.receivedOn,
+    assignedTeamId: entry.assignedTeamId,
+    investigatorId: entry.custodyOfficerId,
+    decisionNumber: entry.decisionNumber,
+    decisionDate: entry.decisionDate,
+  };
+}
+
+/** The calendar day a restoration was typed with (`YYYY-MM-DD`); anything else is handed on as an invalid date. */
+function restoreDay(value: string | null | undefined): Date | null {
+  const text = value?.trim();
+  if (!text) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? new Date(`${text}T00:00:00.000Z`)
+    : new Date(Number.NaN);
+}
+
 const dayText = (value: Date | null): string | null =>
   value ? value.toISOString().slice(0, 10) : null;
 
@@ -208,6 +251,9 @@ export class StayLinkService {
     private readonly audit: AuditService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
     @Optional() private readonly alerts?: StayAlertDispatchService,
+    @Optional() private readonly door?: StayRegisterService,
+    @Optional() private readonly commands?: StayEntryCommandService,
+    @Optional() private readonly records?: StayCaseActionService,
   ) {}
 
   private get limitation(): StayLimitationService {
@@ -430,109 +476,312 @@ export class StayLinkService {
       );
       transitionTarget(factsOf(entry), 'ATTACH');
       await this.assertHostTakesEntry(tx, actor, scope, entry, host);
-      const holder = await tx.stayEntry.findFirst({
-        where: { ...keyOf(host), status: StayEntryStatus.ACTIVE },
-        select: { id: true, code: true },
-      });
-      if (holder) refuseSecondActive(holder);
+      return this.writeAttachment(tx, actor, entry, host, now);
+    });
+    await this.alerts?.runAfterCommand([result.entry.id]);
+    return result;
+  }
 
-      const previousStatus = await this.statusBefore(tx, host);
-      const shared = sharedValuesOnAttach(
+  /**
+   * The writes of an attachment, once the entry and the record are locked and judged: the same for "Gắn hồ sơ gốc" and for
+   * the record "Tạo hồ sơ mới" has just made (BR-17).
+   */
+  private async writeAttachment(
+    tx: Tx,
+    actor: StayActor,
+    entry: StayEntry,
+    host: HostRecord,
+    now: Date,
+  ): Promise<AttachStayEntryResult> {
+    const holder = await tx.stayEntry.findFirst({
+      where: { ...keyOf(host), status: StayEntryStatus.ACTIVE },
+      select: { id: true, code: true },
+    });
+    if (holder) refuseSecondActive(holder);
+
+    const previousStatus = await this.statusBefore(tx, host);
+    const shared = sharedValuesOnAttach(
+      {
+        severity: entry.severity,
+        occurredOn: entry.occurredOn,
+        receivedOn: entry.receivedOn,
+      },
+      host.shared,
+    );
+    const limitation = await this.limitation.limitationFor(tx, shared, entry);
+    const after = {
+      ...shared,
+      limitationEndsOn: limitation.limitationEndsOn,
+      limitationMode: limitation.limitationMode,
+    };
+    const changed = (
+      [...SHARED_CELLS, 'limitationEndsOn', 'limitationMode'] as const
+    ).filter((cell) => !same(entry[cell], after[cell]));
+    const updated = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: {
+        ...keyOf(host),
+        everLinked: true,
+        previousStatus: previousStatus ?? entry.previousStatus,
+        ...Object.fromEntries(changed.map((cell) => [cell, after[cell]])),
+      },
+    });
+    await tx.stayEntryChange.createMany({
+      data: [
+        ...changed.map((cell) => ({
+          entryId: entry.id,
+          kind: STAY_CHANGE_KIND.UPDATE,
+          field: cell,
+          oldValue: historyCell(entry[cell]),
+          newValue: historyCell(after[cell]),
+          changedById: actor.id,
+        })),
         {
-          severity: entry.severity,
-          occurredOn: entry.occurredOn,
-          receivedOn: entry.receivedOn,
-        },
-        host.shared,
-      );
-      const limitation = await this.limitation.limitationFor(tx, shared, entry);
-      const after = {
-        ...shared,
-        limitationEndsOn: limitation.limitationEndsOn,
-        limitationMode: limitation.limitationMode,
-      };
-      const changed = (
-        [...SHARED_CELLS, 'limitationEndsOn', 'limitationMode'] as const
-      ).filter((cell) => !same(entry[cell], after[cell]));
-      const updated = await tx.stayEntry.update({
-        where: { id: entry.id },
-        data: {
-          ...keyOf(host),
-          everLinked: true,
-          previousStatus: previousStatus ?? entry.previousStatus,
-          ...Object.fromEntries(changed.map((cell) => [cell, after[cell]])),
-        },
-      });
-      await tx.stayEntryChange.createMany({
-        data: [
-          ...changed.map((cell) => ({
-            entryId: entry.id,
-            kind: STAY_CHANGE_KIND.UPDATE,
-            field: cell,
-            oldValue: historyCell(entry[cell]),
-            newValue: historyCell(after[cell]),
-            changedById: actor.id,
-          })),
-          {
-            entryId: entry.id,
-            kind: STAY_CHANGE_KIND.ATTACH,
-            oldValue: Prisma.DbNull,
-            newValue: {
-              recordKind: host.kind,
-              recordId: host.id,
-              recordCode: host.code,
-              previousStatus,
-              recordLimitationEndsOn: dayText(host.limitation),
-            },
-            changedById: actor.id,
-          },
-        ],
-      });
-      await this.audit.log(
-        {
-          userId: actor.id,
-          action: STAY_AUDIT.ENTRY_ATTACHED,
-          subject: registerSubjectOf(entry.register),
-          subjectId: entry.id,
-          metadata: {
-            code: entry.code,
-            register: entry.register,
+          entryId: entry.id,
+          kind: STAY_CHANGE_KIND.ATTACH,
+          oldValue: Prisma.DbNull,
+          newValue: {
             recordKind: host.kind,
             recordId: host.id,
+            recordCode: host.code,
             previousStatus,
+            recordLimitationEndsOn: dayText(host.limitation),
           },
-          ipAddress: actor.ipAddress,
-          userAgent: actor.userAgent,
+          changedById: actor.id,
         },
+      ],
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_ATTACHED,
+        subject: registerSubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: {
+          code: entry.code,
+          register: entry.register,
+          recordKind: host.kind,
+          recordId: host.id,
+          previousStatus,
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    // BR-12: the limitation may have moved to a day still running: the confirmation of its expiry goes with it.
+    const cleared =
+      (await clearUnsettledExpiry(
         tx,
-      );
-      // BR-12: the limitation may have moved to a day still running: the confirmation of its expiry goes with it.
-      const cleared =
-        (await clearUnsettledExpiry(
-          tx,
-          this.audit,
-          entry,
-          limitation,
-          actor,
-          now,
-        )) ?? updated;
-      // BR-34: the record takes what it lacked, and its legacy limitation column follows the entry.
-      await this.limitation.pushToRecord(
-        tx,
-        cleared,
-        [...SHARED_CELLS, 'limitationEndsOn', 'limitationMode'],
+        this.audit,
+        entry,
+        limitation,
         actor,
-        entry.limitationEndsOn,
+        now,
+      )) ?? updated;
+    // BR-34: the record takes what it lacked, and its legacy limitation column follows the entry.
+    await this.limitation.pushToRecord(
+      tx,
+      cleared,
+      [...SHARED_CELLS, 'limitationEndsOn', 'limitationMode'],
+      actor,
+      entry.limitationEndsOn,
+    );
+    return {
+      entry: await tx.stayEntry.findUniqueOrThrow({
+        where: { id: entry.id },
+      }),
+      record: { kind: host.kind, id: host.id, code: host.code },
+    };
+  }
+
+  // ── "Tạo hồ sơ mới" (BR-17) ────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Restoring an entry that has no record by making one (BR-17, AC-39). The person needs the right to create the kind
+   * of record (the route asks) and the record's data is the entry's, with the next code of its counter.
+   *
+   * An incident: in ONE transaction the incident is created in Tạm đình chỉ, the entry is attached and restored, and the
+   * incident ends in Đang xác minh; a failure anywhere leaves nothing behind. A case: in one transaction the case is
+   * created in Tạm đình chỉ / Đình chỉ with the entry attached and still ACTIVE, then the restoration goes on as for
+   * any case (its own edit, or the draft of the legal action when the case is under legal actions). What a restoration
+   * can refuse for its own fields is judged BEFORE the case is made.
+   */
+  async restoreWithNewRecord(
+    actor: StayActor,
+    scope: Scope,
+    entryId: string,
+    input: RestoreStayEntryInput,
+    now: Date = new Date(),
+  ): Promise<RestoreWithNewRecordResult> {
+    const records = this.records;
+    if (!records)
+      throw new Error(
+        'StayLinkService.restoreWithNewRecord needs StayCaseActionService',
+      );
+    const probe = await this.prisma.stayEntry.findUnique({
+      where: { id: entryId },
+      select: { recordKind: true, register: true },
+    });
+    if (!probe) entryNotFound();
+    if (probe.recordKind === StayRecordKind.CASE) {
+      const door = this.commands;
+      if (!door)
+        throw new Error(
+          'StayLinkService.restoreWithNewRecord needs StayEntryCommandService',
+        );
+      const made = await this.prisma.$transaction(async (tx) => {
+        const entry = await this.lockedUnattached(
+          tx,
+          actor,
+          scope,
+          entryId,
+          input,
+          now,
+        );
+        const created = await records.createCase(
+          tx,
+          { register: entry.register, ...seedOf(entry) },
+          actor.id,
+        );
+        const host = await this.lockHost(tx, StayRecordKind.CASE, created.id);
+        await this.audit.log(this.createdLine(actor, entry, host), tx);
+        return this.writeAttachment(tx, actor, entry, host, now);
+      });
+      const restored: RestoreCaseEntryResult = await door.restoreCase(
+        actor,
+        scope,
+        entryId,
+        { ...input, expectedUpdatedAt: made.entry.updatedAt },
+        now,
       );
       return {
-        entry: await tx.stayEntry.findUniqueOrThrow({
-          where: { id: entry.id },
-        }),
-        record: { kind: host.kind, id: host.id, code: host.code },
+        outcome: restored.outcome,
+        entry: restored.entry,
+        record: made.record,
+        status: null,
+        action: restored.action,
+      };
+    }
+    const door = this.door;
+    if (!door)
+      throw new Error(
+        'StayLinkService.restoreWithNewRecord needs StayRegisterService',
+      );
+    const result = await this.prisma.$transaction(async (tx) => {
+      const entry = await this.lockedUnattached(
+        tx,
+        actor,
+        scope,
+        entryId,
+        input,
+        now,
+      );
+      const created = await records.createIncident(tx, seedOf(entry), actor.id);
+      const host = await this.lockHost(tx, StayRecordKind.INCIDENT, created.id);
+      await this.audit.log(this.createdLine(actor, entry, host), tx);
+      const attached = await this.writeAttachment(tx, actor, entry, host, now);
+      const restored = await door.restoreIncident(
+        tx,
+        {
+          incidentId: host.id,
+          entryId: entry.id,
+          expectedEntryUpdatedAt: attached.entry.updatedAt,
+          requestKey: input.requestKey?.trim() || null,
+          restoreDecisionNumber: input.restoreDecisionNumber,
+          restoreDecisionDate: restoreDay(input.restoreDecisionDate),
+          restoreBasis: input.restoreBasis,
+          restoreResult: input.restoreResult as never,
+          // A record made now has no status before: it comes back to the first status of a verified incident (BR-17).
+          chosenStatus: IncidentStatus.DANG_XAC_MINH,
+        },
+        actor,
+        now,
+      );
+      return {
+        outcome: 'RESTORED' as const,
+        entry: restored.entry,
+        record: attached.record,
+        status: restored.status as string,
+        action: null,
       };
     });
     await this.alerts?.runAfterCommand([result.entry.id]);
     return result;
+  }
+
+  /**
+   * The entry of "Tạo hồ sơ mới", locked, ACTIVE, with no record, its stamp the one the person saw, the restoration it
+   * is asked for typed and sane, and the record it will have within what the person may change.
+   */
+  private async lockedUnattached(
+    tx: Tx,
+    actor: StayActor,
+    scope: Scope,
+    entryId: string,
+    input: RestoreStayEntryInput,
+    now: Date,
+  ): Promise<StayEntry> {
+    const entry = await reachableEntry(
+      this.prisma,
+      tx,
+      actor,
+      scope,
+      entryId,
+      'restore',
+      true,
+    );
+    assertSameStamp(entry, input.expectedUpdatedAt);
+    transitionTarget(factsOf(entry), 'ATTACH');
+    const date = restoreDay(input.restoreDecisionDate);
+    assertFieldsFilled(
+      {
+        restoreDecisionNumber: input.restoreDecisionNumber?.trim(),
+        restoreDecisionDate: date,
+        restoreBasis: input.restoreBasis?.trim(),
+      },
+      ['restoreDecisionNumber', 'restoreDecisionDate', 'restoreBasis'],
+    );
+    assertSanity(
+      { decisionNumber: input.restoreDecisionNumber, decisionDate: date },
+      {
+        today: now,
+        changed: ['decisionNumber', 'decisionDate'],
+        decisionNumberField: 'restoreDecisionNumber',
+      },
+    );
+    if (
+      !recordInScope(
+        {
+          assignedTeamId: entry.assignedTeamId,
+          ownerId: entry.custodyOfficerId,
+        },
+        scope,
+        'write',
+        entry.recordKind === StayRecordKind.INCIDENT ? 'Incident' : 'Case',
+      )
+    )
+      throw new ForbiddenException('Insufficient permissions');
+    return entry;
+  }
+
+  /** The audit line of a record made for an entry: which record, never its content (BR-24). */
+  private createdLine(actor: StayActor, entry: StayEntry, host: HostRecord) {
+    return {
+      userId: actor.id,
+      action: STAY_AUDIT.RECORD_CREATED_FROM_ENTRY,
+      subject: registerSubjectOf(entry.register),
+      subjectId: entry.id,
+      metadata: {
+        code: entry.code,
+        register: entry.register,
+        recordKind: host.kind,
+        recordId: host.id,
+        recordCode: host.code,
+      },
+      ipAddress: actor.ipAddress,
+      userAgent: actor.userAgent,
+    };
   }
 
   // ── Comparing and merging ──────────────────────────────────────────────────────────────────────────────────────

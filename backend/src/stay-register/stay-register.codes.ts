@@ -286,6 +286,8 @@ export const STAY_AUDIT = {
   /** An entry attached to its record, and one merged into the entry of the record (BR-16, BR-24): who, which; never a value. */
   ENTRY_ATTACHED: 'STAY_ENTRY_ATTACHED',
   ENTRY_MERGED: 'STAY_ENTRY_MERGED',
+  /** "Tạo hồ sơ mới" (BR-17): the record made for an entry that had none (the incident or the case, never its content). */
+  RECORD_CREATED_FROM_ENTRY: 'STAY_RECORD_CREATED_FROM_ENTRY',
   ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
   /** The load of the register from the records already in Tạm đình chỉ / Đình chỉ (BR-28): who, the counts; never a value. */
   BACKFILL_RUN: 'STAY_BACKFILL_RUN',

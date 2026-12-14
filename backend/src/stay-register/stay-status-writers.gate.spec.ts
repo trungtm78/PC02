@@ -1055,7 +1055,7 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
         outside
           .filter(
             (s) =>
-              !['LEGACY_MIGRATION', 'TEST_FIXTURE'].includes(
+              !['LEGACY_MIGRATION', 'TEST_FIXTURE', 'STAY_NEW_RECORD'].includes(
                 listed.get(`${s.file} ${s.fn}`) ?? '',
               ),
           )
@@ -1109,7 +1109,7 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
           .filter(
             (s) =>
               s.file !== STAY_DOOR_FILE &&
-              !['LEGACY_MIGRATION', 'TEST_FIXTURE'].includes(
+              !['LEGACY_MIGRATION', 'TEST_FIXTURE', 'STAY_NEW_RECORD'].includes(
                 listed.get(`${s.file} ${s.fn}`) ?? '',
               ),
           )

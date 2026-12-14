@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { actionNotInPublishedRule } from '../cases/governance/legal-action.validation';
 import { CasesService } from '../cases/cases.service';
+import { IncidentsService } from '../incidents/incidents.service';
+import type { Prisma, StayRegisterKind } from '@prisma/client';
 import type { UpdateCaseDto } from '../cases/dto/update-case.dto';
 import { LegalWorkflowService } from '../cases/governance/legal-workflow.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -85,5 +87,30 @@ export class StayCaseActionService {
       { ipAddress: actor.ipAddress, userAgent: actor.userAgent },
       dataScope,
     );
+  }
+
+  /**
+   * "Tạo hồ sơ mới" (BR-17), an incident: the incident the entry will be attached to and restored through, in the
+   * transaction of the register's command. It lives in the incidents module (its code counter, its columns).
+   */
+  createIncident(
+    tx: Prisma.TransactionClient,
+    seed: Parameters<IncidentsService['createForStayEntry']>[1],
+    actorId: string,
+  ): Promise<{ id: string; code: string }> {
+    const incidents = this.moduleRef.get(IncidentsService, { strict: false });
+    return incidents.createForStayEntry(tx, seed, actorId);
+  }
+
+  /** "Tạo hồ sơ mới" (BR-17), a case: created in the status of `register`, the entry attached before the transaction ends. */
+  createCase(
+    tx: Prisma.TransactionClient,
+    seed: Parameters<CasesService['createForStayEntry']>[1] & {
+      register: StayRegisterKind;
+    },
+    actorId: string,
+  ): Promise<{ id: string; caseCode: string }> {
+    const cases = this.moduleRef.get(CasesService, { strict: false });
+    return cases.createForStayEntry(tx, seed, actorId);
   }
 }

@@ -91,6 +91,9 @@ export const SUSPENSION_EXCEPTIONS = {
   /** POST /incidents and the conversions create an incident: always in Tiếp nhận, the register columns typed at creation. */
   RECORD_CREATION:
     'Creation of an incident (always Tiếp nhận, as-is H13): the columns the form sends at creation are kept by Task 109 (POST /incidents unchanged).',
+  /** "Tạo hồ sơ mới" from an entry that has no record (BR-17): the one creation that may name Tạm đình chỉ / Đình chỉ. */
+  STAY_NEW_RECORD:
+    'BR-17: "Tạo hồ sơ mới" of the register creates the record an unattached entry is restored through, already in Tạm đình chỉ / Đình chỉ, in the register\'s transaction, which attaches the entry before it ends; it never passes through a request body (BR-40, AC-114).',
   /** PUT /cases/:id of a case not under legal actions: the status moves through the door (Task 40, AC-109). */
   CASE_DIRECT_EDIT:
     'PUT /cases/:id of a case not under legal actions (AC-109): a status in or out of Tạm đình chỉ / Đình chỉ is followed by the door (`openForCase`, `closeForCase`, `moveToDiscontinuation`) in the same transaction, which writes the register columns; the columns written here are those the door left empty.',
@@ -254,6 +257,15 @@ export const INCIDENT_WRITERS: readonly StatusWriterEntry[] = [
     inventory: ['I1'],
     reason:
       'POST /incidents: the status is the literal Tiếp nhận; the register columns the create form sends are stored (as-is H13).',
+  },
+  {
+    file: 'incidents/incidents.service.ts',
+    fn: 'IncidentsService.createForStayEntry',
+    writes: { status: 1, registerColumns: 1 },
+    suspension: 'STAY_NEW_RECORD',
+    inventory: [],
+    reason:
+      'The register\'s "Tạo hồ sơ mới" (BR-17): creates the incident in Tạm đình chỉ with the decision of the entry, in the transaction that attaches the entry and restores it (Task 73).',
   },
   {
     file: 'incidents/incidents.service.ts',
@@ -438,6 +450,15 @@ export const CASE_WRITERS: readonly StatusWriterEntry[] = [
     inventory: ['C1', 'C2', 'C3'],
     reason:
       'POST /cases (three provenance branches): the status comes from the request, and Tạm đình chỉ / Đình chỉ are refused before anything is written (Task 113, AC-114); the register columns the legacy form sends at creation are stored (as-is H13).',
+  },
+  {
+    file: 'cases/cases.service.ts',
+    fn: 'CasesService.createForStayEntry',
+    writes: { status: 1, registerColumns: 1 },
+    suspension: 'STAY_NEW_RECORD',
+    inventory: [],
+    reason:
+      'The register\'s "Tạo hồ sơ mới" (BR-17, AC-114): creates the case in Tạm đình chỉ / Đình chỉ with the decision of the entry, in the transaction that attaches the entry; the only exception to POST /cases refusing those statuses (Task 73).',
   },
   {
     file: 'cases/cases.service.ts',

@@ -1119,6 +1119,61 @@ export class IncidentsService {
   }
 
   // ─────────────────────────────────────────────
+  // CREATE FROM A REGISTER ENTRY (BR-17)
+  // ─────────────────────────────────────────────
+  /**
+   * "Tạo hồ sơ mới" of the suspension register (BR-17): the incident an entry that has none is restored through, created
+   * in Tạm đình chỉ in the caller's transaction, with the next code of the incident counter and the entry's data
+   * filled in. The register attaches the entry and restores it before the transaction ends, so the incident is never
+   * left in the phase without its entry. It never passes through a request body.
+   */
+  async createForStayEntry(
+    tx: Prisma.TransactionClient,
+    seed: {
+      name: string;
+      description: string | null;
+      severity: Prisma.IncidentUncheckedCreateInput['capDoToiPham'];
+      occurredOn: Date | null;
+      receivedOn: Date | null;
+      assignedTeamId: string | null;
+      investigatorId: string | null;
+      decisionNumber: string | null;
+      decisionDate: Date | null;
+    },
+    actorId: string,
+  ): Promise<{ id: string; code: string }> {
+    const committed = await this.docNums.commitWithTx(
+      'INCIDENT',
+      { userId: actorId },
+      tx,
+    );
+    const created = await tx.incident.create({
+      data: {
+        code: committed.number,
+        name: seed.name,
+        description: seed.description,
+        status: IncidentStatus.TAM_DINH_CHI,
+        capDoToiPham: seed.severity,
+        ngayXayRa: seed.occurredOn,
+        ngayTiepNhanNguonTin: seed.receivedOn,
+        assignedTeamId: seed.assignedTeamId,
+        investigatorId: seed.investigatorId,
+        createdById: actorId,
+        canBoNhapId: actorId,
+        soQuyetDinhTamDinhChiVV: seed.decisionNumber,
+        ngayTamDinhChiVV: seed.decisionDate,
+      },
+      select: { id: true, code: true },
+    });
+    await tx.documentNumberLog.update({
+      where: { id: committed.logId },
+      data: { documentId: created.id },
+    });
+    await this.processingOutbox?.enqueue(tx, 'INCIDENT', created.id, 'CREATED');
+    return created;
+  }
+
+  // ─────────────────────────────────────────────
   // CREATE (auto-generate code VV-YYYY-XXX)
   // ─────────────────────────────────────────────
   async create(

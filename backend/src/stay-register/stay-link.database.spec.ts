@@ -1,9 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import type { Prisma, StayEntry } from '@prisma/client';
+import { Prisma, type StayEntry } from '@prisma/client';
+import { CasesService } from '../cases/cases.service';
+import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
+import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
+import { IncidentsService } from '../incidents/incidents.service';
+import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import type { ScopedRequest } from '../auth/interfaces/scoped-request.interface';
+import { StayCaseActionService } from './stay-case-action.service';
+import { StayEntryCommandService } from './stay-entry-command.service';
+import { StayEntryQueryService } from './stay-entry-query.service';
+import { StayLinkController } from './stay-link.controller';
+import { StayRegisterService } from './stay-register.service';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
+  dropOwnDeadlineRules,
   openScratchDatabase,
+  ownActiveDeadlineRules,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
 import { StayLinkService } from './stay-link.service';
@@ -80,11 +93,22 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
   let scratch: ScratchDatabase;
   let service: StayLinkService;
   let audit: AuditService;
+  let door: StayRegisterService;
+  let commands: StayEntryCommandService;
+  let controller: StayLinkController;
+  /** The writes the edit of a case would make, as a double: the case's own edit has its own specs. */
+  const editCase = jest.fn<
+    Promise<unknown>,
+    [string, Record<string, unknown>]
+  >();
+  const draft = jest.fn();
   const tag = `slk-${randomUUID().slice(0, 8)}`;
   const id: Record<string, string> = {};
   let n = 0;
 
-  const actor = (who: 'officer' | 'sensitive' = 'officer') => ({
+  const actor = (
+    who: 'officer' | 'sensitive' | 'maker' | 'restorer' = 'officer',
+  ) => ({
     id: id[who],
     ipAddress: '10.0.0.9',
     userAgent: 'jest',
@@ -184,7 +208,12 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       'read:Incident',
       'read:Case',
       'read_sensitive:CaseGovernance',
+      'restore:SuspensionEntry',
+      'restore:DiscontinuationEntry',
+      'write:Incident',
+      'write:Case',
     ];
+    const READS = keys.filter((k) => k.startsWith('read:'));
     const permission: Record<string, string> = {};
     for (const key of keys) {
       const [action, subject] = key.split(':');
@@ -203,8 +232,23 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
         })
       ).id;
     for (const [who, held] of [
-      ['officer', keys.filter((k) => !k.startsWith('read_sensitive'))],
-      ['sensitive', keys],
+      ['officer', READS],
+      ['sensitive', [...READS, 'read_sensitive:CaseGovernance']],
+      // May restore and may create records ("Tạo hồ sơ mới"), and the one who may restore but not create.
+      [
+        'maker',
+        [
+          ...READS,
+          'restore:SuspensionEntry',
+          'restore:DiscontinuationEntry',
+          'write:Incident',
+          'write:Case',
+        ],
+      ],
+      [
+        'restorer',
+        [...READS, 'restore:SuspensionEntry', 'restore:DiscontinuationEntry'],
+      ],
     ] as [string, string[]][]) {
       const role = await db.role.create({ data: { name: `${tag}-${who}` } });
       await db.rolePermission.createMany({
@@ -252,7 +296,93 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
         })
       ).id;
     audit = new AuditService(db as never);
-    service = new StayLinkService(db as never, audit);
+    // The deadline after a restoration is the versioned rule's (BR-30): 30 days, the suite's own active version.
+    await ownActiveDeadlineRules(scratch, tag, { THOI_HAN_PHUC_HOI: 30 });
+    // The suite numbers its records from templates of its own, so the real counters are never moved.
+    const numbers = new DocumentNumbersService(db as never);
+    const own: Record<string, string> = {};
+    for (const type of ['INCIDENT', 'CASE']) {
+      own[type] = `${type}_SPEC_${tag}`;
+      await db.documentNumberTemplate.create({
+        data: {
+          name: `${tag} codes ${type}`,
+          documentType: own[type],
+          createdById: id.officer,
+          segments: [{ type: 'LITERAL', value: tag }, { type: 'COUNTER' }],
+          counterConfig: {
+            resetPeriod: 'NEVER',
+            minValue: 1,
+            maxValue: 999999,
+            padding: 6,
+          },
+        },
+      });
+    }
+    const ownNumbers = {
+      commitWithTx: (
+        type: string,
+        context: { userId: string },
+        tx: Prisma.TransactionClient,
+      ) => numbers.commitWithTx(own[type], context, tx),
+    };
+    const incidents = new IncidentsService(
+      db as never,
+      audit,
+      {} as never,
+      {} as never,
+      ownNumbers as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const cases = new CasesService(
+      db as never,
+      audit,
+      {} as never,
+      ownNumbers as never,
+      {} as never,
+    );
+    const records = {
+      createIncident: (
+        tx: Prisma.TransactionClient,
+        seed: never,
+        actorId: string,
+      ) => incidents.createForStayEntry(tx, seed, actorId),
+      createCase: (
+        tx: Prisma.TransactionClient,
+        seed: never,
+        actorId: string,
+      ) => cases.createForStayEntry(tx, seed, actorId),
+      editCase,
+      draft,
+    };
+    door = new StayRegisterService(
+      audit,
+      new DeadlineRulesService(db as never, audit, {} as never),
+      new RecordDeadlineWriter(db as never, {} as never),
+    );
+    commands = new StayEntryCommandService(
+      db as never,
+      audit,
+      undefined,
+      door,
+      undefined,
+      records as unknown as StayCaseActionService,
+    );
+    service = new StayLinkService(
+      db as never,
+      audit,
+      undefined,
+      undefined,
+      door,
+      commands,
+      records as unknown as StayCaseActionService,
+    );
+    controller = new StayLinkController(
+      service,
+      new StayEntryQueryService(db as never),
+      db as never,
+    );
   });
 
   afterEach(() => {
@@ -285,11 +415,18 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
       await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
       await db.case.deleteMany({ where: { name: { startsWith: tag } } });
+      await dropOwnDeadlineRules(scratch, tag);
       await db.caseFieldDefinitionVersion.deleteMany({
         where: { code: { startsWith: tag } },
       });
       await db.userTeam.deleteMany({
         where: { user: { username: { startsWith: tag } } },
+      });
+      await db.documentNumberLog.deleteMany({
+        where: { template: { name: { startsWith: tag } } },
+      });
+      await db.documentNumberTemplate.deleteMany({
+        where: { name: { startsWith: tag } },
       });
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
@@ -1155,6 +1292,362 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       expect(
         await scratch.db.stayEntryAccused.count({ where: { entryId: t.id } }),
       ).toBe(0);
+    });
+  });
+
+  describe('"Tạo hồ sơ mới" restores an entry that has no record (BR-17, AC-39)', () => {
+    const body = (e: StayEntry, over: Record<string, unknown> = {}) => ({
+      expectedUpdatedAt: e.updatedAt.toISOString(),
+      restoreDecisionNumber: 'PH-1',
+      restoreDecisionDate: '2026-06-01',
+      restoreBasis: 'Căn cứ phục hồi',
+      ...over,
+    });
+    /** An incident entry with a name of its own (the first line of its content), which also finds what was created. */
+    const fresh = (
+      marker: string,
+      over: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+    ) =>
+      entry({
+        recordKind: 'INCIDENT',
+        content: `${tag} ${marker}\nsecond line`,
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-02'),
+        receivedOn: day('2019-02-03'),
+        decisionNumber: 'TDC-7',
+        decisionDate: day('2026-03-10'),
+        ...over,
+      });
+    const incidentsOf = (marker: string) =>
+      scratch.db.incident.findMany({
+        where: { name: { contains: marker } },
+      });
+    const casesOf = (marker: string) =>
+      scratch.db.case.findMany({ where: { name: { contains: marker } } });
+
+    it('an incident: created in Tạm đình chỉ with the data of the entry and the next code, the entry attached and restored, the incident ends in Đang xác minh, all in one transaction (BR-17)', async () => {
+      const e = await fresh('inc-ok');
+
+      const done = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e),
+        NOW,
+      );
+
+      const [made] = await incidentsOf('inc-ok');
+      expect(made.code.startsWith(tag)).toBe(true);
+      expect(made).toMatchObject({
+        status: 'DANG_XAC_MINH',
+        name: `${tag} inc-ok`,
+        description: e.content,
+        capDoToiPham: 'RAT_NGHIEM_TRONG',
+        assignedTeamId: id.A,
+        soQuyetDinhTamDinhChiVV: 'TDC-7',
+        soQuyetDinhPhucHoiVV: 'PH-1',
+        createdById: id.maker,
+      });
+      expect(made.ngayXayRa).toEqual(day('2019-01-02'));
+      expect(made.ngayTiepNhanNguonTin).toEqual(day('2019-02-03'));
+      expect(made.ngayTamDinhChiVV).toEqual(day('2026-03-10'));
+      expect(made.ngayPhucHoiVV).toEqual(day('2026-06-01'));
+      expect(made.ngayHetThoiHieuVV).toEqual(day('2034-01-02'));
+      expect(done).toMatchObject({
+        outcome: 'RESTORED',
+        status: 'DANG_XAC_MINH',
+        record: { kind: 'INCIDENT', id: made.id, code: made.code },
+        action: null,
+      });
+      const stored = await reload(e.id);
+      expect(stored).toMatchObject({
+        incidentId: made.id,
+        everLinked: true,
+        status: 'RESTORED',
+        restoreDecisionNumber: 'PH-1',
+      });
+      expect(stored.endedAt).toEqual(NOW);
+      // The code came from the counter of the incidents, and is booked to the record.
+      const log = await scratch.db.documentNumberLog.findFirst({
+        where: { generatedNumber: made.code },
+      });
+      expect(log?.documentId).toBe(made.id);
+      const kinds = (await changesOf(e.id)).map((c) => c.kind);
+      expect(kinds).toEqual(
+        expect.arrayContaining([
+          STAY_CHANGE_KIND.ATTACH,
+          STAY_CHANGE_KIND.RESTORE,
+        ]),
+      );
+      const audits = await auditsOf(e.id);
+      const created = audits.find(
+        (a) => a.action === STAY_AUDIT.RECORD_CREATED_FROM_ENTRY,
+      );
+      // BR-24: which record, never what it holds.
+      expect(created?.metadata).toEqual({
+        code: e.code,
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        recordId: made.id,
+        recordCode: made.code,
+      });
+      expect(JSON.stringify(created?.metadata)).not.toContain('second line');
+      expect(audits.map((a) => a.action)).toEqual(
+        expect.arrayContaining([
+          STAY_AUDIT.ENTRY_ATTACHED,
+          STAY_AUDIT.ENTRY_RESTORED,
+        ]),
+      );
+    });
+
+    it('a failure half way leaves no orphan: the incident, its code and the attachment all go with the transaction', async () => {
+      const e = await fresh('inc-fails');
+      const spy = jest
+        .spyOn(door, 'restoreIncident')
+        .mockRejectedValueOnce(new Error('door down'));
+      const before = await scratch.db.documentNumberLog.count({
+        where: { template: { name: { startsWith: tag } } },
+      });
+
+      await expect(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e),
+          NOW,
+        ),
+      ).rejects.toThrow('door down');
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(await incidentsOf('inc-fails')).toEqual([]);
+      expect(await reload(e.id)).toEqual(e);
+      expect(await changesOf(e.id)).toHaveLength(0);
+      expect(await auditsOf(e.id)).toHaveLength(0);
+      expect(
+        await scratch.db.documentNumberLog.count({
+          where: { template: { name: { startsWith: tag } } },
+        }),
+      ).toBe(before);
+    });
+
+    it('a restoration the register refuses (day before the suspension decision) creates nothing', async () => {
+      const e = await fresh('inc-early');
+      const r = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e, { restoreDecisionDate: '2026-02-01' }),
+          NOW,
+        ),
+      );
+      expect(r.code).toBe(STAY_ERROR.RESTORE_DATE_BEFORE_DECISION);
+      expect(await incidentsOf('inc-early')).toEqual([]);
+      expect(await reload(e.id)).toEqual(e);
+    });
+
+    it('the number, the day and the basis are needed before anything is made, a stale stamp is refused, an attached entry is not restored this way', async () => {
+      const e = await fresh('inc-input');
+      const missing = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e, { restoreDecisionNumber: '  ', restoreBasis: null }),
+          NOW,
+        ),
+      );
+      expect(missing.code).toBe(STAY_ERROR.REQUIRED_FIELD_MISSING);
+      expect(missing.details).toEqual([
+        { field: 'restoreDecisionNumber' },
+        { field: 'restoreBasis' },
+      ]);
+      const stale = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e, {
+            expectedUpdatedAt: new Date(e.updatedAt.getTime() - 60_000),
+          }),
+          NOW,
+        ),
+      );
+      expect(stale.code).toBe(STAY_ERROR.ENTRY_CHANGED);
+      const record = await caseRecord();
+      const attached = await holder(record.id, {
+        content: `${tag} inc-input attached`,
+      });
+      const twice = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          attached.id,
+          body(attached),
+          NOW,
+        ),
+      );
+      expect(twice.code).toBe(STAY_ERROR.TRANSITION_NOT_ALLOWED);
+      expect(await incidentsOf('inc-input')).toEqual([]);
+      expect(await reload(e.id)).toEqual(e);
+    });
+
+    it('an entry of a team the person may not change is not found, and no record is made (404)', async () => {
+      const e = await fresh('inc-foreign', { assignedTeamId: id.B });
+      const r = await refusal(
+        service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e),
+          NOW,
+        ),
+      );
+      expect(r.status).toBe(404);
+      expect(r.code).toBe(STAY_ERROR.ENTRY_NOT_FOUND);
+      expect(await incidentsOf('inc-foreign')).toEqual([]);
+    });
+
+    it('a person who may restore but not create records is refused by the route, and nothing is made', async () => {
+      const e = await fresh('inc-nocreate');
+      const req = {
+        dataScope: teamA(),
+        ip: '10.0.0.9',
+        headers: { 'user-agent': 'jest' },
+      } as unknown as ScopedRequest;
+
+      const refused = await refusal(
+        controller.restoreNew(e.id, body(e), { id: id.restorer }, req),
+      );
+      expect(refused.status).toBe(403);
+      expect(await incidentsOf('inc-nocreate')).toEqual([]);
+      expect(await reload(e.id)).toEqual(e);
+
+      const allowed = await controller.restoreNew(
+        e.id,
+        body(e),
+        { id: id.maker },
+        req,
+      );
+      expect(allowed.entry.status).toBe('RESTORED');
+      expect(await incidentsOf('inc-nocreate')).toHaveLength(1);
+    });
+
+    it.each([
+      ['SUSPENSION', 'TAM_DINH_CHI'],
+      ['DISCONTINUATION', 'DINH_CHI'],
+    ] as const)(
+      'a case in the %s register: created in %s with the entry attached and still ACTIVE, then the restoration goes on through the case (AC-39)',
+      async (register, status) => {
+        const marker = `case-${register}`;
+        const e = await fresh(marker, { recordKind: 'CASE', register });
+        let seen: { entry: StayEntry; caseStatus: string } | null = null;
+        editCase.mockReset();
+        editCase.mockImplementationOnce(async (caseId: string) => {
+          seen = {
+            entry: await reload(e.id),
+            caseStatus: (
+              await scratch.db.case.findUniqueOrThrow({ where: { id: caseId } })
+            ).status,
+          };
+        });
+
+        const done = await service.restoreWithNewRecord(
+          actor('maker'),
+          teamA(),
+          e.id,
+          body(e),
+          NOW,
+        );
+
+        const [made] = await casesOf(marker);
+        expect(made.caseCode?.startsWith(tag)).toBe(true);
+        expect(made).toMatchObject({
+          status,
+          caseProvenance: 'OTHER_LEGAL_SOURCE',
+          moTaChiTiet: e.content,
+          capDoToiPham: 'RAT_NGHIEM_TRONG',
+          assignedTeamId: id.A,
+        });
+        expect(
+          register === 'SUSPENSION'
+            ? made.soQuyetDinhTamDinhChi
+            : made.soQDDinhChiVuAn,
+        ).toBe('TDC-7');
+        // At the moment the case is edited back to investigation, the entry is attached to it and in force.
+        expect(editCase).toHaveBeenCalledTimes(1);
+        expect(editCase.mock.calls[0][0]).toBe(made.id);
+        expect(editCase.mock.calls[0][1]).toMatchObject({
+          status: 'DANG_DIEU_TRA',
+          soQuyetDinhPhucHoi: 'PH-1',
+          canCuPhucHoiVuAn: 'Căn cứ phục hồi',
+        });
+        expect(seen).not.toBeNull();
+        expect(seen!.entry).toMatchObject({
+          caseId: made.id,
+          status: 'ACTIVE',
+          everLinked: true,
+        });
+        expect(seen!.caseStatus).toBe(status);
+        expect(done).toMatchObject({
+          outcome: 'RESTORED',
+          record: { kind: 'CASE', id: made.id },
+          status: null,
+        });
+      },
+    );
+  });
+
+  describe('a record with no status before (AC-38)', () => {
+    it('an incident entry attached to an incident whose history says nothing needs the status to go back to: refused without it, with it the incident goes there', async () => {
+      const record = await incident();
+      const e = await entry({
+        recordKind: 'INCIDENT',
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-02'),
+        decisionDate: day('2026-03-10'),
+      });
+      await service.attach(
+        actor(),
+        teamA(),
+        e.id,
+        attachInput(e, record.id),
+        NOW,
+      );
+      expect((await reload(e.id)).previousStatus).toBeNull();
+      const attached = await reload(e.id);
+      const restore = (extra: Record<string, unknown> = {}) =>
+        commands.restore(
+          actor(),
+          teamA(),
+          e.id,
+          {
+            expectedUpdatedAt: attached.updatedAt,
+            restoreDecisionNumber: 'PH-2',
+            restoreDecisionDate: '2026-06-01',
+            restoreBasis: 'Căn cứ',
+            ...extra,
+          },
+          NOW,
+        );
+
+      const unasked = await refusal(restore());
+      expect(unasked.code).toBe(STAY_ERROR.RESTORE_TARGET_REQUIRED);
+      // Đã phân công only with an investigator: this incident has none.
+      const noOne = await refusal(restore({ chosenStatus: 'DA_PHAN_CONG' }));
+      expect(noOne.code).toBe(STAY_ERROR.RESTORE_TARGET_NOT_ALLOWED);
+      expect((await reload(e.id)).status).toBe('ACTIVE');
+
+      const done = await restore({ chosenStatus: 'DANG_XAC_MINH' });
+      expect(done.status).toBe('DANG_XAC_MINH');
+      expect(
+        (
+          await scratch.db.incident.findUniqueOrThrow({
+            where: { id: record.id },
+          })
+        ).status,
+      ).toBe('DANG_XAC_MINH');
     });
   });
 });
