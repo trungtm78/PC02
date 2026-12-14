@@ -108,7 +108,10 @@ export const stayResourceOf = (register: StayRegisterKind) => RESOURCE[register]
 const blank = (value: string) => value.trim() === '';
 
 /** A new entry. The discontinuation register holds cases only, so its kind is fixed. */
-export function emptyStayForm(register: StayRegisterKind, defaults: { assignedTeamId?: string }): StayFormState {
+export function emptyStayForm(
+  register: StayRegisterKind,
+  defaults: { assignedTeamId?: string; custodyOfficerId?: string },
+): StayFormState {
   return {
     recordKind: register === StayRegisterKind.DISCONTINUATION ? StayRecordKind.CASE : '',
     crimeId: '',
@@ -129,7 +132,7 @@ export function emptyStayForm(register: StayRegisterKind, defaults: { assignedTe
     fileStatusId: '',
     resolutionResultId: '',
     assignedTeamId: defaults.assignedTeamId ?? '',
-    custodyOfficerId: '',
+    custodyOfficerId: defaults.custodyOfficerId ?? '',
     note: '',
   };
 }

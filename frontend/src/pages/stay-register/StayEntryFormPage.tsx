@@ -7,7 +7,7 @@
  * dropped, creates one entry), an edit the stamp the page read (a 409 offers to load the entry again, AC-20). What the
  * person may do is said by the permissions; the server decides.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
@@ -29,7 +29,10 @@ import {
 } from '@/constants/styles';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
+import { RestorationSection } from '@/features/stay-register/components/RestorationSection';
+import { RestoreBlockedNotice } from '@/features/stay-register/components/RestoreBlockedNotice';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
+import { SourceRecordLine } from '@/features/stay-register/components/SourceRecordLine';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
@@ -54,17 +57,16 @@ import {
 } from '@/features/stay-register/formModel';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayEntryDetail } from '@/features/stay-register/types';
-import { STAY_FORM_DIRECTORY, useStayDirectory, useStayTeams } from '@/features/stay-register/useStayChoices';
+import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '@/features/stay-register/useStayChoices';
 import { useCatalog } from '@/hooks/useCatalog';
 import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
-import { useOfficerOptions } from '@/hooks/useOfficerOptions';
 import { usePermission } from '@/hooks/usePermission';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
 import { hoTen } from '@/lib/hoTen';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
-import { StayEntryStatus, StayRecordKind, StayRegisterKind, StaySource } from '@/shared/enums/generated';
+import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS, CASE_STATUS_LABEL, INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { authStore } from '@/stores/auth.store';
 
@@ -120,8 +122,6 @@ function labelOf(field: StayFormField, register: StayRegisterKind): string {
 
 const REQUIRED: ReadonlySet<StayFormField> = new Set(STAY_FORM_REQUIRED);
 const KIND_OPTIONS = [StayRecordKind.INCIDENT, StayRecordKind.CASE].map((value) => ({ value, label: L.list.kinds[value] }));
-/** Only an entry typed by hand or imported, never attached to a record, still in force can be deleted (BR-19). */
-const DELETABLE_SOURCES: ReadonlySet<StaySource> = new Set([StaySource.MANUAL, StaySource.EXCEL]);
 
 type Errors = Partial<Record<StayFormField, string>>;
 type Banner = { kind: 'error' | 'conflict'; text: string } | null;
@@ -163,6 +163,24 @@ function Cell({ field, label, required, error, children }: { field: StayFormFiel
   );
 }
 
+/**
+ * A default whose list arrives after the form opened: put then, as part of the blank form (so it is no change to ask
+ * about on leaving), unless a value was chosen meanwhile. One call per cell: a cell the person cleared stays cleared.
+ */
+function useLateDefault(
+  field: 'assignedTeamId' | 'custodyOfficerId',
+  value: string | undefined,
+  setStart: Dispatch<SetStateAction<StayFormState>>,
+  setForm: Dispatch<SetStateAction<StayFormState>>,
+) {
+  useEffect(() => {
+    if (!value) return;
+    const put = (state: StayFormState) => (state[field] ? state : { ...state, [field]: value });
+    setStart(put);
+    setForm(put);
+  }, [field, value, setStart, setForm]);
+}
+
 interface FormProps {
   register: StayRegisterKind;
   mode: StayFormMode;
@@ -178,20 +196,19 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const editing = mode !== 'view';
   const resource = stayResourceOf(register);
   const { permissions } = usePermission();
-  // Unknown until the profile is loaded: shown, the server still refuses.
-  const may = (action: 'edit' | 'delete' | 'restore') => permissions === null || permissions.includes(`${action}:${resource}`);
   // BR-05, AC-40: a restored entry keeps every cell but the note (the server refuses the others).
   const restored = detail?.status === StayEntryStatus.RESTORED;
   const editable = (field: StayFormField) => editing && (!restored || field === 'note');
 
-  const teams = useStayTeams();
-  /** The person's own unit, when the list of custody units offers it: never a default the select cannot show. */
-  const defaultTeam = (): string | undefined => {
-    const user = authStore.getUser() as { primaryTeam?: { teamId: string } | null } | null;
-    const own = user?.primaryTeam?.teamId;
-    return own && (teams.data ?? []).some((t) => t.value === own) ? own : undefined;
-  };
-  const blankForm = () => emptyStayForm(register, { assignedTeamId: defaultTeam() });
+  const choices = useStayRegisterChoices(register);
+  const writableUnits = choices.data?.writableUnits ?? [];
+  const activeOfficers = choices.data?.activeOfficers ?? [];
+  // A new entry is kept by the person's own unit and by the person, when the lists offer them: never a default the
+  // select cannot show. Without the officer, someone who reaches only their own entries could not delete it again.
+  const signedIn = authStore.getUser() as { id?: string; primaryTeam?: { teamId: string } | null } | null;
+  const ownTeam = writableUnits.find((t) => t.value === signedIn?.primaryTeam?.teamId)?.value;
+  const ownOfficer = activeOfficers.find((o) => o.value === signedIn?.id)?.value;
+  const blankForm = () => emptyStayForm(register, { assignedTeamId: ownTeam, custodyOfficerId: ownOfficer });
   const [start, setStart] = useState<StayFormState>(() => (detail ? formFromEntry(detail) : blankForm()));
   const [form, setForm] = useState<StayFormState>(start);
   const [errors, setErrors] = useState<Errors>({});
@@ -212,40 +229,19 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   const dirty = editing && JSON.stringify(form) !== JSON.stringify(start);
   const set = <K extends StayFormField>(key: K, value: StayFormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
-  const officers = useOfficerOptions();
-  // The list of units arrives after the form opens: the default unit is set then, as part of the blank form (so it is
-  // no change to ask about on leaving), unless a unit was chosen meanwhile.
-  const ownTeam = isNew ? defaultTeam() : undefined;
-  useEffect(() => {
-    if (!ownTeam) return;
-    setStart((s) => (s.assignedTeamId ? s : { ...s, assignedTeamId: ownTeam }));
-    setForm((f) => (f.assignedTeamId ? f : { ...f, assignedTeamId: ownTeam }));
-  }, [ownTeam]);
+  useLateDefault('assignedTeamId', isNew ? ownTeam : undefined, setStart, setForm);
+  useLateDefault('custodyOfficerId', isNew ? ownOfficer : undefined, setStart, setForm);
   const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, form.recordKind);
   const results = useStayDirectory(STAY_FORM_DIRECTORY.RESOLUTION_RESULT, form.recordKind);
   // A legal catalogue, built in: before a kind is chosen the cell is hidden, so either will do.
   const reasons = useCatalog(STAY_REASON_CATALOG[form.recordKind || StayRecordKind.INCIDENT]);
 
-  const canEdit = !!detail && may('edit');
-  const canDelete =
-    !!detail &&
-    may('delete') &&
-    DELETABLE_SOURCES.has(detail.source) &&
-    !detail.everLinked &&
-    detail.status === StayEntryStatus.ACTIVE &&
-    !detail.archivedAt;
-  // S-06 here restores an entry linked to an incident, still in force; restoring changes the incident too (section 2:
-  // "restore + sửa được hồ sơ gốc").
-  const canRestore =
-    !!detail &&
-    mode === 'view' &&
-    register === StayRegisterKind.SUSPENSION &&
-    detail.recordKind === StayRecordKind.INCIDENT &&
-    !!detail.incidentId &&
-    detail.status === StayEntryStatus.ACTIVE &&
-    !detail.archivedAt &&
-    may('restore') &&
-    (permissions === null || permissions.includes('edit:Incident'));
+  // Unknown until the profile is loaded: shown, the server still refuses.
+  const canEdit = !!detail && (permissions === null || permissions.includes(`edit:${resource}`));
+  // Delete and restore are the server's verdict, the same as the row of the list: no second copy of the rule here.
+  const canDelete = !!detail?.canDelete;
+  const canRestore = mode === 'view' && !!detail?.canRestore;
+  const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
 
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
   const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`));
@@ -443,10 +439,11 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
   /** The option lists, each with the stored value when the list no longer offers it (AC-11 view and edit). */
   const stored = (field: StayTextField) => (form[field] === start[field] ? start[field] : '');
   // Only a stored entry has values of its own to keep showing; a new form offers what the lists offer.
-  const teamOptions = detail ? withStored(teams.data ?? [], stored('assignedTeamId'), detail.assignedTeam?.name) : (teams.data ?? []);
+  // The unit and officer the entry has stay on offer after another was chosen, so the person can put them back.
+  const teamOptions = detail ? withStored(writableUnits, start.assignedTeamId, detail.assignedTeam?.name) : writableUnits;
   const officerOptions = detail
-    ? withStored(officers.data ?? [], stored('custodyOfficerId'), hoTen(detail.custodyOfficer))
-    : (officers.data ?? []);
+    ? withStored(activeOfficers, start.custodyOfficerId, hoTen(detail.custodyOfficer))
+    : activeOfficers;
   const fileStatusOptions = detail ? withStored(fileStatuses.options, stored('fileStatusId'), detail.fileStatus?.name) : fileStatuses.options;
   const resultOptions = detail ? withStored(results.options, stored('resolutionResultId'), detail.resolutionResult?.name) : results.options;
   const storedCrime = form.crimeId === start.crimeId && detail?.crime ? L.list.crime(detail.crime.articleNo, detail.crime.name) : undefined;
@@ -462,7 +459,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         title={L.titles[register][mode]}
         subtitle={detail ? L.form.subtitle(detail.code) : L.form.subtitleNew}
         onBack={onCancel}
-        onCancel={onCancel}
+        onCancel={editing ? onCancel : undefined}
         editAction={editAction('')}
         saveAction={actions('')}
       />
@@ -472,6 +469,7 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           {L.form.viewing}
         </p>
       )}
+      {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}
       {editing && restored && (
         <p
           data-testid="stay-restored-note-only"
@@ -530,8 +528,17 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
           </h2>
           {detail && (
             <div data-testid="stay-record-history" className="flex flex-wrap gap-x-8 gap-y-1 text-sm font-medium text-slate-700">
+              <p>{L.form.status(L.status[detail.status])}</p>
               {(statusBefore || hasSource) && <p>{L.form.previousStatus(statusBefore ?? '—')}</p>}
               <p>{L.form.sequenceNo(detail.sequenceNo)}</p>
+              {detail.sourceRecord && (
+                <SourceRecordLine
+                  record={detail.sourceRecord}
+                  onFollow={(event) => {
+                    if (dirty && !window.confirm(L.form.cancelConfirm)) event.preventDefault();
+                  }}
+                />
+              )}
             </div>
           )}
           <div className="grid gap-4 md:grid-cols-2">
@@ -591,11 +598,11 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
               failed: results.isError,
               retry: () => void results.refetch(),
             })}
-            {choice('assignedTeamId', teamOptions, { loading: teams.isLoading, failed: teams.isError, retry: () => void teams.refetch() })}
+            {choice('assignedTeamId', teamOptions, { loading: choices.isLoading, failed: choices.isError, retry: () => void choices.refetch() })}
             {choice('custodyOfficerId', officerOptions, {
-              loading: officers.isLoading,
-              failed: officers.isError,
-              retry: () => void officers.refetch(),
+              loading: choices.isLoading,
+              failed: choices.isError,
+              retry: () => void choices.refetch(),
               hint: !form.custodyOfficerId && detail?.custodyOfficerName ? L.form.officerNameOnly(detail.custodyOfficerName) : undefined,
             })}
           </div>
@@ -632,7 +639,18 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
         </section>
       </CheDoXemProvider>
 
-      <FormActionBar actionsOnly testId="form-action-bar-bottom" cancelTestId="form-action-cancel-bottom" onCancel={onCancel} editAction={editAction('-bottom')} saveAction={actions('-bottom')} />
+      {detail && (restored || detail.restoreDecisionNumber) && <RestorationSection entry={detail} />}
+
+      {(editing || canEdit || canDelete || canRestore) && (
+        <FormActionBar
+          actionsOnly
+          testId="form-action-bar-bottom"
+          cancelTestId="form-action-cancel-bottom"
+          onCancel={editing ? onCancel : undefined}
+          editAction={editAction('-bottom')}
+          saveAction={actions('-bottom')}
+        />
+      )}
 
       {duplicate && (
         <Modal

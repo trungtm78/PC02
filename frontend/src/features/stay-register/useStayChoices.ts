@@ -1,15 +1,16 @@
 /**
- * What the cells of an entry are chosen from: the custody units (teams), the register's two directories of the form.
- * The values are ids, as the entry stores them. The custody officers come from `useOfficerOptions`. The filter panel
- * of the list chooses from the same, plus the articles of law.
+ * What the cells of an entry are chosen from: the custody units and officers of the register (its own route, which the
+ * register's `read` is enough for), and the register's two directories of the form. The values are ids, as the entry
+ * stores them. The filter panel of the list chooses from the same, plus the articles of law.
  */
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { FKOption } from '@/components/FKSelect';
 import { useCrimeOptions } from '@/hooks/useCrimeOptions';
-import { useOfficerOptions } from '@/hooks/useOfficerOptions';
+import { toOfficerOptions } from '@/hooks/useOfficerOptions';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
-import type { StayRecordKind } from '@/shared/enums/generated';
+import { StayRegisterKind, type StayRecordKind } from '@/shared/enums/generated';
+import type { StayChoicesResponse } from './types';
 
 /** The directory types of the entry's cells (wire format, `backend/src/stay-register/stay-directory-types.ts`). */
 export const STAY_FORM_DIRECTORY = {
@@ -32,15 +33,28 @@ function rowsOf<T>(body: unknown): T[] {
   return Array.isArray(data) ? (data as T[]) : [];
 }
 
-/** The working teams (a ward police unit is not a custody unit of the register: `wardId` set). */
-export function useStayTeams() {
+/**
+ * The custody units and officers of `register`. `units` / `officers` are all the person reads (what a filter offers);
+ * `writableUnits` / `activeOfficers` are those a form offers. A unit comes from `units` only, never from the teams of
+ * an officer: those are not bounded by what the person reads.
+ */
+export function useStayRegisterChoices(register: StayRegisterKind) {
   return useQuery({
-    queryKey: ['stay-register', 'choices', 'teams'],
-    queryFn: async (): Promise<FKOption[]> => {
-      const res = await api.get('/teams/options');
-      return rowsOf<{ id: string; name: string; wardId?: string | null }>(res.data)
-        .filter((t) => t.wardId == null)
-        .map((t) => ({ value: t.id, label: t.name }));
+    queryKey: ['stay-register', 'choices', 'register', register],
+    queryFn: async () => {
+      const res = await api.get('/stay-register/choices', { params: { register } });
+      const body = res.data as Partial<StayChoicesResponse> | undefined;
+      const units = rowsOf<StayChoicesResponse['units'][number]>(body?.units);
+      const accounts = rowsOf<StayChoicesResponse['officers'][number]>(body?.officers);
+      const officers = toOfficerOptions(accounts);
+      const active = new Set(accounts.filter((a) => a.isActive).map((a) => a.id));
+      const option = (unit: (typeof units)[number]): FKOption => ({ value: unit.id, label: unit.name });
+      return {
+        units: units.map(option),
+        writableUnits: units.filter((unit) => unit.writable).map(option),
+        officers,
+        activeOfficers: officers.filter((officer) => active.has(officer.value)),
+      };
     },
     staleTime: 10 * 60_000,
     retry: false,
@@ -74,18 +88,17 @@ export function useStayDirectory(type: StayFormDirectory, kind: StayRecordKind |
  * The choices of the list's filter panel read from the server, keyed as the fields of `STAY_LIST_FILTERS`. The items of
  * a directory are those of both kinds of record: the panel keeps one choice for the two tabs.
  */
-export function useStayFilterChoices() {
-  const teams = useStayTeams();
+export function useStayFilterChoices(register: StayRegisterKind = StayRegisterKind.SUSPENSION) {
+  const choices = useStayRegisterChoices(register);
   const crimes = useCrimeOptions();
-  const officers = useOfficerOptions();
   const fileStatus = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, '');
   const results = useStayDirectory(STAY_FORM_DIRECTORY.RESOLUTION_RESULT, '');
-  const reads = [teams, crimes, officers, fileStatus, results];
+  const reads = [choices, crimes, fileStatus, results];
   return {
     options: {
       crimeId: (crimes.data ?? []).map((c) => ({ value: c.id, label: L.list.crime(c.articleNo, c.name) })),
-      assignedTeamId: teams.data ?? [],
-      custodyOfficerId: officers.data ?? [],
+      assignedTeamId: choices.data?.units ?? [],
+      custodyOfficerId: choices.data?.officers ?? [],
       fileStatusId: fileStatus.options,
       resolutionResultId: results.options,
     },

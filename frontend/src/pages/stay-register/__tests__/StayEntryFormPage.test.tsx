@@ -37,16 +37,32 @@ const stay = vi.mocked(stayRegisterApi);
 const { SUSPENSION, DISCONTINUATION } = StayRegisterKind;
 const { INCIDENT, CASE } = StayRecordKind;
 
+const unit = (id: string, name: string, writable = true) => ({ id, name, writable });
+const officer = (id: string, firstName: string, lastName: string, isActive = true) => ({
+  id,
+  firstName,
+  lastName,
+  username: id,
+  isActive,
+  teams: [],
+});
+const choicesBody = (over: Partial<{ units: unknown[]; officers: unknown[] }> = {}) => ({
+  canCreate: true,
+  canEdit: true,
+  units: [unit('t1', 'Đội 1'), unit('t2', 'Đội 2')],
+  officers: [officer('o1', 'An', 'Nguyễn Văn')],
+  ...over,
+});
+
 const CRIMES = [
   { id: 'c173', code: 'D173', name: 'Tội trộm cắp tài sản', pc02Relevant: true, articleNo: 173, defaultSeverity: null, abbreviation: 'TCTS' },
 ];
 
-function serveLookups() {
+function serveLookups(choices: ReturnType<typeof choicesBody> = choicesBody()) {
   vi.mocked(api.get).mockImplementation(async (url: string) => {
-    if (url === '/teams/options') return { data: [{ id: 't1', name: 'Đội 1', wardId: null }, { id: 't2', name: 'Đội 2', wardId: null }] };
+    if (url === '/stay-register/choices') return { data: choices };
     if (url.startsWith('/crimes')) return { data: { data: CRIMES } };
     if (url === '/directories') return { data: { data: [{ id: 'fs1', name: 'Kiểm diện' }] } };
-    if (url === '/admin/users') return { data: { data: [{ id: 'o1', firstName: 'An', lastName: 'Nguyễn Văn' }], total: 1 } };
     return { data: [] };
   });
 }
@@ -112,6 +128,10 @@ function detail(over: Partial<StayEntryDetail> = {}): StayEntryDetail {
     createdAt: '2026-03-03T01:00:00.000Z',
     updatedAt: '2026-03-03T01:00:00.000Z',
     accused: [],
+    canDelete: true,
+    canRestore: false,
+    restoreBlock: null,
+    sourceRecord: null,
     ...over,
   } as StayEntryDetail;
 }
@@ -465,8 +485,8 @@ describe('editing an entry (AC-13, AC-20)', () => {
     press('F2');
     const banner = await screen.findByTestId('stay-conflict');
     expect(banner).toHaveTextContent(L.form.changed.title);
-    // SDC-04-07: the person is told in these words, by the heading and by the message under it.
-    expect(within(banner).getByText(/^Bản ghi đã thay đổi do người khác/)).toBeInTheDocument();
+    // SDC-02-15 (AC-20): the heading says it in these exact words. SDC-04-07: the message under it in the others.
+    expect(within(banner).getByText('Bản ghi đã được người khác thay đổi')).toBeInTheDocument();
     expect(within(banner).getByText(/^Bản ghi đã thay đổi: có người khác/)).toBeInTheDocument();
     expect(screen.getByTestId('stay-note')).toHaveValue('của tt1');
     stay.get.mockResolvedValueOnce(detail({ note: 'ghi chú của cb1', updatedAt: '2026-03-05T00:00:00.000Z' }));
@@ -560,26 +580,24 @@ describe('deleting an entry (AC-70)', () => {
     expect(within(second).getByRole('button', { name: L.form.remove.confirm })).toBeDisabled();
   });
 
-  it.each([
-    ['linked once', { everLinked: true }],
-    ['ended', { status: 'RESTORED' as const }],
-    ['opened from a record', { source: StaySource.FROM_INCIDENT }],
-  ])('an entry %s offers no delete', async (_, over) => {
-    stay.get.mockResolvedValue(detail(over));
+  // BH-7: one rule, the server's: a hand-typed entry in force, never linked, may still be out of reach of a delete.
+  it('an entry the server says cannot be deleted offers no delete, by button or F3', async () => {
+    stay.get.mockResolvedValue(detail({ canDelete: false }));
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByText(L.form.subtitle('TDC-2026-00007'));
     expect(screen.queryByTestId('stay-delete')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-delete-bottom')).not.toBeInTheDocument();
     press('F3');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('without the permission to delete: no delete', async () => {
-    held.permissions = ['read:SuspensionEntry', 'edit:SuspensionEntry'];
-    stay.get.mockResolvedValue(detail());
+  it('offers the delete the server allows, without a second rule on the screen', async () => {
+    held.permissions = ['read:SuspensionEntry'];
+    stay.get.mockResolvedValue(detail({ canDelete: true, everLinked: true }));
     renderAt('/so-tam-dinh-chi/e1');
-    await screen.findByText(L.form.viewing);
-    expect(screen.queryByTestId('stay-delete')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('stay-delete')).toBeInTheDocument();
   });
+
 });
 
 describe('fix round 1', () => {
@@ -721,7 +739,7 @@ describe('fix round 1', () => {
 
   it('a list of choices that cannot be read says so with a retry, not as "no data"', async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === '/teams/options') throw lost();
+      if (url === '/stay-register/choices') throw lost();
       return { data: [] };
     });
     renderAt('/so-tam-dinh-chi/new');
@@ -791,13 +809,10 @@ describe('fix round 2', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi?stdc_loai=INCIDENT'));
   });
 
-  it('a new form does not default to a unit the list does not offer: no raw id shown', async () => {
-    vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === '/teams/options') return { data: [{ id: 't2', name: 'Đội 2', wardId: null }, { id: 't1', name: 'CA phường', wardId: 'w1' }] };
-      return { data: [] };
-    });
+  it('a new form does not default to a unit it does not offer: no raw id shown', async () => {
+    serveLookups(choicesBody({ units: [unit('t1', 'Đội 1', false), unit('t2', 'Đội 2')] }));
     renderAt('/so-tam-dinh-chi/new');
-    // The list is read: Đội 2 is offered, the person's own (ward) unit is not.
+    // The list is read: Đội 2 is offered, the person's own unit, which they may not write into, is not.
     fireEvent.click(await screen.findByTestId('stay-assignedTeamId-trigger'));
     await screen.findByTestId('stay-assignedTeamId-option-t2');
     expect(screen.queryByTestId('stay-assignedTeamId-option-t1')).not.toBeInTheDocument();
@@ -808,7 +823,7 @@ describe('fix round 2', () => {
 
   it('the list of units not read: the new form shows no raw id for the default', async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === '/teams/options') throw lost();
+      if (url === '/stay-register/choices') throw lost();
       return { data: [] };
     });
     renderAt('/so-tam-dinh-chi/new');
@@ -826,7 +841,14 @@ describe('fix round 2', () => {
 });
 
 describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => {
-  const LINKED = { source: StaySource.FROM_INCIDENT, incidentId: 'i1', everLinked: true, previousStatus: 'DANG_XAC_MINH' };
+  const LINKED = {
+    source: StaySource.FROM_INCIDENT,
+    incidentId: 'i1',
+    everLinked: true,
+    previousStatus: 'DANG_XAC_MINH',
+    canDelete: false,
+    canRestore: true,
+  };
   const RESTORER = ['read:SuspensionEntry', 'edit:SuspensionEntry', 'restore:SuspensionEntry', 'edit:Incident'];
 
   function serveIncident() {
@@ -838,7 +860,7 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     );
   }
 
-  it('offers "Phục hồi" on an entry in force linked to an incident, to a holder of restore and of the incident edit', async () => {
+  it('offers "Phục hồi" when the server says the entry can be restored', async () => {
     held.permissions = RESTORER;
     stay.get.mockResolvedValue(detail(LINKED));
     serveIncident();
@@ -849,18 +871,14 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     );
   });
 
-  it.each<[string, Partial<StayEntryDetail>, string[]]>([
-    ['without restore', LINKED, ['read:SuspensionEntry', 'edit:Incident']],
-    ['without the right to change incidents', LINKED, ['read:SuspensionEntry', 'restore:SuspensionEntry']],
-    ['on an entry not linked to an incident', { incidentId: null }, RESTORER],
-    ['on a restored entry', { ...LINKED, status: 'RESTORED' }, RESTORER],
-    ['on an archived entry', { ...LINKED, archivedAt: '2026-12-01T00:00:00.000Z' }, RESTORER],
-  ])('has no "Phục hồi" %s', async (_name, over, permissions) => {
-    held.permissions = permissions;
-    stay.get.mockResolvedValue(detail(over));
+  // BH-8: the client keeps no rule of its own, so it can neither offer what the server refuses nor hide what it allows.
+  it('has no "Phục hồi" when the server says it cannot be restored', async () => {
+    held.permissions = RESTORER;
+    stay.get.mockResolvedValue(detail({ ...LINKED, canRestore: false }));
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByTestId('stay-form');
     expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-restore-blocked')).not.toBeInTheDocument();
   });
 
   it('closing the dialog after the restoration reads the entry again, which stays open (S-06)', async () => {
@@ -879,7 +897,7 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     type('restore-decision-number', '12/QĐ-PH');
     type('restore-decision-date', '2026-03-10');
     type('restore-basis', 'đã bắt được đối tượng');
-    stay.get.mockResolvedValue(detail({ ...LINKED, status: 'RESTORED', updatedAt: '2026-03-11T01:00:00.000Z' }));
+    stay.get.mockResolvedValue(detail({ ...LINKED, status: 'RESTORED', canRestore: false, updatedAt: '2026-03-11T01:00:00.000Z' }));
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-restore-confirm'));
     });
@@ -1023,5 +1041,255 @@ describe('what the record was and which time this is (BR-04, BR-07, AC-22, AC-31
     renderAt('/so-tam-dinh-chi/new');
     await screen.findByTestId('stay-content');
     expect(screen.queryByTestId('stay-record-history')).not.toBeInTheDocument();
+  });
+});
+
+describe('what the unit and officer are chosen from (BH-2, BH-19, BH-24)', () => {
+  const CHOICES = choicesBody({
+    units: [unit('t1', 'Đội 1'), unit('t2', 'Đội 2', false), unit('t3', 'Đội 3')],
+    officers: [officer('o1', 'An', 'Nguyễn Văn'), officer('o2', 'Khoá', 'Lê Văn', false)],
+  });
+  const open = async (testId: string) => fireEvent.click(await screen.findByTestId(`${testId}-trigger`));
+
+  it.each([
+    ['/so-tam-dinh-chi/new', SUSPENSION],
+    ['/so-dinh-chi/new', DISCONTINUATION],
+  ])('%s asks the choices of its own register, never the team or account lists', async (path, register) => {
+    renderAt(path);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/choices', { params: { register } }));
+    const asked = vi.mocked(api.get).mock.calls.map(([url]) => url);
+    expect(asked).not.toContain('/teams/options');
+    expect(asked).not.toContain('/admin/users');
+  });
+
+  it('a new entry offers the units the person may write into and the accounts in use', async () => {
+    serveLookups(CHOICES);
+    renderAt('/so-tam-dinh-chi/new');
+    await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent('Đội 1'));
+    await open('stay-assignedTeamId');
+    expect(screen.getByTestId('stay-assignedTeamId-option-t3')).toBeInTheDocument();
+    expect(screen.queryByTestId('stay-assignedTeamId-option-t2')).not.toBeInTheDocument();
+    await open('stay-custodyOfficerId');
+    expect(screen.getByTestId('stay-custodyOfficerId-option-o1')).toBeInTheDocument();
+    expect(screen.queryByTestId('stay-custodyOfficerId-option-o2')).not.toBeInTheDocument();
+  });
+
+  it('editing keeps the current unit and officer of the entry on offer, also after another was chosen', async () => {
+    serveLookups(CHOICES);
+    stay.get.mockResolvedValue(
+      detail({
+        assignedTeamId: 't2',
+        assignedTeam: { name: 'Đội 2' },
+        custodyOfficerId: 'o2',
+        custodyOfficer: { firstName: 'Khoá', lastName: 'Lê Văn', username: 'o2' },
+      }),
+    );
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await waitFor(() => expect(screen.getByTestId('stay-custodyOfficerId')).toHaveTextContent('Lê Văn Khoá'));
+    await choose('stay-assignedTeamId', 't3');
+    await open('stay-assignedTeamId');
+    expect(screen.getByTestId('stay-assignedTeamId-option-t2')).toBeInTheDocument();
+    await choose('stay-custodyOfficerId', 'o1');
+    await open('stay-custodyOfficerId');
+    expect(screen.getByTestId('stay-custodyOfficerId-option-o2')).toBeInTheDocument();
+  });
+
+  const WITH_ME = choicesBody({ officers: [officer('o1', 'An', 'Nguyễn Văn'), officer('u1', 'Tôi', 'Trần')] });
+
+  it('a new entry names the signed-in person as custody officer, which is no change to ask about', async () => {
+    serveLookups(WITH_ME);
+    const asked = vi.spyOn(window, 'confirm');
+    renderAt('/so-tam-dinh-chi/new');
+    await waitFor(() => expect(screen.getByTestId('stay-custodyOfficerId')).toHaveTextContent('Trần Tôi'));
+    press('Escape');
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('the officer put by default is saved, and can be cleared', async () => {
+    serveLookups(WITH_ME);
+    stay.create.mockRejectedValue(refusal(400, 'STAY_DECISION_DATE_IN_FUTURE', [{ field: 'decisionDate' }]));
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    fireEvent.click(screen.getByTestId('stay-save'));
+    await waitFor(() => expect(stay.create).toHaveBeenCalledTimes(1));
+    expect(stay.create.mock.calls[0][0].custodyOfficerId).toBe('u1');
+    fireEvent.click(screen.getByTestId('stay-custodyOfficerId-clear'));
+    await waitFor(() => expect(screen.getByTestId('stay-save')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('stay-save'));
+    await waitFor(() => expect(stay.create).toHaveBeenCalledTimes(2));
+    expect(stay.create.mock.calls[1][0].custodyOfficerId).toBeUndefined();
+    expect(screen.getByTestId('stay-custodyOfficerId')).not.toHaveTextContent('Trần Tôi');
+  });
+
+  it('an entry without an officer gets none when it is edited', async () => {
+    serveLookups(WITH_ME);
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/choices', expect.anything()));
+    await open('stay-custodyOfficerId');
+    await screen.findByTestId('stay-custodyOfficerId-option-u1');
+    expect(screen.getByTestId('stay-custodyOfficerId-trigger')).not.toHaveTextContent('Trần Tôi');
+  });
+});
+
+describe('a restored entry shows its restoration (BH-3)', () => {
+  const RESTORED = {
+    status: 'RESTORED' as const,
+    canDelete: false,
+    restoreDecisionNumber: '21/QĐ-PH',
+    restoreDecisionDate: '2026-03-10T00:00:00.000Z',
+    restoreBasis: 'đã bắt được đối tượng',
+    restoreResult: 'QUYET_DINH_KHOI_TO',
+    note: 'đã trả hồ sơ',
+  };
+
+  it.each(['/so-tam-dinh-chi/e1', '/so-tam-dinh-chi/e1/edit'])(
+    '%s: status in words, decision number, date, basis, result and note',
+    async (path) => {
+      stay.get.mockResolvedValue(detail(RESTORED));
+      renderAt(path);
+      const section = await screen.findByTestId('stay-restoration');
+      for (const text of ['21/QĐ-PH', '10/03/2026', 'đã bắt được đối tượng', 'Quyết định khởi tố vụ án hình sự']) {
+        expect(within(section).getByText(text)).toBeInTheDocument();
+      }
+      expect(section).not.toHaveTextContent('QUYET_DINH_KHOI_TO');
+      expect(screen.getByTestId('stay-record-history')).toHaveTextContent('Trạng thái: Đã phục hồi');
+      expect(screen.getByTestId('stay-note')).toHaveValue('đã trả hồ sơ');
+    },
+  );
+
+  it('a result it has no words for and empty cells are a dash, never a code', async () => {
+    stay.get.mockResolvedValue(detail({ status: 'RESTORED', restoreResult: 'MA_LA' }));
+    renderAt('/so-tam-dinh-chi/e1');
+    const section = await screen.findByTestId('stay-restoration');
+    expect(within(section).getAllByText('—')).toHaveLength(4);
+    expect(section).not.toHaveTextContent('MA_LA');
+  });
+
+  it('an entry still in force has no such section, and says it is in force', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    expect(screen.queryByTestId('stay-restoration')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stay-record-history')).toHaveTextContent('Trạng thái: Đang hiệu lực');
+  });
+});
+
+describe('the source record of an entry (BH-6, SDC-03-06, AC-103)', () => {
+  const source = (over: Partial<NonNullable<StayEntryDetail['sourceRecord']>> = {}) => ({
+    kind: INCIDENT,
+    id: 'i1',
+    code: 'VV-2026-00007',
+    name: 'Mất trộm tại chợ' as string | null,
+    deleted: false,
+    ...over,
+  });
+
+  it.each([
+    ['an incident', source(), '/vu-viec/i1'],
+    ['a case', source({ kind: CASE, id: 'c1' }), '/cases/c1'],
+  ])('names and links %s', async (_, sourceRecord, href) => {
+    stay.get.mockResolvedValue(detail({ sourceRecord }));
+    renderAt('/so-tam-dinh-chi/e1');
+    const link = await screen.findByRole('link', { name: 'VV-2026-00007 · Mất trộm tại chợ' });
+    expect(link).toHaveAttribute('href', href);
+    expect(screen.getByTestId('stay-source-record')).toHaveTextContent(L.form.sourceRecord.label(L.list.kinds[sourceRecord.kind]));
+  });
+
+  it('shows what a case leaves readable, and still links one whose code and name are both hidden', async () => {
+    stay.get.mockResolvedValueOnce(detail({ sourceRecord: source({ kind: CASE, id: 'c1', name: null }) }));
+    const first = renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByRole('link', { name: 'VV-2026-00007' })).toBeInTheDocument();
+    first.unmount();
+
+    stay.get.mockResolvedValueOnce(detail({ sourceRecord: source({ kind: CASE, id: 'c1', code: null, name: null }) }));
+    renderAt('/so-tam-dinh-chi/e1');
+    const link = await screen.findByRole('link', { name: L.form.sourceRecord.open(L.list.kinds[CASE]) });
+    expect(link).toHaveAttribute('href', '/cases/c1');
+    expect(screen.getByTestId('stay-source-record')).not.toHaveTextContent('null');
+  });
+
+  it('a deleted record is named and said to be deleted, with no link', async () => {
+    stay.get.mockResolvedValue(detail({ sourceRecord: source({ deleted: true }) }));
+    renderAt('/so-tam-dinh-chi/e1');
+    const line = await screen.findByTestId('stay-source-record');
+    expect(line).toHaveTextContent('VV-2026-00007 · Mất trộm tại chợ');
+    expect(line).toHaveTextContent('Hồ sơ gốc đã bị xoá');
+    expect(within(line).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('an entry with no source record the person may read has no line', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    expect(screen.queryByTestId('stay-source-record')).not.toBeInTheDocument();
+  });
+
+  it('following the link with unsaved changes asks first, and staying keeps them', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    stay.get.mockResolvedValue(detail({ sourceRecord: source() }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'chưa lưu');
+    fireEvent.click(screen.getByRole('link', { name: 'VV-2026-00007 · Mất trộm tại chợ' }));
+    expect(asked).toHaveBeenCalledWith(L.form.cancelConfirm);
+    expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e1/edit');
+    expect(screen.getByTestId('stay-note')).toHaveValue('chưa lưu');
+  });
+});
+
+describe('why an entry cannot be restored (BH-8, BH-9, SPEC L5)', () => {
+  const blocked = (restoreBlock: StayEntryDetail['restoreBlock']) =>
+    detail({ incidentId: 'i1', canDelete: false, canRestore: false, restoreBlock });
+
+  it.each<[string, StayEntryDetail['restoreBlock'], string]>([
+    [
+      'the limitation has run out',
+      { reason: 'LIMITATION_EXPIRED' },
+      'Đã hết thời hiệu; muốn phục hồi phải có người có quyền sửa thời hiệu (kèm lý do) trước',
+    ],
+    [
+      'the record is no longer suspended',
+      { reason: 'RECORD_NOT_SUSPENDED', recordStatus: 'DANG_XAC_MINH' },
+      'Hồ sơ gốc đang ở trạng thái Đang xác minh, không còn Tạm đình chỉ nên không phục hồi được. Nhờ quản trị viên đóng bản ghi này bằng "Đóng do đối soát".',
+    ],
+    [
+      'the decision is dated after today',
+      { reason: 'DECISION_DATE_IN_FUTURE' },
+      L.form.restoreBlockedByFutureDecision,
+    ],
+  ])('when %s: the words stand where the button would be', async (_, restoreBlock, words) => {
+    stay.get.mockResolvedValue(blocked(restoreBlock));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('stay-restore-blocked')).toHaveTextContent(words);
+    expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
+  });
+});
+
+describe('reading has nothing to cancel (BH-23)', () => {
+  it('the view has no "Hủy", top or bottom; the back arrow still leaves', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    expect(screen.queryByTestId('form-action-cancel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('form-action-cancel-bottom')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('btn-back'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi?stdc_loai=INCIDENT');
+  });
+
+  it('a view with nothing to do has no empty bar at the bottom', async () => {
+    held.permissions = ['read:SuspensionEntry'];
+    stay.get.mockResolvedValue(detail({ canDelete: false }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.subtitle('TDC-2026-00007'));
+    expect(screen.queryByTestId('form-action-bar-bottom')).not.toBeInTheDocument();
+  });
+
+  it.each(['/so-tam-dinh-chi/new', '/so-tam-dinh-chi/e1/edit'])('%s keeps "Hủy"', async (path) => {
+    stay.get.mockResolvedValue(detail());
+    renderAt(path);
+    expect(await screen.findByTestId('form-action-cancel')).toBeInTheDocument();
+    expect(screen.getByTestId('form-action-cancel-bottom')).toBeInTheDocument();
   });
 });

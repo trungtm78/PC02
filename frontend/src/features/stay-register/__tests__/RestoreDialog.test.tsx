@@ -284,6 +284,27 @@ describe('RestoreDialog: confirming', () => {
     expect(onReload).toHaveBeenCalled();
   });
 
+  // BH-9, SPEC L5: a record that left Tạm đình chỉ by another door: its status now, and who can close the entry.
+  it('a record no longer suspended: names its status now and asks for an administrator to close the entry', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(
+      refusal(409, 'STAY_RECORD_STATUS_NOT_ALLOWED', [{ status: 'DA_GIAI_QUYET', target: 'DANG_XAC_MINH' }]),
+    );
+    renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-error')).toHaveTextContent(
+      'Hồ sơ gốc đang ở trạng thái Đã giải quyết, không còn Tạm đình chỉ nên không phục hồi được. Nhờ quản trị viên đóng bản ghi này bằng "Đóng do đối soát".',
+    );
+  });
+
+  it('a status refusal that names no status keeps the general words', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_RECORD_STATUS_NOT_ALLOWED'));
+    renderDialog();
+    await fillValid();
+    await confirm();
+    expect(screen.getByTestId('restore-error')).toHaveTextContent(L.errors.STAY_RECORD_STATUS_NOT_ALLOWED);
+  });
+
   it('an expired entry is refused in words, with no reload offered (AC-91)', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(refusal(409, 'STAY_RESTORE_LIMITATION_EXPIRED'));
     renderDialog();

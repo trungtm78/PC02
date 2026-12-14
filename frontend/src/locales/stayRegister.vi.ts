@@ -209,6 +209,25 @@ export const stayRegister = {
     /** What the source record was before it entered the register, and which time this is (BR-04, BR-07). */
     previousStatus: (status: string) => `Trạng thái trước: ${status}`,
     sequenceNo: (times: number) => `Lần thứ ${times}`,
+    status: (status: string) => `Trạng thái: ${status}`,
+    /** The incident or case the entry is about (BR-18, AC-103). */
+    sourceRecord: {
+      label: (kind: string) => `Hồ sơ gốc (${kind}):`,
+      /** A link to a record whose code and name are hidden from this person. */
+      open: (kind: string) => `Mở ${kind}`,
+      deleted: 'Hồ sơ gốc đã bị xoá',
+    },
+    /** What was recorded when the entry was restored (L5). */
+    restoration: {
+      title: 'Phục hồi',
+      decisionNumber: 'Số QĐ phục hồi',
+      decisionDate: 'Ngày QĐ phục hồi',
+      basis: 'Căn cứ phục hồi',
+      result: 'Kết quả phục hồi',
+    },
+    /** In place of "Phục hồi" when the server offers none (SPEC L5). */
+    restoreBlockedByFutureDecision:
+      'Ngày quyết định tạm đình chỉ đang sau hôm nay nên chưa phục hồi được. Sửa Ngày QĐ tạm đình chỉ trước.',
     viewing: 'Đang xem, bấm Sửa để thay đổi',
     loading: 'Đang tải bản ghi…',
     backToList: 'Về danh sách',
@@ -220,7 +239,7 @@ export const stayRegister = {
     delete: 'Xoá',
     cancelConfirm: 'Các thay đổi chưa lưu sẽ mất. Vẫn rời form?',
     resetConfirm: 'Làm trống mọi ô đã nhập?',
-    changed: { title: 'Bản ghi đã thay đổi do người khác sửa', reload: 'Tải lại' },
+    changed: { title: 'Bản ghi đã được người khác thay đổi', reload: 'Tải lại' },
     /** The server answered a repeated save with the entry an earlier save created, for other data than on the form. */
     replayed: (code: string) =>
       `Một lần lưu trước đã tạo bản ghi ${code} (phản hồi bị mất), với dữ liệu khác dữ liệu đang có trên form. Dữ liệu đang có trên form CHƯA được lưu. Mở bản ghi ${code} để kiểm tra, hoặc bấm Lưu lần nữa để tạo bản ghi mới với dữ liệu này.`,
@@ -495,6 +514,10 @@ export const stayRegister = {
     reload: 'Tải lại bản ghi',
     done: (code: string, status: string) => `Đã phục hồi, hồ sơ ${code} trở về trạng thái ${status}.`,
     openRecord: (code: string) => `Mở hồ sơ ${code}`,
+    limitationExpired: 'Đã hết thời hiệu; muốn phục hồi phải có người có quyền sửa thời hiệu (kèm lý do) trước',
+    /** The record left Tạm đình chỉ by another door (SPEC L5): its status now, and who can close the entry. */
+    recordNotSuspended: (status: string) =>
+      `Hồ sơ gốc đang ở trạng thái ${status}, không còn Tạm đình chỉ nên không phục hồi được. Nhờ quản trị viên đóng bản ghi này bằng "Đóng do đối soát".`,
   },
 
   /** S-12: the block of the register settings in "Cài đặt hệ thống" (AC-55). */

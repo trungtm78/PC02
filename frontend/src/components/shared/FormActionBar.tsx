@@ -16,7 +16,8 @@ interface FormActionBarProps {
   title?: string;
   subtitle?: string;
   onBack?: () => void;
-  onCancel: () => void;
+  /** Left out by a read-only screen: there is nothing to cancel, so there is no button. */
+  onCancel?: () => void;
   backTestId?: string;
   cancelTestId?: string;
   cloneAction?: FormAction;
@@ -48,14 +49,16 @@ export function FormActionBar({
       className="flex flex-wrap items-center gap-3 lg:justify-end"
       data-testid={`${testId}-actions`}
     >
-      <button
-        type="button"
-        onClick={onCancel}
-        className="rounded-lg border border-slate-300 px-4 py-2.5 text-slate-700 transition-colors hover:bg-slate-50"
-        data-testid={cancelTestId}
-      >
-        {formActions.cancel}
-      </button>
+      {onCancel ? (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-slate-300 px-4 py-2.5 text-slate-700 transition-colors hover:bg-slate-50"
+          data-testid={cancelTestId}
+        >
+          {formActions.cancel}
+        </button>
+      ) : null}
       {editAction ? (
         <button
           type="button"

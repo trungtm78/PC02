@@ -254,6 +254,11 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload }: RestoreD
   };
 
   const statusLabel = (status: string) => INCIDENT_STATUS_LABEL[status as IncidentStatus] ?? status;
+  /** The status the record has now, when that is why the server refused. */
+  const divergedStatus =
+    failure?.code === 'STAY_RECORD_STATUS_NOT_ALLOWED' && typeof failure.details[0]?.status === 'string'
+      ? failure.details[0].status
+      : null;
 
   return (
     <div
@@ -410,7 +415,7 @@ export function RestoreDialog({ entry, onClose, onRestored, onReload }: RestoreD
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                   <div className="flex-1 space-y-2">
-                    <p>{failure.message}</p>
+                    <p>{divergedStatus ? T.recordNotSuspended(statusLabel(divergedStatus)) : failure.message}</p>
                     {failure.conflict && (
                       <button
                         type="button"

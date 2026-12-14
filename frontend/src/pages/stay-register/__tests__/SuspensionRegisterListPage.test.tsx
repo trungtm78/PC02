@@ -150,7 +150,13 @@ function choices(url: string, config?: { params?: { type?: string } }) {
   if (url === '/incidents/inc1') {
     return Promise.resolve({ data: { data: { id: 'inc1', code: 'VV-2026-00007', investigatorId: 'u1' } } });
   }
-  if (url === '/teams/options') return Promise.resolve({ data: [{ id: 't1', name: 'Đội 2' }] });
+  if (url === '/stay-register/choices')
+    return Promise.resolve({
+      data: {
+        units: [{ id: 't1', name: 'Đội 2', writable: true }],
+        officers: [{ id: 'u1', firstName: 'An', lastName: 'Nguyễn Văn', username: 'annv', isActive: true, teams: [] }],
+      },
+    });
   if (url === '/directories') {
     const name = config?.params?.type === 'STAY_FILE_STATUS' ? 'Kiểm diện' : 'Chuyển Viện kiểm sát';
     return Promise.resolve({ data: { data: [{ id: `d-${config?.params?.type}`, name }] } });
@@ -159,8 +165,6 @@ function choices(url: string, config?: { params?: { type?: string } }) {
     return Promise.resolve({
       data: { data: [{ id: 'cr1', code: '173', name: 'Tội trộm cắp tài sản', articleNo: 173 }] },
     });
-  if (url === '/admin/users')
-    return Promise.resolve({ data: { data: [{ id: 'u1', firstName: 'An', lastName: 'Nguyễn Văn' }], total: 1 } });
   return Promise.resolve({ data: [] });
 }
 
@@ -766,7 +770,7 @@ describe('the filter panel (AC-06)', () => {
   });
 
   it('a list of choices that failed to load is said as such, with a retry', async () => {
-    get.mockImplementation((url) => (url === '/teams/options' ? Promise.reject(new Error('down')) : choices(url)));
+    get.mockImplementation((url) => (url === '/stay-register/choices' ? Promise.reject(new Error('down')) : choices(url)));
     open();
     await row('e1');
     const alert = await screen.findByTestId('stay-filter-options-failed');

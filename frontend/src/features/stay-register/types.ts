@@ -14,6 +14,7 @@ import type {
   StayRegisterKind,
   StaySource,
 } from '@/shared/enums/generated';
+import type { OfficerAccount } from '@/hooks/useOfficerOptions';
 
 /** One row of a register, as the list and the detail answer it. */
 export interface StayEntry {
@@ -108,8 +109,41 @@ export interface StayEntryNames {
   custodyOfficer: { firstName: string | null; lastName: string | null; username: string | null } | null;
 }
 
+/** Why a restoration is not offered for an entry the person could otherwise restore (SPEC L5). */
+export type StayRestoreBlock =
+  | { reason: 'LIMITATION_EXPIRED' }
+  | { reason: 'DECISION_DATE_IN_FUTURE' }
+  | { reason: 'RECORD_NOT_SUSPENDED'; recordStatus: IncidentStatus };
+
+/** The incident or case an entry is about. `code` / `name` are null when the case hides them from this person. */
+export interface StaySourceRecord {
+  kind: StayRecordKind;
+  id: string;
+  code: string | null;
+  name: string | null;
+  /** Soft-deleted: there is no page to link to. */
+  deleted: boolean;
+}
+
+/** What `GET /stay-register/entries/:id` adds to the entry. The answers of POST and PATCH do not carry it. */
+export interface StayEntryVerdict {
+  canDelete: boolean;
+  canRestore: boolean;
+  restoreBlock: StayRestoreBlock | null;
+  sourceRecord: StaySourceRecord | null;
+}
+
 /** One entry as the form reads it: its accused in order, and the names of its chosen values (shown even when no longer offered). */
-export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames>;
+export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames> & StayEntryVerdict;
+
+/** The units and officers of a register's pickers (`GET /stay-register/choices`), bounded by what the person reads. */
+export interface StayChoicesResponse {
+  canCreate: boolean;
+  canEdit: boolean;
+  /** `writable`: a save with this custody unit would be accepted. */
+  units: { id: string; name: string; writable: boolean }[];
+  officers: (OfficerAccount & { isActive: boolean })[];
+}
 
 /** The filters of the list (AC-06), as `ListStayEntriesQueryDto` takes them: a list of values, days, yes or no. */
 export interface StayListFilters {
