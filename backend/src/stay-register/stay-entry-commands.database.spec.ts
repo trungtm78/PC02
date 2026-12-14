@@ -356,8 +356,8 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       });
       // Accused, reviews, changes and batch rows go with their entry (cascade).
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
-      await db.case.deleteMany({ where: { name: { startsWith: tag } } });
       await db.subject.deleteMany({ where: { fullName: { startsWith: tag } } });
+      await db.case.deleteMany({ where: { name: { startsWith: tag } } });
       await db.userTeam.deleteMany({
         where: { user: { username: { startsWith: tag } } },
       });
@@ -1044,7 +1044,6 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
     });
   });
 
-  // ── Delete (L11, BR-19, AC-70, AC-71) ───────────────────────────────────────────────────────────────────────────
   // ── The accused of an entry (L11, AC-19, E-13) ──────────────────────────────────────────────────────────────────
 
   describe('accused', () => {
@@ -1553,6 +1552,7 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
     });
   });
 
+  // ── Delete (L11, BR-19, AC-70, AC-71) ───────────────────────────────────────────────────────────────────────────
 
   describe('delete', () => {
     /** An entry with two accused, three review rows (one correcting another), a batch row and an alert mark. */
@@ -2081,6 +2081,12 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
         'delete:SuspensionEntry',
       ])
         await grant('suspensionOnly', key, 'ALL');
+      for (const key of [
+        'read:DiscontinuationEntry',
+        'edit:DiscontinuationEntry',
+        'delete:DiscontinuationEntry',
+      ])
+        await grant('discontinuationOnly', key, 'ALL');
 
       AuthzService.enforceAvailable = true;
       authz = new AuthzService(enforced(db) as never);
@@ -2218,14 +2224,6 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
         await scratch.db.stayEntry.findUnique({ where: { id: own.id } }),
       ).toBeNull();
     });
-  });
-});
-      for (const key of [
-        'read:DiscontinuationEntry',
-        'edit:DiscontinuationEntry',
-        'delete:DiscontinuationEntry',
-      ])
-        await grant('discontinuationOnly', key, 'ALL');
 
     it('and the other way round: the holder of the discontinuation register finds no entry of the suspension register', async () => {
       const entry = await seeded();
@@ -2305,3 +2303,5 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       );
       expect(r.code).toBe(STAY_ERROR.CUSTODY_OUT_OF_REACH);
     });
+  });
+});

@@ -37,7 +37,6 @@ import {
   stayReadWhere,
 } from './stay-entry-query.service';
 import {
-  assertCanDelete,
   ACCUSED_CELLS,
   stayCaseMask,
   type StayCaseMask,
@@ -52,6 +51,7 @@ import {
   type SentAccused,
 } from './stay-accused';
 import {
+  assertCanDelete,
   assertDecisionDateNotFuture,
   assertGovernedCellsKept,
   assertKnownDirectoryEntry,
@@ -134,9 +134,9 @@ export interface CreateStayEntryInput extends StayEntryFields {
   requestKey?: string | null;
   /** "Vẫn lưu" (AC-17): saved although the register has the same decision. */
   confirmDuplicate?: boolean;
-}
   /** The accused of an entry of a case, in order (AC-19). */
   accused?: readonly SentAccused[];
+}
 
 /**
  * What makes an entry not typed by hand: the Excel import creates entries of source `EXCEL`, keeps the officer's name
@@ -153,9 +153,9 @@ export interface CreateOrigin {
 export interface UpdateStayEntryInput extends StayEntryFields {
   /** The `updatedAt` of the entry the person acted on (BR-20). */
   expectedUpdatedAt: string | Date;
-}
   /** The whole list of accused as the form holds it (left out: untouched; `[]`: nobody accused; AC-19). */
   accused?: readonly SentAccused[];
+}
 
 /** "Phục hồi" from the register (L5, S-06): the restoration decision, as the dialog sends it. */
 export interface RestoreStayEntryInput {
@@ -730,13 +730,13 @@ export class StayEntryCommandService {
     const source = origin.source ?? StaySource.MANUAL;
     return this.inTransaction(within, async (tx) => {
       assertRegisterAcceptsRecord(input.register, input.recordKind);
-      const requestKey = trimmed(input.requestKey);
       // The accused judged before anything is written: a list that is refused makes no entry.
       const accused =
         input.accused && input.accused.length > 0
           ? (assertAccusedAllowed({ recordKind: input.recordKind }),
             planAccused({ updatedAt: now }, [], input.accused, new Set(), now))
           : null;
+      const requestKey = trimmed(input.requestKey);
       if (requestKey !== null) {
         const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
         if (sent) return replayOf(this.prisma, tx, sent, input, actor, scope);
@@ -819,11 +819,11 @@ export class StayEntryCommandService {
           changedById: actor.id,
         },
       });
-      await this.audit.log(
       if (accused !== null) {
         await assertSubjectsOfCase(tx, entry, accused);
         await this.writeAccusedList(tx, actor, entry, accused);
       }
+      await this.audit.log(
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_CREATED,
@@ -1001,9 +1001,9 @@ export class StayEntryCommandService {
           changedById: actor.id,
         })),
       });
-      await this.audit.log(
       if (accusedPlan !== null)
         await this.writeAccusedList(tx, actor, entry, accusedPlan);
+      await this.audit.log(
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_UPDATED,
@@ -1047,7 +1047,6 @@ export class StayEntryCommandService {
     });
   }
 
-  /** One line of metadata on the record an edit at the register wrote (BR-24), as the shared cells are audited. */
   /**
    * The plan of a save of the list of accused, or `null` when the list is as stored: an entry of a case only, the
    * subjects named belong to its case, the decision cells the case's field policy hides are kept as they are.
@@ -1128,6 +1127,7 @@ export class StayEntryCommandService {
     return updated;
   }
 
+  /** One line of metadata on the record an edit at the register wrote (BR-24), as the shared cells are audited. */
   private auditRecordWrite(
     tx: Tx,
     actor: StayActor,

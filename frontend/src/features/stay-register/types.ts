@@ -291,7 +291,6 @@ export interface StayListPage {
   pageSize: number;
 }
 
-/** The cells a person types. Left out = untouched (edit); `null` = emptied. */
 /** One row of the accused list as it is sent (AC-19): the id of a stored person, none for a new one. */
 export interface StayAccusedInput {
   id?: string;
@@ -304,6 +303,7 @@ export interface StayAccusedInput {
   subjectId: string | null;
 }
 
+/** The cells a person types. Left out = untouched (edit); `null` = emptied. */
 export interface StayEntryFields {
   crimeId?: string | null;
   crimeAbbreviation?: string | null;
@@ -325,9 +325,9 @@ export interface StayEntryFields {
   assignedTeamId?: string | null;
   custodyOfficerId?: string | null;
   note?: string | null;
-}
   /** The WHOLE list of accused of an entry of a case; left out = untouched (edit), `[]` = nobody accused. */
   accused?: StayAccusedInput[];
+}
 
 export interface StayCreateInput extends StayEntryFields {
   register: StayRegisterKind;
