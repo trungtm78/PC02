@@ -76,6 +76,7 @@ import {
 } from './stay-record-columns';
 import { readStaySettings } from './stay-settings';
 import { assertEntryUnchanged } from './stay-entry-stamp';
+import { OUT_OF_ARCHIVE, recordLeftArchive } from './stay-leave-archive';
 import {
   assertUndoable,
   assertUndoWindow,
@@ -2119,6 +2120,7 @@ export class StayRegisterService {
         status: StayEntryStatus.ACTIVE,
         endedAt: null,
         recordSnapshot: Prisma.DbNull,
+        ...OUT_OF_ARCHIVE,
         ...(snapshot.action === 'RESTORE' ? EMPTY_RESTORATION : EMPTY_EXPIRY),
       },
     });
@@ -2135,6 +2137,7 @@ export class StayRegisterService {
         changedById: actor.id,
       },
     });
+    await recordLeftArchive(tx, this.audit, actor, entry, back);
     const origin = { ipAddress: actor.ipAddress, userAgent: actor.userAgent };
     await this.audit.log(
       {
@@ -2221,6 +2224,7 @@ export class StayRegisterService {
         status: StayEntryStatus.ACTIVE,
         endedAt: null,
         recordSnapshot: Prisma.DbNull,
+        ...OUT_OF_ARCHIVE,
         ...EMPTY_EXPIRY,
       },
     });
@@ -2238,6 +2242,7 @@ export class StayRegisterService {
         changedById: actor.id,
       },
     });
+    await recordLeftArchive(tx, this.audit, actor, entry, back);
     await this.audit.log(
       {
         userId: actor.id,

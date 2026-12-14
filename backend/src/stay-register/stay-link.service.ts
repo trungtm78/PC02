@@ -42,6 +42,7 @@ import {
   stayReadWhere,
 } from './stay-entry-query.service';
 import { assertSameStamp } from './stay-entry-stamp';
+import { OUT_OF_ARCHIVE, recordLeftArchive } from './stay-leave-archive';
 import {
   assertFieldsFilled,
   assertSanity,
@@ -1394,6 +1395,7 @@ export class StayLinkService {
           mergedIntoId: null,
           endedAt: null,
           mergeSnapshot: Prisma.DbNull,
+          ...OUT_OF_ARCHIVE,
         },
       });
       await tx.stayEntryChange.createMany({
@@ -1435,6 +1437,7 @@ export class StayLinkService {
           },
         ],
       });
+      await recordLeftArchive(tx, this.audit, actor, source, back);
       await this.audit.log(
         {
           userId: actor.id,

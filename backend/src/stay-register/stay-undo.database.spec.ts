@@ -884,6 +884,64 @@ run('Taking back a restoration or a recorded expiry on PostgreSQL', () => {
     });
   });
 
+  describe('an archived entry that comes back in force leaves the archive (BR-19, AC-69, L11)', () => {
+    /** Archived as "Lưu trữ" leaves it, and the stamp the screen would then send. */
+    const archived = (entryId: string) =>
+      scratch.db.stayEntry.update({
+        where: { id: entryId },
+        data: { archivedAt: NOW, archivedById: id.officer },
+      });
+    const expectOutOfTheArchive = async (entryId: string) => {
+      expect(await entryOf(entryId)).toMatchObject({
+        status: 'ACTIVE',
+        archivedAt: null,
+        archivedById: null,
+      });
+      expect(
+        await scratch.db.stayEntryChange.count({
+          where: { entryId, kind: STAY_CHANGE_KIND.UNARCHIVE },
+        }),
+      ).toBe(1);
+      expect(
+        await scratch.db.auditLog.count({
+          where: { subjectId: entryId, action: STAY_AUDIT.ENTRY_UNARCHIVED },
+        }),
+      ).toBe(1);
+    };
+
+    it('"Huỷ phục hồi" of an incident entry', async () => {
+      const { entry } = await restoredEntry();
+      const kept = await archived(entry.id);
+
+      const result = await undoRestore(entry.id, { stamp: kept.updatedAt });
+
+      expect(result.entry.archivedAt).toBeNull();
+      await expectOutOfTheArchive(entry.id);
+    });
+
+    it('"Huỷ ghi nhận hết thời hiệu" of an entry linked to no record', async () => {
+      const entry = await unlinked('INCIDENT');
+      await recognise(entry);
+      const kept = await archived(entry.id);
+
+      const result = await undoExpiry(entry.id, { stamp: kept.updatedAt });
+
+      expect(result.entry.archivedAt).toBeNull();
+      await expectOutOfTheArchive(entry.id);
+    });
+
+    it('says nothing about the archive of an entry that was not in it', async () => {
+      const { entry } = await restoredEntry();
+      await undoRestore(entry.id, { stamp: entry.updatedAt });
+
+      expect(
+        await scratch.db.stayEntryChange.count({
+          where: { entryId: entry.id, kind: STAY_CHANGE_KIND.UNARCHIVE },
+        }),
+      ).toBe(0);
+    });
+  });
+
   describe('what the list offers (AC-102, AC-103)', () => {
     /** The row of an entry as the list judges it, for a person who holds every right and is not the administrator. */
     const judged = async (entryId: string, now: Date) => {

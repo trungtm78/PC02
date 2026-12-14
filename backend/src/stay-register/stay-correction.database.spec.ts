@@ -363,6 +363,32 @@ run('StayLinkService.unmerge and StayReconcileService on PostgreSQL', () => {
   });
 
   describe('unmerge (AC-68, AC-121)', () => {
+    it('takes an archived entry out of the archive as it comes back in force (BR-19, AC-69, L11)', async () => {
+      const m = await merged();
+      const archived = await scratch.db.stayEntry.update({
+        where: { id: m.s.id },
+        data: { archivedAt: NOW, archivedById: id.officer },
+      });
+
+      const done = await unmerge(m.s.id, archived.updatedAt);
+
+      expect(done.unmerged).toMatchObject({
+        status: 'ACTIVE',
+        archivedAt: null,
+        archivedById: null,
+      });
+      expect(
+        (await changesOf(m.s.id)).filter(
+          (row) => row.kind === STAY_CHANGE_KIND.UNARCHIVE,
+        ),
+      ).toHaveLength(1);
+      expect(
+        (await auditsOf(m.s.id)).filter(
+          (line) => line.action === STAY_AUDIT.ENTRY_UNARCHIVED,
+        ),
+      ).toHaveLength(1);
+    });
+
     it('puts both entries back exactly as they were before the merge: the target cells, the accused, the link, and the record', async () => {
       const m = await merged();
       expect(m.sourceNow.status).toBe('MERGED');
