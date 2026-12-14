@@ -56,6 +56,8 @@ const DAY = '2026-03-10';
 const DAY_ISO = '2026-03-10T00:00:00.000Z';
 const LATER_DAY = '2026-04-20';
 const LATER_DAY_ISO = '2026-04-20T00:00:00.000Z';
+const AFTER_RESTORATION = '2026-05-05';
+const AFTER_RESTORATION_ISO = '2026-05-05T00:00:00.000Z';
 const START_DEADLINE = '2026-05-01T00:00:00.000Z';
 const SUSPENSION = {
   ngayTamDinhChi: DAY,
@@ -571,12 +573,12 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect((await stored(caseId)).soLanTamDinhChi).toBe(1);
       await edit(caseId, {
         status: C.TAM_DINH_CHI,
-        ngayTamDinhChi: LATER_DAY,
+        ngayTamDinhChi: AFTER_RESTORATION,
         lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn,
       });
       const after = await stored(caseId);
       expect(after.soLanTamDinhChi).toBe(2);
-      expect(iso(after.ngayTamDinhChi)).toBe(LATER_DAY_ISO);
+      expect(iso(after.ngayTamDinhChi)).toBe(AFTER_RESTORATION_ISO);
       expect(
         (await history(caseId)).map((h) => `${h.fromStatus}>${h.toStatus}`),
       ).toEqual([
@@ -1266,7 +1268,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       await edit(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
       await edit(caseId, {
         status: C.TAM_DINH_CHI,
-        ngayTamDinhChi: LATER_DAY,
+        ngayTamDinhChi: AFTER_RESTORATION,
         lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn,
       });
       expect((await entries(caseId))[1]).toMatchObject({
@@ -1274,8 +1276,8 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         legalBasisClause: null,
         missingDecision: true,
       });
-      // Not taken into the entry, so not erased from the case.
-      expect((await stored(caseId)).soQuyetDinhTamDinhChi).toBe('1/QĐ-TĐC');
+      // The first entry holds it: left beside the new date it would read as the number of the new decision.
+      expect((await stored(caseId)).soQuyetDinhTamDinhChi).toBeNull();
     });
 
     it('keeps the discontinuance decision typed on a case before it is discontinued with the status alone', async () => {
@@ -1366,6 +1368,8 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
 
     const stayCode = (error: { getResponse(): unknown }) =>
       (error.getResponse() as { code?: string }).code;
+    const DATE_REQUIRED = 'A real suspension decision date is required';
+    const dayIso = (day: string) => `${day}T00:00:00.000Z`;
 
     /**
      * The body the edit form sends: the old columns as it loaded them (text trimmed, a date as its day in Việt Nam, an
@@ -1394,16 +1398,36 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       edit(caseId, await resent(caseId, typed));
     const refuseSave = async (caseId: string, typed: Record<string, unknown>) =>
       refuse(caseId, await resent(caseId, typed));
-    /** A case suspended once, with a number and a basis, and restored again. */
-    const restoredOnce = async () => {
+    /** A case suspended once in `year`, with a number and a basis, and restored again. */
+    const restoredOnce = async (year = 2026) => {
       const caseId = await make(C.DANG_DIEU_TRA);
       await save(caseId, {
         status: C.TAM_DINH_CHI,
         ...SUSPENSION,
+        ngayTamDinhChi: `${year}-03-10`,
         soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
         canCuTamDinhChiVuAn: 'Điều 229',
       });
-      await save(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
+      await save(caseId, {
+        status: C.DANG_DIEU_TRA,
+        ...RESTORATION,
+        ngayPhucHoi: `${year}-04-20`,
+      });
+      return caseId;
+    };
+    /** A case discontinued once in `year`, with a number and a date, and restored again. */
+    const discontinuedOnce = async (year = 2026) => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await save(caseId, {
+        status: C.DINH_CHI,
+        soQDDinhChiVuAn: '7/QĐ-ĐC',
+        ngayDinhChiVuAn: `${year}-03-10`,
+      });
+      await save(caseId, {
+        status: C.DANG_DIEU_TRA,
+        ...RESTORATION,
+        ngayPhucHoi: `${year}-04-20`,
+      });
       return caseId;
     };
     /** Status history of a stay before the registers existed: into `state` in January, out of it on 1 April. */
@@ -1428,17 +1452,6 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         ],
       });
     };
-    /** A case discontinued once, with a number and a date, and restored again. */
-    const discontinuedOnce = async () => {
-      const caseId = await make(C.DANG_DIEU_TRA);
-      await save(caseId, {
-        status: C.DINH_CHI,
-        soQDDinhChiVuAn: '7/QĐ-ĐC',
-        ngayDinhChiVuAn: DAY,
-      });
-      await save(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
-      return caseId;
-    };
     /** The new decision typed with the status change, or saved first and the status changed by a later save. */
     const SAVES = [
       ['in one save', false],
@@ -1457,68 +1470,71 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
 
     describe.each(SAVES)('a decision of a later time, %s', (_how, inTwo) => {
       it.each([
-        ['a new number', '2/QĐ-TĐC'],
-        ['the number of the first, as numbering restarts', '1/QĐ-TĐC'],
+        ['a new number', '2/QĐ-TĐC', 2026],
+        ['the number of the first, the year being another', '1/QĐ-TĐC', 2025],
       ])(
         'opens a second suspension with %s and a new date',
-        async (_label, number) => {
-          const caseId = await restoredOnce();
+        async (_label, number, year) => {
+          const caseId = await restoredOnce(year);
           await change(
             caseId,
             C.TAM_DINH_CHI,
-            { soQuyetDinhTamDinhChi: number, ngayTamDinhChi: LATER_DAY },
+            {
+              soQuyetDinhTamDinhChi: number,
+              ngayTamDinhChi: AFTER_RESTORATION,
+            },
             inTwo,
           );
           expect((await entries(caseId))[1]).toMatchObject({
             status: 'ACTIVE',
             decisionNumber: number,
-            decisionDate: new Date(LATER_DAY_ISO),
-            // The same article cited again: the basis of this decision too.
+            decisionDate: new Date(AFTER_RESTORATION_ISO),
+            // The same article cited again, under a whole new decision.
             legalBasisClause: 'Điều 229',
             missingDecision: false,
           });
           const after = await stored(caseId);
           expect(after.soQuyetDinhTamDinhChi).toBe(number);
-          expect(iso(after.ngayTamDinhChi)).toBe(LATER_DAY_ISO);
+          expect(iso(after.ngayTamDinhChi)).toBe(AFTER_RESTORATION_ISO);
           expect(after.canCuTamDinhChiVuAn).toBe('Điều 229');
         },
       );
 
       it.each([
-        ['a new number', '8/QĐ-ĐC'],
-        ['the number of the first, as numbering restarts', '7/QĐ-ĐC'],
+        ['a new number', '8/QĐ-ĐC', 2026],
+        ['the number of the first, the year being another', '7/QĐ-ĐC', 2025],
       ])(
         'opens a second discontinuance with %s and a new date',
-        async (_label, number) => {
-          const caseId = await discontinuedOnce();
+        async (_label, number, year) => {
+          const caseId = await discontinuedOnce(year);
           await change(
             caseId,
             C.DINH_CHI,
-            { soQDDinhChiVuAn: number, ngayDinhChiVuAn: '2026-05-05' },
+            { soQDDinhChiVuAn: number, ngayDinhChiVuAn: AFTER_RESTORATION },
             inTwo,
           );
           expect((await entries(caseId))[1]).toMatchObject({
             status: 'ACTIVE',
             decisionNumber: number,
-            decisionDate: new Date('2026-05-05T00:00:00.000Z'),
+            decisionDate: new Date(AFTER_RESTORATION_ISO),
           });
           const after = await stored(caseId);
           expect(after.soQDDinhChiVuAn).toBe(number);
-          expect(iso(after.ngayDinhChiVuAn)).toBe('2026-05-05T00:00:00.000Z');
+          expect(iso(after.ngayDinhChiVuAn)).toBe(AFTER_RESTORATION_ISO);
         },
       );
 
       it.each([
-        ['a new number', '8/QĐ-PH'],
-        ['the number of the first, as numbering restarts', '5/QĐ-PH'],
+        ['a new number', '8/QĐ-PH', 2026],
+        ['the number of the first, the year being another', '5/QĐ-PH', 2025],
       ])(
         'restores a second time with %s and a new date',
-        async (_label, number) => {
-          const caseId = await restoredOnce();
+        async (_label, number, year) => {
+          const caseId = await restoredOnce(year);
           await save(caseId, {
             status: C.TAM_DINH_CHI,
             soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
-            ngayTamDinhChi: '2026-05-05',
+            ngayTamDinhChi: AFTER_RESTORATION,
           });
           await change(
             caseId,
@@ -1529,14 +1545,15 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           expect((await entries(caseId))[1]).toMatchObject({
             status: 'RESTORED',
             restoreDecisionNumber: number,
-            restoreDecisionDate: new Date('2026-06-06T00:00:00.000Z'),
+            restoreDecisionDate: new Date(dayIso('2026-06-06')),
             restoreBasis: 'Điều 235',
           });
           expect((await stored(caseId)).soQuyetDinhPhucHoi).toBe(number);
         },
       );
 
-      it('takes a decision dated after a stay that left no register entry', async () => {
+      // No entry holds the earlier decision: the number on screen may be it, unless it is typed with the change.
+      it('takes a new date after a stay that left no register entry, and never the number already there', async () => {
         const caseId = await make(C.DANG_DIEU_TRA, {
           soQDDinhChiVuAn: '9/QĐ-ĐC',
           ngayDinhChiVuAn: new Date(DAY_ISO),
@@ -1545,16 +1562,45 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         await change(
           caseId,
           C.DINH_CHI,
-          { ngayDinhChiVuAn: '2026-05-05' },
+          { ngayDinhChiVuAn: AFTER_RESTORATION },
           inTwo,
         );
         expect((await entries(caseId))[0]).toMatchObject({
-          decisionNumber: '9/QĐ-ĐC',
-          decisionDate: new Date('2026-05-05T00:00:00.000Z'),
+          decisionNumber: null,
+          decisionDate: new Date(AFTER_RESTORATION_ISO),
+          missingDecision: true,
         });
+        // No entry holds the old number: it stays on the case.
+        const after = await stored(caseId);
+        expect(after.soQDDinhChiVuAn).toBe('9/QĐ-ĐC');
+        expect(iso(after.ngayDinhChiVuAn)).toBe(AFTER_RESTORATION_ISO);
       });
 
-      it('restores with a new decision where only an earlier stay without an entry was restored', async () => {
+      it('takes a new number after a stay without an entry only when it is typed with the change', async () => {
+        const caseId = await make(C.DANG_DIEU_TRA, {
+          soQDDinhChiVuAn: '9/QĐ-ĐC',
+          ngayDinhChiVuAn: new Date(DAY_ISO),
+        });
+        await stayedBeforeTheRegisters(caseId, C.DINH_CHI);
+        await change(
+          caseId,
+          C.DINH_CHI,
+          {
+            soQDDinhChiVuAn: '10/QĐ-ĐC',
+            ngayDinhChiVuAn: AFTER_RESTORATION,
+          },
+          inTwo,
+        );
+        // Saved first, nothing tells the number from one of the earlier time: the entry says it is missing.
+        expect((await entries(caseId))[0]).toMatchObject({
+          decisionNumber: inTwo ? null : '10/QĐ-ĐC',
+          decisionDate: new Date(AFTER_RESTORATION_ISO),
+          missingDecision: inTwo,
+        });
+        expect((await stored(caseId)).soQDDinhChiVuAn).toBe('10/QĐ-ĐC');
+      });
+
+      it('restores after a stay without an entry with a decision typed with the change, else asks for it', async () => {
         const caseId = await make(C.DANG_DIEU_TRA, {
           soQuyetDinhPhucHoi: '3/QĐ-PH',
           ngayPhucHoi: new Date('2025-02-01'),
@@ -1563,15 +1609,21 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         await stayedBeforeTheRegisters(caseId, C.TAM_DINH_CHI);
         await save(caseId, { status: C.DINH_CHI });
         const today = calendarDay(new Date())!.toISOString().slice(0, 10);
-        await change(
-          caseId,
-          C.DANG_DIEU_TRA,
-          { soQuyetDinhPhucHoi: '4/QĐ-PH', ngayPhucHoi: today },
-          inTwo,
-        );
+        const decision = {
+          soQuyetDinhPhucHoi: '4/QĐ-PH',
+          ngayPhucHoi: today,
+        };
+        if (inTwo) {
+          await save(caseId, decision);
+          const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
+          expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+          return;
+        }
+        await save(caseId, { status: C.DANG_DIEU_TRA, ...decision });
         expect((await entries(caseId))[0]).toMatchObject({
           status: 'RESTORED',
           restoreDecisionNumber: '4/QĐ-PH',
+          restoreBasis: 'Điều 235',
         });
       });
 
@@ -1584,12 +1636,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           DAY_ISO,
         ],
         ['dated after today', {}, '9/QĐ-ĐC', '2999-01-01T00:00:00.000Z'],
-        [
-          'with a number too long for the register',
-          {},
-          '9'.repeat(60),
-          DAY_ISO,
-        ],
+        ['with a number too long', {}, '9'.repeat(60), DAY_ISO],
       ])(
         'does not carry into the next discontinuance a decision %s that the first entry refused',
         async (_label, over, number, date) => {
@@ -1619,17 +1666,83 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
           await change(
             caseId,
             C.DINH_CHI,
-            { soQDDinhChiVuAn: '11/QĐ-ĐC', ngayDinhChiVuAn: '2026-05-05' },
+            {
+              soQDDinhChiVuAn: '11/QĐ-ĐC',
+              ngayDinhChiVuAn: AFTER_RESTORATION,
+            },
             inTwo,
           );
+          // The entry before holds no number to tell this one from: saved first, it is left off.
           expect((await entries(caseId))[2]).toMatchObject({
-            decisionNumber: '11/QĐ-ĐC',
-            decisionDate: new Date('2026-05-05T00:00:00.000Z'),
+            decisionNumber: inTwo ? null : '11/QĐ-ĐC',
+            decisionDate: new Date(AFTER_RESTORATION_ISO),
           });
           after = await stored(caseId);
           expect(after.soQDDinhChiVuAn).toBe('11/QĐ-ĐC');
         },
       );
+    });
+
+    // Only one cell of the next decision typed: the others on screen are those of the decision before.
+    it('gives a second suspension none of the number and basis of the first', async () => {
+      const caseId = await restoredOnce();
+      await save(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: AFTER_RESTORATION,
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: null,
+        legalBasisClause: null,
+        missingDecision: true,
+        decisionDate: new Date(AFTER_RESTORATION_ISO),
+      });
+      // The first entry holds them: the case does not show them beside the new date.
+      const after = await stored(caseId);
+      expect(after.soQuyetDinhTamDinhChi).toBeNull();
+      expect(after.canCuTamDinhChiVuAn).toBeNull();
+      expect(iso(after.ngayTamDinhChi)).toBe(AFTER_RESTORATION_ISO);
+    });
+
+    it('gives a second discontinuance with only a new date none of the number of the first', async () => {
+      const caseId = await discontinuedOnce();
+      await save(caseId, {
+        status: C.DINH_CHI,
+        ngayDinhChiVuAn: AFTER_RESTORATION,
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: null,
+        decisionDate: new Date(AFTER_RESTORATION_ISO),
+        missingDecision: true,
+      });
+      expect((await stored(caseId)).soQDDinhChiVuAn).toBeNull();
+    });
+
+    it('gives a second discontinuance with only a new number none of the date of the first', async () => {
+      const caseId = await discontinuedOnce();
+      await save(caseId, {
+        status: C.DINH_CHI,
+        soQDDinhChiVuAn: '8/QĐ-ĐC',
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: '8/QĐ-ĐC',
+        decisionDate: null,
+      });
+      const after = await stored(caseId);
+      expect(after.soQDDinhChiVuAn).toBe('8/QĐ-ĐC');
+      expect(after.ngayDinhChiVuAn).toBeNull();
+    });
+
+    it('is refused a second restoration that types only a new date: the number is not taken again', async () => {
+      const caseId = await restoredOnce();
+      await save(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: AFTER_RESTORATION,
+      });
+      const error = await refuseSave(caseId, {
+        status: C.DANG_DIEU_TRA,
+        ngayPhucHoi: '2026-06-06',
+      });
+      expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
     });
 
     it('leaves the earlier discontinuance on the case when a new one states no decision: nothing is erased', async () => {
@@ -1645,7 +1758,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(iso(after.ngayDinhChiVuAn)).toBe(DAY_ISO);
     });
 
-    it('keeps the restoration result on the case when the save does not send one', async () => {
+    it('takes the restoration result off the case when a new restoration has none and an entry holds the old one', async () => {
       const caseId = await make(C.DANG_DIEU_TRA);
       await save(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
       await save(caseId, {
@@ -1655,7 +1768,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       });
       await save(caseId, {
         status: C.TAM_DINH_CHI,
-        ngayTamDinhChi: '2026-05-05',
+        ngayTamDinhChi: AFTER_RESTORATION,
       });
       await save(caseId, {
         status: C.DANG_DIEU_TRA,
@@ -1663,6 +1776,19 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         ngayPhucHoi: '2026-06-06',
       });
       expect((await entries(caseId))[1].restoreResult).toBeNull();
+      expect((await stored(caseId)).ketQuaPhucHoiVuAn).toBeNull();
+      expect((await entries(caseId))[0].restoreResult).toBe(
+        'DANG_DIEU_TRA_XAC_MINH',
+      );
+    });
+
+    it('keeps a restoration result on the case that no entry holds', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        ketQuaPhucHoiVuAn: 'DANG_DIEU_TRA_XAC_MINH',
+      });
+      await save(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      await save(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
+      expect((await entries(caseId))[0].restoreResult).toBeNull();
       expect((await stored(caseId)).ketQuaPhucHoiVuAn).toBe(
         'DANG_DIEU_TRA_XAC_MINH',
       );
@@ -1672,7 +1798,7 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       const caseId = await restoredOnce();
       await save(caseId, {
         status: C.TAM_DINH_CHI,
-        ngayTamDinhChi: LATER_DAY,
+        ngayTamDinhChi: AFTER_RESTORATION,
         soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
       });
       expect((await entries(caseId))[1]).toMatchObject({
@@ -1686,12 +1812,16 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       const caseId = await restoredOnce();
       const error = await refuseSave(caseId, { status: C.TAM_DINH_CHI });
       expect(error.getStatus()).toBe(400);
-      expect(error.message).toBe('A real suspension decision date is required');
+      expect(error.message).toBe(DATE_REQUIRED);
     });
 
     it.each([
       ['a discontinuance by the status alone', C.DINH_CHI, {}],
-      ['a second suspension', C.TAM_DINH_CHI, { ngayTamDinhChi: '2026-05-05' }],
+      [
+        'a second suspension',
+        C.TAM_DINH_CHI,
+        { ngayTamDinhChi: AFTER_RESTORATION },
+      ],
     ])(
       'is refused restoring after %s with only the restoration of the earlier time on screen (BR-05)',
       async (_name, state, typed) => {
@@ -1709,12 +1839,12 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       await save(caseId, {
         status: C.DANG_DIEU_TRA,
         soQuyetDinhPhucHoi: '8/QĐ-PH',
-        ngayPhucHoi: '2026-05-05',
+        ngayPhucHoi: AFTER_RESTORATION,
       });
       expect((await entries(caseId))[1]).toMatchObject({
         status: 'RESTORED',
         restoreDecisionNumber: '8/QĐ-PH',
-        restoreDecisionDate: new Date('2026-05-05T00:00:00.000Z'),
+        restoreDecisionDate: new Date(AFTER_RESTORATION_ISO),
         restoreBasis: 'Điều 235',
       });
     });
@@ -1760,15 +1890,103 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
       expect(iso(after.ngayDinhChiVuAn)).toBe(DAY_ISO);
     });
 
-    it('is refused a suspension carrying only the date of one recorded before the registers existed', async () => {
-      const caseId = await make(C.DANG_DIEU_TRA, {
+    /** A case that was suspended once before the registers, and whose end nothing but `over` records. */
+    const suspendedBefore = (
+      over: Partial<Prisma.CaseUncheckedCreateInput> = {},
+    ) =>
+      make(C.DANG_DIEU_TRA, {
+        soLanTamDinhChi: 1,
         soQuyetDinhTamDinhChi: '9/QĐ-TĐC',
         ngayTamDinhChi: new Date(DAY_ISO),
+        canCuTamDinhChiVuAn: 'Điều 229',
         lyDoTamDinhChiVuAn: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+        ...over,
       });
-      await stayedBeforeTheRegisters(caseId, C.TAM_DINH_CHI);
+
+    it('takes nothing on screen as new when nothing says when the earlier stay ended', async () => {
+      const caseId = await suspendedBefore();
       const error = await refuseSave(caseId, { status: C.TAM_DINH_CHI });
-      expect(error.message).toBe('A real suspension decision date is required');
+      expect(error.message).toBe(DATE_REQUIRED);
+
+      await save(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: AFTER_RESTORATION,
+      });
+      expect((await entries(caseId))[0]).toMatchObject({
+        decisionNumber: null,
+        legalBasisClause: null,
+        missingDecision: true,
+        decisionDate: new Date(AFTER_RESTORATION_ISO),
+      });
+      // No entry holds them: they stay on the case.
+      const after = await stored(caseId);
+      expect(after.soQuyetDinhTamDinhChi).toBe('9/QĐ-TĐC');
+      expect(after.canCuTamDinhChiVuAn).toBe('Điều 229');
+    });
+
+    it.each([
+      [
+        'the restoration on the case is of a time before the last exit',
+        async () => {
+          const caseId = await suspendedBefore({
+            ngayPhucHoi: new Date('2025-02-01'),
+          });
+          await stayedBeforeTheRegisters(caseId, C.TAM_DINH_CHI);
+          return caseId;
+        },
+      ],
+      [
+        'there were two stays and no history dates the last',
+        () =>
+          suspendedBefore({
+            soLanTamDinhChi: 2,
+            ngayPhucHoi: new Date('2025-02-01'),
+          }),
+      ],
+    ])(
+      'does not take the old decision for a new one because %s',
+      async (_name, build) => {
+        const caseId = await build();
+        const error = await refuseSave(caseId, { status: C.TAM_DINH_CHI });
+        expect(error.message).toBe(DATE_REQUIRED);
+      },
+    );
+
+    // Carried over with no history at all: the counter and the restoration on the case are what is left of the stay.
+    it('is refused the restoration of a suspension that only the counter remembers', async () => {
+      const caseId = await suspendedBefore({
+        soQuyetDinhPhucHoi: '3/QĐ-PH',
+        ngayPhucHoi: new Date('2025-02-01'),
+        canCuPhucHoiVuAn: 'Điều 235',
+      });
+      await save(caseId, { status: C.DINH_CHI });
+      const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
+      expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+    });
+
+    it('takes no decision from a case that already carries a restoration while it is neither suspended nor discontinued', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        soQDDinhChiVuAn: '9/QĐ-ĐC',
+        ngayDinhChiVuAn: new Date('2025-01-10'),
+        soQuyetDinhPhucHoi: '3/QĐ-PH',
+        ngayPhucHoi: new Date('2025-02-01'),
+      });
+      await save(caseId, { status: C.DINH_CHI });
+      expect((await entries(caseId))[0]).toMatchObject({
+        decisionNumber: null,
+        decisionDate: null,
+        missingDecision: true,
+      });
+      expect((await stored(caseId)).soQDDinhChiVuAn).toBe('9/QĐ-ĐC');
+    });
+
+    it('is refused a suspension dated on the day the stay before it ended', async () => {
+      const caseId = await restoredOnce();
+      const error = await refuseSave(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: LATER_DAY,
+      });
+      expect(error.message).toBe(DATE_REQUIRED);
     });
 
     // Data carried over from the old system that the register would refuse if it were typed now (BR-27).
