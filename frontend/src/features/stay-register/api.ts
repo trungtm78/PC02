@@ -11,6 +11,8 @@ import type {
   StayEntryDeletion,
   StayEntryDeletionImpact,
   StayEntryDetail,
+  StayEligibleRecord,
+  StayEligibleRecordsQuery,
   StayEntryFields,
   StayLimitationCommand,
   StayLimitationPreview,
@@ -19,6 +21,8 @@ import type {
   StayListQuery,
   StayListStats,
   StayListStatsQuery,
+  StayRecogniseExpiryInput,
+  StayRecogniseExpiryResult,
   StayRestoreInput,
   StayRestoreResult,
 } from './types';
@@ -43,6 +47,12 @@ export const stayRegisterApi = {
     api.delete<StayEntryDeletion>(at(id), { params: { expectedUpdatedAt } }).then(data),
   /** "Phục hồi" (S-06): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
   restore: (id: string, body: StayRestoreInput) => api.post<StayRestoreResult>(`${at(id)}/restore`, body).then(data),
+  /** The records the register may take now, within what the person may change (AC-29): type-to-search. */
+  eligibleRecords: (query: StayEligibleRecordsQuery) =>
+    api.get<{ items: StayEligibleRecord[] }>('/stay-register/eligible-records', { params: query }).then(data),
+  /** "Ghi nhận hết thời hiệu" (S-11, BR-12): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
+  recogniseExpiry: (id: string, body: StayRecogniseExpiryInput) =>
+    api.post<StayRecogniseExpiryResult>(`${at(id)}/recognise-expiry`, body).then(data),
   /** The date the form shows while it is filled (AC-15): computed by the server's one rule, nothing is written. */
   previewLimitation: (body: StayLimitationPreviewInput) =>
     api.post<StayLimitationPreview>(`${LIMITATION}/preview`, body).then(data),

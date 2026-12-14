@@ -117,6 +117,14 @@ export type StayRestoreBlock =
   | { reason: 'DECISION_DATE_IN_FUTURE' }
   | { reason: 'RECORD_NOT_SUSPENDED'; recordStatus: IncidentStatus };
 
+/** A legal action of the entry's case that waits (filed or approved, not yet executed): "Đang chờ duyệt: <action>". */
+export interface StayPendingAction {
+  actionCode: string;
+  status: 'SUBMITTED' | 'APPROVED';
+  /** The request, to open its form on the case. */
+  requestId: string;
+}
+
 /** The incident or case an entry is about. `code` / `name` are null when the case hides them from this person. */
 export interface StaySourceRecord {
   kind: StayRecordKind;
@@ -134,6 +142,12 @@ export interface StayEntryVerdict {
   canDelete: boolean;
   canRestore: boolean;
   restoreBlock: StayRestoreBlock | null;
+  /** "Ghi nhận hết thời hiệu" is offered (BR-12): the limitation has run out, or it cannot be computed. */
+  canRecogniseExpiry: boolean;
+  /** The limitation cannot be computed: the person must say why the entry is recorded (BR-12). */
+  expiryNeedsReason: boolean;
+  /** The legal action of the case that waits for a decision or its execution (AC-35, AC-98). */
+  pendingAction: StayPendingAction | null;
   sourceRecord: StaySourceRecord | null;
   maskedCells: StayMaskedCells;
 }
@@ -199,6 +213,8 @@ export interface StayListQuery extends StayListFilters {
   tk?: string[];
   /** The entries of one incident only (the register link on the incident's form, BR-39). */
   incidentId?: string;
+  /** The entries of one case only (the register link on the case screens, BR-39). */
+  caseId?: string;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
@@ -224,6 +240,12 @@ export type StayListItem = StayEntry & {
   /** `null` for a row that has no level: ended, not computed, not applicable. */
   alert: StayAlert | null;
   can: StayRowCan;
+  /** "Ghi nhận hết thời hiệu" is offered (BR-12): the limitation has run out, or it cannot be computed. */
+  canRecogniseExpiry: boolean;
+  /** The limitation cannot be computed: the person must say why the entry is recorded. */
+  expiryNeedsReason: boolean;
+  /** The legal action of the entry's case that waits, if any. */
+  pendingAction: StayPendingAction | null;
   crime: { articleNo: number; name: string } | null;
   fileStatus: { name: string } | null;
   resolutionResult: { name: string } | null;
@@ -341,6 +363,66 @@ export interface StayRestoreResult {
   status: IncidentStatus;
   applied: boolean;
   incident: { id: string; code: string };
+}
+
+/** The two results of an incident whose limitation has run out (`IncidentStatus`). */
+export type StayExpiryResult = Extract<IncidentStatus, 'TDC_HET_THOI_HIEU' | 'TDC_HTH_KHONG_KT'>;
+
+/** "Ghi nhận hết thời hiệu" (S-11): the decision that confirms it. Days `YYYY-MM-DD`. */
+export interface StayRecogniseExpiryInput {
+  /** The entry as the screen read it. */
+  expectedUpdatedAt: string;
+  /** The same for every confirmation of one dialog, so a confirmation sent twice records once. */
+  requestKey: string;
+  decisionNumber: string;
+  decisionDate: string;
+  /** An entry about an incident: which of the two results. */
+  result?: StayExpiryResult;
+  /** Required when the limitation cannot be computed. */
+  reason?: string;
+}
+
+/** A legal action the register drafted for a case under legal actions, for the screen to open. */
+export interface StayDraftedAction {
+  /** The request, opened on `/cases/:id/governance?tab=legal`. */
+  id: string;
+  actionCode: string;
+}
+
+export interface StayRecogniseExpiryResult {
+  /** `ACTION_DRAFTED`: a case under legal actions is not changed here, the draft `REVIEW_EXPIRY` is opened instead. */
+  outcome: 'RECORDED' | 'ACTION_DRAFTED';
+  entry: StayEntry;
+  /** The status an incident went to. */
+  recordStatus: IncidentStatus | null;
+  /** The entry of the discontinuation register that continues a discontinued case. */
+  continuation: StayEntry | null;
+  action: StayDraftedAction | null;
+  applied: boolean;
+}
+
+/** A record the register may take now (`GET /stay-register/eligible-records`, AC-29). */
+export interface StayEligibleRecord {
+  kind: StayRecordKind;
+  id: string;
+  /** `null` when the case hides it from this person (BR-18). */
+  code: string | null;
+  name: string | null;
+  /** The status of the record, as its own enum names it. */
+  status: string;
+  /** A case the governed workflow has taken over: it is suspended or discontinued by a legal action, not here. */
+  governed: boolean;
+  /** For a governed case: the legal action that takes it into this register; `null` when none fits its state. */
+  actionCode: string | null;
+  /** The stamp of the record as read, for the dialog that takes it. */
+  updatedAt: string;
+}
+
+export interface StayEligibleRecordsQuery {
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  /** What the person typed: a part of the code or of the name. */
+  q: string;
 }
 
 /** What the form shows for the limitation before anything is saved (`POST /stay-register/limitation/preview`, AC-15). */

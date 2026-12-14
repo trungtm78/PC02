@@ -72,6 +72,7 @@ export type StayJudgedRow = Pick<
   | 'receivedOn'
   | 'limitationEndsOn'
   | 'limitationMode'
+  | 'expiryConfirmed'
 >;
 
 /** What a row says beside its cells. */
@@ -81,6 +82,13 @@ export interface StayRowVerdict {
   can: StayRowCan;
   /** `null` when a restoration is offered, and when there is none to explain. */
   restoreBlock: StayRestoreBlock | null;
+  /**
+   * "Ghi nhận hết thời hiệu" is offered (BR-12, AC-41): the entry is in force in the suspension register, its limitation
+   * has run out or cannot be computed, and the person may restore it and change its record.
+   */
+  canRecogniseExpiry: boolean;
+  /** With `canRecogniseExpiry`: no date can be judged by, so the person's reason stands in for it (BR-12). */
+  expiryNeedsReason: boolean;
 }
 
 /** A row of the list with what it says beside its cells. */
@@ -200,6 +208,30 @@ function limitationStateOf(
   );
 }
 
+/**
+ * What "Ghi nhận hết thời hiệu" meets in an entry (BR-12): `RUN_OUT` (its last day is past), `UNCOMPUTABLE` (no date to
+ * judge by, a reason is required), or `null` (still running, or "Không áp dụng thời hiệu"). The same date as `runOut`.
+ */
+function expiryVerdict(
+  row: StayJudgedRow,
+  today: Date,
+  years: StaySettings['limitationYears'],
+): 'RUN_OUT' | 'UNCOMPUTABLE' | null {
+  if (row.limitationMode === StayLimitationMode.NOT_APPLICABLE) return null;
+  const endsOn =
+    row.limitationEndsOn ??
+    computeLimitation({
+      severity: row.severity,
+      occurredOn: row.occurredOn,
+      receivedOn: row.receivedOn,
+      years,
+    }).endsOn;
+  if (endsOn === null) return 'UNCOMPUTABLE';
+  return alertLevelOf(endsOn, today).level === StayAlertLevel.EXPIRED
+    ? 'RUN_OUT'
+    : null;
+}
+
 /** Whether a rule of the registers lets the act through; anything but its refusal is a fault and is thrown on. */
 function passes(rule: () => void): boolean {
   try {
@@ -304,12 +336,14 @@ export async function describeStayRows<Row extends StayJudgedRow>(
 ): Promise<(Row & StayRowVerdict)[]> {
   if (rows.length === 0) return [];
   const subject = registerSubjectOf(register);
-  const [edits, deletes, restores, editsIncidents] = await Promise.all([
-    reader.holds(subject, 'edit'),
-    reader.holds(subject, 'delete'),
-    reader.holds(subject, 'restore'),
-    reader.holds('Incident', 'edit'),
-  ]);
+  const [edits, deletes, restores, editsIncidents, editsCases] =
+    await Promise.all([
+      reader.holds(subject, 'edit'),
+      reader.holds(subject, 'delete'),
+      reader.holds(subject, 'restore'),
+      reader.holds('Incident', 'edit'),
+      reader.holds('Case', 'edit'),
+    ]);
   const today = todayInVietnam(now);
 
   const deletable = rows.filter(
@@ -342,10 +376,34 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       )
       .map((row) => row.id),
   );
+  // "Ghi nhận hết thời hiệu" (BR-12): in force in the suspension register, not yet confirmed, and the person may restore
+  // it and change the record it is linked to; a case that hides its limitation from the person is never offered it
+  // (BR-18: the answer would tell the date).
+  const expiryAsked = rows.filter(
+    (row) =>
+      restores &&
+      row.register === StayRegisterKind.SUSPENSION &&
+      row.status === StayEntryStatus.ACTIVE &&
+      row.archivedAt === null &&
+      !row.expiryConfirmed &&
+      (row.incidentId !== null
+        ? editsIncidents
+        : row.caseId !== null
+          ? editsCases
+          : true) &&
+      mask?.hides(row.caseId, 'limitationEndsOn') !== true &&
+      recordInActionScope(reachOf(row), scope, subject, 'restore'),
+  );
   const settings =
-    rows.some(alerted) || restoreAsked.length > 0
+    rows.some(alerted) || restoreAsked.length > 0 || expiryAsked.length > 0
       ? await reader.settings()
       : undefined;
+  const expiryOf = new Map(
+    expiryAsked.map((row) => [
+      row.id,
+      expiryVerdict(row, today, settings!.limitationYears),
+    ]),
+  );
   const [deleteOffered, restoreOf] = await Promise.all([
     unlinkedIds(deletable, reader),
     restoreAsked.length > 0
@@ -372,6 +430,8 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
       : (restoreOf.get(row.id) ?? null),
+    canRecogniseExpiry: (expiryOf.get(row.id) ?? null) !== null,
+    expiryNeedsReason: expiryOf.get(row.id) === 'UNCOMPUTABLE',
   }));
 }
     limitationState: limitationStateOf(row, today),

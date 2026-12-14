@@ -515,3 +515,108 @@ describe('describeStayRows: delete asks what the command asks of the links betwe
     expect(asked.entryLinks.mock.calls).toEqual([[['e1', 'e2']]]);
   });
 });
+
+describe('describeStayRows: "Ghi nhận hết thời hiệu" is offered only where the command takes it (BR-12, AC-41)', () => {
+  const unlinked = { incidentId: null, caseId: null };
+  const verdictOf = async (
+    over: Partial<StayListItem>,
+    held: string[] = everything,
+  ) => {
+    const described = await describeOne({ ...unlinked, ...over }, held);
+    return {
+      can: described.canRecogniseExpiry,
+      reason: described.expiryNeedsReason,
+    };
+  };
+
+  it('offers it once the last day is past, without asking for a reason', async () => {
+    await expect(
+      verdictOf({ limitationEndsOn: day('2026-11-29') }),
+    ).resolves.toEqual({ can: true, reason: false });
+  });
+
+  it('does not offer it while the limitation is running', async () => {
+    await expect(verdictOf({})).resolves.toEqual({
+      can: false,
+      reason: false,
+    });
+  });
+
+  it('offers it, with a reason required, where no date can be computed', async () => {
+    await expect(
+      verdictOf({
+        limitationEndsOn: null,
+        severity: null,
+        occurredOn: null,
+        receivedOn: null,
+      } as Partial<StayListItem>),
+    ).resolves.toEqual({ can: true, reason: true });
+  });
+
+  it('does not offer it where the limitation does not apply', async () => {
+    await expect(
+      verdictOf({
+        limitationMode: StayLimitationMode.NOT_APPLICABLE,
+        limitationEndsOn: null,
+      }),
+    ).resolves.toEqual({ can: false, reason: false });
+  });
+
+  it.each([
+    ['already confirmed', { expiryConfirmed: true }],
+    ['ended', { status: StayEntryStatus.RESTORED }],
+    ['archived', { archivedAt: day('2026-12-01') }],
+  ])('does not offer it for an entry that is %s', async (_name, over) => {
+    await expect(
+      verdictOf({ limitationEndsOn: day('2026-11-29'), ...over }),
+    ).resolves.toEqual({ can: false, reason: false });
+  });
+
+  it('does not offer it in the discontinuation register', async () => {
+    await expect(
+      verdictOf({
+        register: StayRegisterKind.DISCONTINUATION,
+        limitationEndsOn: day('2026-11-29'),
+      }),
+    ).resolves.toEqual({ can: false, reason: false });
+  });
+
+  it('does not offer it without the right to restore, or without the right to change the record it is linked to', async () => {
+    const ranOut = { limitationEndsOn: day('2026-11-29') };
+    await expect(
+      verdictOf(ranOut, ['edit:SuspensionEntry', 'edit:Incident']),
+    ).resolves.toEqual({ can: false, reason: false });
+    await expect(
+      verdictOf({ ...ranOut, incidentId: 'i1', everLinked: true }, [
+        'edit:SuspensionEntry',
+        'restore:SuspensionEntry',
+      ]),
+    ).resolves.toEqual({ can: false, reason: false });
+    await expect(
+      verdictOf({ ...ranOut, caseId: 'c1', recordKind: StayRecordKind.CASE }, [
+        'restore:SuspensionEntry',
+        'edit:Incident',
+      ]),
+    ).resolves.toEqual({ can: false, reason: false });
+    await expect(
+      verdictOf({ ...ranOut, caseId: 'c1', recordKind: StayRecordKind.CASE }, [
+        'restore:SuspensionEntry',
+        'edit:Case',
+      ]),
+    ).resolves.toEqual({ can: true, reason: false });
+  });
+
+  it('keeps the verdict beside `can`, not in it', async () => {
+    const described = await describeOne({
+      ...unlinked,
+      limitationEndsOn: day('2026-11-29'),
+    });
+    expect(Object.keys(described.can).sort()).toEqual([
+      'archive',
+      'delete',
+      'edit',
+      'restore',
+      'unarchive',
+    ]);
+  });
+});

@@ -3,7 +3,7 @@
  * (`row.can`): a delete or a restore that is not possible is not offered at all (AC-40, AC-71); an edit out of reach is
  * shown locked, with its reason.
  */
-import { Eye, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { Eye, Hourglass, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { createRowActionRegistry } from '@/features/_shared/row-actions/registry';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { STAY_PATHS } from './menu';
@@ -43,6 +43,16 @@ export function stayRowActions(may: { edit: boolean }, open: StayRowOpeners) {
       visible: (row) => row.can.restore,
       execute: (row) => open.restore(row),
       testid: 'btn-restore',
+    },
+    {
+      // The form of the entry opens the dialog: it reads the entry as it is now, and holds the stamp the record is sent with.
+      key: 'recogniseExpiry',
+      label: L.recogniseExpiry.action,
+      icon: Hourglass,
+      position: 'inline',
+      visible: (row) => row.canRecogniseExpiry === true,
+      execute: (row, ctx) => ctx.navigate(`${STAY_PATHS[row.register].view(row.id)}?recogniseExpiry=1`),
+      testid: 'btn-recognise-expiry',
     },
     {
       key: 'delete',

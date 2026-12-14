@@ -455,6 +455,12 @@ export const stayRegister = {
     STAY_EXPIRY_FACTS_NOT_ACCEPTED:
       'Đình chỉ do hết thời hiệu không nhận "Phân loại tội phạm" và "Ngày xảy ra" gửi kèm hành động. Cần sửa thì sửa tại hồ sơ Vụ án trước; thời hiệu đổi thì trình "Vụ án tạm đình chỉ hết thời hiệu" và thực hiện lại.',
 
+    STAY_EXPIRY_NOT_REACHED:
+      'Bản ghi còn thời hiệu nên chưa ghi nhận hết thời hiệu được. Người có quyền sửa thời hiệu cần sửa ngày hết thời hiệu kèm lý do trước, nếu ngày đang ghi sai.',
+    STAY_EXPIRY_LIMITATION_UNREADABLE:
+      'Bạn không được xem thời hiệu của hồ sơ này nên không ghi nhận hết thời hiệu được. Người được xem thời hiệu phải thực hiện việc này.',
+    STAY_CASE_UNDER_GOVERNANCE:
+      'Vụ án đã nhận quản trị: thao tác này đi bằng hành động pháp lý tại Vụ án, không đổi trực tiếp từ sổ.',
     STAY_ENTRY_NOT_FOUND: 'Không tìm thấy bản ghi, hoặc bạn không có quyền xem bản ghi này.',
     STAY_ENTRY_CHANGED: 'Bản ghi đã thay đổi: có người khác vừa sửa. Tải lại để xem nội dung mới.',
     STAY_ENTRY_REQUEST_KEY_REUSED:
@@ -713,6 +719,129 @@ export const stayRegister = {
     progressContinue: 'Tiếp tục',
     progressUnverified:
       'Chưa xác minh được Vụ án đã nhận quản trị hay chưa nên chưa đổi được trạng thái này. Tải lại trang rồi thử lại.',
+  },
+
+  /** S-11: "Ghi nhận hết thời hiệu" of an entry whose limitation has run out (L6, BR-12, AC-41 to AC-43, AC-90). */
+  recogniseExpiry: {
+    title: 'Ghi nhận hết thời hiệu',
+    action: 'Ghi nhận hết thời hiệu',
+    intro: (code: string) =>
+      `Bản ghi ${code} đã hết thời hiệu. Nhập quyết định xác nhận hết thời hiệu để kết thúc bản ghi.`,
+    introUncomputable: (code: string) =>
+      `Chưa tính được ngày hết thời hiệu của bản ghi ${code} (thiếu phân loại tội phạm hoặc ngày xảy ra). Nhập lý do để vẫn ghi nhận hết thời hiệu.`,
+    fields: {
+      decisionNumber: 'Số quyết định',
+      decisionDate: 'Ngày quyết định',
+      result: 'Kết quả',
+      reason: 'Lý do, căn cứ',
+    },
+    results: {
+      TDC_HET_THOI_HIEU: 'Tạm đình chỉ hết thời hiệu',
+      TDC_HTH_KHONG_KT: 'Tạm đình chỉ hết thời hiệu, không khởi tố',
+    },
+    pick: 'Gõ để tìm…',
+    required: 'Bắt buộc nhập ô này.',
+    dateInFuture: 'Ngày quyết định không được sau hôm nay.',
+    dateBeforeSuspension: (date: string) => `Ngày quyết định không được trước ngày quyết định tạm đình chỉ ${date}.`,
+    confirm: 'Ghi nhận',
+    saving: 'Đang ghi nhận…',
+    cancel: 'Huỷ',
+    close: 'Đóng',
+    reload: 'Tải lại bản ghi',
+    discardConfirm: 'Bỏ nội dung đã nhập? Đóng hộp thoại bây giờ thì các ô vừa nhập bị mất, chưa có gì được ghi.',
+    notReached: (day: string) => `Bản ghi còn thời hiệu đến hết ngày ${day} nên chưa ghi nhận hết thời hiệu được.`,
+    doneIncident: (code: string, status: string) =>
+      `Đã ghi nhận hết thời hiệu, bản ghi ${code} kết thúc; Vụ việc chuyển sang trạng thái ${status}.`,
+    doneCase: (code: string, next: string) =>
+      `Đã ghi nhận hết thời hiệu, bản ghi ${code} kết thúc; Vụ án chuyển sang Đình chỉ, bản ghi nối tiếp ${next} ở Sổ đình chỉ.`,
+    doneEntry: (code: string) => `Đã ghi nhận hết thời hiệu, bản ghi ${code} kết thúc.`,
+    doneDrafted: (name: string) =>
+      `Đã soạn hành động "${name}" từ nội dung vừa nhập. Mở hành động để kiểm tra, bổ sung rồi trình thẩm định.`,
+    openIncident: 'Mở Vụ việc',
+    openContinuation: (code: string) => `Mở bản ghi ${code}`,
+    openAction: 'Mở hành động pháp lý',
+  },
+
+  /** What waits on the case of an entry, and the step after the expiry is confirmed (AC-35, AC-43, AC-98). */
+  pending: {
+    label: (name: string) => `Đang chờ duyệt: ${name}`,
+    openAction: 'Mở hành động',
+    /** By code of the legal actions that put the label on an entry (`stay-pending-action.ts`). */
+    actionNames: {
+      RESTORE_SUSPENDED: 'Phục hồi vụ án từ vụ án tạm đình chỉ',
+      RESTORE_DISCONTINUED: 'Phục hồi vụ án từ vụ án đình chỉ',
+      DISCONTINUE_SUSPENDED: 'Đình chỉ vụ án tạm đình chỉ (căn cứ khác thời hiệu)',
+      DISCONTINUE_EXPIRED: 'Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu',
+      REVIEW_EXPIRY: 'Vụ án tạm đình chỉ hết thời hiệu',
+    } as Record<string, string>,
+    expiryConfirmed: 'Đã xác nhận hết thời hiệu',
+    expiryConfirmedNext:
+      'Bước tiếp theo: tại Vụ án, trình hành động "Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu" để chuyển sang Sổ đình chỉ.',
+  },
+
+  /** "Thêm từ hồ sơ": the register takes a record that exists already (AC-29). */
+  addFromRecord: {
+    action: 'Thêm từ hồ sơ',
+    title: 'Thêm từ hồ sơ',
+    hint: {
+      INCIDENT: 'Tìm Vụ việc có thể tạm đình chỉ: chưa có bản ghi đang hiệu lực trong sổ và nằm trong phạm vi bạn được sửa.',
+      CASE: 'Tìm Vụ án có thể tạm đình chỉ: chưa có bản ghi đang hiệu lực trong sổ và nằm trong phạm vi bạn được sửa.',
+    },
+    searchLabel: 'Mã hoặc tên hồ sơ',
+    searchPlaceholder: 'Gõ để tìm…',
+    loading: 'Đang tìm…',
+    typeToSearch: 'Gõ mã hoặc tên để tìm hồ sơ.',
+    empty: 'Không có hồ sơ nào có thể đưa vào sổ khớp với từ khoá này.',
+    loadFailed: 'Không tìm được hồ sơ. Chưa có gì được ghi.',
+    retry: 'Thử lại',
+    restricted: 'Không được xem',
+    choose: 'Chọn',
+    governed: 'Vụ án đã nhận quản trị: mở hành động pháp lý để tạm đình chỉ.',
+    close: 'Đóng',
+    pick: (code: string) => `Chọn hồ sơ ${code}`,
+  },
+
+  /** AC-24, AC-27, AC-98: the cells of the register on the form of the legal actions that open or move an entry. */
+  registerGroup: {
+    title: 'Thông tin ghi vào sổ',
+    hint: 'Các ô này đi cùng hành động và được ghi vào bản ghi của sổ khi hành động được thực hiện. Để trống thì sổ dùng mặc định theo hồ sơ.',
+    fields: {
+      severity: 'Phân loại tội phạm',
+      occurredOn: 'Ngày xảy ra',
+      custodyTeam: 'Đơn vị lưu giữ',
+      custodyOfficer: 'Cán bộ quản lý',
+      fileStatus: 'Tình trạng hồ sơ',
+      reasons: 'Lý do tạm đình chỉ',
+    },
+    severityNone: 'Chưa phân loại',
+    pick: 'Gõ để tìm…',
+    choicesFailed: 'Không tải được danh sách đơn vị và cán bộ của sổ. Để trống thì sổ dùng đơn vị và cán bộ mặc định.',
+    accused: {
+      title: 'Bị can',
+      hint: 'Chọn trong các bị can của Vụ án; thêm số và ngày quyết định riêng của từng người nếu có.',
+      add: 'Thêm bị can',
+      remove: 'Gỡ',
+      subject: 'Bị can',
+      noSubjects: 'Vụ án chưa có bị can nào để chọn.',
+      subjectsFailed: 'Không tải được danh sách bị can của Vụ án.',
+      none: 'Chưa chọn bị can nào.',
+      prosecutionNumber: 'Số QĐ khởi tố bị can',
+      prosecutionDate: 'Ngày QĐ khởi tố bị can',
+      stayNumber: 'Số QĐ của bị can',
+      stayDate: 'Ngày QĐ của bị can',
+      birthYear: (year: number) => `sinh ${year}`,
+    },
+  },
+
+  /** The register's own strip on the screens of a case (BR-39). */
+  caseLink: {
+    suspended: (code: string) => `Đang trong Sổ tạm đình chỉ, bản ghi ${code}`,
+    discontinued: (code: string) => `Đang trong Sổ đình chỉ, bản ghi ${code}`,
+    /** The latest entry of a case that is in no register now (an action just ended it). */
+    latest: (code: string, status: string) => `Bản ghi sổ gần nhất ${code} (${status})`,
+    loadFailed: 'Không tải được liên kết tới sổ. Dữ liệu Vụ án không bị ảnh hưởng.',
+    openFromRegister: 'Mở từ sổ: hành động đã được soạn sẵn từ bản ghi, kiểm tra lại các ô rồi trình thẩm định.',
+    openExisting: (code: string) => `Mở bản ghi ${code}`,
   },
 
   /** S-12: the block of the register settings in "Cài đặt hệ thống" (AC-55). */

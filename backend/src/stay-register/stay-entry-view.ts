@@ -84,14 +84,8 @@ export async function describeStayEntry(
   now: Date = new Date(),
   pending: ReadonlyMap<string, PendingAction> = new Map(),
 ) {
-  const [{ can, restoreBlock }] = await describeStayRows(
-    [entry],
-    entry.register,
-    scope,
-    reader,
-    now,
-    mask,
-  );
+  const [{ can, restoreBlock, canRecogniseExpiry, expiryNeedsReason }] =
+    await describeStayRows([entry], entry.register, scope, reader, now, mask);
   const columns: Partial<StayEntryDetail> = { ...entry };
   delete columns.incident;
   delete columns.case;
@@ -101,6 +95,8 @@ export async function describeStayEntry(
     canDelete: can.delete,
     canRestore: can.restore,
     restoreBlock,
+    canRecogniseExpiry,
+    expiryNeedsReason,
     pendingAction: pending.get(entry.id) ?? null,
     sourceRecord: sourceRecordOf(entry, mask),
     maskedCells: mask.hiddenCells(entry.caseId),

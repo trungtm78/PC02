@@ -10,8 +10,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, AlertTriangle, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { AlertCircle, AlertTriangle, Hourglass, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { CheDoXemProvider } from '@/components/form/CheDoXem';
 import { CrimeSelect } from '@/components/CrimeSelect';
 import { FKSelect } from '@/components/FKSelect';
@@ -32,6 +32,8 @@ import {
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { LimitationSection } from '@/features/stay-register/components/LimitationSection';
+import { ExpiryConfirmedNotice, PendingActionNotice } from '@/features/stay-register/components/PendingActionNotice';
+import { RecogniseExpiryDialog } from '@/features/stay-register/components/RecogniseExpiryDialog';
 import { RestorationSection } from '@/features/stay-register/components/RestorationSection';
 import { ReviewSection } from '@/features/stay-register/components/ReviewSection';
 import { RestoreBlockedNotice } from '@/features/stay-register/components/RestoreBlockedNotice';
@@ -279,6 +281,24 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  // "Ghi nhận hết thời hiệu" from a row of the list arrives with `?recogniseExpiry=1`: the dialog opens once the entry is read.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [recognising, setRecognising] = useState(
+    () => searchParams.get('recogniseExpiry') === '1' && !!detail?.canRecogniseExpiry,
+  );
+  const stopRecognising = () => {
+    setRecognising(false);
+    // The address no longer asks for it: the entry read again must not open the dialog again.
+    if (searchParams.has('recogniseExpiry'))
+      setSearchParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete('recogniseExpiry');
+          return next;
+        },
+        { replace: true },
+      );
+  };
   // Set once the dialog restored the entry (closing it reads the entry again, now read-only: S-06 "ở lại bản ghi"), or
   // was refused for what this screen did not know (read again, it says why it cannot be restored).
   const outdated = useRef(false);
@@ -304,6 +324,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const canEdit = !!detail?.canEdit;
   const canDelete = !!detail?.canDelete;
   const canRestore = mode === 'view' && !!detail?.canRestore;
+  const canRecogniseExpiry = mode === 'view' && !!detail?.canRecogniseExpiry;
   const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
   // BR-15: asked of the server, which names only what this person may be warned of.
   const sameDecision = detail?.duplicates ?? [];
@@ -440,6 +461,17 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           {L.form.restore}
+        </button>
+      )}
+      {canRecogniseExpiry && (
+        <button
+          type="button"
+          data-testid={`stay-recognise-expiry${at}`}
+          className={`${BTN_SECONDARY} flex items-center gap-2`}
+          onClick={() => setRecognising(true)}
+        >
+          <Hourglass className="h-4 w-4" aria-hidden="true" />
+          {L.recogniseExpiry.action}
         </button>
       )}
       {canDelete && (
@@ -597,6 +629,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         </p>
       )}
       {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}
+      {detail?.pendingAction && <PendingActionNotice pending={detail.pendingAction} caseId={detail.caseId} />}
+      {detail && !detail.pendingAction && <ExpiryConfirmedNotice entry={detail} />}
       {sameDecision.length > 0 && (
         <div data-testid="stay-duplicates" role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
@@ -853,7 +887,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         </section>
       )}
 
-      {(editing || canEdit || canDelete || canRestore) && (
+      {(editing || canEdit || canDelete || canRestore || canRecogniseExpiry) && (
         <FormActionBar
           actionsOnly
           testId="form-action-bar-bottom"
@@ -910,6 +944,22 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           }}
           onOutdated={() => {
             outdated.current = true;
+          }}
+        />
+      )}
+      {recognising && detail && (
+        <RecogniseExpiryDialog
+          entry={detail}
+          needsReason={detail.expiryNeedsReason}
+          onClose={stopRecognising}
+          onReload={() => {
+            stopRecognising();
+            reload();
+          }}
+          onDone={() => {
+            // Read again only now: a new stamp starts the form again, which would take the answer away with the dialog.
+            stopRecognising();
+            void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
           }}
         />
       )}

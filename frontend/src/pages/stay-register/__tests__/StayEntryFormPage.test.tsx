@@ -1954,3 +1954,74 @@ describe('the reviews of the entry on its form (S-07, AC-52, AC-54)', () => {
     expect(screen.queryByTestId('review-list-empty')).not.toBeInTheDocument();
   });
 });
+
+describe('recognising the expiry of an entry (S-11, AC-41, AC-42, AC-43)', () => {
+  const EXPIRED = { canRecogniseExpiry: true, expiryNeedsReason: false, canEdit: false, canDelete: false };
+
+  it('offers "Ghi nhận hết thời hiệu" when the server says the entry may take it, and opens the dialog', async () => {
+    stay.get.mockResolvedValue(detail(EXPIRED));
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-recognise-expiry'));
+    expect(await screen.findByTestId('expiry-decision-number')).toBeInTheDocument();
+    // The limitation is computed: the reason is optional and no star marks it.
+    expect(screen.getByTestId('expiry-field-reason')).not.toHaveTextContent('*');
+  });
+
+  it('asks the reason too when the limitation cannot be computed (BR-12)', async () => {
+    stay.get.mockResolvedValue(detail({ ...EXPIRED, expiryNeedsReason: true }));
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('stay-recognise-expiry'));
+    expect(await screen.findByTestId('expiry-field-reason')).toHaveTextContent('*');
+  });
+
+  it('has no such button while the limitation is running, the client keeping no rule of its own', async () => {
+    stay.get.mockResolvedValue(detail({ canRecogniseExpiry: false }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('stay-recognise-expiry')).not.toBeInTheDocument();
+  });
+
+  it('comes from a row of the list: ?recogniseExpiry=1 opens the dialog once the entry is read', async () => {
+    stay.get.mockResolvedValue(detail(EXPIRED));
+    renderAt('/so-tam-dinh-chi/e1?recogniseExpiry=1');
+    expect(await screen.findByTestId('expiry-decision-number')).toBeInTheDocument();
+  });
+
+  it('does not open the dialog for an entry that cannot take the expiry, whatever the address says', async () => {
+    stay.get.mockResolvedValue(detail({ canRecogniseExpiry: false }));
+    renderAt('/so-tam-dinh-chi/e1?recogniseExpiry=1');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('expiry-decision-number')).not.toBeInTheDocument();
+  });
+
+  it('says "Đang chờ duyệt: <action>" on the entry while a legal action of its case waits', async () => {
+    stay.get.mockResolvedValue(
+      detail({
+        recordKind: CASE,
+        caseId: 'case-1',
+        pendingAction: { actionCode: 'RESTORE_SUSPENDED', status: 'SUBMITTED', requestId: 'req-1' },
+      }),
+    );
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('pending-action')).toHaveTextContent('Đang chờ duyệt');
+    expect(screen.getByTestId('pending-action-open')).toHaveAttribute(
+      'href',
+      '/cases/case-1/governance?tab=legal&action=req-1',
+    );
+  });
+
+  it('after the expiry of a case under legal actions is confirmed, says so and what comes next', async () => {
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, caseId: 'case-1', expiryConfirmed: true }));
+    renderAt('/so-tam-dinh-chi/e1');
+    expect(await screen.findByTestId('expiry-confirmed')).toBeInTheDocument();
+    expect(screen.queryByTestId('pending-action')).not.toBeInTheDocument();
+  });
+
+  it('shows no label when nothing waits', async () => {
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByTestId('stay-form');
+    expect(screen.queryByTestId('pending-action')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('expiry-confirmed')).not.toBeInTheDocument();
+  });
+});
