@@ -312,7 +312,7 @@ export default function SuspensionRegisterListPage() {
   // Unknown until the profile is loaded: shown, the server still refuses; after a refusal to read, not shown.
   const canCreate = permissions === null ? !denied : permissions.includes('write:SuspensionEntry');
   const create = canCreate ? () => navigate(PATHS.create) : undefined;
-  // "Thêm từ hồ sơ" (AC-29): the register takes a record that exists already, of the kind of the tab.
+  // "Thêm từ Vụ việc" / "Thêm từ Vụ án" (AC-29): the register takes a record that exists already, of the kind of the tab.
   const [adding, setAdding] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
   // "Nhập từ Excel" (AC-60): only for who holds `import` of this register; the server asks again for every file.
@@ -413,7 +413,7 @@ export default function SuspensionRegisterListPage() {
                 onClick={() => setAdding(true)}
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-                <span>{L.addFromRecord.action}</span>
+                <span>{L.addFromRecord.action[kind]}</span>
               </button>
             )}
             {mayImport && (

@@ -620,6 +620,14 @@ describe('the create button and the shortcuts follow the rights of THIS register
     expect(await screen.findByTestId('where')).toHaveTextContent('/so-dinh-chi/new');
   });
 
+  it('adds from a case only, and says so on the button (AC-29)', async () => {
+    held.value = ['read:DiscontinuationEntry', 'write:DiscontinuationEntry'];
+    open();
+    await row('d1');
+    expect(screen.getByTestId('stay-add-from-record')).toHaveTextContent('Thêm từ Vụ án');
+    expect(screen.queryByText('Thêm từ Vụ việc')).not.toBeInTheDocument();
+  });
+
   it('the right to write in the suspension register is no right to create here', async () => {
     held.value = ['read:DiscontinuationEntry', 'write:SuspensionEntry'];
     open();

@@ -860,10 +860,9 @@ export const stayRegister = {
       'Bước tiếp theo: tại Vụ án, trình hành động "Ra QĐ đình chỉ đối với vụ án tạm đình chỉ hết thời hiệu" để chuyển sang Sổ đình chỉ.',
   },
 
-  /** "Thêm từ hồ sơ": the register takes a record that exists already (AC-29). */
+  /** The register takes a record that exists already, named after the kind of the tab (AC-29). */
   addFromRecord: {
-    action: 'Thêm từ hồ sơ',
-    title: 'Thêm từ hồ sơ',
+    action: { INCIDENT: 'Thêm từ Vụ việc', CASE: 'Thêm từ Vụ án' },
     hint: {
       INCIDENT: 'Tìm Vụ việc có thể tạm đình chỉ: chưa có bản ghi đang hiệu lực trong sổ và nằm trong phạm vi bạn được sửa.',
       CASE: 'Tìm Vụ án có thể tạm đình chỉ: chưa có bản ghi đang hiệu lực trong sổ và nằm trong phạm vi bạn được sửa.',

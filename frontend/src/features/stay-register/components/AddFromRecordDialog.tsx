@@ -1,5 +1,5 @@
 /**
- * "Thêm từ hồ sơ" (AC-29): the register takes a record that exists already. A type-to-search box lists only the records
+ * "Thêm từ Vụ việc" / "Thêm từ Vụ án" (AC-29): the register takes a record that exists already. A type-to-search box lists only the records
  * the register may take now: the right status, no entry in force in the register yet, and within what the person may
  * change (the server decides all of it: `GET /stay-register/eligible-records`). Choosing one opens the screen that does
  * the work, the same as from the record itself: the suspension dialog of an incident (S-10), the dialog of a case the
@@ -96,7 +96,7 @@ export function AddFromRecordDialog({ register, recordKind, onClose, onChanged }
     <Modal
       open
       onClose={onClose}
-      title={T.title}
+      title={T.action[recordKind]}
       maxWidth="max-w-xl"
       footer={
         <div className="flex justify-end">

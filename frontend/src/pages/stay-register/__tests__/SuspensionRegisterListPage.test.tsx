@@ -389,6 +389,17 @@ describe('the list of the suspension register', () => {
     expect(where()).toContain('stdc_loai=CASE');
   });
 
+  it('names the "add from a record" button after the kind of record of the tab (AC-29)', async () => {
+    open();
+    await row('e1');
+    expect(screen.getByTestId('stay-add-from-record')).toHaveTextContent('Thêm từ Vụ việc');
+    fireEvent.click(tab(CASE));
+    await row('c1');
+    expect(screen.getByTestId('stay-add-from-record')).toHaveTextContent('Thêm từ Vụ án');
+    fireEvent.click(screen.getByTestId('stay-add-from-record'));
+    expect(await screen.findByRole('dialog', { name: 'Thêm từ Vụ án' })).toBeInTheDocument();
+  });
+
   it('names each tab with the number of its rows, asked of the server once per kind', async () => {
     open();
     await row('e1');
