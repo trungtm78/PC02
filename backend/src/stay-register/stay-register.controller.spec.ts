@@ -353,6 +353,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     entryHistory: jest.fn(),
     duplicatesOf: jest.fn().mockResolvedValue([]),
     linksOf: jest.fn().mockResolvedValue({ previous: null, continuedBy: null }),
+    mayRead: jest.fn(),
   };
   const reviews = {
     history: jest.fn(),
@@ -509,6 +510,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     });
     queries.list.mockResolvedValue(found([]));
     queries.detail.mockResolvedValue(entryOf('SUSPENSION'));
+    queries.mayRead.mockResolvedValue(true);
   });
 
   const entryIn = (register: Register) =>
@@ -534,6 +536,32 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       await send(route, 'SUSPENSION').expect(403);
       expect(reached()).toBe(0);
       expect(queries.detail).not.toHaveBeenCalled();
+    },
+  );
+
+  // BR-18: the entry the discontinuation register gains is told only to who reads that register.
+  it.each([true, false])(
+    'recognising an expiry names the continuation entry only to who may read it (may read: %s)',
+    async (reads) => {
+      const route = ROUTES.find((r) => r.handler === 'recogniseExpiry')!;
+      holding(route.action, 'SUSPENSION');
+      queries.mayRead.mockResolvedValue(reads);
+      commands.recogniseExpiry.mockResolvedValue({
+        outcome: 'RECORDED',
+        entry: entryOf('SUSPENSION'),
+        continuation: { ...entryOf('DISCONTINUATION'), id: 'dc-9' },
+      });
+      const res = await send(route, 'SUSPENSION').expect(200);
+      expect(queries.mayRead).toHaveBeenCalledWith(
+        { id: 'u-1' },
+        expect.objectContaining({ id: 'dc-9' }),
+      );
+      const body = res.body as {
+        entry: unknown;
+        continuation: { id: string } | null;
+      };
+      expect(body.continuation?.id ?? null).toBe(reads ? 'dc-9' : null);
+      expect(body.entry).not.toBeNull();
     },
   );
 

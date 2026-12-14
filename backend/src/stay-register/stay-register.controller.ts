@@ -480,9 +480,12 @@ export class StayRegisterController {
     return {
       ...result,
       entry: await this.shown(user, result.entry),
-      continuation: result.continuation
-        ? await this.shown(user, result.continuation)
-        : null,
+      // The entry of the other register is told only to who reads it (BR-18).
+      continuation:
+        result.continuation &&
+        (await this.queries.mayRead({ id: user.id }, result.continuation))
+          ? await this.shown(user, result.continuation)
+          : null,
     };
   }
 

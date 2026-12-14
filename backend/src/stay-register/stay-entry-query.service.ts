@@ -1296,6 +1296,22 @@ export class StayEntryQueryService {
     return { previous, continuedBy };
   }
 
+  /** Whether the read policy of its register admits this entry for the reader (BR-18). */
+  async mayRead(
+    reader: StayReader,
+    entry: { id: string; register: StayRegisterKind },
+  ): Promise<boolean> {
+    const rows = await this.prisma.stayEntry.count({
+      where: {
+        AND: [
+          { id: entry.id },
+          await stayReadWhere(this.prisma, reader, entry.register),
+        ],
+      },
+    });
+    return rows > 0;
+  }
+
   /**
    * One entry with its accused in order, archived or not; `ENTRY_NOT_FOUND` when it is not there or not for this
    * person to see, the same answer for both. The policy is computed even for an id that does not exist, which keeps
