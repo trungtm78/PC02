@@ -24,17 +24,20 @@ const SUBJECTS = [
 ];
 
 let previousHint: unknown = { previousManualLimitation: null };
+let caseRecord: unknown = {};
 
 beforeEach(() => {
   previousHint = { previousManualLimitation: null };
+  caseRecord = {};
   vi.mocked(api.get).mockReset();
   vi.mocked(api.get).mockImplementation(async (url: string) => {
     if (url.includes('/subjects')) return { data: { data: SUBJECTS } };
+    if (url === '/cases/case-1') return { data: { data: caseRecord } };
     if (url.startsWith('/stay-register/choices'))
       return {
         data: {
           units: [{ id: 'team-1', name: 'Team One', writable: true }],
-          officers: [{ id: 'off-1', fullName: 'Officer One', isActive: true, teams: [] }],
+          officers: [{ id: 'off-1', firstName: 'One', lastName: 'Officer', isActive: true, teams: [] }],
         },
       };
     if (url === '/stay-register/limitation/previous-manual') return { data: previousHint };
@@ -42,10 +45,21 @@ beforeEach(() => {
   });
 });
 
-function Harness({ actionCode, onValue }: { actionCode: string; onValue: (value: RegisterGroupValue) => void }) {
-  const [value, setValue] = useState<RegisterGroupValue>({});
+function Harness({
+  actionCode,
+  onValue,
+  prefill,
+  start = {},
+}: {
+  actionCode: string;
+  onValue: (value: RegisterGroupValue) => void;
+  prefill?: boolean;
+  start?: RegisterGroupValue;
+}) {
+  const [value, setValue] = useState<RegisterGroupValue>(start);
   return (
     <RegisterFieldGroup
+      prefill={prefill}
       caseId="case-1"
       actionCode={actionCode}
       value={value}
@@ -57,12 +71,12 @@ function Harness({ actionCode, onValue }: { actionCode: string; onValue: (value:
   );
 }
 
-function renderGroup(actionCode = 'SUSPEND_INITIAL') {
+function renderGroup(actionCode = 'SUSPEND_INITIAL', over: { prefill?: boolean; start?: RegisterGroupValue } = {}) {
   const onValue = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <Harness actionCode={actionCode} onValue={onValue} />
+      <Harness actionCode={actionCode} onValue={onValue} {...over} />
     </QueryClientProvider>,
   );
   return onValue;
@@ -86,6 +100,37 @@ describe('hasRegisterGroup', () => {
 });
 
 describe('RegisterFieldGroup', () => {
+  // J-05 step 1: what the register would take from the case when the cell is left blank is filled in and shown.
+  it.each(['SUSPEND_INITIAL', 'DISCONTINUE_EXPIRED'])(
+    '%s: fills the custody unit and officer from the case on a new form',
+    async (code) => {
+      caseRecord = { assignedTeamId: 'team-1', investigatorId: 'off-1' };
+      const onValue = renderGroup(code, { prefill: true });
+      await waitFor(() =>
+        expect(onValue).toHaveBeenLastCalledWith({ assignedTeamId: 'team-1', custodyOfficerId: 'off-1' }),
+      );
+      expect(screen.getByTestId('register-team')).toHaveTextContent('Team One');
+      expect(screen.getByTestId('register-officer')).toHaveTextContent('Officer One');
+    },
+  );
+
+  it('leaves a cell the person chose or emptied, and fills none that the pickers do not offer', async () => {
+    caseRecord = { assignedTeamId: 'team-9', investigatorId: 'off-1' };
+    const onValue = renderGroup('SUSPEND_INITIAL', { prefill: true, start: { custodyOfficerId: '' } });
+    await screen.findByTestId('register-team');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/cases/case-1'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onValue).not.toHaveBeenCalled();
+  });
+
+  it('fills nothing into a form that is not a new one', async () => {
+    caseRecord = { assignedTeamId: 'team-1', investigatorId: 'off-1' };
+    const onValue = renderGroup('SUSPEND_INITIAL');
+    await screen.findByTestId('register-team');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onValue).not.toHaveBeenCalled();
+  });
+
   it('shows classification, day, custody, file status and reasons for a suspension', async () => {
     renderGroup('SUSPEND_INITIAL');
     expect(await screen.findByTestId('register-group')).toBeInTheDocument();

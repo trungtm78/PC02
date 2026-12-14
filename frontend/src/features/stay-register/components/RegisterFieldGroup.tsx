@@ -8,6 +8,7 @@
  * The value is controlled and left as typed (a row with no accused chosen yet stays on screen); `cleanRegisterGroup`
  * turns it into what is sent.
  */
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FKSelect } from '@/components/FKSelect';
 import { MultiFKSelect } from '@/components/MultiFKSelect';
@@ -50,20 +51,25 @@ function useCaseSubjects(caseId: string) {
   });
 }
 
-/** What the case already holds of the limitation: a cell of the group left empty counts it, as the server does (BR-08). */
-interface CaseLimitationFacts {
+/**
+ * What the case already holds of the group's cells: a cell left empty counts it, as the server does (BR-08 for the
+ * limitation; the custody unit and officer of the entry default to the case's).
+ */
+interface CaseFacts {
+  assignedTeamId?: string | null;
+  investigatorId?: string | null;
   capDoToiPham?: CapDoToiPham | null;
   ngayXayRa?: string | null;
   receiveDate?: string | null;
 }
 
-function useCaseLimitationFacts(caseId: string, enabled: boolean) {
+function useCaseFacts(caseId: string, enabled: boolean) {
   return useQuery({
-    queryKey: ['stay-register', 'case-limitation-facts', caseId],
-    queryFn: async (): Promise<CaseLimitationFacts> => {
+    queryKey: ['stay-register', 'case-facts', caseId],
+    queryFn: async (): Promise<CaseFacts> => {
       const res = await api.get(`/cases/${encodeURIComponent(caseId)}`);
-      const body = res.data as { data?: CaseLimitationFacts };
-      return body.data ?? (res.data as CaseLimitationFacts);
+      const body = res.data as { data?: CaseFacts };
+      return body.data ?? (res.data as CaseFacts);
     },
     enabled,
     staleTime: 60_000,
@@ -84,15 +90,42 @@ export interface RegisterFieldGroupProps {
   value: RegisterGroupValue;
   onChange: (next: RegisterGroupValue) => void;
   disabled?: boolean;
+  /** A new form: the custody unit and officer of the case are filled in, for the person to see or change. */
+  prefill?: boolean;
 }
 
-export function RegisterFieldGroup({ caseId, actionCode, value, onChange, disabled = false }: RegisterFieldGroupProps) {
+export function RegisterFieldGroup({
+  caseId,
+  actionCode,
+  value,
+  onChange,
+  disabled = false,
+  prefill = false,
+}: RegisterFieldGroupProps) {
   const layout = REGISTER_GROUP_LAYOUTS[actionCode];
   const choices = useStayRegisterChoices(layout?.register ?? StayRegisterKind.SUSPENSION);
   const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, StayRecordKind.CASE);
   const { options: reasonCatalog } = useCatalog(SUSPENSION_REASONS);
   const subjects = useCaseSubjects(caseId);
-  const caseFacts = useCaseLimitationFacts(caseId, !!layout?.facts);
+  const caseFacts = useCaseFacts(caseId, !!layout && (layout.facts || prefill));
+
+  // Only a cell nobody has touched (`undefined`; an emptied one is ''), and only with a value its picker offers.
+  const offered = (options: readonly { value: string }[] | undefined, id: string | null | undefined) =>
+    id && options?.some((option) => option.value === id) ? id : undefined;
+  const unit =
+    prefill && !disabled && value.assignedTeamId === undefined
+      ? offered(choices.data?.writableUnits, caseFacts.data?.assignedTeamId)
+      : undefined;
+  const officer =
+    prefill && !disabled && value.custodyOfficerId === undefined
+      ? offered(choices.data?.activeOfficers, caseFacts.data?.investigatorId)
+      : undefined;
+  useEffect(() => {
+    if (!layout || (!unit && !officer)) return;
+    onChange({ ...value, ...(unit && { assignedTeamId: unit }), ...(officer && { custodyOfficerId: officer }) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per value to fill: `onChange` and `value` are new on every render
+  }, [layout, unit, officer]);
+
   if (!layout) return null;
 
   const set = <K extends keyof RegisterGroupValue>(key: K, next: RegisterGroupValue[K]) => onChange({ ...value, [key]: next });

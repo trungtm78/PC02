@@ -435,6 +435,7 @@ export function LegalActionsPanel({
               value={(payload.register as RegisterGroupValue | undefined) ?? {}}
               onChange={(next) => change("register", next)}
               disabled={!can(data, "operate") || request?.status === "EXECUTED"}
+              prefill={!request}
             />
           )}
           {(code.includes("MERGE") || code === "LINK_RELATED") && (
