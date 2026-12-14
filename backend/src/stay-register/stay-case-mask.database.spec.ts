@@ -95,6 +95,12 @@ run('Case field policy on the reads of the stay registers', () => {
     legalBasisContent: `${tag} canculoi`,
     assignedTeamId: id.A,
     custodyOfficerId: id.keeper,
+    // The evaluation that the limitation has run out says what the limitation date says.
+    expiryConfirmed: true,
+    expiryDecisionNumber: `${tag}-HTH-99`,
+    expiryDecisionDate: day('2019-06-11'),
+    expiryResult: `${tag} ketquahethan`,
+    expiryReason: `${tag} lydohethan`,
   });
 
   /** A case entry, its case under the restricting definition (`masked`) or under none. */
@@ -387,6 +393,11 @@ run('Case field policy on the reads of the stay registers', () => {
     legalBasisClause: null,
     legalBasisContent: null,
     limitationEndsOn: null,
+    expiryConfirmed: false,
+    expiryDecisionNumber: null,
+    expiryDecisionDate: null,
+    expiryResult: null,
+    expiryReason: null,
     assignedTeamId: null,
     assignedTeam: null,
     custodyOfficerId: null,
@@ -405,6 +416,10 @@ run('Case field policy on the reads of the stay registers', () => {
     '2019-03-07',
     '2019-05-09',
     '2080-03-04',
+    `${tag}-HTH-99`,
+    '2019-06-11',
+    `${tag} ketquahethan`,
+    `${tag} lydohethan`,
     id.A,
     id.keeper,
   ];
@@ -418,6 +433,10 @@ run('Case field policy on the reads of the stay registers', () => {
     severity: 'RAT_NGHIEM_TRONG',
     decisionNumber: `${tag}-TDC-88`,
     prosecutionDecisionNumber: `${tag}-KT-77`,
+    expiryConfirmed: true,
+    expiryDecisionNumber: `${tag}-HTH-99`,
+    expiryResult: `${tag} ketquahethan`,
+    expiryReason: `${tag} lydohethan`,
   });
 
   /** The names the screen words as restricted, for what `RESTRICTED` covers: names only, never a value. */

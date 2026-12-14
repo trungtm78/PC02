@@ -39,6 +39,7 @@ import type { LimitationYears } from './limitation';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import {
+  recomputeAutoLimitations,
   StayLimitationService,
   type LimitationCommand,
 } from './stay-limitation.service';
@@ -779,6 +780,268 @@ run(
         await endEntry(await entryOf(firstAnswer.stayEntry.id));
         const secondAnswer = await open();
         expect(secondAnswer.stayEntry.previousManualLimitation).toBeNull();
+      });
+    });
+
+    describe('a confirmation that the limitation has run out does not outlive that limitation (BR-12)', () => {
+      /** An offence of 2020: run out by now for the least serious class, still running for the gravest. */
+      const OCCURRED = '2020-01-01';
+      const NO_MARK = {
+        expiryConfirmed: false,
+        expiryDecisionNumber: null,
+        expiryDecisionDate: null,
+        expiryResult: null,
+        expiryReason: null,
+      };
+      const markedWith = (number: string) => ({
+        expiryConfirmed: true,
+        expiryDecisionNumber: number,
+        expiryDecisionDate: '1972-06-01',
+        expiryResult: 'EXPIRED_VERIFIED',
+        expiryReason: 'Khoản 2 Điều 27',
+      });
+
+      /** A suspended case whose limitation has run out, its expiry recorded through the door. */
+      const confirmed = async () => {
+        n += 1;
+        const number = `${tag}-HTH-${n}/QĐ`;
+        const passed = day(plusYears(OCCURRED, years.IT_NGHIEM_TRONG));
+        const caseRow = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${n}`,
+            assignedTeamId: id.team,
+            createdById: id.officer,
+            investigatorId: id.officer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            status: 'TAM_DINH_CHI',
+            capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
+            ngayXayRa: day(OCCURRED),
+            ngayHetThoiHieu: passed,
+          },
+        });
+        const entry = await scratch.db.stayEntry.create({
+          data: {
+            code: `${tag}-case-${n}`,
+            register: 'SUSPENSION',
+            recordKind: 'CASE',
+            caseId: caseRow.id,
+            source: 'FROM_CASE',
+            crimeId: id.crime,
+            content: `${tag} case content ${n}`,
+            decisionNumber: `${n}/${tag}/QĐ`,
+            decisionDate: day('1972-05-05'),
+            severity: CapDoToiPham.IT_NGHIEM_TRONG,
+            occurredOn: day(OCCURRED),
+            limitationEndsOn: passed,
+            limitationMode: 'BY_OCCURRENCE',
+            assignedTeamId: id.team,
+            everLinked: true,
+          },
+        });
+        await scratch.db.$transaction((tx: Prisma.TransactionClient) =>
+          door.recordExpiryForCase(
+            tx,
+            {
+              caseId: caseRow.id,
+              decision: {
+                number,
+                date: day('1972-06-01'),
+                result: 'EXPIRED_VERIFIED',
+                reason: 'Khoản 2 Điều 27',
+              },
+            },
+            actor(),
+            NOW,
+          ),
+        );
+        return {
+          caseId: caseRow.id,
+          entryId: entry.id,
+          code: entry.code,
+          number,
+        };
+      };
+
+      const markOf = async (entryId: string) => {
+        const entry = await entryOf(entryId);
+        return {
+          expiryConfirmed: entry.expiryConfirmed,
+          expiryDecisionNumber: entry.expiryDecisionNumber,
+          expiryDecisionDate: iso(entry.expiryDecisionDate),
+          expiryResult: entry.expiryResult,
+          expiryReason: entry.expiryReason,
+        };
+      };
+      const expiryRows = async (entryId: string) =>
+        (await changesOf(entryId)).filter((change) =>
+          change.kind.endsWith('_EXPIRY'),
+        );
+      const kindsOf = async (entryId: string) =>
+        (await expiryRows(entryId)).map((change) => change.kind);
+      const adjust = (entryId: string, command: LimitationCommand) =>
+        scratch.db.$transaction(async (tx: Prisma.TransactionClient) =>
+          limitation.adjust(
+            tx,
+            await tx.stayEntry.findUniqueOrThrow({ where: { id: entryId } }),
+            command,
+            actor(),
+          ),
+        );
+      const byHand = (entryId: string, endsOn: string) =>
+        adjust(entryId, {
+          kind: 'MANUAL',
+          endsOn,
+          reason: 'Xác định lại tội danh',
+          expectedUpdatedAt: new Date(),
+        });
+
+      it('a date set by hand to a day still running takes the mark off, the old decision readable in the history', async () => {
+        const { entryId, code, number } = await confirmed();
+        const returned = await byHand(entryId, '2099-01-01');
+
+        expect(await markOf(entryId)).toEqual(NO_MARK);
+        // What is handed back is the entry as it now is, its stamp included.
+        expect(returned).toEqual(await entryOf(entryId));
+        const rows = await expiryRows(entryId);
+        expect(rows.map((row) => row.kind)).toEqual([
+          'CONFIRM_EXPIRY',
+          'CLEAR_EXPIRY',
+        ]);
+        expect(rows[1]).toMatchObject({
+          changedById: id.officer,
+          oldValue: markedWith(number),
+          newValue: NO_MARK,
+        });
+        // Metadata only (BR-24).
+        expect(
+          (
+            await scratch.db.auditLog.findMany({
+              where: {
+                subjectId: entryId,
+                action: 'STAY_ENTRY_EXPIRY_CLEARED',
+              },
+            })
+          ).map((line) => [line.subject, line.userId, line.metadata]),
+        ).toEqual([
+          ['SuspensionEntry', id.officer, { code, register: 'SUSPENSION' }],
+        ]);
+      });
+
+      it('a date set by hand that has passed leaves the mark', async () => {
+        const { entryId, number } = await confirmed();
+        await byHand(entryId, '2024-06-30');
+        expect(await markOf(entryId)).toEqual(markedWith(number));
+        expect(await kindsOf(entryId)).toEqual(['CONFIRM_EXPIRY']);
+      });
+
+      it('"Không áp dụng thời hiệu" takes the mark off', async () => {
+        const { entryId } = await confirmed();
+        await adjust(entryId, {
+          kind: 'NOT_APPLICABLE',
+          reason: 'Tội không áp dụng thời hiệu',
+          expectedUpdatedAt: new Date(),
+        });
+        expect(await markOf(entryId)).toEqual(NO_MARK);
+        expect(await kindsOf(entryId)).toEqual([
+          'CONFIRM_EXPIRY',
+          'CLEAR_EXPIRY',
+        ]);
+      });
+
+      it('the classification corrected on the case moves the date ahead: the mark goes', async () => {
+        const { caseId, entryId } = await confirmed();
+        await scratch.db.$transaction(async (tx: Prisma.TransactionClient) => {
+          await tx.case.update({
+            where: { id: caseId },
+            data: { capDoToiPham: CapDoToiPham.DAC_BIET_NGHIEM_TRONG },
+          });
+          await limitation.syncFromParent(
+            tx,
+            { kind: 'CASE', id: caseId },
+            actor(),
+          );
+        });
+        expect(iso((await entryOf(entryId)).limitationEndsOn)).toBe(
+          plusYears(OCCURRED, years.DAC_BIET_NGHIEM_TRONG),
+        );
+        expect(await markOf(entryId)).toEqual(NO_MARK);
+        expect(await kindsOf(entryId)).toEqual([
+          'CONFIRM_EXPIRY',
+          'CLEAR_EXPIRY',
+        ]);
+      });
+
+      it('the classification corrected at the register does the same; an edit that leaves the date keeps the mark', async () => {
+        const { entryId, number } = await confirmed();
+        const edit = async (fields: Record<string, unknown>) =>
+          commands.update(
+            actor(),
+            scope(),
+            entryId,
+            {
+              ...fields,
+              expectedUpdatedAt: (await entryOf(entryId)).updatedAt,
+            },
+            new Date(),
+          );
+
+        await edit({ note: 'ghi chú' });
+        expect(await markOf(entryId)).toEqual(markedWith(number));
+
+        const returned = await edit({
+          severity: CapDoToiPham.DAC_BIET_NGHIEM_TRONG,
+        });
+        expect(await markOf(entryId)).toEqual(NO_MARK);
+        expect(returned).toEqual(await entryOf(entryId));
+        expect(await kindsOf(entryId)).toEqual([
+          'CONFIRM_EXPIRY',
+          'CLEAR_EXPIRY',
+        ]);
+      });
+
+      it('the recomputation after a change of the year counts takes the mark off, and without anyone to sign the history the decision stays on the entry', async () => {
+        const { entryId, number } = await confirmed();
+        // As after a change of the year counts: the stored date is no longer the rule's.
+        await scratch.db.stayEntry.update({
+          where: { id: entryId },
+          data: { severity: CapDoToiPham.DAC_BIET_NGHIEM_TRONG },
+        });
+        const audit = new AuditService(scratch.db as never);
+        /** The recomputation moves every computed entry of the database: looked at, then taken back. */
+        const recomputed = async (actorId: string | null) => {
+          let seen: unknown;
+          await expect(
+            scratch.db.$transaction(
+              async (tx: Prisma.TransactionClient) => {
+                await recomputeAutoLimitations(tx, audit, actorId);
+                const entry = await tx.stayEntry.findUniqueOrThrow({
+                  where: { id: entryId },
+                });
+                seen = {
+                  confirmed: entry.expiryConfirmed,
+                  number: entry.expiryDecisionNumber,
+                  cleared: await tx.stayEntryChange.count({
+                    where: { entryId, kind: 'CLEAR_EXPIRY' },
+                  }),
+                };
+                throw new Error('taken back');
+              },
+              { timeout: 60_000 },
+            ),
+          ).rejects.toThrow('taken back');
+          return seen;
+        };
+
+        expect(await recomputed(id.officer)).toEqual({
+          confirmed: false,
+          number: null,
+          cleared: 1,
+        });
+        expect(await recomputed(null)).toEqual({
+          confirmed: false,
+          number,
+          cleared: 0,
+        });
       });
     });
 

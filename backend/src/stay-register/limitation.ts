@@ -1,4 +1,4 @@
-import type { CapDoToiPham, StayLimitationMode } from '@prisma/client';
+import { StayLimitationMode, type CapDoToiPham } from '@prisma/client';
 
 /**
  * The end date of the limitation period of a register entry (SPEC BR-08, AC-44 to AC-46).
@@ -141,4 +141,31 @@ export function computeLimitation(input: LimitationInput): LimitationResult {
     },
     missing: [],
   };
+}
+
+/** The limitation as an entry stores it: the last day of the period and how it was set. */
+interface StoredLimitation {
+  limitationEndsOn: Date | null;
+  limitationMode: StayLimitationMode;
+}
+
+/**
+ * Whether the move of a limitation from `before` to `after` takes back an evaluation that it had run out (BR-12): it
+ * became "Không áp dụng", or its end date moved to a day still running on the Vietnamese day `todayVn` (a date at
+ * midnight UTC, as the stored ones are; G-18: the end date is the last day still running). A limitation that did not
+ * move, moved between days already passed, or can no longer be computed says nothing against the evaluation.
+ */
+export function limitationUnsettlesExpiry(
+  before: StoredLimitation,
+  after: StoredLimitation,
+  todayVn: Date,
+): boolean {
+  if (after.limitationMode === StayLimitationMode.NOT_APPLICABLE)
+    return before.limitationMode !== StayLimitationMode.NOT_APPLICABLE;
+  const endsOn = after.limitationEndsOn?.getTime();
+  return (
+    endsOn !== undefined &&
+    endsOn !== before.limitationEndsOn?.getTime() &&
+    endsOn >= todayVn.getTime()
+  );
 }

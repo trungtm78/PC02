@@ -61,6 +61,7 @@ import {
 import { StayRuleError } from './stay-errors';
 import { assertSameStamp, refuseChangedEntry } from './stay-entry-stamp';
 import {
+  clearUnsettledExpiry,
   sameRecordLink,
   StayLimitationService,
   type LimitationCommand,
@@ -802,7 +803,7 @@ export class StayEntryCommandService {
       const limitationChanged = LIMITATION_FIELDS.filter(
         (field) => !sameValue(limitation[field], entry[field]),
       );
-      const updated = await tx.stayEntry.update({
+      let updated = await tx.stayEntry.update({
         where: { id: entry.id },
         data: {
           ...pick(after, changed),
@@ -853,6 +854,16 @@ export class StayEntryCommandService {
         },
         tx,
       );
+      // BR-12: a limitation moved to a day still running takes the confirmation of its expiry off.
+      updated =
+        (await clearUnsettledExpiry(
+          tx,
+          this.audit,
+          entry,
+          limitation,
+          actor,
+          now,
+        )) ?? updated;
       // BR-21: the decision columns of the record follow its current entry, in force or not.
       const written = await writeRecordDecision(tx, updated, changed);
       if (written) await this.auditRecordWrite(tx, actor, entry.id, written);

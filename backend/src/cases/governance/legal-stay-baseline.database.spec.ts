@@ -2969,6 +2969,72 @@ run(
             asAuthor(),
           );
 
+        /** The history rows of the suspension entry that record or take off the expiry. */
+        const expiryRows = (caseId: string) =>
+          scratch.db.stayEntryChange.findMany({
+            where: { entry: { caseId }, kind: { endsWith: '_EXPIRY' } },
+            orderBy: { changedAt: 'asc' },
+          });
+
+        it('a replayed execution records once; a second evaluation of the same suspension keeps the first in its history', async () => {
+          const { caseId, act, file } = await suspendedCase();
+          const requestId = await file('REVIEW_EXPIRY');
+          await submit(caseId, requestId);
+          await review(caseId, requestId, true);
+          const dto = await version(caseId, requestId);
+          const result = await legal.execute(
+            caseId,
+            requestId,
+            dto,
+            asAuthor(),
+          );
+          expect(
+            await legal.execute(caseId, requestId, dto, asAuthor()),
+          ).toEqual(result);
+          expect((await expiryRows(caseId)).map((row) => row.kind)).toEqual([
+            'CONFIRM_EXPIRY',
+          ]);
+
+          await act('REVIEW_EXPIRY');
+          const rows = await expiryRows(caseId);
+          expect(rows.map((row) => row.kind)).toEqual([
+            'CONFIRM_EXPIRY',
+            'CONFIRM_EXPIRY',
+          ]);
+          expect(rows[1].oldValue).toEqual(rows[0].newValue);
+        });
+
+        it('a limitation moved to a day still running takes the confirmation off; the evaluation run again restores it', async () => {
+          const { caseId, act, file } = await suspendedCase();
+          await act('REVIEW_EXPIRY');
+          await scratch.db.$transaction(async (tx) =>
+            new StayLimitationService(audit).adjust(
+              tx,
+              await tx.stayEntry.findFirstOrThrow({ where: { caseId } }),
+              {
+                kind: 'MANUAL',
+                endsOn: '2099-01-01',
+                reason: 'Xác định lại tội danh',
+                expectedUpdatedAt: new Date(),
+              },
+              { id: id.author },
+            ),
+          );
+          expect((await entriesOf(caseId))[0].expiryConfirmed).toBe(false);
+          const requestId = await file('DISCONTINUE_EXPIRED');
+          expect((await refusal(submit(caseId, requestId))).code).toBe(
+            STAY_ERROR.EXPIRY_NOT_CONFIRMED,
+          );
+
+          await act('REVIEW_EXPIRY');
+          expect((await entriesOf(caseId))[0].expiryConfirmed).toBe(true);
+          expect((await expiryRows(caseId)).map((row) => row.kind)).toEqual([
+            'CONFIRM_EXPIRY',
+            'CLEAR_EXPIRY',
+            'CONFIRM_EXPIRY',
+          ]);
+        });
+
         it('a submitted or rejected evaluation leaves the entry as it was', async () => {
           const { caseId, file } = await suspendedCase();
           const before = await entriesOf(caseId);

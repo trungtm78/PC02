@@ -1533,6 +1533,37 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
         expiryReason: 'Khoản 2 Điều 27',
       };
 
+      it('a second record on the same entry replaces the decision and keeps the first in its history', async () => {
+        const { record: held, suspension } = await suspended();
+        await record({ caseId: held.id, decision: EXPIRY_DECISION });
+        await record({
+          caseId: held.id,
+          decision: {
+            number: '41/QĐ-HTH',
+            date: day('2087-09-09'),
+            result: 'EXPIRED_VERIFIED',
+            reason: 'Khoản 3 Điều 27',
+          },
+        });
+
+        const second = {
+          ...RECORDED,
+          expiryDecisionNumber: '41/QĐ-HTH',
+          expiryDecisionDate: '2087-09-09',
+          expiryReason: 'Khoản 3 Điều 27',
+        };
+        expect(expiryOf(await entryOf(suspension.id))).toEqual(second);
+        const rows = await scratch.db.stayEntryChange.findMany({
+          where: { entryId: suspension.id, kind: 'CONFIRM_EXPIRY' },
+          orderBy: { changedAt: 'asc' },
+        });
+        expect(rows).toHaveLength(2);
+        expect(rows[1].oldValue).toEqual(rows[0].newValue);
+        expect(rows[1].newValue).toMatchObject({
+          expiryDecisionNumber: '41/QĐ-HTH',
+        });
+      });
+
       it('keeps the entry ACTIVE, marks it confirmed with the four cells of the decision, and leaves the case alone', async () => {
         const { record: held, suspension } = await suspended();
         const result = await record({
@@ -1553,7 +1584,7 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
           orderBy: { changedAt: 'asc' },
         });
         expect(change).toMatchObject({
-          kind: 'RECORD_EXPIRY',
+          kind: 'CONFIRM_EXPIRY',
           changedById: id.officer,
           oldValue: {
             expiryConfirmed: false,

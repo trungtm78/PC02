@@ -1195,7 +1195,8 @@ export class StayRegisterService {
    * execution of `REVIEW_EXPIRY`. The case locked, then its ACTIVE suspension entry (`RECORD_NOT_IN_REGISTER` when it
    * has none); the decision number and date given, checked as those of an opening (BR-27). The entry stays ACTIVE, marked
    * "Đã xác nhận hết thời hiệu" with the four cells of the decision, a later record replacing an earlier one (kept in its
-   * history). No column of the case is written and the case stays as it is.
+   * history). No column of the case is written and the case stays as it is. A limitation that later moves to a day still
+   * running takes the mark off (`clearUnsettledExpiry`).
    *
    * @param now the clock: "today" of the date checks.
    */
@@ -1211,6 +1212,15 @@ export class StayRegisterService {
       { kind: StayRecordKind.CASE, id: record.id },
       StayRegisterKind.SUSPENSION,
       { status: StayEntryStatus.ACTIVE },
+    );
+    transitionTarget(
+      {
+        register: entry.register,
+        recordKind: entry.recordKind,
+        status: entry.status,
+        linked: true,
+      },
+      'CONFIRM_EXPIRY',
     );
     const expiryDecisionNumber = trimmed(input.decision.number);
     const expiryDecisionDate = calendarDay(input.decision.date);
@@ -1240,7 +1250,7 @@ export class StayRegisterService {
     await tx.stayEntryChange.create({
       data: {
         entryId: entry.id,
-        kind: STAY_CHANGE_KIND.RECORD_EXPIRY,
+        kind: STAY_CHANGE_KIND.CONFIRM_EXPIRY,
         oldValue: expiryCellsOf(entry),
         newValue: expiryCellsOf(recorded),
         changedById: actor.id,
@@ -1991,7 +2001,7 @@ function endSnapshotOf(entry: StayEntry): EndSnapshot {
 }
 
 /** The recorded-expiry cells of an entry, as a row of its history keeps them. */
-function expiryCellsOf(entry: StayEntry) {
+export function expiryCellsOf(entry: StayEntry) {
   return {
     expiryConfirmed: entry.expiryConfirmed,
     expiryDecisionNumber: entry.expiryDecisionNumber,

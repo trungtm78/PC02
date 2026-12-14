@@ -57,6 +57,12 @@ export function stayCellSources(register: StayRegisterKind) {
     legalBasisContent: decision.basis,
     limitationEndsOn: LIMITATION,
     limitationAdjustReason: LIMITATION,
+    // The evaluation that the limitation has run out says what the limitation date says (BR-12).
+    expiryConfirmed: LIMITATION,
+    expiryDecisionNumber: LIMITATION,
+    expiryDecisionDate: LIMITATION,
+    expiryResult: LIMITATION,
+    expiryReason: LIMITATION,
     assignedTeamId: ['assignedTeamId'],
     assignedTeam: ['assignedTeamId'],
     custodyOfficerId: ['investigatorId'],
@@ -107,9 +113,9 @@ export class StayCaseMask {
   }
 
   /**
-   * The entry, row or reply as this person gets it: every hidden cell blank (`[]` for the reasons), the accused without
-   * the hidden decisions, no stored copy, no alert computed from a hidden limitation. An entry that hides nothing is
-   * given back as it is.
+   * The entry, row or reply as this person gets it: every hidden cell blank (`[]` for the reasons, `false` for the
+   * confirmation of expiry), the accused without the hidden decisions, no stored copy, no alert computed from a hidden
+   * limitation. An entry that hides nothing is given back as it is.
    */
   apply<Entry extends { caseId: string | null }>(entry: Entry): Entry {
     const hidden =
@@ -122,7 +128,9 @@ export class StayCaseMask {
         ? (value as unknown)
         : key === 'reasonCodes'
           ? []
-          : null;
+          : key === 'expiryConfirmed'
+            ? false
+            : null;
     }
     if (hidden.has('custodyOfficerId') && 'officerUnassigned' in shown)
       shown.officerUnassigned = false;

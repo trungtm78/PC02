@@ -211,6 +211,8 @@ export const STAY_AUDIT = {
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
   /** The decision recording that the limitation has run out was written on a suspension entry (BR-12). */
   ENTRY_EXPIRY_RECORDED: 'STAY_ENTRY_EXPIRY_RECORDED',
+  /** That record was taken off: the limitation moved to a day still running, or does not apply (BR-12). */
+  ENTRY_EXPIRY_CLEARED: 'STAY_ENTRY_EXPIRY_CLEARED',
   /** A suspension entry ended "Chuyển đình chỉ" by the discontinuation of its case (BR-33). */
   ENTRY_MOVED_TO_DISCONTINUATION: 'STAY_ENTRY_MOVED_TO_DISCONTINUATION',
   ENTRY_UPDATED: 'STAY_ENTRY_UPDATED',
@@ -226,7 +228,9 @@ export const STAY_CHANGE_KIND = {
   CREATE: 'CREATE',
   RESTORE: 'RESTORE',
   /** The expiry of the limitation recorded; the entry stays as it is (`oldValue` / `newValue`: the recorded cells). */
-  RECORD_EXPIRY: 'RECORD_EXPIRY',
+  CONFIRM_EXPIRY: 'CONFIRM_EXPIRY',
+  /** That record taken off because the limitation moved (`oldValue` keeps the decision that no longer holds). */
+  CLEAR_EXPIRY: 'CLEAR_EXPIRY',
   /** The entry ended "Chuyển đình chỉ" (`newValue`: the status, and the id and code of the entry that continues it). */
   MOVE_TO_DISCONTINUATION: 'MOVE_TO_DISCONTINUATION',
   /** One cell changed by an edit (`field`, `oldValue`, `newValue`). */

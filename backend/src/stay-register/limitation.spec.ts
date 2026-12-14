@@ -1,9 +1,10 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { CapDoToiPham } from '@prisma/client';
+import { CapDoToiPham, StayLimitationMode } from '@prisma/client';
 import {
   addYearsKeepingDay,
   computeLimitation,
+  limitationUnsettlesExpiry,
   type LimitationYears,
 } from './limitation';
 
@@ -338,6 +339,35 @@ describe('computeLimitation', () => {
         }),
       ).toThrow(RangeError);
     });
+  });
+});
+
+describe('limitationUnsettlesExpiry (BR-12, G-18)', () => {
+  const TODAY = day('2026-12-14');
+  const at = (
+    endsOn: string | null,
+    limitationMode: StayLimitationMode = StayLimitationMode.MANUAL,
+  ) => ({ limitationEndsOn: endsOn ? day(endsOn) : null, limitationMode });
+  const PASSED = at('2025-01-01', StayLimitationMode.BY_OCCURRENCE);
+  const NONE = at(null, StayLimitationMode.NOT_APPLICABLE);
+
+  it.each([
+    ['moves to a later day', PASSED, at('2030-01-01'), true],
+    // The end date is the last day still running: expired from the day after.
+    ['moves to today', PASSED, at('2026-12-14'), true],
+    ['moves to yesterday', PASSED, at('2026-12-13'), false],
+    ['moves to another day already passed', PASSED, at('2020-01-01'), false],
+    ['becomes not applicable', PASSED, NONE, true],
+    ['was already not applicable', NONE, NONE, false],
+    [
+      'keeps its day, though it is still running',
+      at('2030-01-01', StayLimitationMode.BY_OCCURRENCE),
+      at('2030-01-01'),
+      false,
+    ],
+    ['can no longer be computed', PASSED, at(null), false],
+  ])('a limitation that %s', (_, before, after, unsettles) => {
+    expect(limitationUnsettlesExpiry(before, after, TODAY)).toBe(unsettles);
   });
 });
 

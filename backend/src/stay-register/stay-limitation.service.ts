@@ -13,7 +13,11 @@ import { AuditService } from '../audit/audit.service';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
 import { alertLevelOf, todayInVietnam } from './alert-level';
-import { computeLimitation, type LimitationYears } from './limitation';
+import {
+  computeLimitation,
+  limitationUnsettlesExpiry,
+  type LimitationYears,
+} from './limitation';
 import { stayCellsHiddenFrom } from './stay-case-mask';
 import { registerSubjectOf } from './stay-entry-query.service';
 import { assertFieldsFilled, assertSanity } from './stay-entry.rules';
@@ -25,6 +29,7 @@ import {
 import { StayRuleError } from './stay-errors';
 import {
   calendarDay,
+  expiryCellsOf,
   writeRecordLimitation,
   type StayActor,
   type StayRecordRef,
@@ -528,11 +533,15 @@ interface RecomputedRow {
  *
  * The records of the linked entries are locked first, in the order of their keys (the door locks a record, then its
  * entry), then carry the entry's new date on their legacy column through the door (`writeRecordLimitation`, BR-34).
- * Each moved cell gets a history row by `actorId` (none without an actor). Returns how many entries moved.
+ * Each moved cell gets a history row by `actorId` (none without an actor). A confirmation of expiry that the new date
+ * contradicts is taken off (`clearUnsettledExpiry`, judged on the Vietnamese day of `now`). Returns how many entries
+ * moved.
  */
 export async function recomputeAutoLimitations(
   tx: Tx,
+  audit: AuditService,
   actorId: string | null,
+  now: Date = new Date(),
 ): Promise<number> {
   const { limitationYears: y } = await readStaySettings(tx);
   await tx.$queryRaw`
@@ -611,6 +620,27 @@ export async function recomputeAutoLimitations(
     });
   }
 
+  const moved = new Map(rows.map((row) => [row.id, row]));
+  const confirmed = await tx.stayEntry.findMany({
+    where: { id: { in: [...moved.keys()] }, expiryConfirmed: true },
+    orderBy: { id: 'asc' },
+  });
+  for (const entry of confirmed) {
+    const row = moved.get(entry.id)!;
+    await clearUnsettledExpiry(
+      tx,
+      audit,
+      {
+        ...entry,
+        limitationEndsOn: row.oldEndsOn,
+        limitationMode: row.oldMode,
+      },
+      entry,
+      { id: actorId },
+      now,
+    );
+  }
+
   const incidentIds = rows.flatMap((row) =>
     row.incidentId ? [row.incidentId] : [],
   );
@@ -658,6 +688,65 @@ function historyRow(
     newValue: historyValue(newValue),
     changedById,
   };
+}
+
+/**
+ * Takes "Đã xác nhận hết thời hiệu" off an ACTIVE entry whose limitation a write has just moved against it (BR-12,
+ * `limitationUnsettlesExpiry`): what was evaluated is no longer the limitation of the entry, the alert of the new day is
+ * due again, and DISCONTINUE_EXPIRED waits for a new REVIEW_EXPIRY. The four cells of the decision go with the mark and
+ * stay readable in the history; the audit gets one line of metadata. Without an actor nobody can sign either: the mark
+ * alone goes and the decision stays on the entry.
+ *
+ * @param before the entry as locked, before the write; `after`: the limitation the write gave it.
+ * @returns the entry as it then is, `null` when nothing was taken off.
+ */
+export async function clearUnsettledExpiry(
+  tx: Tx,
+  audit: AuditService,
+  before: StayEntry,
+  after: Pick<StayEntry, 'limitationEndsOn' | 'limitationMode'>,
+  actor: { id: string | null; ipAddress?: string; userAgent?: string },
+  now: Date,
+): Promise<StayEntry | null> {
+  if (!before.expiryConfirmed || before.status !== StayEntryStatus.ACTIVE)
+    return null;
+  if (!limitationUnsettlesExpiry(before, after, todayInVietnam(now)))
+    return null;
+  const cleared = await tx.stayEntry.update({
+    where: { id: before.id },
+    data: {
+      expiryConfirmed: false,
+      ...(actor.id !== null && {
+        expiryDecisionNumber: null,
+        expiryDecisionDate: null,
+        expiryResult: null,
+        expiryReason: null,
+      }),
+    },
+  });
+  if (actor.id === null) return cleared;
+  await tx.stayEntryChange.create({
+    data: {
+      entryId: before.id,
+      kind: STAY_CHANGE_KIND.CLEAR_EXPIRY,
+      oldValue: expiryCellsOf(before),
+      newValue: expiryCellsOf(cleared),
+      changedById: actor.id,
+    },
+  });
+  await audit.log(
+    {
+      userId: actor.id,
+      action: STAY_AUDIT.ENTRY_EXPIRY_CLEARED,
+      subject: registerSubjectOf(before.register),
+      subjectId: before.id,
+      metadata: { code: before.code, register: before.register },
+      ipAddress: actor.ipAddress,
+      userAgent: actor.userAgent,
+    },
+    tx,
+  );
+  return cleared;
 }
 
 /**
@@ -724,7 +813,7 @@ export async function saveStaySettings(
     }
   }
   const recomputedEntries = changedKeys.some((key) => YEAR_KEYS.has(key))
-    ? await recomputeAutoLimitations(tx, actor.id ?? null)
+    ? await recomputeAutoLimitations(tx, audit, actor.id ?? null)
     : 0;
   return {
     values: staySettingValues(await readStaySettings(tx)),
@@ -864,6 +953,14 @@ export class StayLimitationService {
           ) as Prisma.StayEntryUncheckedUpdateInput,
         });
         await this.recordChanges(tx, entry, after, changed, actor);
+        await clearUnsettledExpiry(
+          tx,
+          this.audit,
+          entry,
+          after,
+          actor,
+          new Date(),
+        );
       }
       const recordDate = recordLimitationAfter(
         after,
@@ -1060,6 +1157,7 @@ export class StayLimitationService {
     entry: StayEntry,
     command: LimitationCommand,
     actor: StayActor,
+    now: Date = new Date(),
   ): Promise<StayEntry> {
     if (entry.status !== StayEntryStatus.ACTIVE)
       throw new StayRuleError(STAY_ERROR.LIMITATION_ENTRY_ENDED, {
@@ -1098,14 +1196,11 @@ export class StayLimitationService {
       },
       tx,
     );
-    await this.pushToRecord(
-      tx,
-      updated,
-      changed,
-      actor,
-      entry.limitationEndsOn,
-    );
-    return updated;
+    const saved =
+      (await clearUnsettledExpiry(tx, this.audit, entry, after, actor, now)) ??
+      updated;
+    await this.pushToRecord(tx, saved, changed, actor, entry.limitationEndsOn);
+    return saved;
   }
 
   /** The limitation cells `command` gives `entry`; the reason (and the date of "Sửa tay") required. */
