@@ -160,9 +160,9 @@ interface CaseStayPlan {
     register: StayRegisterKind;
     decision: CaseStayDecision;
     moves: boolean;
-    /** Old values the register would refuse (BR-27): left off the entry, written back to the case. */
-    keep: Prisma.CaseUncheckedUpdateInput;
   } | null;
+  /** Columns the door writes but no entry took a value for: put back afterwards, so this path erases nothing. */
+  keep: Prisma.CaseUncheckedUpdateInput;
 }
 
 /** The states of a case that hold a register entry. */
@@ -188,23 +188,51 @@ const sameDay = (
 ): boolean => calendarDay(a)?.getTime() === calendarDay(b)?.getTime();
 
 /**
- * The cells of a decision this edit really states; a cell it does not state is `undefined`. The case form sends every
- * old column back, so once the case has been through this before (`first` false) a value equal to the stored one is
- * the EARLIER decision's and counts as not sent. The basis is the exception: under a new number AND a new day, the
- * same text typed again is the basis of this decision (the same article is often cited twice).
+ * What an entry takes of the decision on screen. The case form sends every old column back, so of an EARLIER decision
+ * only a cell that differs from the stored column counts: it was typed now. A new decision is taken as sent, a number
+ * that repeats (numbering restarts every year) and a basis that repeats included. A cell not taken is `undefined`.
  */
-function statedDecision(
+function takenCells(
   sent: DecisionCells,
   stored: DecisionCells,
-  first: boolean,
+  earlier: boolean,
 ): DecisionCells {
-  if (first) return sent;
-  const number = sameText(sent.number, stored.number) ? undefined : sent.number;
-  const date = sameDay(sent.date, stored.date) ? undefined : sent.date;
-  const newDecision = cellText(number) !== '' && !!date;
-  const basis =
-    !newDecision && sameText(sent.basis, stored.basis) ? undefined : sent.basis;
-  return { number, date, basis };
+  if (!earlier) return sent;
+  return {
+    number: sameText(sent.number, stored.number) ? undefined : sent.number,
+    date: sameDay(sent.date, stored.date) ? undefined : sent.date,
+    basis: sameText(sent.basis, stored.basis) ? undefined : sent.basis,
+  };
+}
+
+/** The decision on screen: what the edit sends, else what the case holds. */
+const onScreen = (
+  sent: DecisionCells,
+  stored: DecisionCells,
+): DecisionCells => ({
+  number: sent.number !== undefined ? sent.number : stored.number,
+  date: sent.date !== undefined ? sent.date : stored.date,
+});
+
+/**
+ * Marks for `keep` a column whose value no entry took: the door writes it empty, and only a cell the person cleared
+ * (`sent` null) may stay so.
+ */
+function keepUntaken(
+  keep: Prisma.CaseUncheckedUpdateInput,
+  before: Case,
+  column:
+    | 'soQuyetDinhTamDinhChi'
+    | 'ngayTamDinhChi'
+    | 'canCuTamDinhChiVuAn'
+    | 'soQDDinhChiVuAn'
+    | 'ngayDinhChiVuAn'
+    | 'ketQuaPhucHoiVuAn',
+  sent: unknown,
+  taken: unknown,
+): void {
+  if ((taken ?? null) === null && sent !== null && before[column] !== null)
+    Object.assign(keep, { [column]: before[column] });
 }
 
 /** Whether the register's sanity rules (BR-27) refuse these cells of a decision for a case received on `receivedOn`. */
@@ -541,28 +569,41 @@ export class CasesService {
             register: leaving,
             status: StayEntryStatus.ACTIVE,
           },
-          select: { id: true },
+          select: { id: true, decisionDate: true },
         })
       : null;
     const moves =
       held !== null &&
       leaving === StayRegisterKind.SUSPENSION &&
       entering === StayRegisterKind.DISCONTINUATION;
+    const keep: Prisma.CaseUncheckedUpdateInput = {};
     const restore =
       held && leaving && !moves
         ? {
             register: leaving,
-            decision: await this.restorationOfEdit(tx, before, data),
+            decision: await this.restorationOfEdit(
+              tx,
+              before,
+              held.decisionDate,
+              data,
+              keep,
+            ),
           }
         : null;
     const open = entering
       ? {
           register: entering,
-          ...(await this.stayDecisionOfEdit(tx, before, entering, data)),
+          decision: await this.stayDecisionOfEdit(
+            tx,
+            before,
+            entering,
+            data,
+            keep,
+          ),
           moves,
         }
       : null;
-    return restore || open ? { restore, open } : null;
+    return restore || open ? { restore, open, keep } : null;
   }
 
   /** Whether the case has never been in the state of `register`: no entry, no status history, no suspension count. */
@@ -605,47 +646,151 @@ export class CasesService {
     return changes === 0;
   }
 
+  /**
+   * The day the previous stay of the case ended: the restoration on the last entry of the register, else the earlier of
+   * the restoration date on the case and the last time its history left the two states. `null` when nothing says.
+   */
+  private async endOfPreviousStay(
+    tx: PrismaTx,
+    before: Case,
+    restoredOn: Date | null | undefined,
+  ): Promise<Date | null> {
+    if (restoredOn) return calendarDay(restoredOn);
+    const left = await tx.caseStatusHistory.findFirst({
+      where: {
+        caseId: before.id,
+        fromStatus: { in: STAYED_STATUSES },
+        toStatus: { notIn: STAYED_STATUSES },
+      },
+      orderBy: { changedAt: 'desc' },
+      select: { changedAt: true },
+    });
+    const [earliest] = [before.ngayPhucHoi, left?.changedAt]
+      .map((value) => calendarDay(value))
+      .filter((day): day is Date => day !== null)
+      .sort((a, b) => a.getTime() - b.getTime());
+    return earliest ?? null;
+  }
+
+  /**
+   * Whether the decision on screen is one of an earlier stay. Against the last entry of the register that holds a
+   * whole decision: the same number AND day. Without such an entry (none, or one saved without the values the register
+   * refused): not dated after the end of the previous stay.
+   */
+  private async isEarlierDecision(
+    tx: PrismaTx,
+    before: Case,
+    register: StayRegisterKind,
+    screen: DecisionCells,
+  ): Promise<boolean> {
+    const previous = await tx.stayEntry.findFirst({
+      where: {
+        caseId: before.id,
+        register,
+        status: { not: StayEntryStatus.ACTIVE },
+      },
+      orderBy: [{ sequenceNo: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        decisionNumber: true,
+        decisionDate: true,
+        restoreDecisionDate: true,
+      },
+    });
+    if (previous?.decisionNumber && previous.decisionDate)
+      return (
+        sameText(screen.number, previous.decisionNumber) &&
+        sameDay(screen.date, previous.decisionDate)
+      );
+    const day = calendarDay(screen.date);
+    // A decision with no day cannot be shown to be of this time.
+    if (!day) return true;
+    const end = await this.endOfPreviousStay(
+      tx,
+      before,
+      previous?.restoreDecisionDate,
+    );
+    return end !== null && day.getTime() <= end.getTime();
+  }
+
+  /**
+   * Whether the restoration on screen is one of an earlier stay: the number and day of the last entry restored. With no
+   * such entry, a day before the current stay began; a dated entry leaves that to the door, which says why it refuses.
+   */
+  private async isEarlierRestoration(
+    tx: PrismaTx,
+    before: Case,
+    stayDecidedOn: Date | null,
+    screen: DecisionCells,
+  ): Promise<boolean> {
+    const previous = await tx.stayEntry.findFirst({
+      where: { caseId: before.id, status: StayEntryStatus.RESTORED },
+      orderBy: { endedAt: 'desc' },
+      select: { restoreDecisionNumber: true, restoreDecisionDate: true },
+    });
+    if (previous?.restoreDecisionNumber && previous.restoreDecisionDate)
+      return (
+        sameText(screen.number, previous.restoreDecisionNumber) &&
+        sameDay(screen.date, previous.restoreDecisionDate)
+      );
+    if (stayDecidedOn) return false;
+    const entered = await tx.caseStatusHistory.findFirst({
+      where: { caseId: before.id, toStatus: before.status },
+      orderBy: { changedAt: 'desc' },
+      select: { changedAt: true },
+    });
+    const day = calendarDay(screen.date);
+    const start = calendarDay(entered?.changedAt);
+    return !!day && !!start && day.getTime() < start.getTime();
+  }
+
   /** The decision of the restoration this edit states (BR-05); what it does not state is left to the door to refuse. */
   private async restorationOfEdit(
     tx: PrismaTx,
     before: Case,
+    stayDecidedOn: Date | null,
     data: Prisma.CaseUncheckedUpdateInput,
+    keep: Prisma.CaseUncheckedUpdateInput,
   ): Promise<CaseRestoreDecision> {
-    const stated = statedDecision(
-      {
-        number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
-        date: takeColumn<Date | null>(data, 'ngayPhucHoi'),
-        basis: takeColumn<string | null>(data, 'canCuPhucHoiVuAn'),
-      },
-      {
-        number: before.soQuyetDinhPhucHoi,
-        date: before.ngayPhucHoi,
-        basis: before.canCuPhucHoiVuAn,
-      },
-      await this.firstRestoration(tx, before),
-    );
-    return {
-      ...stated,
-      result: takeColumn<KetQuaPhucHoiVuAn | null>(data, 'ketQuaPhucHoiVuAn'),
+    const sent: DecisionCells = {
+      number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
+      date: takeColumn<Date | null>(data, 'ngayPhucHoi'),
+      basis: takeColumn<string | null>(data, 'canCuPhucHoiVuAn'),
     };
+    const stored: DecisionCells = {
+      number: before.soQuyetDinhPhucHoi,
+      date: before.ngayPhucHoi,
+      basis: before.canCuPhucHoiVuAn,
+    };
+    const earlier =
+      !(await this.firstRestoration(tx, before)) &&
+      (await this.isEarlierRestoration(
+        tx,
+        before,
+        stayDecidedOn,
+        onScreen(sent, stored),
+      ));
+    const result = takeColumn<KetQuaPhucHoiVuAn | null>(
+      data,
+      'ketQuaPhucHoiVuAn',
+    );
+    keepUntaken(keep, before, 'ketQuaPhucHoiVuAn', result, result);
+    return { ...takenCells(sent, stored, earlier), result };
   }
 
   /**
    * The decision of the entry the edit opens. The first time the case enters that register, a cell the edit leaves out
-   * is the one stored on the case (as the door does for an incident); after that only what the edit states counts.
-   * A value only carried over from the case that the register would refuse (migrated data) does not stop the status
-   * change: the whole carried decision is left off the entry, which then says it is missing, and `keep` puts the
-   * case's own values back after the door has written.
+   * is the one stored on the case (as the door does for an incident); after that only what the entry takes of the
+   * screen counts (`takenCells`). A value only carried over from the case that the register would refuse (migrated
+   * data) does not stop the status change: the whole carried decision is left off the entry, which then says it is
+   * missing. Every column left without a value in the entry goes to `keep`.
    */
   private async stayDecisionOfEdit(
     tx: PrismaTx,
     before: Case,
     register: StayRegisterKind,
     data: Prisma.CaseUncheckedUpdateInput,
-  ): Promise<{
-    decision: CaseStayDecision;
-    keep: Prisma.CaseUncheckedUpdateInput;
-  }> {
+    keep: Prisma.CaseUncheckedUpdateInput,
+  ): Promise<CaseStayDecision> {
     const suspension = register === StayRegisterKind.SUSPENSION;
     const numberColumn = suspension
       ? 'soQuyetDinhTamDinhChi'
@@ -656,26 +801,31 @@ export class CasesService {
       date: before[dateColumn],
       basis: suspension ? before.canCuTamDinhChiVuAn : undefined,
     };
+    const sent: DecisionCells = {
+      number: takeColumn<string | null>(data, numberColumn),
+      date: takeColumn<Date | null>(data, dateColumn),
+      basis: suspension
+        ? takeColumn<string | null>(data, 'canCuTamDinhChiVuAn')
+        : undefined,
+    };
     const first = await this.firstStay(tx, before, register);
-    const stated = statedDecision(
-      {
-        number: takeColumn<string | null>(data, numberColumn),
-        date: takeColumn<Date | null>(data, dateColumn),
-        basis: suspension
-          ? takeColumn<string | null>(data, 'canCuTamDinhChiVuAn')
-          : undefined,
-      },
-      stored,
-      first,
-    );
+    const earlier =
+      !first &&
+      (await this.isEarlierDecision(
+        tx,
+        before,
+        register,
+        onScreen(sent, stored),
+      ));
+    const taken = takenCells(sent, stored, earlier);
     // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
-    if (suspension && !stated.date)
+    if (suspension && !taken.date)
       throw new BadRequestException(SUSPENSION_DATE_REQUIRED);
 
     const cell = <T>(said: T | undefined, held: T | undefined): T | null =>
       said !== undefined ? said : first ? (held ?? null) : null;
-    let number = cell(stated.number, stored.number);
-    let date = cell(stated.date, stored.date);
+    let number = cell(taken.number, stored.number);
+    let date = cell(taken.date, stored.date);
 
     // BR-27 judges what the person changed: a value equal to the stored one was only carried over.
     const carriedNumber =
@@ -686,7 +836,6 @@ export class CasesService {
         ? (data.receiveDate as Date | null)
         : before.receiveDate,
     );
-    const keep: Prisma.CaseUncheckedUpdateInput = {};
     if (
       refusedByRegister(
         carriedNumber ? number : null,
@@ -694,25 +843,26 @@ export class CasesService {
         receivedOn,
       )
     ) {
-      if (carriedNumber) {
-        number = null;
-        keep[numberColumn] = before[numberColumn];
-      }
-      if (carriedDate) {
-        date = null;
-        keep[dateColumn] = before[dateColumn];
-      }
+      if (carriedNumber) number = null;
+      if (carriedDate) date = null;
     }
+    keepUntaken(keep, before, numberColumn, sent.number, number);
+    keepUntaken(keep, before, dateColumn, sent.date, date);
 
-    if (!suspension) return { decision: { number, date }, keep };
-    return {
-      decision: {
-        number,
-        date,
-        reasonCodes: takeColumn<string[]>(data, 'lyDoTamDinhChiVuAn'),
-        legalBasisClause: cell(stated.basis, stored.basis),
-      },
+    if (!suspension) return { number, date };
+    const legalBasisClause = cell(taken.basis, stored.basis);
+    keepUntaken(
       keep,
+      before,
+      'canCuTamDinhChiVuAn',
+      sent.basis,
+      legalBasisClause,
+    );
+    return {
+      number,
+      date,
+      reasonCodes: takeColumn<string[]>(data, 'lyDoTamDinhChiVuAn'),
+      legalBasisClause,
     };
   }
 
@@ -750,7 +900,10 @@ export class CasesService {
       );
       closed = { id: entry.id, code: entry.code, register: entry.register };
     }
-    if (!plan.open) return closed;
+    if (!plan.open) {
+      await this.putBack(tx, before.id, plan.keep);
+      return closed;
+    }
     const opening = {
       caseRecord: {
         id: before.id,
@@ -769,8 +922,7 @@ export class CasesService {
         { register: plan.open.register, ...opening },
         actor,
       ));
-    if (Object.keys(plan.open.keep).length > 0)
-      await tx.case.update({ where: { id: before.id }, data: plan.open.keep });
+    await this.putBack(tx, before.id, plan.keep);
     return {
       id: opened.entry.id,
       code: opened.entry.code,
@@ -787,6 +939,16 @@ export class CasesService {
         opened.entry,
       ),
     };
+  }
+
+  /** Writes back the columns the door emptied although no entry took their value (`CaseStayPlan.keep`). */
+  private async putBack(
+    tx: PrismaTx,
+    id: string,
+    keep: Prisma.CaseUncheckedUpdateInput,
+  ): Promise<void> {
+    if (Object.keys(keep).length > 0)
+      await tx.case.update({ where: { id }, data: keep });
   }
 
   private async lockCase(tx: PrismaTx, id: string): Promise<void> {
