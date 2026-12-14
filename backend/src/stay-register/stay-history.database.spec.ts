@@ -406,6 +406,132 @@ run('The history of a register entry on PostgreSQL', () => {
     });
   });
 
+  // BR-18, I-2: the command keeps the ids of the entries with the same decision that the creator could not be told of
+  // (`duplicateOf`); the tab gives such an id only to who reads that entry AND the decision cells of both entries.
+  describe('the entries a save could not tell of (duplicateOf)', () => {
+    let hiding: string;
+    beforeAll(async () => {
+      hiding = (
+        await scratch.db.caseFieldDefinitionVersion.create({
+          data: {
+            code: `${tag}-decision-policy`,
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            authorId: id.writer,
+            contentHash: `${tag}-decision-policy`,
+            definition: {
+              fields: [],
+              fieldPolicies: [
+                { key: 'soQuyetDinhTamDinhChi', sensitivity: 'RESTRICTED' },
+              ],
+            },
+          },
+        })
+      ).id;
+    });
+
+    const duplicateIdsOf = async (reader: string, entryId: string) => {
+      const { items } = await queries.entryHistory({ id: reader }, entryId);
+      const create = items.find((i) => i.kind === STAY_CHANGE_KIND.CREATE)!;
+      return (create.newValue as { duplicateOf?: string[] }).duplicateOf;
+    };
+
+    it('gives the id of an entry the person reads, and not one hidden from them by its case, by its team, or by their own', async () => {
+      const caseEntry = async (definition: string | null) => {
+        const record = await scratch.db.case.create({
+          data: {
+            name: `${tag} dup case ${++n}`,
+            assignedTeamId: id.A,
+            createdById: id.writer,
+            investigatorId: id.writer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            fieldDefinitionVersionId: definition,
+          },
+        });
+        return seeded({
+          recordKind: 'CASE',
+          caseId: record.id,
+          everLinked: true,
+        });
+      };
+      const readable = await seeded();
+      const hiddenDecision = await caseEntry(hiding);
+      const otherTeam = await seeded({ assignedTeamId: id.B });
+      const fresh = await seeded();
+      await change(fresh.id, '2085-01-01T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.CREATE,
+        newValue: {
+          source: 'MANUAL',
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          duplicateOf: [readable.id, hiddenDecision.id, otherTeam.id],
+        },
+      });
+      // A person of team A reads the first, not the second (its decision number is restricted), not the third (team B).
+      expect(await duplicateIdsOf(id.readerA, fresh.id)).toEqual([readable.id]);
+      // Who may read the restricted cells gets the second too; the third is still out of their reach.
+      expect(await duplicateIdsOf(id.sensitive, fresh.id)).toEqual([
+        readable.id,
+        hiddenDecision.id,
+      ]);
+    });
+
+    it('omits the key when nothing is left to give', async () => {
+      const otherTeam = await seeded({ assignedTeamId: id.B });
+      const fresh = await seeded();
+      await change(fresh.id, '2085-01-01T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.CREATE,
+        newValue: {
+          source: 'MANUAL',
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          duplicateOf: [otherTeam.id],
+        },
+      });
+      const { items } = await queries.entryHistory(
+        { id: id.readerA },
+        fresh.id,
+      );
+      expect(items[0].newValue).toEqual({
+        source: 'MANUAL',
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+      });
+      expect(JSON.stringify(items)).not.toContain(otherTeam.id);
+    });
+    it('gives none when the new entry itself hides its decision from the person', async () => {
+      const record = await scratch.db.case.create({
+        data: {
+          name: `${tag} dup own case ${++n}`,
+          assignedTeamId: id.A,
+          createdById: id.writer,
+          investigatorId: id.writer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          fieldDefinitionVersionId: hiding,
+        },
+      });
+      const readable = await seeded();
+      const fresh = await seeded({
+        recordKind: 'CASE',
+        caseId: record.id,
+        everLinked: true,
+      });
+      await change(fresh.id, '2085-01-01T01:00:00Z', {
+        kind: STAY_CHANGE_KIND.CREATE,
+        newValue: {
+          source: 'MANUAL',
+          register: 'SUSPENSION',
+          recordKind: 'CASE',
+          duplicateOf: [readable.id],
+        },
+      });
+      expect(await duplicateIdsOf(id.readerA, fresh.id)).toBeUndefined();
+      expect(await duplicateIdsOf(id.sensitive, fresh.id)).toEqual([
+        readable.id,
+      ]);
+    });
+  });
+
   describe('the names of the accused (AC-78)', () => {
     it('a row an import wrote for an accused gives the batch, not the name nor the year', async () => {
       const entry = await seeded();

@@ -54,6 +54,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 export function presentHistoryRow(
   row: StayChangeRow,
   hides: (cell: string) => boolean,
+  /**
+   * The ids a row of a new entry may name as `duplicateOf` (the entries with its decision that the save could not tell
+   * of): those the reader reads, with the decision cells of both entries. None given, none shown (BR-18).
+   */
+  duplicates: ReadonlySet<string> = new Set(),
 ): StayHistoryItem {
   let restricted = row.field !== null && hides(row.field);
   const project = (value: unknown): unknown => {
@@ -62,6 +67,14 @@ export function presentHistoryRow(
     const safe = SAFE_KEYS[row.kind];
     const shown: Record<string, unknown> = {};
     for (const [key, cell] of Object.entries(value)) {
+      // Naming an entry of the same decision confirms a guess of a cell the reader may not read: filtered by the reader.
+      if (key === 'duplicateOf') {
+        const told = Array.isArray(cell)
+          ? cell.filter((id) => typeof id === 'string' && duplicates.has(id))
+          : [];
+        if (told.length > 0) shown[key] = told;
+        continue;
+      }
       if (safe ? !safe.includes(key) : PERSONAL_KEYS.test(key)) continue;
       if (hides(key)) {
         shown[key] = null;

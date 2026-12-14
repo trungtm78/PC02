@@ -145,4 +145,38 @@ describe('presentHistoryRow (AC-21, AC-78)', () => {
     );
     expect(shown.newValue).toEqual({ role: 'KEPT', otherEntryCode: 'TDC-1' });
   });
+
+  describe('duplicateOf of a new entry (BR-18)', () => {
+    const created = (duplicateOf: unknown) =>
+      row({
+        kind: STAY_CHANGE_KIND.CREATE,
+        newValue: {
+          source: 'MANUAL',
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          duplicateOf,
+        },
+      });
+
+    it('names no entry unless the reader was given its id', () => {
+      expect(presentHistoryRow(created(['e1', 'e2']), none).newValue).toEqual({
+        source: 'MANUAL',
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+      });
+    });
+
+    it('names only the entries the reader was given, and drops the key when none is left', () => {
+      expect(
+        presentHistoryRow(created(['e1', 'e2']), none, new Set(['e2']))
+          .newValue,
+      ).toMatchObject({ duplicateOf: ['e2'] });
+      expect(
+        presentHistoryRow(created(['e1']), none, new Set(['e9'])).newValue,
+      ).not.toHaveProperty('duplicateOf');
+      expect(
+        presentHistoryRow(created('e1'), none, new Set(['e1'])).newValue,
+      ).not.toHaveProperty('duplicateOf');
+    });
+  });
 });

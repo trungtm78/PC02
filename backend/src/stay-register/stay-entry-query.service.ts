@@ -1307,12 +1307,54 @@ export class StayEntryQueryService {
       },
     });
     return {
-      items: rows
-        .slice(0, STAY_HISTORY_MAX)
-        .map((row) =>
-          presentHistoryRow(row, (cell) => mask.hides(entry.caseId, cell)),
+      items: shown.map((row) =>
+        presentHistoryRow(
+          row,
+          (cell) => mask.hides(entry.caseId, cell),
+          duplicates,
         ),
       truncated: rows.length > STAY_HISTORY_MAX,
+  /**
+   * The ids the history of `entry` may name as `duplicateOf` for this reader: the same rule as `duplicatesOf`: an entry
+   * the reader reads, when they read the decision cells of both it and `entry` (BR-18, BR-15). Asked at read time, since
+   * the row keeps the ids of the entries the CREATOR could not be told of, which says nothing of the reader.
+   */
+  private async readableDuplicates(
+    reader: StayReader,
+    entry: { id: string; register: StayRegisterKind; caseId: string | null },
+    rows: readonly { newValue: unknown }[],
+  ): Promise<Set<string>> {
+    const named = new Set<string>();
+    for (const { newValue } of rows) {
+      const ids = (newValue as { duplicateOf?: unknown } | null)?.duplicateOf;
+      if (Array.isArray(ids))
+        for (const id of ids) if (typeof id === 'string') named.add(id);
+    }
+    if (named.size === 0) return new Set();
+    const others = await this.prisma.stayEntry.findMany({
+      where: {
+        AND: [
+          { id: { in: [...named] }, register: entry.register },
+          await stayReadWhere(this.prisma, reader, entry.register),
+        ],
+      },
+      select: { id: true, caseId: true },
+    });
+    const mask = await stayCaseMask(this.prisma, reader.id, entry.register, [
+      entry.caseId,
+      ...others.map((other) => other.caseId),
+    ]);
+    const hidesMatch = (caseId: string | null) =>
+      DUPLICATE_CELLS.some((cell) => mask.hides(caseId, cell));
+    if (hidesMatch(entry.caseId)) return new Set();
+    return new Set(
+      others.filter((other) => !hidesMatch(other.caseId)).map((o) => o.id),
+    );
+  }
+
     };
   }
 }
+    const shown = rows.slice(0, STAY_HISTORY_MAX);
+    const duplicates = await this.readableDuplicates(reader, entry, shown);
+      ),
