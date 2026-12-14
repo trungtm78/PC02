@@ -58,7 +58,7 @@ async function suspendedCard(ctx, page, path) {
   await page.locator('[data-testid="list-page-shell"]').first().waitFor({ timeout: 90000 });
   await page.settle(2000);
   const lines = (await page.locator('body').innerText()).split('\n').map((l) => l.trim()).filter(Boolean);
-  return lines.flatMap((l, i) => (/^Tạm đình chỉ\b/.test(l) ? [[lines[i - 1], l, lines[i + 1]].join(' | ')] : []));
+  return lines.flatMap((l, i) => (/^tạm đình chỉ(?!\p{L})/iu.test(l) ? [[lines[i - 1], l, lines[i + 1]].join(' | ')] : []));
 }
 
 /** What the entry on screen holds, over all its tabs: its words and the values of its boxes. */
@@ -67,7 +67,9 @@ async function entryWords(ctx, page, id) {
   const read = () =>
     page.evaluate(() => {
       const form = document.querySelector('[data-testid="stay-form"]');
-      return `${form?.innerText ?? ''} ${[...(form?.querySelectorAll('input, textarea') ?? [])].map((i) => i.value).join(' | ')}`;
+      // A day box holds "yyyy-mm-dd"; a person reads it "dd/mm/yyyy".
+      const shown = (i) => (i.type === 'date' && i.value ? i.value.split('-').reverse().join('/') : i.value);
+      return `${form?.innerText ?? ''} ${[...(form?.querySelectorAll('input, textarea') ?? [])].map(shown).join(' | ')}`;
     });
   const seen = [await read()];
   for (const testId of await page.locator('button[data-testid^="tab-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))) {

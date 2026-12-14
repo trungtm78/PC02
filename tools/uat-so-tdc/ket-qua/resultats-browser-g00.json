@@ -1,0 +1,440 @@
+{
+ "at": "2026-12-14T22:47:43.745Z",
+ "group": "g00",
+ "database": "pc02_uat_so_tdc_ui3",
+ "count": {
+  "PASS (adapter)": 3,
+  "PASS": 14,
+  "FAIL": 2
+ },
+ "results": [
+  {
+   "id": "REL-RULE",
+   "title": "Release preparation of the rule version with the two new actions (runbook so-tdc-phat-hanh-quy-tac.md)",
+   "status": "PASS (adapter)",
+   "adapter": "the version of the start holds \"Phục hồi vụ án từ vụ án đình chỉ\" already (its deadline rule is not typed on screen); the other new action is added on screen",
+   "checks": [
+    {
+     "name": "precondition: a published version without \"Đình chỉ vụ án tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tạo bản thay thế\" keeps the configuration code and the old actions",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Lưu dự thảo cấu hình\" makes a draft",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Kiểm tra cấu hình\" passes",
+     "status": "PASS"
+    },
+    {
+     "name": "the author cannot review his own draft",
+     "status": "PASS"
+    },
+    {
+     "name": "the second person reviews",
+     "status": "PASS"
+    },
+    {
+     "name": "and publishes",
+     "status": "PASS"
+    },
+    {
+     "name": "section 4: the capability no longer says ACTION_NOT_IN_PUBLISHED_RULE and names the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "section 4: on the form of the suspended case the button can be pressed",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:47:43.527Z"
+  },
+  {
+   "id": "V-01",
+   "title": "TĐC a Vụ việc under verification: it becomes TĐC and the register has one row \"Trạng thái trước: Đang xác minh\" (AC-22)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the incident is \"Tạm đình chỉ\" and the register has one row",
+     "status": "PASS"
+    },
+    {
+     "name": "the row says \"Trạng thái trước: Đang xác minh\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:39:42.608Z"
+  },
+  {
+   "id": "V-02",
+   "title": "Restore that row: the Vụ việc is back, new deadline = decision day + 30 days, the row \"Đã phục hồi\" (AC-32, AC-34)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the incident is back to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the new deadline is the decision day + 30 days (10/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "the row says \"Đã phục hồi\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:39:59.712Z"
+  },
+  {
+   "id": "V-03",
+   "title": "The same Vụ việc suspended a second time: new row \"Lần thứ 2\", the old one untouched (AC-31)",
+   "status": "PASS (adapter)",
+   "adapter": "the first restoration (precondition) was made by the command the screen sends",
+   "checks": [
+    {
+     "name": "a new row, the second of this incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the old row is untouched",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen says \"Lần thứ 2\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:40:16.774Z"
+  },
+  {
+   "id": "V-04",
+   "title": "Nghiêm trọng, occurred 08/03/2018: limitation day 08/03/2028 at once (AC-15, AC-44)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the form says 08/03/2028 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "and the saved entry holds it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:40:32.082Z"
+  },
+  {
+   "id": "V-05",
+   "title": "No day of occurrence, a receipt day: counted from the receipt, labelled \"Tạm tính\" (AC-45)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "counted from the receipt day (20/05/2029), labelled \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the saved entry still says \"Tạm tính\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:40:49.122Z"
+  },
+  {
+   "id": "V-06",
+   "title": "Three months left: the row is red, one bell each for the officer and the leader, never repeated (AC-49, AC-50)",
+   "status": "PASS (adapter)",
+   "adapter": "the alert job of the morning was run as its cron runs it, limited to the entry of the example",
+   "checks": [
+    {
+     "name": "three months left (2027-03-11): the row is red",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 reads one bell about the entry, not repeated the next day",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 reads one bell about the entry, not repeated the next day",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:46:20.543Z"
+  },
+  {
+   "id": "V-07",
+   "title": "A cell \"47 ↵ 11/01/2000\" is split into 47 and 11/01/2000 (AC-57)",
+   "status": "FAIL",
+   "checks": [
+    {
+     "name": "the preview reads the row without an error",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview shows the number 47 and the day 11/01/2000 split apart",
+     "status": "FAIL",
+     "detail": "5 V07-2ALT1/QĐ 10/02/2026 Hết thời hiệu: 10/10/2032 Vụ án của tệp V07-2ALT1/QĐ Bị can: Trần Văn Bảy Hợp lệ"
+    },
+    {
+     "name": "the row is written",
+     "status": "PASS"
+    },
+    {
+     "name": "the accused of the entry has number 47 and day 11/01/2000 in their own places",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:46:32.176Z"
+  },
+  {
+   "id": "V-08",
+   "title": "An Excel row that repeats number, decision day and unit of an entry: reported as a duplicate, nothing written until Bỏ qua / Cập nhật (AC-61)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the row is reported as a duplicate, with \"Bỏ qua\" and \"Cập nhật\"",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing can be written until one is chosen",
+     "status": "PASS"
+    },
+    {
+     "name": "after the choice the confirmation is enabled",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:43:34.628Z"
+  },
+  {
+   "id": "V-09",
+   "title": "A team name in the file matches no team: that row is an error, no row of the file is written (AC-59, AC-60)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the row of the unknown team is an error",
+     "status": "PASS"
+    },
+    {
+     "name": "no row of the file can be written",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:43:41.763Z"
+  },
+  {
+   "id": "V-10",
+   "title": "Restore an Excel row that has no record: choose a new record (data filled in) or attach an existing one (AC-39)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the dialog offers a new record and an existing one",
+     "status": "PASS"
+    },
+    {
+     "name": "a new incident was made, its data filled in from the entry, the entry \"Đã phục hồi\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:43:57.487Z"
+  },
+  {
+   "id": "V-11",
+   "title": "An officer of team A does not see the rows of team B in the list, the cards, the search (AC-75)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the cards do not count the row of team B",
+     "status": "PASS"
+    },
+    {
+     "name": "the list does not show it",
+     "status": "PASS"
+    },
+    {
+     "name": "the search for \"TDC-2026-00554\" finds nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "the search for \"Vụ việc của tổ 2 P00V9\" finds nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: the leader of team B does see it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:44:24.919Z"
+  },
+  {
+   "id": "V-12",
+   "title": "A suspended Vụ án past its limitation: REVIEW_EXPIRY then DISCONTINUE_EXPIRED (AC-43)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the legal action opens",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 approves and executes REVIEW_EXPIRY",
+     "status": "PASS"
+    },
+    {
+     "name": "after step one the row is still in force, labelled \"Đã xác nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 approves and executes DISCONTINUE_EXPIRED",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đình chỉ\", the suspension row \"Chuyển đình chỉ\" with its link",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has a new row that says it comes from this one",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:47:08.564Z"
+  },
+  {
+   "id": "V-13",
+   "title": "Delete an entry already linked to a record: refused, with an invitation to archive (AC-71)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "a linked entry has no \"Xoá\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Lưu trữ\" is offered instead",
+     "status": "PASS"
+    },
+    {
+     "name": "a delete sent directly is refused and the entry is still there",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:45:01.052Z"
+  },
+  {
+   "id": "V-14",
+   "title": "A manual change of the limitation day needs a reason; the history keeps old, new and the person (AC-47)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "without a reason the change is not made",
+     "status": "PASS"
+    },
+    {
+     "name": "with a reason it is",
+     "status": "PASS"
+    },
+    {
+     "name": "the history keeps the old day, the new one and the person",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:45:09.674Z"
+  },
+  {
+   "id": "V-15",
+   "title": "A suspension legal action of a Vụ án is submitted, not approved: no row, no status change (AC-27)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the suspension is submitted on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "the case has not changed status and says it is waiting for approval",
+     "status": "PASS"
+    },
+    {
+     "name": "the register has no row for the case",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:45:28.230Z"
+  },
+  {
+   "id": "V-16",
+   "title": "A Vụ án sheet with 3 rows of the same case, different accused: one entry with 3 accused (AC-66)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the three rows are not reported as duplicates",
+     "status": "PASS"
+    },
+    {
+     "name": "one entry is written",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry shows the three accused",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:45:38.752Z"
+  },
+  {
+   "id": "V-17",
+   "title": "DISCONTINUE_SUSPENDED executed: the case is discontinued, the suspension row closes, the discontinuation register gets a row (AC-92, AC-112)",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1 approves and executes the discontinuation",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đình chỉ\" and the suspension row \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has a new row",
+     "status": "PASS"
+    },
+    {
+     "name": "and the list of that register shows it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T21:46:00.793Z"
+  },
+  {
+   "id": "V-18",
+   "title": "Assign a new investigator to a suspended Vụ việc: only the investigator changes, it stays suspended, the entry stays in force (AC-R12)",
+   "status": "FAIL",
+   "checks": [
+    {
+     "name": "the form of the suspended incident offers to assign again",
+     "status": "FAIL",
+     "detail": "HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? Q qt@uat.local ADMIN Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆP VỤ CHÍNH Tổng hợp Quản lý vụ án Danh sách vụ án Tiếp nhận và công việc vụ án Khởi tố vụ án mới Vụ án theo phường/xã Tạm đình chỉ – Đình chỉ Vụ việc 1 Đơn thư Ủy Thác Điều Tra Đối tượng liên quan Danh sách đối tượng Nghi phạm Bị hại Nhân chứng Luật sư QUY TRÌNH XỬ LÝ BÁO CÁO & THỐNG KÊ HỆ THỐNG QUẢN TRỊ PC"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-14T22:47:15.171Z"
+  }
+ ]
+}

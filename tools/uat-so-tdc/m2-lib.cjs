@@ -32,16 +32,16 @@ async function healthy(base) {
 }
 
 /** Starts the backend from source on `port` with the clock on the standard date. Returns { child, stop }. */
-async function startServer(db, port, logFile) {
+async function startServer(db, port, logFile, backend = L.BACKEND, now = STANDARD_NOW) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   const log = fs.openSync(logFile, 'w');
   const child = spawn(
     process.execPath,
-    ['--require', path.join(__dirname, 'fake-clock.cjs'), path.join(L.BACKEND, 'node_modules/ts-node/dist/bin.js'), '--transpile-only', '-r', 'tsconfig-paths/register', 'src/main.ts'],
+    ['--require', path.join(__dirname, 'fake-clock.cjs'), path.join(backend, 'node_modules/ts-node/dist/bin.js'), '--transpile-only', '-r', 'tsconfig-paths/register', 'src/main.ts'],
     {
-      cwd: L.BACKEND,
+      cwd: backend,
       stdio: ['ignore', log, log],
-      env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), THROTTLE_DISABLE: 'true', FEATURE_FLAG_CACHE_TTL_MS: '1000', NODE_ENV: 'development', UAT_FAKE_NOW: STANDARD_NOW },
+      env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), THROTTLE_DISABLE: 'true', FEATURE_FLAG_CACHE_TTL_MS: '1000', NODE_ENV: 'development', UAT_FAKE_NOW: now },
     },
   );
   const base = `http://127.0.0.1:${port}/api/v1`;

@@ -3,13 +3,16 @@
  * snapshot was taken on the system BEFORE the registers were built, by uat/run/so-tdc-baseline on the database
  * `pc02_uat_so_tdc`. This script produces the figures to set against it, on the code of this branch:
  *
+ *   old    the BASE code (the branch point) on a copy of the control database as the control run left it: the figures
+ *          "before the deployment" read on the same data as "after". Needs that code at UAT_OLD_BACKEND (made with
+ *          `git archive <base> backend`, its dependencies and keys copied, `prisma generate` run there);
  *   fresh  the same baseline script (same records, same requests) on a new database of the current schema;
  *   copy   a copy of the baseline database itself, brought to the current schema by the new migrations (the
  *          deployment), then the register permissions given to T1 and T2, then the load tool run for real.
  *
  * It writes `ket-qua/regression-after.json`; the claims are judged by `browser-m2/g11.cjs`. LOCAL databases only.
  *
- *   node tools/uat-so-tdc/m2-regression.cjs
+ *   node tools/uat-so-tdc/m2-regression.cjs [old|fresh|copy]
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,6 +22,8 @@ const HOST = 'postgresql://postgres:postgres@127.0.0.1:5433';
 const SOURCE = 'pc02_uat_so_tdc';
 const FRESH = 'pc02_uat_so_tdc_b3fresh';
 const COPY = 'pc02_uat_so_tdc_b3copy';
+const COPY_OLD = 'pc02_uat_so_tdc_b3old';
+const OLD_BACKEND = process.env.UAT_OLD_BACKEND || 'C:/PC02/Refs/uat-so-tdc/oldmain/backend';
 const PORT = Number(process.env.UAT_REG_PORT || 3974);
 const PSQL = 'C:/Program Files/PostgreSQL/18/bin/psql.exe';
 process.env.E2E_DB = `${HOST}/${COPY}`;
@@ -73,9 +78,12 @@ async function freshRun() {
     text = text.split('pc02_uat_so_tdc(\\?|$)').join(`${FRESH}(\\?|$)`);
     fs.writeFileSync(path.join(AFTER_DIR, file), text);
   }
-  const server = await M.startServer(dbOf(FRESH), PORT, path.join(LOGS, 'backend-reg-fresh.log'));
+  // The baseline script files its petitions as received at 09:30 today: the afternoon of the standard date has that hour behind it.
+  const now = M.STANDARD_NOW.replace('T09:00', 'T15:00');
+  const server = await M.startServer(dbOf(FRESH), PORT, path.join(LOGS, 'backend-reg-fresh.log'), L.BACKEND, now);
   try {
-    const res = spawnSync(process.execPath, [path.join(AFTER_DIR, 'baseline.cjs')], { cwd: ROOT, env: { ...process.env, E2E_DB: `${HOST}/${FRESH}`, E2E_BASE: BASE }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    // The script's clock is the server's clock: it writes "today" into the records it makes.
+    const res = spawnSync(process.execPath, ['--require', path.join(__dirname, 'm2-clock.cjs'), path.join(AFTER_DIR, 'baseline.cjs')], { cwd: ROOT, env: { ...process.env, E2E_DB: `${HOST}/${FRESH}`, E2E_BASE: BASE, UAT_FAKE_NOW: now }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     fs.writeFileSync(path.join(AFTER_DIR, 'results', 'console.txt'), `${res.stdout}\n${res.stderr}`);
     if (res.status !== 0) throw new Error(`the baseline script ended with ${res.status}: ${`${res.stdout}\n${res.stderr}`.slice(-1500)}`);
   } finally {
@@ -92,6 +100,111 @@ async function freshRun() {
   };
   await pg.end();
   return { snapshot: read('snapshot.json'), results: read('results.json').results.map((r) => ({ id: r.id, status: r.status })), stayOf };
+}
+
+/** The figures of the scenarios, read through the requests the screens make. Returns the readings as functions. */
+async function readers(pg, call, runTag, id) {
+  const one = async (sql, params) => (await pg.query(sql, params)).rows[0]?.id;
+  const other = {};
+  for (const [team, suffix] of [['t1', 'T1'], ['t2', 'T2']]) {
+    other[team] = {
+      'Vụ việc': await one(`SELECT "id" FROM "incidents" WHERE "name" = $1`, [`${runTag} R11 việc ${suffix}`]),
+      'Vụ án': await one(`SELECT "id" FROM "cases" WHERE "name" = $1`, [`${runTag} R11 án ${suffix}`]),
+      'Đơn thư': await one(`SELECT "id" FROM "petitions" WHERE "senderName" = $1`, [`${runTag} R11 đơn ${suffix}`]),
+    };
+  }
+  const scope = async () => {
+    const seen = { totals: {}, direct: {} };
+    for (const who of ['cb1', 'cb2', 'tt1', 'tt2', 'ld', 'qt', 'kq', 'ht']) {
+      seen.totals[who] = {};
+      for (const [name, url] of [['Đơn thư', '/petitions?limit=1'], ['Vụ việc', '/incidents?limit=1'], ['Vụ án', '/cases?limit=1'], ['Hồ sơ phân công', '/ward-assignments']]) {
+        const res = await call(who, 'GET', url);
+        seen.totals[who][name] = res.status === 200 ? totalOf(res) : `HTTP ${res.status}`;
+      }
+      const target = ['cb2', 'tt2'].includes(who) ? other.t1 : other.t2;
+      seen.direct[who] = {};
+      for (const [kind, url] of [['Vụ việc', 'incidents'], ['Vụ án', 'cases'], ['Đơn thư', 'petitions']]) seen.direct[who][kind] = (await call(who, 'GET', `/${url}/${target[kind]}`)).status;
+    }
+    return seen;
+  };
+  const cards = async () => {
+    const seen = {};
+    for (const who of ['qt', 'tt1']) {
+      const inc = (await call(who, 'GET', '/incidents/stats')).body;
+      const cs = (await call(who, 'GET', '/cases/stats')).body;
+      seen[who] = {
+        cards: { incTdc: inc?.byGroup?.['tam-dinh-chi'], caseTdc: cs?.byGroup?.['tam-dinh-chi'], caseDc: cs?.byGroup?.['dinh-chi'] },
+        lists: {
+          incTdc: totalOf(await call(who, 'GET', '/incidents?limit=1&phase=tam-dinh-chi')),
+          caseTdc: totalOf(await call(who, 'GET', '/cases?limit=1&statusGroup=tam-dinh-chi')),
+          caseDc: totalOf(await call(who, 'GET', '/cases?limit=1&statusGroup=dinh-chi')),
+        },
+      };
+    }
+    return seen;
+  };
+  const reports = async () => {
+    const seen = {};
+    for (const [label, [from, to]] of Object.entries(PERIODS)) {
+      const q = `fromDate=${from}&toDate=${to}`;
+      seen[label] = {};
+      for (const [name, url] of [['tdac-vu-an', `/reports/tdac/vu-an?${q}`], ['tdac-vu-viec', `/reports/tdac/vu-viec?${q}`], ...[1, 2, 3, 4, 5, 6].map((n) => [`phu-luc-${n}`, `/reports/phu-luc-1-6/preview?loai=${n}&${q}`])]) {
+        const res = await call('qt', 'GET', url);
+        seen[label][name] = { status: res.status, body: res.body };
+      }
+    }
+    return seen;
+  };
+  const monthly = async () => {
+    const made = await call('qt', 'POST', '/reports/monthly-packages', { periodStart: '2026-11-01', periodEnd: '2026-11-30', unitName: 'PC02', teamIds: [] });
+    if (made.status >= 300) return { status: made.status, body: made.body };
+    const got = await call('qt', 'GET', `/reports/monthly-packages/${data(made).id}`);
+    return { status: got.status, body: stable(data(got)) };
+  };
+  const measure = async () => ({ reports: await reports(), monthly: await monthly(), cards: await cards() });
+  /** The permission mode production runs, asked for and approved on the screen's requests. */
+  const toEnforce = async () => {
+    const fingerprint = async (who) => (await call(who, 'GET', '/authz/mode/comparison')).body?.fingerprint;
+    const asked = await call('qt', 'POST', '/authz/mode/requests', { reason: 'UAT hồi quy sau triển khai', acknowledge: await fingerprint('qt') });
+    await call('qt2', 'POST', `/authz/mode/requests/${asked.body?.id}/approve`, { acknowledge: await fingerprint('qt2') });
+    return (await call('qt', 'GET', '/authz/mode')).body?.mode;
+  };
+  return { one, scope, measure, toEnforce };
+}
+
+/** Makes the accounts of the control run usable on `db` and signs them in. */
+async function signIn(pg, id, password) {
+  const client = L.api(BASE);
+  const tk = {};
+  for (const who of ['qt', 'qt2', 'cb1', 'cb2', 'tt1', 'tt2', 'ld', 'kq', 'ht']) tk[who] = (await client.login(id(who), password)).token;
+  if (!Object.values(tk).every(Boolean)) throw new Error('not every account of the control run can sign in');
+  return (who, method, url, body) => client.call(tk[who], method, url, body);
+}
+const openAccounts = async (pg, runTag, password) => pg.query(`UPDATE "users" SET "passwordHash" = $1, "isActive" = true WHERE "id" LIKE $2`, [await L.fromBackend('bcrypt').hash(password, 10), `${runTag}-%`]);
+
+// ── old: before the deployment, on the data of the control run ──────────────────────────────────────────────────────
+async function oldRun(runTag) {
+  if (!fs.existsSync(path.join(OLD_BACKEND, 'src/main.ts'))) throw new Error(`no base code at ${OLD_BACKEND}`);
+  await recreate(COPY_OLD, SOURCE);
+  const db = dbOf(COPY_OLD);
+  const pg = await L.connect(db.url);
+  const id = (label) => `${runTag}-${label}`;
+  const password = L.newPassword();
+  await openAccounts(pg, runTag, password);
+  const server = await M.startServer(db, PORT, path.join(LOGS, 'backend-reg-old.log'), OLD_BACKEND);
+  const out = {};
+  try {
+    const { scope, measure, toEnforce } = await readers(pg, await signIn(pg, id, password), runTag, id);
+    out.off = await scope();
+    out.before = await measure();
+    out.mode = await toEnforce();
+    out.enforce = await scope();
+  } finally {
+    server.stop();
+    await pg.query(`UPDATE "users" SET "isActive" = false WHERE "id" LIKE $1`, [`${runTag}-%`]);
+    await pg.end();
+  }
+  return out;
 }
 
 // ── copy: deploy onto the data of the control run ───────────────────────────────────────────────────────────────────
@@ -112,83 +225,18 @@ async function copyRun(runTag) {
   const db = dbOf(COPY);
   const pg = await L.connect(db.url);
   const id = (label) => `${runTag}-${label}`;
-  await pg.query(`UPDATE "users" SET "passwordHash" = $1, "isActive" = true WHERE "id" LIKE $2`, [await L.fromBackend('bcrypt').hash(password, 10), `${runTag}-%`]);
+  await openAccounts(pg, runTag, password);
   const server = await M.startServer(db, PORT, path.join(LOGS, 'backend-reg-copy.log'));
   const out = { migrations: applied };
   try {
-    const client = L.api(BASE);
-    const tk = {};
-    for (const who of ['qt', 'qt2', 'cb1', 'cb2', 'tt1', 'tt2', 'ld', 'kq', 'ht']) tk[who] = (await client.login(id(who), password)).token;
-    if (!Object.values(tk).every(Boolean)) throw new Error('not every account of the control run can sign in');
-    const call = (who, method, url, body) => client.call(tk[who], method, url, body);
-
-    const one = async (sql, params) => (await pg.query(sql, params)).rows[0]?.id;
-    const other = {};
-    for (const [team, suffix] of [['t1', 'T1'], ['t2', 'T2']]) {
-      other[team] = {
-        'Vụ việc': await one(`SELECT "id" FROM "incidents" WHERE "name" = $1`, [`${runTag} R11 việc ${suffix}`]),
-        'Vụ án': await one(`SELECT "id" FROM "cases" WHERE "name" = $1`, [`${runTag} R11 án ${suffix}`]),
-        'Đơn thư': await one(`SELECT "id" FROM "petitions" WHERE "senderName" = $1`, [`${runTag} R11 đơn ${suffix}`]),
-      };
-    }
-    const scope = async () => {
-      const seen = { totals: {}, direct: {} };
-      for (const who of ['cb1', 'cb2', 'tt1', 'tt2', 'ld', 'qt', 'kq', 'ht']) {
-        seen.totals[who] = {};
-        for (const [name, url] of [['Đơn thư', '/petitions?limit=1'], ['Vụ việc', '/incidents?limit=1'], ['Vụ án', '/cases?limit=1'], ['Hồ sơ phân công', '/ward-assignments']]) {
-          const res = await call(who, 'GET', url);
-          seen.totals[who][name] = res.status === 200 ? totalOf(res) : `HTTP ${res.status}`;
-        }
-        const target = ['cb2', 'tt2'].includes(who) ? other.t1 : other.t2;
-        seen.direct[who] = {};
-        for (const [kind, url] of [['Vụ việc', 'incidents'], ['Vụ án', 'cases'], ['Đơn thư', 'petitions']]) seen.direct[who][kind] = (await call(who, 'GET', `/${url}/${target[kind]}`)).status;
-      }
-      return seen;
-    };
-    const cards = async () => {
-      const seen = {};
-      for (const who of ['qt', 'tt1']) {
-        const inc = (await call(who, 'GET', '/incidents/stats')).body;
-        const cs = (await call(who, 'GET', '/cases/stats')).body;
-        seen[who] = {
-          cards: { incTdc: inc?.byGroup?.['tam-dinh-chi'], caseTdc: cs?.byGroup?.['tam-dinh-chi'], caseDc: cs?.byGroup?.['dinh-chi'] },
-          lists: {
-            incTdc: totalOf(await call(who, 'GET', '/incidents?limit=1&phase=tam-dinh-chi')),
-            caseTdc: totalOf(await call(who, 'GET', '/cases?limit=1&statusGroup=tam-dinh-chi')),
-            caseDc: totalOf(await call(who, 'GET', '/cases?limit=1&statusGroup=dinh-chi')),
-          },
-        };
-      }
-      return seen;
-    };
-    const reports = async () => {
-      const seen = {};
-      for (const [label, [from, to]] of Object.entries(PERIODS)) {
-        const q = `fromDate=${from}&toDate=${to}`;
-        seen[label] = {};
-        for (const [name, url] of [['tdac-vu-an', `/reports/tdac/vu-an?${q}`], ['tdac-vu-viec', `/reports/tdac/vu-viec?${q}`], ...[1, 2, 3, 4, 5, 6].map((n) => [`phu-luc-${n}`, `/reports/phu-luc-1-6/preview?loai=${n}&${q}`])]) {
-          const res = await call('qt', 'GET', url);
-          seen[label][name] = { status: res.status, body: res.body };
-        }
-      }
-      return seen;
-    };
-    const monthly = async () => {
-      const made = await call('qt', 'POST', '/reports/monthly-packages', { periodStart: '2026-11-01', periodEnd: '2026-11-30', unitName: 'PC02', teamIds: [] });
-      if (made.status >= 300) return { status: made.status, body: made.body };
-      const got = await call('qt', 'GET', `/reports/monthly-packages/${data(made).id}`);
-      return { status: got.status, body: stable(data(got)) };
-    };
-    const measure = async () => ({ reports: await reports(), monthly: await monthly(), cards: await cards() });
+    const call = await signIn(pg, id, password);
+    const { one, scope, measure, toEnforce } = await readers(pg, call, runTag, id);
 
     // (1) deployed, permission mode as the control run left it (OFF), nothing given, nothing loaded
     out.off = await scope();
     out.before = await measure();
     // (2) the mode production runs, with the team templates of the control run
-    const fingerprint = async (who) => (await call(who, 'GET', '/authz/mode/comparison')).body?.fingerprint;
-    const asked = await call('qt', 'POST', '/authz/mode/requests', { reason: 'UAT hồi quy sau triển khai', acknowledge: await fingerprint('qt') });
-    await call('qt2', 'POST', `/authz/mode/requests/${asked.body?.id}/approve`, { acknowledge: await fingerprint('qt2') });
-    out.mode = (await call('qt', 'GET', '/authz/mode')).body?.mode;
+    out.mode = await toEnforce();
     out.enforce = await scope();
     // (3) "quản trị đã gán ba mẫu quyền của sổ cho T1, T2 như bộ mẫu": on the team screen a team takes one template for
     // its members and one for its leader
@@ -233,8 +281,9 @@ async function copyRun(runTag) {
   const only = process.argv[2];
   const kept = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {};
   const result = { ...kept, at: new Date().toISOString(), control: runTag };
-  if (only !== 'copy') result.fresh = await freshRun();
-  if (only !== 'fresh') result.copy = await copyRun(runTag);
+  if (!only || only === 'old') result.old = await oldRun(runTag);
+  if (!only || only === 'fresh') result.fresh = await freshRun();
+  if (!only || only === 'copy') result.copy = await copyRun(runTag);
   fs.writeFileSync(OUT, `${JSON.stringify(result, null, 1)}\n`);
   console.log(`written: ${OUT}`);
 })().catch((err) => {

@@ -172,6 +172,19 @@ function allIn(s, name, text, pieces) {
   return s.check(name, missing.length === 0, { missing, text: text.slice(0, 600) });
 }
 
+/** The words of the sidebar with the group of the registers opened (it is shut until it is clicked). */
+async function registerMenu(ctx, page) {
+  const bar = page.getByTestId('main-sidebar');
+  const title = /Tạm đình chỉ\s*[–-]\s*Đình chỉ/;
+  let words = await ctx.ui.textOf(bar);
+  if (title.test(words) && !words.includes('Sổ đình chỉ')) {
+    await bar.getByText(title).first().click();
+    await page.waitForTimeout(500);
+    words = await ctx.ui.textOf(bar);
+  }
+  return words;
+}
+
 const downloads = (ctx) => path.join(ctx.ui.SHOTS, 'downloads');
 
 /**
@@ -188,5 +201,5 @@ async function ownNamesUnique(ctx) {
 module.exports = {
   ownNamesUnique,
   XLSX_TYPE, INC, CASE, FIRST_DATA_ROW, fullName, t1, templateBuffer, loadBook, bytes, excel, writeRows, workbook, incidentRow, caseRow,
-  openImport, readRows, preview, rowText, choose, confirmButton, confirm, showBatch, entriesByNumber, formValues, allIn, escapeRe, downloads,
+  openImport, readRows, preview, rowText, choose, confirmButton, confirm, showBatch, entriesByNumber, formValues, allIn, escapeRe, downloads, registerMenu,
 };

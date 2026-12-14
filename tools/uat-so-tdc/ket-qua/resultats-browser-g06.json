@@ -1,9 +1,9 @@
 {
- "at": "2026-12-14T19:30:06.868Z",
+ "at": "2026-12-14T21:48:23.069Z",
  "group": "g06",
  "database": "pc02_uat_so_tdc_ui3",
  "count": {
-  "PASS": 11,
+  "PASS": 12,
   "FAIL": 2,
   "PASS (adapter)": 3
  },
@@ -627,6 +627,41 @@
    ],
    "notes": [],
    "at": "2026-12-14T19:28:14.929Z"
+  },
+  {
+   "id": "SDC-06-13",
+   "title": "Mã xem trước dùng một lần và chỉ người tạo dùng được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: tt1 has the two preview codes of two clean files of 5 rows",
+     "status": "PASS"
+    },
+    {
+     "name": "step 1: the first click succeeds with 5 entries and the second writes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the same code sent again is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: tt2 cannot use the code of tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the total rose by exactly 5 and there is exactly one new run of import",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the history of imports lists the first file once and not the second",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the double click sent 1 confirmation request(s)"
+   ],
+   "at": "2026-12-14T21:48:22.898Z"
   },
   {
    "id": "SDC-06-14",
