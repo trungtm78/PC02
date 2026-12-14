@@ -41,13 +41,13 @@ import {
   KetQuaPhucHoiVuAn,
   KetQuaPhucHoiVuViec,
   StayRecordKind,
-  StayRegisterKind,
 } from '@/shared/enums/generated';
 import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { stayRegisterApi } from '../api';
 import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
+import { useRestoreUnpublished } from '../useRestoreUnpublished';
 import type {
   StayEntryDetail,
   StayRestoreCaseResult,
@@ -242,26 +242,8 @@ export function RestoreDialog({
     staleTime: 0,
   });
   const incident = incidentQ.data;
-  // The legal action that restores the case, and whether the rule version that names it is published (BR-42, Task 111).
-  const caseId = entry.caseId ?? '';
-  const restoreActionCode =
-    entry.register === StayRegisterKind.DISCONTINUATION ? 'RESTORE_DISCONTINUED' : 'RESTORE_SUSPENDED';
-  const readinessQ = useQuery({
-    queryKey: ['cases', caseId, 'restore-readiness'],
-    queryFn: async () => {
-      const res = await api.get<{ data: { actions?: { code: string; reasons: string[] }[] } }>(
-        `/cases/${encodeURIComponent(caseId)}/actions/capabilities`,
-      );
-      return res.data.data.actions ?? [];
-    },
-    // Only a case under legal actions answers this; where it cannot be read nothing is locked, the server decides.
-    enabled: isCase,
-    retry: false,
-    staleTime: 0,
-  });
-  const unpublished =
-    isCase &&
-    !!readinessQ.data?.find((action) => action.code === restoreActionCode)?.reasons.includes('ACTION_NOT_IN_PUBLISHED_RULE');
+  // Whether the rule version that names the restoring legal action of the case is published (BR-42, Task 111).
+  const unpublished = useRestoreUnpublished(entry, isCase);
 
   const [values, setValues] = useState<Values>(EMPTY);
   const [cellErrors, setCellErrors] = useState<CellErrors>({});

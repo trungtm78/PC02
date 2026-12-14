@@ -2623,6 +2623,40 @@ describe('an entry that has no record (BR-17, L8, AC-18, AC-39)', () => {
     expect(screen.queryByTestId('stay-restore')).not.toBeInTheDocument();
   });
 
+  /** The capabilities of the case: why an action cannot run now, by action code. */
+  const capabilities = (code: string, reasons: string[]) => {
+    const lookups = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: object) =>
+      url === '/cases/c1/actions/capabilities'
+        ? ({ data: { success: true, data: { actions: [{ code, reasons }] } } } as never)
+        : lookups(url, config),
+    );
+  };
+
+  it.each([
+    ['/so-tam-dinh-chi/e1', 'SUSPENSION', 'RESTORE_SUSPENDED'],
+    ['/so-dinh-chi/e1', 'DISCONTINUATION', 'RESTORE_DISCONTINUED'],
+  ])('%s: "Phục hồi" of a case entry is locked, with the reason, while no published rule has the action (AC-113)', async (path, register, code) => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, caseId: 'c1', register, canRestore: true } as never));
+    capabilities(code, ['ACTION_NOT_IN_PUBLISHED_RULE']);
+    renderAt(path);
+    expect(await screen.findByTestId('stay-restore-unpublished')).toHaveTextContent(
+      L.legalActionErrors.ACTION_NOT_IN_PUBLISHED_RULE,
+    );
+    expect(screen.getByTestId('stay-restore')).toBeDisabled();
+  });
+
+  it('a case entry whose restoring action is published can be restored', async () => {
+    held.permissions = HOLDER;
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, caseId: 'c1', canRestore: true } as never));
+    capabilities('RESTORE_SUSPENDED', ['SOURCE_STATE_MISMATCH']);
+    renderAt('/so-tam-dinh-chi/e1');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/cases/c1/actions/capabilities'));
+    expect(screen.getByTestId('stay-restore')).toBeEnabled();
+    expect(screen.queryByTestId('stay-restore-unpublished')).not.toBeInTheDocument();
+  });
+
   it('"Phục hồi" asks how the entry gets its record, without reading any incident', async () => {
     held.permissions = HOLDER;
     stay.get.mockResolvedValue(detail(FREE_ENTRY));

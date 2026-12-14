@@ -56,6 +56,7 @@ import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog
 import { SourceRecordLine } from '@/features/stay-register/components/SourceRecordLine';
 import { StayEntryLinkBanner } from '@/features/stay-register/components/StayEntryLinkBanner';
 import { useEntryLifecycle } from '@/features/stay-register/useEntryLifecycle';
+import { useRestoreUnpublished } from '@/features/stay-register/useRestoreUnpublished';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
@@ -371,6 +372,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const canAttach = mode === 'view' && !!detail?.canAttach;
   const canRecogniseExpiry = mode === 'view' && !!detail?.canRecogniseExpiry;
   const restoreBlock = mode === 'view' ? detail?.restoreBlock : undefined;
+  // "Phục hồi" of a case entry waits for the rule version that names its legal action (AC-113).
+  const restoreUnpublished = useRestoreUnpublished(detail, canRestore && !!detail?.canRestore);
   // Archive, undo, un-merge, reconcile, delete with data (the same dialogs as the rows of the list).
   const lifecycle = useEntryLifecycle(detail ?? undefined, mode, (code) => {
     // Away first, then forget the entry: reading it again here would answer "not found" over the form.
@@ -557,6 +560,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           data-testid={`stay-restore${at}`}
           className={`${BTN_SECONDARY} flex items-center gap-2`}
           onClick={() => setRestoring(true)}
+          disabled={restoreUnpublished}
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           {L.form.restore}
@@ -749,6 +753,11 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       )}
       {detail && <StayEntryLinkBanner register={register} links={detail.links} />}
       {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}
+      {restoreUnpublished && (
+        <p data-testid="stay-restore-unpublished" role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {L.legalActionErrors.ACTION_NOT_IN_PUBLISHED_RULE}
+        </p>
+      )}
       {lifecycle.divergence}
       {lifecycle.notice}
       {detail?.pendingAction && <PendingActionNotice pending={detail.pendingAction} caseId={detail.caseId} />}
