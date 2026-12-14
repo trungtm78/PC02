@@ -10,6 +10,8 @@ import * as ts from 'typescript';
  * call to a method or a function of this module and looks for the two writes (`audit.log(` and `stayEntryChange.create`
  * or `createMany`). A new public method that is in neither list below makes the gate red, so a command cannot be added
  * without somebody saying which it is; a command in the list whose body no longer reaches both writes is red too.
+ * A CLASS the lists do not name is not invisible either: every `*.service.ts` of the module is read, and a class that opens a
+ * transaction or writes an audit line without being listed (or explained in `NOT_COMMAND_SERVICES`) is red.
  *
  * What an audit line may CONTAIN is a different question (AC-78: person, time, record code, kind of operation; never a
  * case text nor a name): the database spec `stay-history.database.spec.ts` scans the rows the commands wrote.
@@ -73,6 +75,11 @@ const CLASSES: Record<
     ],
     reads: ['checkExpiryRecordable'],
   },
+  'stay-link.service.ts': {
+    class: 'StayLinkService',
+    commands: ['attach', 'merge', 'restoreWithNewRecord'],
+    reads: ['attachableRecords', 'compare'],
+  },
   'stay-review.service.ts': {
     class: 'StayReviewService',
     commands: ['record', 'recordMany', 'correct'],
@@ -116,6 +123,15 @@ const EXEMPT: Record<string, { audit?: true; change?: true; why: string }> = {
     change: true,
     why: 'A helper of update / adjust, which write the history of the entry; it writes the audit line of the RECORD it changes.',
   },
+};
+
+/**
+ * The classes of the module that open a transaction or write an audit line and are not commands on the entries of the
+ * register, each with why. Not a way round the gate: a command class belongs in `CLASSES`.
+ */
+const NOT_COMMAND_SERVICES: Record<string, string> = {
+  StayExportService:
+    'It changes no entry: it writes the audit line of an export (who exported which register), and nothing else (AC-78).',
 };
 
 const AUDIT_WRITE = /\baudit\s*\.\s*log\s*\(|\bauditOf\s*\(/;
@@ -232,7 +248,29 @@ function publicMethodsOf(source: string, className: string): string[] {
   return names;
 }
 
+/** A class of a `*.service.ts` that opens a transaction or writes an audit line: what makes it a command class. */
+const WRITES = /\$transaction\b|\baudit\s*\.\s*log\s*\(|\bauditOf\s*\(/;
+
+/** The classes of the `*.service.ts` files that write (`file:Class`), whether the lists know them or not. */
+function writingClassesOf(sources: Record<string, string>): string[] {
+  const found: string[] = [];
+  for (const [file, source] of Object.entries(sources)) {
+    if (!/\.service\.ts$/.test(file)) continue;
+    const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    sf.forEachChild((node) => {
+      if (
+        ts.isClassDeclaration(node) &&
+        node.name &&
+        WRITES.test(node.getText(sf))
+      )
+        found.push(`${file}:${node.name.text}`);
+    });
+  }
+  return found;
+}
+
 interface Verdict {
+  unlisted: string[];
   unclassified: string[];
   withoutAudit: string[];
   withoutChange: string[];
@@ -244,14 +282,24 @@ function judge(
   sources: Record<string, string>,
   classes: typeof CLASSES,
   exempt: typeof EXEMPT,
+  notCommands: Record<string, string> = NOT_COMMAND_SERVICES,
 ): Verdict {
   const bodies = bodiesOf(sources);
   const verdict: Verdict = {
+    unlisted: [],
     unclassified: [],
     withoutAudit: [],
     withoutChange: [],
     staleExemptions: [],
   };
+  const listed = new Set(
+    Object.entries(classes).map(([file, spec]) => `${file}:${spec.class}`),
+  );
+  for (const writer of writingClassesOf(sources)) {
+    const name = writer.split(':')[1];
+    if (!listed.has(writer) && !(name in notCommands))
+      verdict.unlisted.push(writer);
+  }
   for (const [file, spec] of Object.entries(classes)) {
     const known = new Set([...spec.commands, ...spec.reads]);
     for (const method of publicMethodsOf(sources[file], spec.class))
@@ -274,6 +322,7 @@ function judge(
 }
 
 const CLEAN: Verdict = {
+  unlisted: [],
   unclassified: [],
   withoutAudit: [],
   withoutChange: [],
@@ -324,6 +373,83 @@ describe('the audit gate of the register (AC-78, BR-24)', () => {
       'StayLifecycleService.archive',
       'StayLifecycleService.archiveMany',
     ]);
+  });
+
+  describe('a class the lists do not name (I-4)', () => {
+    it('finds StayLinkService among the services that write: the lists name it, and the first test above judges every other', () => {
+      expect(writingClassesOf(sources)).toEqual(
+        expect.arrayContaining(['stay-link.service.ts:StayLinkService']),
+      );
+    });
+
+    it('is red on the real source when StayLinkService is taken out of the lists', () => {
+      const { 'stay-link.service.ts': _link, ...without } = CLASSES;
+      expect(_link.commands).toEqual(
+        expect.arrayContaining(['attach', 'merge', 'restoreWithNewRecord']),
+      );
+      const verdict = judge(sources, without, EXEMPT);
+      expect(verdict.unlisted).toContain(
+        'stay-link.service.ts:StayLinkService',
+      );
+    });
+
+    it('is red on the real source when StayLinkService gets a public method nobody classified', () => {
+      const file = 'stay-link.service.ts';
+      const head = 'export class StayLinkService {';
+      expect(sources[file]).toContain(head);
+      const verdict = judge(
+        {
+          ...sources,
+          [file]: sources[file].replace(
+            head,
+            () =>
+              `${head}\n  async sneaky(tx) { await tx.stayEntry.update({}); }`,
+          ),
+        },
+        CLASSES,
+        EXEMPT,
+      );
+      expect(verdict.unclassified).toContain('StayLinkService.sneaky');
+    });
+
+    it('is red on a new service that opens a transaction, and clean once it is listed or explained', () => {
+      const FILE = 'new-thing.service.ts';
+      const source = {
+        ...sources,
+        [FILE]:
+          'export class NewThing { run() { return this.prisma.$transaction(async () => 1); } }',
+      };
+      expect(judge(source, CLASSES, EXEMPT).unlisted).toContain(
+        `${FILE}:NewThing`,
+      );
+      expect(
+        judge(source, CLASSES, EXEMPT, { NewThing: 'a read in a transaction' })
+          .unlisted,
+      ).not.toContain(`${FILE}:NewThing`);
+      expect(
+        judge(
+          source,
+          {
+            ...CLASSES,
+            [FILE]: { class: 'NewThing', commands: [], reads: ['run'] },
+          },
+          EXEMPT,
+        ).unlisted,
+      ).not.toContain(`${FILE}:NewThing`);
+    });
+
+    it('is red on a new service that only writes an audit line', () => {
+      const FILE = 'quiet.service.ts';
+      const verdict = judge(
+        {
+          ...sources,
+          [FILE]: 'export class Quiet { run() { return this.audit.log({}); } }',
+        },
+        CLASSES,
+        EXEMPT,
+      );
+      expect(verdict.unlisted).toContain(`${FILE}:Quiet`);
+    });
   });
 
   describe('it can be red', () => {
