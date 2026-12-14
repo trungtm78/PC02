@@ -8,11 +8,15 @@ export const stayRegisterIo = {
   export: {
     list: 'Xuất Excel (đang xem)',
     full: 'Xuất Excel (mọi trường)',
+    layout: 'Xuất theo mẫu sổ',
+    layoutHint:
+      'Tệp theo đúng mẫu nhập của sổ (mỗi bị can một dòng), điền thêm hoặc sửa rồi nhập lại được. Tối đa 5.000 dòng.',
     fullHint: 'Tệp gồm mọi trường của bản ghi, các bị can và các lần rà soát, trong phạm vi bạn được xem.',
     matched: (count: number) => `${count.toLocaleString('vi-VN')} dòng khớp bộ lọc`,
     fileName: {
       list: 'so-tam-dinh-chi-danh-sach.xlsx',
       full: 'so-tam-dinh-chi-day-du.xlsx',
+      layout: 'so-tam-dinh-chi-theo-mau-so.xlsx',
     },
   },
   bulk: {

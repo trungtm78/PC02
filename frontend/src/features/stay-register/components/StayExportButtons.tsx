@@ -1,6 +1,7 @@
 /**
- * The two Excel exports of a register list (AC-08), in the filter panel beside "Áp dụng": "đang xem" (the columns on
- * the screen) and "mọi trường" (for who holds `exportFull`). Both send the filters, search tags and order of the list
+ * The Excel exports of a register list (AC-08), in the filter panel beside "Áp dụng": "đang xem" (the columns on
+ * the screen), "theo mẫu sổ" (the import sheet of the register, to be imported again) and "mọi trường" (for who holds
+ * `exportFull`). All send the filters, search tags and order of the list
  * as they are applied, so the file holds the rows the screen shows; the server decides what the person may read.
  */
 import { NutXuatTheoBoLoc } from '@/features/_shared/list-filters/NutXuatTheoBoLoc';
@@ -48,6 +49,19 @@ export function StayExportButtons({
         tenDuPhong={T.export.fileName.list}
         nhanRieng={T.export.list}
         testId="stay-export-list"
+      />
+      <NutXuatTheoBoLoc
+        duongDan="/stay-register/export/layout"
+        thamSo={sent}
+        cot={[]}
+        boQuaCot
+        tong={total}
+        hasUnappliedChanges={hasUnappliedChanges}
+        onApply={onApply}
+        tenDuPhong={T.export.fileName.layout}
+        nhanRieng={T.export.layout}
+        goiY={T.export.layoutHint}
+        testId="stay-export-layout"
       />
       {canExportFull && (
         <NutXuatTheoBoLoc

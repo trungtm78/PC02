@@ -37,7 +37,7 @@ const ofEitherRegister = (action: ExportAction) =>
 /**
  * The Excel exports of the two stay registers (AC-08, AC-75). At `stay-register/export`, a controller of its own: the
  * routes of `StayRegisterController` all sit under `stay-register/entries`, where `:id` would take "export" for an id.
- * "Danh sách" asks `read` of the register named; "Đầy đủ" asks `exportFull` of it (the template of the custody officer
+ * "Danh sách" and "Theo mẫu sổ" ask `read` of the register named; "Đầy đủ" asks `exportFull` of it (the template of the custody officer
  * has none). Both read the rows THE list reads; what the person may not see is not in the file.
  */
 @Controller('stay-register/export')
@@ -66,6 +66,21 @@ export class StayExportController {
   ): Promise<void> {
     await this.assertHolds(user, query, 'read');
     await this.exports.exportList(actorOf(user, req), query, query.cot, res);
+  }
+
+  /** The rows of the list laid out as the import sheet of the register, to be filled in and imported again. */
+  @Get('layout')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('read')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  async layout(
+    @Query() query: ExportStayEntriesQueryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.assertHolds(user, query, 'read');
+    await this.exports.exportLayout(actorOf(user, req), query, res);
   }
 
   /** Every field of the entries, their accused and their reviews. */

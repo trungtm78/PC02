@@ -82,7 +82,11 @@ function writeCell(
   }
 }
 
-function addSheet(workbook: ExcelJS.Workbook, sheet: SheetLayout): void {
+/** One worksheet of the declaration: its banners, header rows, widths and the list of the severity column. */
+export function addTemplateSheet(
+  workbook: ExcelJS.Workbook,
+  sheet: SheetLayout,
+): ExcelJS.Worksheet {
   const worksheet = workbook.addWorksheet(sheet.name);
   const columns = columnsOf(sheet);
   for (const column of columns) {
@@ -115,6 +119,7 @@ function addSheet(workbook: ExcelJS.Workbook, sheet: SheetLayout): void {
       },
     );
   }
+  return worksheet;
 }
 
 /** The template workbook, built from the given declaration (the real one unless a test seeds a fault in a copy). */
@@ -122,6 +127,6 @@ export async function buildImportTemplate(
   layouts: readonly SheetLayout[] = STAY_IMPORT_SHEETS,
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  for (const sheet of layouts) addSheet(workbook, sheet);
+  for (const sheet of layouts) addTemplateSheet(workbook, sheet);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

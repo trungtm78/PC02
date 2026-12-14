@@ -64,6 +64,27 @@ describe('the Excel exports of a register list', () => {
     expect(options.params).toMatchObject({ register: 'SUSPENSION', recordKind: 'CASE' });
   });
 
+  it('exports in the layout of the register without sending the columns, with the filters of the list', async () => {
+    draw();
+    fireEvent.click(screen.getByTestId('stay-export-layout'));
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(1));
+    const [path, options] = apiGet.mock.calls[0] as [string, { params: Record<string, unknown> }];
+    expect(path).toBe('/stay-register/export/layout');
+    expect(options.params).not.toHaveProperty('cot');
+    expect(options.params).toMatchObject({
+      register: 'SUSPENSION',
+      recordKind: 'CASE',
+      tk: ['ma~TDC'],
+      sortBy: 'code',
+    });
+    expect(screen.getByTestId('stay-export-layout')).toHaveTextContent(T.export.layout);
+  });
+
+  it('offers the layout export to who may not export in full', () => {
+    draw({ canExportFull: false });
+    expect(screen.getByTestId('stay-export-layout')).toBeInTheDocument();
+  });
+
   it('offers no export in full to who does not hold exportFull', () => {
     draw({ canExportFull: false });
     expect(screen.getByTestId('stay-export-list')).toBeInTheDocument();

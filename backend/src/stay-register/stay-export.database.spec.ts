@@ -23,6 +23,13 @@ import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TeamsService } from '../teams/teams.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
+import {
+  FIRST_DATA_ROW as LAYOUT_FIRST_ROW,
+  columnsOf,
+  sheetLayoutNamed,
+  type ColumnKey,
+} from './stay-import/sheet-layout';
+import { STAY_IMPORT_MAX_ROWS } from './stay-import/stay-import.codes';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayExportController } from './stay-export.controller';
 import { StayExportService } from './stay-export.service';
@@ -38,7 +45,9 @@ import { StayReviewService } from './stay-review.service';
  *   another team is not in the file, whatever is asked for; the columns are the ones asked for, in that order;
  *   a cell the case's field policy hides is the word the screen shows, in both files, never the value;
  *   "Đầy đủ" needs `exportFull` (403 without it) and has the entries, their accused and their reviews;
- *   each export leaves one audit line of metadata, with no value of the register in it.
+ *   each export leaves one audit line of metadata, with no value of the register in it;
+ *   "Theo mẫu sổ" is the list laid out as the import sheet: one row per accused, the cells the case hides blank (never a
+ *   word, a word would be imported), no entry of another team, no more than one import takes (5,000 rows).
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -651,6 +660,198 @@ run('Excel exports of the stay registers on PostgreSQL', () => {
         kind: 'list',
       });
       expect(JSON.stringify(lines[0].metadata)).not.toContain(tag);
+    });
+  });
+
+  describe('"Theo mẫu sổ"', () => {
+    const SHEET = 'Vụ án TĐC';
+    type LayoutLine = Partial<Record<ColumnKey, string>>;
+    const layoutLines = async (
+      who: string,
+      query: object = {},
+    ): Promise<{ lines: LayoutLine[]; text: string }> => {
+      const res = await file(who, 'layout', query);
+      expect(res.status).toBe(200);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(res.body as never);
+      expect(workbook.worksheets.map((w) => w.name)).toEqual([SHEET]);
+      const worksheet = workbook.getWorksheet(SHEET)!;
+      const columns = columnsOf(sheetLayoutNamed(SHEET)!);
+      const lines: LayoutLine[] = [];
+      for (let r = LAYOUT_FIRST_ROW; r <= worksheet.rowCount; r += 1) {
+        const line: LayoutLine = {};
+        for (const column of columns) {
+          const value = worksheet.getRow(r).getCell(column.index).value;
+          line[column.key] =
+            typeof value === 'string' || typeof value === 'number'
+              ? String(value)
+              : '';
+        }
+        if (Object.values(line).some((cell) => cell !== '')) lines.push(line);
+      }
+      return { lines, text: JSON.stringify(lines) };
+    };
+
+    it('holds the rows of the list in its order, one row per accused with the number of its entry on each', async () => {
+      const { lines } = await layoutLines('officer', own());
+      const expected = await listed('officer', own());
+      const accusedOf: Record<string, number> = { [`${tag}-a1`]: 2 };
+      const rows = expected.reduce((n, code) => n + (accusedOf[code] ?? 1), 0);
+      expect(lines).toHaveLength(rows);
+      expect(lines.map((l) => l.rowNumber)).toEqual(
+        expected.flatMap((code, i) =>
+          Array.from({ length: accusedOf[code] ?? 1 }, () => String(i + 1)),
+        ),
+      );
+      const first = expected.indexOf(`${tag}-a1`);
+      const at = lines.findIndex((l) => l.rowNumber === String(first + 1));
+      expect(lines[at]).toMatchObject({
+        decisionNumber: `${tag}-QD-a1`,
+        decisionDate: '10/03/2084',
+        limitationEndsOn: '05/05/2085',
+        crimeArticle: '997',
+        severity: 'NT',
+        accusedName: `${tag} bican 1`,
+        accusedBirthYear: '1990',
+        accusedStayDecision: `${tag}-TDC-a1`,
+      });
+      expect(lines[at + 1]).toMatchObject({
+        decisionNumber: `${tag}-QD-a1`,
+        accusedName: `${tag} bican 2`,
+        accusedBirthYear: '1991',
+      });
+    });
+
+    it('holds the ticked rows only, and no entry of another team (AC-75)', async () => {
+      const { lines } = await layoutLines('officer', {
+        ids: [entries.a2.id, entries.b1.id],
+      });
+      expect(lines.map((l) => l.decisionNumber)).toEqual([`${tag}-QD-a2`]);
+      const refused = await file('stranger', 'layout', {
+        ids: [entries.a1.id],
+      });
+      expect(refused.status).toBe(400);
+    });
+
+    it('writes a cell the case hides blank, never as a word, and the same row in full for who may read it', async () => {
+      const mine = { ids: [entries.maskedAll.id] };
+      const { lines, text } = await layoutLines('officer', mine);
+      expect(lines).toHaveLength(1);
+      for (const secret of [
+        '01/01/2091',
+        'Hạn chế',
+        '997',
+        `${tag}-KT-entry`,
+        `${tag}-KT-secret`,
+        `${tag}-TDC-secret`,
+        `${tag}-QD-maskedAll`,
+        `${tag} content maskedAll`,
+        'officer',
+      ])
+        expect(text).not.toContain(secret);
+      expect(lines[0]).toMatchObject({
+        content: '',
+        decisionNumber: '',
+        crimeArticle: '',
+        limitationEndsOn: '',
+        custodyOfficer: '',
+        accusedStayDecision: '',
+        accusedProsecutionDecision: '',
+        // The accused is the register's own: its name stays.
+        accusedName: `${tag} bican kin`,
+      });
+      const seen = (await layoutLines('sensitive', mine)).lines[0];
+      expect(seen).toMatchObject({
+        decisionNumber: `${tag}-QD-maskedAll`,
+        limitationEndsOn: '01/01/2091',
+        accusedStayDecision: `${tag}-TDC-secret`,
+      });
+    });
+
+    it('leaves one audit line naming the kind and the entries, with no value in it, before the file', async () => {
+      const failing = jest
+        .spyOn(AuditService.prototype, 'log')
+        .mockRejectedValueOnce(new Error('audit down'));
+      try {
+        const res = await file('officer', 'layout', own());
+        expect(res.status).toBe(500);
+        expect(res.headers['content-disposition']).toBeUndefined();
+      } finally {
+        failing.mockRestore();
+      }
+      await layoutLines('officer', own());
+      const [line] = await scratch.db.auditLog.findMany({
+        where: { userId: id.officer, action: STAY_AUDIT.ENTRIES_EXPORTED },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      });
+      expect(line.subject).toBe('SuspensionEntry');
+      expect(line.metadata).toMatchObject({
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        kind: 'layout',
+        rows: 6,
+      });
+      expect(JSON.stringify(line.metadata)).not.toContain(tag);
+    });
+
+    it('is refused (400) when no sheet is declared for the register and the kind of record, with no line left', async () => {
+      const before = await scratch.db.auditLog.count({
+        where: { userId: id.officer, action: STAY_AUDIT.ENTRIES_EXPORTED },
+      });
+      const res = await file('officer', 'layout', {
+        register: 'DISCONTINUATION',
+        recordKind: 'INCIDENT',
+      });
+      expect(res.status).toBe(400);
+      expect(
+        await scratch.db.auditLog.count({
+          where: { userId: id.officer, action: STAY_AUDIT.ENTRIES_EXPORTED },
+        }),
+      ).toBe(before);
+    });
+
+    it('is refused (400) when the rows are more than one import takes, with no line left', async () => {
+      const data = Array.from({ length: STAY_IMPORT_MAX_ROWS + 1 }, (_, i) => ({
+        code: `${tag}B-bulk-${i}`,
+        register: 'SUSPENSION' as const,
+        recordKind: 'CASE' as const,
+        source: 'MANUAL' as const,
+        crimeId: id.crime,
+        content: `${tag} bulk ${i}`,
+        decisionNumber: `${tag}-BQD-${i}`,
+        decisionDate: day('2084-03-10'),
+        receivedOn: day('2084-02-01'),
+        severity: 'NGHIEM_TRONG' as const,
+        assignedTeamId: id.A,
+        limitationEndsOn: day('2090-01-01'),
+      }));
+      await scratch.db.stayEntry.createMany({ data });
+      try {
+        const before = await scratch.db.auditLog.count({
+          where: { userId: id.officer, action: STAY_AUDIT.ENTRIES_EXPORTED },
+        });
+        const res = await file('officer', 'layout', {
+          tk: [`ma~${tag}B-`],
+        });
+        expect(res.status).toBe(400);
+        expect(
+          await scratch.db.auditLog.count({
+            where: { userId: id.officer, action: STAY_AUDIT.ENTRIES_EXPORTED },
+          }),
+        ).toBe(before);
+        // One fewer is the most that can be imported again: the same filter, narrowed by a ticked row, goes through.
+        const one = await scratch.db.stayEntry.findFirstOrThrow({
+          where: { code: `${tag}B-bulk-0` },
+        });
+        expect(
+          (await layoutLines('officer', { ids: [one.id] })).lines,
+        ).toHaveLength(1);
+      } finally {
+        await scratch.db.stayEntry.deleteMany({
+          where: { code: { startsWith: `${tag}B-bulk-` } },
+        });
+      }
     });
   });
 

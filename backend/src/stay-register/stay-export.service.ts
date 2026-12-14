@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   StayEntryStatus,
   StayLimitationMode,
@@ -21,6 +21,15 @@ import {
 } from '../common/xuat-danh-sach/xuat-danh-sach';
 import { tachCotXuat } from '../common/xuat-danh-sach/cot-xuat.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  buildRegisterLayoutFile,
+  LAYOUT_ENTRY_SELECT,
+  layoutRowCount,
+  type LayoutEntry,
+} from './stay-import/register-layout-export';
+import { STAY_IMPORT_MAX_ROWS } from './stay-import/stay-import.codes';
+import { STAY_IMPORT_SHEETS } from './stay-import/sheet-layout';
+import { XLSX_CONTENT_TYPE } from './stay-import/template';
 import {
   alertLevelOf,
   todayInVietnam,
@@ -47,7 +56,7 @@ import {
 } from './xuat-day-du-so';
 
 /** The sort of file asked for, as the audit line names it. */
-export type StayExportKind = 'list' | 'full';
+export type StayExportKind = 'list' | 'full' | 'layout';
 
 const REGISTER_TITLE: Record<StayRegisterKind, string> = {
   [StayRegisterKind.SUSPENSION]: 'SỔ TẠM ĐÌNH CHỈ',
@@ -57,6 +66,8 @@ const REGISTER_FILE: Record<StayRegisterKind, string> = {
   [StayRegisterKind.SUSPENSION]: 'so-tam-dinh-chi',
   [StayRegisterKind.DISCONTINUATION]: 'so-dinh-chi',
 };
+/** Entries read per query when the layout file is gathered. */
+const LAYOUT_LOT = 500;
 const RECORD_KIND_TITLE = { INCIDENT: 'VỤ VIỆC', CASE: 'VỤ ÁN' } as const;
 const RECORD_KIND_SHEET = { INCIDENT: 'Vụ việc', CASE: 'Vụ án' } as const;
 
@@ -194,6 +205,64 @@ export class StayExportService {
       },
     });
     return written;
+  }
+
+  /**
+   * "Theo mẫu sổ": the rows of the list laid out as the import sheet of the register and kind (SPEC AC-08), so the file
+   * can be imported again. The same rows as the list (the policy, the filters, the order), the hidden cells blank. The
+   * file is built in memory and holds at most {@link STAY_IMPORT_MAX_ROWS} data rows, the most one import takes: a larger
+   * one is refused (400) before a byte is sent, asking for a narrower filter.
+   */
+  async exportLayout(
+    actor: StayActor,
+    query: StayListQuery,
+    res: Response,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const sheet = STAY_IMPORT_SHEETS.find(
+      (s) => s.register === query.register && s.recordKind === query.recordKind,
+    );
+    if (sheet === undefined)
+      throw new BadRequestException(
+        'Sổ này không có mẫu theo loại hồ sơ đã chọn.',
+      );
+    const plan = await this.queries.exportPlan({ id: actor.id }, query, now);
+    const total = await plan.count();
+    if (total === 0)
+      throw new BadRequestException(
+        'Không có dữ liệu nào khớp bộ lọc để xuất.',
+      );
+    const tooMany = () =>
+      new BadRequestException(
+        `Kết quả vượt ${STAY_IMPORT_MAX_ROWS.toLocaleString('vi-VN')} dòng, tệp theo mẫu sổ không nhập lại được — thu hẹp bộ lọc rồi xuất lại.`,
+      );
+    if (total > STAY_IMPORT_MAX_ROWS) throw tooMany();
+    const ids = await plan.orderedIds(STAY_IMPORT_MAX_ROWS + 1);
+    const entries: LayoutEntry[] = [];
+    for (let from = 0; from < ids.length; from += LAYOUT_LOT) {
+      const lot = ids.slice(from, from + LAYOUT_LOT);
+      const found = await this.prisma.stayEntry.findMany({
+        where: { AND: [plan.where, { id: { in: lot } }] },
+        select: LAYOUT_ENTRY_SELECT,
+      });
+      const mask = await plan.maskOf(found.map((row) => row.caseId));
+      const byId = new Map(found.map((row) => [row.id, mask.apply(row)]));
+      for (const id of lot) {
+        const row = byId.get(id);
+        if (row !== undefined) entries.push(row);
+      }
+    }
+    if (layoutRowCount(sheet, entries) > STAY_IMPORT_MAX_ROWS) throw tooMany();
+    // BR-24: the line first, and only for a file that will leave.
+    await this.record(actor, query, 'layout', entries.length);
+    const file = await buildRegisterLayoutFile(sheet, entries);
+    res.setHeader('Content-Type', XLSX_CONTENT_TYPE);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(this.fileOf(query, 'theo-mau-so', now).tenTep)}`,
+    );
+    res.end(file);
+    return entries.length;
   }
 
   private fileOf(query: StayListQuery, kind: string, now: Date) {
