@@ -1,0 +1,14 @@
+{
+  "name": "uat-so-tdc",
+  "private": true,
+  "description": "UAT tools of the suspension register (Sổ Tạm đình chỉ / Sổ Đình chỉ): the milestone-1 harness and the sample data of SPEC 7.3. Needs the backend's node_modules (pg, bcrypt, exceljs, jszip, ts-node); nothing is installed here.",
+  "scripts": {
+    "test": "node --test ke-hoach.test.cjs",
+    "server": "node may-chu.cjs",
+    "seed": "node gieo-du-lieu.cjs",
+    "seed:recreate": "node gieo-du-lieu.cjs --recreate",
+    "seed:5000": "node gieo-du-lieu.cjs --5000",
+    "verify": "node gieo-du-lieu.cjs --verify-only",
+    "excel": "node sinh-tep-excel.cjs"
+  }
+}

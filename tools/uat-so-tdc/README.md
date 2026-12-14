@@ -64,3 +64,57 @@ give the copy (only the copy) history rows and reasons first, and read the "befo
 
 Exit codes: `0` only the by-reason rows differ (or nothing differs); `1` a difference outside that group, or a read that
 failed; `2` refused (a server not on `127.0.0.1`, missing account).
+
+## Sample data of SPEC 7.3 (Task 103)
+
+A second use of this folder: the data the tests of milestone 2 (Tasks 104-106) run on. It is written through the real API
+of a backend on a scratch database, then counted and compared with the SPEC's table.
+
+| What | Where |
+| --- | --- |
+| Scratch database | `pc02_uat_so_tdc_m73` on `127.0.0.1:5433` (PostgreSQL 18). Not `pc02_uat_so_tdc`: that name holds the baseline evidence and `lib.cjs` refuses it. The performance set uses `pc02_uat_so_tdc_m73_5000`. |
+| Server | `node tools/uat-so-tdc/may-chu.cjs` (from the repository root): the backend from source, port 3961 (`UAT_API_PORT`, `E2E_DB` override), real clock. Health: `http://127.0.0.1:3961/api/v1/health`. |
+| Accounts | `C:/PC02/Refs/uat-so-tdc/pc02_uat_so_tdc_m73.accounts.json` (outside the repository, one shared password, never printed). Logins `m73_cb1`, `m73_cb2` (officers), `m73_tt1`, `m73_tt2` (team leaders), `m73_ld` (leader), `m73_qt` (administrator), `m73_kq` (no permission, in the empty team), `m73_ht` (officer of two teams). |
+| Excel files | `C:/PC02/Refs/uat-so-tdc/m73-excel/` (`--ra <folder>` or `UAT_EXCEL_DIR` to change) |
+| Last counts | `C:/PC02/Refs/uat-so-tdc/pc02_uat_so_tdc_m73.counts.json` |
+
+```bash
+node tools/uat-so-tdc/gieo-du-lieu.cjs --recreate   # drop + build + load (several minutes: the repository seeds are slow)
+node tools/uat-so-tdc/gieo-du-lieu.cjs              # load again: adds nothing, prints the table
+node tools/uat-so-tdc/gieo-du-lieu.cjs --verify-only
+node tools/uat-so-tdc/gieo-du-lieu.cjs --5000       # the performance set: 5,000 entries on pc02_uat_so_tdc_m73_5000, port 3962
+node --test tools/uat-so-tdc/ke-hoach.test.cjs      # the plan's own tests (no database, no server)
+```
+
+If no server answers on the port the script starts one from the source and stops it at the end; one that answers is
+used as it is (it must run on the scratch database). `--recreate` refuses while a server answers (it would hold
+connections to the dropped database): stop it first. To leave a server for the tests, start `may-chu.cjs` afterwards.
+
+The script exits 1 when a line of the table differs from SPEC 7.3, or when an API step the plan needs was refused.
+
+**The Excel files** (all laid out by the product's own sheet layout code, `backend/src/stay-register/stay-import/`):
+`m73-300-dong-sach.xlsx` (300 sound rows: the load imports exactly this file, these are the 300 entries "from Excel"),
+`m73-300-dong-4-loi-6-trung.xlsx` (300 rows: 4 with a fault each, 6 repeating an earlier row of the file; the preview blocks
+10 rows), `m73-2000-dong.xlsx` (2,000 sound rows, not imported by the load), `m73-sai-tieu-de.xlsx` (one header cell
+changed: the preview answers `STAY_IMPORT_HEADER_MISMATCH`), `m73-co-macro.xlsx` (an `.xlsx` that carries a
+`vbaProject.bin` part: `STAY_IMPORT_FILE_HAS_MACRO`). The owner's own template of SPEC 7.3 is not reproduced: the
+"Theo mẫu sổ" download of the register is the template.
+
+**Things to know**
+- The alert levels are relative to the day of the load (the plan puts dates around "today"). A later day moves every entry
+  across its thresholds; the table of a rerun reports the levels as they then are and may differ. Rebuild with
+  `--recreate` on the day of the test to have the quotas exact (>= 10 per level, 5 entries on a boundary day, 12 overdue).
+- Fixed seed 7310: the same day gives the same plan. Records are named `Vụ việc mẫu M73-nnnn` / `Vụ án mẫu M73-nnnn`;
+  entries are found again by decision number or request key (`m73:Ennnn`).
+- Written by SQL, not by the API: the 4 teams, the roles and the 8 accounts, the feature switch `stay-register`, and the
+  "restricted" flag of 6 cases. No row of a register is inserted by SQL and no date is back-dated by SQL.
+- Everything is done as `m73_qt` (administrator); the team and officer on each entry are the plan's. The data are fake
+  (Vietnamese-looking names, numbers like `1949A/QĐ-ĐTTH`); the database is a scratch one.
+- `--5000` keeps the 100 incidents, 40 cases and the entries made at a record's door, and grows the Excel, typed-by-hand and
+  discontinuation groups until the registers hold 5,000 entries in all (the Excel file of that set has 2,758 rows and keeps
+  the name `m73-300-dong-sach.xlsx`; it is written to `m73-excel-5000/`). The SPEC's quotas that do not depend on size
+  (15 rows without classification, 25 without the day, 12 overdue, 5 on a boundary, status quotas) are the same.
+- The load needs the product to accept every step. If it refuses one, the table says `WARNING` with the number and the
+  script prints the refusals; the counts of SPEC 7.3 can still agree. At the time of writing, restoring an entry about a
+  CASE answers 500 (`StayEntryCommandService.restoreCase needs StayCaseActionService`), so the 10 planned restored case
+  entries stay in force (30 incident entries are restored). Run again after the product is fixed: the step is retried.
