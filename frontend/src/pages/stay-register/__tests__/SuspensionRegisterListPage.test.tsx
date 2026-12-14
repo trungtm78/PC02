@@ -229,7 +229,10 @@ function open(entry: string | { pathname: string; search?: string; state: unknow
 }
 
 const row = (id: string) => screen.findByTestId(`stay-row-${id}`);
-const headers = () => screen.getAllByRole('columnheader').map((th) => th.textContent?.trim());
+// The first cell of every row is the tick box of the bulk bar (AC-53): not one of the columns of AC-02.
+const columnHeaders = () =>
+  screen.getAllByRole('columnheader').filter((th) => !th.querySelector('input[type="checkbox"]'));
+const headers = () => columnHeaders().map((th) => th.textContent?.trim());
 const tab = (kind: StayRecordKind) => screen.getByTestId(`tab-${kind}`);
 const tagBox = () => screen.getByTestId('o-tim-kiem-the');
 const where = () => screen.getByTestId('where').textContent ?? '';
@@ -950,7 +953,7 @@ describe('the actions of a row (AC-03)', () => {
   it('are the first column, pinned at the left', async () => {
     open();
     await row('e1');
-    const [first] = screen.getAllByRole('columnheader');
+    const [first] = columnHeaders();
     expect(first).toHaveTextContent('Thao tác');
     expect(first.className).toContain('sticky');
   });
@@ -1247,8 +1250,8 @@ describe('the columns and the row density a person keeps (AC-03)', () => {
 
 // jsdom lays nothing out: these cases fix what the screen declares, the positions and heights are measured in Chromium.
 describe('reading a table much wider and longer than the screen (BH-15, BH-16, BH-17, BH-20)', () => {
-  const codeCell = async () => (await row('e1')).querySelectorAll('td')[1];
-  const codeHeader = () => screen.getAllByRole('columnheader')[1];
+  const codeCell = async () => (await row('e1')).querySelectorAll('td')[2];
+  const codeHeader = () => columnHeaders()[1];
 
   it('the code column is pinned after the actions, header and cells (BH-15)', async () => {
     open();
@@ -1256,7 +1259,8 @@ describe('reading a table much wider and longer than the screen (BH-15, BH-16, B
     expect(cell).toHaveTextContent('TDC-2026-00001');
     for (const pinned of [cell, codeHeader()]) {
       expect(pinned.className).toMatch(/\bsticky\b/);
-      expect(pinned.style.left).toBe('calc(var(--be-rong-cot-thao-tac-hep))');
+      // After the tick box (2.5rem) and the actions.
+      expect(pinned.style.left).toBe('calc(2.5rem + var(--be-rong-cot-thao-tac-hep))');
     }
   });
 
@@ -1271,7 +1275,7 @@ describe('reading a table much wider and longer than the screen (BH-15, BH-16, B
   it('in "Gọn" every data cell is held to one line, also those with their own classes (BH-17)', async () => {
     densities.list.mockResolvedValue({ data: { 'stay-suspension': 'gon' } });
     open();
-    const cells = [...(await row('e1')).querySelectorAll('td')].slice(1);
+    const cells = [...(await row('e1')).querySelectorAll('td')].slice(2);
     await waitFor(() => expect(cells[0].className).toContain('!whitespace-nowrap'));
     for (const cell of cells) expect(cell.className).toContain('!whitespace-nowrap');
   });

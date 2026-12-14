@@ -447,6 +447,8 @@ export const stayRegister = {
     STAY_SETTING_THRESHOLDS_NOT_DECREASING:
       'Ba ngưỡng cảnh báo phải giảm dần: Xanh lớn hơn Vàng, Vàng lớn hơn Đỏ.',
   } as Record<string, string>,
+    STAY_BULK_FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này với bản ghi này.',
+    STAY_BULK_ITEM_FAILED: 'Không thực hiện được với bản ghi này. Tải lại danh sách rồi thử lại.',
 
   /**
    * By code of the legal actions of a case (`cases/governance`): an action no published rule version names yet

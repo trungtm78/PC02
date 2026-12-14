@@ -144,6 +144,10 @@ export const STAY_ERROR = {
   /** The review date is before the decision that opened the entry (details: `{ field, decisionDate }`). */
   REVIEW_DATE_BEFORE_DECISION: 'STAY_REVIEW_DATE_BEFORE_DECISION',
   /** The row to correct is not a review of this entry. */
+  /** One row of a bulk command: the person does not hold the right to do it to the register the entry belongs to. */
+  BULK_FORBIDDEN: 'STAY_BULK_FORBIDDEN',
+  /** One row of a bulk command failed for a reason the register does not name; the other rows were not stopped by it. */
+  BULK_ITEM_FAILED: 'STAY_BULK_ITEM_FAILED',
   REVIEW_NOT_FOUND: 'STAY_REVIEW_NOT_FOUND',
   /** The row is already corrected, or is itself a correction: record a new review instead. */
   REVIEW_NOT_CORRECTABLE: 'STAY_REVIEW_NOT_CORRECTABLE',
@@ -224,6 +228,8 @@ export const STAY_AUDIT = {
   ENTRY_CREATED: 'STAY_ENTRY_CREATED',
   ENTRY_RESTORED: 'STAY_ENTRY_RESTORED',
   /** The decision recording that the limitation has run out was written on a suspension entry (BR-12). */
+  [STAY_ERROR.BULK_FORBIDDEN]: 403,
+  [STAY_ERROR.BULK_ITEM_FAILED]: 409,
   ENTRY_EXPIRY_RECORDED: 'STAY_ENTRY_EXPIRY_RECORDED',
   /** That record was taken off: the limitation moved to a day still running, or does not apply (BR-12). */
   ENTRY_EXPIRY_CLEARED: 'STAY_ENTRY_EXPIRY_CLEARED',

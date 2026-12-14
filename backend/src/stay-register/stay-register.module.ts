@@ -7,6 +7,8 @@ import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { StayAlertScheduler } from './stay-alerts/stay-alert.scheduler';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
+import { StayBulkController } from './stay-bulk.controller';
+import { StayBulkService } from './stay-bulk.service';
 import { StayExportController } from './stay-export.controller';
 import { StayExportService } from './stay-export.service';
 import { StayLimitationService } from './stay-limitation.service';
@@ -40,6 +42,7 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
     StayChoicesController,
     StayChoicesController,
     StayLimitationPreviewController,
+    StayBulkController,
     StayExportController,
     StayRegisterController,
     StaySettingsController,
@@ -50,6 +53,7 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
     StayEntryQueryService,
     StayLimitationService,
     StayReviewService,
+    StayBulkService,
     StayExportService,
     StayImportPreviewService,
     StayAlertDispatchService,

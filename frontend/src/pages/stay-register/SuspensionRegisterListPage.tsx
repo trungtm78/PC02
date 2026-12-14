@@ -43,12 +43,14 @@ import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/s
 import {
   STAY_LIST_FILTERS,
   reversedRanges,
+import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
   stayFilterQuery,
   type StayFilterValue,
 } from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import { stayRowActions } from '@/features/stay-register/row-actions';
 import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
+import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
 import { useBamDong } from '@/hooks/useBamDong';
 import { useListShortcuts } from '@/hooks/useListShortcuts';
@@ -75,6 +77,7 @@ const TAG_VALUES = {
   phanLoai: CAP_DO_TOI_PHAM_OPTIONS,
   trangThai: Object.values(StayEntryStatus).map((value) => ({ value, label: L.status[value] })),
 };
+import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 
 function useRegisterPage(query: StayListQuery) {
   return useQuery({
@@ -283,6 +286,13 @@ export default function SuspensionRegisterListPage() {
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>{L.list.create}</span>
                 <ShortcutHint action="newRecord" className="ml-1" />
+  // The rows ticked for the bar of bulk commands; a new page, tab, filter or order starts a new selection.
+  const selection = useBulkSelection<StayListItem>({
+    rowKey: 'id',
+    pageRows: items,
+    resetKey: JSON.stringify([kind, narrowed, order?.params, page]),
+  });
+
               </button>
             )}
           </div>
@@ -505,3 +515,15 @@ export default function SuspensionRegisterListPage() {
     </ListPageShell>
   );
 }
+                bulkSelection={selection}
+                bulkRowsLabel={stayRegisterIo.bulk.rowsLabel}
+                bulkRowLabel={(r) => stayRegisterIo.bulk.rowLabel(r.code)}
+      <BulkBar
+        register={REGISTER}
+        recordKind={kind}
+        selection={selection}
+        rows={items}
+        columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
+        canDelete={permissions === null || permissions.includes('delete:SuspensionEntry')}
+        onChanged={refresh}
+      />
