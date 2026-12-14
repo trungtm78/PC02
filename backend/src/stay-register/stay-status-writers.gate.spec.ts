@@ -6,6 +6,7 @@ import { machMocGiaiQuyet } from '../common/trang-thai/trang-thai-ket-thuc';
 import { PHASE_STATUSES } from '../incidents/incidents.constants';
 import {
   CASE_DOOR_CALLERS,
+  NEW_RECORD_CALLERS,
   CASE_REGISTER_COLUMNS,
   CASE_WRITERS,
   GATE_STAGES,
@@ -879,6 +880,33 @@ function caseDoorCallers(texts: ReadonlyMap<string, string>): string[] {
     .sort();
 }
 
+/** The creations that make a record already in Tạm đình chỉ or Đình chỉ (BR-17). */
+const NEW_RECORD_COMMAND = 'createForStayEntry';
+
+/** The files that call `createForStayEntry` (parsed: a mention in a comment or a string is not a call); the creations' own files are not exempt. */
+function newRecordCallers(texts: ReadonlyMap<string, string>): string[] {
+  return [...texts]
+    .filter(([file, text]) => {
+      const source = ts.createSourceFile(
+        file,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      let calls = false;
+      forEachDescendant(source, (node) => {
+        if (calls || !ts.isCallExpression(node)) return;
+        const callee = unwrap(node.expression);
+        calls =
+          ts.isPropertyAccessExpression(callee) &&
+          callee.name.text === NEW_RECORD_COMMAND;
+      });
+      return calls;
+    })
+    .map(([file]) => file)
+    .sort();
+}
+
 /** Every reason the found sites and the allow-list disagree; empty when the gate is green. */
 function verdict(
   sites: readonly WriteSite[],
@@ -1120,6 +1148,27 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
     it("only the listed files call the door's commands for a case, and each listed one does", () => {
       const { texts } = scanTree(stage, COLUMNS.Case);
       expect(caseDoorCallers(texts)).toEqual([...CASE_DOOR_CALLERS].sort());
+    });
+
+    it('only the listed files call createForStayEntry of the incidents or of the cases, and each listed one does (M-8)', () => {
+      const { texts } = scanTree(stage, COLUMNS.Case);
+      expect(newRecordCallers(texts)).toEqual([...NEW_RECORD_CALLERS].sort());
+    });
+
+    it('a new caller of createForStayEntry is seen; a mention in a comment or a string is not', () => {
+      const found = newRecordCallers(
+        new Map([
+          [
+            'rogue/a.ts',
+            'export const a = (s: any) => s.cases.createForStayEntry(tx, seed, 1);',
+          ],
+          [
+            'rogue/b.ts',
+            "// cases.createForStayEntry()\nexport const b = 'createForStayEntry()';",
+          ],
+        ]),
+      );
+      expect(found).toEqual(['rogue/a.ts']);
     });
 
     it('a new caller of a case command of the door is seen; a mention in a comment or a string is not', () => {

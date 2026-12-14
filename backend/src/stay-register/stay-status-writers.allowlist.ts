@@ -30,6 +30,15 @@ export const CASE_DOOR_CALLERS: readonly string[] = [
 ];
 
 /**
+ * The files that may call `createForStayEntry` of the incidents or of the cases: it makes a record already in Tạm đình chỉ
+ * or Đình chỉ, with a status no other creation gives, so it is called only by the register's own action service, in the
+ * transaction that attaches the entry and restores it (BR-17, Task 73). A new caller is a change of this list, reviewed.
+ */
+export const NEW_RECORD_CALLERS: readonly string[] = [
+  'stay-register/stay-case-action.service.ts',
+];
+
+/**
  * The columns of an incident the register writes (K-02, BR-21): suspension decision, reasons, basis, counter,
  * restoration, limitation and review. A write of any of them outside the door is a writer of the gate too.
  */
