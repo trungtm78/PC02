@@ -129,4 +129,54 @@ describe('import from Excel on the list', () => {
     });
     expect(screen.queryByTestId('stay-import-dialog')).toBeNull();
   });
+
+  it('shows the history of imports only to who holds the import right (QR-27)', async () => {
+    held.value = ['read:SuspensionEntry', 'write:SuspensionEntry'];
+    open();
+    await screen.findByTestId('stay-create');
+    expect(screen.queryByTestId('stay-import-history-open')).toBeNull();
+  });
+
+  it('opens the list on the batch chosen in the history, in the tab of its sheet', async () => {
+    held.value = ['read:SuspensionEntry', 'import:SuspensionEntry'];
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      Promise.resolve(
+        url === '/stay-register/import/batches'
+          ? {
+              data: {
+                items: [
+                  {
+                    id: 'b-9',
+                    kind: 'EXCEL',
+                    register: 'SUSPENSION',
+                    fileName: 'vu-an.xlsx',
+                    sheetName: 'Vụ án TĐC',
+                    added: 2,
+                    updated: 0,
+                    skipped: 0,
+                    createdAt: '2026-12-10T03:04:00.000Z',
+                    createdBy: { id: 'u', name: 'A' },
+                    undone: false,
+                  },
+                ],
+              },
+            }
+          : url === '/stay-register/choices'
+            ? { data: { units: [], officers: [] } }
+            : url === '/settings/giao-dien'
+              ? { data: { data: {} } }
+              : { data: [] },
+      ),
+    );
+    open();
+    fireEvent.click(await screen.findByTestId('stay-import-history-open'));
+    fireEvent.click(await screen.findByTestId('stay-history-open-b-9'));
+
+    await waitFor(() => {
+      const shown = list.mock.calls.map(([q]) => q).filter((q) => q.recordKind === StayRecordKind.CASE && q.importBatchId?.[0] === 'b-9');
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.every((q) => q.source === undefined)).toBe(true);
+    });
+    expect(screen.queryByTestId('stay-import-history')).toBeNull();
+  });
 });

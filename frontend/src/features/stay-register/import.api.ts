@@ -6,7 +6,7 @@
  */
 import type { AxiosResponse } from 'axios';
 import { api } from '@/lib/api';
-import type { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
+import { StayRecordKind, type StayRegisterKind } from '@/shared/enums/generated';
 
 const BASE = '/stay-register/import';
 
@@ -175,4 +175,12 @@ export function rowsToChoose(preview: ImportPreview): ImportPreviewRow[] {
 /** The blocking findings of a preview (a row that joins another is judged with the first row of its record). */
 export function blockedRows(preview: ImportPreview): ImportPreviewRow[] {
   return preview.rows.filter((row) => row.errors.length > 0);
+}
+
+/** The kind of record a sheet of the template holds, by its name (`STAY_IMPORT_SHEET_NAMES`); null for any other name. */
+export function recordKindOfSheet(sheetName: string | null): StayRecordKind | null {
+  if (sheetName === null) return null;
+  if (sheetName.startsWith('Vụ án')) return StayRecordKind.CASE;
+  if (sheetName.startsWith('Vụ việc')) return StayRecordKind.INCIDENT;
+  return null;
 }

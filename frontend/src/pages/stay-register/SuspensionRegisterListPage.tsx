@@ -19,6 +19,7 @@ import {
   Clock,
   FilePlus2,
   FileUp,
+  History,
   PauseCircle,
   Plus,
   RefreshCw,
@@ -53,7 +54,8 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { ImportDialog } from '@/features/stay-register/components/ImportDialog';
-import type { ImportResult } from '@/features/stay-register/import.api';
+import { ImportHistoryDialog } from '@/features/stay-register/components/ImportHistoryDialog';
+import { recordKindOfSheet, type ImportResult } from '@/features/stay-register/import.api';
 import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
 import { ReviewDialog } from '@/features/stay-register/components/ReviewDialog';
 import { StayExportButtons } from '@/features/stay-register/components/StayExportButtons';
@@ -306,6 +308,7 @@ export default function SuspensionRegisterListPage() {
   // "Nhập từ Excel" (AC-60): only for who holds `import` of this register; the server asks again for every file.
   const mayImport = permissions === null ? !denied : permissions.includes('import:SuspensionEntry');
   const [importing, setImporting] = useState(false);
+  const [viewingHistory, setViewingHistory] = useState(false);
   // After an import the list opens on that batch alone: the other panel boxes, the tags and the card are taken off the
   // address, the tab is the one of the sheet. A batch of the other register is not on this screen.
   const showBatch = (batchId: string, batchKind: StayRecordKind | null) =>
@@ -401,6 +404,17 @@ export default function SuspensionRegisterListPage() {
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 <span>{L.addFromRecord.action}</span>
+              </button>
+            )}
+            {mayImport && (
+              <button
+                type="button"
+                data-testid="stay-import-history-open"
+                className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
+                onClick={() => setViewingHistory(true)}
+              >
+                <History className="h-4 w-4" aria-hidden="true" />
+                <span>{stayRegisterIo.history.open}</span>
               </button>
             )}
             {mayImport && (
@@ -655,6 +669,16 @@ export default function SuspensionRegisterListPage() {
       )}
 
       {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
+      {viewingHistory && (
+        <ImportHistoryDialog
+          register={REGISTER}
+          onClose={() => setViewingHistory(false)}
+          onOpenBatch={(batch) => {
+            setViewingHistory(false);
+            showBatch(batch.id, recordKindOfSheet(batch.sheetName));
+          }}
+        />
+      )}
       {importing && (
         <ImportDialog
           onClose={() => setImporting(false)}
