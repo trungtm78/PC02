@@ -88,15 +88,15 @@ export function endedBy(kind: UndoKind, status: StayEntryStatus): boolean {
   return ENDED_BY[kind].includes(status);
 }
 
-/**
- * The snapshot of an entry that ended by `kind`, else `UNDO_NOTHING_TO_UNDO` naming its status: an entry that ended
- * another way, or whose ending left no snapshot, has nothing this command puts back.
- */
 /** Nothing to take back: the entry is in a status no ending put it in, or kept no record of its ending (the one place that code is raised). */
 export function refuseNothingToUndo(status: StayEntryStatus): never {
   throw new StayRuleError(STAY_ERROR.UNDO_NOTHING_TO_UNDO, { status });
 }
 
+/**
+ * The snapshot of an entry that ended by `kind`, else `UNDO_NOTHING_TO_UNDO` naming its status: an entry that ended
+ * another way, or whose ending left no snapshot, has nothing this command puts back.
+ */
 export function assertUndoable(
   entry: Pick<StayEntry, 'status' | 'recordSnapshot'>,
   kind: UndoKind,

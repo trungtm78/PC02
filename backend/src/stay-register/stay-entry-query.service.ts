@@ -872,10 +872,6 @@ export interface StayListStats {
 }
 
 /**
- * Reading the registers: a page of one register and one kind of record, and one entry. What may be seen is decided by
- * `stayReadWhere` alone; the tab and the search tags only narrow it.
- */
-/**
  * The entries with the same decision as `of` (BR-15: register, kind of record, number without blanks nor case, date,
  * custody unit), oldest first, `of` included when it is stored. None for an entry without a number.
  */
@@ -909,6 +905,10 @@ export async function sameDecisionEntries(
   return candidates.filter((candidate) => duplicateKey(candidate) === key);
 }
 
+/**
+ * Reading the registers: a page of one register and one kind of record, and one entry. What may be seen is decided by
+ * `stayReadWhere` alone; the tab and the search tags only narrow it.
+ */
 @Injectable()
 export class StayEntryQueryService {
   private readonly search: BoTimKiem;

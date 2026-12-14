@@ -88,6 +88,15 @@ export const ACCUSED_CELLS = {
   stayDecisionDate: 'decisionDate',
 } as const satisfies Record<string, StayCell>;
 
+/** The cells of the form marked * that are copies of the case (`STAY_REQUIRED_FIELDS`, BR-27): the flag "Thiếu thông tin" is computed from them. */
+export const MISSING_INFO_CELLS = [
+  'crimeId',
+  'content',
+  'decisionNumber',
+  'decisionDate',
+  'assignedTeamId',
+] as const satisfies readonly StayCell[];
+
 /**
  * What a row says that is computed from cells, and so tells them: the key, the cells it is computed from (hidden when
  * the person may not read ANY of them) and what it says instead. A flag that a hidden cell is blank, or a verdict on a
@@ -98,15 +107,6 @@ export const ACCUSED_CELLS = {
  * - `officerUnassigned`: from the custody officer. `divergesFromRecord`: from the case status.
  * - `missingDecision`: from the decision number. `missingInfo`: from every cell the form requires (BR-27).
  */
-/** The cells of the form marked * that are copies of the case (`STAY_REQUIRED_FIELDS`, BR-27): the flag "Thiếu thông tin" is computed from them. */
-export const MISSING_INFO_CELLS = [
-  'crimeId',
-  'content',
-  'decisionNumber',
-  'decisionDate',
-  'assignedTeamId',
-] as const satisfies readonly StayCell[];
-
 const DERIVED_FROM: readonly (readonly [
   key: string,
   cells: readonly StayCell[],
