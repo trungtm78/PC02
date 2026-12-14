@@ -15,6 +15,7 @@ import {
 } from '../cases/governance/legal-action.catalog';
 import { buildScopeFilter } from '../common/utils/scope-filter.util';
 import { TRANG_THAI_KET_THUC } from '../common/trang-thai/trang-thai-ket-thuc';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { VALID_TRANSITIONS } from '../incidents/incidents.constants';
 import { PrismaService } from '../prisma/prisma.service';
 import { stayCaseMask } from './stay-case-mask';
@@ -97,8 +98,9 @@ export class StayEligibleRecordsService {
   /**
    * The records `register` may take now (AC-29): the right source status, no entry in force in the register, within
    * what the person may CHANGE (their edit scope: the dialog that follows writes the record), and matching what they
-   * typed. The incident register takes incidents only in the suspension register (BR-01). A case whose code or name the
-   * person may not read (BR-18) is found by neither, so that searching cannot tell them.
+   * typed. The incident register takes incidents only in the suspension register (BR-01). A case the person may not
+   * read (restricted, no grant, outside their read reach) is not offered at all; one whose code or name they may not
+   * read (BR-18) is shown without them and found by neither, so that searching cannot tell them.
    */
   async find(
     actor: { id: string },
@@ -182,6 +184,21 @@ export class StayEligibleRecordsService {
     register: StayRegisterKind,
     text: string,
   ): Promise<EligibleRecord[]> {
+    // A case is offered only to a person who may READ it, by the condition of the case list itself (restricted cases,
+    // grants, representation): the register lists no entry of a case its reader cannot see (AC-76), nor does this.
+    const governance = new CaseGovernanceService(this.prisma);
+    if (
+      !(await governance.hasEntityPermission(
+        this.prisma,
+        actor.id,
+        'Case',
+        'read',
+      ))
+    )
+      return [];
+    const readable = await governance.readableCaseWhere(this.prisma, {
+      actorId: actor.id,
+    });
     const rows = await this.prisma.case.findMany({
       where: {
         AND: [
@@ -190,6 +207,7 @@ export class StayEligibleRecordsService {
             status: { in: caseSourceStatuses(register) },
             stayEntries: { none: { register, status: StayEntryStatus.ACTIVE } },
           },
+          readable,
           (buildScopeFilter(scope, 'write', 'Case') ??
             {}) as Prisma.CaseWhereInput,
           text
@@ -216,11 +234,14 @@ export class StayEligibleRecordsService {
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       take: ELIGIBLE_RECORDS_LIMIT * CASE_OVERFETCH,
     });
+    // `unregistered`: the cases listed here mostly never had an entry, and the mask keeps only cases with one otherwise.
     const mask = await stayCaseMask(
       this.prisma,
       actor.id,
       register,
       rows.map((row) => row.id),
+      this.prisma,
+      { unregistered: true },
     );
     const items: EligibleRecord[] = [];
     for (const row of rows) {

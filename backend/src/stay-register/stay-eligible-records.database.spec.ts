@@ -36,6 +36,8 @@ if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
 }
 
 const TAG_PREFIX = 'stay-eligible-';
+/** The case policy keys behind the code and the name of a case as the picker names it. */
+const HIDDEN_KEYS = ['name', 'caseCode'];
 
 describe('legalActionIntoRegister', () => {
   it('names the action of the catalogue whose source state is the case’s own', () => {
@@ -170,22 +172,48 @@ run('Eligible records of the registers on PostgreSQL', () => {
   beforeAll(async () => {
     scratch = await openScratchDatabase(url!);
     const { db } = scratch;
-    const role = await db.role.create({ data: { name: `${tag}-officer` } });
-    id.officer = (
-      await db.user.create({
-        data: {
-          username: `${tag}-officer`,
-          passwordHash: 'x',
-          roleId: role.id,
-        },
-      })
-    ).id;
+    const permissionId = async (action: string, subject: string) =>
+      (
+        await db.permission.upsert({
+          where: { action_subject: { action, subject } },
+          update: {},
+          create: { action, subject },
+        })
+      ).id;
+    const readCase = await permissionId('read', 'Case');
+    const readSensitive = await permissionId(
+      'read_sensitive',
+      'CaseGovernance',
+    );
     for (const team of ['A', 'B']) {
       id[team] = (
         await db.team.create({
           data: { code: `${tag}-${team}`, name: `${tag} Tổ ${team}` },
         })
       ).id;
+    }
+    // The picker reads cases as the case list does: the person holds `read` of cases, and `read_sensitive` or not.
+    for (const [who, held] of [
+      ['officer', [readCase]],
+      ['sensitive', [readCase, readSensitive]],
+      ['blind', []],
+    ] as [string, string[]][]) {
+      const role = await db.role.create({ data: { name: `${tag}-${who}` } });
+      await db.rolePermission.createMany({
+        data: held.map((permissionId) => ({ roleId: role.id, permissionId })),
+      });
+      id[who] = (
+        await db.user.create({
+          data: {
+            username: `${tag}-${who}`,
+            passwordHash: 'x',
+            roleId: role.id,
+          },
+        })
+      ).id;
+      await db.userTeam.createMany({
+        data: [id.A, id.B].map((teamId) => ({ userId: id[who], teamId })),
+      });
     }
     service = new StayEligibleRecordsService(db as never);
   });
@@ -195,9 +223,21 @@ run('Eligible records of the registers on PostgreSQL', () => {
     try {
       await db.stayEntry.deleteMany({ where: { code: { startsWith: tag } } });
       await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.caseGovernanceGrant.deleteMany({
+        where: { case: { name: { startsWith: tag } } },
+      });
       await db.case.deleteMany({ where: { name: { startsWith: tag } } });
+      await db.caseFieldDefinitionVersion.deleteMany({
+        where: { code: { startsWith: tag } },
+      });
+      await db.userTeam.deleteMany({
+        where: { user: { username: { startsWith: tag } } },
+      });
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
+      await db.rolePermission.deleteMany({
+        where: { role: { name: { startsWith: tag } } },
+      });
       await db.role.deleteMany({ where: { name: { startsWith: tag } } });
     } finally {
       await scratch.close();
@@ -395,6 +435,132 @@ run('Eligible records of the registers on PostgreSQL', () => {
       expect(
         discontinuationRows.find((row) => row.id === suspended.id),
       ).toMatchObject({ governed: true, actionCode: 'DISCONTINUE_SUSPENDED' });
+    });
+  });
+
+  describe('the case policy of the person (BR-18, AC-76)', () => {
+    let definitionId: string;
+    const as = (who: string) => ({ id: id[who] });
+    const find = async (
+      who: string,
+      q: string,
+      register: 'SUSPENSION' | 'DISCONTINUATION' = 'SUSPENSION',
+    ) =>
+      (
+        await service.find(as(who), editsBoth(), {
+          register,
+          recordKind: 'CASE',
+          q,
+        })
+      ).items;
+    /** A case that never had an entry in the register, under the definition that hides its name and code. */
+    const hiddenCase = (over: Partial<Prisma.CaseUncheckedCreateInput> = {}) =>
+      caseRecord({ fieldDefinitionVersionId: definitionId, ...over });
+
+    beforeAll(async () => {
+      definitionId = (
+        await scratch.db.caseFieldDefinitionVersion.create({
+          data: {
+            code: `${tag}-def`,
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            authorId: id.officer,
+            contentHash: `${tag}-def`,
+            definition: {
+              fields: [],
+              fieldPolicies: HIDDEN_KEYS.map((key) => ({
+                key,
+                sensitivity: 'RESTRICTED',
+              })),
+            },
+          },
+        })
+      ).id;
+    });
+
+    it('gives neither the code nor the name of a case that never had an entry, when the policy hides them', async () => {
+      const fresh = await hiddenCase({ name: `${tag} SECRETNAME fresh` });
+      const row = (await find('officer', '')).find(
+        (item) => item.id === fresh.id,
+      );
+      expect(row).toBeDefined();
+      expect(row).toMatchObject({ code: null, name: null });
+      expect(JSON.stringify(row)).not.toContain('SECRETNAME');
+    });
+
+    it('does the same for a case whose earlier entry has ended', async () => {
+      const again = await hiddenCase({ name: `${tag} SECRETNAME again` });
+      const old = await entryOf('SUSPENSION', { caseId: again.id });
+      await scratch.db.stayEntry.update({
+        where: { id: old.id },
+        data: { status: 'RESTORED', endedAt: new Date('2096-02-01') },
+      });
+      const row = (await find('officer', '')).find(
+        (item) => item.id === again.id,
+      );
+      expect(row).toMatchObject({ code: null, name: null });
+    });
+
+    it('does not find a case by the name or the code the policy hides from the person', async () => {
+      const fresh = await hiddenCase({
+        name: `${tag} ORACLENAME fresh`,
+        caseCode: `${tag}-ORACLECODE`,
+      });
+      expect(
+        (await find('officer', 'ORACLENAME')).map((item) => item.id),
+      ).not.toContain(fresh.id);
+      expect(
+        (await find('officer', 'ORACLECODE')).map((item) => item.id),
+      ).not.toContain(fresh.id);
+      // The same search by a person who may read them finds it, and shows what was typed.
+      const seen = (await find('sensitive', 'ORACLENAME')).find(
+        (item) => item.id === fresh.id,
+      );
+      expect(seen).toMatchObject({ code: fresh.caseCode, name: fresh.name });
+    });
+
+    it('shows the code and the name to a person who may read the restricted cells', async () => {
+      const fresh = await hiddenCase({ name: `${tag} VISIBLE fresh` });
+      const row = (await find('sensitive', '')).find(
+        (item) => item.id === fresh.id,
+      );
+      expect(row).toMatchObject({ code: fresh.caseCode, name: fresh.name });
+    });
+
+    it('offers a RESTRICTED case neither in the list nor to a search by its name, unless access was granted on that case', async () => {
+      const restricted = await caseRecord({
+        sensitivity: 'RESTRICTED',
+        name: `${tag} RESTRICTEDNAME`,
+      });
+      expect((await find('officer', '')).map((item) => item.id)).not.toContain(
+        restricted.id,
+      );
+      expect(
+        (await find('officer', 'RESTRICTEDNAME')).map((item) => item.id),
+      ).not.toContain(restricted.id);
+      expect(
+        (await find('sensitive', 'RESTRICTEDNAME')).map((item) => item.id),
+      ).toContain(restricted.id);
+      await scratch.db.caseGovernanceGrant.create({
+        data: {
+          caseId: restricted.id,
+          granteeId: id.officer,
+          capabilities: ['read_sensitive'],
+          startsAt: new Date('2020-01-01'),
+          createdById: id.sensitive,
+        },
+      });
+      expect(
+        (await find('officer', 'RESTRICTEDNAME')).map((item) => item.id),
+      ).toContain(restricted.id);
+    });
+
+    it('offers no case to a person who may not read cases at all', async () => {
+      const open = await caseRecord();
+      expect(await find('blind', open.caseCode!)).toEqual([]);
+      expect(
+        (await find('officer', open.caseCode!)).map((i) => i.id),
+      ).toContain(open.id);
     });
   });
 });
