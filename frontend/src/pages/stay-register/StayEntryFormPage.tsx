@@ -189,11 +189,14 @@ interface FormProps {
   reload: () => void;
 }
 
-function StayEntryForm({ register, mode, detail, reload }: FormProps) {
+function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const paths = STAY_PATHS[register];
   const isNew = detail === null;
+  // The edit address of an entry the person may not change opens it to read, and says so: no form that fails on save.
+  const refused = asked === 'edit' && !!detail && !detail.canEdit;
+  const mode: StayFormMode = refused ? 'view' : asked;
   const editing = mode !== 'view';
   const masked: readonly string[] = detail?.maskedCells ?? [];
   // BR-05, AC-40: a restored entry keeps every cell but the note (the server refuses the others).
@@ -487,6 +490,16 @@ function StayEntryForm({ register, mode, detail, reload }: FormProps) {
       {mode === 'view' && canEdit && (
         <p data-testid="stay-viewing" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
           {L.form.viewing}
+        </p>
+      )}
+      {refused && (
+        <p
+          data-testid="stay-not-editable"
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <AlertTriangle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          {L.form.notEditable}
         </p>
       )}
       {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}

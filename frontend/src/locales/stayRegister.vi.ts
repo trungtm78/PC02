@@ -260,6 +260,8 @@ export const stayRegister = {
       back: 'Quay lại sửa',
     },
     /** A restored entry (AC-40): read-only but for the note. */
+    notEditable:
+      'Bạn không được sửa bản ghi này (chưa có quyền sửa sổ, hoặc bản ghi ngoài phạm vi ghi của bạn) nên màn mở ở chế độ xem.',
     restoredNoteOnly: 'Bản ghi đã phục hồi: chỉ còn sửa được Ghi chú, các ô khác giữ nguyên.',
     restore: 'Phục hồi',
     remove: {

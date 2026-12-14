@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createPortal } from 'react-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -246,6 +246,27 @@ describe('what the keyboard focuses is brought out from under the header and the
     fireEvent.pointerUp(box);
     await act(() => new Promise<void>((done) => setTimeout(done, 0)));
     expect(focusAt(button('note'), 200, 80)).toEqual([396, 276]);
+  });
+
+  it.each(['pointerUp', 'pointerCancel'] as const)('a press ended by %s leaves no listener on the window', (end) => {
+    laidOut();
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    try {
+      for (let press = 0; press < 3; press += 1) {
+        fireEvent.pointerDown(button('note'));
+        fireEvent[end](button('note'));
+      }
+      const pointer = ([type]: unknown[]) => type === 'pointerup' || type === 'pointercancel';
+      const gone = removed.mock.calls.filter(pointer);
+      expect(added.mock.calls.filter(pointer).length).toBeGreaterThan(0);
+      for (const [type, listener] of added.mock.calls.filter(pointer)) {
+        expect(gone.some(([t, l]) => t === type && l === listener)).toBe(true);
+      }
+    } finally {
+      added.mockRestore();
+      removed.mockRestore();
+    }
   });
 
   it('coming back to the window does not scroll to what is focused; leaving it by Tab and back does', () => {

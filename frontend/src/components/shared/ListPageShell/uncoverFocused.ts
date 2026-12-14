@@ -11,10 +11,15 @@ const leftWithWindow = new WeakSet<Element>();
 function notePointer(event: PointerEvent<HTMLElement>): void {
   const frame = event.currentTarget;
   pressed.add(frame);
-  // Once the click is over: a click on a label focuses its box then.
-  const release = () => setTimeout(() => pressed.delete(frame), 0);
-  window.addEventListener('pointerup', release, { once: true });
-  window.addEventListener('pointercancel', release, { once: true });
+  // A press ends one way or the other: both listeners go, or the one left would hold on to the table.
+  const release = () => {
+    window.removeEventListener('pointerup', release);
+    window.removeEventListener('pointercancel', release);
+    // Once the click is over: a click on a label focuses its box then.
+    setTimeout(() => pressed.delete(frame), 0);
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
 }
 
 function noteBlur(event: FocusEvent<HTMLElement>): void {

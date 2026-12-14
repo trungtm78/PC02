@@ -963,6 +963,28 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     expect(stay.get).toHaveBeenCalledTimes(1);
   });
 
+  it('the edit address of an entry the person may not edit shows it to read, and says why', async () => {
+    stay.get.mockResolvedValue(detail({ canEdit: false }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    expect(await screen.findByTestId('stay-not-editable')).toHaveTextContent(L.form.notEditable);
+    expect(screen.getByTestId('stay-note')).toHaveAttribute('readonly');
+    expect(screen.queryByTestId('stay-save')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-save-bottom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-edit')).not.toBeInTheDocument();
+    press('F2');
+    expect(stay.update).not.toHaveBeenCalled();
+  });
+
+  it.each(['/so-tam-dinh-chi/e1', '/so-tam-dinh-chi/e1/edit'])(
+    '%s of an entry the person may edit, or only reads, gives no such reason',
+    async (path) => {
+      stay.get.mockResolvedValue(detail({ canEdit: path.endsWith('/edit') }));
+      renderAt(path);
+      await screen.findByDisplayValue('ghi chú cũ');
+      expect(screen.queryByTestId('stay-not-editable')).not.toBeInTheDocument();
+    },
+  );
+
   it.each<[string, Partial<StayEntryDetail>]>([
     ['can be restored', {}],
     ['cannot, for a reason', { canRestore: false, restoreBlock: { reason: 'LIMITATION_EXPIRED' } }],
