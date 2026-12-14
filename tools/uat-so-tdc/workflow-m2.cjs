@@ -147,6 +147,24 @@ function writeCoverage(rows, stampText) {
   console.log(`UAT-COVERAGE.md: ${touched} result cells written (${stampText})`);
 }
 
+/**
+ * Results of ids the milestone-1 runner drives (workflow.cjs / after.cjs), written by m2-external.cjs. They count only
+ * while the product code is the one they ran on.
+ */
+function externalResults() {
+  const file = path.join(OUT_DIR, 'external.json');
+  if (!fs.existsSync(file)) return {};
+  const external = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const changed = require('./m2-external.cjs').productChangedSince(external.sha);
+  if (changed.length) {
+    console.log(`external.json ran on ${external.sha}; product code changed since (${changed.slice(0, 3).join(', ')}): not counted, run it again`);
+    return {};
+  }
+  return Object.fromEntries(Object.entries(external.results).map(([id, r]) => [id, { ...r, sha: external.sha, database: external.database }]));
+}
+/** id -> QĐ-n of PROGRESS.md for every result that is not a plain PASS; "adapter" is the one of the adapter practice. */
+const DECISIONS = JSON.parse(fs.readFileSync(path.join(__dirname, 'm2-decisions.json'), 'utf8'));
+
 const H = require('./m2-handlers.cjs');
 
 (async () => {
@@ -296,12 +314,27 @@ const H = require('./m2-handlers.cjs');
     if (server) server.stop();
   }
 
+  if (!only.length && !has('--seeded-fault')) {
+    for (const [id, e] of Object.entries(externalResults())) {
+      const note = `run by the milestone-1 runner (${e.by}) on ${e.database} at ${e.sha}`;
+      const own = results.find((r) => r.id === id);
+      const item = plan.find((p) => p.id === id);
+      if (own && own.gap && e.http.startsWith('PASS') && own.http.startsWith('PASS')) {
+        own.adapter = [own.adapter, `the step this runner does not drive (${own.gap}) is ${note}`].filter(Boolean).join('; ');
+        own.http = 'PASS (adapter)';
+        delete own.gap;
+      } else if (!own && item?.mode === 'not-runnable') {
+        results.push({ id, kind: item.kind, title: item.title, http: e.http, adapter: note, checks: e.checks, partial: item.screenHalf ? 'the screen half is for browser.cjs' : undefined });
+      }
+    }
+  }
+
   // ── every id of the matrix gets a class; nothing disappears silently ────────────────────────────────────────────────
   const ranIds = new Set(results.map((r) => r.id));
   const full = !only.length;
   const rows = plan.map((p) => {
     const r = results.find((x) => x.id === p.id);
-    if (r) return { id: p.id, kind: p.kind, class: 'run', http: r.http, partial: r.partial, adapter: r.adapter, gap: r.gap, reason: null };
+    if (r) return { id: p.id, kind: p.kind, class: 'run', http: r.http, partial: r.partial, adapter: r.adapter, gap: r.gap, decision: DECISIONS[p.id] ?? (r.http === 'PASS (adapter)' ? DECISIONS.adapter : undefined), reason: null };
     if (!full) return { id: p.id, kind: p.kind, class: 'skipped-by-only', reason: '--only' };
     if (p.mode === 'browser') return { id: p.id, kind: p.kind, class: 'deferred-to-browser', reason: p.reason };
     return { id: p.id, kind: p.kind, class: 'not-runnable', reason: p.reason ?? 'a blocks-only scenario produced no result' };

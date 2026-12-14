@@ -1,0 +1,68 @@
+{
+ "note": "Rerun with --only after two fixes of the runner (fixture of SDC-04-27, marker strings of SDC-08-10); these two replace their FAIL in resultats-http.json. Taken from the log of that run.",
+ "database": "pc02_uat_so_tdc_run",
+ "results": [
+  {
+   "id": "SDC-04-27",
+   "http": "PASS (adapter)",
+   "checks": [
+    "ok   snapshot A of the reports was read",
+    "ok   after the restore the history has N + 2 rows (N = 1)",
+    "ok   control: while the entry is restored the same comparison sees a difference (it can go red)",
+    "ok   after the undo the history is back to exactly N rows",
+    "ok   snapshot B equals snapshot A in every number (nothing differs, no allowed difference either)",
+    "ok   the incident was not counted one more suspension",
+    "ok   the history of the entry has the restoration and its cancellation with the reason, cb1 and the time",
+    "ok   the audit log has one STAY_ENTRY_RESTORED row of cb1 without the content of the case",
+    "ok   the audit log has one STAY_ENTRY_RESTORE_UNDONE row of cb1 without the content of the case"
+   ]
+  },
+  {
+   "id": "SDC-08-10",
+   "http": "PASS (adapter)",
+   "checks": [
+    "ok   create: done",
+    "ok   edit: done",
+    "ok   record a review: done",
+    "ok   manual change of the limitation day: done",
+    "ok   attach to a case: done",
+    "ok   create the entry to be merged: done",
+    "ok   merge: done",
+    "ok   un-merge: done",
+    "ok   restore: done",
+    "ok   archive: done",
+    "ok   take back from the archive: done",
+    "ok   recognise the expiry of another entry: done",
+    "ok   import one Excel row: done",
+    "ok   export \"Đầy đủ\": done",
+    "ok   change one setting: done",
+    "ok   delete another hand entry: done",
+    "ok   a call of a person without the right is refused",
+    "ok   STAY_ENTRY_CREATED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_UPDATED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_REVIEWED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_LIMITATION_ADJUSTED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_ATTACHED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_RESTORED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_ARCHIVED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_UNARCHIVED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_MERGED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_UNMERGED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_EXPIRY_RECORDED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_IMPORT_CONFIRMED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRIES_EXPORTED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_DELETED: exactly one audit row with the person, the time and what it is about",
+    "ok   the change of the setting: exactly one audit row with the person, the time and what it is about",
+    "ok   the refused call left no \"done\" row",
+    "ok   no audit row holds either marker string",
+    "ok   db_assert: 1 row(s)",
+    "ok   db_assert: value 0",
+    "ok   audit_assert: 1 audit row(s)",
+    "ok   audit_assert: field userId is present",
+    "ok   audit_assert: field createdAt is present",
+    "ok   audit_assert: field subjectId is present",
+    "ok   audit_assert: field action is present"
+   ]
+  }
+ ]
+}

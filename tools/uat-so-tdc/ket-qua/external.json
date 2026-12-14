@@ -1,0 +1,383 @@
+{
+ "sha": "5d6d8749",
+ "database": "pc02_uat_so_tdc_m1",
+ "at": "2026-12-14T19:19:11.727Z",
+ "results": {
+  "SDC-03-03": {
+   "http": "PASS",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "the command answers an error with a message",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident stays \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "no new history row",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision cells stay empty and the count does not move",
+     "status": "PASS"
+    },
+    {
+     "name": "no register entry of the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "no register code was consumed",
+     "status": "PASS"
+    },
+    {
+     "name": "with the fault off the command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "and makes exactly one entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-04-26": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "the command succeeds without a basis",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Đang xác minh\" (the status before, from the history)",
+     "status": "PASS"
+    },
+    {
+     "name": "two history rows: restore first, then the status before",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 1 millisecond apart",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly one entry: source \"Dữ liệu cũ\", \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "restore decision \"05/QĐ-PH\" of 10/12/2026, restore basis empty",
+     "status": "PASS"
+    },
+    {
+     "name": "no entry in force",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-08-13": {
+   "http": "PASS",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "run 1: the gate is green",
+     "status": "PASS"
+    },
+    {
+     "name": "run 2: the gate is red and names the file",
+     "status": "PASS"
+    },
+    {
+     "name": "run 3: the gate is green again",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-08-20": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "both commands succeed",
+     "status": "PASS"
+    },
+    {
+     "name": "both new notes are stored",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-DO-1: suspension decision, reasons, basis, limitation date and review mark unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-P: restoration number, date and result unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "both entries unchanged, limitation date of R-DO-1 still 14/02/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "no new history row on either entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-10-09": {
+   "http": "PASS",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "all 20 succeed",
+     "status": "PASS"
+    },
+    {
+     "name": "20 different TDC-2025-NNNNN codes, all above the largest before",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has its own DC-2025 series",
+     "status": "PASS"
+    },
+    {
+     "name": "2024 has its own TDC-2024 series",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry with the largest code is deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "the next code is above the deleted one",
+     "status": "PASS"
+    },
+    {
+     "name": "no other document number counter moved",
+     "status": "PASS"
+    },
+    {
+     "name": "the new petition takes exactly the next number of the petition series",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-03": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "set 1 (1) received to assigned",
+     "status": "PASS"
+    },
+    {
+     "name": "set 1 (2) assigned to resolved",
+     "status": "PASS"
+    },
+    {
+     "name": "set 1 (3) to \"không khởi tố\"",
+     "status": "PASS"
+    },
+    {
+     "name": "set 1 (4) prosecute answers 201, the incident is \"đã chuyển vụ án\", a case exists",
+     "status": "PASS"
+    },
+    {
+     "name": "set 2 (1) received to assigned",
+     "status": "PASS"
+    },
+    {
+     "name": "set 2 (2) assigned to resolved",
+     "status": "PASS"
+    },
+    {
+     "name": "set 2 (3) to \"không khởi tố\"",
+     "status": "PASS"
+    },
+    {
+     "name": "set 2 (4) prosecute answers 201, the incident is \"đã chuyển vụ án\", a case exists",
+     "status": "PASS"
+    },
+    {
+     "name": "PATCH to \"đã chuyển vụ án\": 400 BUSINESS_ACTION_REQUIRED, no change, no history row",
+     "status": "PASS"
+    },
+    {
+     "name": "none of the nine incidents has a register entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-04": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "body with a basis: succeeds, one history row",
+     "status": "PASS"
+    },
+    {
+     "name": "\"170/QĐ-TĐC\" of 10/12/2026 in the suspension cells",
+     "status": "PASS"
+    },
+    {
+     "name": "body without a basis: 200, suspended, \"172/QĐ-TĐC\", canCuTamDinhChi is null",
+     "status": "PASS"
+    },
+    {
+     "name": "body without a number: refused with a message, still \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "body without a date: refused with a message, still \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "body without a reason: refused with a message, still \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "suspended incident 1: exactly one entry in force flagged \"Thiếu thông tin\"",
+     "status": "PASS"
+    },
+    {
+     "name": "suspended incident 2: exactly one entry in force flagged \"Thiếu thông tin\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of the body without a basis has an empty basis",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-05": {
+   "http": "PASS",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "without number and date: refused, still suspended",
+     "status": "PASS"
+    },
+    {
+     "name": "with \"06/QĐ-PH\": succeeds, history has \"Tạm đình chỉ\" to \"Phục hồi nguồn tin\"",
+     "status": "PASS"
+    },
+    {
+     "name": "to \"Đã giải quyết\": refused, still suspended",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-06": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "the old suspension body succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "one entry in force flagged \"Thiếu thông tin\"",
+     "status": "PASS"
+    },
+    {
+     "name": "unit T1, officer cb1, \"171/QĐ-TĐC\", status before \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is back to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "history: to \"Phục hồi nguồn tin\", then to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" with \"07/QĐ-PH\", restore basis empty",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-17": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "both commands succeed",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-1117-1: investigator cb1, \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-1117-2: investigator cb1, \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-1117-3: investigator cb1, \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "result and status history rows are the same as in the control snapshot of the system before the feature",
+     "status": "PASS"
+    },
+    {
+     "name": "none of the three has a register entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-18": {
+   "http": "PASS (adapter)",
+   "by": "workflow.cjs",
+   "checks": [
+    {
+     "name": "both commands succeed",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-DO-1: investigator ht, still suspended, no new history row",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-DO-2: investigator ht, still suspended, no new history row",
+     "status": "PASS"
+    },
+    {
+     "name": "P4: investigator ht, \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1: still in force, status before and decision unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-2: still in force, status before and decision unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "the two counts do not change",
+     "status": "PASS"
+    }
+   ]
+  },
+  "SDC-11-12": {
+   "http": "PASS (adapter)",
+   "by": "after.cjs, same snapshot as before the change",
+   "checks": [
+    {
+     "name": "chuẩn bị: M ở Đang xác minh, N ở Tạm đình chỉ, cùng hạn 12/12/2026, ĐTV cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 nhận nhắc hạn cho M (đang xác minh, hạn 12/12/2026)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 KHÔNG nhận nhắc hạn nào cho N (đang tạm đình chỉ)",
+     "status": "PASS"
+    }
+   ]
+  }
+ }
+}

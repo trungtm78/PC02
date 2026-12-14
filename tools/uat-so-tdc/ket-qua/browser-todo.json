@@ -1,0 +1,1338 @@
+{
+ "at": "2026-12-14T19:46:51.281Z",
+ "note": "ids whose screen steps are for browser.cjs; \"httpDone\" ids already had their HTTP half run (resultats-http.json)",
+ "ids": [
+  {
+   "id": "SDC-01-01",
+   "title": "Người có quyền xem thấy nhóm menu hai sổ ngay dưới Vụ án và bấm tới được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-02",
+   "title": "Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-01-03",
+   "title": "Hai thẻ loại Vụ việc và Vụ án của Sổ TĐC hiện đúng bộ cột và số lượng",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-04",
+   "title": "Danh sách mặc định chỉ hiện bản ghi đang hiệu lực, sắp theo thời hiệu gần nhất trước",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-05",
+   "title": "Phím tắt và công cụ của danh sách làm đúng việc ghi trên nó",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-06",
+   "title": "Ô tìm dạng thẻ tìm ra bản ghi theo cách người dùng thật gõ, ở mọi cột",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-07",
+   "title": "Chọn nhiều dòng: thanh hàng loạt nêu lý do cho dòng không hợp lệ và không chặn dòng hợp lệ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-08",
+   "title": "Số trên mỗi thẻ thống kê bằng số dòng khi bấm thẻ, kể cả khi đang có bộ lọc khác",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-09",
+   "title": "Cột Thời hiệu hiện ngày, màu và chữ đúng cho từng trường hợp",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-10",
+   "title": "Lọc và sắp xếp theo ngày hết thời hiệu",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-11",
+   "title": "Từng tiêu chí của bộ lọc chỉ để lại dòng thoả tiêu chí và đều là ô gõ-để-tìm",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-12",
+   "title": "Bộ lọc, trang và sắp xếp được giữ khi mở bản ghi rồi quay lại, và nằm trên địa chỉ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-13",
+   "title": "Xuất Excel \"Danh sách\" ra đúng cột đang hiện và đúng các dòng theo bộ lọc",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-14",
+   "title": "Xuất \"Đầy đủ\" chỉ dành cho người có quyền xuất đầy đủ",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-01-15",
+   "title": "Xuất \"Theo mẫu sổ\" ra đúng bố cục tệp mẫu và nhập lại được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-16",
+   "title": "Ba trạng thái trống của danh sách nói khác nhau và có đúng nút đi tiếp",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-17",
+   "title": "Sổ đình chỉ: danh sách không có thẻ loại, có bộ cột Vụ án đình chỉ và bộ thẻ thống kê riêng",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-01-18",
+   "title": "Sổ đình chỉ: tìm, lọc, giữ bộ lọc, xuất và trạng thái trống hoạt động như Sổ tạm đình chỉ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-01",
+   "title": "Form có ba chế độ với tiêu đề đúng cho từng sổ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-02",
+   "title": "Phím tắt của form và khung lỗi tổng đưa người dùng tới đúng ô sai",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-03",
+   "title": "Số tab của form theo loại hồ sơ: Vụ việc bốn tab, Vụ án năm tab",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-04",
+   "title": "Nhập tay thiếu ô bắt buộc: lỗi hiện cạnh đúng ô, dữ liệu đã nhập còn nguyên",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-05",
+   "title": "Bản ghi mang cờ \"Thiếu thông tin\" lưu được khi chỉ đổi ô khác",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-06",
+   "title": "Chọn điều luật thì tội danh viết tắt tự điền và phân loại được gợi ý theo mức mặc định",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-07",
+   "title": "Ngày hết thời hiệu hiện và đổi ngay trên form trước khi lưu, kèm dòng giải thích",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-08",
+   "title": "Lưu bản ghi nhập tay: có mã theo năm quyết định, về danh sách và dòng mới được tô sáng",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-09",
+   "title": "Bấm F2 hai lần liên tiếp chỉ tạo một bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-10",
+   "title": "Mất mạng khi lưu: báo lỗi, dữ liệu trên form còn nguyên, lưu lại không tạo trùng",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-11",
+   "title": "Lưu bản ghi trùng quyết định với bản ghi đã có: được hỏi mở bản ghi cũ hay vẫn lưu",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-12",
+   "title": "Form nhập tay không có ô hồ sơ gốc; sau khi lưu mới có nút Gắn hồ sơ gốc",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-13",
+   "title": "Tab Bị can: thêm, sửa, xoá dòng; họ tên bắt buộc; tên dài không vỡ bố cục",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-14",
+   "title": "Bản ghi gắn Vụ án: chọn bị can từ danh sách đối tượng của chính Vụ án đó",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-15",
+   "title": "Hai người cùng sửa một bản ghi: người lưu sau được báo và không ghi đè",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-02-16",
+   "title": "Tab Lịch sử liệt kê đủ các việc đã làm với bản ghi theo thời gian, kèm người và lúc",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-01",
+   "title": "Tạm đình chỉ một Vụ việc đang xác minh: Vụ việc đổi trạng thái và sổ có đúng một bản ghi",
+   "reason": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-02",
+   "title": "Nút Tạm đình chỉ chỉ có ở các trạng thái được phép và nhớ đúng trạng thái trước",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-04",
+   "title": "Hộp thoại Tạm đình chỉ điền sẵn những gì Vụ việc đã có và đặt mặc định hợp lý",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-05",
+   "title": "Hộp thoại Tạm đình chỉ thiếu ô bắt buộc: lỗi cạnh ô, không ghi gì",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-06",
+   "title": "Người có quyền xem sổ thấy liên kết tới bản ghi và dải trên form Vụ việc",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-07",
+   "title": "Người không có quyền xem sổ vẫn tạm đình chỉ được nhưng không thấy liên kết và dải",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-08",
+   "title": "Tạm đình chỉ Vụ việc đã có bản ghi đang hiệu lực bị từ chối và dẫn tới bản ghi đó",
+   "reason": "the missing \"Tạm đình chỉ\" button",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-09",
+   "title": "Vụ việc vừa bị người khác đổi thì hộp thoại báo \"Hồ sơ đã thay đổi\" và không ghi gì",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-10",
+   "title": "Vụ việc có ô Phân loại tội phạm: lưu, hiện lại và lọc danh sách theo phân loại",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-11",
+   "title": "Vụ án đã nhận quản trị: hành động Tạm đình chỉ mới trình thì sổ chưa có bản ghi, Vụ án chưa đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-12",
+   "title": "Hành động Tạm đình chỉ được duyệt và thực thi: sổ có bản ghi kèm trạng thái, giai đoạn trước và bị can",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-13",
+   "title": "Hành động Tạm đình chỉ bị từ chối duyệt: không có bản ghi sổ, nhãn chờ duyệt mất",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-14",
+   "title": "Vụ án đang có hành động Tạm đình chỉ chờ duyệt: người khác không trình thêm được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-15",
+   "title": "Đình chỉ một Vụ án đang điều tra bằng hành động pháp lý: Sổ đình chỉ có bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-16",
+   "title": "Vụ án chưa nhận quản trị: tạm đình chỉ và đình chỉ qua hộp thoại, lưu là có bản ghi ngay",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-17",
+   "title": "Từ Sổ: \"Thêm từ Vụ việc\" và \"Thêm từ Vụ án\" chỉ liệt kê hồ sơ được phép và mở đúng nơi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-18",
+   "title": "Các ô TĐC cũ của Vụ việc khớp bản ghi sổ sau khi tạm đình chỉ",
+   "reason": "the open form and the Báo cáo TĐC row are screens; the stored values are checked here",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-19",
+   "title": "Các ô TĐC cũ của Vụ án khớp bản ghi sổ sau khi hành động pháp lý được thực thi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-20",
+   "title": "Tạm đình chỉ lần hai một Vụ việc đã phục hồi: bản ghi mới \"Lần thứ 2\", bản ghi cũ còn nguyên",
+   "reason": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-21",
+   "title": "\"Lần thứ\" lấy số lớn hơn giữa cột số lần của hồ sơ và số bản ghi đã có, cộng 1",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-22",
+   "title": "Trình hành động Tạm đình chỉ cho Vụ án đã có bản ghi đang hiệu lực bị từ chối kèm liên kết",
+   "reason": "the actions offered on the case screen",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-23",
+   "title": "Vụ án đang tạm đình chỉ bị đình chỉ không do thời hiệu bằng `DISCONTINUE_SUSPENDED`: bản ghi TĐC đóng và Sổ ĐC có bản ghi nối",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-24",
+   "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa vào Tạm đình chỉ cũng mở bản ghi sổ",
+   "reason": "step 2-3 (the register screen filtered by VA-C, the case form) are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-25",
+   "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa ra khỏi Tạm đình chỉ cũng đóng bản ghi sổ",
+   "reason": "the register screens of steps 2-3",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-26",
+   "title": "Vụ án đã nhận quản trị: `PUT /cases/:id` đổi trạng thái vào hoặc ra Tạm đình chỉ, Đình chỉ bị từ chối dù công tắc quản trị ở trạng thái nào",
+   "reason": "the two registers and the status history screens of step 4 are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-27",
+   "title": "Hành động `DISCONTINUE_SUSPENDED`: bắt buộc số QĐ, ngày QĐ và căn cứ khác thời hiệu; Vụ án không ở Tạm đình chỉ thì không trình được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-03-28",
+   "title": "Trước khi phiên bản quy tắc chứa hai hành động mới được phát hành: nút vô hiệu kèm lý do, API trả mã lỗi riêng; soạn, người thứ hai duyệt, phát hành thì trình được",
+   "reason": "the disabled buttons with their sentence and the \"Đang chờ duyệt\" label of the rows are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-29",
+   "title": "`POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo",
+   "reason": "the screens of step 4 (search by the three names) are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-03-30",
+   "title": "Tạm đình chỉ lần sau: thời hiệu tính lại theo quy tắc; lần trước có sửa tay thì hộp thoại chỉ hiện gợi ý, không tự điền",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-01",
+   "title": "Phục hồi bản ghi gắn Vụ việc: Vụ việc về Đang xác minh, lịch sử có hai dòng cách nhau 1 mili giây, bản ghi \"Đã phục hồi\"",
+   "reason": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-02",
+   "title": "Phục hồi Vụ việc có trạng thái trước là Đã phân công",
+   "reason": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-03",
+   "title": "Trạng thái trước là Quá hạn hoặc Phục hồi nguồn tin: về Đã phân công khi có ĐTV, Đang xác minh khi không",
+   "reason": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-04",
+   "title": "Sau phục hồi, hạn giải quyết của Vụ việc = ngày QĐ phục hồi + 30 ngày theo quy tắc hạn `THOI_HAN_PHUC_HOI`, và các ô phục hồi được ghi",
+   "reason": "the Báo cáo TĐC rows (step 3) are a screen; the incident cells are checked here",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-05",
+   "title": "Hạn sau phục hồi không phải cài đặt của sổ: S-12 không có ô đó, và Vụ việc do quy trình xử lý giữ hạn thì sổ không ghi hạn",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-06",
+   "title": "Hộp thoại Phục hồi chặn dữ liệu thiếu và ngày vô lý ngay cạnh ô",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-07",
+   "title": "Hai người cùng phục hồi một bản ghi: một người thành công, người kia được báo bản ghi đã thay đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-08",
+   "title": "Bản ghi không rõ trạng thái trước: hộp thoại bắt chọn; Vụ án không hỏi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-09",
+   "title": "Phục hồi bản ghi gắn Vụ án đã nhận quản trị: mở hành động pháp lý, bản ghi vẫn hiệu lực kèm nhãn chờ duyệt",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-10",
+   "title": "Hành động phục hồi được thực thi: Vụ án về Đang điều tra giai đoạn phục hồi, bản ghi \"Đã phục hồi\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-11",
+   "title": "Phục hồi từ Đình chỉ: Vụ án về Đang điều tra giai đoạn phục hồi, bản ghi Sổ ĐC \"Đã phục hồi\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-12",
+   "title": "Phục hồi bản ghi Vụ việc chưa gắn hồ sơ bằng \"Tạo hồ sơ mới\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-13",
+   "title": "Phục hồi bản ghi Vụ án chưa gắn bằng \"Tạo hồ sơ mới\" khi Vụ án mới thuộc diện nhận quản trị: Vụ án tạo ở TĐC, phục hồi chờ duyệt",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-14",
+   "title": "Người thiếu quyền tạo hồ sơ không thấy \"Tạo hồ sơ mới\"; \"Gắn hồ sơ có sẵn\" đi qua bước gắn rồi phục hồi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-15",
+   "title": "Bản ghi \"Đã phục hồi\" chỉ còn sửa được Ghi chú và không còn nút Phục hồi, Rà soát",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-16",
+   "title": "Nút \"Ghi nhận hết thời hiệu\" chỉ hiện khi đã hết thời hiệu; gọi thẳng với bản ghi còn thời hiệu bị từ chối",
+   "reason": "the buttons of the four entries are for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-17",
+   "title": "Bản ghi chưa tính được thời hiệu: ghi nhận hết thời hiệu được nhưng bắt buộc lý do",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-18",
+   "title": "Ghi nhận hết thời hiệu Vụ việc: Vụ việc sang đúng trạng thái đã chọn, bản ghi đóng \"Hết thời hiệu\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-19",
+   "title": "Ghi nhận hết thời hiệu Vụ án đã nhận quản trị: `REVIEW_EXPIRY` giữ bản ghi hiệu lực kèm nhãn, `DISCONTINUE_EXPIRED` mới đóng bản ghi TĐC và mở bản ghi Sổ ĐC nối qua lại",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-20",
+   "title": "Ghi nhận hết thời hiệu bản ghi chưa gắn hồ sơ: ghi nhận tại sổ, không hồ sơ nào bị đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-21",
+   "title": "Bản ghi đã hết thời hiệu không phục hồi được ở cả hai sổ",
+   "reason": "the missing button and its sentence are for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-22",
+   "title": "Sau khi người có quyền sửa thời hiệu kèm lý do, bản ghi phục hồi được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-23",
+   "title": "Huỷ phục hồi một Vụ việc trong 7 ngày: Vụ việc về Tạm đình chỉ, bản ghi về \"Đang hiệu lực\"",
+   "reason": "the confirm box, the empty-reason block and the audit/history tabs are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-24",
+   "title": "Không huỷ phục hồi được sau 7 ngày, khi Vụ việc đã đổi trạng thái tiếp, hoặc với Vụ án đã nhận quản trị",
+   "reason": "step 1 (the missing \"Huỷ phục hồi\" button of each row, and the button of (c)) is a screen",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-04-25",
+   "title": "Huỷ ghi nhận hết thời hiệu trong 7 ngày đưa bản ghi và Vụ việc về như trước",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-04-27",
+   "title": "Phục hồi rồi Huỷ phục hồi: lịch sử trạng thái không còn hai dòng của lần phục hồi và các báo cáo đếm như chưa từng phục hồi",
+   "reason": "the dialog and the two history tabs are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-01",
+   "title": "Thời hiệu tính đúng cho bốn phân loại với mốc là ngày xảy ra",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-02",
+   "title": "Ngày xảy ra 29/02: giữ 29/02 khi năm đích nhuận, thành 28/02 khi không nhuận",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-03",
+   "title": "Thiếu ngày xảy ra thì tính từ ngày tiếp nhận và gắn nhãn \"Tạm tính\"; bổ sung thì tính lại, mất nhãn",
+   "reason": "the labels, the explanation line and the field error beside the box are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-04",
+   "title": "Thiếu phân loại hoặc thiếu cả hai ngày: không có ngày, hiện \"Chưa đủ dữ liệu để tính\" và lọc ra được",
+   "reason": "the sentence \"Chưa đủ dữ liệu để tính\" and the missing colour are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-05",
+   "title": "Sửa tay ngày hết thời hiệu: bắt buộc lý do, lịch sử ghi cũ → mới, không bị tính đè, \"Tính lại theo quy tắc\" đưa về giá trị tính",
+   "reason": "the dialog, the box \"Tính lại theo quy tắc\" and the history tab are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-06",
+   "title": "Người không có quyền sửa thời hiệu không thấy nút và bị máy chủ từ chối",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-07",
+   "title": "Đánh dấu \"Không áp dụng thời hiệu\": cột hiện \"Không áp dụng\", không cảnh báo, không chuông",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-08",
+   "title": "Ranh giới mức Đỏ: D = 28/02/2027 thì 27/11/2026 còn Vàng, 28/11/2026 là Đỏ",
+   "reason": "the colour and the words of the Thời hiệu cell",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-09",
+   "title": "Mốc ngưỡng được kẹp về ngày cuối tháng khi tháng đích ngắn hơn: D = 31/05/2027",
+   "reason": "the colour of the cell",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-10",
+   "title": "Ranh giới mức Xanh và Vàng: D = 15/08/2027",
+   "reason": "the colour of the cell",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-11",
+   "title": "Ngày D còn Đỏ, ngày D + 1 mới là \"Đã hết thời hiệu\", tính theo giờ Việt Nam",
+   "reason": "the buttons \"Phục hồi\" / \"Ghi nhận hết thời hiệu\" and the sentences; their commands are called here",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-05-12",
+   "title": "Đổi ngưỡng có hiệu lực ngay ở lần đọc kế tiếp; đổi số năm thì ngày hết thời hiệu của mọi bản ghi tự tính đã đổi xong khi yêu cầu lưu trả về",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-13",
+   "title": "Bản ghi sang mức mới: cán bộ quản lý và tổ trưởng mỗi người đúng một chuông; chạy lại không gửi thêm",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-15",
+   "title": "Bấm chuông mở đúng bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-16",
+   "title": "Người không đọc được bản ghi không nhận chuông về nó",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-17",
+   "title": "Ghi nhận rà soát một bản ghi: thêm dòng có kỳ, cột \"Rà soát gần nhất\" đổi, cờ quá kỳ tắt",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-18",
+   "title": "Ngày rà soát ở tương lai hoặc trước ngày quyết định bị chặn cạnh ô",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-19",
+   "title": "Dòng rà soát không sửa, không xoá được; ghi sai thì thêm dòng \"Đính chính\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-20",
+   "title": "Ghi nhận rà soát hàng loạt: dòng hợp lệ được ghi, dòng không hợp lệ được nêu lý do và không chặn dòng khác",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-21",
+   "title": "Cờ \"Quá kỳ rà soát\" bật đúng khi quá kỳ cấu hình; bản ghi thiếu ngày QĐ lấy mốc là ngày tạo; thẻ và bộ lọc khớp",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-22",
+   "title": "Màn cài đặt có đủ các ô và từ chối giá trị vô lý kèm lý do",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-23",
+   "title": "Trước khi lưu thay đổi ngưỡng hoặc số năm, màn cài đặt nêu số bản ghi sẽ đổi mức",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-24",
+   "title": "Thời hiệu được sửa làm mức nhẹ đi thì không gửi chuông; nặng lại thì gửi một chuông",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-25",
+   "title": "Bản ghi đã kết thúc và mọi bản ghi Sổ ĐC không có màu cảnh báo, không nhận chuông",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-26",
+   "title": "Một lượt tính làm nhiều hơn 5 bản ghi của một người đổi mức thì người đó nhận một thông báo tổng",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-27",
+   "title": "Chuông tới tổ trưởng được đánh dấu; bản ghi chưa gán cán bộ hoặc cán bộ bị khoá thì chỉ tổ trưởng nhận",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-28",
+   "title": "Danh sách lọc được theo kỳ của lần rà soát gần nhất",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-05-30",
+   "title": "Hai loại chuông của sổ không tắt được: không có trong tuỳ chọn thông báo, API tắt bị từ chối, người đã tắt mọi loại khác vẫn nhận",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-01",
+   "title": "\"Tải tệp mẫu\" trả tệp ba sheet đúng bố cục tệp của chủ dự án",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-02",
+   "title": "Nhập đúng tệp mẫu gốc của chủ dự án: xem trước hiểu đúng từng ô",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-03",
+   "title": "Các dạng ô \"số ↵ ngày\" và ô ngày được đọc đúng",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-04",
+   "title": "Ô ngày hết thời hiệu trong tệp không được tin: hệ thống tự tính và cảnh báo khi lệch",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-05",
+   "title": "Lỗi chặn theo dòng: mỗi loại nêu đúng ô và cách sửa",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-06",
+   "title": "Thiếu số QĐ và cán bộ không khớp tài khoản nào chỉ là cảnh báo: vẫn nhập được, bản ghi mang cờ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-07",
+   "title": "Có lỗi chặn: nút Xác nhận vô hiệu kèm lý do; gọi thẳng lệnh xác nhận vẫn bị từ chối, không dòng nào được ghi",
+   "reason": "the disabled Xác nhận button is a screen",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-06-08",
+   "title": "Dòng trùng bản ghi đang hiệu lực: phải chọn Bỏ qua hoặc Cập nhật; Cập nhật chỉ ghi ô có giá trị",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-09",
+   "title": "Dòng trùng bản ghi đã kết thúc: lựa chọn là Bỏ qua hoặc Tạo bản ghi mới, bản ghi cũ không đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-10",
+   "title": "Dòng trùng bản ghi ngoài phạm vi người nhập: chỉ có lời báo và Bỏ qua, không lộ nội dung",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-11",
+   "title": "Xác nhận nhập: kết quả nêu số thêm, cập nhật, bỏ qua và danh sách lọc theo lượt nhập",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-13",
+   "title": "Mã xem trước dùng một lần và chỉ người tạo dùng được",
+   "reason": "the double click on \"Xác nhận nhập\" is sent as two requests at once",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-06-14",
+   "title": "Mã xem trước hết hạn sau 30 phút, kèm lời mời tải lại tệp",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-15",
+   "title": "Tệp không hợp lệ bị từ chối với lý do bằng lời",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-16",
+   "title": "\"Lịch sử nhập\" liệt kê từng lượt và bấm ra đúng bản ghi của lượt đó",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-17",
+   "title": "Sheet Vụ án có nhiều dòng cùng vụ khác bị can: gộp thành một bản ghi nhiều bị can",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-06-18",
+   "title": "Hộp thoại nhập: chọn sheet, \"Áp cho mọi dòng trùng\", và tải tệp lỗi là tệp gốc thêm cột \"Lỗi\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-01",
+   "title": "Gắn bản ghi chưa gắn vào hồ sơ chưa có bản ghi: có liên kết hai chiều, trạng thái trước lấy từ lịch sử",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-02",
+   "title": "Gắn sai hồ sơ: không có thao tác gỡ liên kết; quản trị \"Đóng do đối soát\" rồi chạy đối soát thì hồ sơ có bản ghi đúng",
+   "reason": "the form and the buttons of steps 1 and 3 are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-03",
+   "title": "Hồ sơ gốc của bản ghi đã kết thúc bị xoá mềm: bản ghi còn, liên kết hiện \"Hồ sơ gốc đã bị xoá\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-04",
+   "title": "Gắn vào hồ sơ đã có bản ghi đang hiệu lực: so từng ô rồi gộp, bản ghi kia thành \"Đã gộp\"",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-05",
+   "title": "Gộp bản ghi Vụ án: thêm bị can chưa có theo họ tên không dấu + năm sinh",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-06",
+   "title": "\"Bỏ gộp\" khi bản ghi đích chưa đổi kể từ lúc gộp đưa cả hai bản ghi về đúng như trước khi gộp",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-07",
+   "title": "Ô chọn hồ sơ gốc chỉ có hồ sơ hợp lệ; không có hồ sơ hợp lệ thì nói rõ điều kiện; gọi thẳng bị từ chối",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-08",
+   "title": "Lưu trữ và Khôi phục lưu trữ bản ghi đã kết thúc: bản ghi đổi thẻ, hồ sơ gốc không đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-09",
+   "title": "Bản ghi \"Đang hiệu lực\" không lưu trữ được",
+   "reason": "the missing button is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-10",
+   "title": "Xoá bản ghi hợp lệ: hộp xác nhận nêu mã, số bị can, số dòng rà soát; xoá xong biến mất khỏi danh sách và thẻ đếm",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-11",
+   "title": "Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ",
+   "reason": "the missing Xoá button and F3 are for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-12",
+   "title": "Quản trị xoá kèm dữ liệu một bản ghi chưa gắn hồ sơ: phải gõ đúng mã",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-13",
+   "title": "Người không phải quản trị không thấy \"Xoá kèm dữ liệu\" và bị máy chủ từ chối; bản ghi đã từng gắn hồ sơ thì quản trị cũng không xoá được",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-14",
+   "title": "Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-15",
+   "title": "Bản ghi \"Đang hiệu lực\" đã gắn: sửa phân loại hoặc ngày xảy ra ở sổ thì hồ sơ gốc đổi theo, và ngược lại",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-16",
+   "title": "Khi gắn hoặc gộp: giá trị của hồ sơ gốc thắng nếu có, ngược lại hồ sơ nhận giá trị của bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-17",
+   "title": "Xoá mềm Vụ việc hoặc Vụ án đang Tạm đình chỉ bị từ chối; hồ sơ có bản ghi \"Đang hiệu lực\" thì lời từ chối kèm liên kết tới bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-18",
+   "title": "Bản ghi lệch với hồ sơ gốc: hiện cờ, phục hồi bị từ chối, chỉ quản trị \"Đóng do đối soát\" kèm lý do",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-19",
+   "title": "Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối",
+   "reason": "the Đơn vị lưu giữ box listing (step 1) is a screen",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-20",
+   "title": "Sửa ngày quyết định sang năm khác không đổi mã bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-21",
+   "title": "Gộp tổ chuyển bản ghi sổ của tổ nguồn sang tổ đích; hoàn tác gộp tổ trả lại",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-22",
+   "title": "Bản ghi của tổ đã ngừng hiện \"(đã ngừng)\"; khi sửa phải chọn tổ đang hoạt động",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-23",
+   "title": "Bản ghi Vụ án không có bị can hiện \"Chưa xác định bị can\" ở tab Bị can",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-07-24",
+   "title": "\"Bỏ gộp\" bị từ chối khi bản ghi đích đã được sửa sau lúc gộp; lời báo nêu các ô đã đổi, hai bản ghi giữ nguyên",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-07-25",
+   "title": "Bản ghi đã kết thúc giữ nguyên phân loại, ngày xảy ra, ngày hết thời hiệu lúc kết thúc khi hồ sơ gốc được sửa sau đó",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-01",
+   "title": "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ: cán bộ\"): ô Có làm được, ô Không bị từ chối",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-02",
+   "title": "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởng\")",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-03",
+   "title": "Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-04",
+   "title": "Ma trận quyền, cột Quản trị: mọi thao tác làm được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-05",
+   "title": "Ma trận quyền, cột Không có quyền: menu ẩn và mọi route của sổ từ chối",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-06",
+   "title": "Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu",
+   "reason": "the filter boxes and the not-found page are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-07",
+   "title": "Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-08",
+   "title": "Ba mẫu quyền dựng sẵn có ở màn Phân quyền; gán cho tổ thì thành viên có đúng quyền; Tra cứu quyền giải thích được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-09",
+   "title": "Bốn mức phạm vi xem: Chỉ của mình, Đúng tổ, Cả tổ, Toàn bộ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-10",
+   "title": "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
+   "reason": "the audit-log screen, its search box and export",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-11",
+   "title": "Dữ liệu sai bị máy chủ từ chối và giao diện nói bằng lời cạnh đúng ô",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-12",
+   "title": "Mọi ô chọn ở các màn và hộp thoại mới là ô gõ-để-tìm",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-14",
+   "title": "Công tắc của sổ tắt: menu và route không dùng được, nhưng tạm đình chỉ Vụ việc vẫn tạo bản ghi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-15",
+   "title": "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
+   "reason": "the form and the Excel dialog are for browser.cjs (the server takes the register from the sheet chosen, so no direct command can send a Vụ việc sheet to the discontinuation register)",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-08-16",
+   "title": "Rời form đang sửa dở có hỏi lại",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-17",
+   "title": "Hết phiên giữa chừng: sau khi đăng nhập lại người dùng về đúng bản ghi đang mở",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-18",
+   "title": "Tải lại trang ở bước xem trước nhập: phải chọn tệp lại và được báo rõ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-08-19",
+   "title": "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-09-02",
+   "title": "Chạy thật: mỗi hồ sơ đang TĐC/ĐC có đúng một bản ghi đang hiệu lực với dữ liệu lấy từ hồ sơ",
+   "reason": "the cards, the filtered lists and the strip on the case form are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-09-04",
+   "title": "Hoàn tác theo mã lượt xoá đúng các bản ghi của lượt, không chạm bản ghi khác",
+   "reason": "the strip on the Vụ việc form",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-09-05",
+   "title": "Bản ghi nạp có trạng thái trước lấy từ lịch sử; hồ sơ không có lịch sử thì để trống và phải chọn khi phục hồi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-09-06",
+   "title": "Hồ sơ không có tổ: bản ghi nạp vào nhóm \"Chưa có đơn vị lưu giữ\", chỉ người có phạm vi Toàn bộ thấy",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-09-07",
+   "title": "Nạp dữ liệu cũ không tính, không ghi đè cột thời hiệu, rà soát, số lần TĐC đang có của hồ sơ",
+   "reason": "the two forms and the two register screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-09-08",
+   "title": "Chạy lại công cụ nạp sổ sau CLI di trú dữ liệu hệ cũ: hồ sơ mới vào TĐC nhận bản ghi, bản ghi của hồ sơ đã rời TĐC mang cờ lệch, không tạo trùng",
+   "reason": "the flag on the register and the form of B",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-10-02",
+   "title": "Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây",
+   "reason": "the spinner, the disabled button while writing and the browser staying responsive with 2,000 preview rows are screens",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-10-07",
+   "title": "Ở bề rộng 1366 px với dữ liệu dài: không cuộn ngang ngoài bảng, không ô nào đè nhau, tiêu đề cột còn thấy",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-10-09",
+   "title": "Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi",
+   "reason": "step 5 (next numbers of the other document types, a new Đơn thư) is not driven here",
+   "httpDone": true
+  },
+  {
+   "id": "SDC-11-01",
+   "title": "Báo cáo TĐC, Phụ lục 1–6 và gói báo cáo tháng cho cùng số liệu trước và sau khi triển khai cộng nạp dữ liệu cũ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-02",
+   "title": "Báo cáo TĐC nhóm theo lý do: mỗi lý do một nhóm, hồ sơ có hai lý do được đếm ở cả hai nhóm",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-07",
+   "title": "Hành động pháp lý Vụ án không thuộc nhóm TĐC/ĐC/phục hồi: trình, duyệt, thực thi, từ chối không đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-08",
+   "title": "Thẻ \"Tạm đình chỉ\" ở danh sách Vụ việc và thẻ \"Tạm đình chỉ\", \"Đình chỉ\" ở danh sách Vụ án không đổi số",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-09",
+   "title": "Tab \"Vụ việc TĐC\" và \"Vụ án TĐC\" trong form Vụ án vẫn mở và hiện dữ liệu",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-10",
+   "title": "Sau triển khai: các ô do sổ ghi trong hai tab TĐC của form Vụ án thành chỉ đọc kèm liên kết tới sổ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-13",
+   "title": "Hồ sơ tạm đình chỉ không bị tính là đã kết thúc ở các màn đếm hồ sơ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-14",
+   "title": "Chuyển Vụ việc → Vụ án, Đơn thư → Vụ án, Đơn thư → Vụ việc không đổi; gửi trùng không tạo hai hồ sơ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-15",
+   "title": "Nhập Excel phường/xã phụ trách của Tổ không đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-16",
+   "title": "Phạm vi dữ liệu Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công của mọi tài khoản không đổi",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-11-19",
+   "title": "Sau triển khai: các ô TĐC, phục hồi, thời hiệu trong form Vụ việc vẫn hiện dữ liệu, thành chỉ đọc kèm liên kết tới sổ; ô khác lưu được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-12-01",
+   "title": "J-01 Cán bộ quản lý hồ sơ: từ chuông Đỏ tới rà soát, phục hồi và nhập dở một bản ghi giấy cũ",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-12-02",
+   "title": "J-02 Tổ trưởng nhập sổ cũ: tệp 300 dòng có lỗi và trùng, sửa, nhập, gắn hồ sơ gốc, xem lịch sử nhập",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-12-03",
+   "title": "J-03 Tổ trưởng theo dõi: xử lý 12 bản ghi quá kỳ rà soát hàng loạt rồi xuất danh sách sắp hết thời hiệu",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-12-04",
+   "title": "J-04 Điều tra viên Vụ việc: tạm đình chỉ, hai tháng sau phục hồi, rồi tạm đình chỉ lần hai",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-12-05",
+   "title": "J-05 ĐTV và người duyệt Vụ án: tạm đình chỉ có duyệt, đình chỉ khi đang tạm đình chỉ, phục hồi từ Sổ đình chỉ; vụ khác hết thời hiệu thì ghi nhận, đình chỉ và không còn phục hồi được",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "SDC-12-06",
+   "title": "J-06 Quản trị: đổi ngưỡng, thêm giá trị danh mục, gán mẫu quyền, tra cứu quyền, chạy thử công cụ nạp, xoá kèm dữ liệu",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)",
+   "httpDone": false
+  },
+  {
+   "id": "V-01",
+   "title": "TĐC a Vụ việc under verification: it becomes TĐC and the register has one row \"Trạng thái trước: Đang xác minh\" (AC-22)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-02",
+   "title": "Restore that row: the Vụ việc is back, new deadline = decision day + 30 days, the row \"Đã phục hồi\" (AC-32, AC-34)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-03",
+   "title": "The same Vụ việc suspended a second time: new row \"Lần thứ 2\", the old one untouched (AC-31)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-04",
+   "title": "Nghiêm trọng, occurred 08/03/2018: limitation day 08/03/2028 at once (AC-15, AC-44)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-05",
+   "title": "No day of occurrence, a receipt day: counted from the receipt, labelled \"Tạm tính\" (AC-45)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-08",
+   "title": "An Excel row that repeats number, decision day and unit of an entry: reported as a duplicate, nothing written until Bỏ qua / Cập nhật (AC-61)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-09",
+   "title": "A team name in the file matches no team: that row is an error, no row of the file is written (AC-59, AC-60)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-11",
+   "title": "An officer of team A does not see the rows of team B in the list, the cards, the search (AC-75)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-14",
+   "title": "A manual change of the limitation day needs a reason; the history keeps old, new and the person (AC-47)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-10",
+   "title": "Restore an Excel row that has no record: choose a new record (data filled in) or attach an existing one (AC-39)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-13",
+   "title": "Delete an entry already linked to a record: refused, with an invitation to archive (AC-71)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-18",
+   "title": "Assign a new investigator to a suspended Vụ việc: only the investigator changes, it stays suspended, the entry stays in force (AC-R12)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-06",
+   "title": "Three months left: the row is red, one bell each for the officer and the leader, never repeated (AC-49, AC-50)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-07",
+   "title": "A cell \"47 ↵ 11/01/2000\" is split into 47 and 11/01/2000 (AC-57)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-12",
+   "title": "A suspended Vụ án past its limitation: REVIEW_EXPIRY then DISCONTINUE_EXPIRED (AC-43)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-15",
+   "title": "A suspension legal action of a Vụ án is submitted, not approved: no row, no status change (AC-27)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-16",
+   "title": "A Vụ án sheet with 3 rows of the same case, different accused: one entry with 3 accused (AC-66)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "V-17",
+   "title": "DISCONTINUE_SUSPENDED executed: the case is discontinued, the suspension row closes, the discontinuation register gets a row (AC-92, AC-112)",
+   "reason": "the screen half is for browser.cjs",
+   "httpDone": true
+  },
+  {
+   "id": "REL-RULE",
+   "title": "Release preparation of the rule version with the two new actions (runbook so-tdc-phat-hanh-quy-tac.md)",
+   "reason": "the screens of the runbook (sections 2 and 3: \"Tạo bản thay thế\", the buttons) are for browser.cjs",
+   "httpDone": true
+  }
+ ]
+}

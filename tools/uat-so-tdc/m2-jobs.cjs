@@ -67,7 +67,18 @@ async function server({ db, port, name, env = {}, clock = false }) {
     },
     async call(who, method, url, body) {
       if (!tokens[who]) await login(who);
-      return client.call(tokens[who], method, url, body);
+      let answer = await client.call(tokens[who], method, url, body);
+      if (answer.status === 401) {
+        await login(who);
+        answer = await client.call(tokens[who], method, url, body);
+      }
+      // After a jump of the clock the permission configuration in memory looks older than it is allowed to be until
+      // the next re-confirmation (every few seconds): the server refuses with AUTHZ_UNAVAILABLE meanwhile.
+      for (let i = 0; i < 15 && answer.status === 503 && JSON.stringify(answer.body ?? '').includes('AUTHZ_UNAVAILABLE'); i += 1) {
+        await L.sleep(1000);
+        answer = await client.call(tokens[who], method, url, body);
+      }
+      return answer;
     },
     token: async (who) => tokens[who] ?? login(who),
     stop() {

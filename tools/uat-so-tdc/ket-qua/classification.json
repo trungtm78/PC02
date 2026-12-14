@@ -1,0 +1,1782 @@
+{
+ "at": "2026-12-14T19:46:51.281Z",
+ "rows": [
+  {
+   "id": "SDC-01-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-02",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the refusal envelope {\"error\":{\"code\":..}} is not counted as a leaked entry code (SDC-01-02 wording)",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-01-03",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-11",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-13",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-14",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-01-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-01-18",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-02",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-03",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-11",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-13",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-14",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-02-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-01",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "adapter": "the dialog was replaced by the same PATCH the dialog sends; the register and history were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-02",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-03",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-03-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-08",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the missing \"Tạm đình chỉ\" button",
+   "adapter": "step 2 is the command itself; the register was read by SQL; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-11",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-13",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-14",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-18",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the open form and the Báo cáo TĐC row are screens; the stored values are checked here",
+   "adapter": "the form and the register entry were read by SQL instead of the screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-19",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-20",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "adapter": "the two dialogs were replaced by commands; entries were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-21",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-22",
+   "kind": "scenario",
+   "class": "run",
+   "http": "FAIL",
+   "partial": "the actions offered on the case screen",
+   "adapter": "the dialog was replaced by draft and submit over HTTP under the rule version of the release step",
+   "decision": "QĐ-10",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-23",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-24",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "step 2-3 (the register screen filtered by VA-C, the case form) are screens",
+   "adapter": "VA-C is a fixture case of this runner (not yet taken over by governance)",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-25",
+   "kind": "scenario",
+   "class": "run",
+   "http": "NGHI SAI KỊCH BẢN",
+   "partial": "the register screens of steps 2-3",
+   "adapter": "VA-C is a fixture case of this runner, put into suspension first as SDC-03-24 leaves it; the registers were read by SQL",
+   "decision": "QĐ-9",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-26",
+   "kind": "scenario",
+   "class": "run",
+   "http": "FAIL",
+   "partial": "the two registers and the status history screens of step 4 are screens",
+   "adapter": "VA-DT-2 is given the governance mark (governanceRevision 1) the scenario assumes; VA-2BC already carries it",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-27",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-03-28",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the disabled buttons with their sentence and the \"Đang chờ duyệt\" label of the rows are screens",
+   "adapter": "the environment holds no published rule version: the state right after deployment was made through the product (see REL-RULE); VA-2BC and VA-DC-1 of the named set carry the investigation phase INITIAL, a state no action produces on a suspended or discontinued case; the phase was cleared for the two submissions and put back",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-29",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screens of step 4 (search by the three names) are screens",
+   "reason": null
+  },
+  {
+   "id": "SDC-03-30",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-01",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "adapter": "the dialog was replaced by the restore command; history and entry were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-02",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "adapter": "the dialog was replaced by the restore command; history read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-03",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "adapter": "the four dialogs were replaced by restore commands by tt1; incident statuses read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-04",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the Báo cáo TĐC rows (step 3) are a screen; the incident cells are checked here",
+   "adapter": "the incident forms were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-11",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-13",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-14",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-15",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-16",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the buttons of the four entries are for browser.cjs",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-18",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-19",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-20",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-21",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the missing button and its sentence are for browser.cjs",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-22",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-23",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the confirm box, the empty-reason block and the audit/history tabs are screens",
+   "adapter": "the incident was read by SQL instead of the form",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-24",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "step 1 (the missing \"Huỷ phục hồi\" button of each row, and the button of (c)) is a screen",
+   "adapter": "(a) is a restored entry of this runner dated 01/11/2026 (the named R-PH-CU keeps no restore snapshot); the others are fixtures dated as the scenario says; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-04-25",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-04-26",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-04-27",
+   "kind": "scenario",
+   "class": "run",
+   "http": "FAIL",
+   "partial": "the dialog and the two history tabs are screens",
+   "adapter": "an own copy of R-DO-1 / VV-DO-1; the reports of step 4 were read by so-sanh-bao-cao.cjs as the second administrator (all reports, T1, 2026, monthly package 12/2026); history and audit were read by SQL",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-02",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-03",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the labels, the explanation line and the field error beside the box are screens",
+   "adapter": "an own copy of R-TAM was typed through the API; the list cell was read from the list answer; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-04",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the sentence \"Chưa đủ dữ liệu để tính\" and the missing colour are screens",
+   "adapter": "R-CDL is an own copy (an entry without classification, with a day of occurrence); the second record was typed through the API",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-05",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the dialog, the box \"Tính lại theo quy tắc\" and the history tab are screens",
+   "adapter": "history read by SQL; the entry is an own copy of R-KHONG-MAU (same classification, days, link to a Vụ việc)",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-06",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-08",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the colour and the words of the Thời hiệu cell",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-09",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the colour of the cell",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-10",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the colour of the cell",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens; R-XANH is an own entry with the same day D",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-11",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the buttons \"Phục hồi\" / \"Ghi nhận hết thời hiệu\" and the sentences; their commands are called here",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens; the presence of each button is checked by calling its command; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-13",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-14",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen; the recognition of 16/12 is sent to the server whose clock is set to that day",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-18",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-19",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-20",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-21",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-22",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-23",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-24",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-25",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-26",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-27",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-28",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-05-29",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen; the injected fault is a deferred database trigger that fails the commit after the notices and the sent marks are written",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-05-30",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-02",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-03",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-07",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the disabled Xác nhận button is a screen",
+   "reason": null
+  },
+  {
+   "id": "SDC-06-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-11",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-12",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the injected fault is a database trigger that refuses the insert of the 300th row; an own 300-row file (new numbers) stands for F-300, which an earlier run of the database may hold already",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-06-13",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the double click on \"Xác nhận nhập\" is sent as two requests at once",
+   "adapter": "the double click of the screen was sent as two requests at once; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-06-14",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-18",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-06-19",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "a second server started with the request limits on (every other case runs with THROTTLE_DISABLE, as the harnesses of this repository do); refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-06-20",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "\"restart of the server\": M6 is previewed on a server process that is then stopped, and confirmed on a process started afterwards; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-02",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the form and the buttons of steps 1 and 3 are screens",
+   "adapter": "step 4 is driven on a copy entry (the named R-TAY-1 stays in force for the other scenarios); the copy has its own incident; steps 4-6 run on an own incident and hand entry (the named R-TAY-1 stays in force for the other scenarios); the load tool runs from source",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-03",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-07",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-09",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the missing button is for browser.cjs",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-11",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the missing Xoá button and F3 are for browser.cjs",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-13",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-14",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-18",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-19",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the Đơn vị lưu giữ box listing (step 1) is a screen",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-20",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-21",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-22",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-23",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-07-24",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-07-25",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-01",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-02",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-03",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-05",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-06",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the filter boxes and the not-found page are screens",
+   "adapter": "the export file was read with exceljs; the card of step 6 is compared with the count of T1 and T1N by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-07",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-10",
+   "kind": "scenario",
+   "class": "run",
+   "http": "FAIL",
+   "partial": "the audit-log screen, its search box and export",
+   "adapter": "the operations were sent as commands; the audit rows are read by SQL instead of the audit-log screen; attach, merge, restore and expiry use records of this runner",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-11",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-12",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-13",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-08-14",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-15",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the form and the Excel dialog are for browser.cjs (the server takes the register from the sheet chosen, so no direct command can send a Vụ việc sheet to the discontinuation register)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-17",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-18",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-08-19",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-20",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-08-21",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the temporary copy is a copy of backend/src and its configuration with a link to the installed packages; \"an empty folder\" is the gate's source root pointed at one",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-08-22",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "reason": null
+  },
+  {
+   "id": "SDC-09-01",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-09-02",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the cards, the filtered lists and the strip on the case form are screens",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-09-03",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens; with nothing to load the tool says \"Không có hồ sơ nào cần nạp\" instead of printing \"0 created\"",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-09-04",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the strip on the Vụ việc form",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-09-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-09-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-09-07",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the two forms and the two register screens",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-09-08",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the flag on the register and the form of B",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens; the legacy migration command (it needs the old system) is stood in for by the same direct write of the two statuses (BR-28: it writes status as-is)",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-10-01",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the set of 5,000 is the database of Task 104 (gieo-du-lieu.cjs --5000), its account m73_tt1 stands for tt1, the server runs from source instead of a build; m73_tt1 leads one team of 1,938 entries there: it was added to the second team for the measure, so that the precondition of 2,000 visible entries holds",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-10-02",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the spinner, the disabled button while writing and the browser staying responsive with 2,000 preview rows are screens",
+   "adapter": "the register holds about 700 entries here, not 5,000 (the budgets are absolute, so they apply as written)",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-10-03",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the run of the calculator over 5,000 entries and its time are the performance spec on PostgreSQL (stay-performance.database.spec.ts, \"bell calculator\"), since the job has no door; the levels and the cards are read over HTTP on the database of Task 104 as its administrator m73_qt (m73_ld leads one team only there, the leader of the scenario sees every unit)",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-10-04",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "SDC-10-05",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "migration replay and rollback on copies of production data: thu-lui-tren-ban-sao.cjs (Task 105, evidence-report), re-run by the lane that owns it"
+  },
+  {
+   "id": "SDC-10-06",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "migration replay and rollback on copies of production data: thu-lui-tren-ban-sao.cjs (Task 105, evidence-report), re-run by the lane that owns it"
+  },
+  {
+   "id": "SDC-10-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-10-08",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "migration replay and rollback on copies of production data: thu-lui-tren-ban-sao.cjs (Task 105, evidence-report), re-run by the lane that owns it"
+  },
+  {
+   "id": "SDC-10-09",
+   "kind": "scenario",
+   "class": "run",
+   "http": "PASS",
+   "partial": "step 5 (next numbers of the other document types, a new Đơn thư) is not driven here",
+   "gap": "bước 5 (số kế tiếp của loại văn bản khác, Đơn thư mới)",
+   "reason": null
+  },
+  {
+   "id": "SDC-11-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-02",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-03",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-04",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-05",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-06",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-07",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-08",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-09",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-10",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-11",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "needs a case with a flow step deadline under a clock moved between two commands; the property (the deadline moves by the paused time) was run at seconds scale by after.cjs (SDC-11-11 and 11-11-SO PASS), the figures of the scenario were not"
+  },
+  {
+   "id": "SDC-11-12",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-13",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-14",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-15",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-16",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-11-17",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-18",
+   "kind": "scenario",
+   "class": "not-runnable",
+   "reason": "no HTTP driver written in this pass for this api / cli scenario"
+  },
+  {
+   "id": "SDC-11-19",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-12-01",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-12-02",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-12-03",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-12-04",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-12-05",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "SDC-12-06",
+   "kind": "scenario",
+   "class": "deferred-to-browser",
+   "reason": "the steps are made on screens (no HTTP-testable claim of its own)"
+  },
+  {
+   "id": "V-01",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-02",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-03",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-04",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-05",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-08",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-09",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-11",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-14",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-10",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "reason": null
+  },
+  {
+   "id": "V-13",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-18",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "tt1 was given the dispatch flag for the run (both routes are dispatcher-only), as milestone 1 did",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-19",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS",
+   "reason": null
+  },
+  {
+   "id": "V-06",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-07",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the preview was read from its answer and the accused from the database after the confirm; the cell is typed on the case sheet of the template",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-12",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the dialogs were replaced by draft, submit, approve and execute over HTTP under the rule version of the release step; the registers were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-15",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the dialog was replaced by draft and submit over HTTP; the register and the case were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-16",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the entry and its accused were read from the database",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "V-17",
+   "kind": "example",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screen half is for browser.cjs",
+   "adapter": "the dialog was replaced by draft, submit, approve and execute over HTTP under the rule version of the release step; the registers were read by SQL",
+   "decision": "QĐ-11",
+   "reason": null
+  },
+  {
+   "id": "REL-RULE",
+   "kind": "release",
+   "class": "run",
+   "http": "PASS (adapter)",
+   "partial": "the screens of the runbook (sections 2 and 3: \"Tạo bản thay thế\", the buttons) are for browser.cjs",
+   "adapter": "the database held no published rule version: the version of the state \"right after deployment\" (the 7 old actions) was published first, by qt and qt2",
+   "decision": "QĐ-11",
+   "reason": null
+  }
+ ]
+}

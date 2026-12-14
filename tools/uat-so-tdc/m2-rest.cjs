@@ -92,6 +92,8 @@ module.exports = (C, H) => {
         const out = await C.governance.act(ctx, other, 'SUSPEND_INITIAL', { number: `55b-${uniq()}/QĐ-TĐC`, until: 'submitted' });
         const last = out.submit ?? out.draft;
         s.check('a case under investigation that already has an entry in force: the suspension action is refused at submission (AC-98)', refused(last), C.governance.answers(out));
+        const held = (await ctx.q.one(`SELECT "code" FROM "stay_entries" WHERE "caseId" = $1`, [other])).code;
+        s.check(`and that refusal carries the code of the entry in force (${held}) (AC-98)`, String(last.text).includes(held), String(last.text).slice(0, 400));
         if (out.requestId) await ctx.pg.query(`DELETE FROM "case_action_requests" WHERE "id" = $1`, [out.requestId]);
       });
       s.check('the register still holds R-VA-2BC only for this case', (await ctx.q.count(`SELECT count(*) n FROM "stay_entries" WHERE "caseId" = $1 AND "register"::text = 'SUSPENSION'`, [caseId])) === 1);
@@ -107,7 +109,9 @@ module.exports = (C, H) => {
     partial: 'the dialog and the two history tabs are screens',
     run: async (s, ctx) => {
       s.adapter('an own copy of R-DO-1 / VV-DO-1; the reports of step 4 were read by so-sanh-bao-cao.cjs as the second administrator (all reports, T1, 2026, monthly package 12/2026); history and audit were read by SQL');
-      const { entry, incident } = await linked(ctx, 'M2-0427', { D: '2030-01-01' });
+      // The copy carries what R-DO-1 carries: a computed limitation day follows from the offence and the day it happened
+      // (BR-34 takes them from the record again when the restoration is cancelled).
+      const { entry, incident } = await linked(ctx, 'M2-0427', { severity: 'NGHIEM_TRONG', occurredOn: '2017-02-14', D: '2027-02-14' });
       const rows = () => ctx.q.count(`SELECT count(*) n FROM "incident_status_history" WHERE "incidentId" = $1`, [incident.id]);
       const n = await rows();
       const fileA = path.join(J.LOG_DIR, 'reports-0427-A.json');
@@ -411,7 +415,7 @@ module.exports = (C, H) => {
       const n0 = await entryCount(cli.q);
       await cli.pg.query(`UPDATE "incidents" SET "status" = 'TAM_DINH_CHI' WHERE "id" = $1`, [A]);
       await cli.pg.query(`UPDATE "incidents" SET "status" = 'DA_GIAI_QUYET' WHERE "id" = $1`, [B]);
-      const of = (id) => cli.q.many(`SELECT "code", "status"::text AS status, "source"::text AS source, "divergesFromRecord" AS diverges FROM "stay_entries" WHERE "incidentId" = $1`, [id]);
+      const of = (id) => cli.q.many(`SELECT "code", "status"::text AS status, "source"::text AS source FROM "stay_entries" WHERE "incidentId" = $1`, [id]);
       s.check('before the load: A has no entry, B\'s entry is still in force', (await of(A)).length === 0 && (await of(B)).filter((e) => e.status === 'ACTIVE').length === 1);
       const dry = await J.napSo(cli.db, []);
       s.check('the dry run says 1 entry and writes nothing', toCreate(dry.out) === 1 && (await entryCount(cli.q)) === n0, dry.out.slice(0, 500));
@@ -421,7 +425,16 @@ module.exports = (C, H) => {
       s.check('A has exactly one entry in force, source "Dữ liệu cũ"', a.length === 1 && a[0].status === 'ACTIVE' && a[0].source === 'LEGACY', a);
       const b = (await of(B))[0];
       s.check(`the run lists the entry of B (${b.code}) under "Lệch với hồ sơ gốc"`, /Lệch với hồ sơ gốc: [1-9]/.test(real.out) && real.out.includes(b.code), real.out.slice(-700));
-      s.check('the entry of B carries the flag "Lệch với hồ sơ gốc"', b.diverges === true, b);
+      // The flag is judged on the record when the register is read (nothing is stored): it is read as a screen reads it.
+      const server = await J.server({ db: cli.db, port: CLI_PORT, name: 'cli' });
+      try {
+        await L.ensureAuthz(L.api(server.base), await server.token('qt'), await server.token('qt2'));
+        const list = await server.call('qt', 'GET', `/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT&tk=${encodeURIComponent(`ma~${b.code}`)}`);
+        const row = (data(list).items ?? []).find((x) => x.code === b.code);
+        s.check('the entry of B carries the flag "Lệch với hồ sơ gốc" in the register', row?.divergesFromRecord === true, row ? [row.code, row.status, row.divergesFromRecord] : said(list));
+      } finally {
+        server.stop();
+      }
       s.check('B stays "Đã giải quyết"', (await cli.q.one(`SELECT "status"::text AS status FROM "incidents" WHERE "id" = $1`, [B])).status === 'DA_GIAI_QUYET');
       const again = await J.napSo(cli.db, []);
       s.check('the next run creates 0; the total rose by exactly 1', toCreate(again.out) === 0 && (await entryCount(cli.q)) === n0 + 1, [n0, await entryCount(cli.q)]);
@@ -529,7 +542,9 @@ module.exports = (C, H) => {
         one('STAY_ENTRY_DELETED', of('STAY_ENTRY_DELETED'));
         one('the change of the setting', rows.filter((r) => String(r.metadata).includes('HAN_HUY_PHUC_HOI_NGAY')), 'qt');
         s.check('the refused call left no "done" row', rows.filter((r) => r.userId === L.userId('kq')).length === 0, rows.filter((r) => r.userId === L.userId('kq')));
-        s.check('no audit row holds either marker string', (await ctx.q.count(`SELECT count(*) n FROM "audit_logs" WHERE "metadata"::text LIKE '%ZXQ-%'`)) === 0);
+        // The two strings of the DATA column, in the whole log. Not the prefix alone: another scenario names a case
+        // "ZXQ-THUONG-..." and the case log keeps names.
+        s.check('no audit row holds either marker string', (await ctx.q.count(`SELECT count(*) n FROM "audit_logs" WHERE strpos("metadata"::text, 'ZXQ-NOIDUNG-KIEMTRA') > 0 OR strpos("metadata"::text, 'ZXQ-BICAN') > 0`)) === 0);
         ctx.labels.entry = { 'SDC-08-10': main };
         await M.runDbAssert(s, ctx, tc.db_assert);
         await M.runAuditAssert(s, ctx, tc.audit_assert);
@@ -623,6 +638,15 @@ module.exports = (C, H) => {
     }
     return ctx.perf;
   }
+  const perfSql = async (sql) => {
+    const pg = await L.connect(PERF.url);
+    try {
+      await pg.query(sql);
+    } finally {
+      await pg.end();
+    }
+  };
+  const PERF_UNDO = `DELETE FROM "user_teams" WHERE "teamId" = 'm73-t2' AND "userId" = (SELECT "id" FROM "users" WHERE "username" = 'm73_tt1')`;
   const perfCount = async () => {
     const pg = await L.connect(PERF.url);
     try {
@@ -638,6 +662,10 @@ module.exports = (C, H) => {
     run: async (s, ctx, tc) => {
       s.adapter('the set of 5,000 is the database of Task 104 (gieo-du-lieu.cjs --5000), its account m73_tt1 stands for tt1, the server runs from source instead of a build');
       await perfServer(ctx);
+      // Precondition "tt1 sees at least 2,000 entries": the officer of that database leads one team, which holds 1,938.
+      s.adapter('m73_tt1 leads one team of 1,938 entries there: it was added to the second team for the measure, so that the precondition of 2,000 visible entries holds');
+      await perfSql(`INSERT INTO "user_teams" ("userId", "teamId", "isLeader") SELECT "id", 'm73-t2', true FROM "users" WHERE "username" = 'm73_tt1' ON CONFLICT DO NOTHING`);
+      ctx.cleanups.push(() => void perfSql(PERF_UNDO).catch(() => {}));
       const get = await perfSession(ctx, 'tt1');
       const held = (await perfCount()).n;
       s.check('the database holds at least 5,000 entries', held >= 5000, held);
@@ -673,6 +701,7 @@ module.exports = (C, H) => {
       }
       fs.mkdirSync(J.LOG_DIR, { recursive: true });
       fs.writeFileSync(path.join(J.LOG_DIR, 'perf-1001.json'), JSON.stringify(report, null, 1));
+      await perfSql(PERF_UNDO);
     },
   };
 
@@ -692,12 +721,12 @@ module.exports = (C, H) => {
   SC['SDC-10-03'] = {
     skipBlocks: true,
     run: async (s, ctx) => {
-      s.adapter('the run of the calculator over 5,000 entries and its time are the performance spec on PostgreSQL (stay-performance.database.spec.ts, "bell calculator"), since the job has no door; the levels and the cards are read over HTTP on the database of Task 104 as m73_ld');
+      s.adapter('the run of the calculator over 5,000 entries and its time are the performance spec on PostgreSQL (stay-performance.database.spec.ts, "bell calculator"), since the job has no door; the levels and the cards are read over HTTP on the database of Task 104 as its administrator m73_qt (m73_ld leads one team only there, the leader of the scenario sees every unit)');
       const spec = await J.run({ db: PERF, cwd: L.BACKEND, args: [path.join(L.BACKEND, 'node_modules/jest/bin/jest.js'), 'stay-performance.database', '-t', 'bell calculator', '--no-coverage', '--runInBand'], env: { DYN_REPORTS_DATABASE_URL: 'postgresql://postgres:postgres@127.0.0.1:5433/pc02_dynamic_reports_test', UAT_FAKE_NOW: undefined, FORCE_COLOR: '0', NODE_OPTIONS: '--max-old-space-size=8192' }, timeoutMs: 900_000 });
       const passed = Number(/Tests:[^\n]*?(\d+) passed/.exec(spec.out)?.[1] ?? 0);
       s.check('one run over 5,000 entries ends within 60 s and tells each person once (the two cases of the spec)', spec.code === 0 && passed >= 2, spec.out.slice(-1200));
       await perfServer(ctx);
-      const get = await perfSession(ctx, 'ld');
+      const get = await perfSession(ctx, 'qt');
       const { sample } = await perfCount();
       const wrong = [];
       for (const e of sample) {
@@ -716,7 +745,7 @@ module.exports = (C, H) => {
           const query = new URLSearchParams({ register: 'SUSPENSION', recordKind });
           for (const [k, v] of Object.entries(card.filter)) for (const one of [v].flat()) query.append(k, String(one));
           const client = L.api(ctx.perf.base);
-          const token = (await client.login('m73_ld', L.readAccounts(PERF.name).password)).token;
+          const token = (await client.login('m73_qt', L.readAccounts(PERF.name).password)).token;
           const res = await fetch(`${ctx.perf.base}/stay-register/export/list?${query}`, { headers: { Authorization: `Bearer ${token}` } });
           const ExcelJS = L.fromBackend('exceljs');
           const book = new ExcelJS.Workbook();

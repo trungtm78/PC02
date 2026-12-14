@@ -140,10 +140,15 @@ module.exports = (C, H) => {
     await governed(ctx, async () => {
       const va = (await ctx.q.caseOf('VA-2BC')).id;
       const dc = (await ctx.q.caseOf('VA-DC-1')).id;
+      // The named set puts both cases in the phase INITIAL, which no action of the system leaves on a suspended or a
+      // discontinued case (every suspension and discontinuation action ends in no phase): set as the system would.
+      s.adapter('VA-2BC and VA-DC-1 of the named set carry the investigation phase INITIAL, a state no action produces on a suspended or discontinued case; the phase was cleared for the two submissions and put back');
+      const phases = await ctx.q.many(`SELECT "id", "investigationPhase"::text AS phase FROM "cases" WHERE "id" = ANY($1)`, [[va, dc]]);
+      await ctx.pg.query(`UPDATE "cases" SET "investigationPhase" = NULL WHERE "id" = ANY($1)`, [[va, dc]]);
       const made = [];
       for (const [caseId, code, number, legalBasis, payload] of [
         [va, 'DISCONTINUE_SUSPENDED', '13/QĐ-ĐC', 'hành vi không cấu thành tội phạm', { register: { reasonCodes: otherThanExpiry() } }],
-        [dc, 'RESTORE_DISCONTINUED', '11/QĐ-PH', 'có căn cứ mới', { deadlineFacts: { restoration: '2026-12-10', gravity: 'IT_NGHIEM_TRONG' } }],
+        [dc, 'RESTORE_DISCONTINUED', '11/QĐ-PH', 'có căn cứ mới', { deadlineFacts: { restoration: { date: '2026-12-10', quality: 'VERIFIED', sourceReferenceIds: [] }, gravity: 'IT_NGHIEM_TRONG' } }],
       ]) {
         const out = await act(ctx, caseId, code, { number, legalBasis, payload, until: 'submitted' });
         const state = out.requestId ? (await ctx.q.one(`SELECT "status"::text AS status FROM "case_action_requests" WHERE "id" = $1`, [out.requestId])).status : null;
@@ -152,6 +157,7 @@ module.exports = (C, H) => {
       }
       // The named cases are left as found: the two requests of this check are removed.
       await ctx.pg.query(`DELETE FROM "case_action_requests" WHERE "id" = ANY($1)`, [made]);
+      for (const c of phases) await ctx.pg.query(`UPDATE "cases" SET "investigationPhase" = $2 WHERE "id" = $1`, [c.id, c.phase]);
     });
   };
 };

@@ -94,6 +94,13 @@ async function open(base) {
       many(`SELECT h."fromStatus"::text AS "from", h."toStatus"::text AS "to" FROM "incident_status_history" h JOIN "incidents" i ON i."id" = h."incidentId" WHERE i."code" = $1 ORDER BY h."createdAt", h."id"`, [code]),
   };
   const call = (label, method, url, body) => client.call(tk[label], method, url, body);
+  // An access token lives 15 minutes and a full run is longer: the sessions are renewed while the run goes on.
+  setInterval(async () => {
+    for (const label of Object.keys(L.PEOPLE)) {
+      const again = await client.login(L.username(label), accounts.password).catch(() => null);
+      if (again?.token) tk[label] = again.token;
+    }
+  }, 6 * 60_000).unref();
   return { db, pg, client, who, tk, now, authz, call, q, accounts, base };
 }
 
