@@ -60,7 +60,7 @@ File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts
 | QĐ-4 | `check:quick` đỏ ở ca giao diện không thuộc lượt này (`TrackingPage.test.tsx` hết hạn `waitFor`, `configuration-editors.test.tsx` quá 20 giây, `StatusDashboardPage.test.tsx`) khi máy đang chạy nhiều tác tử hoặc bộ kiểm khác cùng lúc | Chạy riêng từng tệp: 60/60, 8/8 và 18/18 đạt; nhánh không sửa các màn đó | Không sửa ca kiểm, không nới hạn; chạy lại toàn bộ trên cây yên ở checkpoint mốc 1, còn đỏ thì điều tra tiếp | Checkpoint M1 | Một lỗi thật bị coi là do tải | Đối chiếu lại ở lượt chạy đầy đủ của mốc 1 |
 
 ## Trạng thái test
-Full suite (mốc 1, 14/12): backend 14.817 ca, 14.535 đạt, 6 đỏ đã xử lý (5 cần CSDL riêng, 1 ca hẹn giờ đã sửa), 276 bỏ qua · frontend 7.818 ca, 7.814 đạt, 4 đỏ do tải (chạy riêng 79/79) | Patch coverage: theo từng task | Test fail: không còn lỗi thật | Chưa chạy: legal-workflow.private-db/http (cổng 55441)
+Full suite (mốc 1, 14/12): backend 14.817 ca, 14.535 đạt, 6 đỏ đã xử lý (5 cần CSDL riêng, 1 ca hẹn giờ đã sửa), 276 bỏ qua · frontend 7.818 ca, 7.814 đạt, 4 đỏ do tải (chạy riêng 79/79) | Patch coverage: theo từng task | Test fail: không còn lỗi thật | Quản trị Vụ án (bản sao tạm trên cổng 5433 thay 55441): 32/32 đạt sau `68dba671`
 
 ## Nợ kỹ thuật / rủi ro
 - Ca hẹn giờ có sẵn trên `main`: `processing-results.database.spec.ts` đỏ từ sau 11/12/2026 (ngày viết cứng), nên cổng CSDL trên CI của `main` sẽ đỏ ở lần đẩy kế tiếp; đã sửa trên nhánh này ở `def3ed38` (cherry-pick nếu cần merge việc khác trước).
