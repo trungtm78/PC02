@@ -3,6 +3,7 @@ import { withTeams } from '../admin/admin.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { scopeTeamIds } from '../common/utils/scope-filter.util';
 import type { PrismaService } from '../prisma/prisma.service';
+import { stayCaseMask } from './stay-case-mask';
 import { unitChoosable } from './stay-entry-command.service';
 import { registerSubjectOf, stayReadWhere } from './stay-entry-query.service';
 
@@ -23,8 +24,9 @@ import { registerSubjectOf, stayReadWhere } from './stay-entry-query.service';
  *
  * `officers`, in the shape of `GET /admin/users` plus `isActive`: the active members of those units, the person
  * themself, and the custody officers of the entries the person can read (by `stayReadWhere`, so a filter never misses
- * the officer of a readable entry, even one whose account is locked: the form offers the active ones). For a reach
- * without limit, every active account too.
+ * the officer of a readable entry, even one whose account is locked: the form offers the active ones; an entry whose
+ * case hides the officer from the reader gives none). For a reach without limit, every active account too. Of each
+ * officer's teams, only those within the reach are named.
  */
 export async function stayChoices(
   db: PrismaService,
@@ -34,7 +36,7 @@ export async function stayChoices(
   may: { canCreate: boolean; canEdit: boolean },
 ) {
   const reached = scopeTeamIds(scope, 'read', registerSubjectOf(register));
-  const [teams, readable] = await Promise.all([
+  const [teams, readable, mask] = await Promise.all([
     db.team.findMany({
       where: {
         status: 'ACTIVE',
@@ -45,6 +47,7 @@ export async function stayChoices(
       orderBy: [{ level: 'asc' }, { order: 'asc' }, { name: 'asc' }],
     }),
     stayReadWhere(db, { id: actorId }, register),
+    stayCaseMask(db, actorId, register),
   ]);
   const members = reached && {
     userTeams: { some: { teamId: { in: teams.map((team) => team.id) } } },
@@ -53,7 +56,11 @@ export async function stayChoices(
     where: {
       OR: [
         { isActive: true, ...members },
-        { stayEntriesInCustody: { some: readable } },
+        {
+          stayEntriesInCustody: {
+            some: { AND: [readable, mask.visible(['custodyOfficerId'])] },
+          },
+        },
         { id: actorId },
       ],
     },
@@ -64,6 +71,7 @@ export async function stayChoices(
       username: true,
       isActive: true,
       userTeams: {
+        ...(reached && { where: { teamId: { in: reached } } }),
         select: {
           isLeader: true,
           team: { select: { id: true, name: true, wardId: true } },

@@ -37,7 +37,11 @@ if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
 
 interface Choices {
   units: { id: string; writable: boolean }[];
-  officers: { id: string; isActive: boolean }[];
+  officers: {
+    id: string;
+    isActive: boolean;
+    teams: { teamId: string }[];
+  }[];
 }
 
 run('The choices of the stay registers are bounded by the read reach', () => {
@@ -158,6 +162,7 @@ run('The choices of the stay registers are bounded by the read reach', () => {
       ['teamless', null],
       // Reads only their own entries and keeps none yet.
       ['fresh', null],
+      ['both', 'T1'],
     ] as const) {
       id[who] = (
         await db.user.create({
@@ -175,6 +180,8 @@ run('The choices of the stay registers are bounded by the read reach', () => {
           data: { userId: id[who], teamId: id[teamKey] },
         });
     }
+
+    await db.userTeam.create({ data: { userId: id.both, teamId: id.T2 } });
 
     const grant = (
       who: string,
@@ -300,6 +307,7 @@ run('The choices of the stay registers are bounded by the read reach', () => {
     expect(await offered('tree')).toEqual({
       units: ['T1 writable', 'T1child'],
       officers: [
+        'both',
         'gone locked',
         'junior',
         'leader',
@@ -322,6 +330,33 @@ run('The choices of the stay registers are bounded by the read reach', () => {
     });
   });
 
+  it('names of each officer only the teams within the reach', async () => {
+    const teamsOf = async (who: string) => {
+      const res = await request(app.getHttpServer() as App)
+        .get('/stay-register/choices?register=SUSPENSION')
+        .set('x-user', id[who])
+        .expect(200);
+      return Object.fromEntries(
+        (res.body as Choices).officers
+          .filter((officer) => name[officer.id])
+          .map((officer) => [
+            name[officer.id],
+            officer.teams.map((team) => name[team.teamId]).sort(),
+          ]),
+      );
+    };
+    // `lent` is of team 2 and keeps an entry of team 1; `both` is of team 1 and team 2.
+    expect(await teamsOf('tree')).toMatchObject({
+      lent: [],
+      both: ['T1'],
+      junior: ['T1child'],
+    });
+    expect(await teamsOf('leader')).toMatchObject({
+      lent: ['T2'],
+      both: ['T1', 'T2'],
+    });
+  });
+
   it.each(['leader', 'admin'])(
     'read without limit (%s): every working unit and every account',
     async (who) => {
@@ -333,6 +368,7 @@ run('The choices of the stay registers are bounded by the read reach', () => {
       ]);
       expect(officers).toEqual([
         'admin',
+        'both',
         'cb2',
         'fresh',
         'gone locked',

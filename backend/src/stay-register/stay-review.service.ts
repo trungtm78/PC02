@@ -25,6 +25,7 @@ import {
   assertFieldsFilled,
   assertKnownDirectoryEntry,
 } from './stay-entry.rules';
+import { stayCaseMask } from './stay-case-mask';
 import { StayLimitationService } from './stay-limitation.service';
 import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
 import {
@@ -189,7 +190,19 @@ export class StayReviewService {
       const reviewedOn = input.reviewedOn
         ? new Date(`${input.reviewedOn}T00:00:00.000Z`)
         : today;
-      assertReviewDate(reviewedOn, entry.decisionDate, today);
+      const mask = await stayCaseMask(
+        this.prisma,
+        actor.id,
+        entry.register,
+        [entry.caseId],
+        tx,
+      );
+      assertReviewDate(
+        reviewedOn,
+        entry.decisionDate,
+        today,
+        !mask.hides(entry.caseId, 'decisionDate'),
+      );
       const conclusionId = trimmed(input.conclusionId);
       assertFieldsFilled({ conclusionId }, ['conclusionId']);
       const conclusion = await tx.directory.findFirst({

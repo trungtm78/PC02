@@ -392,23 +392,18 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
         firstName: 'leader',
         lastName: tag,
         isActive: true,
-        teams: expect.arrayContaining([
+        // The leader is of team B too, which this person does not reach.
+        teams: [
           {
             teamId: id.A,
             teamName: `${tag} A`,
             isLeader: true,
             laDiaBan: false,
           },
-          {
-            teamId: id.B,
-            teamName: `${tag} B`,
-            isLeader: false,
-            laDiaBan: false,
-          },
-        ]) as unknown,
+        ],
       });
       expect(officers.find((o) => o.id === id.wardOfficer)).toMatchObject({
-        teams: [{ teamId: id.police, laDiaBan: true }],
+        teams: [],
       });
     });
 

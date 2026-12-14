@@ -57,6 +57,16 @@ export interface ResolveHandoffInput extends ReceiptInput {
   expectedAggregateUpdatedAt: string;
   reason?: string;
 }
+/** A grant in force on a case that lets its holder read the case's restricted fields. */
+const sensitiveGrantOf = (actorId: string) =>
+  ({
+    granteeId: actorId,
+    revokedAt: null,
+    startsAt: { lte: new Date() },
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    capabilities: { array_contains: ['read_sensitive'] },
+  }) satisfies Prisma.CaseGovernanceGrantWhereInput;
+
 @Injectable()
 export class CaseGovernanceService {
   constructor(private readonly prisma: PrismaService) {}
@@ -367,15 +377,26 @@ export class CaseGovernanceService {
     if (await this.hasCapability(tx, actor.actorId, 'read_sensitive'))
       return true;
     return !!(await tx.caseGovernanceGrant.findFirst({
-      where: {
-        caseId,
-        granteeId: actor.actorId,
-        revokedAt: null,
-        startsAt: { lte: new Date() },
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        capabilities: { array_contains: ['read_sensitive'] },
-      },
+      where: { caseId, ...sensitiveGrantOf(actor.actorId) },
     }));
+  }
+
+  /** `hasSensitiveAccess` for many cases at once: those of `caseIds` whose restricted fields the person may read. */
+  async casesWithSensitiveAccess(
+    tx: Tx,
+    caseIds: readonly string[],
+    actor: ActorContext,
+  ): Promise<Set<string>> {
+    if (await this.hasCapability(tx, actor.actorId, 'read_sensitive'))
+      return new Set(caseIds);
+    const grants = await tx.caseGovernanceGrant.findMany({
+      where: {
+        caseId: { in: [...caseIds] },
+        ...sensitiveGrantOf(actor.actorId),
+      },
+      select: { caseId: true },
+    });
+    return new Set(grants.map((grant) => grant.caseId));
   }
   private async serializeGovernance<T>(
     tx: Tx,

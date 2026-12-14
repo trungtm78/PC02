@@ -28,6 +28,7 @@ import {
   registerSubjectOf,
   stayReadWhere,
 } from './stay-entry-query.service';
+import { stayCaseMask, type StayCaseMask } from './stay-case-mask';
 import {
   assertCanDelete,
   assertDecisionDateNotFuture,
@@ -270,6 +271,35 @@ function sameValue(a: unknown, b: unknown): boolean {
     );
   }
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The cells that tell two entries of the same decision apart from others (`duplicateKey`). */
+export const DUPLICATE_CELLS = [
+  'decisionNumber',
+  'decisionDate',
+  'assignedTeamId',
+] as const;
+
+/**
+ * A form read under the case's mask sends the hidden cells back blank: those are not written. A value for a cell the
+ * person may not read is refused, as the case screen refuses it, whatever the value (an answer that told a right guess
+ * from a wrong one would reveal the cell).
+ */
+function withoutHidden(
+  given: Partial<EntryValues>,
+  mask: StayCaseMask,
+  caseId: string | null,
+): Partial<EntryValues> {
+  const kept = { ...given };
+  for (const field of ENTRY_FIELDS) {
+    if (!(field in kept) || !mask.hides(caseId, field)) continue;
+    const value = kept[field];
+    const blank = value === null || (Array.isArray(value) && !value.length);
+    if (!blank)
+      throw new ForbiddenException(`Protected native field write: ${field}`);
+    delete kept[field];
+  }
+  return kept;
 }
 
 /** A cell for a history row: a day as `YYYY-MM-DD`, nothing as SQL NULL. */
@@ -675,7 +705,17 @@ export class StayEntryCommandService {
       if (!sameRecordLink(lockedLink, entry)) refuseChangedEntry(entry);
       assertSameStamp(entry, input.expectedUpdatedAt);
 
-      const given = givenValues(input);
+      const given = withoutHidden(
+        givenValues(input),
+        await stayCaseMask(
+          this.prisma,
+          actor.id,
+          entry.register,
+          [entry.caseId],
+          tx,
+        ),
+        entry.caseId,
+      );
       const changed = ENTRY_FIELDS.filter(
         (field) => field in given && !sameValue(given[field], entry[field]),
       );
@@ -1191,6 +1231,7 @@ async function refuseDuplicate(
       decisionDate: true,
       assignedTeamId: true,
       status: true,
+      caseId: true,
     },
     orderBy: { createdAt: 'asc' },
   });
@@ -1209,7 +1250,19 @@ async function refuseDuplicate(
     register,
     same.map((c) => c.id),
   );
-  const visible = same.find((c) => readable.has(c.id));
+  const mask = await stayCaseMask(
+    prisma,
+    reader.id,
+    register,
+    same.map((c) => c.caseId),
+    tx,
+  );
+  // An entry that hides one of the matching cells is not named: naming it would confirm the hidden value.
+  const visible = same.find(
+    (c) =>
+      readable.has(c.id) &&
+      !DUPLICATE_CELLS.some((cell) => mask.hides(c.caseId, cell)),
+  );
   throw new StayRuleError(
     STAY_ERROR.DUPLICATE_DECISION,
     visible ? { entryId: visible.id, code: visible.code } : { visible: false },

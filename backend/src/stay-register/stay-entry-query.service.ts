@@ -12,8 +12,10 @@ import {
 } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { allColumnTerms } from '../cases/governance/case-policy-search';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
-import { docThe, noiVaoWhere } from '../common/tim-kiem/dieu-kien';
+import { docThe, KHOA_TAT_CA, noiVaoWhere } from '../common/tim-kiem/dieu-kien';
+import type { TruongTimKiem } from '../common/tim-kiem/sinh/sinh-tim-kiem';
 import { KHAI_TIM_KIEM_SO_TAM_DINH_CHI } from '../common/tim-kiem/khai/so-tam-dinh-chi.khai';
 import { buildListOrderBy } from '../common/utils/list-sort.util';
 import type { RecordSubject } from '../common/utils/precise-scope';
@@ -27,6 +29,7 @@ import {
   todayInVietnam,
   type AlertThresholds,
 } from './alert-level';
+import { stayCaseMask, type StayCaseMask } from './stay-case-mask';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { readStaySettings } from './stay-settings';
@@ -327,15 +330,8 @@ export interface StayListPage {
 const DETAIL_RELATIONS = {
   accused: { orderBy: { position: 'asc' } },
   incident: { select: { id: true, code: true, name: true, deletedAt: true } },
-  // `fieldDefinitionVersionId`: what the case restricts of its own header is applied before it travels.
   case: {
-    select: {
-      id: true,
-      caseCode: true,
-      name: true,
-      deletedAt: true,
-      fieldDefinitionVersionId: true,
-    },
+    select: { id: true, caseCode: true, name: true, deletedAt: true },
   },
   crime: { select: { articleNo: true, name: true } },
   fileStatus: { select: { name: true } },
@@ -543,6 +539,42 @@ async function filterConditions(
   return conditions;
 }
 
+/** The cell a search tag matches on: its column, or the relation it looks through. */
+const cellOf = (field: TruongTimKiem): string =>
+  field.quanHe ?? (field.cot as string);
+
+/** Every cell the search looks at. */
+const SEARCHED_CELLS: readonly string[] =
+  KHAI_TIM_KIEM_SO_TAM_DINH_CHI.truong.map(cellOf);
+
+/**
+ * The cells the filters of `query` match on. A filter on a value is a reading of it: an entry that hides the cell from
+ * the reader is matched by neither side of the filter.
+ */
+function filteredCells(query: StayListQuery): string[] {
+  const asked: [boolean, string][] = [
+    [!!query.severity?.length, 'severity'],
+    [!!query.crimeId?.length, 'crimeId'],
+    [
+      !!query.assignedTeamId?.length || query.noTeam !== undefined,
+      'assignedTeamId',
+    ],
+    [
+      !!query.custodyOfficerId?.length || query.officerMissing !== undefined,
+      'custodyOfficerId',
+    ],
+    [!!query.decisionDateFrom || !!query.decisionDateTo, 'decisionDate'],
+    [
+      !!query.limitationEndsFrom ||
+        !!query.limitationEndsTo ||
+        query.limitationUncomputed !== undefined ||
+        !!query.alertLevel?.length,
+      'limitationEndsOn',
+    ],
+  ];
+  return asked.filter(([filtered]) => filtered).map(([, cell]) => cell);
+}
+
 /**
  * What the cards of the list stand for (AC-04): clicking a card sets these filters of the list to the card's and
  * leaves every other filter and search tag as it is. Absent from a card is "not filtered" (for `archived`, the live
@@ -619,13 +651,75 @@ export class StayEntryQueryService {
     query: StayListQuery,
     now: Date = new Date(),
   ): Promise<Prisma.StayEntryWhereInput> {
-    return this.whereWithin(
-      await stayReadWhere(this.prisma, reader, query.register),
-      await this.search.dieuKien(query),
+    return (await this.listCondition(reader, query, now)).where;
+  }
+
+  /** `listWhere` with the mask it was built with, which the list also orders by. */
+  private async listCondition(
+    reader: StayReader,
+    query: StayListQuery,
+    now: Date,
+  ): Promise<{ mask: StayCaseMask; where: Prisma.StayEntryWhereInput }> {
+    const readable = await stayReadWhere(this.prisma, reader, query.register);
+    const mask = await stayCaseMask(this.prisma, reader.id, query.register);
+    const where = await this.whereWithin(
+      readable,
+      mask,
+      await this.searchConditions(query, mask),
       query,
       now,
       async () => (await readStaySettings(this.prisma)).alertThresholds,
     );
+    return { mask, where };
+  }
+
+  /**
+   * The search tags of `query` as conditions. Where the reader may not see a cell of a case's entries, a tag on that
+   * cell does not match them, and "all columns" matches them column by column, by what the reader may see.
+   */
+  private async searchConditions(
+    query: StayListQuery,
+    mask: StayCaseMask,
+  ): Promise<Record<string, unknown>[]> {
+    // Read first either way: an unknown key or an unreadable value is a 400.
+    const plain = await this.search.dieuKien(query);
+    if (mask.casesHiding(SEARCHED_CELLS).length === 0) return plain;
+
+    const conditions: Record<string, unknown>[] = [];
+    for (const { key, giaTri } of docThe(
+      query.tk,
+      KHAI_TIM_KIEM_SO_TAM_DINH_CHI,
+    )) {
+      const own = await this.search.dieuKien({
+        tk: giaTri.map((value) => `${key}~${value}`),
+      });
+      if (key !== KHOA_TAT_CA) {
+        const field = KHAI_TIM_KIEM_SO_TAM_DINH_CHI.truong.find(
+          (truong) => truong.key === key,
+        )!;
+        conditions.push({ AND: [...own, mask.visible([cellOf(field)])] });
+        continue;
+      }
+      conditions.push({
+        OR: [
+          { AND: [...own, mask.visible(SEARCHED_CELLS)] },
+          ...mask.groupsHiding(SEARCHED_CELLS).map(({ caseIds, hidden }) => {
+            const terms = giaTri.flatMap((value) =>
+              allColumnTerms(KHAI_TIM_KIEM_SO_TAM_DINH_CHI, value, (field) =>
+                hidden.has(cellOf(field)),
+              ),
+            );
+            return {
+              AND: [
+                { caseId: { in: caseIds } },
+                terms.length ? { OR: terms } : { id: { in: [] } },
+              ],
+            };
+          }),
+        ],
+      });
+    }
+    return conditions;
   }
 
   /**
@@ -634,6 +728,7 @@ export class StayEntryQueryService {
    */
   private async whereWithin(
     readable: Prisma.StayEntryWhereInput,
+    mask: StayCaseMask,
     search: readonly Record<string, unknown>[],
     query: StayListQuery,
     now: Date,
@@ -642,6 +737,7 @@ export class StayEntryQueryService {
     const where: Prisma.StayEntryWhereInput = {
       AND: [
         readable,
+        mask.visible(filteredCells(query)),
         ...(await filterConditions(query, async (levels) =>
           alertLevelWhere(levels, todayInVietnam(now), await thresholds()),
         )),
@@ -664,7 +760,8 @@ export class StayEntryQueryService {
     now: Date = new Date(),
   ): Promise<StayListStats> {
     const readable = await stayReadWhere(this.prisma, reader, query.register);
-    const search = await this.search.dieuKien(query);
+    const mask = await stayCaseMask(this.prisma, reader.id, query.register);
+    const search = await this.searchConditions(query, mask);
     let settings: Promise<AlertThresholds> | undefined;
     const thresholds = () =>
       (settings ??= readStaySettings(this.prisma).then(
@@ -672,7 +769,14 @@ export class StayEntryQueryService {
       ));
     const count = async (asked: StayListQuery) =>
       this.prisma.stayEntry.count({
-        where: await this.whereWithin(readable, search, asked, now, thresholds),
+        where: await this.whereWithin(
+          readable,
+          mask,
+          search,
+          asked,
+          now,
+          thresholds,
+        ),
       });
     const others: StayListQuery = { ...query };
     for (const dimension of STAY_CARD_DIMENSIONS) delete others[dimension];
@@ -707,7 +811,7 @@ export class StayEntryQueryService {
     now: Date = new Date(),
   ): Promise<StayListPage> {
     const page = pageOf(query.page);
-    const where = await this.listWhere(reader, query, now);
+    const { mask, where } = await this.listCondition(reader, query, now);
     const orderBy = buildListOrderBy({
       sortBy: query.sortBy,
       sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
@@ -716,16 +820,37 @@ export class StayEntryQueryService {
       nullableFields: NULLABLE_SORT_FIELDS,
       tieBreakField: 'code',
     }) as Prisma.StayEntryOrderByWithRelationInput[];
-    const [items, total] = await Promise.all([
-      this.prisma.stayEntry.findMany({
-        where,
-        select: LIST_ROW_SELECT,
-        orderBy,
-        skip: (page - 1) * STAY_PAGE_SIZE,
-        take: STAY_PAGE_SIZE,
-      }),
+    const sorted =
+      STAY_SORT_FIELDS.find((field) => field === query.sortBy) ??
+      'limitationEndsOn';
+    // Entries that hide the sorted cell take no place in the order (their place would tell the value): they follow
+    // the others, by code.
+    const behind = mask.casesHiding([sorted]);
+    const ahead: Prisma.StayEntryWhereInput = behind.length
+      ? { AND: [where, mask.visible([sorted])] }
+      : where;
+    const [total, aheadTotal] = await Promise.all([
       this.prisma.stayEntry.count({ where }),
+      behind.length ? this.prisma.stayEntry.count({ where: ahead }) : 0,
     ]);
+    const skip = (page - 1) * STAY_PAGE_SIZE;
+    const items = await this.prisma.stayEntry.findMany({
+      where: ahead,
+      select: LIST_ROW_SELECT,
+      orderBy,
+      skip,
+      take: STAY_PAGE_SIZE,
+    });
+    if (behind.length && items.length < STAY_PAGE_SIZE)
+      items.push(
+        ...(await this.prisma.stayEntry.findMany({
+          where: { AND: [where, { caseId: { in: behind } }] },
+          select: LIST_ROW_SELECT,
+          orderBy: { code: 'asc' },
+          skip: Math.max(0, skip - aheadTotal),
+          take: STAY_PAGE_SIZE - items.length,
+        })),
+      );
     return { items, total, page, pageSize: STAY_PAGE_SIZE };
   }
 

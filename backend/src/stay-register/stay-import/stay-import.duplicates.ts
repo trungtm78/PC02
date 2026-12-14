@@ -1,6 +1,8 @@
 import { StayEntryStatus, type Prisma } from '@prisma/client';
 import { boDauTiengViet } from '../../common/utils/chuan-hoa-ten.util';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { stayCaseMask } from '../stay-case-mask';
+import { DUPLICATE_CELLS } from '../stay-entry-command.service';
 import { stayReadWhere } from '../stay-entry-query.service';
 import { decisionNumberKey, duplicateKey } from '../stay-entry.rules';
 import { cutText } from './cell-parsers';
@@ -208,6 +210,7 @@ const CANDIDATE_SELECT = {
   assignedTeamId: true,
   content: true,
   updatedAt: true,
+  caseId: true,
 } satisfies Prisma.StayEntrySelect;
 
 function duplicateOf(
@@ -292,8 +295,28 @@ async function markEntries(
       })
     ).map((entry) => entry.id),
   );
-  for (const [key, same] of matches)
-    firstRows.get(key)!.duplicate = duplicateOf(same, readable);
+  const mask = await stayCaseMask(
+    prisma,
+    actorId,
+    layout.register,
+    [...matches.values()].flat().map((candidate) => candidate.caseId),
+  );
+  for (const [key, same] of matches) {
+    // An entry that hides one of the matching cells is one the person may not be shown for this row.
+    const shown = new Set(
+      same
+        .filter(
+          (candidate) =>
+            readable.has(candidate.id) &&
+            !DUPLICATE_CELLS.some((cell) => mask.hides(candidate.caseId, cell)),
+        )
+        .map((candidate) => candidate.id),
+    );
+    firstRows.get(key)!.duplicate = duplicateOf(
+      same.map((candidate) => mask.apply(candidate)),
+      shown,
+    );
+  }
 }
 
 /** Marks the duplicates of the rows read, within the file and against the register. */

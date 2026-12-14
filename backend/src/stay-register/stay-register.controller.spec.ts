@@ -395,6 +395,14 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     await app.close();
   });
 
+  /** An entry as a service gives it: `caseId` is a column of every entry, and the reply is masked by it. */
+  const entryOf = (register: Register, more: object = {}) => ({
+    id: 'e1',
+    register,
+    caseId: null,
+    ...more,
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     switchedOn = true;
@@ -402,12 +410,15 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     signedIn = { id: 'u-1', role: 'OFFICER', roleId: 'role-1' };
     resolveScope.mockResolvedValue(scope);
     for (const f of Object.values(services)) f.mockResolvedValue({ ok: true });
+    commands.create.mockResolvedValue({ entry: entryOf('SUSPENSION') });
+    commands.update.mockResolvedValue(entryOf('SUSPENSION'));
+    commands.adjustLimitation.mockResolvedValue(entryOf('SUSPENSION'));
     queries.list.mockResolvedValue(listPage([]));
-    queries.detail.mockResolvedValue({ id: 'e1', register: 'SUSPENSION' });
+    queries.detail.mockResolvedValue(entryOf('SUSPENSION'));
   });
 
   const entryIn = (register: Register) =>
-    queries.detail.mockResolvedValue({ id: 'e1', register });
+    queries.detail.mockResolvedValue(entryOf(register));
 
   it.each(ROUTES)(
     '$handler is not there while the switch is off (404), whatever the person holds',
@@ -508,14 +519,12 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     resolveScope.mockResolvedValue(null);
     queries.list.mockResolvedValue(
       listPage([
-        {
-          id: 'e1',
-          register: 'SUSPENSION',
+        entryOf('SUSPENSION', {
           recordKind: 'CASE',
           status: 'ACTIVE',
           limitationMode: 'BY_OCCURRENCE',
           limitationEndsOn: new Date('2000-03-01T00:00:00.000Z'),
-        },
+        }),
       ]),
     );
     const res = await request(http())
@@ -831,11 +840,9 @@ describe('StayRegisterController (HTTP, real guards)', () => {
         .set('User-Agent', 'spec-agent')
         .send(sent);
     const linkedToAnIncident = () =>
-      queries.detail.mockResolvedValue({
-        id: 'e1',
-        register: 'SUSPENSION',
-        incidentId: 'i-1',
-      });
+      queries.detail.mockResolvedValue(
+        entryOf('SUSPENSION', { incidentId: 'i-1' }),
+      );
 
     it('hands the command service the actor, the scope, the id and the decision', async () => {
       held = ['restore:SuspensionEntry', 'edit:Incident'];

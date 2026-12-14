@@ -14,7 +14,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import type { StayRegisterKind } from '@prisma/client';
+import type { StayEntry, StayRegisterKind } from '@prisma/client';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
   RequireAnyPermissions,
@@ -49,7 +49,8 @@ import { StaySettingsChangeDto } from './dto/stay-settings.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
 import { stayChoices } from './stay-choices';
 import { StayEntryCommandService } from './stay-entry-command.service';
-import { describeStayEntry, readableCaseHeader } from './stay-entry-view';
+import { stayCaseMask } from './stay-case-mask';
+import { describeStayEntry, describeStayPage } from './stay-entry-view';
 import {
   registerSubjectOf,
   StayEntryQueryService,
@@ -58,7 +59,7 @@ import {
   STAY_SETTINGS_TRANSACTION,
   StayLimitationService,
 } from './stay-limitation.service';
-import { describeStayRows, stayRowReader } from './stay-list-rows';
+import { stayRowReader } from './stay-list-rows';
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
 
@@ -145,13 +146,13 @@ export class StayRegisterController {
     const scope = scopeOf(req);
     await this.assertHolds(user, query.register, 'read');
     const page = await this.queries.list({ id: user.id }, query);
-    const items = await describeStayRows(
-      page.items,
+    return describeStayPage(
+      page,
       query.register,
       scope,
       this.rowReader(user),
+      await this.maskOf(user, query.register, page.items),
     );
-    return { ...page, items };
   }
 
   /** The numbers of the cards and of the kinds of record, under the list's own condition (AC-04). Before `:id`. */
@@ -182,7 +183,7 @@ export class StayRegisterController {
       entry,
       scope,
       this.rowReader(user),
-      readableCaseHeader(this.prisma, this.governance, user.id),
+      await this.maskOf(user, entry.register, [entry]),
     );
   }
 
@@ -195,7 +196,8 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     await this.assertHolds(user, body.register, 'write');
-    return this.commands.create(actorOf(user, req), scope, body);
+    const result = await this.commands.create(actorOf(user, req), scope, body);
+    return { ...result, entry: await this.shown(user, result.entry) };
   }
 
   @Patch(':id')
@@ -208,7 +210,10 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     await this.assertHoldsOnEntry(user, id, 'edit');
-    return this.commands.update(actorOf(user, req), scope, id, body);
+    return this.shown(
+      user,
+      await this.commands.update(actorOf(user, req), scope, id, body),
+    );
   }
 
   /** What the confirmation of a delete names (AC-70). */
@@ -320,10 +325,13 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     await this.assertHoldsOnEntry(user, id, 'adjustLimitation');
-    return this.commands.adjustLimitation(actorOf(user, req), scope, id, {
-      ...body,
-      kind: 'MANUAL',
-    });
+    return this.shown(
+      user,
+      await this.commands.adjustLimitation(actorOf(user, req), scope, id, {
+        ...body,
+        kind: 'MANUAL',
+      }),
+    );
   }
 
   /** "Không áp dụng thời hiệu", with a reason (BR-09, AC-48). */
@@ -338,10 +346,13 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     await this.assertHoldsOnEntry(user, id, 'adjustLimitation');
-    return this.commands.adjustLimitation(actorOf(user, req), scope, id, {
-      ...body,
-      kind: 'NOT_APPLICABLE',
-    });
+    return this.shown(
+      user,
+      await this.commands.adjustLimitation(actorOf(user, req), scope, id, {
+        ...body,
+        kind: 'NOT_APPLICABLE',
+      }),
+    );
   }
 
   /** "Tính lại theo quy tắc": the date goes back to the rule (BR-09, AC-47). */
@@ -356,10 +367,35 @@ export class StayRegisterController {
   ) {
     const scope = scopeOf(req);
     await this.assertHoldsOnEntry(user, id, 'adjustLimitation');
-    return this.commands.adjustLimitation(actorOf(user, req), scope, id, {
-      expectedUpdatedAt: body.expectedUpdatedAt,
-      kind: 'RECOMPUTE',
-    });
+    return this.shown(
+      user,
+      await this.commands.adjustLimitation(actorOf(user, req), scope, id, {
+        expectedUpdatedAt: body.expectedUpdatedAt,
+        kind: 'RECOMPUTE',
+      }),
+    );
+  }
+
+  /** What `user` may not see of these entries of `register` (the case policy of their cases). */
+  private maskOf(
+    user: { id: string },
+    register: StayRegisterKind,
+    entries: readonly Pick<StayEntry, 'caseId'>[],
+  ) {
+    return stayCaseMask(
+      this.prisma,
+      user.id,
+      register,
+      entries.map((entry) => entry.caseId),
+    );
+  }
+
+  /** An entry as a write replies it: masked like every read of it. */
+  private async shown(
+    user: { id: string },
+    entry: StayEntry,
+  ): Promise<StayEntry> {
+    return (await this.maskOf(user, entry.register, [entry])).apply(entry);
   }
 
   /** What the judging of a row asks the database, for the permissions of `user`. */

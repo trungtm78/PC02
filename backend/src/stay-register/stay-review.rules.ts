@@ -86,6 +86,8 @@ export function assertReviewDate(
   reviewedOn: Date,
   decisionDate: Date | null,
   todayVn: Date,
+  /** False when the reader may not see the decision date: the refusal then does not quote it. */
+  tellDecisionDate = true,
 ): void {
   if (reviewedOn.getTime() > todayVn.getTime())
     throw new StayRuleError(STAY_ERROR.REVIEW_DATE_IN_FUTURE, {
@@ -94,7 +96,9 @@ export function assertReviewDate(
   if (decisionDate !== null && reviewedOn.getTime() < decisionDate.getTime())
     throw new StayRuleError(STAY_ERROR.REVIEW_DATE_BEFORE_DECISION, {
       field: 'reviewedOn',
-      decisionDate: decisionDate.toISOString().slice(0, 10),
+      ...(tellDecisionDate && {
+        decisionDate: decisionDate.toISOString().slice(0, 10),
+      }),
     });
 }
 
