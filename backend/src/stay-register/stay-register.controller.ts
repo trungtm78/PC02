@@ -61,6 +61,7 @@ import {
   StayLimitationService,
 } from './stay-limitation.service';
 import { stayRowReader } from './stay-list-rows';
+import { pendingActionsOf } from './stay-pending-action';
 import type { StayActor } from './stay-register.service';
 import { StayReviewService } from './stay-review.service';
 
@@ -153,6 +154,7 @@ export class StayRegisterController {
       scope,
       this.rowReader(user),
       mask,
+      await pendingActionsOf(this.prisma, page.items),
     );
   }
 
@@ -186,6 +188,8 @@ export class StayRegisterController {
         scope,
         this.rowReader(user),
         await this.maskOf(user, entry.register, [entry]),
+        new Date(),
+        await pendingActionsOf(this.prisma, [entry]),
       )),
       // The other entries of the same decision this person may be warned of (BR-15).
       duplicates: await this.queries.duplicatesOf({ id: user.id }, entry),

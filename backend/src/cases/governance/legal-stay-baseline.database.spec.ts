@@ -23,6 +23,8 @@ import {
 } from '../../stay-register/stay-register.codes';
 import { STAY_DIRECTORY_TYPE } from '../../stay-register/stay-directory-types';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
+import { pendingActionsOf } from '../../stay-register/stay-pending-action';
+import { StayCaseActionService } from '../../stay-register/stay-case-action.service';
 import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { CaseEvidenceGovernanceService } from '../evidence-governance/evidence-governance.service';
 import { CaseConfigurationService } from './case-configuration.service';
@@ -2944,6 +2946,205 @@ run(
           ),
         ).rejects.toThrow('Stay register door unavailable');
         expect(await footprint(caseId)).toEqual(written);
+      });
+
+      describe('what a case waits on, shown on its entry as "Đang chờ duyệt" (AC-35, AC-98, Task 39)', () => {
+        const suspendedCase = async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const file = (code: UsedCode) =>
+            draft(caseId, documentId, code, target.caseId);
+          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          return { caseId, documentId, target, file };
+        };
+        /** The waiting action of the case's suspension entry, as the register's queries read it. */
+        const waiting = async (caseId: string) => {
+          const entry = await scratch.db.stayEntry.findFirstOrThrow({
+            where: { caseId, register: 'SUSPENSION' },
+          });
+          return (await pendingActionsOf(scratch.db, [entry])).get(entry.id);
+        };
+        const suspensionEntry = (caseId: string) =>
+          scratch.db.stayEntry.findFirstOrThrow({
+            where: { caseId, register: 'SUSPENSION' },
+          });
+
+        it('a draft is not waiting; filed, then approved, the entry shows the action and stays ACTIVE', async () => {
+          const { caseId, file } = await suspendedCase();
+          const requestId = await file('RESTORE_SUSPENDED');
+          expect(await waiting(caseId)).toBeUndefined();
+
+          await submit(caseId, requestId);
+          expect(await waiting(caseId)).toEqual({
+            actionCode: 'RESTORE_SUSPENDED',
+            status: 'SUBMITTED',
+            requestId,
+          });
+          await review(caseId, requestId, true);
+          expect(await waiting(caseId)).toMatchObject({
+            actionCode: 'RESTORE_SUSPENDED',
+            status: 'APPROVED',
+          });
+          expect((await suspensionEntry(caseId)).status).toBe('ACTIVE');
+        });
+
+        it('the label goes when the action is rejected: the entry is still ACTIVE', async () => {
+          const { caseId, file } = await suspendedCase();
+          const requestId = await file('RESTORE_SUSPENDED');
+          await submit(caseId, requestId);
+          expect(await waiting(caseId)).toBeDefined();
+
+          await review(caseId, requestId, false);
+          expect(await waiting(caseId)).toBeUndefined();
+          expect((await suspensionEntry(caseId)).status).toBe('ACTIVE');
+        });
+
+        it('the label goes when the action is executed: a restoration closes the entry, REVIEW_EXPIRY keeps it ACTIVE without a label', async () => {
+          const { caseId, file } = await suspendedCase();
+          const expiry = await file('REVIEW_EXPIRY');
+          await submit(caseId, expiry);
+          expect(await waiting(caseId)).toMatchObject({
+            actionCode: 'REVIEW_EXPIRY',
+          });
+          await review(caseId, expiry, true);
+          await execute(caseId, expiry);
+          expect(await waiting(caseId)).toBeUndefined();
+          expect(await suspensionEntry(caseId)).toMatchObject({
+            status: 'ACTIVE',
+            expiryConfirmed: true,
+          });
+
+          const restore = await file('RESTORE_SUSPENDED');
+          await submit(caseId, restore);
+          expect(await waiting(caseId)).toMatchObject({
+            actionCode: 'RESTORE_SUSPENDED',
+          });
+          await review(caseId, restore, true);
+          await execute(caseId, restore);
+          expect(await waiting(caseId)).toBeUndefined();
+          expect((await suspensionEntry(caseId)).status).toBe('RESTORED');
+        });
+
+        it('the newest waiting action is the one shown', async () => {
+          const { caseId, file } = await suspendedCase();
+          const first = await file('REVIEW_EXPIRY');
+          await submit(caseId, first);
+          // Later in time: its `updatedAt` is the later one.
+          const second = await file('RESTORE_SUSPENDED');
+          await submit(caseId, second);
+
+          expect(await waiting(caseId)).toMatchObject({
+            actionCode: 'RESTORE_SUSPENDED',
+            requestId: second,
+          });
+        });
+
+        it('SUSPEND_* is refused at submission while the case holds an ACTIVE suspension entry, and the refusal names the entry (AC-35)', async () => {
+          const { caseId, documentId, target } = await suspendedCase();
+          const entry = await suspensionEntry(caseId);
+          // The case is read as under investigation again while its entry is still ACTIVE.
+          await scratch.db.case.update({
+            where: { id: caseId },
+            data: { status: 'DANG_DIEU_TRA', investigationPhase: 'INITIAL' },
+          });
+          const requestId = await draft(
+            caseId,
+            documentId,
+            'SUSPEND_INITIAL',
+            target.caseId,
+          );
+          const written = await footprint(caseId);
+
+          expect(await refusal(submit(caseId, requestId))).toEqual({
+            code: STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
+            details: [{ entryId: entry.id, code: entry.code }],
+          });
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('DRAFT');
+        });
+      });
+
+      describe('the draft the register hands to a case under legal actions (Task 42, AC-41, AC-43)', () => {
+        const waitingOf = async (caseId: string) => {
+          const entry = await scratch.db.stayEntry.findFirstOrThrow({
+            where: { caseId, register: 'SUSPENSION' },
+          });
+          return (await pendingActionsOf(scratch.db, [entry])).get(entry.id);
+        };
+
+        it('is a REVIEW_EXPIRY drafted by its author under the published rule, with the decision typed; filed and executed it records the expiry on the entry', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          await through(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          const actions = new StayCaseActionService(
+            scratch.db as never,
+            { get: () => legal } as never,
+          );
+
+          const drafted = await actions.draft(
+            caseId,
+            'REVIEW_EXPIRY',
+            {
+              decision: {
+                type: 'REVIEW_EXPIRY',
+                number: `SYNTHETIC-${tag}-EXPIRY`,
+                date: DAY,
+                effectiveDate: EFFECTIVE_DAY,
+                issuer: 'Synthetic authority',
+                signatory: 'Synthetic signatory',
+                legalBasis: 'Khoản 2 Điều 27',
+                sourceDocumentId: documentId,
+              },
+              expirationEvaluation: 'EXPIRED_VERIFIED',
+            },
+            { id: id.author },
+          );
+
+          expect(drafted.actionCode).toBe('REVIEW_EXPIRY');
+          expect(await requestOf(drafted.id)).toMatchObject({
+            caseId,
+            actionCode: 'REVIEW_EXPIRY',
+            status: 'DRAFT',
+            authorId: id.author,
+            ruleVersionId: ruleId,
+          });
+          expect(await waitingOf(caseId)).toBeUndefined();
+          await submit(caseId, drafted.id);
+          expect(await waitingOf(caseId)).toMatchObject({
+            actionCode: 'REVIEW_EXPIRY',
+            requestId: drafted.id,
+          });
+          await review(caseId, drafted.id, true);
+          await execute(caseId, drafted.id);
+          expect(await waitingOf(caseId)).toBeUndefined();
+          expect((await entriesOf(caseId))[0]).toMatchObject({
+            status: 'ACTIVE',
+            expiryConfirmed: true,
+            expiryDecisionNumber: `SYNTHETIC-${tag}-EXPIRY`,
+            expiryReason: 'Khoản 2 Điều 27',
+          });
+        });
+
+        it('a case no published rule names the action for gets no draft: ACTION_NOT_IN_PUBLISHED_RULE', async () => {
+          const { caseId } = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const written = await footprint(caseId);
+          const actions = new StayCaseActionService(
+            scratch.db as never,
+            { get: () => legal } as never,
+          );
+
+          await expect(
+            actions.draft(caseId, 'NO_SUCH_ACTION', {}, { id: id.author }),
+          ).rejects.toMatchObject(notInPublishedRule('NO_SUCH_ACTION'));
+          expect(await footprint(caseId)).toEqual(written);
+          expect(await requestsOf(caseId)).toEqual([]);
+        });
       });
 
       describe('the expiry recorded on the suspension entry (AC-43, BR-12, F1)', () => {

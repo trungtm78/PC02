@@ -3,6 +3,7 @@ import type { DataScope } from '../auth/services/unit-scope.service';
 import type { StayCaseMask } from './stay-case-mask';
 import type { StayEntryDetail, StayListPage } from './stay-entry-query.service';
 import { describeStayRows, type StayRowReader } from './stay-list-rows';
+import type { PendingAction } from './stay-pending-action';
 
 /** The record an entry is about, as its screen names and links it. */
 export interface StaySourceRecord {
@@ -41,7 +42,8 @@ function sourceRecordOf(
 
 /**
  * The answer of `GET /stay-register/entries`: the page the query admitted, each row judged on its stored values (what
- * the commands judge on) and given as the reader may see it.
+ * the commands judge on) and given as the reader may see it. `pending`: the legal action of each row's case that waits
+ * for its decision or execution, by entry id (AC-35: the label "Đang chờ duyệt").
  */
 export async function describeStayPage(
   page: StayListPage,
@@ -49,6 +51,7 @@ export async function describeStayPage(
   scope: DataScope | null,
   reader: StayRowReader,
   mask: StayCaseMask,
+  pending: ReadonlyMap<string, PendingAction> = new Map(),
 ) {
   const rows = await describeStayRows(
     page.items,
@@ -62,6 +65,7 @@ export async function describeStayPage(
     ...page,
     items: rows.map((row) => ({
       ...mask.apply(row),
+      pendingAction: pending.get(row.id) ?? null,
       maskedCells: mask.hiddenCells(row.caseId),
     })),
   };
@@ -78,6 +82,7 @@ export async function describeStayEntry(
   reader: StayRowReader,
   mask: StayCaseMask,
   now: Date = new Date(),
+  pending: ReadonlyMap<string, PendingAction> = new Map(),
 ) {
   const [{ can, restoreBlock }] = await describeStayRows(
     [entry],
@@ -96,6 +101,7 @@ export async function describeStayEntry(
     canDelete: can.delete,
     canRestore: can.restore,
     restoreBlock,
+    pendingAction: pending.get(entry.id) ?? null,
     sourceRecord: sourceRecordOf(entry, mask),
     maskedCells: mask.hiddenCells(entry.caseId),
   };
