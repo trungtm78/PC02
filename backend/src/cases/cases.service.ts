@@ -250,12 +250,13 @@ function cellsOfThisTime(
       (!sameText(screen.basis, stored.basis) &&
         !sameText(screen.basis, last.basis || stored.basis)));
 
-  // A cell of this time is taken as it stands on screen: the case screens send only what the person changed, so a new
-  // decision saved before the status change is the one the case holds (plan Task 44).
+  // Only a cell sent is taken: on a later cycle a cell left out is never filled from what the case holds, which may be
+  // an earlier decision's. A decision saved first and the status changed later is sent again with the status change by
+  // the case form (plan Task 44).
   return {
-    number: newNumber ? screen.number : undefined,
-    date: newDay ? screen.date : undefined,
-    basis: newBasis ? screen.basis : undefined,
+    number: newNumber ? sent.number : undefined,
+    date: newDay ? sent.date : undefined,
+    basis: newBasis ? sent.basis : undefined,
   };
 }
 
@@ -616,6 +617,7 @@ export class CasesService {
     before: Case,
     status: CaseStatus | undefined,
     data: Prisma.CaseUncheckedUpdateInput,
+    typedNow = false,
   ): Promise<CaseStayPlan | null> {
     if (status === undefined || status === before.status) return null;
     const leaving = STAY_REGISTER_OF_STATUS[before.status];
@@ -645,7 +647,13 @@ export class CasesService {
       held && leaving && !moves
         ? {
             register: leaving,
-            decision: await this.restorationOfEdit(tx, before, data, keep),
+            decision: await this.restorationOfEdit(
+              tx,
+              before,
+              data,
+              keep,
+              typedNow,
+            ),
           }
         : null;
     const open = entering
@@ -657,6 +665,7 @@ export class CasesService {
             entering,
             data,
             keep,
+            typedNow,
           ),
           moves,
         }
@@ -800,6 +809,7 @@ export class CasesService {
     before: Case,
     data: Prisma.CaseUncheckedUpdateInput,
     keep: Prisma.CaseUncheckedUpdateInput,
+    typedNow: boolean,
   ): Promise<CaseRestoreDecision> {
     const sent: DecisionCells = {
       number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
@@ -827,28 +837,29 @@ export class CasesService {
       date: before.ngayPhucHoi,
       basis: before.canCuPhucHoiVuAn,
     };
-    // Never restored, the restoration on the case can only be this one: a cell left out is the one saved before.
-    const taken = first
-      ? onScreen(sent, stored)
-      : cellsOfThisTime(sent, stored, {
-          last: {
-            number: last?.restoreDecisionNumber,
-            date: last?.restoreDecisionDate,
-            basis: last?.restoreBasis,
-          },
-          ...(await this.endOfPreviousStay(tx, before)),
-        });
+    // Typed now in a dialog that starts empty: the cells sent are this restoration's. Never restored: the restoration on
+    // the case can only be this one, a cell left out being the one saved before. Otherwise the per-cell rule.
+    const taken = typedNow
+      ? sent
+      : first
+        ? onScreen(sent, stored)
+        : cellsOfThisTime(sent, stored, {
+            last: {
+              number: last?.restoreDecisionNumber,
+              date: last?.restoreDecisionDate,
+              basis: last?.restoreBasis,
+            },
+            ...(await this.endOfPreviousStay(tx, before)),
+          });
     const resultTyped =
       result !== undefined && result !== before.ketQuaPhucHoiVuAn;
-    // Left out, a later restoration judges the result the case holds as if it had been sent back. A first one takes
-    // only a result sent: the column may hold a result recorded before any stay (pinned in the baseline spec).
-    const shownResult =
-      result !== undefined ? result : before.ketQuaPhucHoiVuAn;
-    const resultTaken = first
-      ? result
-      : resultTyped ||
-          (!!last?.restoreResult && shownResult !== last.restoreResult)
-        ? shownResult
+    // Only a result sent is taken (the column may hold one recorded before any stay, or an earlier restoration's).
+    const resultTaken =
+      typedNow ||
+      first ||
+      resultTyped ||
+      (!!last?.restoreResult && result !== last.restoreResult)
+        ? result
         : undefined;
     keepUntaken(keep, before, 'ketQuaPhucHoiVuAn', {
       sent: result,
@@ -874,6 +885,7 @@ export class CasesService {
     register: StayRegisterKind,
     data: Prisma.CaseUncheckedUpdateInput,
     keep: Prisma.CaseUncheckedUpdateInput,
+    typedNow: boolean,
   ): Promise<CaseStayDecision> {
     const suspension = register === StayRegisterKind.SUSPENSION;
     const numberColumn = suspension
@@ -906,28 +918,46 @@ export class CasesService {
       legacyBasisText(entry.legalBasisClause, entry.legalBasisContent);
     const last = earlier[0];
     const first = await this.firstStay(tx, before, register);
-    const taken = first
-      ? onScreen(sent, stored)
-      : cellsOfThisTime(sent, stored, {
-          last: {
-            number: last?.decisionNumber,
-            date: last?.decisionDate,
-            basis: last && basisOf(last),
-          },
-          ...(await this.endOfPreviousStay(tx, before)),
-        });
+    // Typed now in a dialog that starts empty: the cells sent are this decision's, a number equal to an earlier one
+    // included (numbering restarts every year); the door still applies BR-27 to them.
+    const taken = typedNow
+      ? sent
+      : first
+        ? onScreen(sent, stored)
+        : cellsOfThisTime(sent, stored, {
+            last: {
+              number: last?.decisionNumber,
+              date: last?.decisionDate,
+              basis: last && basisOf(last),
+            },
+            ...(await this.endOfPreviousStay(tx, before)),
+          });
     // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
     if (suspension && !taken.date)
       throw missingSuspensionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
+
+    // The reasons: left out on the first suspension, the ones the case holds; on a later one they are required of the
+    // edit (the case's may be an earlier suspension's) — never an empty list written over them.
+    const sentReasons = suspension
+      ? takeColumn<string[] | null>(data, 'lyDoTamDinhChiVuAn')
+      : undefined;
+    const reasons =
+      sentReasons !== undefined || typedNow || !first
+        ? sentReasons
+        : before.lyDoTamDinhChiVuAn;
+    if (suspension && !reasons?.length)
+      throw missingSuspensionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
 
     let number = taken.number ?? null;
     let date = taken.date ?? null;
     const basis = taken.basis ?? null;
 
-    // BR-27 judges what the person changed: a value equal to the stored one was only carried over.
+    // BR-27 judges what the person changed: a value equal to the stored one was only carried over. Typed now, nothing
+    // was carried over: the door refuses what it would refuse.
     const carriedNumber =
-      cellText(number) !== '' && sameText(number, stored.number);
-    const carriedDate = date !== null && sameDay(date, stored.date);
+      !typedNow && cellText(number) !== '' && sameText(number, stored.number);
+    const carriedDate =
+      !typedNow && date !== null && sameDay(date, stored.date);
     const receivedOn = calendarDay(
       data.receiveDate !== undefined
         ? (data.receiveDate as Date | null)
@@ -981,12 +1011,10 @@ export class CasesService {
         written &&
         earlier.some((entry) => sameText(basisOf(entry), stored.basis)),
     });
-    // Left out, the reasons are the ones the case holds: the door would otherwise write an empty list over them.
-    const reasons = takeColumn<string[] | null>(data, 'lyDoTamDinhChiVuAn');
     return {
       number,
       date,
-      reasonCodes: reasons !== undefined ? reasons : before.lyDoTamDinhChiVuAn,
+      reasonCodes: reasons ?? [],
       legalBasisClause: basis,
     };
   }
@@ -3601,6 +3629,7 @@ export class CasesService {
           currentCase,
           dto.status,
           updateData,
+          dto.decisionTypedNow === true,
         );
         const sau = await this.audit.wrapUpdate<
           Prisma.CaseGetPayload<{

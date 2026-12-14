@@ -215,6 +215,7 @@ describe('StayCaseDialog: suspension', () => {
     expect(api.put).toHaveBeenCalledWith('/cases/case-1', {
       deadline: '2027-01-31',
       status: 'TAM_DINH_CHI',
+      decisionTypedNow: true,
       soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
       ngayTamDinhChi: '2026-12-01',
       lyDoTamDinhChiVuAn: ['CHUA_CO_KET_QUA_GIAM_DINH'],
@@ -257,6 +258,7 @@ describe('StayCaseDialog: discontinuance', () => {
     await save();
     expect(api.put).toHaveBeenCalledWith('/cases/case-1', {
       status: 'DINH_CHI',
+      decisionTypedNow: true,
       soQDDinhChiVuAn: '8/QĐ-ĐC',
       ngayDinhChiVuAn: '2026-12-01',
       expectedUpdatedAt: '2026-12-10T01:00:00.000Z',
@@ -309,6 +311,7 @@ describe('StayCaseDialog: restoration (leaving Tạm đình chỉ / Đình chỉ
     await save();
     expect(api.put).toHaveBeenCalledWith('/cases/case-1', {
       status: 'DANG_DIEU_TRA',
+      decisionTypedNow: true,
       soQuyetDinhPhucHoi: '8/QĐ-PH',
       ngayPhucHoi: '2026-12-05',
       canCuPhucHoiVuAn: 'Điều 235 BLTTHS',

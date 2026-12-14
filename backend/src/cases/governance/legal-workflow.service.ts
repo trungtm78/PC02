@@ -66,6 +66,7 @@ import {
 } from './legal-action.validation';
 import { StayRegisterService } from '../../stay-register/stay-register.service';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
+import { assertExpiryFactsNotSent } from '../../stay-register/stay-entry.rules';
 type Tx = Prisma.TransactionClient;
 /** What the register group of an action writes, by the field of the case each value is (or mirrors). Only what is sent. */
 function registerGroupWrites(plan: LegalActionPlan): Record<string, unknown> {
@@ -1459,6 +1460,11 @@ export class LegalWorkflowService {
       return { id: entry.id, code: entry.code, register: entry.register };
     }
     const group = plan.register;
+    // Before the two ways in part: a case stayed before the register existed moves no entry, and is refused alike.
+    const byExpiry =
+      effect.command === 'MOVE_TO_DISCONTINUATION' &&
+      effect.requiresConfirmedExpiry;
+    if (byExpiry) assertExpiryFactsNotSent(group?.fields);
     const opening = {
       caseRecord,
       decision: {
@@ -1489,12 +1495,7 @@ export class LegalWorkflowService {
     if (moves) {
       const moved = await this.stayRegister.moveToDiscontinuation(
         tx,
-        {
-          ...opening,
-          requiresConfirmedExpiry:
-            effect.command === 'MOVE_TO_DISCONTINUATION' &&
-            effect.requiresConfirmedExpiry,
-        },
+        { ...opening, requiresConfirmedExpiry: byExpiry },
         stayActor,
       );
       opened = moved;

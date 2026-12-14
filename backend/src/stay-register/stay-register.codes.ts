@@ -97,6 +97,11 @@ export const STAY_ERROR = {
    * discontinued by the limitation until the expiry of THIS suspension is recorded (details: `{ entryId, code }`).
    */
   EXPIRY_NOT_CONFIRMED: 'STAY_EXPIRY_NOT_CONFIRMED',
+  /**
+   * A discontinuation by expiry was sent with what the limitation is computed from, the class or the day of the offence
+   * (BR-12): those are corrected on the case first. Judged on what was sent alone (details: `{ field }` each).
+   */
+  EXPIRY_FACTS_NOT_ACCEPTED: 'STAY_EXPIRY_FACTS_NOT_ACCEPTED',
 
   // ── Commands on an entry: create by hand, edit, delete (L3, L11, BR-15, BR-20, BR-39) ──
   /** The entry does not exist, or is outside the person's reach for the command (AC-74: "không tìm thấy"). */
@@ -186,6 +191,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
   [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
   [STAY_ERROR.EXPIRY_NOT_CONFIRMED]: 409,
+  [STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED]: 400,
   [STAY_ERROR.ENTRY_NOT_FOUND]: 404,
   [STAY_ERROR.ENTRY_CHANGED]: 409,
   [STAY_ERROR.ENTRY_REQUEST_KEY_REUSED]: 409,

@@ -66,3 +66,17 @@ describe('omitUnchangedDecisionCells', () => {
     expect(sent).toEqual({});
   });
 });
+
+describe('omitUnchangedDecisionCells when the status changes', () => {
+  it('sends every decision cell: the move judges the cells it is sent', () => {
+    const baseline = decisionBaseline({ ...RECORD, status: 'DANG_DIEU_TRA' });
+    const sent = omitUnchangedDecisionCells({ ...UNTOUCHED, status: 'TAM_DINH_CHI' }, baseline);
+    for (const column of CASE_DECISION_COLUMNS) expect(sent).toHaveProperty(column);
+  });
+
+  it('still leaves out the unchanged cells while the status is sent as loaded', () => {
+    const baseline = decisionBaseline({ ...RECORD, status: 'DANG_DIEU_TRA' });
+    const sent = omitUnchangedDecisionCells({ ...UNTOUCHED, status: 'DANG_DIEU_TRA' }, baseline);
+    for (const column of CASE_DECISION_COLUMNS) expect(sent).not.toHaveProperty(column);
+  });
+});

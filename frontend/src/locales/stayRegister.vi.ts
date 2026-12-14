@@ -358,6 +358,8 @@ export const stayRegister = {
 
     STAY_EXPIRY_NOT_CONFIRMED:
       'Bản ghi tạm đình chỉ chưa được xác nhận hết thời hiệu. Trình "Vụ án tạm đình chỉ hết thời hiệu" và thực hiện trước, sau đó mới đình chỉ do hết thời hiệu.',
+    STAY_EXPIRY_FACTS_NOT_ACCEPTED:
+      'Đình chỉ do hết thời hiệu không nhận "Phân loại tội phạm" và "Ngày xảy ra" gửi kèm hành động. Cần sửa thì sửa tại hồ sơ Vụ án trước; thời hiệu đổi thì trình "Vụ án tạm đình chỉ hết thời hiệu" và thực hiện lại.',
 
     STAY_ENTRY_NOT_FOUND: 'Không tìm thấy bản ghi, hoặc bạn không có quyền xem bản ghi này.',
     STAY_ENTRY_CHANGED: 'Bản ghi đã thay đổi: có người khác vừa sửa. Tải lại để xem nội dung mới.',

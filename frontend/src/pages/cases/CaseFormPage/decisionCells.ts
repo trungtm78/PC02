@@ -1,8 +1,9 @@
 /**
- * The decision cells of a suspension, a discontinuance and a restoration: the case form sends only those the person
- * changed (plan Task 44). The server judges every cell it is sent as of THIS decision unless it can tell it apart from
- * an earlier one, so a cell sent back as loaded says nothing it can use; left out, the server reads the value the case
- * holds (`sent ?? stored`, `cases.service.ts`). Every other column of the form is sent as before.
+ * The decision cells of a suspension, a discontinuance and a restoration: while the status stays as loaded, the case
+ * form sends only those the person changed (plan Task 44), so a cell sent back as loaded cannot be mistaken for a new
+ * decision. A save that changes the status sends every cell: the server takes only the cells it is sent, telling a new
+ * decision from an earlier one cell by cell, so a decision saved in a step before is sent again with the status.
+ * Every other column of the form is sent as before.
  */
 import { toDateInput } from '@/lib/dates';
 
@@ -20,7 +21,7 @@ export const CASE_DECISION_COLUMNS = [
 ] as const;
 
 type DecisionColumn = (typeof CASE_DECISION_COLUMNS)[number];
-export type DecisionBaseline = Record<DecisionColumn, unknown>;
+export type DecisionBaseline = Record<DecisionColumn, unknown> & { status: unknown };
 
 const isDateColumn = (column: DecisionColumn) => column.startsWith('ngay');
 
@@ -36,11 +37,18 @@ function normalized(column: DecisionColumn, value: unknown): string {
 
 /** The decision cells of the case as it was read (`GET /cases/:id`) or as a save answered it. */
 export function decisionBaseline(record: Record<string, unknown>): DecisionBaseline {
-  return Object.fromEntries(CASE_DECISION_COLUMNS.map((column) => [column, record[column] ?? null])) as DecisionBaseline;
+  return {
+    ...Object.fromEntries(CASE_DECISION_COLUMNS.map((column) => [column, record[column] ?? null])),
+    status: record.status ?? null,
+  } as DecisionBaseline;
 }
 
-/** `payload` without the decision cells that still hold what the case held: the person did not change them. */
+/**
+ * `payload` without the decision cells that still hold what the case held: the person did not change them. Whole when
+ * the save changes the status: the move into or out of a stay judges the cells sent.
+ */
 export function omitUnchangedDecisionCells<T extends Record<string, unknown>>(payload: T, baseline: DecisionBaseline): T {
+  if (payload.status !== undefined && payload.status !== baseline.status) return payload;
   const next: Record<string, unknown> = { ...payload };
   for (const column of CASE_DECISION_COLUMNS) {
     if (!(column in next)) continue;

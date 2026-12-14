@@ -3035,6 +3035,92 @@ run(
           ]);
         });
 
+        /** What the limitation is computed from, sent with the discontinuation as its register group. */
+        const LIMITATION_FACTS = [
+          ['severity', { severity: 'DAC_BIET_NGHIEM_TRONG' }],
+          ['occurredOn', { occurredOn: DAY }],
+        ] as const;
+        const factsRefused = (field: string) => ({
+          code: STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED,
+          details: [{ field }],
+        });
+
+        it.each(LIMITATION_FACTS)(
+          'DISCONTINUE_EXPIRED sent with %s is refused at submission',
+          async (field, register) => {
+            const { caseId, act, file } = await suspendedCase();
+            await act('REVIEW_EXPIRY');
+            const requestId = await file('DISCONTINUE_EXPIRED', { register });
+            const written = await footprint(caseId);
+
+            expect(await refusal(submit(caseId, requestId))).toEqual(
+              factsRefused(field),
+            );
+            expect(await footprint(caseId)).toEqual(written);
+            expect((await requestOf(requestId)).status).toBe('DRAFT');
+          },
+        );
+
+        it.each(LIMITATION_FACTS)(
+          'DISCONTINUE_EXPIRED already approved with %s is refused at execution, and nothing is written',
+          async (field, register) => {
+            const { caseId, act, file } = await suspendedCase();
+            await act('REVIEW_EXPIRY');
+            const requestId = await file('DISCONTINUE_EXPIRED', { register });
+            // As a request approved before submission asked the door: the execution has to refuse it by itself.
+            const unchecked = jest
+              .spyOn(
+                legal as unknown as { checkStayRegister: () => Promise<void> },
+                'checkStayRegister',
+              )
+              .mockResolvedValue(undefined);
+            try {
+              await submit(caseId, requestId);
+              await review(caseId, requestId, true);
+            } finally {
+              unchecked.mockRestore();
+            }
+            const written = await footprint(caseId);
+
+            expect(await refusal(executeNow(caseId, requestId))).toEqual(
+              factsRefused(field),
+            );
+            expect(await footprint(caseId)).toEqual(written);
+            expect((await requestOf(requestId)).status).toBe('APPROVED');
+          },
+        );
+
+        it('the facts are refused also for a case suspended before the register, which has no entry to move', async () => {
+          const { caseId, act, file } = await suspendedCase();
+          await act('REVIEW_EXPIRY');
+          await scratch.db.stayEntry.deleteMany({ where: { caseId } });
+          const requestId = await file('DISCONTINUE_EXPIRED', {
+            register: { severity: 'DAC_BIET_NGHIEM_TRONG' },
+          });
+          const written = await footprint(caseId);
+
+          expect(await refusal(submit(caseId, requestId))).toEqual(
+            factsRefused('severity'),
+          );
+          expect(await footprint(caseId)).toEqual(written);
+        });
+
+        it('the rest of the register group still travels with DISCONTINUE_EXPIRED', async () => {
+          const { caseId, act, file } = await suspendedCase();
+          await act('REVIEW_EXPIRY');
+          const requestId = await file('DISCONTINUE_EXPIRED', {
+            register: { severity: null, custodyOfficerId: id.author },
+          });
+          await submit(caseId, requestId);
+          await review(caseId, requestId, true);
+          await executeNow(caseId, requestId);
+          expect(
+            (await entriesOf(caseId)).find(
+              (e) => e.register === 'DISCONTINUATION',
+            )!.custodyOfficerId,
+          ).toBe(id.author);
+        });
+
         it('a submitted or rejected evaluation leaves the entry as it was', async () => {
           const { caseId, file } = await suspendedCase();
           const before = await entriesOf(caseId);

@@ -18,6 +18,14 @@ export class UpdateCaseDto extends PartialType(CreateCaseDto, {
   @IsNgayThat({ message: 'expectedUpdatedAt không đúng định dạng ISO 8601' })
   expectedUpdatedAt?: string;
 
+  /**
+   * The decision cells of this edit were typed now in a dialog that starts empty (the stay dialog of the case screen,
+   * plan Task 44): they are this decision's, not told apart from an earlier one by the per-cell rule. Never written.
+   */
+  @IsOptional()
+  @IsBoolean()
+  decisionTypedNow?: boolean;
+
   // v0.37.2.6 — TAM_DINH_CHI fields (BLTTHS Điều 229).
   // Service code casts dto to Record to access these; declaring them properly
   // so ValidationPipe whitelist (forbidNonWhitelisted: true) accepts them.

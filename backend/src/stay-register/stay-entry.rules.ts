@@ -221,6 +221,25 @@ export function assertGovernedCellsKept(changed: readonly string[]): void {
     );
 }
 
+/**
+ * BR-12: a discontinuation by expiry takes neither of the facts the limitation is computed from. Sent with it, they
+ * would move the limitation that the recorded evaluation judged, on the entry and on the case it writes. Judged on what
+ * was sent alone, so the refusal tells nothing of the file (BR-18). The correction is made on the case first, which
+ * takes the confirmation off when the limitation moves.
+ */
+export function assertExpiryFactsNotSent(
+  sent: { severity?: unknown; occurredOn?: unknown } | null | undefined,
+): void {
+  const refused = (['severity', 'occurredOn'] as const).filter(
+    (field) => sent?.[field] !== null && sent?.[field] !== undefined,
+  );
+  if (refused.length > 0)
+    throw new StayRuleError(
+      STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED,
+      ...refused.map((field) => ({ field })),
+    );
+}
+
 // ── Where a restored incident goes back to (BR-05) ──────────────────────────────────────────────────────────────
 
 type RestoredIncidentStatus =

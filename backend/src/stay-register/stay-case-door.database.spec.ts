@@ -1,7 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'node:crypto';
-import { type Case, type Prisma, type StayEntry } from '@prisma/client';
+import {
+  CapDoToiPham,
+  type Case,
+  type Prisma,
+  type StayEntry,
+} from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import {
   openScratchDatabase,
@@ -1701,6 +1706,36 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
           expiryDecisionNumber: null,
         });
       });
+
+      it.each([
+        ['severity', { severity: CapDoToiPham.DAC_BIET_NGHIEM_TRONG }],
+        ['occurredOn', { occurredOn: day('2087-01-02') }],
+      ])(
+        'a move by expiry refuses a %s sent with it, confirmed or not, writing nothing',
+        async (field, registerFields) => {
+          const { record: held } = await suspended();
+          const input: MoveToDiscontinuationInput = {
+            caseRecord: held,
+            decision: DISCONTINUATION_DECISION,
+            requiresConfirmedExpiry: true,
+            registerFields,
+          };
+          // The same answer whatever the entry holds: it says nothing of the file (BR-18).
+          const refused = {
+            status: 400,
+            code: STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED,
+            details: [{ field }],
+          };
+          const unconfirmed = await footprint(held.id);
+          expect(await refusal(move(input))).toEqual(refused);
+          expect(await footprint(held.id)).toEqual(unconfirmed);
+
+          await record({ caseId: held.id, decision: EXPIRY_DECISION });
+          const confirmed = await footprint(held.id);
+          expect(await refusal(move(input))).toEqual(refused);
+          expect(await footprint(held.id)).toEqual(confirmed);
+        },
+      );
 
       it('a failure of the caller after the door takes the recording back', async () => {
         const { record: held } = await suspended();

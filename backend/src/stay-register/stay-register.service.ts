@@ -38,6 +38,7 @@ import { stayCellsHiddenFrom } from './stay-case-mask';
 import { nextStayCode } from './stay-entry-code';
 import {
   assertDecisionDateNotFuture,
+  assertExpiryFactsNotSent,
   assertFieldsFilled,
   assertKnownDirectoryEntry,
   assertOccurredNotFuture,
@@ -1280,7 +1281,8 @@ export class StayRegisterService {
    * `DISCONTINUE_EXPIRED` (after `REVIEW_EXPIRY`) or `DISCONTINUE_SUSPENDED`. The case locked, the request key (the same
    * key gives back the same move), then its ACTIVE suspension entry locked (`RECORD_NOT_IN_REGISTER` when it has none)
    * and the lifecycle step asked, with its recorded expiry when the ground is the limitation (`requiresConfirmedExpiry`,
-   * BR-12); what was sent is checked before anything is written. The suspension entry ends
+   * BR-12) and then without the class or the day of the offence among what is sent (`assertExpiryFactsNotSent`); what
+   * was sent is checked before anything is written. The suspension entry ends
    * MOVED_TO_DISCONTINUATION with when it ended and its values (`endSnapshot`) BEFORE the discontinuation entry opens:
    * a case holds one ACTIVE entry across both registers (BR-02, BR-03), which the opening checks again. The
    * discontinuation entry is opened as `openForCase` opens one, naming the suspension entry (`previousEntryId`; the
@@ -1297,6 +1299,8 @@ export class StayRegisterService {
     actor: StayActor,
     now: Date = new Date(),
   ): Promise<MoveToDiscontinuationResult> {
+    if (input.requiresConfirmedExpiry)
+      assertExpiryFactsNotSent(input.registerFields);
     const record = await lockCase(tx, input.caseRecord.id);
     const opening = caseOpening(StayRegisterKind.DISCONTINUATION, record.id);
 

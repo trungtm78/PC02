@@ -177,6 +177,8 @@ function stayCaseBody(
   return {
     ...extra,
     status: target,
+    // Every cell above was typed in this dialog, which starts empty: the server takes them as this decision's.
+    decisionTypedNow: true,
     ...(move.restores && {
       soQuyetDinhPhucHoi: values.restoreNumber.trim(),
       ngayPhucHoi: values.restoreDate,
