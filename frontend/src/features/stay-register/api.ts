@@ -57,11 +57,11 @@ export const stayRegisterApi = {
     api.delete<StayEntryDeletion>(at(id), { params: { expectedUpdatedAt } }).then(data),
   /** "Phục hồi" (S-06): a stale stamp answers 409 `STAY_ENTRY_CHANGED`. */
   restore: (id: string, body: StayRestoreInput) => api.post<StayRestoreResult>(`${at(id)}/restore`, body).then(data),
-  /** "Tạo hồ sơ mới từ bản ghi này" (BR-17): restores an entry that has no record by making one; a stale stamp answers 409. */
-  restoreNewRecord: (id: string, body: Omit<StayRestoreInput, 'chosenStatus'>) =>
   /** "Phục hồi" of an entry about a case: restored at once, or the legal action drafted (AC-36, AC-91). */
   restoreCase: (id: string, body: StayRestoreInput) =>
     api.post<StayRestoreCaseResult>(`${at(id)}/restore`, body).then(data),
+  /** "Tạo hồ sơ mới từ bản ghi này" (BR-17): restores an entry that has no record by making one; a stale stamp answers 409. */
+  restoreNewRecord: (id: string, body: Omit<StayRestoreInput, 'chosenStatus'>) =>
     api.post<StayRestoreNewRecordResult>(`${at(id)}/restore-new-record`, body).then(data),
   /** The records an entry with no record may be attached to or merged into (AC-18): type-to-search. */
   attachableRecords: (id: string, q: string) =>
