@@ -224,6 +224,8 @@ export interface StayChoicesResponse {
   /** `writable`: a save with this custody unit would be accepted. */
   units: { id: string; name: string; writable: boolean }[];
   officers: (OfficerAccount & { isActive: boolean })[];
+  /** The Excel imports that wrote at least one entry this person reads, newest first (the box "Lượt nhập", AC-06). */
+  importBatches?: { id: string; createdAt: string }[];
 }
 
 /** WIRE FORMAT: the words of the limitation of the discontinuation register (`STAY_LIMITATION_STATES` of the server). */
@@ -544,6 +546,9 @@ export interface StayMergeCell {
   source: unknown;
   /** `null` for a cell the person may not read. */
   target: unknown;
+  /** Only on a cell that holds an id: what each side points at. `articleNo` only for the crime. */
+  sourceRef?: { name: string; articleNo?: number } | null;
+  targetRef?: { name: string; articleNo?: number } | null;
 }
 
 export interface StayMergeComparison {

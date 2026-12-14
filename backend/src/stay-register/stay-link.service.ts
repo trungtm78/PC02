@@ -146,11 +146,51 @@ export interface MergeStayEntryResult {
   target: StayEntry;
 }
 
+/** What an id of a cell points at, as the person reads it (WIRE FORMAT). `articleNo` only for the crime. */
+export interface MergeCellRef {
+  name: string;
+  articleNo?: number;
+}
+
 /** One row of the comparison, by cell. `target` is `null` for a cell the person may not read. */
 export interface MergeComparisonCell extends MergeCellPlan {
   source: unknown;
   target: unknown;
+  /** Only on a cell that holds an id: what each side points at, `null` where the cell is empty or not readable. */
+  sourceRef?: MergeCellRef | null;
+  targetRef?: MergeCellRef | null;
 }
+
+/** The relations behind the id cells of the comparison. */
+const MERGE_REF_SELECT = {
+  id: true,
+  crime: { select: { articleNo: true, name: true } },
+  fileStatus: { select: { name: true } },
+  resolutionResult: { select: { name: true } },
+  assignedTeam: { select: { name: true } },
+  custodyOfficer: {
+    select: { firstName: true, lastName: true, username: true },
+  },
+} satisfies Prisma.StayEntrySelect;
+
+type MergeRefRow = Prisma.StayEntryGetPayload<{
+  select: typeof MERGE_REF_SELECT;
+}>;
+
+const MERGE_REF_OF: Record<string, (row: MergeRefRow) => MergeCellRef | null> =
+  {
+    crimeId: ({ crime }) =>
+      crime && { name: crime.name, articleNo: crime.articleNo },
+    fileStatusId: ({ fileStatus }) => fileStatus,
+    resolutionResultId: ({ resolutionResult }) => resolutionResult,
+    assignedTeamId: ({ assignedTeam }) => assignedTeam,
+    custodyOfficerId: ({ custodyOfficer: officer }) =>
+      officer && {
+        name:
+          [officer.lastName, officer.firstName].filter(Boolean).join(' ') ||
+          officer.username,
+      },
+  };
 
 export interface MergeComparison {
   record: { kind: StayRecordKind; id: string; code: string };
@@ -988,6 +1028,14 @@ export class StayLinkService {
       );
       const shown = mask.apply(target);
       const accused = await this.accusedOf(tx, source, target);
+      const refs = new Map(
+        (
+          await tx.stayEntry.findMany({
+            where: { id: { in: [source.id, target.id] } },
+            select: MERGE_REF_SELECT,
+          })
+        ).map((row) => [row.id, row]),
+      );
       return {
         record: { kind: host.kind, id: host.id, code: host.code },
         source: {
@@ -1000,14 +1048,21 @@ export class StayLinkService {
           code: target.code,
           updatedAt: target.updatedAt,
         },
-        cells: plan.map((cell) => ({
-          ...cell,
-          source: source[cell.field as keyof StayEntry],
-          target:
-            cell.outcome === 'HIDDEN'
-              ? null
-              : shown[cell.field as keyof StayEntry],
-        })),
+        cells: plan.map((cell) => {
+          const field = cell.field as keyof StayEntry;
+          const seen = cell.outcome === 'HIDDEN' ? null : shown[field];
+          const refOf = MERGE_REF_OF[cell.field];
+          return {
+            ...cell,
+            source: source[field],
+            target: seen,
+            ...(refOf && {
+              sourceRef: refOf(refs.get(source.id)!),
+              // Never what stands behind a value the person may not read (BR-18).
+              targetRef: seen ? refOf(refs.get(target.id)!) : null,
+            }),
+          };
+        }),
         accused: accused.shown,
       };
     });

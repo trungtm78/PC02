@@ -1,13 +1,15 @@
 /**
  * "Gộp" (L8, S-09, BR-16, AC-68): the entry to merge in next to the entry in force of the record, cell by cell, and what
  * the merge does to each cell. The server decides every outcome (`planMergeCells`); this only shows it: a cell the
- * person may not read arrives as `null` and is said, never shown empty; a cell naming a catalogue entry or a person is
- * said "Đã chọn" (the comparison carries ids, not names).
+ * person may not read arrives as `null` and is said, never shown empty; a cell naming a catalogue entry, a unit or a
+ * person is shown by the name the server sends with it, and a reason by its words.
  */
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { formatVNDate } from '@/lib/dates';
 import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
 import type { CapDoToiPham, StayRegisterKind } from '@/shared/enums/generated';
+import { useCatalog } from '@/hooks/useCatalog';
+import { STAY_REASON_CATALOG } from '../formModel';
 import type { StayMergeCell, StayMergeComparison } from '../types';
 
 const T = L.attachRecord.compare;
@@ -48,15 +50,17 @@ const DAY_CELLS = new Set([
 const isEmpty = (value: unknown) =>
   value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 
-/** One value as the table shows it. */
-function showMergeValue(
-  cell: Pick<StayMergeCell, 'field' | 'outcome'>,
-  value: unknown,
-  side: 'source' | 'target',
-) {
+/** One value as the table shows it. `reasonWords` words the codes of "Lý do". */
+function showMergeValue(cell: StayMergeCell, side: 'source' | 'target', reasonWords: (code: string) => string) {
   if (side === 'target' && cell.outcome === 'HIDDEN') return T.restricted;
+  const value = cell[side];
   if (isEmpty(value)) return T.empty;
-  if (cell.field.endsWith('Id') && cell.field !== 'id') return T.chosen;
+  if (cell.field.endsWith('Id')) {
+    const ref = side === 'source' ? cell.sourceRef : cell.targetRef;
+    if (!ref) return T.chosen;
+    return ref.articleNo === undefined ? ref.name : L.list.crime(ref.articleNo, ref.name);
+  }
+  if (cell.field === 'reasonCodes' && Array.isArray(value)) return value.map((code) => reasonWords(String(code))).join(', ');
   if (DAY_CELLS.has(cell.field) && typeof value === 'string') return formatVNDate(value);
   if (cell.field === 'severity') return CAP_DO_TOI_PHAM_LABEL[value as CapDoToiPham] ?? String(value);
   if (Array.isArray(value)) return value.map(String).join(', ');
@@ -70,6 +74,8 @@ export function MergeCompareTable({
   comparison: StayMergeComparison;
   register: StayRegisterKind;
 }) {
+  const reasons = useCatalog(STAY_REASON_CATALOG[comparison.record.kind]);
+  const reasonWords = (code: string) => reasons.options.find((option) => option.code === code)?.label ?? code;
   return (
     <div className="space-y-3" data-testid="merge-compare">
       <div className="overflow-x-auto rounded-md border border-slate-200">
@@ -101,13 +107,13 @@ export function MergeCompareTable({
                   className="max-w-xs break-words px-3 py-2 text-slate-800"
                   data-testid={`merge-source-${cell.field}`}
                 >
-                  {showMergeValue(cell, cell.source, 'source')}
+                  {showMergeValue(cell, 'source', reasonWords)}
                 </td>
                 <td
                   className="max-w-xs break-words px-3 py-2 text-slate-800"
                   data-testid={`merge-target-${cell.field}`}
                 >
-                  {showMergeValue(cell, cell.target, 'target')}
+                  {showMergeValue(cell, 'target', reasonWords)}
                 </td>
                 <td
                   className={`px-3 py-2 text-xs ${cell.outcome === 'FILL' ? 'font-medium text-green-800' : 'text-slate-600'}`}

@@ -1414,6 +1414,55 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       expect(await changesOf(t.id)).toHaveLength(0);
     });
 
+    it('the comparison names what a cell points at, on both sides, so that the two can be compared (AC-68)', async () => {
+      const crime = await scratch.db.crime.create({
+        data: {
+          code: `${tag}-D173`,
+          name: `${tag} theft`,
+          articleNo: 173,
+          chapter: 'XVI',
+        },
+      });
+      const fileStatus = await scratch.db.directory.create({
+        data: {
+          type: `${tag}-FILE`,
+          code: `${tag}-KD`,
+          name: `${tag} present`,
+        },
+      });
+      await scratch.db.user.update({
+        where: { id: id.restorer },
+        data: { firstName: 'An', lastName: 'Nguyễn Văn' },
+      });
+      const { record, s } = await pair(
+        {},
+        {
+          crimeId: crime.id,
+          fileStatusId: fileStatus.id,
+          custodyOfficerId: id.restorer,
+        },
+      );
+
+      const result = await service.compare(actor(), teamA(), s.id, record.id);
+
+      const cell = (field: string) =>
+        result.cells.find((c) => c.field === field);
+      expect(cell('crimeId')).toMatchObject({
+        sourceRef: { name: `${tag} theft`, articleNo: 173 },
+        targetRef: null,
+      });
+      expect(cell('fileStatusId')).toMatchObject({
+        sourceRef: { name: `${tag} present` },
+      });
+      expect(cell('custodyOfficerId')).toMatchObject({
+        sourceRef: { name: 'Nguyễn Văn An' },
+      });
+      expect(cell('assignedTeamId')).toMatchObject({
+        targetRef: { name: `${tag} Tổ A` },
+      });
+      expect(cell('note')).not.toHaveProperty('sourceRef');
+    });
+
     it('a cell of the target the person may not read is not compared, not filled and not told (BR-18)', async () => {
       const secret = 'SECRET-KT-9';
       const { record, t, s } = await pair(
