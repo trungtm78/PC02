@@ -169,6 +169,19 @@ describe('the import preview route', () => {
     );
   });
 
+  it('tells the service which register the import is for, when the request names one of the two', async () => {
+    const { subject, preview } = controller(['import:DiscontinuationEntry']);
+    const req = { dataScope: scope } as never;
+    await subject.preview(file, null, { id: 'u1' }, req, 'DISCONTINUATION');
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ register: 'DISCONTINUATION' }),
+      expect.anything(),
+    );
+    await subject.preview(file, null, { id: 'u1' }, req, 'anything else');
+    const input = (preview.mock.calls as unknown[][])[1][0];
+    expect((input as { register?: unknown }).register).toBeUndefined();
+  });
+
   it('an upload without a file reaches the service as an empty one without a name, to be refused there with a code', async () => {
     const { subject, preview } = controller([
       'import:SuspensionEntry',

@@ -36,6 +36,19 @@ export function defaultSheetOf(register: StayRegisterKind | undefined): string {
   return register === 'DISCONTINUATION' ? STAY_IMPORT_SHEET_NAMES[2] : '';
 }
 
+/**
+ * The register an import is held to: the discontinuation register takes its own sheet only (AC-94, it holds cases
+ * only). The suspension register holds it to nothing.
+ */
+export function heldRegisterOf(register: StayRegisterKind | undefined): StayRegisterKind | undefined {
+  return register === 'DISCONTINUATION' ? register : undefined;
+}
+
+/** The sheets an import opened from a register offers before a file is read. */
+export function offeredSheetsOf(register: StayRegisterKind | undefined): readonly string[] {
+  return heldRegisterOf(register) ? [defaultSheetOf(register)] : STAY_IMPORT_SHEET_NAMES;
+}
+
 /** The largest file the import takes (`STAY_IMPORT_MAX_BYTES` of the server): checked before anything is sent. */
 export const STAY_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -100,6 +113,14 @@ export interface ImportColumn {
   letter: string;
   header: string;
   required: boolean;
+  /** The title over the columns of a group (which decision a number or a day belongs to). */
+  group?: string;
+  /** How the cell is read (`ColumnValue` of the server's declaration). */
+  kind: 'TEXT' | 'CODE' | 'DATE' | 'SEVERITY' | 'YEAR' | 'NUMBER_AND_DATE';
+  /** The cell is matched against a record: its value is an id, named in the preview's `labels`. */
+  lookup?: boolean;
+  /** Where a row holds what was read from this column. */
+  fields: { on: 'ENTRY' | 'ACCUSED'; field: string }[];
 }
 
 export interface ImportPreview {
@@ -113,6 +134,8 @@ export interface ImportPreview {
   sheets: ImportSheet[];
   columns: ImportColumn[];
   rows: ImportPreviewRow[];
+  /** The records the ids of the rows stand for, by id. */
+  labels: Record<string, string>;
   totals: { rows: number; blockedRows: number; errors: number; warnings: number; duplicates: number };
   canConfirm: boolean;
 }
@@ -153,10 +176,11 @@ export const stayImportApi = {
   /** The template workbook (the three sheets of the registers). */
   template: (): Promise<AxiosResponse<Blob>> => api.get<Blob>(`${BASE}/template`, { responseType: 'blob' }),
 
-  preview: (file: File, sheet?: string | null) => {
+  preview: (file: File, sheet?: string | null, register?: StayRegisterKind) => {
     const form = new FormData();
     form.append('file', file);
     if (sheet) form.append('sheet', sheet);
+    if (register) form.append('register', register);
     return api.post<ImportPreview>(`${BASE}/preview`, form, MULTIPART).then(data);
   },
 

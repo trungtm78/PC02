@@ -1263,7 +1263,105 @@ run('the preview of an Excel import on PostgreSQL', () => {
         letter: 'I',
         header: 'ngày/tháng/năm',
         required: true,
+        group: 'Quyết định đình chỉ vụ án',
+        kind: 'DATE',
+        fields: [{ on: 'ENTRY', field: 'decisionDate' }],
       });
+    });
+  });
+
+  // ── Every value read can be shown (AC-57: "xem trước hiểu đúng từng ô") ──────────────────────────────────────────
+
+  describe('what the screen needs to show every cell read (AC-57, SDC-06-02)', () => {
+    it('says which fields each column fills, and names the records the ids of the rows stand for', async () => {
+      const result = await preview(
+        await fileWith('Vụ án TĐC', [
+          {
+            crimeArticle: 142,
+            content: 'x',
+            decisionDate: '01/02/2026',
+            accusedProsecutionDecision: '47\n11/01/2000',
+            accusedName: 'Bị can A',
+            custodyTeam: teamName('1'),
+            custodyOfficer: `Trần Thị ${officerFirst('Bình')}`,
+          },
+        ]),
+      );
+      const column = (key: string) => result.columns.find((c) => c.key === key);
+      expect(column('accusedProsecutionDecision')).toMatchObject({
+        kind: 'NUMBER_AND_DATE',
+        fields: [
+          { on: 'ACCUSED', field: 'prosecutionDecisionNumber' },
+          { on: 'ACCUSED', field: 'prosecutionDecisionDate' },
+        ],
+      });
+      expect(column('custodyTeam')).toMatchObject({
+        lookup: true,
+        fields: [{ on: 'ENTRY', field: 'assignedTeamId' }],
+      });
+      // An officer of no account is kept as text: the column names both places the value may be.
+      expect(column('custodyOfficer')).toMatchObject({
+        lookup: true,
+        fields: [
+          { on: 'ENTRY', field: 'custodyOfficerId' },
+          { on: 'ENTRY', field: 'custodyOfficerName' },
+        ],
+      });
+      // Only the records the rows name, each as a person knows it.
+      expect(Object.keys(result.labels).sort()).toEqual(
+        [crimeOf[142], id.T1, id.binh].sort(),
+      );
+      expect(result.labels[crimeOf[142]]).toMatch(/^142 – /);
+      expect(result.labels[id.T1]).toBe(teamName('1'));
+      expect(result.labels[id.binh]).toBe(`Trần Thị ${officerFirst('Bình')}`);
+    });
+  });
+
+  // ── The import of a register takes its own sheets (AC-94, SDC-08-15) ─────────────────────────────────────────────
+
+  describe('an import opened for one register', () => {
+    const row = () => ({
+      crimeArticle: 173,
+      content: 'x',
+      decisionDate: '01/02/2026',
+      custodyTeam: teamName('1'),
+    });
+    const forDiscontinuation = (buffer: Buffer, sheet: string | null) =>
+      service.preview(
+        {
+          buffer,
+          fileName: 'so.xlsx',
+          sheet,
+          register: 'DISCONTINUATION',
+        },
+        { actorId: id.importer, scope: scope(), importable: BOTH, now: NOW },
+      );
+
+    it('refuses a sheet of the other register in words, and keeps no preview', async () => {
+      const before = await previewsOfImporter();
+      const refused = await refusal(
+        forDiscontinuation(
+          await fileWith('Vụ việc TĐC', [row()]),
+          'Vụ việc TĐC',
+        ),
+      );
+      expect(refused).toMatchObject({
+        status: 400,
+        code: STAY_IMPORT_ERROR.SHEET_OF_OTHER_REGISTER,
+        details: [{ register: 'DISCONTINUATION', expected: ['Vụ án ĐC'] }],
+      });
+      expect(await previewsOfImporter()).toBe(before);
+    });
+
+    it('reads its own sheet when none is chosen, and offers no other', async () => {
+      // The file has rows on a suspension sheet too: they are not this register's.
+      const buffer = await fileWith('Vụ án ĐC', [row()], (workbook) => {
+        const other = workbook.getWorksheet('Vụ việc TĐC')!;
+        other.getCell(`D${FIRST_DATA_ROW}`).value = 'của sổ kia';
+      });
+      const result = await forDiscontinuation(buffer, null);
+      expect(result.sheet).toBe('Vụ án ĐC');
+      expect(result.sheets.map((sheet) => sheet.name)).toEqual(['Vụ án ĐC']);
     });
   });
 

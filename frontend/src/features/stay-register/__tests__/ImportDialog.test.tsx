@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 import { ImportDialog } from '../components/ImportDialog';
-import type { ImportPreview, ImportPreviewRow } from '../import.api';
+import type { ImportColumn, ImportPreview, ImportPreviewRow } from '../import.api';
 
 /**
  * S-05 "Nhập từ Excel" (AC-60, AC-61, AC-62, AC-99, AC-107): the file and the sheet are chosen, the preview marks the rows
@@ -69,6 +69,7 @@ const preview = (rows: ImportPreviewRow[], over: Partial<ImportPreview> = {}): I
     { name: 'Vụ án ĐC', register: 'DISCONTINUATION', recordKind: 'CASE', permitted: false },
   ],
   columns: [],
+  labels: {},
   rows,
   totals: {
     rows: rows.length,
@@ -199,7 +200,7 @@ describe('ImportDialog (S-05)', () => {
             ],
           }),
         ],
-        { columns: [{ key: 'officer', letter: 'P', header: 'Cán bộ thụ lý', required: false }] },
+        { columns: [{ key: 'officer', letter: 'P', header: 'Cán bộ thụ lý', required: false, kind: 'TEXT', fields: [] }] },
       ),
     );
 
@@ -413,6 +414,80 @@ describe('ImportDialog (S-05)', () => {
     expect(said.textContent).not.toContain('J4');
   });
 
+  it('every cell read from a row can be opened: decisions split, records by name, days as written here (AC-57)', async () => {
+    renderDialog();
+    const column = (
+      key: string,
+      header: string,
+      kind: ImportColumn['kind'],
+      fields: ImportColumn['fields'],
+      more: Partial<ImportColumn> = {},
+    ): ImportColumn => ({ key, letter: 'A', header, required: false, kind, fields, ...more });
+    const entry = (field: string) => ({ on: 'ENTRY' as const, field });
+    const accused = (field: string) => ({ on: 'ACCUSED' as const, field });
+    await previewOf(
+      preview(
+        [
+          row(6, {
+            entry: {
+              crimeId: 'c-142',
+              severity: 'IT_NGHIEM_TRONG',
+              assignmentDecisionNumber: '149',
+              assignmentDecisionDate: '2018-03-08',
+              assignedTeamId: 't-1',
+              custodyOfficerId: null,
+              custodyOfficerName: 'Trần Thanh Tùng',
+              note: '2020-01-01',
+              fileStatusId: null,
+            },
+            accused: { prosecutionDecisionNumber: '47', prosecutionDecisionDate: '2000-01-11', birthYear: 1968 },
+          }),
+        ],
+        {
+          labels: { 'c-142': '142 – Tội A', 't-1': 'Tổ công tác Số 1' },
+          columns: [
+            column('crimeArticle', 'Tội danh', 'CODE', [entry('crimeId')], { lookup: true }),
+            column('severity', 'Phân loại tội phạm', 'SEVERITY', [entry('severity')]),
+            column('assignmentDecisionNumber', 'Số', 'CODE', [entry('assignmentDecisionNumber')], { group: 'Phân công' }),
+            column('assignmentDecisionDate', 'Ngày', 'DATE', [entry('assignmentDecisionDate')], { group: 'Phân công' }),
+            column('accusedProsecutionDecision', 'Khởi tố bị can', 'NUMBER_AND_DATE', [
+              accused('prosecutionDecisionNumber'),
+              accused('prosecutionDecisionDate'),
+            ]),
+            column('accusedBirthYear', 'Năm sinh', 'YEAR', [accused('birthYear')]),
+            column('custodyTeam', 'Đơn vị lưu giữ', 'TEXT', [entry('assignedTeamId')], { lookup: true }),
+            column('custodyOfficer', 'Cán bộ', 'TEXT', [entry('custodyOfficerId'), entry('custodyOfficerName')], {
+              lookup: true,
+            }),
+            column('note', 'Ghi chú', 'TEXT', [entry('note')]),
+            column('fileStatus', 'Tình trạng hồ sơ', 'TEXT', [entry('fileStatusId')], { lookup: true }),
+          ],
+        },
+      ),
+    );
+
+    const more = screen.getByTestId('stay-import-more-6');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('stay-import-cells-6')).toBeNull();
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+
+    const cells = screen.getByTestId('stay-import-cells-6');
+    const shown = [...cells.querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    expect(shown).toEqual([
+      'Tội danh: 142 – Tội A',
+      'Phân loại tội phạm: Ít nghiêm trọng',
+      'Phân công – Số: 149',
+      'Phân công – Ngày: 08/03/2018',
+      'Khởi tố bị can: 47 · 11/01/2000',
+      'Năm sinh: 1968',
+      'Đơn vị lưu giữ: Tổ công tác Số 1',
+      'Cán bộ: Trần Thanh Tùng',
+      // Free text stays as written; an empty cell is not listed.
+      'Ghi chú: 2020-01-01',
+    ]);
+  });
+
   describe('opened from the discontinuation register (S-03, AC-56)', () => {
     it('has the sheet "Vụ án ĐC" chosen already, and sends it with the file', async () => {
       renderDialog('DISCONTINUATION');
@@ -423,14 +498,17 @@ describe('ImportDialog (S-05)', () => {
       expect(body.get('sheet')).toBe('Vụ án ĐC');
     });
 
-    it('lets the person choose another sheet, as from the suspension register', async () => {
+    it('offers no sheet of the suspension register, and tells the server which register it is for (AC-94)', async () => {
       renderDialog('DISCONTINUATION');
       await userEvent.click(screen.getByTestId('stay-import-sheet-trigger'));
-      await userEvent.click(screen.getByTestId('stay-import-sheet-option-Vụ án TĐC'));
-      await previewOf(preview([row(2)], { sheet: 'Vụ án TĐC' }));
+      expect(screen.getByTestId('stay-import-sheet-option-Vụ án ĐC')).toBeInTheDocument();
+      expect(screen.queryByTestId('stay-import-sheet-option-Vụ án TĐC')).toBeNull();
+      expect(screen.queryByTestId('stay-import-sheet-option-Vụ việc TĐC')).toBeNull();
+      await userEvent.keyboard('{Escape}');
+      await previewOf(preview([row(2)], { sheet: 'Vụ án ĐC', register: 'DISCONTINUATION', recordKind: 'CASE' }));
 
       const body = vi.mocked(api.post).mock.calls[0][1] as FormData;
-      expect(body.get('sheet')).toBe('Vụ án TĐC');
+      expect(body.get('register')).toBe('DISCONTINUATION');
     });
 
     it('the suspension register leaves the sheet to the server, as before', async () => {
@@ -439,6 +517,7 @@ describe('ImportDialog (S-05)', () => {
 
       const body = vi.mocked(api.post).mock.calls[0][1] as FormData;
       expect(body.get('sheet')).toBeNull();
+      expect(body.get('register')).toBeNull();
     });
   });
 });

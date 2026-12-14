@@ -136,6 +136,7 @@ export class StayImportController {
     @Body('sheet') sheet: unknown,
     @CurrentUser() user: { id: string },
     @Req() req: ScopedRequest,
+    @Body('register') register?: unknown,
   ) {
     // The scope the request interceptor resolved (null: an administrator). Without one the request is refused: the
     // record helpers read "no scope" as "no restriction".
@@ -146,6 +147,7 @@ export class StayImportController {
         buffer: file?.buffer ?? Buffer.alloc(0),
         fileName: file ? uploadedFileName(file.originalname) : '',
         sheet: typeof sheet === 'string' ? sheet : null,
+        register: REGISTERS.find((known) => known === register),
       },
       {
         actorId: user.id,

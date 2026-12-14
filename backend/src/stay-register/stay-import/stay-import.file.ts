@@ -231,16 +231,30 @@ export interface ChosenSheet {
  * The sheet to read: the one chosen (by its name, blanks, accents and case aside), else the first sheet of the template
  * the person may import that holds a row (the template carries all three sheets, most of them left empty), else the
  * first the person may import. Refused when the file has no such sheet, or it is of a register the person does not
- * import.
+ * import. An import opened for one register (`register`) sees the sheets of that register only, and refuses a sheet of
+ * the other one.
  */
 export function chooseSheet(
   workbook: ExcelJS.Workbook,
   chosen: string | null | undefined,
   importable: readonly StayRegisterKind[],
+  register?: StayRegisterKind,
 ): ChosenSheet {
+  const ofRegister = (layout: SheetLayout) =>
+    register === undefined || layout.register === register;
+  const asked = chosen?.trim() ? sheetLayoutNamed(chosen) : undefined;
+  if (asked !== undefined && !ofRegister(asked))
+    refuse(STAY_IMPORT_ERROR.SHEET_OF_OTHER_REGISTER, {
+      register,
+      expected: STAY_IMPORT_SHEETS.filter(ofRegister).map(
+        (sheet) => sheet.name,
+      ),
+    });
   const found = workbook.worksheets.flatMap((worksheet) => {
     const layout = sheetLayoutNamed(worksheet.name);
-    return layout === undefined ? [] : [{ worksheet, layout }];
+    return layout === undefined || !ofRegister(layout)
+      ? []
+      : [{ worksheet, layout }];
   });
   const sheets = found.map(({ layout }) => ({
     name: layout.name,
@@ -258,10 +272,12 @@ export function chooseSheet(
         ) ??
         permitted[0] ??
         found[0])
-      : found.find(({ layout }) => layout === sheetLayoutNamed(chosen));
+      : found.find(({ layout }) => layout === asked);
   if (wanted === undefined)
     refuse(STAY_IMPORT_ERROR.SHEET_NOT_FOUND, {
-      expected: STAY_IMPORT_SHEETS.map((sheet) => sheet.name),
+      expected: STAY_IMPORT_SHEETS.filter(ofRegister).map(
+        (sheet) => sheet.name,
+      ),
     });
   if (!importable.includes(wanted.layout.register))
     refuse(STAY_IMPORT_ERROR.SHEET_NOT_PERMITTED, {

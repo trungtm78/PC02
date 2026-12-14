@@ -98,6 +98,8 @@ export const stayRegisterIo = {
       choice: 'Cách xử lý',
     },
     rowOk: 'Hợp lệ',
+    allCells: 'Xem mọi ô đã đọc',
+    hideCells: 'Ẩn các ô đã đọc',
     cellOf: (cell: string) => `Ô ${cell}`,
     otherRow: (row: number) => `Liên quan dòng ${row}`,
     joinsRow: (row: number) => `Cùng vụ với dòng ${row}: gộp thành một bản ghi nhiều bị can.`,

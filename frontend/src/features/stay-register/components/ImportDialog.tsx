@@ -8,7 +8,7 @@
  * The server keeps no copy of the file (it holds personal data), so the page being reloaded in the preview loses it: the
  * file is chosen again. The error file is built from the file sent again, which must be the one that was previewed.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { FKSelect } from '@/components/FKSelect';
@@ -18,16 +18,18 @@ import { parseBlobError, triggerDownload } from '@/features/document-templates/e
 import { formatVNDate } from '@/lib/dates';
 import { stayRegister } from '@/locales/stayRegister.vi';
 import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
-import type { StayEntryStatus, StayRegisterKind } from '@/shared/enums/generated';
+import type { CapDoToiPham, StayEntryStatus, StayRegisterKind } from '@/shared/enums/generated';
+import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
 import { STAY_QUERY_KEYS } from '../api';
 import { explainStayError, stayCodeMessage } from '../errors';
 import {
   STAY_IMPORT_CHOICE,
   STAY_IMPORT_DUPLICATE,
   STAY_IMPORT_MAX_BYTES,
-  STAY_IMPORT_SHEET_NAMES,
   blockedRows,
   defaultSheetOf,
+  heldRegisterOf,
+  offeredSheetsOf,
   rowsToChoose,
   stayImportApi,
   type ImportColumn,
@@ -120,6 +122,29 @@ function issueLine(issue: ImportIssue, columns: ImportColumn[]): string {
   return `${cell}${sentence}${issueDetail(issue)}${other}`;
 }
 
+/**
+ * Every cell the server read of a row, column by column of the sheet, as the person would write it (AC-57): a "number ↵
+ * date" cell split into its two parts, a matched record by its name, a day as dd/mm/yyyy, free text as it is. An empty
+ * cell, and one that could not be read (the row says so), is not listed.
+ */
+function readCells(row: ImportPreviewRow, columns: ImportColumn[], labels: Record<string, string>) {
+  return columns.flatMap((column) => {
+    const written = (value: string | number) => {
+      if (column.lookup) return labels[String(value)] ?? String(value);
+      if (column.kind === 'SEVERITY') return CAP_DO_TOI_PHAM_LABEL[value as CapDoToiPham] ?? String(value);
+      if (column.kind === 'DATE' || column.kind === 'NUMBER_AND_DATE') return day(value);
+      return String(value);
+    };
+    const values = column.fields.flatMap(({ on, field }) => {
+      const value = (on === 'ENTRY' ? row.entry : row.accused)?.[field];
+      return value === null || value === undefined || value === '' ? [] : [written(value)];
+    });
+    if (values.length === 0) return [];
+    const label = column.group ? `${column.group} – ${column.header}` : column.header;
+    return [{ key: column.key, label, value: values.join(' · ') }];
+  });
+}
+
 function rowTone(row: ImportPreviewRow): string {
   if (row.errors.length > 0) return 'bg-red-50';
   if (row.duplicate) return 'bg-orange-50';
@@ -172,7 +197,8 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
         ? T.whyDisabled.unchosen(unchosen.length)
         : '';
 
-  const sheetOptions = (preview ? preview.sheets.map((s) => s.name) : [...STAY_IMPORT_SHEET_NAMES]).map((name) => ({
+  const held = heldRegisterOf(register);
+  const sheetOptions = (preview ? preview.sheets.map((s) => s.name) : [...offeredSheetsOf(register)]).map((name) => ({
     value: name,
     label: preview?.sheets.find((s) => s.name === name)?.permitted === false ? `${name} (${T.sheetNotPermitted})` : name,
   }));
@@ -197,7 +223,7 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
     setBusy('preview');
     setError('');
     try {
-      const read = await stayImportApi.preview(file, forSheet || null);
+      const read = await stayImportApi.preview(file, forSheet || null, held);
       setPreview(read);
       // A row the person may only skip has one choice: it is taken, as the person has nothing to choose.
       setChoices(
@@ -432,9 +458,10 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
                 <tbody>
                   {preview.rows.map((row) => (
                     <PreviewRowView
-                      key={row.rowNumber}
+                      key={`${preview.previewId}-${row.rowNumber}`}
                       row={row}
                       columns={preview.columns}
+                      labels={preview.labels}
                       choice={choices[row.rowNumber]}
                       onChoose={(choice) => setChoices((current) => ({ ...current, [row.rowNumber]: choice }))}
                     />
@@ -475,16 +502,20 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
 function PreviewRowView({
   row,
   columns,
+  labels,
   choice,
   onChoose,
 }: {
   row: ImportPreviewRow;
   columns: ImportColumn[];
+  labels: Record<string, string>;
   choice: StayImportChoice | undefined;
   onChoose: (choice: StayImportChoice) => void;
 }) {
   const { duplicate } = row;
   const accused = text(row.accused?.fullName);
+  const [open, setOpen] = useState(false);
+  const cells = readCells(row, columns, labels);
   return (
     <tr data-testid={`stay-import-row-${row.rowNumber}`} className={rowTone(row)}>
       <td className="border px-2 py-1 align-top">{row.rowNumber}</td>
@@ -530,6 +561,30 @@ function PreviewRowView({
           )}
           {row.mergedInto !== null && <li className="text-slate-600">{T.joinsRow(row.mergedInto)}</li>}
         </ul>
+        {cells.length > 0 && (
+          <button
+            type="button"
+            data-testid={`stay-import-more-${row.rowNumber}`}
+            aria-expanded={open}
+            className={`mt-1 text-xs text-blue-700 underline-offset-2 hover:underline ${A11Y_FOCUS_RING}`}
+            onClick={() => setOpen((shown) => !shown)}
+          >
+            {open ? T.hideCells : T.allCells}
+          </button>
+        )}
+        {open && (
+          <dl
+            data-testid={`stay-import-cells-${row.rowNumber}`}
+            className="mt-1 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-2 gap-y-0.5 text-xs"
+          >
+            {cells.map((cell) => (
+              <Fragment key={cell.key}>
+                <dt className="break-words text-slate-500">{cell.label}</dt>
+                <dd className="whitespace-pre-line break-words text-slate-800">{cell.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
       </td>
       <td className="border px-2 py-1 align-top">
         {duplicate && row.errors.length === 0 && (

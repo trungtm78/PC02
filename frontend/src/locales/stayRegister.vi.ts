@@ -600,6 +600,8 @@ export const stayRegister = {
     STAY_IMPORT_FILE_UNREADABLE: 'Tệp bị hỏng hoặc không đọc được. Mở tệp bằng Excel, lưu lại rồi chọn lại.',
     STAY_IMPORT_SHEET_NOT_FOUND: 'Tệp không có sheet của tệp mẫu. Tên sheet phải là một trong: Vụ việc TĐC, Vụ án TĐC, Vụ án ĐC.',
     STAY_IMPORT_SHEET_NOT_PERMITTED: 'Bạn không có quyền nhập vào sổ của sheet này. Chọn sheet khác.',
+    STAY_IMPORT_SHEET_OF_OTHER_REGISTER:
+      'Sheet này không thuộc sổ đang nhập. Sổ đình chỉ chỉ nhận Vụ án: dùng sheet Vụ án ĐC; Sổ tạm đình chỉ dùng sheet Vụ việc TĐC hoặc Vụ án TĐC.',
     STAY_IMPORT_HEADER_MISMATCH: 'Tiêu đề cột không đúng tệp mẫu. Sửa các ô tiêu đề cho đúng tệp mẫu, hoặc chép dữ liệu sang tệp mẫu.',
     STAY_IMPORT_TOO_MANY_ROWS: 'Tệp có hơn 5.000 dòng dữ liệu. Tách tệp rồi nhập lần lượt.',
     STAY_IMPORT_NO_ROWS: 'Sheet đã chọn không có dòng dữ liệu nào.',

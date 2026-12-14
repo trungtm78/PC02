@@ -4,7 +4,16 @@ import type { DataScope } from '../../auth/services/unit-scope.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { computeSha256 } from '../../xlsx-imports/hostile-xlsx-guard';
 import { cutText } from './cell-parsers';
-import { columnsOf, plainText, type ColumnKey } from './sheet-layout';
+import {
+  columnsOf,
+  plainText,
+  type ColumnKey,
+  type ColumnValue,
+  type FieldRef,
+  type HeaderText,
+  type PlacedColumn,
+  type SheetLayout,
+} from './sheet-layout';
 import {
   STAY_IMPORT_ERROR,
   STAY_IMPORT_MAX_PREVIEW_CHARACTERS,
@@ -19,7 +28,12 @@ import {
   safeText,
   type ImportableSheet,
 } from './stay-import.file';
-import { loadReferences, readRow, type PreviewRow } from './stay-import.row';
+import {
+  loadReferences,
+  readRow,
+  targetsOf,
+  type PreviewRow,
+} from './stay-import.row';
 
 export {
   StayImportError,
@@ -57,6 +71,13 @@ export interface PreviewColumn {
   letter: string;
   header: string;
   required: boolean;
+  /** The title over the columns of a group: which decision a number or a day belongs to. */
+  group?: string;
+  kind: ColumnValue['kind'];
+  /** The cell is matched against a record: its value is an id, named in `labels`. */
+  lookup?: true;
+  /** Where the rows hold what was read from this column, so that the screen can show every cell (AC-57). */
+  fields: FieldRef[];
 }
 
 export interface StayImportPreviewResult {
@@ -71,6 +92,8 @@ export interface StayImportPreviewResult {
   sheets: ImportableSheet[];
   columns: PreviewColumn[];
   rows: PreviewRow[];
+  /** The records the ids of the rows stand for, by id. Sent only: the stored preview keeps the ids. */
+  labels: Record<string, string>;
   totals: {
     rows: number;
     blockedRows: number;
@@ -100,6 +123,8 @@ export interface StayImportPreviewInput {
   fileName: string;
   /** The sheet chosen; none: the first sheet of the template the person may import that holds a row. */
   sheet?: string | null;
+  /** The register the import was opened for, when it takes its own sheets only (AC-94). */
+  register?: StayRegisterKind;
 }
 
 export interface StayImportPreviewContext {
@@ -115,6 +140,67 @@ export interface StayImportPreviewContext {
 /** The longest file name kept (the name is shown in the history of imports). */
 const FILE_NAME_MAX = 255;
 
+const oneLine = (header: HeaderText): string =>
+  plainText(header).replace(/\s+/g, ' ').trim();
+
+/** The columns of the sheet that hold something to read, as the screen names them and finds their values. */
+function previewColumnsOf(
+  layout: SheetLayout,
+  columns: PlacedColumn[],
+): PreviewColumn[] {
+  const groups = new Map<ColumnKey, string>(
+    layout.blocks.flatMap((block) =>
+      block.kind === 'GROUP'
+        ? block.columns.map(
+            (column) =>
+              [
+                column.key,
+                oneLine(
+                  typeof block.header === 'string'
+                    ? block.header
+                    : block.header.lead,
+                ),
+              ] as const,
+          )
+        : [],
+    ),
+  );
+  return columns
+    .filter((column) => column.value.kind !== 'ROW_NUMBER')
+    .map((column) => {
+      const value = column.value;
+      const lookup = 'lookup' in value ? value.lookup : undefined;
+      const fields = targetsOf(value);
+      // An officer of no account is kept as text beside the empty id.
+      if (lookup === 'OFFICER')
+        fields.push({ on: 'ENTRY', field: 'custodyOfficerName' });
+      return {
+        key: column.key,
+        letter: column.letter,
+        header: oneLine(column.header),
+        required: column.required === true,
+        group: groups.get(column.key),
+        kind: value.kind,
+        lookup: lookup === undefined ? undefined : true,
+        fields,
+      };
+    });
+}
+
+/** The names of the records the rows point at, and of no other. */
+function labelsOfRows(
+  rows: PreviewRow[],
+  names: ReadonlyMap<string, string>,
+): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const row of rows)
+    for (const value of Object.values(row.entry)) {
+      const name = typeof value === 'string' ? names.get(value) : undefined;
+      if (name !== undefined) labels[value as string] = name;
+    }
+  return labels;
+}
+
 @Injectable()
 export class StayImportPreviewService {
   constructor(private readonly prisma: PrismaService) {}
@@ -128,7 +214,12 @@ export class StayImportPreviewService {
     const fullName = safeText(input.fileName).trim();
     const workbook = await openImportWorkbook(input.buffer, fullName);
     const fileName = cutText(fullName, FILE_NAME_MAX);
-    const chosen = chooseSheet(workbook, input.sheet, context.importable);
+    const chosen = chooseSheet(
+      workbook,
+      input.sheet,
+      context.importable,
+      input.register,
+    );
     const dataRows = dataRowsOf(chosen);
     const { layout } = chosen;
     const columns = columnsOf(layout);
@@ -184,15 +275,9 @@ export class StayImportPreviewService {
       register: layout.register,
       recordKind: layout.recordKind,
       sheets: chosen.sheets,
-      columns: columns
-        .filter((column) => column.value.kind !== 'ROW_NUMBER')
-        .map((column) => ({
-          key: column.key,
-          letter: column.letter,
-          header: plainText(column.header).replace(/\s+/g, ' ').trim(),
-          required: column.required === true,
-        })),
+      columns: previewColumnsOf(layout, columns),
       rows,
+      labels: labelsOfRows(rows, rowContext.refs.labels),
       totals: {
         rows: rows.length,
         blockedRows,

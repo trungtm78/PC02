@@ -21,6 +21,11 @@ export const STAY_IMPORT_ERROR = {
   SHEET_NOT_FOUND: 'STAY_IMPORT_SHEET_NOT_FOUND',
   /** The sheet is of a register the person may not import into (details: `{ register }`). */
   SHEET_NOT_PERMITTED: 'STAY_IMPORT_SHEET_NOT_PERMITTED',
+  /**
+   * The import was opened for one register and the sheet is of the other (details: `{ register, expected }`, the
+   * names of the sheets of that register): the discontinuation register takes cases only (AC-94).
+   */
+  SHEET_OF_OTHER_REGISTER: 'STAY_IMPORT_SHEET_OF_OTHER_REGISTER',
   /** Header cells that are not the template's (details: one `{ address, expected, found }` per cell). */
   HEADER_MISMATCH: 'STAY_IMPORT_HEADER_MISMATCH',
   /** More data rows than one import takes (details: `{ maxRows, rows }`). */
@@ -70,6 +75,7 @@ export const STAY_IMPORT_ERROR_STATUS: Record<
   [STAY_IMPORT_ERROR.FILE_UNREADABLE]: 400,
   [STAY_IMPORT_ERROR.SHEET_NOT_FOUND]: 400,
   [STAY_IMPORT_ERROR.SHEET_NOT_PERMITTED]: 403,
+  [STAY_IMPORT_ERROR.SHEET_OF_OTHER_REGISTER]: 400,
   [STAY_IMPORT_ERROR.HEADER_MISMATCH]: 400,
   [STAY_IMPORT_ERROR.TOO_MANY_ROWS]: 400,
   [STAY_IMPORT_ERROR.NO_ROWS]: 400,

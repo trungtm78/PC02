@@ -293,6 +293,8 @@ export interface References {
   limitationYears: Awaited<
     ReturnType<typeof readStaySettings>
   >['limitationYears'];
+  /** Each record a looked-up cell can name, by its id, as a person knows it (the preview shows it for the id). */
+  labels: Map<string, string>;
 }
 
 const fullNameOf = (user: {
@@ -311,7 +313,7 @@ export async function loadReferences(
   const [crimes, teams, users, directories, settings] = await Promise.all([
     prisma.crime.findMany({
       where: { isActive: true },
-      select: { id: true, code: true, articleNo: true },
+      select: { id: true, code: true, articleNo: true, name: true },
     }),
     prisma.team.findMany({
       where: { status: 'ACTIVE' },
@@ -370,6 +372,12 @@ export async function loadReferences(
       ),
     ),
     limitationYears: settings.limitationYears,
+    labels: new Map<string, string>([
+      ...crimes.map((c) => [c.id, `${c.articleNo} – ${c.name}`] as const),
+      ...teams.map((t) => [t.id, t.name] as const),
+      ...users.map((u) => [u.id, fullNameOf(u)] as const),
+      ...directories.map((d) => [d.id, d.name] as const),
+    ]),
   };
 }
 
@@ -410,7 +418,7 @@ export interface RowContext {
 }
 
 /** The fields a column fills: two for a "number ↵ date" cell, none for the row number. */
-function targetsOf(value: ColumnValue): FieldRef[] {
+export function targetsOf(value: ColumnValue): FieldRef[] {
   if (value.kind === 'ROW_NUMBER') return [];
   return value.kind === 'NUMBER_AND_DATE'
     ? [value.number, value.date]
