@@ -28,6 +28,7 @@ import { CaseGovernanceService } from '../cases/governance/case-governance.servi
 import { FeatureFlag } from '../feature-flags/decorators/feature-flag.decorator';
 import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { ArchiveStayEntryDto } from './dto/archive-stay-entry.dto';
 import {
   ManualLimitationDto,
   NotApplicableLimitationDto,
@@ -50,6 +51,7 @@ import {
 import { StaySettingsChangeDto } from './dto/stay-settings.dto';
 import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
 import { stayChoices } from './stay-choices';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { stayCaseMask } from './stay-case-mask';
 import { describeStayEntry, describeStayPage } from './stay-entry-view';
@@ -134,6 +136,7 @@ export class StayRegisterController {
     private readonly queries: StayEntryQueryService,
     private readonly prisma: PrismaService,
     private readonly reviews: StayReviewService,
+    private readonly lifecycle: StayLifecycleService,
   ) {
     this.governance = new CaseGovernanceService(prisma);
   }
@@ -255,6 +258,55 @@ export class StayRegisterController {
       scope,
       id,
       query.expectedUpdatedAt,
+    );
+  }
+
+  /**
+   * "Lưu trữ" (L11, BR-19, AC-69): an entry that has ended is hidden from the live list; its status and its record do not
+   * change. `edit` of the register of the entry; how far it reaches is the service's.
+   */
+  @Post(':id/archive')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('edit')
+  async archive(
+    @Param('id') id: string,
+    @Body() body: ArchiveStayEntryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'edit');
+    return this.shown(
+      user,
+      await this.lifecycle.archive(
+        actorOf(user, req),
+        scope,
+        id,
+        body.expectedUpdatedAt,
+      ),
+    );
+  }
+
+  /** "Khôi phục lưu trữ": an archived entry goes back to the card of its status. */
+  @Post(':id/unarchive')
+  @HttpCode(HttpStatus.OK)
+  @ofEitherRegister('edit')
+  async unarchive(
+    @Param('id') id: string,
+    @Body() body: ArchiveStayEntryDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    const scope = scopeOf(req);
+    await this.assertHoldsOnEntry(user, id, 'edit');
+    return this.shown(
+      user,
+      await this.lifecycle.unarchive(
+        actorOf(user, req),
+        scope,
+        id,
+        body.expectedUpdatedAt,
+      ),
     );
   }
 

@@ -28,6 +28,7 @@ import {
   entryNotFound,
   StayEntryQueryService,
 } from './stay-entry-query.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayRegisterController } from './stay-register.controller';
 import { StayReviewService } from './stay-review.service';
 
@@ -76,7 +77,10 @@ interface Route {
     | 'record'
     | 'correct'
     | 'restore'
-    | 'adjustLimitation';
+    | 'recogniseExpiry'
+    | 'adjustLimitation'
+    | 'archive'
+    | 'unarchive';
 }
 
 const ROUTES: Route[] = [
@@ -223,6 +227,24 @@ const DECIDED_BY_THE_READ_POLICY = ['detail', 'reviewHistory'];
 
 describe('StayRegisterController: what each route declares', () => {
   const handlerOf = (name: string) =>
+  {
+    handler: 'archive',
+    method: 'post',
+    action: 'edit',
+    path: () => `${BASE}/e1/archive`,
+    body: () => ({ expectedUpdatedAt: STAMP }),
+    status: 200,
+    reaches: 'archive',
+  },
+  {
+    handler: 'unarchive',
+    method: 'post',
+    action: 'edit',
+    path: () => `${BASE}/e1/unarchive`,
+    body: () => ({ expectedUpdatedAt: STAMP }),
+    status: 200,
+    reaches: 'unarchive',
+  },
     Object.getOwnPropertyDescriptor(StayRegisterController.prototype, name)!
       .value as object;
 
@@ -293,7 +315,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     record: jest.fn(),
     correct: jest.fn(),
   };
-  const services = { ...commands, ...queries, ...reviews };
+  const lifecycle = { archive: jest.fn(), unarchive: jest.fn() };
+  const services = { ...commands, ...queries, ...reviews, ...lifecycle };
   const scope = {
     teamIds: ['t-1'],
     userIds: ['u-1'],
@@ -327,7 +350,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
   };
 
   const reached = () =>
-    Object.values({ ...commands, ...reviews }).reduce(
+    Object.values({ ...commands, ...reviews, ...lifecycle }).reduce(
       (n, f) => n + f.mock.calls.length,
       0,
     ) +
@@ -367,6 +390,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
               findMany: () => Promise.resolve(rolePermissions()),
             },
             systemSetting: { findMany: () => Promise.resolve([]) },
+        { provide: StayLifecycleService, useValue: lifecycle },
             user: {
               findUnique: () =>
                 Promise.resolve({
@@ -440,6 +464,13 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       holding(route.action, ...REGISTERS);
       await send(route, 'SUSPENSION').expect(404);
       expect(reached()).toBe(0);
+    lifecycle.archive.mockResolvedValue(entryOf('SUSPENSION'));
+    lifecycle.unarchive.mockResolvedValue(entryOf('SUSPENSION'));
+    commands.recogniseExpiry.mockResolvedValue({
+      outcome: 'RECORDED',
+      entry: entryOf('SUSPENSION'),
+      continuation: null,
+    });
       expect(queries.detail).not.toHaveBeenCalled();
     },
   );
@@ -505,6 +536,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       expect((res.body as { error: { code: string } }).error.code).toBe(
         'STAY_ENTRY_NOT_FOUND',
       );
+        'archive',
+        'unarchive',
       expect(reached()).toBe(0);
     },
   );
@@ -690,6 +723,32 @@ describe('StayRegisterController (HTTP, real guards)', () => {
       reviewedOn: '2026-12-11',
       period: 'YEAR',
       conclusionId: 'd1',
+  it('archive and unarchive hand the lifecycle service the actor, the scope, the id and the stamp', async () => {
+    held = ['edit:SuspensionEntry'];
+    const server = http();
+    for (const [route, service] of [
+      ['archive', lifecycle.archive],
+      ['unarchive', lifecycle.unarchive],
+    ] as const) {
+      await request(server)
+        .post(`${BASE}/e1/${route}`)
+        .set('User-Agent', 'spec-agent')
+        .send({ expectedUpdatedAt: STAMP })
+        .expect(200);
+      expect(service).toHaveBeenCalledWith(actor, scope, 'e1', STAMP);
+    }
+  });
+
+  it.each(['archive', 'unarchive'])(
+    '%s refuses a body without the stamp the screen read (400)',
+    async (route) => {
+      held = ['edit:SuspensionEntry'];
+      await request(http()).post(`${BASE}/e1/${route}`).send({}).expect(400);
+      expect(lifecycle.archive).not.toHaveBeenCalled();
+      expect(lifecycle.unarchive).not.toHaveBeenCalled();
+    },
+  );
+
       content: 'c',
     };
     await request(server).get(`${BASE}/e1/reviews`).expect(200);
@@ -858,6 +917,8 @@ describe('StayRegisterController (HTTP, real guards)', () => {
   );
 
   describe('restore (L5, S-06)', () => {
+        'archive',
+        'unarchive',
     const body = {
       expectedUpdatedAt: STAMP,
       requestKey: 'k-1',

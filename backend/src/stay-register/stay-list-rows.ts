@@ -29,7 +29,11 @@ import {
   type StayLimitationState,
   type StayListItem,
 } from './stay-entry-query.service';
-import { assertCanDelete } from './stay-entry.rules';
+import {
+  assertCanArchive,
+  assertCanDelete,
+  assertCanUnarchive,
+} from './stay-entry.rules';
 import { readStaySettings, type StaySettings } from './stay-settings';
 
 /** What the person may do with one row. The command checks all of it again. */
@@ -37,6 +41,10 @@ export interface StayRowCan {
   edit: boolean;
   delete: boolean;
   restore: boolean;
+  /** "Lưu trữ": an entry that has ended and is not archived; `edit` of the register within the reach of changing. */
+  archive: boolean;
+  /** "Khôi phục lưu trữ": an archived entry, by the same right. */
+  unarchive: boolean;
 }
 
 /**
@@ -427,6 +435,19 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       delete: deleteOffered.has(row.id),
       restore: restoreOf.get(row.id) === null,
     },
+      archive:
+        edits &&
+        recordInScope(reachOf(row), scope, 'write', subject) &&
+        passes(() =>
+          assertCanArchive({
+            status: row.status,
+            archived: row.archivedAt !== null,
+          }),
+        ),
+      unarchive:
+        edits &&
+        recordInScope(reachOf(row), scope, 'write', subject) &&
+        passes(() => assertCanUnarchive({ archived: row.archivedAt !== null })),
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
       : (restoreOf.get(row.id) ?? null),

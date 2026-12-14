@@ -252,6 +252,8 @@ describe('describeStayRows: what the person may do with a row', () => {
       edit: true,
       delete: true,
       restore: false,
+      archive: false,
+      unarchive: false,
     });
   });
 
@@ -260,13 +262,21 @@ describe('describeStayRows: what the person may do with a row', () => {
       edit: true,
       delete: false,
       restore: true,
+      archive: false,
+      unarchive: false,
     });
   });
 
   it('offers nothing out of reach', async () => {
     expect(
       (await describeOne({ ...linked, assignedTeamId: 't9' })).can,
-    ).toEqual({ edit: false, delete: false, restore: false });
+    ).toEqual({
+      edit: false,
+      delete: false,
+      restore: false,
+      archive: false,
+      unarchive: false,
+    });
   });
 
   it('offers an administrator the same rules without a reach', async () => {
@@ -280,6 +290,8 @@ describe('describeStayRows: what the person may do with a row', () => {
       edit: false,
       delete: false,
       restore: false,
+      archive: false,
+      unarchive: false,
     });
   });
 
@@ -323,6 +335,64 @@ describe('describeStayRows: what the person may do with a row', () => {
   it('refuses the restore without the right to change incidents', async () => {
     const held = everything.filter((key) => key !== 'edit:Incident');
     expect((await describeOne(linked, held)).can.restore).toBe(false);
+  });
+});
+
+describe('describeStayRows: archive and unarchive are offered where the command takes them (AC-69)', () => {
+  const offered = async (
+    over: Partial<StayListItem>,
+    held?: string[],
+    as: DataScope | null = scope,
+  ) => {
+    const { archive, unarchive } = (await describeOne(over, held, as)).can;
+    return { archive, unarchive };
+  };
+
+  it.each([
+    StayEntryStatus.RESTORED,
+    StayEntryStatus.EXPIRED,
+    StayEntryStatus.MOVED_TO_DISCONTINUATION,
+    StayEntryStatus.MERGED,
+    StayEntryStatus.RECONCILED,
+  ])('offers the archive of an entry that ended %s', async (status) => {
+    expect(await offered({ status })).toEqual({
+      archive: true,
+      unarchive: false,
+    });
+  });
+
+  it('offers nothing of the archive for an entry still in force: it is a deadline to follow', async () => {
+    expect(await offered({ status: StayEntryStatus.ACTIVE })).toEqual({
+      archive: false,
+      unarchive: false,
+    });
+  });
+
+  it('offers taking an archived entry out of it, and no second archive', async () => {
+    expect(
+      await offered({
+        status: StayEntryStatus.RESTORED,
+        archivedAt: day('2026-01-01'),
+      }),
+    ).toEqual({ archive: false, unarchive: true });
+  });
+
+  it('asks the right to edit the register and the reach of changing, as the command does', async () => {
+    const ended = { status: StayEntryStatus.RESTORED };
+    const withoutEdit = everything.filter(
+      (key) => key !== 'edit:SuspensionEntry',
+    );
+    expect(await offered(ended, withoutEdit)).toEqual({
+      archive: false,
+      unarchive: false,
+    });
+    expect(await offered({ ...ended, assignedTeamId: 't9' })).toEqual({
+      archive: false,
+      unarchive: false,
+    });
+    expect(
+      await offered({ ...ended, assignedTeamId: 't9' }, everything, null),
+    ).toEqual({ archive: true, unarchive: false });
   });
 });
 

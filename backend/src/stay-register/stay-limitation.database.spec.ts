@@ -44,6 +44,7 @@ import {
   StayLimitationService,
   type LimitationCommand,
 } from './stay-limitation.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayRegisterController } from './stay-register.controller';
 import { STAY_ERROR } from './stay-register.codes';
 import { StayRegisterService } from './stay-register.service';
@@ -2184,6 +2185,7 @@ run(
             StayEntryCommandService,
             StayEntryQueryService,
             StayLimitationService,
+            StayLifecycleService,
             AuditService,
             { provide: PrismaService, useValue: prisma },
             {

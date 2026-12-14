@@ -258,6 +258,9 @@ export const STAY_AUDIT = {
   /** A date set by hand, "Không áp dụng thời hiệu" or "Tính lại theo quy tắc" (BR-09). */
   ENTRY_LIMITATION_ADJUSTED: 'STAY_ENTRY_LIMITATION_ADJUSTED',
   ENTRY_REVIEWED: 'STAY_ENTRY_REVIEWED',
+  /** An ended entry hidden in the archive, and taken out of it (BR-19): who, which entry; never a value. */
+  ENTRY_ARCHIVED: 'STAY_ENTRY_ARCHIVED',
+  ENTRY_UNARCHIVED: 'STAY_ENTRY_UNARCHIVED',
   ENTRY_REVIEW_CORRECTED: 'STAY_ENTRY_REVIEW_CORRECTED',
   /** The load of the register from the records already in Tạm đình chỉ / Đình chỉ (BR-28): who, the counts; never a value. */
   BACKFILL_RUN: 'STAY_BACKFILL_RUN',
@@ -287,6 +290,9 @@ export const STAY_CHANGE_KIND = {
   /** A row that strikes a review through (`newValue`: its id and the id of the row corrected). */
   REVIEW_CORRECTION: 'REVIEW_CORRECTION',
   /** An accused the Excel import added to an entry it updated (`newValue`: the name, the year and the batch). */
+  /** The entry hidden in the archive, and taken out of it (`newValue`: the status it has). */
+  ARCHIVE: 'ARCHIVE',
+  UNARCHIVE: 'UNARCHIVE',
   ACCUSED_ADDED_BY_IMPORT: 'ACCUSED_ADDED_BY_IMPORT',
 } as const;
   /** An Excel export of the list ("Danh sách", "Đầy đủ" or "Theo mẫu sổ"): who, when, register, number of rows; never a value (BR-24). */

@@ -17,6 +17,7 @@ import { TeamsService } from '../teams/teams.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayRegisterController } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
 import type { SheetLayout } from './stay-import/sheet-layout';
@@ -255,6 +256,7 @@ run('Case field policy on the writes of the stay registers', () => {
         StayEntryCommandService,
         StayEntryQueryService,
         StayLimitationService,
+        StayLifecycleService,
         StayReviewService,
         // A case entry is refused restoration before the door is asked anything.
         { provide: StayRegisterService, useValue: {} },

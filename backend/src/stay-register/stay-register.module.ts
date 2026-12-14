@@ -14,6 +14,7 @@ import { StayEligibleRecordsController } from './stay-eligible-records.controlle
 import { StayEligibleRecordsService } from './stay-eligible-records.service';
 import { StayExportController } from './stay-export.controller';
 import { StayExportService } from './stay-export.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayLimitationService } from './stay-limitation.service';
 import {
   StayChoicesController,
@@ -64,6 +65,7 @@ import { StayImportReportService } from './stay-import/stay-import.report';
     StayReviewService,
     StayBulkService,
     StayExportService,
+    StayLifecycleService,
     StayImportPreviewService,
     StayImportConfirmService,
     StayImportReportService,

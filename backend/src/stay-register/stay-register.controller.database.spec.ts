@@ -18,6 +18,7 @@ import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayRegisterController } from './stay-register.controller';
 import { StayReviewService } from './stay-review.service';
 
@@ -176,6 +177,7 @@ run(
           StayEntryCommandService,
           StayEntryQueryService,
           StayLimitationService,
+          StayLifecycleService,
           StayReviewService,
           AuditService,
           { provide: PrismaService, useValue: prisma },

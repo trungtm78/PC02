@@ -27,3 +27,6 @@ export class BulkDeleteStayEntriesDto {
   @Type(() => BulkStayItemDto)
   items!: BulkStayItemDto[];
 }
+
+/** `POST /stay-register/bulk/archive` and `/unarchive`: the same rows, each with its stamp. */
+export class BulkArchiveStayEntriesDto extends BulkDeleteStayEntriesDto {}

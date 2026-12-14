@@ -17,6 +17,7 @@ import { TeamsService } from '../teams/teams.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLimitationService } from './stay-limitation.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import {
   StayChoicesController,
   StayRegisterController,
@@ -307,6 +308,7 @@ run('Case field policy on the reads of the stay registers', () => {
         StayEntryCommandService,
         StayEntryQueryService,
         StayLimitationService,
+        StayLifecycleService,
         StayReviewService,
         AuditService,
         { provide: PrismaService, useValue: prisma },

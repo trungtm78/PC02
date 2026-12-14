@@ -16,8 +16,12 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import type { ScopedRequest } from '../auth/interfaces/scoped-request.interface';
 import { FeatureFlag } from '../feature-flags/decorators/feature-flag.decorator';
 import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
-import { BulkDeleteStayEntriesDto } from './dto/bulk-delete-stay-entries.dto';
+import {
+  BulkArchiveStayEntriesDto,
+  BulkDeleteStayEntriesDto,
+} from './dto/bulk-delete-stay-entries.dto';
 import { StayBulkService } from './stay-bulk.service';
+import { StayLifecycleService } from './stay-lifecycle.service';
 import type { StayActor } from './stay-register.service';
 
 /**
@@ -29,7 +33,10 @@ import type { StayActor } from './stay-register.service';
 @UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
 @FeatureFlag('stay-register')
 export class StayBulkController {
-  constructor(private readonly bulk: StayBulkService) {}
+  constructor(
+    private readonly bulk: StayBulkService,
+    private readonly lifecycle: StayLifecycleService,
+  ) {}
 
   /** The rows that were deleted and, for each one that was not, the code of why (the others are not stopped). */
   @Post('delete')
@@ -44,14 +51,65 @@ export class StayBulkController {
     @CurrentUser() user: { id: string },
     @Req() req: ScopedRequest,
   ) {
-    // A request that reached here without a scope is refused: the record helpers read "no scope" as "no restriction".
+    return this.bulk.deleteMany(
+      this.actorOf(user, req),
+      this.scopeOf(req),
+      body.items,
+    );
+  }
+
+  /** "Lưu trữ" of the rows: those archived, and for each row that was not, the code of why (the others go on). */
+  @Post('archive')
+  @HttpCode(HttpStatus.OK)
+  @RequireAnyPermissions(
+    { action: 'edit', subject: 'SuspensionEntry' },
+    { action: 'edit', subject: 'DiscontinuationEntry' },
+  )
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  archiveMany(
+    @Body() body: BulkArchiveStayEntriesDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    return this.lifecycle.archiveMany(
+      this.actorOf(user, req),
+      this.scopeOf(req),
+      body.items,
+    );
+  }
+
+  /** "Khôi phục lưu trữ" of the rows, the same way. */
+  @Post('unarchive')
+  @HttpCode(HttpStatus.OK)
+  @RequireAnyPermissions(
+    { action: 'edit', subject: 'SuspensionEntry' },
+    { action: 'edit', subject: 'DiscontinuationEntry' },
+  )
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  unarchiveMany(
+    @Body() body: BulkArchiveStayEntriesDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
+    return this.lifecycle.unarchiveMany(
+      this.actorOf(user, req),
+      this.scopeOf(req),
+      body.items,
+    );
+  }
+
+  /** A request that reached here without a scope is refused: the record helpers read "no scope" as "no restriction". */
+  private scopeOf(req: ScopedRequest) {
     if (req.dataScope === undefined)
       throw new ForbiddenException('Insufficient permissions');
-    const actor: StayActor = {
+    return req.dataScope;
+  }
+
+  private actorOf(user: { id: string }, req: ScopedRequest): StayActor {
+    return {
       id: user.id,
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     };
-    return this.bulk.deleteMany(actor, req.dataScope, body.items);
   }
 }
