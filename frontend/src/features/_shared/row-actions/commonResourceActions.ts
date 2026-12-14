@@ -16,6 +16,14 @@ interface CommonOptions<TRow extends { id: string }> {
  *
  * Per Claude eng review #4: -150 LOC per resource registration.
  */
+import { CaseStatus } from '@/shared/enums/generated';
+
+/**
+ * A suspended or discontinued record is not deleted either, but the refusal may lead to its entry in a register (AC-103):
+ * the list lets the person ask and the server answers. An incident has the same two values.
+ */
+export const REFUSAL_LEADS_TO_REGISTER: ReadonlySet<string> = new Set([CaseStatus.TAM_DINH_CHI, CaseStatus.DINH_CHI]);
+
 /**
  * Nhãn hiện trong hộp thoại xác nhận xóa: thứ cán bộ nhìn thấy trên màn hình, không phải mã
  * nội bộ. Mọi danh sách đều có ít nhất một trong ba khoá này; không có khoá nào thì để trống

@@ -447,6 +447,8 @@ export const stayRegister = {
   networkError: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
   unknownError: 'Không thực hiện được. Thử lại; nếu vẫn lỗi, báo quản trị hệ thống.',
 
+  /** The link of a refused delete to the entry that stands in the way (AC-103). */
+  openEntryOfRecord: (code: string) => `Mở bản ghi ${code}`,
   /** By code of `stay-register.codes.ts`. */
   errors: {
     STAY_TRANSITION_NOT_ALLOWED:
@@ -474,7 +476,7 @@ export const stayRegister = {
     STAY_UNMERGE_TARGET_CHANGED:
       'Không bỏ gộp được vì bản ghi đích đã thay đổi kể từ lúc gộp, bỏ gộp sẽ ghi đè việc đã làm sau đó. Các ô đã đổi được nêu cùng lời báo này.',
     STAY_RECORD_HAS_ACTIVE_ENTRY:
-      'Hồ sơ đang có bản ghi “Đang hiệu lực” trong sổ tạm đình chỉ / đình chỉ nên không xoá được. Xử lý bản ghi đó trước (mở bản ghi theo liên kết nếu có).',
+      'Chỉ xoá được hồ sơ ở trạng thái Tiếp nhận, và hồ sơ này đang có bản ghi “Đang hiệu lực” trong sổ tạm đình chỉ / đình chỉ. Xử lý bản ghi đó trước (mở bản ghi theo liên kết nếu có).',
     STAY_RECONCILE_ADMIN_ONLY: 'Chỉ quản trị viên được đóng bản ghi do đối soát.',
 
     STAY_RESTORE_TARGET_REQUIRED:

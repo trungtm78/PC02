@@ -10,7 +10,10 @@ import {
   createRowActionRegistry,
   type RowAction,
 } from "@/features/_shared/row-actions/registry";
-import { commonResourceActions } from "@/features/_shared/row-actions/commonResourceActions";
+import {
+  commonResourceActions,
+  REFUSAL_LEADS_TO_REGISTER,
+} from "@/features/_shared/row-actions/commonResourceActions";
 import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
 import { canProsecuteIncident } from "./incident-business-readiness";
 import { stayRegister as stayRegisterTexts } from "@/locales/stayRegister.vi";
@@ -179,7 +182,7 @@ incidents.registerMany([
     canDelete: (row) =>
       row.intakeStage === "CHO_NHAN"
         ? "Hồ sơ đang chờ nhận"
-        : row.status === TIEP_NHAN
+        : row.status === TIEP_NHAN || REFUSAL_LEADS_TO_REGISTER.has(row.status)
           ? null
           : "Chỉ xóa được khi trạng thái = Tiếp nhận",
   }).map((action) =>
