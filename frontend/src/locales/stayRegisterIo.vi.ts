@@ -43,4 +43,78 @@ export const stayRegisterIo = {
       refusedTitle: (count: number) => `${count.toLocaleString("vi-VN")} bản ghi không xoá được:`,
     },
   },
+  import: {
+    open: 'Nhập từ Excel',
+    title: 'Nhập từ Excel',
+    close: 'Đóng',
+    cancel: 'Huỷ',
+    back: 'Chọn lại tệp',
+    stepFile: 'Bước 1: chọn tệp',
+    stepPreview: 'Bước 2: xem trước, chưa có gì được ghi',
+    fileHint:
+      'Dùng tệp mẫu: mỗi sổ một sheet. Tệp .xlsx, tối đa 5 MB và 5.000 dòng. Tải lại trang khi đang xem trước thì phải chọn lại tệp.',
+    template: 'Tải tệp mẫu',
+    templating: 'Đang tải…',
+    templateFailed: 'Không tải được tệp mẫu. Vui lòng thử lại.',
+    chooseFile: 'Chọn tệp Excel',
+    sheetLabel: 'Sheet cần nhập',
+    sheetAuto: 'Tự chọn (sheet đầu tiên có dữ liệu)',
+    sheetPick: 'Chọn sheet…',
+    sheetNotPermitted: 'không có quyền nhập',
+    preview: 'Xem trước',
+    previewing: 'Đang đọc tệp…',
+    summary: (rows: number, blocked: number, warnings: number, duplicates: number) =>
+      `Đọc được ${rows.toLocaleString('vi-VN')} dòng: ${blocked.toLocaleString('vi-VN')} dòng có lỗi chặn, ${warnings.toLocaleString('vi-VN')} cảnh báo, ${duplicates.toLocaleString('vi-VN')} dòng trùng bản ghi đã có.`,
+    legend: 'Đỏ: lỗi chặn. Vàng: cảnh báo, vẫn nhập được. Cam: trùng bản ghi đã có, cần chọn cách xử lý.',
+    columns: {
+      row: 'Dòng',
+      decision: 'Quyết định',
+      content: 'Nội dung',
+      status: 'Kết quả đọc',
+      choice: 'Cách xử lý',
+    },
+    rowOk: 'Hợp lệ',
+    cellOf: (cell: string) => `Ô ${cell}`,
+    otherRow: (row: number) => `Liên quan dòng ${row}`,
+    joinsRow: (row: number) => `Cùng vụ với dòng ${row}: gộp thành một bản ghi nhiều bị can.`,
+    accusedOf: (name: string) => `Bị can: ${name}`,
+    duplicate: {
+      ACTIVE: (code: string, number: string, date: string) =>
+        `Trùng bản ghi ${code} đang hiệu lực (số ${number}, ngày ${date}).`,
+      ENDED: (code: string, number: string, date: string) =>
+        `Trùng bản ghi ${code} đã kết thúc (số ${number}, ngày ${date}).`,
+      OUT_OF_REACH: 'Trùng một bản ghi ngoài phạm vi của bạn. Chỉ được bỏ qua dòng này.',
+    },
+    choices: {
+      SKIP: 'Bỏ qua',
+      UPDATE: 'Cập nhật bản ghi đã có',
+      CREATE: 'Tạo bản ghi mới',
+    },
+    choiceGroup: (row: number) => `Cách xử lý dòng ${row}`,
+    applyAll: 'Áp cho mọi dòng trùng',
+    applyAllChoice: {
+      SKIP: 'Bỏ qua tất cả',
+      UPDATE: 'Cập nhật tất cả',
+      CREATE: 'Tạo mới tất cả',
+    },
+    confirm: (count: number) => `Xác nhận nhập ${count.toLocaleString('vi-VN')} dòng`,
+    confirming: 'Đang nhập…',
+    whyDisabled: {
+      blocked: (count: number) =>
+        `Còn ${count.toLocaleString('vi-VN')} dòng có lỗi chặn nên chưa nhập được. Sửa tệp rồi chọn lại tệp, hoặc tải tệp lỗi để xem từng dòng.`,
+      unchosen: (count: number) =>
+        `Còn ${count.toLocaleString('vi-VN')} dòng trùng chưa chọn cách xử lý.`,
+      nothing: 'Không có dòng nào để nhập: mọi dòng đều được bỏ qua.',
+    },
+    errorFile: 'Tải tệp lỗi',
+    errorFileWorking: 'Đang tạo tệp lỗi…',
+    errorFileFailed: 'Không tạo được tệp lỗi. Vui lòng thử lại.',
+    errorFileName: 'loi-nhap-so.xlsx',
+    fileTooLarge: 'Tệp lớn hơn 5 MB. Tách tệp thành nhiều tệp nhỏ hơn rồi nhập lần lượt.',
+    fileNotXlsx: 'Tệp phải là bảng tính Excel .xlsx.',
+    failed: 'Không nhập được. Chưa có bản ghi nào được ghi. Vui lòng thử lại.',
+    done: (added: number, updated: number, skipped: number) =>
+      `Đã thêm ${added.toLocaleString('vi-VN')}, cập nhật ${updated.toLocaleString('vi-VN')}, bỏ qua ${skipped.toLocaleString('vi-VN')}.`,
+    showBatch: 'Xem các bản ghi vừa nhập',
+  },
 } as const;

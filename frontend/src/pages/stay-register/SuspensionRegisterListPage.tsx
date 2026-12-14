@@ -18,6 +18,7 @@ import {
   ClipboardCheck,
   Clock,
   FilePlus2,
+  FileUp,
   PauseCircle,
   Plus,
   RefreshCw,
@@ -51,6 +52,8 @@ import type { ActionContext } from '@/features/_shared/row-actions/registry';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
+import { ImportDialog } from '@/features/stay-register/components/ImportDialog';
+import type { ImportResult } from '@/features/stay-register/import.api';
 import { ListRestoreDialog } from '@/features/stay-register/components/ListRestoreDialog';
 import { ReviewDialog } from '@/features/stay-register/components/ReviewDialog';
 import { StayExportButtons } from '@/features/stay-register/components/StayExportButtons';
@@ -300,6 +303,26 @@ export default function SuspensionRegisterListPage() {
   const [adding, setAdding] = useState(false);
   const create = canCreate ? () => navigate(PATHS.create) : undefined;
   const refresh = () => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+  // "Nhập từ Excel" (AC-60): only for who holds `import` of this register; the server asks again for every file.
+  const mayImport = permissions === null ? !denied : permissions.includes('import:SuspensionEntry');
+  const [importing, setImporting] = useState(false);
+  // After an import the list opens on that batch alone: the other panel boxes, the tags and the card are taken off the
+  // address, the tab is the one of the sheet. A batch of the other register is not on this screen.
+  const showBatch = (batchId: string, batchKind: StayRecordKind | null) =>
+    setParams(
+      {
+        ...Object.fromEntries(STAY_LIST_FILTERS.all().map((field) => [field.urlKey, null])),
+        tk: null,
+        the: null,
+        page: null,
+        ...(batchKind ? { loai: batchKind === StayRecordKind.CASE ? StayRecordKind.CASE : null } : {}),
+        luot_nhap: batchId,
+      },
+      { history: 'push' },
+    );
+  const showImportBatch = (done: ImportResult) => {
+    if (done.register === REGISTER) showBatch(done.batchId, done.recordKind);
+  };
   // "Ghi nhận rà soát" of the rows ticked (AC-53): the rows as they were ticked, with the stamps the list read them with.
   const [reviewing, setReviewing] = useState<StayListItem[] | null>(null);
   const searchArea = useRef<HTMLDivElement>(null);
@@ -378,6 +401,17 @@ export default function SuspensionRegisterListPage() {
               >
                 <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                 <span>{L.addFromRecord.action}</span>
+              </button>
+            )}
+            {mayImport && (
+              <button
+                type="button"
+                data-testid="stay-import"
+                className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
+                onClick={() => setImporting(true)}
+              >
+                <FileUp className="h-4 w-4" aria-hidden="true" />
+                <span>{stayRegisterIo.import.open}</span>
               </button>
             )}
             {create && (
@@ -621,6 +655,15 @@ export default function SuspensionRegisterListPage() {
       )}
 
       {restoring && <ListRestoreDialog id={restoring} onClose={closeRestore} />}
+      {importing && (
+        <ImportDialog
+          onClose={() => setImporting(false)}
+          onImported={(done) => {
+            setImporting(false);
+            showImportBatch(done);
+          }}
+        />
+      )}
       {adding && (
         <AddFromRecordDialog
           register={REGISTER}

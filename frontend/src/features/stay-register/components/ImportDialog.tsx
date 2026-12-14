@@ -1,0 +1,464 @@
+/**
+ * S-05 "Nhập từ Excel" (L4, AC-60 to AC-62, AC-99, AC-107): the person takes the template, chooses a file and a sheet and
+ * reads the PREVIEW, which writes nothing. A row with a blocking finding is red, a warning yellow, a row the register has
+ * already orange with the entry it duplicates; each orange row gets a choice (skip, update, create), or one choice for all.
+ * The confirmation is enabled when no row is blocked and every orange row has a choice, and says why when it is not.
+ * It writes everything or nothing; the answer is the three numbers and the list opens on the batch just imported.
+ *
+ * The server keeps no copy of the file (it holds personal data), so the page being reloaded in the preview loses it: the
+ * file is chosen again. The error file is built from the file sent again, which must be the one that was previewed.
+ */
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { FKSelect } from '@/components/FKSelect';
+import { Modal } from '@/components/shared/Modal';
+import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
+import { parseBlobError, triggerDownload } from '@/features/document-templates/export.api';
+import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
+import { STAY_QUERY_KEYS } from '../api';
+import { explainStayError, stayCodeMessage } from '../errors';
+import {
+  STAY_IMPORT_CHOICE,
+  STAY_IMPORT_DUPLICATE,
+  STAY_IMPORT_MAX_BYTES,
+  STAY_IMPORT_SHEET_NAMES,
+  blockedRows,
+  rowsToChoose,
+  stayImportApi,
+  type ImportIssue,
+  type ImportPreview,
+  type ImportPreviewRow,
+  type ImportResult,
+  type StayImportChoice,
+} from '../import.api';
+
+const T = stayRegisterIo.import;
+const CHOICE_ORDER: StayImportChoice[] = [STAY_IMPORT_CHOICE.SKIP, STAY_IMPORT_CHOICE.UPDATE, STAY_IMPORT_CHOICE.CREATE];
+
+/** The preview that can no longer be confirmed: the person starts again from the file. */
+const DEAD_PREVIEW_CODES = new Set([
+  'STAY_IMPORT_PREVIEW_EXPIRED',
+  'STAY_IMPORT_PREVIEW_NOT_FOUND',
+  'STAY_IMPORT_PREVIEW_USED',
+  'STAY_IMPORT_PREVIEW_OTHER_USER',
+]);
+
+type Busy = 'template' | 'preview' | 'confirm' | 'errors' | null;
+
+export interface ImportDialogProps {
+  onClose: () => void;
+  /** The import is done: the screen behind opens its list on this batch. */
+  onImported: (result: ImportResult) => void;
+}
+
+const text = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
+
+function issueLine(issue: ImportIssue): string {
+  const sentence = stayCodeMessage(issue.code) ?? issue.code;
+  const cell = issue.cell ? `${T.cellOf(issue.cell)}: ` : '';
+  const other = issue.otherRow ? ` (${T.otherRow(issue.otherRow)})` : '';
+  return `${cell}${sentence}${other}`;
+}
+
+function rowTone(row: ImportPreviewRow): string {
+  if (row.errors.length > 0) return 'bg-red-50';
+  if (row.duplicate) return 'bg-orange-50';
+  if (row.warnings.length > 0) return 'bg-amber-50';
+  return '';
+}
+
+export function ImportDialog({ onClose, onImported }: ImportDialogProps) {
+  const queryClient = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [sheet, setSheet] = useState('');
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [choices, setChoices] = useState<Record<number, StayImportChoice>>({});
+  const [busy, setBusy] = useState<Busy>(null);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<ImportResult | null>(null);
+
+  const toChoose = useMemo(() => (preview ? rowsToChoose(preview) : []), [preview]);
+  const blocked = useMemo(() => (preview ? blockedRows(preview) : []), [preview]);
+  const unchosen = toChoose.filter((row) => !choices[row.rowNumber]);
+  const skipped = toChoose.filter((row) => choices[row.rowNumber] === STAY_IMPORT_CHOICE.SKIP).length;
+  const toWrite = preview ? preview.rows.filter((row) => row.mergedInto === null).length - skipped : 0;
+  const why =
+    blocked.length > 0
+      ? T.whyDisabled.blocked(blocked.length)
+      : unchosen.length > 0
+        ? T.whyDisabled.unchosen(unchosen.length)
+        : toWrite <= 0
+          ? T.whyDisabled.nothing
+          : '';
+
+  const sheetOptions = (preview ? preview.sheets.map((s) => s.name) : [...STAY_IMPORT_SHEET_NAMES]).map((name) => ({
+    value: name,
+    label: preview?.sheets.find((s) => s.name === name)?.permitted === false ? `${name} (${T.sheetNotPermitted})` : name,
+  }));
+
+  const pick = (next: File | null) => {
+    setError('');
+    if (next && !/\.xlsx$/i.test(next.name)) {
+      setFile(null);
+      setError(T.fileNotXlsx);
+      return;
+    }
+    if (next && next.size > STAY_IMPORT_MAX_BYTES) {
+      setFile(null);
+      setError(T.fileTooLarge);
+      return;
+    }
+    setFile(next);
+  };
+
+  const readPreview = async (forSheet: string) => {
+    if (!file) return;
+    setBusy('preview');
+    setError('');
+    try {
+      const read = await stayImportApi.preview(file, forSheet || null);
+      setPreview(read);
+      // A row the person may only skip has one choice: it is taken, as the person has nothing to choose.
+      setChoices(
+        Object.fromEntries(
+          rowsToChoose(read)
+            .filter((row) => row.duplicate?.choices.length === 1)
+            .map((row) => [row.rowNumber, row.duplicate!.choices[0]]),
+        ),
+      );
+    } catch (e) {
+      setError(explainStayError(e).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changeSheet = (next: string) => {
+    setSheet(next);
+    if (preview) void readPreview(next);
+  };
+
+  const back = () => {
+    setPreview(null);
+    setChoices({});
+    setFile(null);
+    setError('');
+  };
+
+  const downloadTemplate = async () => {
+    setBusy('template');
+    setError('');
+    try {
+      triggerDownload(await stayImportApi.template(), 'mau-nhap-so-tam-dinh-chi.xlsx');
+    } catch (e) {
+      const explained = explainStayError(await parseBlobError(e));
+      setError(explained.status ? explained.message : T.templateFailed);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const downloadErrors = async () => {
+    if (!preview || !file) return;
+    setBusy('errors');
+    setError('');
+    try {
+      triggerDownload(await stayImportApi.errorFile(preview.previewId, file), T.errorFileName);
+    } catch (e) {
+      const explained = explainStayError(await parseBlobError(e));
+      setError(explained.code ? explained.message : T.errorFileFailed);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const confirm = async () => {
+    if (!preview || why) return;
+    setBusy('confirm');
+    setError('');
+    try {
+      const done = await stayImportApi.confirm(
+        preview.previewId,
+        toChoose.map((row) => ({ rowNumber: row.rowNumber, choice: choices[row.rowNumber] })),
+      );
+      setResult(done);
+      await queryClient.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
+    } catch (e) {
+      const explained = explainStayError(e);
+      setError(explained.code ? explained.message : T.failed);
+      // A preview that is used, expired or not the person's cannot be confirmed any more: the file is chosen again.
+      if (explained.code && DEAD_PREVIEW_CODES.has(explained.code)) {
+        setPreview(null);
+        setChoices({});
+        setFile(null);
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const applyToAll = (choice: StayImportChoice) =>
+    setChoices((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        toChoose.filter((row) => row.duplicate?.choices.includes(choice)).map((row) => [row.rowNumber, choice]),
+      ),
+    }));
+
+  const footer = result ? (
+    <>
+      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={onClose} data-testid="stay-import-close">
+        {T.close}
+      </button>
+      <button
+        type="button"
+        className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
+        onClick={() => onImported(result)}
+        data-testid="stay-import-show-batch"
+      >
+        {T.showBatch}
+      </button>
+    </>
+  ) : preview ? (
+    <>
+      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={back} data-testid="stay-import-back">
+        {T.back}
+      </button>
+      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={onClose} data-testid="stay-import-cancel">
+        {T.cancel}
+      </button>
+      <button
+        type="button"
+        className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} flex items-center gap-1`}
+        data-testid="stay-import-confirm"
+        disabled={!!why || busy !== null}
+        aria-describedby={why ? 'stay-import-why' : undefined}
+        onClick={() => void confirm()}
+      >
+        {busy === 'confirm' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        {busy === 'confirm' ? T.confirming : T.confirm(Math.max(toWrite, 0))}
+      </button>
+    </>
+  ) : (
+    <>
+      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={onClose} data-testid="stay-import-cancel">
+        {T.cancel}
+      </button>
+      <button
+        type="button"
+        className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} flex items-center gap-1`}
+        data-testid="stay-import-preview"
+        disabled={!file || busy !== null}
+        onClick={() => void readPreview(sheet)}
+      >
+        {busy === 'preview' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        {busy === 'preview' ? T.previewing : T.preview}
+      </button>
+    </>
+  );
+
+  return (
+    <Modal open onClose={onClose} title={T.title} footer={footer} maxWidth="max-w-6xl">
+      <div data-testid="stay-import-dialog" className="space-y-3">
+        {result ? (
+          <p role="status" data-testid="stay-import-done" className="flex items-center gap-2 text-sm text-green-800">
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+            {T.done(result.added, result.updated, result.skipped)}
+          </p>
+        ) : !preview ? (
+          <div data-testid="stay-import-step-file" className="space-y-3">
+            <p className="text-sm font-semibold text-slate-700">{T.stepFile}</p>
+            <p className="text-xs text-slate-500">{T.fileHint}</p>
+            <button
+              type="button"
+              data-testid="stay-import-template"
+              className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
+              disabled={busy !== null}
+              onClick={() => void downloadTemplate()}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              {busy === 'template' ? T.templating : T.template}
+            </button>
+            <label className="flex items-center gap-2 text-sm">
+              <span className="font-medium">{T.chooseFile}</span>
+              <input
+                type="file"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                data-testid="stay-import-file"
+                onChange={(e) => pick(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <div className="max-w-sm" data-testid="stay-import-sheet-field">
+              <FKSelect
+                label={T.sheetLabel}
+                value={sheet}
+                onChange={setSheet}
+                options={sheetOptions}
+                placeholder={T.sheetAuto}
+                testId="stay-import-sheet"
+              />
+            </div>
+          </div>
+        ) : (
+          <div data-testid="stay-import-step-preview" className="space-y-3">
+            <p className="text-sm font-semibold text-slate-700">{T.stepPreview}</p>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-64" data-testid="stay-import-sheet-field">
+                <FKSelect
+                  label={T.sheetLabel}
+                  value={sheet || preview.sheet}
+                  onChange={changeSheet}
+                  options={sheetOptions}
+                  placeholder={T.sheetPick}
+                  testId="stay-import-sheet"
+                />
+              </div>
+              <p className="text-sm text-slate-600" data-testid="stay-import-summary">
+                {T.summary(preview.totals.rows, preview.totals.blockedRows, preview.totals.warnings, preview.totals.duplicates)}
+              </p>
+            </div>
+            <p className="text-xs text-slate-500">{T.legend}</p>
+
+            {toChoose.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2" data-testid="stay-import-apply-all">
+                <span className="text-sm font-medium text-slate-700">{T.applyAll}:</span>
+                {CHOICE_ORDER.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    data-testid={`stay-import-apply-${choice}`}
+                    className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`}
+                    onClick={() => applyToAll(choice)}
+                  >
+                    {T.applyAllChoice[choice]}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="max-h-[50vh] overflow-auto rounded border border-slate-200">
+              <table className="w-full table-fixed border-collapse text-sm" data-testid="stay-import-table">
+                <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
+                  <tr>
+                    <th className="w-14 border px-2 py-1">{T.columns.row}</th>
+                    <th className="w-44 border px-2 py-1">{T.columns.decision}</th>
+                    <th className="w-56 border px-2 py-1">{T.columns.content}</th>
+                    <th className="border px-2 py-1">{T.columns.status}</th>
+                    <th className="w-60 border px-2 py-1">{T.columns.choice}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row) => (
+                    <PreviewRowView
+                      key={row.rowNumber}
+                      row={row}
+                      choice={choices[row.rowNumber]}
+                      onChoose={(choice) => setChoices((current) => ({ ...current, [row.rowNumber]: choice }))}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {why && (
+              <p id="stay-import-why" role="alert" data-testid="stay-import-why" className="text-sm text-red-700">
+                {why}
+              </p>
+            )}
+            {blocked.length > 0 && (
+              <button
+                type="button"
+                data-testid="stay-import-error-file"
+                className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
+                disabled={busy !== null}
+                onClick={() => void downloadErrors()}
+              >
+                {busy === 'errors' ? T.errorFileWorking : T.errorFile}
+              </button>
+            )}
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" data-testid="stay-import-error" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function PreviewRowView({
+  row,
+  choice,
+  onChoose,
+}: {
+  row: ImportPreviewRow;
+  choice: StayImportChoice | undefined;
+  onChoose: (choice: StayImportChoice) => void;
+}) {
+  const { duplicate } = row;
+  const accused = text(row.accused?.fullName);
+  return (
+    <tr data-testid={`stay-import-row-${row.rowNumber}`} className={rowTone(row)}>
+      <td className="border px-2 py-1 align-top">{row.rowNumber}</td>
+      <td className="border px-2 py-1 align-top break-words">
+        <div>{text(row.entry.decisionNumber)}</div>
+        <div className="text-xs text-slate-500">{text(row.entry.decisionDate)}</div>
+      </td>
+      <td className="border px-2 py-1 align-top break-words">
+        <div className="line-clamp-3">{text(row.entry.content)}</div>
+        {accused && <div className="text-xs text-slate-500">{T.accusedOf(accused)}</div>}
+      </td>
+      <td className="border px-2 py-1 align-top">
+        {row.errors.length === 0 && row.warnings.length === 0 && !duplicate && row.mergedInto === null && (
+          <span className="inline-flex items-center gap-1 text-green-700">
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {T.rowOk}
+          </span>
+        )}
+        <ul className="space-y-0.5">
+          {row.errors.map((issue, i) => (
+            <li key={`e${i}`} className="text-red-700" data-testid="stay-import-issue-error">
+              {issueLine(issue)}
+            </li>
+          ))}
+          {row.warnings.map((issue, i) => (
+            <li key={`w${i}`} className="flex items-start gap-1 text-amber-700" data-testid="stay-import-issue-warning">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {issueLine(issue)}
+            </li>
+          ))}
+          {duplicate && (
+            <li className="text-orange-700" data-testid="stay-import-issue-duplicate">
+              {duplicate.kind === STAY_IMPORT_DUPLICATE.OUT_OF_REACH
+                ? T.duplicate.OUT_OF_REACH
+                : T.duplicate[duplicate.kind](duplicate.entry.code, duplicate.entry.decisionNumber, duplicate.entry.decisionDate)}
+            </li>
+          )}
+          {row.mergedInto !== null && <li className="text-slate-600">{T.joinsRow(row.mergedInto)}</li>}
+        </ul>
+      </td>
+      <td className="border px-2 py-1 align-top">
+        {duplicate && row.errors.length === 0 && (
+          <div role="radiogroup" aria-label={T.choiceGroup(row.rowNumber)} className="space-y-1">
+            {CHOICE_ORDER.filter((c) => duplicate.choices.includes(c)).map((c) => (
+              <label key={c} className="flex items-center gap-1 text-xs">
+                <input
+                  type="radio"
+                  name={`stay-import-choice-${row.rowNumber}`}
+                  data-testid={`stay-import-choice-${row.rowNumber}-${c}`}
+                  checked={choice === c}
+                  onChange={() => onChoose(c)}
+                />
+                {T.choices[c]}
+              </label>
+            ))}
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}

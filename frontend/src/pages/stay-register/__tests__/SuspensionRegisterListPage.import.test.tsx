@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { stayRegisterApi } from '@/features/stay-register/api';
+import { api } from '@/lib/api';
+import { datLaiCauHinhGiaoDienChoCaKiem } from '@/hooks/useCauHinhGiaoDien';
+import { stayRegisterIo as T } from '@/locales/stayRegisterIo.vi';
+import { StayRecordKind } from '@/shared/enums/generated';
+import SuspensionRegisterListPage from '../SuspensionRegisterListPage';
+
+/**
+ * "Nhập từ Excel" on the list (AC-60, AC-99): the button is for who holds `import` of the register, and after the import
+ * the list opens on that batch alone (the filter "Lượt nhập" of the address), in the tab of the sheet.
+ */
+const layouts = vi.hoisted(() => ({ list: vi.fn(), luu: vi.fn(), datLai: vi.fn() }));
+const densities = vi.hoisted(() => ({ list: vi.fn(), luu: vi.fn() }));
+vi.mock('@/lib/api', () => ({
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  userTableLayoutsApi: layouts,
+  matDoDongApi: densities,
+}));
+vi.mock('@/features/stay-register/api', async (orig) => {
+  const real = await orig<typeof import('@/features/stay-register/api')>();
+  return { ...real, stayRegisterApi: { list: vi.fn(), listStats: vi.fn(), get: vi.fn() } };
+});
+const held = vi.hoisted(() => ({ value: null as string[] | null }));
+vi.mock('@/hooks/usePermission', () => ({ usePermission: () => ({ permissions: held.value }) }));
+
+// The type-to-search boxes scroll their highlighted row into view; jsdom has no such method.
+Element.prototype.scrollIntoView = vi.fn();
+configure({ asyncUtilTimeout: 5000 });
+
+const list = vi.mocked(stayRegisterApi.list);
+const post = vi.mocked(api.post);
+
+function open() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/so-tam-dinh-chi?stdc_nguon=MANUAL&stdc_the=active']}>
+        <Routes>
+          <Route path="/so-tam-dinh-chi" element={<SuspensionRegisterListPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  held.value = null;
+  list.mockReset().mockImplementation(() => Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }));
+  vi.mocked(stayRegisterApi.listStats)
+    .mockReset()
+    .mockResolvedValue({ cards: [], recordKinds: { INCIDENT: 0, CASE: 0 } });
+  vi.mocked(api.get)
+    .mockReset()
+    .mockImplementation((url: string) =>
+      Promise.resolve(
+        url === '/stay-register/choices' ? { data: { units: [], officers: [] } } : url === '/settings/giao-dien' ? { data: { data: {} } } : { data: [] },
+      ),
+    );
+  post.mockReset();
+  datLaiCauHinhGiaoDienChoCaKiem();
+  layouts.list.mockReset().mockResolvedValue({ data: {} });
+  layouts.luu.mockReset().mockResolvedValue({ data: {} });
+  layouts.datLai.mockReset().mockResolvedValue({ data: { deleted: 1 } });
+  densities.list.mockReset().mockResolvedValue({ data: {} });
+  densities.luu.mockReset().mockResolvedValue({ data: {} });
+  localStorage.clear();
+});
+
+describe('import from Excel on the list', () => {
+  it('is offered to who holds the import right and not to who does not (QR-27)', async () => {
+    held.value = ['read:SuspensionEntry', 'write:SuspensionEntry'];
+    open();
+    await screen.findByTestId('stay-create');
+    expect(screen.queryByTestId('stay-import')).toBeNull();
+  });
+
+  it('opens on the batch just imported, in the tab of its sheet, and drops the other filters', async () => {
+    held.value = ['read:SuspensionEntry', 'import:SuspensionEntry'];
+    open();
+    fireEvent.click(await screen.findByTestId('stay-import'));
+    post.mockResolvedValueOnce({
+      data: {
+        previewId: 'pv-1',
+        expiresAt: '2026-12-14T10:30:00.000Z',
+        fileName: 'so.xlsx',
+        sheet: 'Vụ án TĐC',
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        sheets: [],
+        columns: [],
+        rows: [
+          {
+            rowNumber: 2,
+            entry: { decisionNumber: '1/QD', decisionDate: '2026-03-10', content: 'x' },
+            accused: null,
+            errors: [],
+            warnings: [],
+            duplicate: null,
+            mergedInto: null,
+            mergedRows: [],
+          },
+        ],
+        totals: { rows: 1, blockedRows: 0, errors: 0, warnings: 0, duplicates: 0 },
+        canConfirm: true,
+      },
+    });
+    fireEvent.change(screen.getByTestId('stay-import-file'), {
+      target: { files: [new File([new Uint8Array(10)], 'so.xlsx')] },
+    });
+    fireEvent.click(screen.getByTestId('stay-import-preview'));
+    await screen.findByTestId('stay-import-step-preview');
+    post.mockResolvedValueOnce({
+      data: { batchId: 'b-7', register: 'SUSPENSION', recordKind: 'CASE', added: 1, updated: 0, skipped: 0 },
+    });
+    fireEvent.click(screen.getByTestId('stay-import-confirm'));
+    await screen.findByTestId('stay-import-done');
+    expect(screen.getByTestId('stay-import-done')).toHaveTextContent(T.import.done(1, 0, 0));
+
+    fireEvent.click(screen.getByTestId('stay-import-show-batch'));
+
+    await waitFor(() => {
+      // The query of the tab shown: the tab of the sheet, the batch, and none of the filters the address had before.
+      const shown = list.mock.calls.map(([q]) => q).filter((q) => q.recordKind === StayRecordKind.CASE && q.importBatchId?.[0] === 'b-7');
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.every((q) => q.source === undefined)).toBe(true);
+    });
+    expect(screen.queryByTestId('stay-import-dialog')).toBeNull();
+  });
+});

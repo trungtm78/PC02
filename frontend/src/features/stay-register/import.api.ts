@@ -1,0 +1,178 @@
+/**
+ * The client of the Excel import of the stay registers (`backend/src/stay-register/stay-import/stay-import.controller.ts`):
+ * the template, the preview of a file (nothing is written), the confirmation (everything or nothing, in one
+ * transaction), the error file and the history of imports. The server answers with CODES; the sentences are in
+ * `locales/stayRegister.vi.ts` (`importErrors`, `importCellErrors`).
+ */
+import type { AxiosResponse } from 'axios';
+import { api } from '@/lib/api';
+import type { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
+
+const BASE = '/stay-register/import';
+
+/** WIRE FORMAT: what the person chooses for a row the register has already (`STAY_IMPORT_CHOICE`). */
+export const STAY_IMPORT_CHOICE = {
+  SKIP: 'SKIP',
+  UPDATE: 'UPDATE',
+  CREATE: 'CREATE',
+} as const;
+export type StayImportChoice = (typeof STAY_IMPORT_CHOICE)[keyof typeof STAY_IMPORT_CHOICE];
+
+/** WIRE FORMAT: what the register has already of a row's decision (`STAY_IMPORT_DUPLICATE`). */
+export const STAY_IMPORT_DUPLICATE = {
+  ACTIVE: 'ACTIVE',
+  ENDED: 'ENDED',
+  OUT_OF_REACH: 'OUT_OF_REACH',
+} as const;
+
+/** WIRE FORMAT: the names of the sheets of the template, which the import reads by name. */
+export const STAY_IMPORT_SHEET_NAMES = ['Vụ việc TĐC', 'Vụ án TĐC', 'Vụ án ĐC'] as const;
+
+/** The largest file the import takes (`STAY_IMPORT_MAX_BYTES` of the server): checked before anything is sent. */
+export const STAY_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+
+export interface ImportIssue {
+  code: string;
+  column: string | null;
+  /** The cell as Excel names it ("J7"). */
+  cell: string | null;
+  received?: string;
+  otherRow?: number;
+  maxLength?: number;
+  teamName?: string;
+  inFile?: string | null;
+  computed?: string | null;
+  readAs?: string;
+}
+
+export interface ImportDuplicateEntry {
+  id: string;
+  code: string;
+  status: string;
+  decisionNumber: string;
+  decisionDate: string;
+  content: string | null;
+  updatedAt: string;
+}
+
+export type ImportDuplicate =
+  | {
+      kind: typeof STAY_IMPORT_DUPLICATE.ACTIVE | typeof STAY_IMPORT_DUPLICATE.ENDED;
+      choices: StayImportChoice[];
+      entry: ImportDuplicateEntry;
+    }
+  | { kind: typeof STAY_IMPORT_DUPLICATE.OUT_OF_REACH; choices: StayImportChoice[] };
+
+export interface ImportPreviewRow {
+  rowNumber: number;
+  /** The cells of the entry by field (only the fields the sheet's columns fill). */
+  entry: Record<string, string | number | null>;
+  accused: Record<string, string | number | null> | null;
+  errors: ImportIssue[];
+  warnings: ImportIssue[];
+  duplicate: ImportDuplicate | null;
+  /** The first row of the record this row joins (several accused of one case). */
+  mergedInto: number | null;
+  mergedRows: number[];
+}
+
+export interface ImportSheet {
+  name: string;
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  permitted: boolean;
+}
+
+export interface ImportColumn {
+  key: string;
+  letter: string;
+  header: string;
+  required: boolean;
+}
+
+export interface ImportPreview {
+  /** The token of the confirmation. */
+  previewId: string;
+  expiresAt: string;
+  fileName: string;
+  sheet: string;
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  sheets: ImportSheet[];
+  columns: ImportColumn[];
+  rows: ImportPreviewRow[];
+  totals: { rows: number; blockedRows: number; errors: number; warnings: number; duplicates: number };
+  canConfirm: boolean;
+}
+
+export interface ImportChoiceInput {
+  rowNumber: number;
+  choice: StayImportChoice;
+}
+
+export interface ImportResult {
+  batchId: string;
+  register: StayRegisterKind;
+  recordKind: StayRecordKind;
+  added: number;
+  updated: number;
+  skipped: number;
+}
+
+export interface ImportBatchItem {
+  id: string;
+  /** `LEGACY`: the load of the old system, shown with its own label. */
+  kind: 'EXCEL' | 'LEGACY';
+  register: StayRegisterKind | null;
+  fileName: string | null;
+  sheetName: string | null;
+  added: number;
+  updated: number;
+  skipped: number;
+  createdAt: string;
+  createdBy: { id: string; name: string } | null;
+  undone: boolean;
+}
+
+const data = <T>(response: { data: T }): T => response.data;
+const MULTIPART = { headers: { 'Content-Type': 'multipart/form-data' } };
+
+export const stayImportApi = {
+  /** The template workbook (the three sheets of the registers). */
+  template: (): Promise<AxiosResponse<Blob>> => api.get<Blob>(`${BASE}/template`, { responseType: 'blob' }),
+
+  preview: (file: File, sheet?: string | null) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (sheet) form.append('sheet', sheet);
+    return api.post<ImportPreview>(`${BASE}/preview`, form, MULTIPART).then(data);
+  },
+
+  confirm: (previewId: string, choices: ImportChoiceInput[]) =>
+    api.post<ImportResult>(`${BASE}/confirm`, { previewId, choices }).then(data),
+
+  /**
+   * The file sent, with the column "Lỗi". The server keeps no copy of an upload, so the file is sent again and must be
+   * the one the preview was made from.
+   */
+  errorFile: (previewId: string, file: File): Promise<AxiosResponse<Blob>> => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<Blob>(`${BASE}/preview/${encodeURIComponent(previewId)}/errors`, form, {
+      ...MULTIPART,
+      responseType: 'blob',
+    });
+  },
+
+  batches: () => api.get<{ items: ImportBatchItem[] }>(`${BASE}/batches`).then((response) => response.data.items),
+};
+
+/** The rows the register has already: each one needs a choice before the confirmation (the server asks for all). */
+export function rowsToChoose(preview: ImportPreview): ImportPreviewRow[] {
+  return preview.rows.filter((row) => row.duplicate !== null);
+}
+
+/** The blocking findings of a preview (a row that joins another is judged with the first row of its record). */
+export function blockedRows(preview: ImportPreview): ImportPreviewRow[] {
+  return preview.rows.filter((row) => row.errors.length > 0);
+}
