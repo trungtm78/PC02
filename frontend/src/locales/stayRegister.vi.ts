@@ -476,6 +476,8 @@ export const stayRegister = {
     noLongerSuspendable: (status: string) =>
       `Vụ việc nay ở trạng thái ${status} nên không tạm đình chỉ được nữa.`,
     outOfReachNow: 'Vụ việc nay không còn trong phạm vi bạn được ghi nên không tạm đình chỉ được.',
+    awaitingReceipt: 'Vụ việc đang chờ đơn vị nhận xác nhận nên chưa tạm đình chỉ được.',
+    notReceived: 'Vụ việc chưa được đơn vị nhận xử lý nên chưa tạm đình chỉ được.',
   },
 
   /** S-06: "Phục hồi" of an entry linked to an incident (L5, AC-32, AC-37, AC-38). */

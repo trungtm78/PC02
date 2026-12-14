@@ -10,8 +10,8 @@
  * API does not require the basis (AC-23). An earlier decision stored on the incident is never offered: it belongs to
  * the earlier suspension. Only what the person changed is sent: the body of an untouched cell is the legacy body.
  *
- * Nothing typed is thrown away unasked (Escape, the backdrop), and "Hồ sơ đã thay đổi" offers to read the incident
- * again: what was typed stays, the untouched cells follow the newer record and its stamp is the one sent.
+ * Nothing typed is thrown away unasked (Escape, the backdrop, the close button, "Huỷ"), and "Hồ sơ đã thay đổi" offers
+ * to read the incident again: what was typed stays, the untouched cells follow the newer record and its stamp is the one sent.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -157,6 +157,14 @@ function hasTyped(values: Values, filledFrom: IncidentForSuspension): boolean {
   return JSON.stringify(values) !== JSON.stringify(initialValues(filledFrom));
 }
 
+/** Why the incident read again can no longer be suspended: the hand-over first, then the reach, then the status. */
+function whyNotNow(incident: IncidentForSuspension): string {
+  if (incident.intakeStage === 'CHO_NHAN') return T.awaitingReceipt;
+  if (incident.intakeStage && incident.intakeStage !== 'DA_NHAN') return T.notReceived;
+  if (incident.quyenGhi === false) return T.outOfReachNow;
+  return T.noLongerSuspendable(INCIDENT_STATUS_LABEL[incident.status as IncidentStatus] ?? incident.status);
+}
+
 /** The refusals the dialog gives before sending (the server checks the same again). */
 function checkValues(values: Values, incident: IncidentForSuspension): CellErrors {
   const found: CellErrors = {};
@@ -272,7 +280,7 @@ export interface SuspendIncidentDialogProps {
   /** The incident is suspended (the notice stays open until the person closes it). */
   onSuspended?: (response: SuspendIncidentResponse) => void;
   /** The incident changed meanwhile and the dialog read it again: the screen behind is out of date too. */
-  onReload?: () => void;
+  onReload?: (newer: Pick<IncidentForSuspension, 'status' | 'updatedAt'>) => void;
 }
 
 export function SuspendIncidentDialog({
@@ -390,14 +398,14 @@ export function SuspendIncidentDialog({
     setReloaded(true);
     setCellErrors({});
     setFailure(null);
-    onReload?.();
+    onReload?.(newer);
   };
 
-  /** Escape and the backdrop: ways out that are easy to take by accident, so typed data is asked about first. */
-  const leave = () => {
+  /** Every way out before the suspension is saved: typed data is asked about first. */
+  const leave = (way: () => void = onClose) => {
     if (saving) return;
     if (!done && filledFrom && values && hasTyped(values, filledFrom) && !window.confirm(T.discardConfirm)) return;
-    onClose();
+    way();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -451,7 +459,7 @@ export function SuspendIncidentDialog({
           <button
             type="button"
             data-testid="btn-suspend-x"
-            onClick={onClose}
+            onClick={() => leave()}
             disabled={saving}
             className={`rounded p-1 hover:bg-slate-100 ${A11Y_FOCUS_RING}`}
             aria-label={T.close}
@@ -683,11 +691,7 @@ export function SuspendIncidentDialog({
                   data-testid="suspend-no-longer"
                   className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800 md:col-span-2"
                 >
-                  {filledFrom.quyenGhi === false
-                    ? T.outOfReachNow
-                    : T.noLongerSuspendable(
-                        INCIDENT_STATUS_LABEL[filledFrom.status as IncidentStatus] ?? filledFrom.status,
-                      )}
+                  {whyNotNow(filledFrom)}
                 </p>
               )}
             </div>
@@ -710,7 +714,7 @@ export function SuspendIncidentDialog({
                 type="button"
                 data-testid="btn-suspend-cancel"
                 className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                onClick={onCancel ?? onClose}
+                onClick={() => leave(onCancel ?? onClose)}
                 disabled={saving}
               >
                 {T.cancel}

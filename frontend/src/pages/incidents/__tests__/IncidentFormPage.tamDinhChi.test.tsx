@@ -285,7 +285,7 @@ describe('IncidentFormPage: "Tạm đình chỉ" does not throw away what is bei
     const notice = screen.getByTestId('suspend-save-first');
     expect(notice).toHaveAttribute('role', 'alert');
     expect(notice).toHaveTextContent(SAVE_FIRST);
-    expect(notice).toHaveTextContent('chữ chưa lưu sẽ mất');
+    expect(notice).toHaveTextContent('không lấy chữ đang gõ');
     expect(nameCell().value).toBe('Tên đang gõ dở');
     expect(incidentCalls()).toHaveLength(1);
   });
@@ -370,17 +370,17 @@ describe('IncidentFormPage: "Tạm đình chỉ" does not throw away what is bei
   it('after the suspension the form is clean again and reads the record', async () => {
     serve(VERIFYING);
     vi.mocked(api.patch).mockImplementation(() => {
-      served.row = SUSPENDED;
+      // Suspended, and already restored by somebody else by the time the form reads it: the button is offered again.
+      served.row = {
+        ...VERIFYING,
+        status: 'PHUC_HOI_NGUON_TIN',
+        name: 'Tên theo hồ sơ mới',
+        updatedAt: '2026-12-11T02:00:00.000Z',
+      };
       return Promise.resolve({
         data: { success: true, data: SUSPENDED, stayEntry: { id: 'e-7', code: 'TDC-2026-00007' } },
       });
     });
-    vi.mocked(api.patch).mockRejectedValueOnce(
-      Object.assign(new Error('x'), {
-        isAxiosError: true,
-        response: { status: 409, data: { error: { code: 'STAY_RECORD_CHANGED', details: [] } } },
-      }),
-    );
     await renderForm();
     pressSuspend();
     await screen.findByTestId('suspend-decision-number');
@@ -392,17 +392,15 @@ describe('IncidentFormPage: "Tạm đình chỉ" does not throw away what is bei
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-suspend-save'));
     });
-    // The record changed: loading it again keeps the dialog open, and the form behind reads it once the dialog closes.
-    served.row = { ...VERIFYING, name: 'Tên người khác vừa sửa', updatedAt: '2026-12-11T01:00:00.000Z' };
+    expect(api.patch).toHaveBeenCalledTimes(1);
     await act(async () => {
-      fireEvent.click(await screen.findByTestId('btn-suspend-reload'));
+      fireEvent.click(screen.getByTestId('btn-suspend-close'));
     });
-    expect(screen.getByTestId('suspend-incident-dialog')).toBeInTheDocument();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('btn-suspend-cancel'));
-    });
-    await waitFor(() => expect(nameCell().value).toBe('Tên người khác vừa sửa'));
+    await waitFor(() => expect(nameCell().value).toBe('Tên theo hồ sơ mới'));
+    // Clean: "Tạm đình chỉ" opens the dialog straight away, with nothing to save first.
+    pressSuspend();
+    expect(await screen.findByTestId('suspend-decision-number')).toBeInTheDocument();
+    expect(screen.queryByTestId('suspend-save-first')).toBeNull();
   });
 });
 

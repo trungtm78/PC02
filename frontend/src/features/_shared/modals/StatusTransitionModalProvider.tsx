@@ -384,8 +384,13 @@ export function StatusTransitionModalProvider({
           incidentId={suspending.args.recordId}
           expectedUpdatedAt={suspending.args.currentUpdatedAt}
           onSuspended={() => suspending.args.onSuccess?.()}
-          // Changed by another person and read again in the dialog: the row behind is read again too.
-          onReload={() => suspending.args.onSuccess?.()}
+          // Changed by another person and read again in the dialog: the row behind is read again too, and "Huỷ" goes
+          // back to the targets of the incident as it is now.
+          onReload={(newer) => {
+            const args = { ...suspending.args, currentStatus: newer.status, currentUpdatedAt: newer.updatedAt };
+            setSuspending({ ...suspending, args });
+            args.onSuccess?.();
+          }}
           onClose={() => setSuspending(null)}
           // From the choice of a target, "Huỷ" goes back to it; the close button and Escape close.
           onCancel={

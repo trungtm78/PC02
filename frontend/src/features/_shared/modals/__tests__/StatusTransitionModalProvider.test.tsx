@@ -420,6 +420,49 @@ describe("StatusTransitionModalProvider", () => {
     expect(screen.getByTestId("suspend-incident-dialog")).toBeInTheDocument();
   });
 
+  it('"Huỷ" after "Tải lại" goes back to the targets of the incident as it is now', async () => {
+    patchMock.mockRejectedValueOnce(
+      Object.assign(new Error("x"), {
+        isAxiosError: true,
+        response: { status: 409, data: { error: { code: "STAY_RECORD_CHANGED", details: [] } } },
+      }),
+    );
+    openOn("DANG_XAC_MINH");
+    chooseTarget("TAM_DINH_CHI");
+    fireEvent.change(await screen.findByTestId("suspend-decision-number"), { target: { value: "150/QĐ-TĐC" } });
+    fireEvent.change(screen.getByTestId("suspend-decision-date"), { target: { value: "2026-01-02" } });
+    fireEvent.click(screen.getByTestId("suspend-reasons-trigger"));
+    fireEvent.click(await screen.findByTestId("suspend-reasons-option-CHUA_CO_KET_QUA_GIAM_DINH"));
+    fireEvent.change(screen.getByTestId("suspend-basis-clause"), { target: { value: "Điều 148 BLTTHS" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-suspend-save"));
+    });
+    // Another person suspended it meanwhile.
+    getMock.mockImplementation((url: string) =>
+      url === "/incidents/I1"
+        ? Promise.resolve({
+            data: { success: true, data: { id: "I1", status: "TAM_DINH_CHI", updatedAt: "2026-01-03T00:00:00Z" } },
+          })
+        : Promise.resolve({ data: [] }),
+    );
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId("btn-suspend-reload"));
+    });
+    await screen.findByTestId("suspend-no-longer");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByTestId("btn-suspend-cancel"));
+
+    expect(screen.getByTestId("status-transition-modal")).toHaveTextContent("Trạng thái hiện tại: Tạm đình chỉ");
+    chooseTarget("TDC_HET_THOI_HIEU");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-confirm-transition"));
+    });
+    expect(patchMock).toHaveBeenLastCalledWith(
+      "/incidents/I1/status",
+      expect.objectContaining({ status: "TDC_HET_THOI_HIEU", expectedUpdatedAt: "2026-01-03T00:00:00Z" }),
+    );
+  });
+
   it("throws if hook called outside provider", () => {
     const Bad = () => {
       useStatusTransitionModal();

@@ -681,9 +681,14 @@ describe('SuspendIncidentDialog: typed data is not thrown away unasked (BH-12)',
     vi.restoreAllMocks();
   });
 
+  const pressClose = () => fireEvent.click(screen.getByTestId('btn-suspend-x'));
+  const pressCancel = () => fireEvent.click(screen.getByTestId('btn-suspend-cancel'));
+
   it.each([
     ['Escape', escape],
     ['a click on the backdrop', pressBackdrop],
+    ['the close button', pressClose],
+    ['"Huỷ"', pressCancel],
   ])('%s with something typed asks first; refused, the dialog stays with what was typed', async (_, leave) => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { onClose } = renderDialog();
@@ -700,6 +705,8 @@ describe('SuspendIncidentDialog: typed data is not thrown away unasked (BH-12)',
   it.each([
     ['Escape', escape],
     ['a click on the backdrop', pressBackdrop],
+    ['the close button', pressClose],
+    ['"Huỷ"', pressCancel],
   ])('%s, confirmed, closes', async (_, leave) => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { onClose } = renderDialog();
@@ -707,6 +714,19 @@ describe('SuspendIncidentDialog: typed data is not thrown away unasked (BH-12)',
     typeNumber();
     leave();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Huỷ" that goes back where the dialog came from asks first too', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const onCancel = vi.fn();
+    renderDialog({ onCancel });
+    await loaded();
+    typeNumber();
+    pressCancel();
+    expect(onCancel).not.toHaveBeenCalled();
+    ask.mockReturnValue(true);
+    pressCancel();
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('a chosen reason counts as typed', async () => {
@@ -812,6 +832,19 @@ describe('SuspendIncidentDialog: "Hồ sơ đã thay đổi" offers to load it a
     expect(await screen.findByTestId('suspend-no-longer')).toHaveTextContent(
       'Vụ việc nay không còn trong phạm vi bạn được ghi nên không tạm đình chỉ được.',
     );
+    expect(screen.queryByTestId('btn-suspend-save')).toBeNull();
+  });
+
+  it.each([
+    ['CHO_NHAN', 'Vụ việc đang chờ đơn vị nhận xác nhận nên chưa tạm đình chỉ được.'],
+    ['PHAN_LOAI', 'Vụ việc chưa được đơn vị nhận xử lý nên chưa tạm đình chỉ được.'],
+  ])('at intake stage %s the reason is the hand-over, not the status', async (intakeStage, reason) => {
+    await refusedAsChanged();
+    serveIncident({ ...NEWER, intakeStage, quyenGhi: true });
+    await reload();
+    const said = await screen.findByTestId('suspend-no-longer');
+    expect(said).toHaveTextContent(reason);
+    expect(said).not.toHaveTextContent('trạng thái');
     expect(screen.queryByTestId('btn-suspend-save')).toBeNull();
   });
 

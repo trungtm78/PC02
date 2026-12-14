@@ -7,6 +7,7 @@ import {
   type RecordDuplicateReviewHandle,
 } from "@/components/inputs/RecordDuplicateReview";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { IncidentHandoffPanel } from "@/features/incidents/IncidentHandoffPanel";
 import { canProsecuteIncident } from "@/features/incidents/incident-business-readiness";
 import { canSuspendIncident } from "@/features/incidents/row-actions";
@@ -99,7 +100,13 @@ import {
 import { incidentForm as incidentFormLabels } from "@/locales/vi";
 import { incidentOffence } from "@/locales/incidentOffence.vi";
 import { incidentStatus } from "@/locales/incidentStatus.vi";
-import { useUnsavedChanges } from "./useUnsavedChanges";
+import {
+  changedOnBothSides,
+  keepTyped,
+  sameValues,
+  useUnsavedChanges,
+} from "./useUnsavedChanges";
+import { RECORD_QUERY_KEYS } from "@/features/processing-flow/record-tabs/queryKeys";
 import {
   IncidentOffenceFields,
   O_CUA_SO_TDC,
@@ -173,11 +180,17 @@ function withAllowedSource(form: IncidentFormData): IncidentFormData {
   return { ...form, nguonPhatTin: "" };
 }
 
+const LOAD_FAILED = "Không thể tải dữ liệu vụ việc";
+
+const SAVE_FIRST_BUTTON =
+  "rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50";
+
 export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { canCreate, canEdit, canDispatch } = usePermission();
   const assignModal = useAssignModalSafe();
+  const queryClient = useQueryClient();
   const quickCreateDirectory = useQuickCreateDirectoryModalSafe();
   const { id } = useParams<{ id: string }>();
   const isEditMode = !!id;
@@ -294,6 +307,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     */
     ngayVietDon: (label) => (
       <PartialDateInput
+        key={readAgain}
         label={label}
         chuTuDo
         value={formData.ngayVietDonEdtf || null}
@@ -368,10 +382,15 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   // "Tạm đình chỉ" was pressed over unsaved changes: the form says to save first (BH-1).
   const [saveFirstAsked, setSaveFirstAsked] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(false);
+  // How often the record has been read again, and what that read found about the cells still being typed.
+  const [readAgain, setReadAgain] = useState(0);
+  const [rereadNotice, setRereadNotice] = useState<"changedByOther" | "viewOnly" | null>(null);
   const {
     dirty,
     accept: recordHolds,
     rebase: rebaseRecord,
+    held: heldRecord,
+    latest: latestForm,
   } = useUnsavedChanges({ formData, metaState, parityState });
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
   // Thiếu trường (máy chủ cũ) → như trước.
@@ -509,12 +528,15 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   // Fetch existing data in edit mode
   useEffect(() => {
     if (!isEditMode || !id) return;
-    setIsLoadingData(true);
+    let active = true;
+    // The spinner replaces the page body, and whatever is typed anywhere in it: for the first read only.
+    if (heldRecord() === null) setIsLoadingData(true);
     api
       .get<{ success: boolean; data: Record<string, unknown> }>(
         `/incidents/${id}`,
       )
       .then((res) => {
+        if (!active) return;
         const d = res.data.data;
         if (d) {
           setRecordCode(typeof d.code === "string" ? d.code : "");
@@ -528,29 +550,66 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               (d.metadata as Record<string, unknown>) ?? {},
             ).filter(([k]) => !KHOA_NHANH_PHU.has(k)),
           );
-          setMetaState(meta);
           const ps: Record<string, unknown> = {};
           for (const f of LEGACY_PARITY_FIELDS.incident)
             if (d[f.col] != null) ps[f.col] = d[f.col];
-          setParityState(ps);
-          const read = mergeIncidentApiToFormData(d);
-          setFormData(read);
-          recordHolds({ formData: withAllowedSource(read), metaState: meta, parityState: ps });
+          const answer = {
+            formData: withAllowedSource(mergeIncidentApiToFormData(d)),
+            metaState: meta,
+            parityState: ps,
+          };
+          const held = heldRecord();
+          if (held) {
+            // Read again: what the person typed stays, the other cells follow the record.
+            const typed = latestForm();
+            const viewOnly = d.quyenGhi === false || d.intakeStage === "CHO_NHAN";
+            const bothChanged =
+              changedOnBothSides(answer.formData, held.formData, typed.formData) ||
+              changedOnBothSides(answer.metaState, held.metaState, typed.metaState) ||
+              changedOnBothSides(answer.parityState, held.parityState, typed.parityState);
+            setRereadNotice((said) => {
+              if (sameValues(typed, held)) return null;
+              if (viewOnly) return "viewOnly";
+              // Said once, it holds until the save: the record's change is still under what was typed.
+              return bothChanged || said === "changedByOther" ? "changedByOther" : null;
+            });
+            setFormData((current) =>
+              withAllowedSource(keepTyped(answer.formData, held.formData, current)),
+            );
+            setMetaState((current) => keepTyped(answer.metaState, held.metaState, current));
+            setParityState((current) => keepTyped(answer.parityState, held.parityState, current));
+            setReadAgain((count) => count + 1);
+            // The processing tabs stay mounted: their steps are asked for again.
+            void queryClient.invalidateQueries({ queryKey: RECORD_QUERY_KEYS.flow("INCIDENT", id) });
+            void queryClient.invalidateQueries({ queryKey: RECORD_QUERY_KEYS.allResults("INCIDENT", id) });
+          } else {
+            setFormData(answer.formData);
+            setMetaState(answer.metaState);
+            setParityState(answer.parityState);
+          }
+          recordHolds(answer);
+          setErrors((shown) => shown.filter((message) => message !== LOAD_FAILED));
           setRecordUpdatedAt((d.updatedAt as string) ?? null);
           setRecordStatus((d.status as string) ?? "");
           setRecordIntakeStage((d.intakeStage as string | null) ?? null);
           // Auto-expand sections based on phase (fix: dùng status của record vừa tải, không phải biến ngoài rỗng)
           const phase = getPhaseForStatus((d.status as string) ?? "");
-          setSection2Open(true); // always expand in edit mode
-          setSection3Open(phase === "ket-qua");
-          setSection4Open(phase === "tam-dinh-chi");
+          if (!held) setSection2Open(true); // always expand in edit mode
+          // Never closed again by a later read: the person may have the section open.
+          if (phase === "ket-qua") setSection3Open(true);
+          if (phase === "tam-dinh-chi") setSection4Open(true);
         }
       })
       .catch(() => {
-        setErrors(["Không thể tải dữ liệu vụ việc"]);
+        if (active) setErrors([LOAD_FAILED]);
       })
-      .finally(() => setIsLoadingData(false));
-  }, [id, isEditMode, handoffReload, recordHolds]);
+      .finally(() => {
+        if (active) setIsLoadingData(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, isEditMode, handoffReload, recordHolds, heldRecord, latestForm, queryClient]);
 
   // Lỗi kèm testid theo THỨ TỰ hiển thị → dùng chung cho msgs + điều hướng ô lỗi.
   const buildErrors = () => computeIncidentErrors(formData);
@@ -574,6 +633,8 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     ok: boolean;
     id: string | null;
     uploadFailed?: number;
+    /** What the save sent, when it went through. */
+    sent?: unknown;
   }> => {
     if (savingRef.current) return { ok: false, id: null }; // chống lưu chồng lấn
     if (chiXem) return { ok: false, id: null }; // chỉ xem: máy chủ sẽ 403 — không gửi
@@ -636,11 +697,12 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       // Refresh optimistic-lock baseline từ response → lưu lần 2 không gửi recordUpdatedAt cũ gây 409.
       if (savedUpdatedAt) setRecordUpdatedAt(savedUpdatedAt);
       recordHolds(sent);
+      setRereadNotice(null);
       const uploadFailed =
         savedId && documentStageRef.current?.hasStaged()
           ? (await documentStageRef.current.uploadAll(savedId)).failed.length
           : 0;
-      return { ok: true, id: savedId, uploadFailed };
+      return { ok: true, id: savedId, uploadFailed, sent };
     } catch (err: unknown) {
       const response = (
         err as { response?: { status?: number; data?: { code?: string } } }
@@ -723,6 +785,8 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   const saveThenSuspend = async () => {
     const r = await doSave();
     if (!r.ok) return;
+    // Typed while the save was on its way: the form holds unsaved changes again, and the notice stays.
+    if (!sameValues(latestForm(), r.sent)) return;
     setSaveFirstAsked(false);
     setSuspendOpen(true);
   };
@@ -788,6 +852,17 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   const inputClass =
     "w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500";
   const labelClass = "block text-sm font-medium text-slate-700 mb-2";
+
+  // The rule of the list's row action: received, writable (unsaid = as before), a status that may be suspended.
+  const maySuspend =
+    isEditMode &&
+    Boolean(id) &&
+    canSuspendIncident({
+      status: recordStatus,
+      intakeStage: recordIntakeStage,
+      quyenGhi,
+    }) &&
+    canEdit(PERMISSION_RESOURCE.INCIDENTS);
 
   if (isLoadingData) {
     return (
@@ -921,41 +996,55 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             {INCIDENT_STATUS_LABEL[recordStatus as IncidentStatus] ??
               recordStatus}
           </span>
-          {id &&
-            canEdit(PERMISSION_RESOURCE.INCIDENTS) &&
-            // The rule of the list's row action: received, writable (unsaid = as before), a status that may be suspended.
-            canSuspendIncident({
-              status: recordStatus,
-              intakeStage: recordIntakeStage,
-              quyenGhi,
-            }) && (
-              <button
-                type="button"
-                data-testid="btn-suspend-incident"
-                className="ml-2 rounded-lg border border-amber-300 bg-white px-3 py-1 font-medium text-amber-800 hover:bg-amber-50"
-                onClick={() => (dirty ? setSaveFirstAsked(true) : setSuspendOpen(true))}
-              >
-                {stayRegisterTexts.suspendIncident.action}
-              </button>
-            )}
+          {maySuspend && (
+            <button
+              type="button"
+              data-testid="btn-suspend-incident"
+              className="ml-2 rounded-lg border border-amber-300 bg-white px-3 py-1 font-medium text-amber-800 hover:bg-amber-50"
+              onClick={() => (dirty ? setSaveFirstAsked(true) : setSuspendOpen(true))}
+            >
+              {stayRegisterTexts.suspendIncident.action}
+            </button>
+          )}
         </div>
       ) : null}
-      {saveFirstAsked && dirty ? (
+      {rereadNotice && dirty ? (
+        <div
+          role="alert"
+          data-testid="reread-notice"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          {incidentStatus.reread[rereadNotice]}
+        </div>
+      ) : null}
+      {saveFirstAsked && dirty && maySuspend ? (
         <div
           role="alert"
           data-testid="suspend-save-first"
           className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
-          <p>{incidentStatus.unsaved.saveFirst}</p>
-          <button
-            type="button"
-            data-testid="btn-save-then-suspend"
-            className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={() => void saveThenSuspend()}
-            disabled={isSubmitting}
-          >
-            {incidentStatus.unsaved.saveThenSuspend}
-          </button>
+          <p>{chiXem ? incidentStatus.unsaved.saveFirstOnView : incidentStatus.unsaved.saveFirst}</p>
+          {chiXem ? (
+            // The view screen saves nothing: the edit screen still holds what was typed.
+            <button
+              type="button"
+              data-testid="btn-open-to-save"
+              className={SAVE_FIRST_BUTTON}
+              onClick={() => navigate(`/vu-viec/${id}/edit`)}
+            >
+              {incidentStatus.unsaved.openToSave}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="btn-save-then-suspend"
+              className={SAVE_FIRST_BUTTON}
+              onClick={() => void saveThenSuspend()}
+              disabled={isSubmitting}
+            >
+              {incidentStatus.unsaved.saveThenSuspend}
+            </button>
+          )}
         </div>
       ) : null}
       {isEditMode && id && recordStatus === IncidentStatus.TAM_DINH_CHI ? (
@@ -969,7 +1058,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           onReload={() => setRereadOnClose(true)}
           onClose={() => {
             setSuspendOpen(false);
-            // Read the incident again only once the dialog is closed: reading it unmounts the form, dialog included.
+            // Read the incident again once the dialog is closed, so the form does not change under its notice.
             if (rereadOnClose) {
               setRereadOnClose(false);
               setHandoffReload((value) => value + 1);

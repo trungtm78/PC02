@@ -3,8 +3,17 @@ export const incidentStatus = {
   /** The incident form: "Tạm đình chỉ" pressed while the form holds unsaved changes. */
   unsaved: {
     saveFirst:
-      'Form đang có thay đổi chưa lưu. Tạm đình chỉ xong form đọc lại Vụ việc từ hệ thống nên chữ chưa lưu sẽ mất: hãy lưu trước.',
+      'Form đang có thay đổi chưa lưu. Hộp thoại tạm đình chỉ lấy thông tin Vụ việc đã lưu, không lấy chữ đang gõ: hãy lưu trước.',
     saveThenSuspend: 'Lưu rồi tạm đình chỉ',
+    saveFirstOnView:
+      'Còn thay đổi chưa lưu từ màn sửa, màn xem không lưu được. Mở lại màn sửa để lưu trước khi tạm đình chỉ.',
+    openToSave: 'Mở màn sửa',
+  },
+  /** The incident form read the record again (suspension, hand-over) while cells still held typed changes. */
+  reread: {
+    changedByOther:
+      'Vụ việc vừa được đọc lại: có ô bạn đang sửa cũng được người khác vừa sửa. Màn hình giữ chữ đang gõ, bấm Cập nhật sẽ ghi đè bản mới.',
+    viewOnly: 'Vụ việc vừa được đọc lại và giờ chỉ xem được. Chữ đang gõ còn trên màn hình nhưng chưa được lưu.',
   },
   /** The dialog "Chuyển trạng thái Vụ việc". */
   transition: {
