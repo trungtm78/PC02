@@ -287,6 +287,10 @@ export const stayListSearchKey = (register: StayRegisterKind) => `stay-register:
 /** The prefix of the suspension list's keys in the address (`SuspensionRegisterListPage`). */
 export const STAY_LIST_PREFIX = 'stdc';
 
+/** The prefix of the keys of each register's list in the address (`SuspensionRegisterListPage`, `DiscontinuationRegisterListPage`). */
+export const stayListPrefixOf = (register: StayRegisterKind): string =>
+  register === StayRegisterKind.DISCONTINUATION ? 'sdc' : STAY_LIST_PREFIX;
+
 /**
  * The address search of the list to go back to: the one the list last had (tags, page, tab), on the tab of the entry's
  * kind. Another tab than the one stored: its page is not the stored one, so page 1. `firstPage` (after a save): page 1,
@@ -301,6 +305,24 @@ export function listSearchFor(stored: string, kind: StayRecordKind | '', options
     params.set(tab, kind);
   }
   if (options.firstPage) params.delete(page);
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
+/**
+ * The address search of the list of `register` to go back to. The suspension list keeps a tab per kind of record (see
+ * `listSearchFor`); the discontinuation list holds cases only, so it has no tab: its stored address is kept as it was,
+ * and `firstPage` (after a save) drops its page.
+ */
+export function listSearchOf(
+  register: StayRegisterKind,
+  stored: string,
+  kind: StayRecordKind | '',
+  options: { firstPage?: boolean } = {},
+): string {
+  if (register !== StayRegisterKind.DISCONTINUATION) return listSearchFor(stored, kind, options);
+  const params = new URLSearchParams(stored);
+  if (options.firstPage) params.delete(`${stayListPrefixOf(register)}_page`);
   const text = params.toString();
   return text ? `?${text}` : '';
 }

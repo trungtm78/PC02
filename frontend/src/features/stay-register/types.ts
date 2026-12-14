@@ -186,11 +186,27 @@ export interface StayEntryVerdict {
  */
 export type StayMaskedCells = string[];
 
+/** One end of the link between a suspension entry and the discontinuation entry that continues it (BR-33). `null` ends: no link, or the other register is not this person's to read. */
+export interface StayEntryLink {
+  id: string;
+  code: string;
+  register: StayRegisterKind;
+}
+
+export interface StayEntryLinks {
+  /** The entry this one continues (shown on a discontinuation entry: "Sinh từ bản ghi TDC-…"). */
+  previous: StayEntryLink | null;
+  /** The entry that continues this one (shown on a suspension entry: "Đã chuyển sang bản ghi DC-…"). */
+  continuedBy: StayEntryLink | null;
+}
+
 /** One entry as the form reads it: its accused in order, and the names of its chosen values (shown even when no longer offered). */
 export type StayEntryDetail = StayEntry & { accused: StayEntryAccused[] } & Partial<StayEntryNames> &
   StayEntryVerdict & {
     /** The other entries of the same decision (BR-15) the person may be warned of; none for who sees them hidden. */
     duplicates: { id: string; code: string }[];
+    /** The two ends of the link to the entry of the other register, each given only to a reader of that register. */
+    links?: StayEntryLinks;
   };
 
 /** The units and officers of a register's pickers (`GET /stay-register/choices`), bounded by what the person reads. */

@@ -8,6 +8,8 @@ import {
   changedFields,
   createSignature,
   listSearchFor,
+  listSearchOf,
+  stayListPrefixOf,
   duplicateOf,
   emptyStayForm,
   fieldErrorsOf,
@@ -312,6 +314,24 @@ describe('the address of the list to go back to', () => {
   it('no kind known: the list as it was, or the bare list', () => {
     expect(listSearchFor('', '')).toBe('');
     expect(listSearchFor('?stdc_page=2', '')).toBe('?stdc_page=2');
+  });
+
+  it('each register has its own prefix in the address', () => {
+    expect(stayListPrefixOf(SUSPENSION)).toBe('stdc');
+    expect(stayListPrefixOf(DISCONTINUATION)).toBe('sdc');
+  });
+
+  it('the discontinuation list keeps its own keys, has no tab, and goes to page 1 after a save', () => {
+    // The suspension keys in a stored address of the other register are none of its business.
+    expect(listSearchOf(DISCONTINUATION, '?sdc_page=3&sdc_tk=x', CASE)).toBe('?sdc_page=3&sdc_tk=x');
+    expect(listSearchOf(DISCONTINUATION, '?sdc_page=3&sdc_tk=x', CASE, { firstPage: true })).toBe('?sdc_tk=x');
+    expect(listSearchOf(DISCONTINUATION, '', CASE)).toBe('');
+    // No tab is ever added: the register holds cases only.
+    expect(listSearchOf(DISCONTINUATION, '?sdc_page=2', '')).toBe('?sdc_page=2');
+  });
+
+  it('the suspension list is addressed as before', () => {
+    expect(listSearchOf(SUSPENSION, '?stdc_page=3&stdc_tk=x', CASE)).toBe('?stdc_tk=x&stdc_loai=CASE');
   });
 });
 

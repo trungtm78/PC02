@@ -53,6 +53,7 @@ import { RestoreBlockedNotice } from '@/features/stay-register/components/Restor
 import { AttachRecordDialog } from '@/features/stay-register/components/AttachRecordDialog';
 import { RestoreDialog } from '@/features/stay-register/components/RestoreDialog';
 import { SourceRecordLine } from '@/features/stay-register/components/SourceRecordLine';
+import { StayEntryLinkBanner } from '@/features/stay-register/components/StayEntryLinkBanner';
 import { explainStayError } from '@/features/stay-register/errors';
 import {
   STAY_FORM_REQUIRED,
@@ -65,7 +66,7 @@ import {
   fieldErrorsOf,
   formFromEntry,
   isShown,
-  listSearchFor,
+  listSearchOf,
   missingRequired,
   stayListSearchKey,
   stayResourceOf,
@@ -195,9 +196,10 @@ function withStored(options: Option[], stored: string, label: string | null | un
 
 /** The list address the form goes back to: the one the list last had, on the tab of `kind`. */
 function listAddress(register: StayRegisterKind, kind: StayRecordKind | '', firstPage = false): string {
-  const list = STAY_PATHS[register].list;
-  if (register !== StayRegisterKind.SUSPENSION) return list;
-  return list + listSearchFor(sessionStorage.getItem(stayListSearchKey(register)) ?? '', kind, { firstPage });
+  return (
+    STAY_PATHS[register].list +
+    listSearchOf(register, sessionStorage.getItem(stayListSearchKey(register)) ?? '', kind, { firstPage })
+  );
 }
 
 /** The name of the status the source record had: a case or an incident status. Undefined when it is unknown. */
@@ -728,6 +730,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           {L.form.notEditable}
         </p>
       )}
+      {detail && <StayEntryLinkBanner register={register} links={detail.links} />}
       {restoreBlock && <RestoreBlockedNotice block={restoreBlock} />}
       {detail?.pendingAction && <PendingActionNotice pending={detail.pendingAction} caseId={detail.caseId} />}
       {detail && !detail.pendingAction && <ExpiryConfirmedNotice entry={detail} />}

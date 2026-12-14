@@ -31,6 +31,11 @@ export const stayDiscontinuation = {
       EXPIRED: 'Đã hết thời hiệu',
     } satisfies Record<StayLimitationState, string>,
   },
+  /** The link between the two entries of one case, on the form of either (BR-33, AC-43). */
+  link: {
+    from: (code: string) => `Sinh từ bản ghi ${code}`,
+    continued: (code: string) => `Đã chuyển sang bản ghi ${code}`,
+  },
   /** "Phục hồi" of an entry about a case, from either register (S-06, AC-36, AC-91). */
   restoreCase: {
     sentence:

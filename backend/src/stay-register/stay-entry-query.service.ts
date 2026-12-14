@@ -347,6 +347,20 @@ export type StayListItem = Prisma.StayEntryGetPayload<{
   select: typeof LIST_ROW_SELECT;
 }>;
 
+/** One end of the link between a suspension entry and its continuation in the discontinuation register. */
+export interface StayEntryLink {
+  id: string;
+  code: string;
+  register: StayRegisterKind;
+}
+
+export interface StayEntryLinks {
+  /** The entry this one continues (a discontinuation entry born of a suspension entry). */
+  previous: StayEntryLink | null;
+  /** The entry that continues this one (a suspension entry moved on to the discontinuation register). */
+  continuedBy: StayEntryLink | null;
+}
+
 export interface StayListPage {
   items: StayListItem[];
   total: number;
@@ -1242,6 +1256,37 @@ export class StayEntryQueryService {
       select: { id: true, code: true },
       orderBy: { code: 'asc' },
     });
+  }
+
+  /**
+   * The two ends of the link between a suspension entry and the discontinuation entry that continues it (BR-33, AC-43):
+   * `previous` is the entry this one continues, `continuedBy` the entry that continues this one. An end is given only
+   * when the reader may read the OTHER register (the same read policy as every read path, BR-18); otherwise it is
+   * `null`, as when there is no link, so the answer never tells that an entry of an unreadable register exists.
+   */
+  async linksOf(
+    reader: StayReader,
+    entry: Pick<StayEntryDetail, 'id' | 'register' | 'previousEntryId'>,
+  ): Promise<StayEntryLinks> {
+    const other =
+      entry.register === StayRegisterKind.SUSPENSION
+        ? StayRegisterKind.DISCONTINUATION
+        : StayRegisterKind.SUSPENSION;
+    const readable = await stayReadWhere(this.prisma, reader, other);
+    const select = { id: true, code: true, register: true } as const;
+    const [previous, continuedBy] = await Promise.all([
+      entry.previousEntryId
+        ? this.prisma.stayEntry.findFirst({
+            where: { AND: [{ id: entry.previousEntryId }, readable] },
+            select,
+          })
+        : null,
+      this.prisma.stayEntry.findFirst({
+        where: { AND: [{ previousEntryId: entry.id }, readable] },
+        select,
+      }),
+    ]);
+    return { previous, continuedBy };
   }
 
   /**
