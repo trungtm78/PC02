@@ -96,6 +96,7 @@ function reader(
       Promise.resolve({
         alertThresholds: thresholds,
         limitationYears: YEARS,
+        reviewPeriodMonths: 1,
       }),
     ),
     incidents: jest.fn((ids: string[]) =>
@@ -164,6 +165,48 @@ const describeOne = async (
   );
   return described;
 };
+
+describe('describeStayRows: the row says whether its review is overdue (BR-13, AC-54)', () => {
+  const flag = async (over: Record<string, unknown>) =>
+    (
+      await describeOne({
+        reviews: [],
+        decisionDate: day('2026-01-01'),
+        createdAt: day('2026-01-01'),
+        ...over,
+      } as Partial<StayListItem>)
+    ).reviewOverdue;
+  const reviewed = (on: string) => ({ reviews: [{ reviewedOn: day(on) }] });
+
+  // The reference day is 11/12/2026 and the period one month.
+  it.each([
+    ['the latest review a month and a day old', reviewed('2026-11-10'), true],
+    ['the latest review exactly a month old', reviewed('2026-11-11'), false],
+    [
+      'never reviewed, decided a month and a day ago',
+      { decisionDate: day('2026-11-10') },
+      true,
+    ],
+    [
+      'never reviewed, decided a month ago',
+      { decisionDate: day('2026-11-11') },
+      false,
+    ],
+    [
+      'never reviewed, no decision day, made a month and a day ago',
+      { decisionDate: null, createdAt: day('2026-11-10') },
+      true,
+    ],
+    ['an entry that has ended', { status: StayEntryStatus.RESTORED }, false],
+    [
+      'the discontinuation register',
+      { register: StayRegisterKind.DISCONTINUATION },
+      false,
+    ],
+  ])('%s', async (_name, over, overdue) => {
+    await expect(flag(over)).resolves.toBe(overdue);
+  });
+});
 
 describe('describeStayRows: the discontinuation register says words, not a level (AC-97, BR-29)', () => {
   const discontinued = (over: Partial<StayListItem> = {}) =>

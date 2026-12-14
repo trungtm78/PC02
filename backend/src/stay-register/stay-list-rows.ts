@@ -37,6 +37,7 @@ import {
   assertCanUnarchive,
 } from './stay-entry.rules';
 import { attachableStatus } from './stay-link.rules';
+import { isReviewOverdue } from './stay-review.rules';
 import { readStaySettings, type StaySettings } from './stay-settings';
 import {
   NO_UNDO_OFFERS,
@@ -103,7 +104,11 @@ export type StayJudgedRow = Pick<
   | 'expiryConfirmed'
   | 'endedAt'
   | 'mergedIntoId'
->;
+> & {
+  /** Read by the list only: without them a row says nothing of its review. */
+  createdAt?: Date;
+  reviews?: readonly { reviewedOn: Date }[];
+};
 
 /** What a row says beside its cells. */
 export interface StayRowVerdict {
@@ -121,6 +126,8 @@ export interface StayRowVerdict {
    */
   limitationState: StayLimitationState | null;
   can: StayRowCan;
+  /** "Quá kỳ rà soát" (BR-13, AC-54): the flag of the list beside "Rà soát gần nhất". */
+  reviewOverdue: boolean;
   /** `null` when a restoration is offered, and when there is none to explain. */
   restoreBlock: StayRestoreBlock | null;
   /**
@@ -163,7 +170,10 @@ export interface EntryLink {
 export interface StayRowReader {
   holds(subject: string, action: string): Promise<boolean>;
   settings(): Promise<
-    Pick<StaySettings, 'alertThresholds' | 'limitationYears'>
+    Pick<
+      StaySettings,
+      'alertThresholds' | 'limitationYears' | 'reviewPeriodMonths'
+    >
   >;
   /** Those of `ids` that are not deleted. */
   incidents(ids: string[]): Promise<LinkedIncident[]>;
@@ -645,7 +655,14 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       mask?.hides(row.caseId, 'limitationEndsOn') !== true &&
       recordInActionScope(reachOf(row), scope, subject, 'restore'),
   );
+  // Only a suspension entry in force is reviewed; a row read without its reviews says nothing of them.
+  const reviewJudged = (row: Row) =>
+    row.register === StayRegisterKind.SUSPENSION &&
+    row.status === StayEntryStatus.ACTIVE &&
+    row.reviews !== undefined &&
+    row.createdAt !== undefined;
   const settings =
+    rows.some(reviewJudged) ||
     rows.some(alerted) ||
     restoreAsked.length > 0 ||
     caseRestoreAsked.length > 0 ||
@@ -704,6 +721,19 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       ? alertLevelOf(row.limitationEndsOn, today, settings?.alertThresholds)
       : null,
     limitationState: limitationStateOf(row, today),
+    // Without a review the period runs from the decision day, which is not told to who may not read it.
+    reviewOverdue:
+      reviewJudged(row) &&
+      !(
+        row.reviews!.length === 0 &&
+        mask?.hides(row.caseId, 'decisionDate') === true
+      ) &&
+      isReviewOverdue(
+        { ...row, createdAt: row.createdAt! },
+        row.reviews![0]?.reviewedOn ?? null,
+        settings!.reviewPeriodMonths,
+        today,
+      ),
     can: {
       edit: edits && recordInScope(reachOf(row), scope, 'write', subject),
       delete: deleteOffered.has(row.id),

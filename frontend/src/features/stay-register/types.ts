@@ -329,6 +329,8 @@ export type StayListItem = StayEntry & {
   custodyOfficer: { firstName: string | null; lastName: string | null; username: string | null } | null;
   /** At most one: the latest review neither corrected nor itself a correction. */
   reviews: { reviewedOn: string }[];
+  /** "Quá kỳ rà soát" (AC-54), judged by the server. */
+  reviewOverdue?: boolean;
   _count: { accused: number };
   maskedCells: StayMaskedCells;
 };

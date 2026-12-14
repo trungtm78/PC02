@@ -189,7 +189,16 @@ function stayColumns(register: StayRegisterKind, recordKind: StayRecordKind): Co
       { timKiem: ['canBoQuanLy', 'canBoGhiTay'] },
       unlessHidden('custodyOfficerId', (r) => text(hoTen(r.custodyOfficer, r.custodyOfficerName ?? undefined))),
     ),
-    column('lastReview', '8rem', {}, (r) => <DateCell value={r.reviews[0]?.reviewedOn} />),
+    column('lastReview', '8rem', {}, (r) => (
+      <div className="flex flex-col items-start gap-1">
+        <DateCell value={r.reviews[0]?.reviewedOn} />
+        {r.reviewOverdue && (
+          <span className="rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-800">
+            {L.list.cards.reviewOverdue}
+          </span>
+        )}
+      </div>
+    )),
     column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => (
       <div className="flex flex-col items-start gap-1">
         <span>{L.status[r.status]}</span>

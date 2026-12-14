@@ -28,3 +28,22 @@ describe('the status cell of the registers', () => {
     expect(screen.queryByText(FLAG)).not.toBeInTheDocument();
   });
 });
+
+// AC-54: the list itself says which entry is overdue for its review, beside "Rà soát gần nhất".
+describe('the latest review cell of the registers', () => {
+  const reviewCell = (entry: StayListItem) =>
+    render(<MemoryRouter>{suspensionColumns(StayRecordKind.INCIDENT).find((c) => c.key === 'lastReview')!.render(entry)}</MemoryRouter>);
+
+  it.each([
+    ['never reviewed', []],
+    ['reviewed long ago', [{ reviewedOn: '2026-09-10' }]],
+  ])('flags an entry overdue for its review, %s', (_name, reviews) => {
+    reviewCell(row({ reviews, reviewOverdue: true }));
+    expect(screen.getByText('Quá kỳ rà soát')).toBeInTheDocument();
+  });
+
+  it('flags nothing on an entry reviewed in time', () => {
+    reviewCell(row({ reviews: [{ reviewedOn: '2026-12-10' }], reviewOverdue: false }));
+    expect(screen.queryByText('Quá kỳ rà soát')).not.toBeInTheDocument();
+  });
+});
