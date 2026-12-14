@@ -2458,6 +2458,11 @@ run(
             StayLifecycleService,
             AuditService,
             { provide: PrismaService, useValue: prisma },
+            // The bell of the entry is not what this door is about: a stub that answers, not the mocker's empty object.
+            {
+              provide: StayAlertDispatchService,
+              useValue: { runAfterCommand: () => Promise.resolve() },
+            },
             {
               provide: FeatureFlagsService,
               useValue: { isEnabled: () => Promise.resolve(true) },
