@@ -777,6 +777,18 @@ function countsOf(sites: readonly WriteSite[]): Required<WriteCounts> {
   };
 }
 
+/** Says on every run what was counted (SDC-08-21): the `status` write sites found and the number pinned. */
+function reportStatusWrites(
+  table: string,
+  sites: readonly WriteSite[],
+  entries: readonly StatusWriterEntry[],
+): void {
+  const pinned = entries.reduce((n, e) => n + (e.writes.status ?? 0), 0);
+  process.stdout.write(
+    `status write sites of ${table}: ${countsOf(sites).status} found, ${pinned} pinned\n`,
+  );
+}
+
 /** Whether a site may move a record into or out of the suspension phase, or write what the register keeps. */
 function touchesSuspension(site: WriteSite): boolean {
   const status =
@@ -1064,6 +1076,7 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
     });
 
     it('every write site is listed with its pinned count, every listed writer still writes, and the suspension rules hold', () => {
+      reportStatusWrites(stage.table, sites, INCIDENT_WRITERS);
       expect(verdict(sites, INCIDENT_WRITERS, texts)).toEqual([]);
     });
 
@@ -1115,6 +1128,7 @@ describe('One door into and out of Tạm đình chỉ: every writer of the statu
     });
 
     it('every write site is listed with its pinned count, every listed writer still writes, and the suspension rules hold', () => {
+      reportStatusWrites(stage.table, sites, CASE_WRITERS);
       expect(verdict(sites, CASE_WRITERS, texts)).toEqual([]);
     });
 
