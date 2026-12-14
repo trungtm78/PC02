@@ -1695,6 +1695,13 @@ describe('what the record was and which time this is (BR-04, BR-07, AC-22, AC-31
     expect(history()).not.toHaveTextContent('Trạng thái trước');
   });
 
+  it('says where the entry came from (AC-16)', async () => {
+    stay.get.mockResolvedValue(detail({ source: 'MANUAL' }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(within(history()).getByText('Nguồn: Nhập tay')).toBeInTheDocument();
+  });
+
   it('a new entry has neither', async () => {
     renderAt('/so-tam-dinh-chi/new');
     await screen.findByTestId('stay-content');

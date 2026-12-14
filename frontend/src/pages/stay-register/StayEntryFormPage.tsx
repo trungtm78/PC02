@@ -829,6 +829,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               <p>{L.form.status(L.status[detail.status])}</p>
               {(statusBefore || hasSource) && <p>{L.form.previousStatus(statusBefore ?? '—')}</p>}
               <p>{L.form.sequenceNo(detail.sequenceNo)}</p>
+              <p>{L.form.source(L.list.filters.sources[detail.source])}</p>
               {detail.sourceRecord && (
                 <SourceRecordLine record={detail.sourceRecord} masked={masked} />
               )}

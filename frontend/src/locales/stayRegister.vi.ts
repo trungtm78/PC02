@@ -351,6 +351,7 @@ export const stayRegister = {
     previousStatus: (status: string) => `Trạng thái trước: ${status}`,
     sequenceNo: (times: number) => `Lần thứ ${times}`,
     status: (status: string) => `Trạng thái: ${status}`,
+    source: (source: string) => `Nguồn: ${source}`,
     /** The incident or case the entry is about (BR-18, AC-103). */
     sourceRecord: {
       label: (kind: string) => `Hồ sơ gốc (${kind}):`,
