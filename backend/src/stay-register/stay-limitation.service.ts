@@ -12,6 +12,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import type { PrismaService } from '../prisma/prisma.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
 import {
   computeLimitation,
@@ -22,7 +23,7 @@ import {
   type LimitationYears,
 } from './limitation';
 import { stayCellsHiddenFrom } from './stay-case-mask';
-import { registerSubjectOf } from './stay-entry-query.service';
+import { registerSubjectOf, stayReadWhere } from './stay-entry-query.service';
 import { assertFieldsFilled, assertSanity } from './stay-entry.rules';
 import {
   STAY_AUDIT,
@@ -1146,11 +1147,25 @@ export class StayLimitationService {
         previousManualLimitation: null,
         previousRecordLimitation: null,
       };
+    // BR-18: the entry of the time before is told of only to who may read it (it can belong to another unit).
+    const previous = await this.previousManualLimitation(tx, opened.entry);
+    const mayRead =
+      previous !== null &&
+      (await tx.stayEntry.count({
+        where: {
+          AND: [
+            { id: previous.entryId },
+            await stayReadWhere(
+              tx as unknown as PrismaService,
+              { id: readerId },
+              opened.entry.register,
+              tx,
+            ),
+          ],
+        },
+      })) > 0;
     return {
-      previousManualLimitation: await this.previousManualLimitation(
-        tx,
-        opened.entry,
-      ),
+      previousManualLimitation: mayRead ? previous : null,
       previousRecordLimitation: previousRecordLimitation(
         opened.recordLimitationBefore,
         opened.entry,

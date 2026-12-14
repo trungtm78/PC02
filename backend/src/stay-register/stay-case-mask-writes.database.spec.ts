@@ -502,7 +502,10 @@ run('Case field policy on the writes of the stay registers', () => {
     expect(told[0].map((a) => a.code)).toEqual([
       'STAY_DELETE_EVER_LINKED',
       'STAY_DELETE_EVER_LINKED',
-      'STAY_RESTORE_RECORD_UNSUPPORTED',
+      // SPEC section 2, row 7: restoring an entry of a case needs the right to change that case ("restore + sửa được hồ sơ
+      // gốc"); this officer may only read cases, so the door is "forbidden", whatever the hidden cells are. (The code
+      // STAY_RESTORE_RECORD_UNSUPPORTED went when a case became restorable, Task 86.)
+      'FORBIDDEN',
     ]);
   });
 

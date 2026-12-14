@@ -731,15 +731,21 @@ function activeHolderOf(tx: Tx, opening: EntryOpening) {
   });
 }
 
-/** BR-02 refused, leading to the entry that holds the place (the one place that code is raised). */
-export function refuseSecondActive(active: {
-  id: string;
-  code: string;
-}): never {
-  throw new StayRuleError(STAY_ERROR.RECORD_ALREADY_IN_REGISTER, {
-    entryId: active.id,
-    code: active.code,
-  });
+/**
+ * BR-02 refused, leading to the entry that holds the place (the one place that code is raised). The entry is named only
+ * when `mayName`: whoever may not read it (BR-18, AC-111) is told that the place is held, not by which entry.
+ */
+export function refuseSecondActive(
+  active: {
+    id: string;
+    code: string;
+  },
+  mayName = true,
+): never {
+  throw new StayRuleError(
+    STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
+    mayName ? { entryId: active.id, code: active.code } : {},
+  );
 }
 
 /**

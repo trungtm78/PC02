@@ -20,6 +20,7 @@ import {
   buildScopeFilter,
   recordInScope,
 } from '../common/utils/scope-filter.util';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ACCUSED_CELLS,
@@ -330,7 +331,7 @@ export class StayLinkService {
     const rows: PickerRow[] =
       entry.recordKind === StayRecordKind.INCIDENT
         ? await this.listIncidents(scope, status as IncidentStatus, search)
-        : await this.listCases(scope, status as CaseStatus, search);
+        : await this.listCases(actor, scope, status as CaseStatus, search);
     const mask = await stayCaseMask(
       this.prisma,
       actor.id,
@@ -429,11 +430,32 @@ export class StayLinkService {
     }));
   }
 
-  private async listCases(scope: Scope, status: CaseStatus, search: string) {
+  private async listCases(
+    actor: StayActor,
+    scope: Scope,
+    status: CaseStatus,
+    search: string,
+  ) {
+    // A case is offered only to a person who may READ it, by the condition of the case list itself (restricted cases,
+    // grants, representation; BR-18, AC-111): a picker is a read path of the register, and its row names the case.
+    const governance = new CaseGovernanceService(this.prisma);
+    if (
+      !(await governance.hasEntityPermission(
+        this.prisma,
+        actor.id,
+        'Case',
+        'read',
+      ))
+    )
+      return [];
+    const readable = await governance.readableCaseWhere(this.prisma, {
+      actorId: actor.id,
+    });
     const rows = await this.prisma.case.findMany({
       where: {
         AND: [
           { deletedAt: null, status },
+          readable,
           (buildScopeFilter(scope ?? null, 'write', 'Case') ??
             {}) as Prisma.CaseWhereInput,
           search
@@ -533,7 +555,19 @@ export class StayLinkService {
       where: { ...keyOf(host), status: StayEntryStatus.ACTIVE },
       select: { id: true, code: true },
     });
-    if (holder) refuseSecondActive(holder);
+    if (holder) {
+      // BR-18: the refusal leads to the entry that holds the record's place only when the person may read that entry.
+      const mayRead =
+        (await tx.stayEntry.count({
+          where: {
+            AND: [
+              { id: holder.id },
+              await stayReadWhere(this.prisma, actor, entry.register, tx),
+            ],
+          },
+        })) > 0;
+      refuseSecondActive(holder, mayRead);
+    }
 
     const previousStatus = await this.statusBefore(tx, host);
     const shared = sharedValuesOnAttach(

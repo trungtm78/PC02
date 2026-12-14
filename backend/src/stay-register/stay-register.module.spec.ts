@@ -68,8 +68,7 @@ describe('StayRegisterModule wiring', () => {
     // `restoreCase` and `recogniseExpiry` of a case under legal actions throw without it: the dependency is optional, so
     // an undefined one is not a start-up error, it is a 500 at the first restoration of a case.
     expect(
-      (module.get(StayEntryCommandService) as unknown as Record<string, unknown>)
-        .caseActions,
+      Reflect.get(module.get(StayEntryCommandService), 'caseActions'),
     ).toBeInstanceOf(StayCaseActionService);
     await module.close();
   });
