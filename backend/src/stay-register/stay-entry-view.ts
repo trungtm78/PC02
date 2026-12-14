@@ -1,6 +1,6 @@
 import { StayRecordKind, type StayRegisterKind } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
-import type { StayCaseMask } from './stay-case-mask';
+import { publicStayEntry, type StayCaseMask } from './stay-case-mask';
 import type { StayEntryDetail, StayListPage } from './stay-entry-query.service';
 import { describeStayRows, type StayRowReader } from './stay-list-rows';
 import { ENTRY_FIELDS } from './stay-entry-command.service';
@@ -77,7 +77,8 @@ export async function describeStayPage(
 /**
  * The answer of `GET /stay-register/entries/:id`: the entry the read policy admitted, with the same "may edit / delete /
  * restore" as its row of the list (`describeStayRows`: one rule, not two), why a restoration is not offered, and its
- * source record, all as the reader may see them (`mask`).
+ * source record, all as the reader may see them (`mask`). The stored entry goes through the public projection: what only
+ * the server reads never travels (C1).
  */
 export async function describeStayEntry(
   entry: StayEntryDetail,
@@ -111,7 +112,9 @@ export async function describeStayEntry(
     ENTRY_FIELDS,
   ).filter(({ field }) => !mask.hides(entry.caseId, field));
   return {
-    ...mask.apply(columns as Omit<StayEntryDetail, 'incident' | 'case'>),
+    ...publicStayEntry(
+      mask.apply(columns as Omit<StayEntryDetail, 'incident' | 'case'>),
+    ),
     lockedFields: locked,
     canEdit: can.edit,
     canDelete: can.delete,

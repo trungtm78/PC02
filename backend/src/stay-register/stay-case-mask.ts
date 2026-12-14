@@ -155,26 +155,58 @@ const INTERNAL_COLUMNS: ReadonlySet<string> = new Set([
   'alertedLevel',
 ]);
 
-/**
- * An entry as a WRITE replies it (M-2): the stored copies and the bookkeeping columns are left out, whatever the mask
- * hid or not — the stored columns themselves stay in the database, only the reply drops them.
- */
-export function publicStayEntry<T extends object>(
-  entry: T,
-): Omit<
-  T,
+/** The columns of a stored entry that only the server reads. */
+type ServerOnlyColumn =
   | 'requestKey'
   | 'alertGeneration'
   | 'alertedLevel'
-  | 'endSnapshot'
-  | 'recordSnapshot'
-  | 'mergeSnapshot'
-> {
+  | `${string}Snapshot`
+  | `${string}Bd`;
+
+/** An accused without the search shadows of their name. */
+type Shadowless<Person> = {
+  [K in keyof Person as K extends `${string}Bd` ? never : K]: Person[K];
+};
+
+export type PublicStayEntry<Entry> = {
+  [K in keyof Entry as K extends ServerOnlyColumn
+    ? never
+    : K]: K extends 'accused'
+    ? Entry[K] extends readonly (infer Person)[]
+      ? Shadowless<Person>[]
+      : Entry[K]
+    : Entry[K];
+};
+
+const serverOnly = (key: string) =>
+  STORED_COPIES.test(key) || INTERNAL_COLUMNS.has(key);
+
+/**
+ * An entry as ANY answer of the server carries it, the detail and every reply of a write (M-2, C1): the stored copies
+ * (snapshots, search shadows) and the bookkeeping columns are left out, whatever the mask hid or not; the stored columns
+ * themselves stay in the database. The snapshots name other entries, their records and the people copied, which the
+ * reader of this entry may not be allowed to know (BR-18). `stay-response-projection.gate.spec.ts` holds every route of
+ * the module to it.
+ */
+export function publicStayEntry<T extends object>(
+  entry: T,
+): PublicStayEntry<T> {
   return Object.fromEntries(
-    Object.entries(entry).filter(
-      ([key]) => !STORED_COPIES.test(key) && !INTERNAL_COLUMNS.has(key),
-    ),
-  ) as never;
+    Object.entries(entry)
+      .filter(([key]) => !serverOnly(key))
+      .map(([key, value]) => [
+        key,
+        key === 'accused' && Array.isArray(value)
+          ? (value as object[]).map((person) =>
+              Object.fromEntries(
+                Object.entries(person).filter(
+                  ([column]) => !serverOnly(column),
+                ),
+              ),
+            )
+          : (value as unknown),
+      ]),
+  ) as PublicStayEntry<T>;
 }
 
 /** What one person may not see of the entries of the cases shown or written to, case by case. */

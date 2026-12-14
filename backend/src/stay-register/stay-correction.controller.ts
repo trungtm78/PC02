@@ -20,7 +20,7 @@ import { FeatureFlag } from '../feature-flags/decorators/feature-flag.decorator'
 import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { StayCorrectionDto } from './dto/stay-correction.dto';
-import { stayCaseMask } from './stay-case-mask';
+import { publicStayEntry, stayCaseMask } from './stay-case-mask';
 import {
   registerSubjectOf,
   StayEntryQueryService,
@@ -178,14 +178,13 @@ export class StayCorrectionController {
     if (!held) throw new ForbiddenException('Insufficient permissions');
   }
 
-  /** An entry as a write replies it: masked like every read of it. */
-  private async shown(
-    user: { id: string },
-    entry: StayEntry,
-  ): Promise<StayEntry> {
-    return (
-      await stayCaseMask(this.prisma, user.id, entry.register, [entry.caseId])
-    ).apply(entry);
+  /** An entry as a write replies it: masked like every read of it, without what only the server reads (M-2, C1). */
+  private async shown(user: { id: string }, entry: StayEntry) {
+    return publicStayEntry(
+      (
+        await stayCaseMask(this.prisma, user.id, entry.register, [entry.caseId])
+      ).apply(entry),
+    );
   }
 }
 

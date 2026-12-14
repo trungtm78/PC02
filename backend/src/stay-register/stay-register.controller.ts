@@ -55,7 +55,7 @@ import { UpdateStayEntryDto } from './dto/update-stay-entry.dto';
 import { stayChoices } from './stay-choices';
 import { StayLifecycleService } from './stay-lifecycle.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
-import { stayCaseMask } from './stay-case-mask';
+import { publicStayEntry, stayCaseMask } from './stay-case-mask';
 import { describeStayEntry, describeStayPage } from './stay-entry-view';
 import {
   registerSubjectOf,
@@ -434,7 +434,13 @@ export class StayRegisterController {
       );
       return { ...done, entry: await this.shown(user, done.entry) };
     }
-    return this.commands.restore(actorOf(user, req), scope, id, body);
+    const done = await this.commands.restore(
+      actorOf(user, req),
+      scope,
+      id,
+      body,
+    );
+    return { ...done, entry: await this.shown(user, done.entry) };
   }
 
   /**
@@ -557,12 +563,11 @@ export class StayRegisterController {
     );
   }
 
-  /** An entry as a write replies it: masked like every read of it. */
-  private async shown(
-    user: { id: string },
-    entry: StayEntry,
-  ): Promise<StayEntry> {
-    return (await this.maskOf(user, entry.register, [entry])).apply(entry);
+  /** An entry as a write replies it: masked like every read of it, without what only the server reads (M-2, C1). */
+  private async shown(user: { id: string }, entry: StayEntry) {
+    return publicStayEntry(
+      (await this.maskOf(user, entry.register, [entry])).apply(entry),
+    );
   }
 
   /** What the judging of a row asks the database, for the permissions of `user`. */

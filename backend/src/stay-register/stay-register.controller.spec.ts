@@ -499,6 +499,7 @@ describe('StayRegisterController (HTTP, real guards)', () => {
     commands.create.mockResolvedValue({ entry: entryOf('SUSPENSION') });
     commands.update.mockResolvedValue(entryOf('SUSPENSION'));
     commands.adjustLimitation.mockResolvedValue(entryOf('SUSPENSION'));
+    commands.restore.mockResolvedValue({ entry: entryOf('SUSPENSION') });
     lifecycle.archive.mockResolvedValue(entryOf('SUSPENSION'));
     lifecycle.unarchive.mockResolvedValue(entryOf('SUSPENSION'));
     commands.recogniseExpiry.mockResolvedValue({

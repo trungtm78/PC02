@@ -10,6 +10,7 @@ import { StayCaseActionService } from './stay-case-action.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import { StayEntryQueryService } from './stay-entry-query.service';
 import { StayLinkController } from './stay-link.controller';
+import { StayRegisterController } from './stay-register.controller';
 import { StayRegisterService } from './stay-register.service';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
@@ -1021,6 +1022,48 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       );
       expectPublic(done.entry);
       expect(done.entry.status).toBe('RESTORED');
+    });
+  });
+
+  describe('the detail of an entry merged away names nothing of the other side (C1, BR-18, AC-111)', () => {
+    it('gives no snapshot, no server column and no search shadow, so neither the code of the case nor of the entry merged into travels', async () => {
+      const record = await caseRecord({ capDoToiPham: 'RAT_NGHIEM_TRONG' });
+      const t = await holder(record.id);
+      const s = await entry({ occurredOn: day('2019-01-02') });
+      await service.merge(
+        actor(),
+        teamA(),
+        s.id,
+        {
+          recordId: record.id,
+          expectedUpdatedAt: s.updatedAt,
+          targetExpectedUpdatedAt: t.updatedAt,
+        },
+        NOW,
+      );
+      const screen = new StayRegisterController(
+        commands,
+        history,
+        scratch.db as never,
+        undefined as never,
+        undefined as never,
+      );
+
+      const detail = await screen.detail(s.id, { id: id.officer }, {
+        dataScope: teamA(),
+      } as unknown as ScopedRequest);
+
+      expect(detail).toMatchObject({ id: s.id, status: 'MERGED' });
+      expect(
+        Object.keys(detail).filter((key) =>
+          /Snapshot$|Bd$|^requestKey$|^alert(Generation|edLevel)$/.test(key),
+        ),
+      ).toEqual([]);
+      const sent = JSON.stringify(detail);
+      expect(sent).not.toContain(record.caseCode);
+      expect(sent).not.toContain(t.code);
+      // What "Bỏ gộp" reads stays stored.
+      expect((await reload(s.id)).mergeSnapshot).not.toBeNull();
     });
   });
 
