@@ -777,6 +777,21 @@ describe('the tab of the accused (AC-19, E-13)', () => {
     await waitFor(() => expect(screen.getByTestId('stay-accused-2-birthYear')).toHaveFocus());
   });
 
+  it('a cell of the entry left empty and a row without a name are listed together, the entry first (AC-11)', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    type('stay-accused-2-birthYear', '1987');
+    fireEvent.click(screen.getByTestId('tab-general'));
+    type('stay-content', '');
+    press('F2');
+    const summary = await screen.findByTestId('stay-errors');
+    expect(summary).toHaveTextContent(L.form.fields.content);
+    expect(summary).toHaveTextContent(L.form.accused.rowTitle(3));
+    expect(stay.update).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('stay-content')).toHaveFocus());
+  });
+
   it('a year of the server\'s refusal lands on the row it names', async () => {
     stay.get.mockResolvedValue(caseDetail());
     stay.update.mockRejectedValue(refusal(400, 'STAY_BIRTH_YEAR_OUT_OF_RANGE', [{ field: 'birthYear', position: 2 }]));
@@ -1693,6 +1708,28 @@ describe('what the record was and which time this is (BR-04, BR-07, AC-22, AC-31
     renderAt('/so-tam-dinh-chi/e1');
     await screen.findByDisplayValue('ghi chú cũ');
     expect(history()).not.toHaveTextContent('Trạng thái trước');
+  });
+
+  it('says the investigation phase the case was in, in words', async () => {
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, caseId: 'c1', previousStatus: 'DANG_DIEU_TRA', previousInvestigationPhase: 'INITIAL' }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(within(history()).getByText('Giai đoạn trước: Điều tra ban đầu')).toBeInTheDocument();
+  });
+
+  it.each([null, 'KHONG_RO'])('a phase %s is not written, never a code', async (previousInvestigationPhase) => {
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, caseId: 'c1', previousStatus: 'DANG_DIEU_TRA', previousInvestigationPhase }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(history()).not.toHaveTextContent('Giai đoạn trước');
+    expect(history()).not.toHaveTextContent('KHONG_RO');
+  });
+
+  it('a phase the person may not read says so', async () => {
+    stay.get.mockResolvedValue(detail({ recordKind: CASE, caseId: 'c1', previousStatus: 'DANG_DIEU_TRA', maskedCells: ['previousInvestigationPhase'] }));
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByDisplayValue('ghi chú cũ');
+    expect(within(history()).getByText('Giai đoạn trước: Hạn chế')).toBeInTheDocument();
   });
 
   it('says where the entry came from (AC-16)', async () => {

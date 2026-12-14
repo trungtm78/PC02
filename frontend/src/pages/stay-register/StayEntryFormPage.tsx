@@ -40,6 +40,7 @@ import {
   type AccusedRow,
   type AccusedRowErrors,
 } from '@/features/stay-register/accusedModel';
+import { statusLabels } from '@/features/cases/governance/shared';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { AccusedTable } from '@/features/stay-register/components/AccusedTable';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
@@ -208,6 +209,10 @@ function previousStatusName({ recordKind, previousStatus }: StayEntryDetail): st
   const names: Record<string, string> = recordKind === StayRecordKind.CASE ? CASE_STATUS_LABEL : INCIDENT_STATUS_LABEL;
   return previousStatus ? names[previousStatus] : undefined;
 }
+
+/** The investigation phase the case was in (BR-05), by its name. Undefined when there is none or it is unknown. */
+const previousPhaseName = ({ previousInvestigationPhase }: StayEntryDetail): string | undefined =>
+  previousInvestigationPhase ? statusLabels[previousInvestigationPhase] : undefined;
 
 /** A cell typed into (text, day, long text): a label with its * and the error right under it. */
 function Cell({
@@ -412,21 +417,19 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       form,
       detail ? { start, source: detail.source, missingInfo: detail.missingInfo, masked } : null,
     );
-    if (missing.length > 0) {
+    // The list of accused is held to its own rules before anything is sent. What is wrong there is said together with
+    // the empty cells of the entry: one summary, not one round of saving per place (AC-11).
+    const wrongRows = withAccused && accusedChanged ? validateAccused(accused, new Date().getFullYear()) : {};
+    if (missing.length > 0 || Object.keys(wrongRows).length > 0) {
       setBanner(null);
       setErrors(Object.fromEntries(missing.map((field) => [field, L.form.required])));
-      focusField(`stay-${missing[0]}`);
-      return;
-    }
-    // The list of accused is held to its own rules before anything is sent.
-    const wrongRows = withAccused && accusedChanged ? validateAccused(accused, new Date().getFullYear()) : {};
-    if (Object.keys(wrongRows).length > 0) {
-      setBanner(null);
-      setErrors({});
       setAccusedErrors(wrongRows);
-      const first = accused.findIndex((row) => wrongRows[row.key]);
-      const cell = Object.keys(wrongRows[accused[first].key])[0];
-      focusField(`stay-accused-${first}-${cell}`);
+      if (missing.length > 0) {
+        focusField(`stay-${missing[0]}`);
+      } else {
+        const first = accused.findIndex((row) => wrongRows[row.key]);
+        focusField(`stay-accused-${first}-${Object.keys(wrongRows[accused[first].key])[0]}`);
+      }
       return;
     }
     running.current = true;
@@ -684,6 +687,11 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
     : detail
       ? previousStatusName(detail)
       : undefined;
+  const phaseBefore = masked.includes('previousInvestigationPhase')
+    ? L.restricted
+    : detail
+      ? previousPhaseName(detail)
+      : undefined;
   // An entry about a record always has the line, left blank when the status is not known (AC-84).
   const hasSource = Boolean(detail?.incidentId ?? detail?.caseId);
 
@@ -828,6 +836,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
             <div data-testid="stay-record-history" className="flex flex-wrap gap-x-8 gap-y-1 text-sm font-medium text-slate-700">
               <p>{L.form.status(L.status[detail.status])}</p>
               {(statusBefore || hasSource) && <p>{L.form.previousStatus(statusBefore ?? '—')}</p>}
+              {phaseBefore && <p>{L.form.previousPhase(phaseBefore)}</p>}
               <p>{L.form.sequenceNo(detail.sequenceNo)}</p>
               <p>{L.form.source(L.list.filters.sources[detail.source])}</p>
               {detail.sourceRecord && (
