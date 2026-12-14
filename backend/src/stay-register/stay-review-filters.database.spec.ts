@@ -18,6 +18,8 @@ import {
 } from '../common/testing/scratch-database';
 import type { PrismaService } from '../prisma/prisma.service';
 import { ListStayEntriesQueryDto } from './dto/list-stay-entries.dto';
+import { todayInVietnam } from './alert-level';
+import { isReviewOverdue } from './stay-review.rules';
 import {
   StayEntryQueryService,
   type StayListQuery,
@@ -473,7 +475,8 @@ run('the review filters and the card, on PostgreSQL', () => {
   });
 
   describe('what a reader may not see of a case is not counted by the filter (BR-18)', () => {
-    it('an entry whose case hides the decision date is overdue for neither answer, for the person who may not read it', async () => {
+    // A case whose decision date `masked` may not read and `reader` may: the same two readers as everywhere above.
+    beforeAll(async () => {
       const definition = await db.caseFieldDefinitionVersion.create({
         data: {
           code: `${tag}-def`,
@@ -489,38 +492,112 @@ run('the review filters and the card, on PostgreSQL', () => {
           },
         },
       });
-      const hiding = await db.case.create({
-        data: {
-          name: `${tag} case hiding the decision date`,
-          assignedTeamId: id.T,
-          createdById: id.reader,
-          investigatorId: id.reader,
-          caseProvenance: 'DIRECT_DISCOVERY',
-          fieldDefinitionVersionId: definition.id,
-        },
-      });
-      await entry('hidden-old', {
-        recordKind: 'CASE',
-        caseId: hiding.id,
-        everLinked: true,
-        decisionDate: day('2026-06-01'),
-      });
-      await db.caseGovernanceGrant.create({
-        data: {
+      // One case per entry (a case has one entry in a register); all of them hide the decision date.
+      const hidingCase = async (name: string) => {
+        const hiding = await db.case.create({
+          data: {
+            name: `${tag} case hiding the decision date (${name})`,
+            assignedTeamId: id.T,
+            createdById: id.reader,
+            investigatorId: id.reader,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            fieldDefinitionVersionId: definition.id,
+          },
+        });
+        await db.caseGovernanceGrant.create({
+          data: {
+            caseId: hiding.id,
+            granteeId: id.reader,
+            capabilities: ['read_sensitive'],
+            startsAt: new Date('2020-01-01T00:00:00.000Z'),
+            createdById: id.reader,
+          },
+        });
+        return {
+          recordKind: 'CASE',
           caseId: hiding.id,
-          granteeId: id.reader,
-          capabilities: ['read_sensitive'],
-          startsAt: new Date('2020-01-01T00:00:00.000Z'),
-          createdById: id.reader,
-        },
-      });
-      const asked = (reviewOverdue: boolean, who: string) =>
-        listed({ recordKind: 'CASE', reviewOverdue }, who);
+          everLinked: true,
+          decisionDate: day('2026-06-01'),
+        } as const;
+      };
+      await entry('hidden-old', await hidingCase('hidden-old'));
+      // Reviewed: the latest review, not the hidden decision date, is the anchor.
+      await entry(
+        'hidden-reviewed-old',
+        await hidingCase('hidden-reviewed-old'),
+        [{ key: 'a', on: '2026-12-10', period: 'HALF_YEAR' }],
+      );
+      await entry(
+        'hidden-reviewed-recent',
+        await hidingCase('hidden-reviewed-recent'),
+        [{ key: 'a', on: '2026-12-20', period: 'MONTH' }],
+      );
+    });
+
+    const asked = (reviewOverdue: boolean, who: string) =>
+      listed({ recordKind: 'CASE', reviewOverdue }, who);
+
+    it('an entry whose case hides the decision date is overdue for neither answer, for the person who may not read it', async () => {
       // The person who may read the date is told: it is overdue.
-      expect(await asked(true, 'reader')).toEqual(['hidden-old']);
+      expect(await asked(true, 'reader')).toContain('hidden-old');
       // The person who may not read it gets neither answer: either would tell the date.
-      expect(await asked(true, 'masked')).toEqual([]);
-      expect(await asked(false, 'masked')).toEqual([]);
+      expect(await asked(true, 'masked')).not.toContain('hidden-old');
+      expect(await asked(false, 'masked')).not.toContain('hidden-old');
+    });
+
+    it('an entry with a review is in one answer or the other whatever the case hides: the filter says what the row flag says', async () => {
+      // The flag of the row for a reviewed entry is `isReviewOverdue` on the date of its latest review, which is not
+      // hidden (SPEC BR-13): 10/12 + 1 month is past, 20/12 + 1 month is not.
+      const flag = (reviewedOn: string) =>
+        isReviewOverdue(
+          {
+            register: 'SUSPENSION',
+            status: 'ACTIVE',
+            decisionDate: day('2026-06-01'),
+            createdAt: day('2026-06-01'),
+          },
+          day(reviewedOn),
+          1,
+          todayInVietnam(NOW),
+        );
+      expect(flag('2026-12-10')).toBe(true);
+      expect(flag('2026-12-20')).toBe(false);
+      for (const who of ['reader', 'masked']) {
+        expect(await asked(true, who)).toContain('hidden-reviewed-old');
+        expect(await asked(true, who)).not.toContain('hidden-reviewed-recent');
+        expect(await asked(false, who)).toContain('hidden-reviewed-recent');
+        expect(await asked(false, who)).not.toContain('hidden-reviewed-old');
+      }
+    });
+  });
+
+  describe('the ids of the period filter are a bounded list asked once (BR-13)', () => {
+    it('one query per kind answers every card of a stats call, and it is cut to the register and the kind asked', async () => {
+      const raw = jest.spyOn(db, '$queryRaw');
+      try {
+        await service.listStats(
+          { id: id.reader },
+          query({ lastReviewPeriod: ['MONTH', 'HALF_YEAR', 'YEAR'] }),
+          NOW,
+        );
+        const ofReviews = raw.mock.calls.flatMap((call, at) =>
+          String((call[0] as { strings?: string[] }).strings).includes(
+            'stay_entry_reviews',
+          )
+            ? [at]
+            : [],
+        );
+        // One per kind of record the cards count (INCIDENT and CASE), not one per card.
+        expect(ofReviews).toHaveLength(2);
+        const ids = (
+          (await raw.mock.results[ofReviews[0]].value) as { entryId: string }[]
+        ).map((row) => row.entryId);
+        // The suite's INCIDENT entries with a review are in; the reviewed entries of the other kind (CASE) are not.
+        expect(ids).toContain(entryId['review-old']);
+        expect(ids).not.toContain(entryId['hidden-reviewed-old']);
+      } finally {
+        raw.mockRestore();
+      }
     });
   });
 });

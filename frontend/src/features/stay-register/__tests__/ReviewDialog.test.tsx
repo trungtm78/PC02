@@ -213,6 +213,37 @@ describe('ReviewDialog', () => {
       expect(vi.mocked(api.post).mock.calls.map(([, body]) => (body as { items: unknown[] }).items.length)).toEqual([100, 50]);
     });
 
+    it('when a later turn fails the rows of the turns before it are told done, the rest are said not sent, and the list is read again', async () => {
+      const rows = rowsOf(150);
+      vi.mocked(api.post)
+        .mockImplementationOnce((_url, body) => {
+          const items = (body as { items: { id: string }[] }).items;
+          return Promise.resolve({ data: { reviewed: items.map((item) => ({ id: item.id, code: item.id })), refused: [] } });
+        })
+        .mockRejectedValueOnce(refusal(500, 'STAY_BULK_ITEM_FAILED'));
+      const props = open({ kind: 'many', rows });
+      await pickConclusion();
+      await userEvent.click(screen.getByTestId('review-dialog-confirm'));
+      expect(await screen.findByTestId('review-dialog-done')).toHaveTextContent('Đã ghi nhận rà soát 100 bản ghi');
+      expect(screen.getByTestId('review-dialog-stopped')).toHaveTextContent(T.stopped(50));
+      expect(props.onDone).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('review-dialog-error')).toBeNull();
+      // Closing the result does not read the list a second time.
+      await userEvent.click(screen.getByTestId('review-dialog-close'));
+      expect(props.onClose).toHaveBeenCalledTimes(1);
+      expect(props.onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failure of the first turn writes nothing: the error stays in the form and nothing is read again', async () => {
+      vi.mocked(api.post).mockRejectedValue(refusal(500, 'STAY_BULK_ITEM_FAILED'));
+      const props = open({ kind: 'many', rows: rowsOf(150) });
+      await pickConclusion();
+      await userEvent.click(screen.getByTestId('review-dialog-confirm'));
+      expect(await screen.findByTestId('review-dialog-error')).toBeInTheDocument();
+      expect(screen.queryByTestId('review-dialog-stopped')).toBeNull();
+      expect(props.onDone).not.toHaveBeenCalled();
+    });
+
     it('a refusal of the review itself (a conclusion no longer in the directory) is said beside its cell and no row is listed', async () => {
       vi.mocked(api.post).mockRejectedValue(refusal(400, 'STAY_DIRECTORY_ENTRY_UNKNOWN', [{ field: 'conclusionId' }]));
       const props = open({ kind: 'many', rows: rowsOf(2) });

@@ -41,7 +41,6 @@ import { StayImportPreviewService } from './stay-import/stay-import.preview';
   controllers: [
     StayImportController,
     StayChoicesController,
-    StayChoicesController,
     StayLimitationPreviewController,
     StayBulkController,
     StayReviewBulkController,

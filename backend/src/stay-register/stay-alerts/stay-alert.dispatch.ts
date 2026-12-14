@@ -66,7 +66,10 @@ const LEVEL_ORDER: readonly StayAlertLevel[] = [
   StayAlertLevel.EXPIRED,
 ];
 
-/** What the push of a notice says (the bell of the web renders its own words from the type and the metadata). */
+/**
+ * The words of the level in the title and message the server writes into the notice, as every other type of bell does
+ * (the web renders `title` and `message` as stored; only the label of the TYPE comes from its locale file).
+ */
 const LEVEL_WORDS: Readonly<Record<StayAlertLevel, string>> = {
   NONE: 'chưa đến mức cảnh báo',
   GREEN: 'Xanh',

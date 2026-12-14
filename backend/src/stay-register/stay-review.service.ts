@@ -1,9 +1,4 @@
-import {
-  ForbiddenException,
-  HttpException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   Prisma,
   StayRecordKind,
@@ -21,7 +16,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { todayInVietnam } from './alert-level';
 import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { assertSameStamp } from './stay-entry-command.service';
-import { StayRuleError } from './stay-errors';
+import {
+  bulkForbidden,
+  bulkRefusalOf,
+  type BulkRefusal,
+} from './stay-bulk-refusal';
 import {
   entryNotFound,
   registerSubjectOf,
@@ -34,11 +33,7 @@ import {
 } from './stay-entry.rules';
 import { stayCaseMask } from './stay-case-mask';
 import { StayLimitationService } from './stay-limitation.service';
-import {
-  STAY_AUDIT,
-  STAY_CHANGE_KIND,
-  STAY_ERROR,
-} from './stay-register.codes';
+import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
 import {
   writeRecordReview,
   type StayActor,
@@ -84,13 +79,6 @@ export interface StayBulkReviewInput extends Omit<
   items: readonly StayBulkReviewItem[];
 }
 
-/** One row a bulk command did not do: the code of the reason, which the screen turns into a sentence, and its details. */
-export interface StayBulkReviewRefusal {
-  id: string;
-  code: string;
-  details: Record<string, unknown>[];
-}
-
 export interface StayBulkReviewResult {
   reviewed: {
     id: string;
@@ -100,7 +88,7 @@ export interface StayBulkReviewResult {
     lastReviewedOn: Date | null;
     overdue: boolean;
   }[];
-  refused: StayBulkReviewRefusal[];
+  refused: BulkRefusal[];
 }
 
 /** "Đính chính": what is right. */
@@ -301,8 +289,7 @@ export class StayReviewService {
               'recordReview',
             ),
           );
-        if (!held.get(entry.register))
-          throw new StayRuleError(STAY_ERROR.BULK_FORBIDDEN);
+        if (!held.get(entry.register)) throw bulkForbidden();
         const done = await this.record(
           actor,
           scope,
@@ -325,36 +312,10 @@ export class StayReviewService {
           overdue: done.overdue,
         });
       } catch (error) {
-        result.refused.push(this.refusalOf(item.id, error));
+        result.refused.push(bulkRefusalOf(item.id, error, this.logger));
       }
     }
     return result;
-  }
-
-  /** The reason a row was not done: a rule's own code, the lack of a right, or (logged, never sent) a failure. */
-  private refusalOf(id: string, error: unknown): StayBulkReviewRefusal {
-    if (error instanceof HttpException) {
-      const body = error.getResponse();
-      const { code, details } =
-        typeof body === 'object' && body !== null
-          ? (body as { code?: unknown; details?: unknown })
-          : { code: undefined, details: undefined };
-      if (typeof code === 'string' && code.startsWith('STAY_'))
-        return {
-          id,
-          code,
-          details: Array.isArray(details)
-            ? (details as Record<string, unknown>[])
-            : [],
-        };
-      // A command refusing the person by itself (a scope): the same word as the door's.
-      if (error instanceof ForbiddenException)
-        return { id, code: STAY_ERROR.BULK_FORBIDDEN, details: [] };
-    }
-    this.logger.error(
-      `Bulk review row failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return { id, code: STAY_ERROR.BULK_ITEM_FAILED, details: [] };
   }
 
   /** The conclusion of a review: required, and an active entry of the directory of conclusions; its id. */

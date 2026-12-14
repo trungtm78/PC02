@@ -446,17 +446,26 @@ const VN_OFFSET_MS = 7 * 3_600_000;
  *
  * `overdue = false` is the complement written out, NOT `NOT` of the condition: the decision date is often empty, and a
  * negated comparison on an empty value is neither true nor false in SQL, so it would drop those entries from BOTH answers.
+ *
+ * The answer agrees with the flag of the row (`StayReviewService.state`): an entry with a review that counts is judged by
+ * the date of that review, which the person reads whatever the case hides, so it is in one answer or the other. Only an
+ * entry NEVER reviewed is judged by the decision date (or the day it was created, when there is none), and it is in
+ * neither answer for a person whose case hides that date (BR-18): either answer would tell it.
  */
 function reviewOverdueWhere(
   today: Date,
   periodMonths: number,
   overdue: boolean,
+  filter: StayCaseFilter,
 ): Prisma.StayEntryWhereInput {
   const cutoff = reviewOverdueCutoff(today, periodMonths);
-  const endOfCutoffDay = new Date(cutoff.getTime() + DAY_MS - VN_OFFSET_MS);
-  const unreviewed: Prisma.StayEntryWhereInput = {
-    reviews: { none: VALID_REVIEW },
+  const unreviewedAndReadable: Prisma.StayEntryWhereInput = {
+    AND: [
+      { reviews: { none: VALID_REVIEW } },
+      filter.visible(['decisionDate']),
+    ],
   };
+  const endOfCutoffDay = new Date(cutoff.getTime() + DAY_MS - VN_OFFSET_MS);
   if (overdue)
     return {
       register: StayRegisterKind.SUSPENSION,
@@ -472,10 +481,10 @@ function reviewOverdueWhere(
             },
           ],
         },
-        { AND: [unreviewed, { decisionDate: { lte: cutoff } }] },
+        { AND: [unreviewedAndReadable, { decisionDate: { lte: cutoff } }] },
         {
           AND: [
-            unreviewed,
+            unreviewedAndReadable,
             { decisionDate: null },
             { createdAt: { lt: endOfCutoffDay } },
           ],
@@ -487,10 +496,10 @@ function reviewOverdueWhere(
       { register: { not: StayRegisterKind.SUSPENSION } },
       { status: { not: StayEntryStatus.ACTIVE } },
       { reviews: { some: { ...VALID_REVIEW, reviewedOn: { gt: cutoff } } } },
-      { AND: [unreviewed, { decisionDate: { gt: cutoff } }] },
+      { AND: [unreviewedAndReadable, { decisionDate: { gt: cutoff } }] },
       {
         AND: [
-          unreviewed,
+          unreviewedAndReadable,
           { decisionDate: null },
           { createdAt: { gte: endOfCutoffDay } },
         ],
@@ -647,12 +656,8 @@ function filteredCells(query: StayListQuery): string[] {
       !!query.custodyOfficerId?.length || query.officerMissing !== undefined,
       'custodyOfficerId',
     ],
-    [
-      !!query.decisionDateFrom ||
-        !!query.decisionDateTo ||
-        query.reviewOverdue !== undefined,
-      'decisionDate',
-    ],
+    // `reviewOverdue` is not here: it reads the decision date only for an entry never reviewed (`reviewOverdueWhere`).
+    [!!query.decisionDateFrom || !!query.decisionDateTo, 'decisionDate'],
     [
       !!query.limitationEndsFrom ||
         !!query.limitationEndsTo ||
@@ -831,6 +836,7 @@ export class StayEntryQueryService {
       query,
       now,
       () => readStaySettings(this.prisma),
+      (asked) => this.lastReviewPeriodIds(asked),
     );
     return { policy, filter, where };
   }
@@ -892,6 +898,7 @@ export class StayEntryQueryService {
     query: StayListQuery,
     now: Date,
     settings: () => Promise<StaySettings>,
+    reviewedIn: (query: StayListQuery) => Promise<string[]>,
   ): Promise<Prisma.StayEntryWhereInput> {
     const today = todayInVietnam(now);
     const where: Prisma.StayEntryWhereInput = {
@@ -908,16 +915,11 @@ export class StayEntryQueryService {
                 today,
                 (await settings()).reviewPeriodMonths,
                 query.reviewOverdue,
+                filter,
               ),
             ]),
         ...(query.lastReviewPeriod?.length
-          ? [
-              {
-                id: {
-                  in: await this.lastReviewPeriodIds(query.lastReviewPeriod),
-                },
-              },
-            ]
+          ? [{ id: { in: await reviewedIn(query) } }]
           : []),
       ],
     };
@@ -926,24 +928,28 @@ export class StayEntryQueryService {
   }
 
   /**
-   * The entries whose latest review that counts has one of `periods` (BR-13: the latest date, of two of the same day
-   * the one written last; neither a correction nor corrected). A window over the reviews, which Prisma cannot say.
+   * The entries of the register and kind of `query` whose latest review that counts has one of its periods (BR-13: the
+   * latest date, of two of the same day the one written last; neither a correction nor corrected). Prisma cannot say
+   * "the latest row of a relation" as a condition (it has no way to name the outer row in a nested filter), so the
+   * answer is a list of ids, the one place the list holds ids: it is cut to the register and the kind asked, and the
+   * cards share one answer (`listStats`).
    */
-  private async lastReviewPeriodIds(
-    periods: readonly StayReviewPeriod[],
-  ): Promise<string[]> {
+  private async lastReviewPeriodIds(query: StayListQuery): Promise<string[]> {
     const rows = await this.prisma.$queryRaw<{ entryId: string }[]>(Prisma.sql`
       SELECT latest."entryId"
       FROM (
         SELECT DISTINCT ON (r."entryId") r."entryId", r."period"
         FROM "stay_entry_reviews" r
+        JOIN "stay_entries" e ON e."id" = r."entryId"
         WHERE r."correctsReviewId" IS NULL
+          AND e."register"::text = ${query.register}
+          AND e."recordKind"::text = ${query.recordKind}
           AND NOT EXISTS (
             SELECT 1 FROM "stay_entry_reviews" c WHERE c."correctsReviewId" = r."id"
           )
         ORDER BY r."entryId", r."reviewedOn" DESC, r."createdAt" DESC
       ) latest
-      WHERE latest."period"::text = ANY(${[...periods]}::text[])
+      WHERE latest."period"::text = ANY(${[...(query.lastReviewPeriod ?? [])]}::text[])
     `);
     return rows.map((row) => row.entryId);
   }
@@ -969,6 +975,18 @@ export class StayEntryQueryService {
     const search = await this.searchConditions(query, filter);
     let read: Promise<StaySettings> | undefined;
     const settings = () => (read ??= readStaySettings(this.prisma));
+    // The ~9 counts of the cards ask the same periods of the same register: one query answers them all.
+    const reviewed = new Map<string, Promise<string[]>>();
+    const reviewedIn = (asked: StayListQuery) => {
+      const key = [
+        asked.register,
+        asked.recordKind,
+        ...(asked.lastReviewPeriod ?? []),
+      ].join(' ');
+      let ids = reviewed.get(key);
+      if (!ids) reviewed.set(key, (ids = this.lastReviewPeriodIds(asked)));
+      return ids;
+    };
     const count = async (asked: StayListQuery) =>
       this.prisma.stayEntry.count({
         where: await this.whereWithin(
@@ -978,6 +996,7 @@ export class StayEntryQueryService {
           asked,
           now,
           settings,
+          reviewedIn,
         ),
       });
     const others: StayListQuery = { ...query };

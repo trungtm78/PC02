@@ -64,6 +64,8 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<{ text: string; conflict: boolean } | null>(null);
   const [outcome, setOutcome] = useState<StayBulkReviewResult | 'one' | null>(null);
+  // Several rows sent in turns, and a later turn failed: why, and how many rows were never sent.
+  const [stopped, setStopped] = useState<{ text: string; remaining: number } | null>(null);
   const [busy, setBusy] = useState(false);
   // A ref, not the `busy` state: two clicks of one frame both see the old state.
   const running = useRef(false);
@@ -81,13 +83,14 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
     running.current = true;
     setBusy(true);
     const body: StayReviewInput = { reviewedOn, period, conclusionId, content: content.trim() };
+    // The answers of the turns already in, kept outside the `try` so that a failed later turn does not lose them.
+    const total: StayBulkReviewResult = { reviewed: [], refused: [] };
     try {
       if (target.kind === 'one') {
         await stayReviewApi.record(target.entry.id, body, target.entry.updatedAt);
         setOutcome('one');
       } else {
         // The server takes a bounded number of rows at once: a larger selection goes in turns, the answers added up.
-        const total: StayBulkReviewResult = { reviewed: [], refused: [] };
         for (let from = 0; from < rows.length; from += STAY_BULK_REVIEW_MAX_ROWS) {
           const part = await stayReviewApi.recordMany(
             rows.slice(from, from + STAY_BULK_REVIEW_MAX_ROWS).map((row) => ({ id: row.id, expectedUpdatedAt: row.updatedAt })),
@@ -101,6 +104,15 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
       }
     } catch (err) {
       const explained = explainStayError(err);
+      // A later turn failed after earlier ones were written: those rows ARE recorded, so the list behind is read again
+      // and the dialog says what was done and what was not, instead of showing only the error.
+      const written = total.reviewed.length + total.refused.length;
+      if (target.kind === 'many' && written > 0) {
+        setOutcome(total);
+        setStopped({ text: explained.message, remaining: rows.length - written });
+        if (total.reviewed.length > 0) onDone();
+        return;
+      }
       const onCells: Errors = {};
       for (const detail of explained.details) {
         if (isCell(detail.field)) onCells[detail.field] = explained.message;
@@ -154,6 +166,12 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
           <p role="status" data-testid="review-dialog-done" className={doneCount > 0 ? 'font-medium text-green-800' : 'font-medium text-red-700'}>
             {doneCount === 0 ? T.nothingDone : outcome === 'one' ? T.done : T.doneMany(doneCount)}
           </p>
+          {stopped && (
+            <div data-testid="review-dialog-stopped" role="alert" className="rounded bg-red-50 p-2 text-red-800">
+              <p>{T.stopped(stopped.remaining)}</p>
+              <p className="mt-1">{stopped.text}</p>
+            </div>
+          )}
           {outcome !== 'one' && outcome.reviewed.length > 0 && outcome.refused.length > 0 && (
             <>
               <p className="font-medium text-slate-700">{T.reviewedTitle(outcome.reviewed.length)}</p>
