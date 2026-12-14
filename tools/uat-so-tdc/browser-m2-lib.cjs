@@ -124,6 +124,8 @@ async function buildDatabase() {
   try {
     // The volume teams carry the same names as two teams of the named set (a team name is unique).
     await pg.query(`UPDATE "teams" SET "name" = "name" || ' (m73)' WHERE "id" LIKE 'm73-%' AND "name" = ANY($1)`, [Object.values(L.TEAMS).map((t) => t.name)]);
+    // The people of the volume data carry the names of the named accounts: an officer named in an Excel file must be one.
+    await pg.query(`UPDATE "users" SET "lastName" = "lastName" || ' (m73)' WHERE "id" LIKE 'm73-u-%'`);
     const password = L.newPassword();
     await createPeople(pg, password);
     const file = L.accountsFile(db.name);
@@ -149,6 +151,8 @@ async function ensureServers() {
   const db = L.database();
   const started = [];
   if (!(await M.healthy(BASE))) {
+    // A page holds the token of its one sign-in; some scenarios stay on it for longer than the usual 15 minutes.
+    process.env.JWT_ACCESS_TOKEN_EXPIRES_IN ||= '12h';
     console.log(`starting the backend on ${db.name}, port ${API_PORT}, clock ${NOW}`);
     const server = await M.startServer(db, API_PORT, path.join(SHOTS, `backend-${API_PORT}.log`));
     started.push(() => server.stop());
@@ -160,7 +164,8 @@ async function ensureServers() {
       configFile: path.join(frontend, 'vite.config.ts'),
       root: frontend,
       logLevel: 'error',
-      server: { host: '127.0.0.1', port: WEB_PORT, strictPort: true, proxy: { '/api': { target: `http://127.0.0.1:${API_PORT}`, changeOrigin: true } } },
+      // No hot update: another change to the sources while a scenario runs must not redraw the page under it.
+      server: { host: '127.0.0.1', port: WEB_PORT, strictPort: true, hmr: false, proxy: { '/api': { target: `http://127.0.0.1:${API_PORT}`, changeOrigin: true } } },
     });
     await web.listen();
     started.push(() => web.close());
