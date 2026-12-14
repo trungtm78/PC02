@@ -64,6 +64,9 @@ function dungService(trangThaiHienTai: IncidentStatus, withDoor = true) {
   const door = {
     suspendIncident: jest.fn().mockResolvedValue({ entry: { id: 'e1' } }),
     restoreIncident: jest.fn().mockResolvedValue({ entry: { id: 'e1' } }),
+    recordExpiryForIncident: jest
+      .fn()
+      .mockResolvedValue({ entry: { id: 'e1' } }),
   };
   const transaction = jest.fn<
     Promise<unknown>,
@@ -96,7 +99,8 @@ function dungService(trangThaiHienTai: IncidentStatus, withDoor = true) {
   const writes = () =>
     incident.update.mock.calls.length +
     door.suspendIncident.mock.calls.length +
-    door.restoreIncident.mock.calls.length;
+    door.restoreIncident.mock.calls.length +
+    door.recordExpiryForIncident.mock.calls.length;
   return { svc, prisma, writes };
 }
 
@@ -109,6 +113,9 @@ function dtoCho(den: IncidentStatus): Record<string, unknown> {
       IncidentStatus.KHONG_KHOI_TO,
       IncidentStatus.TAM_DINH_CHI,
       IncidentStatus.PHUC_HOI_NGUON_TIN,
+      // Recording an expiry asks for the number and date of its decision (L6.3, AC-41).
+      IncidentStatus.TDC_HET_THOI_HIEU,
+      IncidentStatus.TDC_HTH_KHONG_KT,
     ].includes(den as never)
   ) {
     d.decisionNumber = 'QD-MATRIX';
