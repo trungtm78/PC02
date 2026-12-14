@@ -6,6 +6,7 @@ import { AlertCircle, Mail, Shield, KeyRound } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { authStore } from '@/stores/auth.store';
+import { afterSignInPath } from '@/lib/returnPath';
 import logoCA from '@/assets/logo-cong-an.png';
 import { TWO_FA_METHOD, type TwoFaMethod } from '@/shared/enums/two-fa-methods';
 
@@ -51,7 +52,7 @@ export default function TwoFaPage() {
       // Đã return ở nhánh pending phía trên → data là TokenPair.
       const { accessToken, refreshToken } = data as { accessToken: string; refreshToken: string; expiresIn: string };
       authStore.setTokens(accessToken, refreshToken);
-      navigate('/dashboard', { replace: true });
+      navigate(afterSignInPath(), { replace: true });
     },
   });
 

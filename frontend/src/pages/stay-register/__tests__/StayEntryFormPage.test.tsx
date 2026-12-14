@@ -976,6 +976,92 @@ describe('leaving the form (AC-11)', () => {
   });
 });
 
+describe('leaving the form by a way it does not own (AC-107, BH-13)', () => {
+  /** A link of the left menu: outside the form, to another page of the app. */
+  const menuLink = () => {
+    const link = document.createElement('a');
+    link.href = '/dashboard';
+    link.textContent = 'menu';
+    document.body.appendChild(link);
+    return link;
+  };
+  const reload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  afterEach(() => {
+    for (const link of document.querySelectorAll('body > a')) link.remove();
+  });
+
+  it('a menu click with something typed asks, and staying keeps what was typed', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    type('stay-content', 'Đang nhập dở');
+    expect(fireEvent.click(menuLink())).toBe(false);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledWith(L.form.cancelConfirm);
+    expect(screen.getByTestId('stay-content')).toHaveValue('Đang nhập dở');
+  });
+
+  it('answered yes, the menu is followed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    type('stay-content', 'Đang nhập dở');
+    expect(fireEvent.click(menuLink())).toBe(true);
+  });
+
+  it('a menu click with nothing typed goes straight through', async () => {
+    const asked = vi.spyOn(window, 'confirm');
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    expect(fireEvent.click(menuLink())).toBe(true);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('a change of an entry being edited asks too, and putting it back stops the asking', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'chưa lưu');
+    expect(fireEvent.click(menuLink())).toBe(false);
+    type('stay-note', 'ghi chú cũ');
+    expect(fireEvent.click(menuLink())).toBe(true);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reload with something typed shows the question of the browser; with nothing typed, not', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    expect(reload()).toBe(false);
+    type('stay-content', 'Đang nhập dở');
+    expect(reload()).toBe(true);
+  });
+
+  it('the link to the source record asks once, not once for the page and once for the menu', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    stay.get.mockResolvedValue(detail({ sourceRecord: { kind: INCIDENT, id: 'i1', code: 'VV-2026-00007', name: 'Mất trộm tại chợ', deleted: false } }));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'chưa lưu');
+    fireEvent.click(screen.getByRole('link', { name: 'VV-2026-00007 · Mất trộm tại chợ' }));
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('the page is left to nothing once saved: no question on the way out', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    await screen.findByText(L.form.viewing);
+    expect(fireEvent.click(menuLink())).toBe(true);
+    expect(reload()).toBe(false);
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
+
 describe('deleting an entry (AC-70)', () => {
   it('F3 asks with the code, the accused and the review rows, then deletes with the stamp and goes to the list', async () => {
     stay.get.mockResolvedValue(detail());

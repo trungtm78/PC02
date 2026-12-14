@@ -9,6 +9,7 @@ import { AlertCircle, CheckCircle2, Lock, User, Eye, EyeOff } from 'lucide-react
 import { authApi } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { authStore } from '@/stores/auth.store';
+import { afterSignInPath } from '@/lib/returnPath';
 import logoCA from '@/assets/logo-cong-an.png';
 import { resolveLoginRoute, type LoginResponseLike } from './loginPendingRouting';
 
@@ -97,7 +98,7 @@ export default function LoginPage() {
       switch (route.kind) {
         case 'authenticated':
           authStore.setTokens(route.accessToken, route.refreshToken);
-          navigate('/dashboard');
+          navigate(afterSignInPath());
           return;
         case 'navigate':
           navigate(route.path, { state: route.state, replace: true });

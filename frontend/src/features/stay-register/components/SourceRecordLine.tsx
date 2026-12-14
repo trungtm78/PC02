@@ -13,8 +13,8 @@ const PAGE_OF: Record<StayRecordKind, string> = {
 interface Props {
   record: StaySourceRecord;
   masked: readonly string[];
-  /** A screen with unsaved changes prevents the event to stay where it is. */
-  onFollow: (event: MouseEvent) => void;
+  /** A screen that guards its own way out may prevent the event; the form's guard (`useLeaveGuard`) needs none. */
+  onFollow?: (event: MouseEvent) => void;
 }
 
 export function SourceRecordLine({ record, masked, onFollow }: Props) {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { authStore } from '@/stores/auth.store';
 import { coTheCoPhienOTabKhac, xinPhienTuTabKhac } from '@/lib/chiaSePhien';
+import { rememberReturnPath } from '@/lib/returnPath';
 import type { ReactNode } from 'react';
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
  * chưa đăng nhập thật thì chuyển thẳng sang /login như cũ, không chờ.
  */
 export function ProtectedRoute({ children }: Props) {
+  const location = useLocation();
   const [dangXin, setDangXin] = useState(() => !authStore.isAuthenticated() && coTheCoPhienOTabKhac());
 
   useEffect(() => {
@@ -35,5 +37,8 @@ export function ProtectedRoute({ children }: Props) {
       </div>
     );
   }
+  // The page asked for is where the sign-in comes back to (AC-107): after the session ended, or in a tab opened at it.
+  // Writing it is idempotent, so doing it while rendering is harmless.
+  rememberReturnPath(`${location.pathname}${location.search}${location.hash}`);
   return <Navigate to="/login" replace />;
 }

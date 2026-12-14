@@ -2,6 +2,8 @@ import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } 
 import axios from 'axios';
 import { api } from '../api';
 import { authStore } from '@/stores/auth.store';
+import { rememberReturnPath } from '@/lib/returnPath';
+import { releaseLeaveGuard } from '@/lib/useLeaveGuard';
 import type { FeatureFlag } from './types';
 import { FeatureFlagsContext, type FeatureFlagsContextValue } from './featureFlagsContextObject';
 
@@ -44,6 +46,8 @@ export function FeatureFlagsProvider({ children, initialFlags }: Props) {
         // 401 means the session is dead. Clear auth and force a re-login.
         // Without this the app would sit forever with an empty menu.
         if (axios.isAxiosError(e) && e.response?.status === 401) {
+          rememberReturnPath();
+          releaseLeaveGuard();
           authStore.clearTokens();
           if (typeof window !== 'undefined') {
             window.location.href = '/login';

@@ -83,6 +83,7 @@ import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { usePermission } from '@/hooks/usePermission';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { hoTen } from '@/lib/hoTen';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
@@ -495,6 +496,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   };
 
   useDauHieuDangSua(dirty);
+  // The ways out the form does not own (the left menu, a link of the page, a reload) ask too (AC-107, BH-13).
+  useLeaveGuard(dirty, L.form.cancelConfirm);
   useFormShortcuts({
     onSave: editing ? () => void save() : undefined,
     onCancel,
@@ -783,13 +786,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               {(statusBefore || hasSource) && <p>{L.form.previousStatus(statusBefore ?? '—')}</p>}
               <p>{L.form.sequenceNo(detail.sequenceNo)}</p>
               {detail.sourceRecord && (
-                <SourceRecordLine
-                  record={detail.sourceRecord}
-                  masked={masked}
-                  onFollow={(event) => {
-                    if (dirty && !window.confirm(L.form.cancelConfirm)) event.preventDefault();
-                  }}
-                />
+                <SourceRecordLine record={detail.sourceRecord} masked={masked} />
               )}
             </div>
           )}

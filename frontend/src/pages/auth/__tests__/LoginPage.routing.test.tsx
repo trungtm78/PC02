@@ -62,6 +62,7 @@ describe('LoginPage — điều hướng sau đăng nhập (nối dây thật, k
     loginMock.mockReset();
     vi.mocked(authStore.setTokens).mockClear();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('máy chủ đòi THIẾT LẬP 2 LỚP → sang /auth/2fa-setup (nhánh từng rơi vào im lặng)', async () => {
@@ -103,6 +104,17 @@ describe('LoginPage — điều hướng sau đăng nhập (nối dây thật, k
 
     await waitFor(() => expect(authStore.setTokens).toHaveBeenCalledWith('at', 'rt'));
     expect(navigateSpy).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('the session ended on a page → after signing in again, back to that page and not to the dashboard (AC-107)', async () => {
+    sessionStorage.setItem('pc02:return-to', '/so-tam-dinh-chi/e1/edit');
+    loginMock.mockResolvedValue({ data: { accessToken: 'at', refreshToken: 'rt', expiresIn: '15m' } });
+    renderLogin();
+    await submitLogin();
+
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith('/so-tam-dinh-chi/e1/edit'));
+    expect(navigateSpy).not.toHaveBeenCalledWith('/dashboard');
+    expect(sessionStorage.getItem('pc02:return-to')).toBeNull();
   });
 
   // Chốt chặn CHÍNH của lớp lỗi: phản hồi lạ phải HIỆN LỖI, không được đứng im.
