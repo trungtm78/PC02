@@ -17,6 +17,8 @@ import type {
   StayLimitationPreviewInput,
   StayListPage,
   StayListQuery,
+  StayListStats,
+  StayListStatsQuery,
   StayRestoreInput,
   StayRestoreResult,
 } from './types';
@@ -30,6 +32,8 @@ const data = <T>(response: { data: T }): T => response.data;
 
 export const stayRegisterApi = {
   list: (query: StayListQuery) => api.get<StayListPage>(BASE, { params: query }).then(data),
+  /** The numbers of the cards, each under the condition of the list (AC-04). */
+  listStats: (query: StayListStatsQuery) => api.get<StayListStats>(`${BASE}/list-stats`, { params: query }).then(data),
   get: (id: string) => api.get<StayEntryDetail>(at(id)).then(data),
   create: (body: StayCreateInput) => api.post<StayCreateResult>(BASE, body).then(data),
   update: (id: string, body: StayEntryFields, expectedUpdatedAt: string) =>
@@ -53,5 +57,6 @@ export const stayRegisterApi = {
 export const STAY_QUERY_KEYS = {
   all: ['stay-register'] as const,
   list: (query: StayListQuery) => ['stay-register', 'list', query] as const,
+  stats: (query: StayListStatsQuery) => ['stay-register', 'stats', query] as const,
   detail: (id: string) => ['stay-register', 'detail', id] as const,
 };

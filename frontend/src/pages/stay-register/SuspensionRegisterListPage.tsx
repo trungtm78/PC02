@@ -11,7 +11,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle, PauseCircle, Plus, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  Archive,
+  CheckCircle,
+  ClipboardCheck,
+  Clock,
+  FilePlus2,
+  PauseCircle,
+  Plus,
+  RefreshCw,
+  TimerOff,
+  Undo2,
+  Unlink,
+} from 'lucide-react';
 import { ShortcutHint } from '@/components/ShortcutCheatSheet';
 import {
   ChonMatDo,
@@ -27,6 +40,8 @@ import {
   type ColumnDef,
 } from '@/components/shared/ListPageShell';
 import { BE_RONG_COT_THAO_TAC_HEP } from '@/components/shared/ListPageShell/cotThaoTac';
+import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
+import { StatsCardsStrip, type StatCard } from '@/components/shared/StatsCardsStrip';
 import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { Filters } from '@/features/_shared/list-filters/Filters';
@@ -49,7 +64,13 @@ import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
 } from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import { stayRowActions } from '@/features/stay-register/row-actions';
-import type { StayListItem, StayListQuery } from '@/features/stay-register/types';
+import {
+  STAY_CARD_KEYS,
+  type StayCardKey,
+  type StayListItem,
+  type StayListQuery,
+  type StayListStatsQuery,
+} from '@/features/stay-register/types';
 import { BulkBar } from '@/features/stay-register/components/BulkBar';
 import { useStayFilterChoices } from '@/features/stay-register/useStayChoices';
 import { useBamDong } from '@/hooks/useBamDong';
@@ -69,6 +90,25 @@ const KINDS = [StayRecordKind.INCIDENT, StayRecordKind.CASE] as const;
 /** What "Xóa lọc" keeps of this screen's keys: the tab is a place, not a filter. */
 const KEPT_ON_CLEAR = ['loai'] as const;
 
+/** The look of each card: the colour says what the card means, the words and the number say it too. */
+const CARD_STYLE: Record<StayCardKey, Pick<StatCard, 'icon' | 'iconBgClass' | 'iconColorClass' | 'valueColorClass'>> = {
+  active: { icon: CheckCircle, iconBgClass: 'bg-green-50', iconColorClass: 'text-green-600', valueColorClass: 'text-green-700' },
+  expiringSoon: { icon: Clock, iconBgClass: 'bg-amber-50', iconColorClass: 'text-amber-600', valueColorClass: 'text-amber-700' },
+  expired: { icon: TimerOff, iconBgClass: 'bg-red-50', iconColorClass: 'text-red-600', valueColorClass: 'text-red-700' },
+  reviewOverdue: { icon: ClipboardCheck, iconBgClass: 'bg-orange-50', iconColorClass: 'text-orange-600', valueColorClass: 'text-orange-700' },
+  unlinked: { icon: Unlink, iconBgClass: 'bg-blue-50', iconColorClass: 'text-blue-600', valueColorClass: 'text-blue-700' },
+  restored: { icon: Undo2, iconBgClass: 'bg-slate-100', iconColorClass: 'text-slate-600', valueColorClass: 'text-slate-700' },
+  archived: { icon: Archive, iconBgClass: 'bg-slate-100', iconColorClass: 'text-slate-500', valueColorClass: 'text-slate-600' },
+};
+
+/**
+ * The address keys of the panel's boxes a card replaces (the status, the alert level and the link to a source record):
+ * choosing a card takes them off the address, so what the panel shows is what the list is under.
+ */
+const CARD_PANEL_URL_KEYS = STAY_LIST_FILTERS.all()
+  .filter((field) => field.key === 'status' || field.key === 'alertLevel' || field.key === 'linked')
+  .map((field) => field.urlKey);
+
 /** The modals of the record lists (assign, delete with a reason, print documents) are not this screen's. */
 const NO_MODAL = { open: () => undefined };
 
@@ -79,8 +119,9 @@ const TAG_VALUES = {
 };
 import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 
-function useRegisterPage(query: StayListQuery) {
+function useRegisterPage(query: StayListQuery, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: STAY_QUERY_KEYS.list(query),
     queryFn: () => stayRegisterApi.list(query),
     // The rows on screen stay while the next ones are read, but never those of another register or kind of record.
@@ -116,9 +157,32 @@ export default function SuspensionRegisterListPage() {
   const listFilters = useListFilters<StayFilterValue>({ prefix: 'stdc', registry: STAY_LIST_FILTERS });
   const applied = listFilters.applied;
   const filterQuery = stayFilterQuery(applied);
-  const narrowed = { ...filterQuery, ...(search.tkGui.length ? { tk: search.tkGui } : {}) };
+  const searched = { ...filterQuery, ...(search.tkGui.length ? { tk: search.tkGui } : {}) };
+
+  // The card chosen (AC-04). A card is the filter of the list it stands for, as the server says it in its answer about the
+  // cards; a box of the panel for the same dimensions wins over the card, and a card this screen does not know is none.
+  const cardOnAddress = url.getParam('the');
+  const panelHoldsCardDimensions = !!(applied.status?.length || applied.alertLevel?.length || applied.linked);
+  const cardAsked = STAY_CARD_KEYS.find((key) => key === cardOnAddress) ?? null;
+  const card = cardAsked && !panelHoldsCardDimensions ? cardAsked : null;
+  // The numbers of the cards are asked under the panel and the tags, not under the card, the page or the order.
+  const statsQuery: StayListStatsQuery = { register: REGISTER, recordKind: kind, ...searched };
+  const statsQ = useQuery({
+    queryKey: STAY_QUERY_KEYS.stats(statsQuery),
+    queryFn: () => stayRegisterApi.listStats(statsQuery),
+    staleTime: 10_000,
+    retry: false,
+  });
+  const cardFilter = card ? (statsQ.data?.cards.find((c) => c.key === card)?.filter ?? undefined) : undefined;
+  // The server has no filter for this card yet ("Quá kỳ rà soát"): an address that names it lists as if it did not.
+  const cardHasNoFilter = !!card && statsQ.isSuccess && !cardFilter;
+  const activeCard = card && !cardHasNoFilter ? card : null;
+  // The rows under a card are asked only once the card's filter is known: no guess, no rows of another list on show.
+  const cardPending = !!activeCard && !cardFilter;
+  const narrowed = { ...searched, ...cardFilter };
   /** The criteria that narrow the list now: what a tag in red or a refused value asks is not one of them. */
   const activeFilterCount = Object.keys(filterQuery).length + search.theHopLe.length;
+  const criteriaCount = activeFilterCount + (activeCard ? 1 : 0);
 
   // The entry whose restore or delete dialog is open. The dialogs are drawn by the page, not inside the row: a click in
   // them must not reach the row.
@@ -178,16 +242,25 @@ export default function SuspensionRegisterListPage() {
   // An order is asked only for a column of the tab: the server refuses a column it does not know.
   const order = columns.some((c) => c.sortKey === sort.sortBy) ? sort : null;
 
-  const listQ = useRegisterPage({
-    register: REGISTER,
-    recordKind: kind,
-    ...narrowed,
-    ...order?.params,
-    ...(page > 1 ? { page } : {}),
-  });
+  const listQ = useRegisterPage(
+    {
+      register: REGISTER,
+      recordKind: kind,
+      ...narrowed,
+      ...order?.params,
+      ...(page > 1 ? { page } : {}),
+    },
+    !cardPending,
+  );
   // The number on the other tab: the total of its first page, under the same tags and filters.
-  const otherQ = useRegisterPage({ register: REGISTER, recordKind: otherKind, ...narrowed });
+  const otherQ = useRegisterPage({ register: REGISTER, recordKind: otherKind, ...narrowed }, !cardPending);
   const denied = listQ.isError && explainStayError(listQ.error).status === 403;
+  // A card on the address whose filter cannot be read: the list under it is not known, and is not said to be empty.
+  const listFailed = listQ.isError || (cardPending && statsQ.isError);
+  // A card that cannot stand any more (a box of the panel for its dimensions, a card without filter) leaves the address.
+  useEffect(() => {
+    if (cardOnAddress && cardAsked && (panelHoldsCardDimensions || cardHasNoFilter)) setParam('the', null);
+  }, [cardOnAddress, cardAsked, panelHoldsCardDimensions, cardHasNoFilter, setParam]);
 
   const saved = handoff.stayEntrySaved;
   // The entry just saved, by its code: the order of the register (limitation date, then code) often puts a new entry on
@@ -237,6 +310,20 @@ export default function SuspensionRegisterListPage() {
     listFilters.reset();
     url.clearAll([], KEPT_ON_CLEAR);
   }, [listFilters, url]);
+
+  // A card chosen is a step of the history (Back returns to the list before it) and starts at the first page; it takes
+  // off the address the panel's boxes it replaces.
+  const selectCard = (value: string | null) =>
+    setParams(
+      { the: value, page: null, ...(value ? Object.fromEntries(CARD_PANEL_URL_KEYS.map((key) => [key, null])) : {}) },
+      { history: 'push' },
+    );
+  // A card with no filter yet is shown with its number but is not a button: nothing to list under it.
+  const cards: StatCard[] = STAY_CARD_KEYS.map((key) => {
+    const entry = statsQ.data?.cards.find((c) => c.key === key);
+    const shown = { label: L.list.cards[key], value: entry ? entry.count : null, testId: `stay-card-${key}`, ...CARD_STYLE[key] };
+    return entry && entry.filter === null ? shown : { ...shown, filterValue: key };
+  });
 
   const choices = useStayFilterChoices();
   const reversed = reversedRanges(listFilters.draft);
@@ -333,6 +420,27 @@ export default function SuspensionRegisterListPage() {
             onTabChange={(id) => setParams({ loai: id, page: null }, { history: 'push' })}
           />
 
+          {statsQ.isError && (
+            <div className="mx-6 mt-3">
+              <LoadErrorBanner
+                data-testid="stay-cards-error"
+                error={L.list.cardsFailed}
+                what={L.list.cardsWhat}
+                loading={statsQ.isFetching}
+                onRetry={() => void statsQ.refetch()}
+              />
+            </div>
+          )}
+          <StatsCardsStrip
+            cards={cards}
+            loading={statsQ.isLoading}
+            failed={statsQ.isError}
+            gridClassName="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4 px-6 py-4"
+            activeValue={activeCard}
+            onCardSelect={selectCard}
+            allowDeselect
+          />
+
           <ListPageShell.Toolbar
             searchSlot={
               <div ref={searchArea} data-testid="stay-search" className="flex items-center gap-2">
@@ -353,7 +461,7 @@ export default function SuspensionRegisterListPage() {
                 <ShortcutHint action="search" />
               </div>
             }
-            activeFilterCount={activeFilterCount}
+            activeFilterCount={criteriaCount}
             onResetFilters={handleResetFilters}
             cardStyle
             columnPicker={
@@ -427,7 +535,7 @@ export default function SuspensionRegisterListPage() {
             </div>
           )}
 
-          {listQ.isError ? (
+          {listFailed ? (
             <div role="alert" className="m-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4">
               <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-600" aria-hidden="true" />
               <p className="flex-1 text-sm text-red-700">{L.list.loadFailed}</p>
@@ -437,6 +545,7 @@ export default function SuspensionRegisterListPage() {
                 onClick={() => {
                   void listQ.refetch();
                   void otherQ.refetch();
+                  void statsQ.refetch();
                 }}
               >
                 {L.list.retry}
@@ -450,7 +559,7 @@ export default function SuspensionRegisterListPage() {
             >
               <ListPageShell.Table<StayListItem>
                 state={
-                  waiting ? 'loading' : items.length > 0 ? 'ready' : activeFilterCount > 0 ? 'empty-filtered' : 'empty'
+                  waiting ? 'loading' : items.length > 0 ? 'ready' : criteriaCount > 0 ? 'empty-filtered' : 'empty'
                 }
                 fixedLayout
                 xuongDong

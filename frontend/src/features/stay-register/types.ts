@@ -235,6 +235,33 @@ export type StayListItem = StayEntry & {
   maskedCells: StayMaskedCells;
 };
 
+/**
+ * The seven cards above the list, in the order of AC-04. A card is the filter of the list it stands for: the server
+ * counts each one and says which filter it is (`StayListStats`), so a click and a number cannot drift apart.
+ */
+export const STAY_CARD_KEYS = [
+  'active',
+  'expiringSoon',
+  'expired',
+  'reviewOverdue',
+  'unlinked',
+  'restored',
+  'archived',
+] as const;
+export type StayCardKey = (typeof STAY_CARD_KEYS)[number];
+
+/** The dimensions a card replaces in the list: choosing one drops the panel's own choice of them. */
+export type StayCardFilter = Pick<StayListQuery, 'archived' | 'status' | 'alertLevel' | 'linked'>;
+
+/** `GET /stay-register/entries/list-stats`: the cards with their numbers and filters (`filter` is `null` for a card with none yet). */
+export interface StayListStats {
+  cards: { key: StayCardKey; count: number; filter: StayCardFilter | null }[];
+  recordKinds: Record<StayRecordKind, number>;
+}
+
+/** What the cards are asked under: the filters and tags of the list, never its page or its order. */
+export type StayListStatsQuery = Omit<StayListQuery, 'page' | 'sortBy' | 'sortOrder'>;
+
 export interface StayListPage {
   items: StayListItem[];
   total: number;

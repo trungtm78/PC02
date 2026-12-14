@@ -106,6 +106,18 @@ export const stayRegister = {
     emptyReadOnly:
       'Chưa có bản ghi nào đang hiệu lực trong phạm vi bạn được xem. Muốn xem bản ghi đã kết thúc, chọn ở ô "Trạng thái bản ghi" trong bộ lọc. Bản ghi mới do người có quyền thêm nhập vào.',
     loadFailed: 'Không tải được danh sách. Dữ liệu trong sổ không bị ảnh hưởng.',
+    /** The cards above the list (AC-04). A card with no number says so; it never says 0. */
+    cards: {
+      active: 'Đang hiệu lực',
+      expiringSoon: 'Sắp hết thời hiệu',
+      expired: 'Đã hết thời hiệu',
+      reviewOverdue: 'Quá kỳ rà soát',
+      unlinked: 'Chưa gắn hồ sơ gốc',
+      restored: 'Đã phục hồi',
+      archived: 'Đã lưu trữ',
+    },
+    cardsWhat: 'số liệu các thẻ thống kê',
+    cardsFailed: 'Máy chủ không trả lời nên chưa có số trên các thẻ. Danh sách và dữ liệu trong sổ không bị ảnh hưởng.',
     retry: 'Thử lại',
     /** After a save from the form (S-02 → S-01): the row is highlighted. */
     saved: (code: string) => `Đã lưu bản ghi ${code}`,

@@ -23,6 +23,11 @@ export interface StatCard {
 export interface StatsCardsStripProps {
   cards: StatCard[];
   loading?: boolean;
+  /**
+   * The numbers could not be read. Each card says "—" (never a skeleton that waits for ever, never a 0 that reads as an
+   * answer) and none can be clicked: a filter chosen by a number that is not there is a filter of nothing.
+   */
+  failed?: boolean;
   className?: string;
   /** Nhóm đang lọc. `null`/bỏ trống = không lọc → thẻ "Tổng" tự sáng. */
   activeValue?: string | null;
@@ -44,19 +49,30 @@ export interface StatsCardsStripProps {
   gridClassName?: string;
 }
 
-function CardValue({ value, valueColorClass, loading }: { value: number | null; valueColorClass: string; loading: boolean }): ReactNode {
+function CardValue({
+  value,
+  valueColorClass,
+  loading,
+  failed,
+}: {
+  value: number | null;
+  valueColorClass: string;
+  loading: boolean;
+  failed: boolean;
+}): ReactNode {
+  if (failed) return <p className="text-2xl font-bold mt-1 text-slate-400">—</p>;
   if (loading || value === null) {
     return <div className="h-8 w-12 bg-slate-200 rounded animate-pulse mt-1" />;
   }
   return <p className={`text-2xl font-bold mt-1 ${valueColorClass}`}>{value}</p>;
 }
 
-function CardBody({ card, loading }: { card: StatCard; loading: boolean }): ReactNode {
+function CardBody({ card, loading, failed }: { card: StatCard; loading: boolean; failed: boolean }): ReactNode {
   return (
     <div className="flex items-center justify-between">
       <div>
         <p className="text-sm text-slate-600">{card.label}</p>
-        <CardValue value={card.value} valueColorClass={card.valueColorClass} loading={loading} />
+        <CardValue value={card.value} valueColorClass={card.valueColorClass} loading={loading} failed={failed} />
       </div>
       <div className={`w-12 h-12 ${card.iconBgClass} rounded-lg flex items-center justify-center`}>
         <card.icon className={`w-6 h-6 ${card.iconColorClass}`} />
@@ -68,6 +84,7 @@ function CardBody({ card, loading }: { card: StatCard; loading: boolean }): Reac
 export function StatsCardsStrip({
   cards,
   loading = false,
+  failed = false,
   className,
   activeValue,
   onCardSelect,
@@ -91,7 +108,7 @@ export function StatsCardsStrip({
         if (!interactive) {
           return (
             <div key={card.filterValue ?? card.label ?? i} className={STATS_CARD} data-testid={card.testId}>
-              <CardBody card={card} loading={loading} />
+              <CardBody card={card} loading={loading} failed={failed} />
             </div>
           );
         }
@@ -99,7 +116,7 @@ export function StatsCardsStrip({
         // Thẻ "Tổng" mang filterValue null nên tự sáng khi không lọc gì — không cần nhánh riêng.
         const isActive = (card.filterValue ?? null) === (activeValue ?? null);
         // Chặn bấm khi đang tải: lọc theo con số chưa tải xong là vô nghĩa.
-        const blocked = (isActive && !allowDeselect) || loading;
+        const blocked = (isActive && !allowDeselect) || loading || failed;
 
         return (
           <button
@@ -125,7 +142,7 @@ export function StatsCardsStrip({
               .filter(Boolean)
               .join(' ')}
           >
-            <CardBody card={card} loading={loading} />
+            <CardBody card={card} loading={loading} failed={failed} />
           </button>
         );
       })}

@@ -10,7 +10,14 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { stayRegisterApi } from '@/features/stay-register/api';
 import { STAY_SAVED_ROW_CLASS, listSearchFor, stayListSearchKey } from '@/features/stay-register/formModel';
 import { api } from '@/lib/api';
-import type { StayEntryDetail, StayListItem, StayListQuery } from '@/features/stay-register/types';
+import type {
+  StayCardFilter,
+  StayCardKey,
+  StayEntryDetail,
+  StayListItem,
+  StayListQuery,
+  StayListStats,
+} from '@/features/stay-register/types';
 import { datLaiCauHinhGiaoDienChoCaKiem } from '@/hooks/useCauHinhGiaoDien';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
@@ -29,7 +36,7 @@ vi.mock('@/features/stay-register/api', async (orig) => {
   const real = await orig<typeof import('@/features/stay-register/api')>();
   return {
     ...real,
-    stayRegisterApi: { list: vi.fn(), get: vi.fn(), deletionImpact: vi.fn(), remove: vi.fn(), restore: vi.fn() },
+    stayRegisterApi: { list: vi.fn(), listStats: vi.fn(), get: vi.fn(), deletionImpact: vi.fn(), remove: vi.fn(), restore: vi.fn() },
   };
 });
 const held = vi.hoisted(() => ({ value: null as string[] | null }));
@@ -40,6 +47,7 @@ vi.mock('@/hooks/usePermission', () => ({ usePermission: () => ({ permissions: h
 configure({ asyncUtilTimeout: 5000 });
 
 const list = vi.mocked(stayRegisterApi.list);
+const listStats = vi.mocked(stayRegisterApi.listStats);
 const get = vi.mocked(api.get);
 const { INCIDENT, CASE } = StayRecordKind;
 
@@ -131,13 +139,53 @@ const EMPTY_CELLS: Partial<StayListItem> = {
 /** The rows each kind of record holds; the mock pages them as the server does (20 a page). */
 let rows: Record<StayRecordKind, StayListItem[]>;
 
+/** The entries the mock holds as archived (the row carries no flag of it). */
+let archivedIds: Set<string>;
+
+/** The four dimensions a card stands for, applied to a row as the server applies them. */
+function underCard(row: StayListItem, q: Partial<StayCardFilter>) {
+  if ((q.archived ?? false) !== archivedIds.has(row.id)) return false;
+  if (q.status && !q.status.includes(row.status)) return false;
+  if (q.alertLevel && !(row.alert && q.alertLevel.includes(row.alert.level))) return false;
+  if (q.linked !== undefined && (!row.incidentId && !row.caseId) === q.linked) return false;
+  return true;
+}
+
 function answer(q: StayListQuery) {
   // The search by code (`ma~…`) the list uses to pin an entry just saved; any other tag finds nothing here.
   const byCode = q.tk?.length === 1 && q.tk[0].startsWith('ma~') ? q.tk[0].slice(3) : null;
   const all =
-    byCode !== null ? rows[q.recordKind].filter((r) => r.code === byCode) : q.tk?.length ? [] : rows[q.recordKind];
+    byCode !== null
+      ? rows[q.recordKind].filter((r) => r.code === byCode)
+      : q.tk?.length
+        ? []
+        : rows[q.recordKind].filter((r) => underCard(r, q));
   const page = q.page ?? 1;
   return Promise.resolve({ items: all.slice((page - 1) * 20, page * 20), total: all.length, page, pageSize: 20 });
+}
+
+/** The cards of AC-04 as the server declares them: the filter of the list each one stands for. */
+const CARD_FILTERS: Record<StayCardKey, StayCardFilter | null> = {
+  active: { status: ['ACTIVE'] },
+  expiringSoon: { alertLevel: ['GREEN', 'YELLOW', 'RED'] },
+  expired: { alertLevel: ['EXPIRED'] },
+  reviewOverdue: null,
+  unlinked: { linked: false },
+  restored: { status: ['RESTORED'] },
+  archived: { archived: true },
+};
+const CARD_KEYS = Object.keys(CARD_FILTERS) as StayCardKey[];
+
+/** One answer for the cards: each number is the number of rows of the list under that card's filter. */
+function statsAnswer(q: Omit<StayListQuery, 'page'>): Promise<StayListStats> {
+  const held = q.tk?.length ? [] : rows[q.recordKind];
+  return Promise.resolve({
+    cards: CARD_KEYS.map((key) => {
+      const filter = CARD_FILTERS[key];
+      return { key, count: filter ? held.filter((r) => underCard(r, filter)).length : 0, filter };
+    }),
+    recordKinds: { INCIDENT: rows.INCIDENT.length, CASE: rows.CASE.length },
+  });
 }
 
 /** What the administrator set for a click on a row of the register; `null` = nothing kept, the default of the code. */
@@ -253,8 +301,11 @@ beforeEach(() => {
       item({ id: 'c2', code: 'TDC-2026-00003', recordKind: CASE }),
     ],
   };
+  archivedIds = new Set();
   list.mockReset();
   list.mockImplementation(answer);
+  listStats.mockReset();
+  listStats.mockImplementation(statsAnswer);
   get.mockReset();
   get.mockImplementation(choices);
   rowClick = null;
@@ -426,6 +477,210 @@ describe('the three empty states of the list are three different answers (AC-09,
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(L.list.forbidden);
     expect(within(alert).queryByRole('button')).not.toBeInTheDocument();
+  });
+});
+
+describe('the cards of the register (AC-04)', () => {
+  const red = { level: 'RED', timeLeft: { kind: 'REMAINING', months: 0, days: 5 } } as const;
+  const expired = { level: 'EXPIRED', timeLeft: { kind: 'OVERDUE', days: 12 } } as const;
+  const card = (key: StayCardKey) => screen.getByTestId(`stay-card-${key}`);
+  const number = (key: StayCardKey) => within(card(key)).getByText(/^\d+$/).textContent;
+  /** The last list asked for the incidents (the other tab's list is asked too, and may come last). */
+  const lastIncidentList = () => list.mock.calls.map(([q]) => q).filter((q) => q.recordKind === INCIDENT).at(-1);
+
+  beforeEach(() => {
+    rows.INCIDENT = [
+      item({ id: 'a1', code: 'TDC-2026-00011', alert: red }),
+      item({ id: 'a2', code: 'TDC-2026-00012', alert: expired }),
+      item({ id: 'a3', code: 'TDC-2026-00013', incidentId: null }),
+      item({ id: 'r1', code: 'TDC-2026-00014', status: 'RESTORED' }),
+      item({ id: 'z1', code: 'TDC-2026-00015', status: 'EXPIRED' }),
+    ];
+    archivedIds = new Set(['z1']);
+  });
+
+  it('shows the seven cards in the order of the SPEC, each with the number the server counted', async () => {
+    open();
+    await screen.findByTestId('stay-card-active');
+    await waitFor(() => expect(number('active')).toBe('3'));
+    const labels = screen.getAllByTestId(/^stay-card-/).map((el) => el.textContent?.replace(/\d+$/, ''));
+    expect(labels).toEqual(CARD_KEYS.map((key) => L.list.cards[key]));
+    expect([number('expiringSoon'), number('expired'), number('reviewOverdue'), number('unlinked'), number('restored')]).toEqual(
+      ['1', '1', '0', '1', '1'],
+    );
+    expect(number('archived')).toBe('1');
+    expect(listStats).toHaveBeenCalledWith({ register: 'SUSPENSION', recordKind: INCIDENT });
+  });
+
+  it('the card with no filter yet is shown but cannot be clicked', async () => {
+    open();
+    await waitFor(() => expect(number('reviewOverdue')).toBe('0'));
+    expect(card('reviewOverdue').tagName).toBe('DIV');
+    expect(card('expired').tagName).toBe('BUTTON');
+  });
+
+  it('a click on a card writes it on the address and lists the rows it counted', async () => {
+    open();
+    await waitFor(() => expect(number('expired')).toBe('1'));
+    fireEvent.click(card('expired'));
+    await waitFor(() => expect(screen.queryByTestId('stay-row-a1')).not.toBeInTheDocument());
+    await row('a2');
+    expect(where()).toContain('stdc_the=expired');
+    expect(lastIncidentList()).toMatchObject({ alertLevel: ['EXPIRED'] });
+    expect(card('expired')).toHaveAttribute('aria-pressed', 'true');
+    // The number on the card is the number of rows it shows (AC-04), the export says the same.
+    expect(within(screen.getByTestId('stay-list-table')).getAllByTestId(/^stay-row-/)).toHaveLength(Number(number('expired')));
+    expect(screen.getByTestId('stay-export-matched')).toHaveTextContent('1');
+  });
+
+  it('every card lists as many rows as it says (the number is the list)', async () => {
+    open();
+    await waitFor(() => expect(number('active')).toBe('3'));
+    for (const key of CARD_KEYS.filter((k) => CARD_FILTERS[k])) {
+      const said = Number(number(key));
+      fireEvent.click(card(key));
+      await waitFor(() => expect(where()).toContain(`stdc_the=${key}`));
+      if (said === 0) await screen.findByTestId('list-page-shell-table-empty-filtered');
+      else await waitFor(() => expect(within(screen.getByTestId('stay-list-table')).getAllByTestId(/^stay-row-/)).toHaveLength(said));
+    }
+  });
+
+  it('the archived card asks for the archived entries', async () => {
+    open();
+    await waitFor(() => expect(number('archived')).toBe('1'));
+    fireEvent.click(card('archived'));
+    await waitFor(() => expect(screen.queryByTestId('stay-row-a1')).not.toBeInTheDocument());
+    await row('z1');
+    expect(lastIncidentList()).toMatchObject({ archived: true });
+    expect(screen.queryByTestId('stay-row-a1')).not.toBeInTheDocument();
+  });
+
+  it('a click on the chosen card takes it away', async () => {
+    open('/so-tam-dinh-chi?stdc_the=restored');
+    await row('r1');
+    expect(card('restored')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(card('restored'));
+    await row('a1');
+    expect(where()).not.toContain('stdc_the');
+    expect(card('restored')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('the page goes back to the first when a card is chosen', async () => {
+    rows.INCIDENT = Array.from({ length: 21 }, (_, n) => item({ id: `p${n}`, code: `TDC-2026-${n}`, alert: red }));
+    open('/so-tam-dinh-chi?stdc_page=2');
+    await row('p20');
+    fireEvent.click(await screen.findByTestId('stay-card-expiringSoon'));
+    await row('p0');
+    expect(where()).not.toContain('stdc_page');
+  });
+
+  it('a card replaces the status, alert and link boxes of the panel it stands for, keeps the others', async () => {
+    open('/so-tam-dinh-chi?stdc_status=RESTORED&stdc_canh_bao=RED&stdc_gan_ho_so=false&stdc_phan_loai=IT_NGHIEM_TRONG');
+    // The numbers of the cards do not move with the boxes of the panel the cards replace.
+    await waitFor(() => expect(number('expired')).toBe('1'));
+    fireEvent.click(card('expired'));
+    await waitFor(() => expect(where()).toContain('stdc_the=expired'));
+    expect(where()).not.toMatch(/stdc_(status|canh_bao|gan_ho_so)/);
+    expect(where()).toContain('stdc_phan_loai=IT_NGHIEM_TRONG');
+    await waitFor(() => expect(lastIncidentList()).toMatchObject({ alertLevel: ['EXPIRED'], severity: ['IT_NGHIEM_TRONG'] }));
+    expect(lastIncidentList()).not.toHaveProperty('status');
+    expect(lastIncidentList()).not.toHaveProperty('linked');
+  });
+
+  it('a box of the panel chosen later wins over the card: the card goes off the address', async () => {
+    open('/so-tam-dinh-chi?stdc_the=expired&stdc_status=RESTORED');
+    await row('r1');
+    await waitFor(() => expect(where()).not.toContain('stdc_the'));
+    expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ alertLevel: ['EXPIRED'] }));
+    expect(lastIncidentList()).toMatchObject({ status: ['RESTORED'] });
+  });
+
+  it('a card the screen does not know is no card', async () => {
+    open('/so-tam-dinh-chi?stdc_the=nonsense');
+    await row('a1');
+    expect(list).toHaveBeenCalledWith({ register: 'SUSPENSION', recordKind: INCIDENT });
+    for (const key of CARD_KEYS) expect(card(key)).not.toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('the numbers follow the tags and the panel, not the card, the page nor the order', async () => {
+    open('/so-tam-dinh-chi?stdc_the=expired&stdc_page=1&stdc_phan_loai=IT_NGHIEM_TRONG&stdc_sort=code');
+    await row('a2');
+    await waitFor(() => expect(listStats).toHaveBeenCalled());
+    expect(listStats).toHaveBeenLastCalledWith({
+      register: 'SUSPENSION',
+      recordKind: INCIDENT,
+      severity: ['IT_NGHIEM_TRONG'],
+    });
+  });
+
+  it('the number on the other tab is that of the list under the same card', async () => {
+    rows.CASE = [item({ id: 'c1', code: 'TDC-2026-00021', recordKind: CASE, alert: expired }), item({ id: 'c2', recordKind: CASE })];
+    open('/so-tam-dinh-chi?stdc_the=expired');
+    await row('a2');
+    await waitFor(() => expect(tab(CASE)).toHaveTextContent('Vụ án (1)'));
+    fireEvent.click(tab(CASE));
+    await row('c1');
+    expect(where()).toContain('stdc_the=expired');
+    expect(where()).toContain('stdc_loai=CASE');
+  });
+
+  it('no row under the chosen card is "no result", with the way out, never "no entry yet"', async () => {
+    rows.INCIDENT = [item({ id: 'a1' })];
+    open('/so-tam-dinh-chi?stdc_the=restored');
+    const state = await screen.findByTestId('list-page-shell-table-empty-filtered');
+    expect(state).toHaveTextContent('Không có kết quả phù hợp bộ lọc');
+    expect(screen.queryByTestId('list-page-shell-table-empty')).not.toBeInTheDocument();
+    fireEvent.click(within(state).getByRole('button', { name: 'Xóa bộ lọc' }));
+    await row('a1');
+    expect(where()).not.toContain('stdc_the');
+  });
+
+  it('"Xóa lọc" takes the card away and keeps the tab', async () => {
+    open('/so-tam-dinh-chi?stdc_loai=CASE&stdc_the=expired');
+    await screen.findByTestId('list-page-shell-table-empty-filtered');
+    fireEvent.click(screen.getByTestId('list-page-shell-reset-filters'));
+    await row('c1');
+    expect(where()).toContain('stdc_loai=CASE');
+    expect(where()).not.toContain('stdc_the');
+  });
+
+  it('cards that could not be read say so: dashes, never a 0, no click, and a way to ask again', async () => {
+    listStats.mockRejectedValue(new Error('Network Error'));
+    open();
+    const banner = await screen.findByTestId('stay-cards-error');
+    expect(banner).toHaveTextContent(L.list.cardsFailed);
+    for (const key of CARD_KEYS) {
+      expect(within(card(key)).getByText('—')).toBeInTheDocument();
+      expect(card(key)).not.toHaveTextContent(/\d/);
+    }
+    fireEvent.click(card('expired'));
+    expect(where()).not.toContain('stdc_the');
+    // The rows are there: only the numbers of the cards are missing.
+    await row('a1');
+
+    listStats.mockImplementation(statsAnswer);
+    fireEvent.click(within(banner).getByRole('button', { name: L.list.retry }));
+    await waitFor(() => expect(number('active')).toBe('3'));
+    expect(screen.queryByTestId('stay-cards-error')).not.toBeInTheDocument();
+  });
+
+  it('a card in the address with its numbers unread says the list could not be read, not that it is empty', async () => {
+    listStats.mockRejectedValue(new Error('Network Error'));
+    open('/so-tam-dinh-chi?stdc_the=expired');
+    const alert = await screen.findByText(L.list.loadFailed);
+    expect(alert).toBeInTheDocument();
+    expect(screen.queryByTestId('list-page-shell-table-empty')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('list-page-shell-table-empty-filtered')).not.toBeInTheDocument();
+    // The rows asked for are not guessed: no list without the card's filter is asked while the card is on.
+    expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ recordKind: INCIDENT }));
+  });
+
+  it('the cards are not asked for when the register is refused', async () => {
+    list.mockRejectedValue(refusal(403));
+    open();
+    await screen.findByText(L.list.forbidden);
+    expect(screen.queryByTestId('stay-card-active')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-cards-error')).not.toBeInTheDocument();
   });
 });
 
