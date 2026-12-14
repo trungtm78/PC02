@@ -387,6 +387,11 @@ export interface TabProps {
   ocrNotes?: Record<string, React.ReactNode>;
   /** The saved case, for the link to its register entry on the cells the register writes; absent while creating. */
   caseId?: string;
+  /**
+   * Edit form only: a status that enters or leaves Tạm đình chỉ / Đình chỉ is never put on the form (the register
+   * records it). `intercept` returns true when it took the choice over; `slot` is drawn under the select.
+   */
+  statusMove?: { intercept: (status: string) => boolean; slot: React.ReactNode };
 }
 
 export const INITIAL_FORM_DATA: CaseFormData = {

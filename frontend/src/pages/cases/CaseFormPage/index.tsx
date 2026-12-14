@@ -12,6 +12,10 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { api } from "@/lib/api";
 import { loiXungDot } from "@/lib/api-errors";
 import { CaseRegisterLink } from "@/features/stay-register/components/CaseRegisterLink";
+import { CaseFormStatusMove, type StayMoveRoute } from "@/features/stay-register/components/CaseFormStatusMove";
+import { StayCaseDialog, type StayCaseResponse } from "@/features/stay-register/components/StayCaseDialog";
+import { caseStayMove, opensDirectStayDialog } from "@/features/stay-register/caseStayMove";
+import { CASE_REGISTER_OWNED_FIELDS } from "@/features/stay-register/registerOwnedFields";
 import { stayCodeMessage } from "@/features/stay-register/errors";
 import { documentNumbersApi } from "@/features/document-numbers/api";
 import { BangChiXem } from "@/components/shared/BangChiXem";
@@ -51,7 +55,7 @@ import {
 } from "lucide-react";
 import { TabBar } from "@/components/shared/TabBar";
 import type { TabItem } from "@/components/shared/TabBar";
-import type { TabId, Subject, Evidence, MediaFile, CaseFormData } from "./types";
+import type { TabId, Subject, Evidence, MediaFile, CaseFormData, TabProps } from "./types";
 import { INITIAL_FORM_DATA } from "./types";
 import { buildCreateCasePayload } from "./buildCreateCasePayload";
 import { normalizeCanonicalCasePayload, preserveUnchangedCaseFallbacks } from '@/features/cases/canonical-fields';
@@ -349,6 +353,14 @@ function CaseFormPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingOcrRestore]);
   const [recordUpdatedAt, setRecordUpdatedAt] = useState<string | null>(null);
+  // The status the case has as saved, the stay-related status chosen on the select (never put on the form: the
+  // register records those moves), and the dialog that records it.
+  const [storedStatus, setStoredStatus] = useState<string | null>(null);
+  const [chosenStayStatus, setChosenStayStatus] = useState<string | null>(null);
+  const [stayDialogTarget, setStayDialogTarget] = useState<string | null>(null);
+  // The dialog read the case again after somebody else changed it: this form no longer holds that version, so its
+  // own stamp stays old and a later save is refused by the server instead of overwriting the other person's edit.
+  const stayStampStale = useRef(false);
   const [legacyRaw, setLegacyRaw] = useState<Record<string, unknown> | null>(null);
   const [metaState, setMetaState] = useState<Record<string, unknown>>({});
   const [parityState, setParityState] = useState<Record<string, unknown>>({});
@@ -382,6 +394,7 @@ function CaseFormPage() {
         // which were previously omitted (caused PUT 400 on EditMode submit).
         setFormData((prev) => mergeCaseApiToFormData(d, prev));
         setRecordUpdatedAt((d.updatedAt as string) ?? null);
+        setStoredStatus((d.status as string | undefined) ?? null);
         setLegacyRaw((d.legacyRaw as Record<string, unknown>) ?? null);
         setMetaState((d.metadata as Record<string, unknown>) ?? {});
         // CHỈ giữ cột mà form KHÔNG có ô. `parityState` được spread SAU payload khi lưu, nên
@@ -777,7 +790,50 @@ function CaseFormPage() {
   // ─── Shared tab props ──────────────────────────────────────────────────
 
   const readableFormData = { ...INITIAL_FORM_DATA, ...omitDeniedNativeFields(formData as unknown as Record<string, unknown>, nativePolicies, 'readable') } as CaseFormData;
-  const tabProps = { formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, isCreateMode: !(id || createdId), caseId: id ?? createdId ?? undefined, ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
+  // Where a stay-related status choice goes: the register dialog for a case not taken over, the governed legal actions
+  // for a taken-over one (switch on), and the detail page while neither is known.
+  const stayRoute: StayMoveRoute = opensDirectStayDialog(governanceAccess.capabilities)
+    ? 'dialog'
+    : governanceAccess.capabilities.enabled === true
+      ? 'legal'
+      : 'detail';
+  const statusMove: TabProps['statusMove'] = isEditMode && id
+    ? {
+        intercept: (status) => {
+          if (!caseStayMove(storedStatus, status)) {
+            setChosenStayStatus(null);
+            return false;
+          }
+          setChosenStayStatus(status);
+          return true;
+        },
+        slot: (
+          <CaseFormStatusMove
+            caseId={id}
+            storedStatus={storedStatus}
+            chosenStatus={chosenStayStatus}
+            route={stayRoute}
+            onOpenDialog={() => setStayDialogTarget(chosenStayStatus)}
+            onDismiss={() => setChosenStayStatus(null)}
+          />
+        ),
+      }
+    : undefined;
+  // The dialog recorded the move: the status and the cells the register wrote follow the case, and nothing else on
+  // the form is touched, so what was typed stays.
+  const handleStaySaved = (response: StayCaseResponse) => {
+    const saved = response.data as unknown as Record<string, unknown>;
+    const fresh = mergeCaseApiToFormData(saved, INITIAL_FORM_DATA) as unknown as Record<string, unknown>;
+    setFormData((prev) => {
+      const next = { ...prev, status: fresh.status } as Record<string, unknown>;
+      for (const field of CASE_REGISTER_OWNED_FIELDS) next[field] = fresh[field];
+      return next as unknown as CaseFormData;
+    });
+    setStoredStatus((saved.status as string | undefined) ?? null);
+    if (!stayStampStale.current) setRecordUpdatedAt((saved.updatedAt as string | undefined) ?? null);
+    setChosenStayStatus(null);
+  };
+  const tabProps = { statusMove, formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, isCreateMode: !(id || createdId), caseId: id ?? createdId ?? undefined, ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
 
   // ─── Render ────────────────────────────────────────────────────────────
 
@@ -1037,6 +1093,17 @@ function CaseFormPage() {
         onConfirm={handleConfirmSave}
         onCancel={() => setShowPreSaveSummary(false)}
       />
+
+      {stayDialogTarget && id && (
+        <StayCaseDialog
+          caseId={id}
+          targetStatus={stayDialogTarget}
+          expectedUpdatedAt={recordUpdatedAt}
+          onClose={() => setStayDialogTarget(null)}
+          onSaved={handleStaySaved}
+          onReload={() => { stayStampStale.current = true; }}
+        />
+      )}
 
       {/* Epic vụ việc/vụ án PR3 — popup xuất chứng từ động (mẫu admin upload) */}
       {exportForId && (
