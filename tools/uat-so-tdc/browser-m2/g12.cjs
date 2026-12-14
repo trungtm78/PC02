@@ -657,12 +657,18 @@ const SCENARIOS = {
         s.check('step 7: the number and day are filled in already', prefilled[0] === '09/QĐ-PH' && prefilled[1] === '2026-12-11', prefilled);
         await B2.fillDecision(cb1, { number: '09/QĐ-PH', date: '2026-12-11', legalBasis: 'có căn cứ mới', doc: doc3 });
         await registerGroup(ctx)(cb1);
+        // The published rule computes the new deadline from facts only a person can state: without them nothing is filed.
+        await B2.byLabel(cb1, 'Ngày phục hồi thực tế').fill('2026-12-11');
+        await B2.byLabel(cb1, 'Chất lượng ngày phục hồi thực tế').selectOption('VERIFIED');
+        await B2.byLabel(cb1, 'Mức độ nghiêm trọng').selectOption('NGHIEM_TRONG');
+        await cb1.settle();
         // "Phục hồi" of the register may leave a draft behind: it is saved again with the source document, else a new one.
         let backId = (await B2.requestsOf(ctx, va.id)).find((r) => r.status === 'DRAFT')?.id;
         if (backId) await B2.pressAndWait(cb1, 'Lưu sửa dự thảo và hủy phê duyệt cũ');
         else backId = await B2.saveDraft(ctx, cb1, va.id);
         if (!s.check('step 7: it is submitted', !!backId, await B2.alerts(cb1))) return;
         await B2.submitDraft(ctx, cb1, backId);
+        s.check('step 7: the action waits for its review', (await B2.requestsOf(ctx, va.id)).find((r) => r.id === backId)?.status === 'SUBMITTED', await B2.alerts(cb1));
         const pendingDc = await statusLine(ctx, cb1, dc.id, 'dc');
         s.check('step 7: the discontinuation entry stays "Đang hiệu lực" with the waiting label', /Đang hiệu lực/.test(pendingDc) && /Đang chờ duyệt/.test(await ui.textOf(cb1.getByTestId('pending-action'))), [pendingDc, await ui.textOf(cb1.getByTestId('pending-action'))]);
         s.check('step 8: tt1 approves and executes', await approveAndRun(ctx, tt1, va.id, backId), await B2.alerts(tt1));
