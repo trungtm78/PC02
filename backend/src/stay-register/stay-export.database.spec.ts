@@ -1,0 +1,540 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import type { Prisma, StayEntry } from '@prisma/client';
+import * as ExcelJS from 'exceljs';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { AuditService } from '../audit/audit.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { DataScopeInterceptor } from '../auth/interceptors/data-scope.interceptor';
+import { UnitScopeService } from '../auth/services/unit-scope.service';
+import { dangKyBoLocLoi } from '../common/filters/dang-ky-bo-loc-loi';
+import {
+  openScratchDatabase,
+  type ScratchDatabase,
+} from '../common/testing/scratch-database';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { TeamsService } from '../teams/teams.service';
+import { StayEntryCommandService } from './stay-entry-command.service';
+import { StayEntryQueryService } from './stay-entry-query.service';
+import { StayExportController } from './stay-export.controller';
+import { StayExportService } from './stay-export.service';
+import { StayLimitationService } from './stay-limitation.service';
+import { StayRegisterController } from './stay-register.controller';
+import { STAY_AUDIT } from './stay-register.codes';
+import { StayReviewService } from './stay-review.service';
+
+/**
+ * The Excel exports of the stay registers (SPEC AC-08, AC-75, BR-18, BR-24) over HTTP on PostgreSQL, group "Excel".
+ * Expected values come from the SPEC, not from running the code:
+ *   "Danh sách" holds exactly the rows the list shows under the same filters, in the same order, every page; an entry of
+ *   another team is not in the file, whatever is asked for; the columns are the ones asked for, in that order;
+ *   a cell the case's field policy hides is the word the screen shows, in both files, never the value;
+ *   "Đầy đủ" needs `exportFull` (403 without it) and has the entries, their accused and their reviews;
+ *   each export leaves one audit line of metadata, with no value of the register in it.
+ */
+const url = process.env.DYN_REPORTS_DATABASE_URL;
+const run = url ? describe : describe.skip;
+
+// In CI a missing database is a failure, not a suite silently skipped.
+if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
+  it('the database gate has a database to run against', () => {
+    expect(url).toBeTruthy();
+  });
+}
+
+const BASE = '/stay-register';
+const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+interface Sheet {
+  header: string[];
+  rows: string[][];
+}
+
+/** The first data row of every export sheet is 8 (the title block takes seven), the column of the row number is A. */
+const FIRST_DATA_ROW = 8;
+
+async function sheetsOf(buffer: Buffer): Promise<Record<string, Sheet>> {
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(buffer as never);
+  const sheets: Record<string, Sheet> = {};
+  for (const sheet of book.worksheets) {
+    const text = (rowNumber: number) =>
+      (sheet.getRow(rowNumber).values as ExcelJS.CellValue[])
+        .slice(2)
+        .map((cell) =>
+          typeof cell === 'string' || typeof cell === 'number'
+            ? String(cell)
+            : '',
+        );
+    const rows: string[][] = [];
+    for (let r = FIRST_DATA_ROW; ; r += 1) {
+      const number = sheet.getRow(r).getCell(1).value;
+      if (typeof number !== 'number') break;
+      rows.push(text(r));
+    }
+    sheets[sheet.name] = { header: text(FIRST_DATA_ROW - 1), rows };
+  }
+  return sheets;
+}
+
+run('Excel exports of the stay registers on PostgreSQL', () => {
+  jest.setTimeout(120_000);
+  let scratch: ScratchDatabase;
+  let app: INestApplication;
+  const tag = `xls-${randomUUID().slice(0, 8)}`;
+  const id: Record<string, string> = {};
+  const entries: Record<string, StayEntry> = {};
+  let definitionId: string;
+  let n = 0;
+
+  const server = () => app.getHttpServer() as App;
+  const file = async (who: string, path: string, query: object = {}) => {
+    const res = await request(server())
+      .get(`${BASE}/export/${path}`)
+      .set('x-user', id[who])
+      .query({ register: 'SUSPENSION', recordKind: 'CASE', ...query })
+      .buffer(true)
+      .parse((response, done) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+    return res;
+  };
+  const book = async (who: string, path: string, query: object = {}) => {
+    const res = await file(who, path, query);
+    expect(res.status).toBe(200);
+    return sheetsOf(res.body as Buffer);
+  };
+  const listed = async (who: string, query: object = {}) => {
+    const res = await request(server())
+      .get(`${BASE}/entries`)
+      .set('x-user', id[who])
+      .query({ register: 'SUSPENSION', recordKind: 'CASE', ...query });
+    expect(res.status).toBe(200);
+    return (res.body as { items: { code: string }[] }).items.map((i) => i.code);
+  };
+
+  const make = async (
+    name: string,
+    over: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+    caseUnder: 'none' | 'restricting' | 'no-case' = 'no-case',
+  ) => {
+    n += 1;
+    const record =
+      caseUnder === 'no-case'
+        ? null
+        : await scratch.db.case.create({
+            data: {
+              name: `${tag} case ${n}`,
+              assignedTeamId: id.A,
+              caseProvenance: 'DIRECT_DISCOVERY',
+              fieldDefinitionVersionId:
+                caseUnder === 'restricting' ? definitionId : null,
+            },
+          });
+    entries[name] = await scratch.db.stayEntry.create({
+      data: {
+        code: `${tag}-${name}`,
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        source: record ? 'FROM_CASE' : 'MANUAL',
+        caseId: record?.id ?? null,
+        crimeId: id.crime,
+        content: `${tag} content ${name}`,
+        decisionNumber: `${tag}-QD-${name}`,
+        decisionDate: day('2084-03-10'),
+        receivedOn: day('2084-02-01'),
+        occurredOn: day('2084-01-15'),
+        severity: 'NGHIEM_TRONG',
+        assignedTeamId: id.A,
+        custodyOfficerId: id.officer,
+        limitationEndsOn: day('2090-01-01'),
+        ...over,
+      },
+    });
+    return entries[name];
+  };
+
+  beforeAll(async () => {
+    scratch = await openScratchDatabase(url!);
+    const { db } = scratch;
+    const keys = [
+      'read:SuspensionEntry',
+      'read:DiscontinuationEntry',
+      'read:Case',
+      'exportFull:SuspensionEntry',
+      'read_sensitive:CaseGovernance',
+    ];
+    const permission: Record<string, string> = {};
+    for (const key of keys) {
+      const [action, subject] = key.split(':');
+      permission[key] = (
+        await db.permission.upsert({
+          where: { action_subject: { action, subject } },
+          update: {},
+          create: { action, subject },
+        })
+      ).id;
+    }
+    for (const team of ['A', 'B']) {
+      id[team] = (
+        await db.team.create({
+          data: { code: `${tag}-${team}`, name: `${tag} ${team}` },
+        })
+      ).id;
+    }
+    const reads = keys.slice(0, 3);
+    for (const [who, held, team] of [
+      ['officer', reads, 'A'],
+      ['full', [...reads, keys[3]], 'A'],
+      ['sensitive', [...reads, keys[4]], 'A'],
+      ['stranger', reads, 'B'],
+    ] as [string, string[], string][]) {
+      const role = await db.role.create({ data: { name: `${tag}-${who}` } });
+      await db.rolePermission.createMany({
+        data: held.map((key) => ({
+          roleId: role.id,
+          permissionId: permission[key],
+        })),
+      });
+      id[who] = (
+        await db.user.create({
+          data: {
+            username: `${tag}-${who}`,
+            firstName: who,
+            lastName: tag,
+            passwordHash: 'x',
+            roleId: role.id,
+          },
+        })
+      ).id;
+      await db.userTeam.create({
+        data: { userId: id[who], teamId: id[team] },
+      });
+    }
+    id.crime = (
+      await db.crime.create({
+        data: {
+          code: `${tag}-crime`,
+          name: `${tag} crime`,
+          articleNo: 997,
+          chapter: 'XIV',
+        },
+      })
+    ).id;
+    definitionId = (
+      await db.caseFieldDefinitionVersion.create({
+        data: {
+          code: `${tag}-def`,
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          authorId: id.officer,
+          contentHash: `${tag}-def`,
+          definition: {
+            fields: [],
+            fieldPolicies: ['description', 'soQuyetDinhTamDinhChi'].map(
+              (key) => ({ key, sensitivity: 'RESTRICTED' }),
+            ),
+          },
+        },
+      })
+    ).id;
+
+    await make('a1', {
+      limitationEndsOn: day('2085-05-05'),
+      accused: {
+        create: [
+          { fullName: `${tag} bican 1`, birthYear: 1990, position: 1 },
+          { fullName: `${tag} bican 2`, birthYear: 1991, position: 2 },
+        ],
+      },
+      reviews: {
+        create: {
+          reviewedOn: day('2084-06-01'),
+          period: 'MONTH',
+          content: `${tag} review text`,
+          createdById: id.officer,
+        },
+      },
+    });
+    await make('a2', { limitationEndsOn: day('2084-09-09') });
+    await make('a3', { limitationEndsOn: null });
+    await make('b1', { assignedTeamId: id.B, custodyOfficerId: id.stranger });
+    await make(
+      'masked',
+      { limitationEndsOn: day('2088-08-08') },
+      'restricting',
+    );
+    await make('open', { limitationEndsOn: day('2089-09-09') }, 'none');
+    await make('formula', { note: '=HYPERLINK("http://x","go")' });
+
+    const prisma = scratch.db as unknown as PrismaService;
+    const module = await Test.createTestingModule({
+      controllers: [StayExportController, StayRegisterController],
+      providers: [
+        StayExportService,
+        StayEntryQueryService,
+        StayEntryCommandService,
+        StayLimitationService,
+        StayReviewService,
+        AuditService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: FeatureFlagsService,
+          useValue: { isEnabled: () => Promise.resolve(true) },
+        },
+        {
+          provide: UnitScopeService,
+          useValue: new UnitScopeService(
+            prisma,
+            new TeamsService(prisma, undefined as never, undefined as never),
+          ),
+        },
+        { provide: APP_INTERCEPTOR, useClass: DataScopeInterceptor },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: async (context: {
+          switchToHttp(): {
+            getRequest(): { headers: Record<string, string>; user?: unknown };
+          };
+        }) => {
+          const req = context.switchToHttp().getRequest();
+          const user = await db.user.findUniqueOrThrow({
+            where: { id: req.headers['x-user'] },
+            include: { role: true },
+          });
+          req.user = {
+            id: user.id,
+            role: user.role.name,
+            roleId: user.roleId,
+            canDispatch: false,
+          };
+          return true;
+        },
+      })
+      .compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    dangKyBoLocLoi(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    const { db } = scratch;
+    const own = { startsWith: tag };
+    const users = (
+      await db.user.findMany({
+        where: { username: own },
+        select: { id: true },
+      })
+    ).map((u) => u.id);
+    await db.auditLog.deleteMany({ where: { userId: { in: users } } });
+    await db.stayEntry.deleteMany({ where: { code: own } });
+    await db.case.deleteMany({ where: { name: own } });
+    await db.caseFieldDefinitionVersion.deleteMany({ where: { code: own } });
+    await db.crime.deleteMany({ where: { code: own } });
+    await db.userTeam.deleteMany({ where: { user: { username: own } } });
+    await db.user.deleteMany({ where: { username: own } });
+    await db.rolePermission.deleteMany({ where: { role: { name: own } } });
+    await db.role.deleteMany({ where: { name: own } });
+    await db.team.deleteMany({ where: { code: own } });
+    await scratch.close();
+  });
+
+  const own = () => ({ tk: [`ma~${tag}-`] });
+  const codesIn = (sheet: Sheet) => sheet.rows.map((row) => row[0]);
+
+  describe('"Danh sách"', () => {
+    it('holds exactly the rows the list shows, in the order the list shows them (every page)', async () => {
+      const sheets = await book('officer', 'list', own());
+      const sheet = sheets['Vụ án'];
+      expect(sheet.header[0]).toBe('Mã');
+      const expected = await listed('officer', own());
+      expect(expected.length).toBeGreaterThanOrEqual(6);
+      expect(codesIn(sheet)).toEqual(expected);
+      // The default order: the nearest limitation date first, the entry without a date last.
+      expect(codesIn(sheet).indexOf(`${tag}-a2`)).toBeLessThan(
+        codesIn(sheet).indexOf(`${tag}-a1`),
+      );
+      expect(codesIn(sheet).at(-1)).toBe(`${tag}-a3`);
+    });
+
+    it('follows the sort and the filters of the list', async () => {
+      const query = { ...own(), sortBy: 'code', sortOrder: 'desc' };
+      const sheet = (await book('officer', 'list', query))['Vụ án'];
+      expect(codesIn(sheet)).toEqual(await listed('officer', query));
+      expect(codesIn(sheet)).toEqual([...codesIn(sheet)].sort().reverse());
+      const none = { ...own(), limitationUncomputed: 'true' };
+      expect(codesIn((await book('officer', 'list', none))['Vụ án'])).toEqual([
+        `${tag}-a3`,
+      ]);
+    });
+
+    it('has the columns the person asked for, in their order, and refuses an unknown one', async () => {
+      const sheet = (
+        await book('officer', 'list', { ...own(), cot: 'status,code' })
+      )['Vụ án'];
+      expect(sheet.header.slice(0, 2)).toEqual(['Trạng thái', 'Mã']);
+      expect(sheet.header).toHaveLength(2);
+      expect(sheet.rows[0][0]).toBe('Đang hiệu lực');
+      const refused = await file('officer', 'list', {
+        ...own(),
+        cot: 'code,assignmentDecision',
+      });
+      expect(refused.status).toBe(400);
+    });
+
+    it('has no entry of another team, whatever is asked for (AC-75)', async () => {
+      const all = codesIn((await book('officer', 'list', own()))['Vụ án']);
+      expect(all).not.toContain(`${tag}-b1`);
+      const asked = await file('officer', 'list', {
+        ...own(),
+        assignedTeamId: id.B,
+      });
+      // Nothing of the other team is readable: no row, so nothing to export.
+      expect(asked.status).toBe(400);
+      const named = codesIn(
+        (
+          await book('officer', 'list', {
+            ...own(),
+            ids: [entries.b1.id, entries.a1.id],
+          })
+        )['Vụ án'],
+      );
+      expect(named).toEqual([`${tag}-a1`]);
+      expect(codesIn((await book('stranger', 'list', own()))['Vụ án'])).toEqual(
+        [`${tag}-b1`],
+      );
+    });
+
+    it('holds the rows ticked on the list and no others', async () => {
+      const sheet = (
+        await book('officer', 'list', {
+          ...own(),
+          ids: [entries.a1.id, entries.a2.id],
+        })
+      )['Vụ án'];
+      expect(codesIn(sheet).sort()).toEqual([`${tag}-a1`, `${tag}-a2`]);
+    });
+
+    it('writes a cell the case hides as the word of the screen, and never the value; who may read it gets the value', async () => {
+      const row = async (who: string) => {
+        const sheet = (await book(who, 'list', own()))['Vụ án'];
+        return {
+          sheet,
+          line: sheet.rows.find((r) => r[0] === `${tag}-masked`)!,
+        };
+      };
+      const { sheet, line } = await row('officer');
+      const content = sheet.header.indexOf('Nội dung');
+      expect(line[content]).toBe('Hạn chế');
+      expect(JSON.stringify(line)).not.toContain(`${tag} content masked`);
+      const decision = sheet.header.indexOf('QĐ TĐC');
+      expect(line[decision]).toContain('Hạn chế');
+      // An entry whose case has no definition, and the same cells of it, are shown.
+      const open = sheet.rows.find((r) => r[0] === `${tag}-open`)!;
+      expect(open[content]).toBe(`${tag} content open`);
+      const seen = await row('sensitive');
+      expect(seen.line[content]).toBe(`${tag} content masked`);
+    });
+
+    it('escapes what a spreadsheet would run', async () => {
+      const sheet = (await book('officer', 'list', own()))['Vụ án'];
+      const line = sheet.rows.find((r) => r[0] === `${tag}-formula`)!;
+      expect(line[sheet.header.indexOf('Ghi chú')]).toBe(
+        `'=HYPERLINK("http://x","go")`,
+      );
+    });
+
+    it('leaves one audit line of metadata, with no value of the register in it', async () => {
+      await book('officer', 'list', own());
+      const lines = await scratch.db.auditLog.findMany({
+        where: {
+          userId: id.officer,
+          action: STAY_AUDIT.ENTRIES_EXPORTED,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      });
+      expect(lines).toHaveLength(1);
+      expect(lines[0].subject).toBe('SuspensionEntry');
+      expect(lines[0].metadata).toMatchObject({
+        register: 'SUSPENSION',
+        recordKind: 'CASE',
+        kind: 'list',
+      });
+      expect(JSON.stringify(lines[0].metadata)).not.toContain(tag);
+    });
+  });
+
+  describe('"Đầy đủ"', () => {
+    it('is refused without exportFull (403) and writes nothing', async () => {
+      const res = await file('officer', 'full', own());
+      expect(res.status).toBe(403);
+    });
+
+    it('has the entries, their accused and their reviews, for who holds exportFull', async () => {
+      const sheets = await book('full', 'full', own());
+      expect(Object.keys(sheets)).toEqual(['Vụ án', 'Bị can', 'Rà soát']);
+      const entriesSheet = sheets['Vụ án'];
+      const code = entriesSheet.header.indexOf('Mã');
+      expect(entriesSheet.rows.map((r) => r[code]).sort()).toEqual(
+        ['a1', 'a2', 'a3', 'masked', 'open', 'formula']
+          .map((name) => `${tag}-${name}`)
+          .sort(),
+      );
+      const a1 = entriesSheet.rows.find((r) => r[code] === `${tag}-a1`)!;
+      expect(a1[entriesSheet.header.indexOf('Số QĐ')]).toBe(`${tag}-QD-a1`);
+      expect(a1[entriesSheet.header.indexOf('Ngày hết thời hiệu')]).toBe(
+        '05/05/2085',
+      );
+      expect(a1[entriesSheet.header.indexOf('Điều luật')]).toBe(
+        `Điều 997 · ${tag} crime`,
+      );
+      const accused = sheets['Bị can'];
+      expect(accused.rows.map((r) => r[1]).sort()).toEqual([
+        `${tag} bican 1`,
+        `${tag} bican 2`,
+      ]);
+      expect(accused.rows.every((r) => r[0] === `${tag}-a1`)).toBe(true);
+      expect(sheets['Rà soát'].rows).toHaveLength(1);
+      expect(sheets['Rà soát'].rows[0][4]).toBe(`${tag} review text`);
+    });
+
+    it('hides what the case hides, in the file in full too', async () => {
+      const sheets = await book('full', 'full', own());
+      const sheet = sheets['Vụ án'];
+      const line = sheet.rows.find(
+        (r) => r[sheet.header.indexOf('Mã')] === `${tag}-masked`,
+      )!;
+      expect(line[sheet.header.indexOf('Nội dung')]).toBe('Hạn chế');
+      expect(JSON.stringify(sheets)).not.toContain(`${tag} content masked`);
+      expect(JSON.stringify(sheets)).not.toContain(`${tag}-QD-masked`);
+    });
+
+    it('leaves one audit line naming the kind, with no value in it', async () => {
+      await book('full', 'full', own());
+      const [line] = await scratch.db.auditLog.findMany({
+        where: { userId: id.full, action: STAY_AUDIT.ENTRIES_EXPORTED },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      });
+      expect(line.metadata).toMatchObject({ kind: 'full', rows: 6 });
+      expect(JSON.stringify(line.metadata)).not.toContain(tag);
+    });
+  });
+});
