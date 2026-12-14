@@ -81,7 +81,7 @@ export function stayCellSources(register: StayRegisterKind) {
 export type StayCell = keyof ReturnType<typeof stayCellSources>;
 
 /** The decision cells of an accused of the entry, and the cell of the entry each follows. */
-const ACCUSED_CELLS = {
+export const ACCUSED_CELLS = {
   prosecutionDecisionNumber: 'prosecutionDecisionNumber',
   prosecutionDecisionDate: 'prosecutionDecisionDate',
   stayDecisionNumber: 'decisionNumber',

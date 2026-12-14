@@ -200,6 +200,15 @@ describe('what is sent', () => {
     expect(input).not.toHaveProperty('assignmentDecisionNumber');
   });
 
+  it('the accused of a new entry go with it, only when there are some; a different list is a different entry', () => {
+    const one = [{ fullName: 'A', birthYear: null, prosecutionDecisionNumber: null, prosecutionDecisionDate: null, stayDecisionNumber: null, stayDecisionDate: null, subjectId: null }];
+    const form = filled({ recordKind: CASE });
+    expect(toCreateInput(form, SUSPENSION, { requestKey: 'k', accused: one }).accused).toEqual(one);
+    expect(toCreateInput(form, SUSPENSION, { requestKey: 'k', accused: [] })).not.toHaveProperty('accused');
+    expect(createSignature(form, SUSPENSION, one)).not.toBe(createSignature(form, SUSPENSION));
+    expect(createSignature(form, SUSPENSION, [])).toBe(createSignature(form, SUSPENSION));
+  });
+
   it('an edit sends only the cells changed, an emptied one as null', () => {
     const start = formFromEntry(entry({ note: 'cũ' }));
     expect(changedFields(start, { ...start, note: '', content: 'Mới' })).toEqual({ note: null, content: 'Mới' });

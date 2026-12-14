@@ -36,9 +36,22 @@ import {
   sameDecisionEntries,
   stayReadWhere,
 } from './stay-entry-query.service';
-import { stayCaseMask, type StayCaseMask } from './stay-case-mask';
 import {
   assertCanDelete,
+  ACCUSED_CELLS,
+  stayCaseMask,
+  type StayCaseMask,
+} from './stay-case-mask';
+import {
+  assertAccusedAllowed,
+  assertSubjectsOfCase,
+  planAccused,
+  writeAccused,
+  type AccusedDecisionColumn,
+  type AccusedPlan,
+  type SentAccused,
+} from './stay-accused';
+import {
   assertDecisionDateNotFuture,
   assertGovernedCellsKept,
   assertKnownDirectoryEntry,
@@ -122,6 +135,8 @@ export interface CreateStayEntryInput extends StayEntryFields {
   /** "Vẫn lưu" (AC-17): saved although the register has the same decision. */
   confirmDuplicate?: boolean;
 }
+  /** The accused of an entry of a case, in order (AC-19). */
+  accused?: readonly SentAccused[];
 
 /**
  * What makes an entry not typed by hand: the Excel import creates entries of source `EXCEL`, keeps the officer's name
@@ -139,6 +154,8 @@ export interface UpdateStayEntryInput extends StayEntryFields {
   /** The `updatedAt` of the entry the person acted on (BR-20). */
   expectedUpdatedAt: string | Date;
 }
+  /** The whole list of accused as the form holds it (left out: untouched; `[]`: nobody accused; AC-19). */
+  accused?: readonly SentAccused[];
 
 /** "Phục hồi" from the register (L5, S-06): the restoration decision, as the dialog sends it. */
 export interface RestoreStayEntryInput {
@@ -604,7 +621,7 @@ function snapshotKeyOf(entry: StayEntry): string | null {
  */
 function assertRestoredKeepsCells(
   entry: StayEntry,
-  changed: readonly EntryField[],
+  changed: readonly (EntryField | 'accused')[],
 ): void {
   if (entry.status !== StayEntryStatus.RESTORED) return;
   const refused = changed.filter((field) => field !== 'note');
@@ -714,6 +731,12 @@ export class StayEntryCommandService {
     return this.inTransaction(within, async (tx) => {
       assertRegisterAcceptsRecord(input.register, input.recordKind);
       const requestKey = trimmed(input.requestKey);
+      // The accused judged before anything is written: a list that is refused makes no entry.
+      const accused =
+        input.accused && input.accused.length > 0
+          ? (assertAccusedAllowed({ recordKind: input.recordKind }),
+            planAccused({ updatedAt: now }, [], input.accused, new Set(), now))
+          : null;
       if (requestKey !== null) {
         const sent = await tx.stayEntry.findUnique({ where: { requestKey } });
         if (sent) return replayOf(this.prisma, tx, sent, input, actor, scope);
@@ -797,6 +820,10 @@ export class StayEntryCommandService {
         },
       });
       await this.audit.log(
+      if (accused !== null) {
+        await assertSubjectsOfCase(tx, entry, accused);
+        await this.writeAccusedList(tx, actor, entry, accused);
+      }
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_CREATED,
@@ -858,8 +885,18 @@ export class StayEntryCommandService {
       const changed = ENTRY_FIELDS.filter(
         (field) => field in given && !sameValue(given[field], entry[field]),
       );
-      if (changed.length === 0) return entry;
-      assertRestoredKeepsCells(entry, changed);
+      // The list of accused (AC-19): planned against what is stored, before anything is written.
+      const accusedPlan =
+        input.accused === undefined
+          ? null
+          : await this.planAccusedSave(tx, entry, input.accused, mask, now);
+      if (changed.length === 0 && accusedPlan === null) return entry;
+      assertRestoredKeepsCells(entry, [
+        ...changed,
+        ...(accusedPlan === null ? [] : (['accused'] as const)),
+      ]);
+      if (changed.length === 0 && accusedPlan !== null)
+        return this.saveAccusedOnly(tx, actor, entry, accusedPlan, now);
       if (entry.caseId !== null) {
         // Read under the lock of the case taken above: an adoption committed before it is seen.
         const linked = await tx.case.findUniqueOrThrow({
@@ -965,6 +1002,8 @@ export class StayEntryCommandService {
         })),
       });
       await this.audit.log(
+      if (accusedPlan !== null)
+        await this.writeAccusedList(tx, actor, entry, accusedPlan);
         {
           userId: actor.id,
           action: STAY_AUDIT.ENTRY_UPDATED,
@@ -972,7 +1011,11 @@ export class StayEntryCommandService {
           subjectId: entry.id,
           metadata: {
             code: entry.code,
-            fields: [...changed, ...limitationChanged],
+            fields: [
+              ...changed,
+              ...limitationChanged,
+              ...(accusedPlan === null ? [] : ['accused']),
+            ],
           },
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
@@ -1005,6 +1048,86 @@ export class StayEntryCommandService {
   }
 
   /** One line of metadata on the record an edit at the register wrote (BR-24), as the shared cells are audited. */
+  /**
+   * The plan of a save of the list of accused, or `null` when the list is as stored: an entry of a case only, the
+   * subjects named belong to its case, the decision cells the case's field policy hides are kept as they are.
+   */
+  private async planAccusedSave(
+    tx: Tx,
+    entry: StayEntry,
+    sent: readonly SentAccused[],
+    mask: StayCaseMask,
+    now: Date,
+  ): Promise<AccusedPlan | null> {
+    assertAccusedAllowed(entry);
+    const stored = await tx.stayEntryAccused.findMany({
+      where: { entryId: entry.id },
+      orderBy: { position: 'asc' },
+    });
+    const hidden = new Set(
+      (Object.entries(ACCUSED_CELLS) as [AccusedDecisionColumn, string][])
+        .filter(([, cell]) => mask.hides(entry.caseId, cell))
+        .map(([column]) => column),
+    );
+    const plan = planAccused(entry, stored, sent, hidden, now);
+    if (!plan.changed) return null;
+    await assertSubjectsOfCase(tx, entry, plan);
+    return plan;
+  }
+
+  /** Writes the list and its history row: counts only, never a name (AC-19, BR-24). */
+  private async writeAccusedList(
+    tx: Tx,
+    actor: StayActor,
+    entry: StayEntry,
+    plan: AccusedPlan,
+  ): Promise<void> {
+    const before = await tx.stayEntryAccused.count({
+      where: { entryId: entry.id },
+    });
+    await writeAccused(tx, entry.id, plan);
+    await tx.stayEntryChange.create({
+      data: {
+        entryId: entry.id,
+        kind: STAY_CHANGE_KIND.ACCUSED_UPDATED,
+        oldValue: { count: before },
+        newValue: {
+          count: before + plan.counts.added - plan.counts.removed,
+          ...plan.counts,
+        },
+        changedById: actor.id,
+      },
+    });
+  }
+
+  /** An edit that changes the list of accused and no cell of the entry: the stamp moves, the entry is otherwise as it was. */
+  private async saveAccusedOnly(
+    tx: Tx,
+    actor: StayActor,
+    entry: StayEntry,
+    plan: AccusedPlan,
+    now: Date,
+  ): Promise<StayEntry> {
+    await this.writeAccusedList(tx, actor, entry, plan);
+    const updated = await tx.stayEntry.update({
+      where: { id: entry.id },
+      data: { updatedAt: now },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: STAY_AUDIT.ENTRY_UPDATED,
+        subject: registerSubjectOf(entry.register),
+        subjectId: entry.id,
+        metadata: { code: entry.code, fields: ['accused'] },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+      tx,
+    );
+    return updated;
+  }
+
   private auditRecordWrite(
     tx: Tx,
     actor: StayActor,

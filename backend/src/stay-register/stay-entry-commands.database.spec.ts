@@ -357,6 +357,7 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
       // Accused, reviews, changes and batch rows go with their entry (cascade).
       await db.stayEntry.deleteMany({ where: { id: { in: entries } } });
       await db.case.deleteMany({ where: { name: { startsWith: tag } } });
+      await db.subject.deleteMany({ where: { fullName: { startsWith: tag } } });
       await db.userTeam.deleteMany({
         where: { user: { username: { startsWith: tag } } },
       });
@@ -1044,6 +1045,514 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
   });
 
   // ── Delete (L11, BR-19, AC-70, AC-71) ───────────────────────────────────────────────────────────────────────────
+  // ── The accused of an entry (L11, AC-19, E-13) ──────────────────────────────────────────────────────────────────
+
+  describe('accused', () => {
+    /** An entry of a case kept by team A, with the case, and the names the suite scans for in audit and history. */
+    const caseEntryWithRecord = async (
+      over: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+      sensitivity: 'NORMAL' | 'RESTRICTED' = 'NORMAL',
+      definition?: string,
+    ) => {
+      n += 1;
+      const record = await scratch.db.case.create({
+        data: {
+          name: `${tag} case ${n}`,
+          assignedTeamId: id.A,
+          createdById: id.officer,
+          investigatorId: id.officer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          sensitivity,
+          ...(definition && { fieldDefinitionVersionId: definition }),
+        },
+      });
+      const entry = await seeded({
+        recordKind: 'CASE',
+        caseId: record.id,
+        everLinked: true,
+        ...over,
+      });
+      return { entry, record };
+    };
+    const subjectOf = (caseId: string, fullName: string) =>
+      scratch.db.subject.create({ data: { fullName, caseId } });
+    const accusedOf = (entryId: string) =>
+      scratch.db.stayEntryAccused.findMany({
+        where: { entryId },
+        orderBy: { position: 'asc' },
+      });
+    const save = (
+      entry: Pick<StayEntry, 'id' | 'updatedAt'>,
+      accused: Record<string, unknown>[],
+      more: Record<string, unknown> = {},
+      who: (typeof people)[number] = 'officer',
+    ) =>
+      service.update(
+        actor(who),
+        teamA(),
+        entry.id,
+        { expectedUpdatedAt: entry.updatedAt, accused, ...more },
+        NOW,
+      );
+    const NAME_A = `${tag} Nguyen Van Alpha`;
+    const NAME_B = `${tag} Tran Thi Beta`;
+
+    it('adds rows in the order sent with their decisions as days; one history row of counts, one audit line naming the cell, never a name; the stamp moves (AC-19, BR-20, BR-24)', async () => {
+      const { entry } = await caseEntryWithRecord();
+      const saved = await save(entry, [
+        {
+          fullName: `  ${NAME_A}  `,
+          birthYear: 1980,
+          prosecutionDecisionNumber: '12/QĐ-KT',
+          prosecutionDecisionDate: '2084-02-01',
+          stayDecisionNumber: '7/QĐ-TĐC',
+          stayDecisionDate: '2084-03-01',
+        },
+        { fullName: NAME_B },
+      ]);
+      const rows = await accusedOf(entry.id);
+      expect(rows.map((r) => [r.position, r.fullName, r.birthYear])).toEqual([
+        [1, NAME_A, 1980],
+        [2, NAME_B, null],
+      ]);
+      expect(rows[0]).toMatchObject({
+        prosecutionDecisionNumber: '12/QĐ-KT',
+        prosecutionDecisionDate: day('2084-02-01'),
+        stayDecisionNumber: '7/QĐ-TĐC',
+        stayDecisionDate: day('2084-03-01'),
+      });
+      expect(saved.updatedAt.getTime()).toBe(NOW.getTime());
+      expect((await reload(entry.id)).updatedAt.getTime()).toBe(NOW.getTime());
+      const changes = await changesOf(entry.id);
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        kind: STAY_CHANGE_KIND.ACCUSED_UPDATED,
+        oldValue: { count: 0 },
+        newValue: { count: 2, added: 2, edited: 0, removed: 0, moved: false },
+        changedById: id.officer,
+      });
+      const audits = await auditsOf(entry.id);
+      expect(audits).toHaveLength(1);
+      expect(audits[0]).toMatchObject({
+        action: STAY_AUDIT.ENTRY_UPDATED,
+        metadata: { code: entry.code, fields: ['accused'] },
+      });
+      // Not a name anywhere in what the log and the history keep.
+      const kept = JSON.stringify([changes, audits]);
+      for (const name of [NAME_A, NAME_B, '12/QĐ-KT'])
+        expect(kept).not.toContain(name);
+    });
+
+    it('edits a row (its id kept), moves and removes rows, and empties the list: "nobody accused" is valid (E-13)', async () => {
+      const { entry } = await caseEntryWithRecord();
+      let current = await save(entry, [
+        { fullName: NAME_A, birthYear: 1980 },
+        { fullName: NAME_B },
+      ]);
+      const [first, second] = await accusedOf(entry.id);
+      // Swap, rename one, give the other a year.
+      current = await save(current, [
+        { id: second.id, fullName: `${NAME_B} Bis`, birthYear: 1975 },
+        { id: first.id, fullName: NAME_A, birthYear: 1980 },
+      ]);
+      let rows = await accusedOf(entry.id);
+      expect(
+        rows.map((r) => [r.id, r.position, r.fullName, r.birthYear]),
+      ).toEqual([
+        [second.id, 1, `${NAME_B} Bis`, 1975],
+        [first.id, 2, NAME_A, 1980],
+      ]);
+      // Remove the first row of the list; the other keeps its id and becomes the first.
+      current = await save(current, [
+        { id: first.id, fullName: NAME_A, birthYear: 1980 },
+      ]);
+      rows = await accusedOf(entry.id);
+      expect(rows.map((r) => [r.id, r.position])).toEqual([[first.id, 1]]);
+      await save(current, []);
+      expect(await accusedOf(entry.id)).toEqual([]);
+      const counts = (await changesOf(entry.id)).map((c) => c.newValue);
+      expect(counts).toEqual([
+        { count: 2, added: 2, edited: 0, removed: 0, moved: false },
+        { count: 2, added: 0, edited: 1, removed: 0, moved: true },
+        { count: 1, added: 0, edited: 0, removed: 1, moved: true },
+        { count: 0, added: 0, edited: 0, removed: 1, moved: false },
+      ]);
+    });
+
+    it('the list as it was read changes nothing: no row, no history, no audit line, the stamp as it was', async () => {
+      const { entry } = await caseEntryWithRecord();
+      const first = await save(entry, [{ fullName: NAME_A, birthYear: 1990 }]);
+      const [row] = await accusedOf(entry.id);
+      const again = await save(first, [
+        { id: row.id, fullName: NAME_A, birthYear: 1990 },
+      ]);
+      expect(again.updatedAt.getTime()).toBe(first.updatedAt.getTime());
+      expect(await changesOf(entry.id)).toHaveLength(1);
+      expect(await auditsOf(entry.id)).toHaveLength(1);
+    });
+
+    it('the list and the cells of the entry in one save: both are written, one audit line names both', async () => {
+      const { entry } = await caseEntryWithRecord();
+      await save(entry, [{ fullName: NAME_A }], { note: `${tag} together` });
+      expect((await reload(entry.id)).note).toBe(`${tag} together`);
+      expect(await accusedOf(entry.id)).toHaveLength(1);
+      const audits = await auditsOf(entry.id);
+      expect(audits).toHaveLength(1);
+      expect(audits[0].metadata).toMatchObject({ fields: ['note', 'accused'] });
+      expect((await changesOf(entry.id)).map((c) => c.kind).sort()).toEqual([
+        STAY_CHANGE_KIND.ACCUSED_UPDATED,
+        STAY_CHANGE_KIND.UPDATE,
+      ]);
+    });
+
+    it('refuses a birth year before 1900 or after this year, naming the row, and writes nothing (AC-19)', async () => {
+      const { entry } = await caseEntryWithRecord();
+      for (const birthYear of [1899, 2085]) {
+        const r = await refusal(
+          save(entry, [{ fullName: NAME_A }, { fullName: NAME_B, birthYear }]),
+        );
+        expect([r.status, r.code, r.details]).toEqual([
+          400,
+          STAY_ERROR.BIRTH_YEAR_OUT_OF_RANGE,
+          [{ field: 'birthYear', position: 2 }],
+        ]);
+      }
+      expect(await accusedOf(entry.id)).toEqual([]);
+      expect(await changesOf(entry.id)).toEqual([]);
+      // The two ends of the range are accepted.
+      await save(entry, [
+        { fullName: NAME_A, birthYear: 1900 },
+        { fullName: NAME_B, birthYear: 2084 },
+      ]);
+      expect(await accusedOf(entry.id)).toHaveLength(2);
+    });
+
+    it('refuses a row without a name, and writes none of the list (AC-19)', async () => {
+      const { entry } = await caseEntryWithRecord();
+      const r = await refusal(
+        save(entry, [{ fullName: NAME_A }, { fullName: '   ' }]),
+      );
+      expect([r.status, r.code, r.details]).toEqual([
+        400,
+        STAY_ERROR.REQUIRED_FIELD_MISSING,
+        [{ field: 'fullName' }],
+      ]);
+      expect(await accusedOf(entry.id)).toEqual([]);
+    });
+
+    it('an entry of an incident has no accused to write', async () => {
+      const entry = await seeded();
+      const r = await refusal(save(entry, [{ fullName: NAME_A }]));
+      expect([r.status, r.code]).toEqual([
+        400,
+        STAY_ERROR.ACCUSED_ONLY_FOR_CASE,
+      ]);
+      expect(await accusedOf(entry.id)).toEqual([]);
+    });
+
+    it("a subject named must be a live subject of THIS entry's case; an entry without a case names none", async () => {
+      const { entry, record } = await caseEntryWithRecord();
+      const { record: elsewhere } = await caseEntryWithRecord();
+      const own = await subjectOf(record.id, `${tag} own subject`);
+      const foreign = await subjectOf(elsewhere.id, `${tag} foreign subject`);
+      const gone = await scratch.db.subject.create({
+        data: {
+          fullName: `${tag} gone subject`,
+          caseId: record.id,
+          deletedAt: NOW,
+        },
+      });
+      for (const subjectId of [foreign.id, gone.id, 'nope']) {
+        const r = await refusal(save(entry, [{ fullName: NAME_A, subjectId }]));
+        expect([r.status, r.code, r.details]).toEqual([
+          400,
+          STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+          [{ field: 'subjectId' }],
+        ]);
+      }
+      await save(entry, [{ fullName: NAME_A, subjectId: own.id }]);
+      expect((await accusedOf(entry.id))[0].subjectId).toBe(own.id);
+      // No case, no subject.
+      const unlinked = await seeded({ recordKind: 'CASE' });
+      const r = await refusal(
+        save(unlinked, [{ fullName: NAME_A, subjectId: own.id }]),
+      );
+      expect(r.code).toBe(STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN);
+      // The same without a subject is fine: accused of an entry typed by hand.
+      await save(unlinked, [{ fullName: NAME_A }]);
+      expect(await accusedOf(unlinked.id)).toHaveLength(1);
+    });
+
+    it('a subject deleted since does not block the other cells of its row', async () => {
+      const { entry, record } = await caseEntryWithRecord();
+      const subject = await subjectOf(record.id, `${tag} later gone`);
+      const first = await save(entry, [
+        { fullName: NAME_A, subjectId: subject.id },
+      ]);
+      await scratch.db.subject.update({
+        where: { id: subject.id },
+        data: { deletedAt: NOW },
+      });
+      const [row] = await accusedOf(entry.id);
+      await save(first, [
+        {
+          id: row.id,
+          fullName: NAME_A,
+          subjectId: subject.id,
+          birthYear: 1999,
+        },
+      ]);
+      expect((await accusedOf(entry.id))[0].birthYear).toBe(1999);
+    });
+
+    it('a stale stamp is refused with the stamp stored now, and the list stays as the first saver left it (BR-20)', async () => {
+      const { entry } = await caseEntryWithRecord();
+      await save(entry, [{ fullName: NAME_A }]);
+      const r = await refusal(save(entry, [{ fullName: NAME_B }]));
+      expect([r.status, r.code]).toEqual([409, STAY_ERROR.ENTRY_CHANGED]);
+      expect((await accusedOf(entry.id)).map((a) => a.fullName)).toEqual([
+        NAME_A,
+      ]);
+    });
+
+    it('a row of a list the person read before another person removed it is the same refusal', async () => {
+      const { entry } = await caseEntryWithRecord();
+      const first = await save(entry, [{ fullName: NAME_A }]);
+      const [row] = await accusedOf(entry.id);
+      await scratch.db.stayEntryAccused.delete({ where: { id: row.id } });
+      const r = await refusal(save(first, [{ id: row.id, fullName: NAME_A }]));
+      expect([r.status, r.code]).toEqual([409, STAY_ERROR.ENTRY_CHANGED]);
+    });
+
+    it('a restored entry keeps its accused: only the note is edited (BR-05, AC-40)', async () => {
+      const { entry } = await caseEntryWithRecord({ status: 'RESTORED' });
+      const r = await refusal(save(entry, [{ fullName: NAME_A }]));
+      expect([r.status, r.code, r.details]).toEqual([
+        409,
+        STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY,
+        [{ field: 'accused' }],
+      ]);
+      expect(await accusedOf(entry.id)).toEqual([]);
+    });
+
+    it("an edit out of the person's reach does not find the entry, accused or not (AC-74)", async () => {
+      const { entry } = await caseEntryWithRecord();
+      const r = await refusal(
+        service.update(
+          actor(),
+          teamB(),
+          entry.id,
+          {
+            expectedUpdatedAt: entry.updatedAt,
+            accused: [{ fullName: NAME_A }],
+          },
+          NOW,
+        ),
+      );
+      expect([r.status, r.code]).toEqual([404, STAY_ERROR.ENTRY_NOT_FOUND]);
+      expect(await accusedOf(entry.id)).toEqual([]);
+    });
+
+    describe('under the case field policy (BR-18)', () => {
+      let restricted: string;
+      beforeAll(async () => {
+        restricted = (
+          await scratch.db.caseFieldDefinitionVersion.create({
+            data: {
+              code: `${tag}-accused-policy`,
+              status: 'PUBLISHED',
+              publishedAt: new Date(),
+              authorId: id.officer,
+              contentHash: `${tag}-accused-policy`,
+              definition: {
+                fields: [],
+                fieldPolicies: [
+                  { key: 'soQuyetDinhKhoiTo', sensitivity: 'RESTRICTED' },
+                ],
+              },
+            },
+          })
+        ).id;
+      });
+      afterAll(async () => {
+        await scratch.db.stayEntry.deleteMany({
+          where: { case: { fieldDefinitionVersionId: restricted } },
+        });
+        await scratch.db.case.deleteMany({
+          where: { fieldDefinitionVersionId: restricted },
+        });
+        await scratch.db.caseFieldDefinitionVersion.deleteMany({
+          where: { id: restricted },
+        });
+      });
+
+      const withHiddenDecision = async () => {
+        const { entry } = await caseEntryWithRecord({}, 'NORMAL', restricted);
+        await scratch.db.stayEntryAccused.create({
+          data: {
+            entryId: entry.id,
+            fullName: NAME_A,
+            position: 1,
+            prosecutionDecisionNumber: `${tag}-SECRET`,
+            stayDecisionNumber: 'open-1',
+          },
+        });
+        return entry;
+      };
+
+      it('a person who may not read the prosecution number keeps it: a blank sent for it is not a deletion', async () => {
+        const entry = await withHiddenDecision();
+        const [row] = await accusedOf(entry.id);
+        await save(entry, [
+          {
+            id: row.id,
+            fullName: `${NAME_A} Renamed`,
+            prosecutionDecisionNumber: null,
+            stayDecisionNumber: 'open-2',
+          },
+        ]);
+        expect(await accusedOf(entry.id)).toMatchObject([
+          {
+            fullName: `${NAME_A} Renamed`,
+            prosecutionDecisionNumber: `${tag}-SECRET`,
+            stayDecisionNumber: 'open-2',
+          },
+        ]);
+      });
+
+      it('a value sent for it is refused, not stored', async () => {
+        const entry = await withHiddenDecision();
+        const [row] = await accusedOf(entry.id);
+        const error = await save(entry, [
+          { id: row.id, fullName: NAME_A, prosecutionDecisionNumber: 'guess' },
+        ]).then(
+          () => null,
+          (e: unknown) => e as { getStatus(): number },
+        );
+        expect(error?.getStatus()).toBe(403);
+        expect((await accusedOf(entry.id))[0].prosecutionDecisionNumber).toBe(
+          `${tag}-SECRET`,
+        );
+      });
+
+      it('a person who may read it changes it', async () => {
+        const entry = await withHiddenDecision();
+        // Team A sees the case: the sensitive reader holds read_sensitive on it.
+        await scratch.db.userTeam.createMany({
+          data: [{ userId: id.sensitive, teamId: id.A }],
+          skipDuplicates: true,
+        });
+        const [row] = await accusedOf(entry.id);
+        await service.update(
+          { ...actor(), id: id.sensitive },
+          teamA(),
+          entry.id,
+          {
+            expectedUpdatedAt: entry.updatedAt,
+            accused: [
+              {
+                id: row.id,
+                fullName: NAME_A,
+                prosecutionDecisionNumber: 'new',
+              },
+            ],
+          },
+          NOW,
+        );
+        expect((await accusedOf(entry.id))[0].prosecutionDecisionNumber).toBe(
+          'new',
+        );
+      });
+    });
+
+    it('a new entry of a case takes its accused with it, in order; an incident, a name left blank or a year out of range makes no entry at all', async () => {
+      const before = await mine();
+      const { entry } = await create(
+        form({
+          recordKind: 'CASE',
+          reasonCodes: [],
+          accused: [
+            { fullName: NAME_A, birthYear: 1980 },
+            { fullName: NAME_B },
+          ],
+        }),
+      );
+      expect(
+        (await accusedOf(entry.id)).map((a) => [a.position, a.fullName]),
+      ).toEqual([
+        [1, NAME_A],
+        [2, NAME_B],
+      ]);
+      expect((await changesOf(entry.id)).map((c) => c.kind)).toEqual([
+        STAY_CHANGE_KIND.CREATE,
+        STAY_CHANGE_KIND.ACCUSED_UPDATED,
+      ]);
+      expect(JSON.stringify(await auditsOf(entry.id))).not.toContain(NAME_A);
+      const after = (await mine()).length;
+      expect(after).toBe(before.length + 1);
+      for (const [over, code] of [
+        [
+          { recordKind: 'INCIDENT', accused: [{ fullName: NAME_A }] },
+          STAY_ERROR.ACCUSED_ONLY_FOR_CASE,
+        ],
+        [
+          { recordKind: 'CASE', accused: [{ fullName: ' ' }] },
+          STAY_ERROR.REQUIRED_FIELD_MISSING,
+        ],
+        [
+          { recordKind: 'CASE', accused: [{ fullName: 'x', birthYear: 1800 }] },
+          STAY_ERROR.BIRTH_YEAR_OUT_OF_RANGE,
+        ],
+        [
+          {
+            recordKind: 'CASE',
+            accused: [{ fullName: 'x', subjectId: 'nope' }],
+          },
+          STAY_ERROR.DIRECTORY_ENTRY_UNKNOWN,
+        ],
+      ] as const) {
+        const r = await refusal(create(form({ reasonCodes: [], ...over })));
+        expect(r.code).toBe(code);
+      }
+      expect((await mine()).length).toBe(after);
+    });
+
+    it('the body, validated as the route will validate it: rows of the list shaped, the list bounded', async () => {
+      const ok = plainToInstance(UpdateStayEntryDto, {
+        expectedUpdatedAt: NOW.toISOString(),
+        accused: [
+          {
+            id: 'x',
+            fullName: 'A',
+            birthYear: 1980,
+            prosecutionDecisionDate: '2084-02-01',
+            subjectId: null,
+          },
+          {},
+        ],
+      });
+      expect(
+        await validate(ok, { whitelist: true, forbidNonWhitelisted: true }),
+      ).toEqual([]);
+      for (const accused of [
+        Array.from({ length: 51 }, () => ({ fullName: 'A' })),
+        [{ fullName: 'A', birthYear: 'old' }],
+        [{ fullName: 'A', stayDecisionDate: '2084-13-40' }],
+        [{ fullName: 'A', unknownCell: 1 }],
+        'not a list',
+      ]) {
+        const bad = plainToInstance(UpdateStayEntryDto, {
+          expectedUpdatedAt: NOW.toISOString(),
+          accused,
+        });
+        expect(
+          (await validate(bad, { whitelist: true, forbidNonWhitelisted: true }))
+            .length,
+        ).toBeGreaterThan(0);
+      }
+    });
+  });
+
 
   describe('delete', () => {
     /** An entry with two accused, three review rows (one correcting another), a batch row and an alert mark. */

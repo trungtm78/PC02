@@ -154,6 +154,8 @@ export const STAY_ERROR = {
   ENTRY_RESTORED_NOTE_ONLY: 'STAY_ENTRY_RESTORED_NOTE_ONLY',
   /** The case is under legal governance: only a legal action changes these cells (BR-20; one `{ field }` each). */
   DECISION_GOVERNED_BY_CASE: 'STAY_DECISION_GOVERNED_BY_CASE',
+  /** Accused are listed on an entry of a case only (AC-19): an entry of an incident has none to write. */
+  ACCUSED_ONLY_FOR_CASE: 'STAY_ACCUSED_ONLY_FOR_CASE',
 
   // ── Review of an entry (L7, BR-13) ──
   /** Only an ACTIVE entry is reviewed (details: `{ status }`; AC-40, BR-29). */
@@ -237,6 +239,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.LIMITATION_ENTRY_ENDED]: 409,
   [STAY_ERROR.ENTRY_RESTORED_NOTE_ONLY]: 409,
   [STAY_ERROR.DECISION_GOVERNED_BY_CASE]: 409,
+  [STAY_ERROR.ACCUSED_ONLY_FOR_CASE]: 400,
   [STAY_ERROR.REVIEW_ENTRY_ENDED]: 409,
   [STAY_ERROR.REVIEW_DATE_IN_FUTURE]: 400,
   [STAY_ERROR.REVIEW_DATE_BEFORE_DECISION]: 400,
@@ -302,6 +305,8 @@ export const STAY_CHANGE_KIND = {
   ARCHIVE: 'ARCHIVE',
   UNARCHIVE: 'UNARCHIVE',
   ACCUSED_ADDED_BY_IMPORT: 'ACCUSED_ADDED_BY_IMPORT',
+  /** The list of accused saved from the form (`oldValue` / `newValue`: counts only, never a name; AC-19). */
+  ACCUSED_UPDATED: 'ACCUSED_UPDATED',
 } as const;
   /** An Excel export of the list ("Danh sách", "Đầy đủ" or "Theo mẫu sổ"): who, when, register, number of rows; never a value (BR-24). */
   ENTRIES_EXPORTED: 'STAY_ENTRIES_EXPORTED',

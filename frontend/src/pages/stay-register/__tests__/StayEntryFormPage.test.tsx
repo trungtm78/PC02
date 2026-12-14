@@ -361,25 +361,6 @@ describe('the five tabs of the form (AC-11, AC-12)', () => {
     expect(shownPanels()).toEqual(['stay-panel-general']);
   });
 
-  it('the accused of a case entry are listed in their order, with the year of birth when known', async () => {
-    stay.get.mockResolvedValue(
-      detail({
-        recordKind: CASE,
-        accused: [
-          { id: 'a1', entryId: 'e1', fullName: 'Lê Văn A', birthYear: 1990, position: 0 },
-          { id: 'a2', entryId: 'e1', fullName: 'Trần Thị B', birthYear: null, position: 1 },
-        ],
-      } as never),
-    );
-    renderAt('/so-tam-dinh-chi/e1');
-    await screen.findByTestId('stay-form');
-    fireEvent.click(screen.getByTestId('tab-accused'));
-    const items = within(screen.getByTestId('stay-accused-list')).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('Lê Văn A');
-    expect(items[0]).toHaveTextContent(L.list.accused.birthYear(1990));
-    expect(items[1]).toHaveTextContent(L.list.accused.birthYearUnknown);
-  });
-
   it('F2 with a cell missing on ANOTHER tab opens that tab, focuses the cell, and names the tab with its count of errors', async () => {
     renderAt('/so-tam-dinh-chi/new');
     await screen.findByTestId('stay-content');
@@ -637,6 +618,238 @@ describe('the same decision already in the register (AC-17)', () => {
 });
 
 describe('editing an entry (AC-13, AC-20)', () => {
+describe('the tab of the accused (AC-19, E-13)', () => {
+  const PEOPLE = [
+    { id: 'a1', entryId: 'e1', fullName: 'Lê Văn A', birthYear: 1990, prosecutionDecisionNumber: '12/QĐ-KT', prosecutionDecisionDate: '2026-02-01T00:00:00.000Z', stayDecisionNumber: null, stayDecisionDate: null, subjectId: null, position: 0 },
+    { id: 'a2', entryId: 'e1', fullName: 'Trần Thị B', birthYear: null, prosecutionDecisionNumber: null, prosecutionDecisionDate: null, stayDecisionNumber: '7/QĐ', stayDecisionDate: '2026-03-01T00:00:00.000Z', subjectId: null, position: 1 },
+  ];
+  const shownPanels = () =>
+    screen
+      .getAllByRole('tabpanel')
+      .filter((element) => element.getAttribute('data-active') === 'true')
+      .map((element) => element.getAttribute('data-testid'));
+  const caseDetail = (over: Partial<StayEntryDetail> = {}) => detail({ recordKind: CASE, caseId: 'c1', accused: PEOPLE, ...over } as never);
+  const openTab = async (path = '/so-tam-dinh-chi/e1/edit') => {
+    renderAt(path);
+    await screen.findByTestId('stay-form');
+    fireEvent.click(await screen.findByTestId('tab-accused'));
+  };
+
+  it('reading: the people in their order, every cell read-only, nothing to add, remove or move', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    await openTab('/so-tam-dinh-chi/e1');
+    expect(screen.getByTestId('stay-accused-0-fullName')).toHaveValue('Lê Văn A');
+    expect(screen.getByTestId('stay-accused-0-birthYear')).toHaveValue('1990');
+    expect(screen.getByTestId('stay-accused-0-prosecutionDecisionDate')).toHaveValue('2026-02-01');
+    expect(screen.getByTestId('stay-accused-1-fullName')).toHaveValue('Trần Thị B');
+    expect(screen.getByTestId('stay-accused-1-birthYear')).toHaveValue('');
+    expect(screen.getByTestId('stay-accused-0-fullName')).toHaveAttribute('readonly');
+    expect(screen.queryByTestId('stay-accused-add')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('stay-accused-remove-0')).not.toBeInTheDocument();
+  });
+
+  it('a case with nobody accused says so, valid: "Chưa xác định bị can" (E-13)', async () => {
+    stay.get.mockResolvedValue(caseDetail({ accused: [] }));
+    await openTab('/so-tam-dinh-chi/e1');
+    expect(screen.getByTestId('stay-accused-none')).toHaveTextContent(L.form.accusedNone);
+  });
+
+  it('saving without touching the tab sends no list: only the cells changed', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    stay.update.mockResolvedValue(caseDetail());
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'đổi ghi chú');
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledWith('e1', { note: 'đổi ghi chú' }, expect.any(String)));
+  });
+
+  it('adds a person, types them, and saves the WHOLE list with the ids of those already there; no other cell is sent', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    stay.update.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    type('stay-accused-2-fullName', '  Phạm Văn C ');
+    type('stay-accused-2-birthYear', '1985');
+    type('stay-accused-2-stayDecisionDate', '2026-04-01');
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(1));
+    const [id, body, stamp] = stay.update.mock.calls[0];
+    expect([id, stamp]).toEqual(['e1', '2026-03-03T01:00:00.000Z']);
+    expect(Object.keys(body)).toEqual(['accused']);
+    expect(body.accused).toEqual([
+      { id: 'a1', fullName: 'Lê Văn A', birthYear: 1990, prosecutionDecisionNumber: '12/QĐ-KT', prosecutionDecisionDate: '2026-02-01', stayDecisionNumber: null, stayDecisionDate: null, subjectId: null },
+      { id: 'a2', fullName: 'Trần Thị B', birthYear: null, prosecutionDecisionNumber: null, prosecutionDecisionDate: null, stayDecisionNumber: '7/QĐ', stayDecisionDate: '2026-03-01', subjectId: null },
+      { fullName: 'Phạm Văn C', birthYear: 1985, prosecutionDecisionNumber: null, prosecutionDecisionDate: null, stayDecisionNumber: null, stayDecisionDate: '2026-04-01', subjectId: null },
+    ]);
+  });
+
+  it('a person removed is a person left out of the list', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    stay.update.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-remove-0'));
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(1));
+    expect(stay.update.mock.calls[0][1].accused?.map((p) => p.id)).toEqual(['a2']);
+  });
+
+  it('every person removed sends the empty list: nobody accused is a valid state', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    stay.update.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-remove-1'));
+    fireEvent.click(screen.getByTestId('stay-accused-remove-0'));
+    expect(screen.getByTestId('stay-accused-none')).toBeInTheDocument();
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(1));
+    expect(stay.update.mock.calls[0][1]).toEqual({ accused: [] });
+  });
+
+  it('moving a person changes the order sent', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    stay.update.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-down-0'));
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(1));
+    expect(stay.update.mock.calls[0][1].accused?.map((p) => p.id)).toEqual(['a2', 'a1']);
+  });
+
+  it('a name left blank or a year out of range stops the save, opens the tab, says it next to the cell and in the summary', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    type('stay-accused-2-birthYear', '1899');
+    fireEvent.click(screen.getByTestId('tab-general'));
+    press('F2');
+    await waitFor(() => expect(shownPanels()).toEqual(['stay-panel-accused']));
+    expect(stay.update).not.toHaveBeenCalled();
+    expect(within(screen.getByTestId('stay-accused-field-2-fullName')).getByText(L.form.accused.nameRequired)).toBeInTheDocument();
+    expect(within(screen.getByTestId('stay-accused-field-2-birthYear')).getByText(L.form.accused.birthYearRange(new Date().getFullYear()))).toBeInTheDocument();
+    expect(screen.getByTestId('tab-accused')).toHaveTextContent(L.form.tabs.withErrors(L.form.tabs.accused, 2));
+    expect(screen.getByTestId('stay-errors')).toHaveTextContent(L.form.accused.rowTitle(3));
+    await waitFor(() => expect(screen.getByTestId('stay-accused-2-fullName')).toHaveFocus());
+    // Shift+Enter goes on to the next error of the tab.
+    fireEvent.keyDown(screen.getByTestId('stay-accused-2-fullName'), { key: 'Enter', shiftKey: true });
+    await waitFor(() => expect(screen.getByTestId('stay-accused-2-birthYear')).toHaveFocus());
+  });
+
+  it('a year of the server\'s refusal lands on the row it names', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    stay.update.mockRejectedValue(refusal(400, 'STAY_BIRTH_YEAR_OUT_OF_RANGE', [{ field: 'birthYear', position: 2 }]));
+    await openTab();
+    type('stay-accused-1-fullName', 'Trần Thị B (sửa)');
+    press('F2');
+    const cell = await screen.findByTestId('stay-accused-field-1-birthYear');
+    expect(await within(cell).findByText(L.errors.STAY_BIRTH_YEAR_OUT_OF_RANGE)).toBeInTheDocument();
+    expect(screen.getByTestId('stay-accused-1-fullName')).toHaveValue('Trần Thị B (sửa)');
+  });
+
+  it('an unsaved change of the list counts as unsaved: Esc asks before leaving', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    press('Escape');
+    expect(confirm).toHaveBeenCalledWith(L.form.cancelConfirm);
+    // Declined: still here, the row still there.
+    expect(screen.getByTestId('stay-accused-2-fullName')).toBeInTheDocument();
+  });
+
+  it('with the list as it was read, Esc leaves without asking', async () => {
+    stay.get.mockResolvedValue(caseDetail());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openTab();
+    press('Escape');
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi'));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('a new entry of a case takes its accused with it; the same typed on an incident is not sent', async () => {
+    stay.create.mockResolvedValue({ entry: { ...detail(), id: 'n', code: 'TDC-2026-00050' }, created: true });
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-save');
+    await choose('stay-recordKind', CASE);
+    fireEvent.click(screen.getByTestId('tab-accused'));
+    expect(screen.getByTestId('stay-accused-none')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    type('stay-accused-0-fullName', 'Võ Văn D');
+    fireEvent.click(screen.getByTestId('tab-general'));
+    fireEvent.click(await screen.findByTestId('stay-crimeId-trigger'));
+    fireEvent.click(await screen.findByTestId('stay-crimeId-option-D173'));
+    type('stay-content', 'Trộm cắp xe máy');
+    type('stay-decisionNumber', '105/QĐ');
+    type('stay-decisionDate', '2026-06-02');
+    await waitFor(() => expect(screen.getByTestId('stay-assignedTeamId')).toHaveTextContent('Đội 1'));
+    press('F2');
+    await waitFor(() => expect(stay.create).toHaveBeenCalledTimes(1));
+    expect(stay.create.mock.calls[0][0].accused).toEqual([
+      { fullName: 'Võ Văn D', birthYear: null, prosecutionDecisionNumber: null, prosecutionDecisionDate: null, stayDecisionNumber: null, stayDecisionDate: null, subjectId: null },
+    ]);
+  });
+
+  it('a new entry changed from a case to an incident leaves the accused behind', async () => {
+    stay.create.mockResolvedValue({ entry: { ...detail(), id: 'n', code: 'TDC-2026-00051' }, created: true });
+    renderAt('/so-tam-dinh-chi/new');
+    await fillRequired();
+    await choose('stay-recordKind', CASE);
+    fireEvent.click(screen.getByTestId('tab-accused'));
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    type('stay-accused-0-fullName', 'Bị bỏ lại');
+    await choose('stay-recordKind', INCIDENT);
+    press('F2');
+    await waitFor(() => expect(stay.create).toHaveBeenCalledTimes(1));
+    expect(stay.create.mock.calls[0][0]).not.toHaveProperty('accused');
+  });
+
+  it('a restored entry keeps its accused: the tab is read, only the note is edited (BR-05)', async () => {
+    stay.get.mockResolvedValue(caseDetail({ status: 'RESTORED' }));
+    await openTab();
+    expect(screen.getByTestId('stay-accused-0-fullName')).toHaveAttribute('readonly');
+    expect(screen.queryByTestId('stay-accused-add')).not.toBeInTheDocument();
+  });
+
+  it('a decision cell the case hides from the person is said and never sent as a value', async () => {
+    stay.get.mockResolvedValue(caseDetail({ maskedCells: ['decisionNumber'] } as never));
+    stay.update.mockResolvedValue(caseDetail());
+    await openTab();
+    expect(screen.getByTestId('stay-accused-1-stayDecisionNumber')).toHaveValue(L.restricted);
+    type('stay-accused-1-fullName', 'Trần Thị B (sửa)');
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(1));
+    expect(stay.update.mock.calls[0][1].accused?.[1]).toMatchObject({ id: 'a2', fullName: 'Trần Thị B (sửa)', stayDecisionNumber: null });
+  });
+
+  it('the person can be chosen among the subjects of the case; an entry with no case offers no choice', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/cases/c1/subjects') return { data: { data: [{ id: 's1', fullName: 'Đỗ Văn E', dateOfBirth: '1988-05-05T00:00:00.000Z', type: 'SUSPECT' }, { id: 's2', fullName: 'Nạn nhân', type: 'VICTIM' }] } };
+      if (url === '/stay-register/choices') return { data: choicesBody() };
+      if (url.startsWith('/crimes')) return { data: { data: CRIMES } };
+      if (url.endsWith('/reviews')) return { data: REVIEWS_NONE };
+      return { data: [] };
+    });
+    stay.get.mockResolvedValue(caseDetail({ accused: [] }));
+    stay.update.mockResolvedValue(caseDetail());
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    await choose('stay-accused-0-subjectId', 's1');
+    expect(screen.queryByTestId('stay-accused-0-subjectId-option-s2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stay-accused-0-fullName')).toHaveValue('Đỗ Văn E');
+    expect(screen.getByTestId('stay-accused-0-birthYear')).toHaveValue('1988');
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledTimes(1));
+    expect(stay.update.mock.calls[0][1].accused).toEqual([expect.objectContaining({ fullName: 'Đỗ Văn E', birthYear: 1988, subjectId: 's1' })]);
+  });
+
+  it('an entry with no case has no list of subjects to choose from', async () => {
+    stay.get.mockResolvedValue(caseDetail({ caseId: null, accused: [] }));
+    await openTab();
+    fireEvent.click(screen.getByTestId('stay-accused-add'));
+    expect(screen.queryByTestId('stay-accused-field-0-subjectId')).not.toBeInTheDocument();
+  });
+});
+
   it('sends only the cells changed, with the stamp read, then goes back to the list', async () => {
     stay.get.mockResolvedValue(detail());
     stay.update.mockResolvedValue({ ...detail(), updatedAt: '2026-03-04T00:00:00.000Z' });

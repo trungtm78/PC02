@@ -1,4 +1,6 @@
 import { CapDoToiPham, StayRecordKind, StayRegisterKind } from '@prisma/client';
+import 'reflect-metadata';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -6,24 +8,15 @@ import {
   IsIn,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
-import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
-import { STAY_ENTRY_TEXT_MAX } from '../stay-entry.limits';
+import { STAY_ACCUSED_MAX, STAY_ENTRY_TEXT_MAX } from '../stay-entry.limits';
+import { IsDay } from './is-day';
+import { StayAccusedDto } from './stay-accused.dto';
 
-/**
- * A calendar day written `YYYY-MM-DD` and existing on the calendar: a full timestamp is refused here, not read as an
- * instant whose day depends on the time zone.
- */
-export function IsDay(): PropertyDecorator {
-  const shape = Matches(/^\d{4}-\d{2}-\d{2}$/);
-  const real = IsNgayThat();
-  return (target, property) => {
-    shape(target, property);
-    real(target, property);
-  };
-}
+// Every importer of the day validator keeps taking it from here.
+export { IsDay };
 
 /**
  * Shapes only. Which cells are required, what makes sense and who may write where are the service's rules, answered
@@ -97,4 +90,11 @@ export class CreateStayEntryDto extends StayEntryFieldsDto {
   @IsOptional() @IsString() @MaxLength(100) requestKey?: string | null;
   /** "Vẫn lưu": the person saw the entry that has the same decision and saves anyway (AC-17). */
   @IsOptional() @IsBoolean() confirmDuplicate?: boolean;
+  /** The accused of an entry of a case, in order (AC-19): all new people, so no row carries an id. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(STAY_ACCUSED_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => StayAccusedDto)
+  accused?: StayAccusedDto[];
 }

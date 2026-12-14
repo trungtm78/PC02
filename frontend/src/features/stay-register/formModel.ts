@@ -8,7 +8,7 @@
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind, StaySource, type CapDoToiPham } from '@/shared/enums/generated';
 import type { StayExplainedError } from './errors';
-import type { StayCreateInput, StayEntry, StayEntryFields } from './types';
+import type { StayAccusedInput, StayCreateInput, StayEntry, StayEntryFields } from './types';
 
 export interface StayFormState {
   recordKind: StayRecordKind | '';
@@ -181,13 +181,14 @@ function wire(cell: StayCell, value: string | string[]): string | string[] | nul
 export function toCreateInput(
   form: StayFormState,
   register: StayRegisterKind,
-  extra: { requestKey: string; confirmDuplicate?: boolean },
+  extra: { requestKey: string; confirmDuplicate?: boolean; accused?: StayAccusedInput[] },
 ): StayCreateInput {
   const input: StayCreateInput = {
     register,
     recordKind: form.recordKind as StayRecordKind,
     requestKey: extra.requestKey,
     ...(extra.confirmDuplicate ? { confirmDuplicate: true } : {}),
+    ...(extra.accused && extra.accused.length > 0 ? { accused: extra.accused } : {}),
   };
   const cells = input as unknown as Record<string, unknown>;
   for (const cell of cellsOf(form.recordKind)) {
@@ -274,8 +275,8 @@ export const STAY_MAX_LENGTH: Partial<Record<StayFormField, number>> = {
  * What a new entry would be stored with, without the request key and the duplicate confirmation: two saves of one form
  * with the same signature ask for the same entry.
  */
-export function createSignature(form: StayFormState, register: StayRegisterKind): string {
-  const input: Partial<StayCreateInput> = toCreateInput(form, register, { requestKey: '' });
+export function createSignature(form: StayFormState, register: StayRegisterKind, accused: StayAccusedInput[] = []): string {
+  const input: Partial<StayCreateInput> = toCreateInput(form, register, { requestKey: '', accused });
   delete input.requestKey;
   return JSON.stringify(input);
 }

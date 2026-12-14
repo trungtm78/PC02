@@ -8,7 +8,7 @@
  * person may do with a stored entry is the server's verdict, read with it. A cell the case's field policy hides from
  * the person says so, takes nothing and is not sent (BR-18).
  */
-import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, Hourglass, Info, Loader2, RotateCcw, Save, Trash2 } from 'lucide-react';
@@ -30,7 +30,19 @@ import {
   TEXTAREA_BASE,
 } from '@/constants/styles';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
+import {
+  accusedCellLabel,
+  accusedErrorsOf,
+  accusedRowsFrom,
+  hiddenAccusedColumns,
+  sameAccused,
+  toAccusedInput,
+  validateAccused,
+  type AccusedRow,
+  type AccusedRowErrors,
+} from '@/features/stay-register/accusedModel';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
+import { AccusedTable } from '@/features/stay-register/components/AccusedTable';
 import { LimitationSection } from '@/features/stay-register/components/LimitationSection';
 import { ExpiryConfirmedNotice, PendingActionNotice } from '@/features/stay-register/components/PendingActionNotice';
 import { RecogniseExpiryDialog } from '@/features/stay-register/components/RecogniseExpiryDialog';
@@ -65,6 +77,7 @@ import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayEntryDetail } from '@/features/stay-register/types';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '@/features/stay-register/useStayChoices';
 import { useCatalog } from '@/hooks/useCatalog';
+import { useAccusedSubjects } from '@/features/stay-register/useAccusedSubjects';
 import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { usePermission } from '@/hooks/usePermission';
@@ -158,6 +171,7 @@ const FIELD_TAB: Record<StayFormField, StayTab> = {
 /** The tab of a `data-testid` the error navigation is about (`stay-<cell>`), when it is a cell of the form. */
 function tabOfTestId(testId: string): StayTab | undefined {
   const field = testId.replace(/^stay-/, '') as StayFormField;
+  if (testId.startsWith('stay-accused-')) return 'accused';
   return FIELD_TAB[field];
 }
 
@@ -222,28 +236,6 @@ function useLateDefault(
   }, [field, value, setStart, setForm]);
 }
 
-/** The accused of an entry about a case, as the entry stores them (the tab edits them from Task 57 on). */
-function AccusedPanel({ detail }: { detail: StayEntryDetail | null }) {
-  const accused = detail?.accused ?? [];
-  if (accused.length === 0) {
-    return (
-      <p data-testid="stay-accused-none" className="text-sm text-slate-600">
-        {L.form.accusedNone}
-      </p>
-    );
-  }
-  return (
-    <ol data-testid="stay-accused-list" className="list-decimal space-y-1 pl-5 text-sm text-slate-800">
-      {accused.map((person) => (
-        <li key={person.id}>
-          {person.fullName}
-          <span className="text-slate-600"> · {person.birthYear ? L.list.accused.birthYear(person.birthYear) : L.list.accused.birthYearUnknown}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 interface FormProps {
   register: StayRegisterKind;
   mode: StayFormMode;
@@ -265,6 +257,9 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const restored = detail?.status === StayEntryStatus.RESTORED;
   const editable = (field: StayFormField) => editing && (!restored || field === 'note');
 
+  const hiddenAccused = useMemo(() => hiddenAccusedColumns(detail?.maskedCells ?? []), [detail]);
+  // The people of the case, to choose the accused from: asked only while the list can be edited.
+  const accusedSubjects = useAccusedSubjects(detail?.caseId, editing && !restored);
   const choices = useStayRegisterChoices(register);
   const writableUnits = choices.data?.writableUnits ?? [];
   const activeOfficers = choices.data?.activeOfficers ?? [];
@@ -277,6 +272,10 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const [start, setStart] = useState<StayFormState>(() => (detail ? formFromEntry(detail) : blankForm()));
   const [form, setForm] = useState<StayFormState>(start);
   const [errors, setErrors] = useState<Errors>({});
+  // The accused (AC-19): a list of rows beside the cells, saved with them, whole.
+  const [accusedStart] = useState<AccusedRow[]>(() => accusedRowsFrom(detail?.accused ?? []));
+  const [accused, setAccused] = useState<AccusedRow[]>(accusedStart);
+  const [accusedErrors, setAccusedErrors] = useState<Record<string, AccusedRowErrors>>({});
   const [banner, setBanner] = useState<Banner>(null);
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -310,7 +309,10 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   const [requestKey, setRequestKey] = useState(randomUUID);
   const sentUnderKey = useRef(new Set<string>());
   const [replayed, setReplayed] = useState<{ id: string; code: string } | null>(null);
-  const dirty = editing && JSON.stringify(form) !== JSON.stringify(start);
+  // The accused belong to an entry of a case only: typed on a new entry that is then made an incident, they are left behind.
+  const withAccused = form.recordKind === StayRecordKind.CASE;
+  const accusedChanged = withAccused && !sameAccused(accused, accusedStart);
+  const dirty = editing && (JSON.stringify(form) !== JSON.stringify(start) || accusedChanged);
   const set = <K extends StayFormField>(key: K, value: StayFormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   useLateDefault('assignedTeamId', isNew ? ownTeam : undefined, setStart, setForm);
@@ -331,6 +333,14 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
 
   const errorFields = FIELD_ORDER.filter((field) => errors[field]);
   // The tab on screen. All the tabs stay drawn (only the one on screen is shown), so what is typed on a tab the person
+  // What is wrong with the rows of the accused, in the order of the rows and of their cells.
+  const accusedErrorList = accused.flatMap((row, index) =>
+    (Object.entries(accusedErrors[row.key] ?? {}) as [keyof AccusedRowErrors, string][]).map(([cell, message]) => ({
+      testId: `stay-accused-${index}-${cell}`,
+      label: `${L.form.accused.rowTitle(index + 1)} — ${accusedCellLabel(cell, register)}`,
+      message,
+    })),
+  );
   // left is kept and a cell of any tab can be found by the error navigation.
   const [tab, setTab] = useState<StayTab>('general');
   // An error on a cell of another tab opens that tab first; the focus follows once it is on screen.
@@ -338,7 +348,10 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
     const target = tabOfTestId(testId);
     if (target) setTab(target);
   }, []);
-  const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => errorFields.map((field) => `stay-${field}`), { reveal });
+  const { focusField, handleFormKeyDown } = useFormErrorNavigation(
+    () => [...errorFields.map((field) => `stay-${field}`), ...accusedErrorList.map((error) => error.testId)],
+    { reveal },
+  );
 
   /** Back to the list where it was (tags, page), on the tab of the entry's kind; after a save on its page 1. */
   const toList = (state?: StayListHandoff) => {
@@ -361,20 +374,36 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
       return;
     }
     running.current = true;
+    // The list of accused is held to its own rules before anything is sent.
+    const wrongRows = withAccused && accusedChanged ? validateAccused(accused, new Date().getFullYear()) : {};
+    if (Object.keys(wrongRows).length > 0) {
+      setBanner(null);
+      setErrors({});
+      setAccusedErrors(wrongRows);
+      const first = accused.findIndex((row) => wrongRows[row.key]);
+      const cell = Object.keys(wrongRows[accused[first].key])[0];
+      focusField(`stay-accused-${first}-${cell}`);
+      return;
+    }
     setBusy(true);
     setBanner(null);
     setReplayed(null);
     setErrors({});
-    const signature = detail ? null : createSignature(form, register);
+    setAccusedErrors({});
+    const sentAccused = withAccused ? toAccusedInput(accused, hiddenAccused) : [];
+    const signature = detail ? null : createSignature(form, register, sentAccused);
     const firstTime = signature !== null && !sentUnderKey.current.has(signature);
     try {
       let saved: { id: string; code: string };
       if (detail) {
-        await stayRegisterApi.update(detail.id, changedFields(start, form, masked), detail.updatedAt);
+        const cells = changedFields(start, form, masked);
+        await stayRegisterApi.update(detail.id, accusedChanged ? { ...cells, accused: sentAccused } : cells, detail.updatedAt);
         saved = { id: detail.id, code: detail.code };
       } else {
         sentUnderKey.current.add(signature!);
-        const { entry, created } = await stayRegisterApi.create(toCreateInput(form, register, { requestKey, confirmDuplicate }));
+        const { entry, created } = await stayRegisterApi.create(
+          toCreateInput(form, register, { requestKey, confirmDuplicate, accused: sentAccused }),
+        );
         saved = { id: entry.id, code: entry.code };
         if (!created && [...sentUnderKey.current].some((sent) => sent !== signature)) {
           // An earlier save of this key created the entry and its answer was lost; the form now holds other data, which
@@ -400,6 +429,13 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
         return;
       }
       const onCells = fieldErrorsOf(e);
+      const onRows = withAccused ? accusedErrorsOf(e, accused) : {};
+      if (Object.keys(onRows).length > 0) {
+        setAccusedErrors(onRows);
+        const row = accused.findIndex((candidate) => onRows[candidate.key]);
+        focusField(`stay-accused-${row}-${Object.keys(onRows[accused[row].key])[0]}`);
+        return;
+      }
       const first = FIELD_ORDER.find((field) => onCells[field]);
       if (first) {
         setErrors(onCells);
@@ -421,6 +457,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
     if (!window.confirm(L.form.resetConfirm)) return;
     setForm(blankForm());
     setErrors({});
+    setAccused([]);
+    setAccusedErrors({});
     setBanner(null);
     setReplayed(null);
     // Another entry: another key, or a save of it would be answered with the entry the previous key created.
@@ -577,7 +615,8 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
   // An entry about a record always has the line, left blank when the status is not known (AC-84).
   const hasSource = Boolean(detail?.incidentId ?? detail?.caseId);
 
-  const errorsOnTab = (id: StayTab) => errorFields.filter((field) => FIELD_TAB[field] === id).length;
+  const errorsOnTab = (id: StayTab) =>
+    errorFields.filter((field) => FIELD_TAB[field] === id).length + (id === 'accused' ? accusedErrorList.length : 0);
   const tabs: TabItem<StayTab>[] = (
     [
       { id: 'general', label: L.form.tabs.general },
@@ -680,7 +719,7 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
           </button>
         </div>
       )}
-      {errorFields.length > 0 && (
+      {(errorFields.length > 0 || accusedErrorList.length > 0) && (
         <div data-testid="stay-errors" role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <p className="font-semibold">{L.form.checkErrors}</p>
           <ul className="list-disc pl-5">
@@ -692,6 +731,13 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               </li>
             ))}
           </ul>
+            {accusedErrorList.map((error) => (
+              <li key={error.testId}>
+                <button type="button" className="text-left underline" onClick={() => focusField(error.testId)}>
+                  {error.label}: {error.message}
+                </button>
+              </li>
+            ))}
         </div>
       )}
 
@@ -833,7 +879,25 @@ function StayEntryForm({ register, mode: asked, detail, reload }: FormProps) {
               <h2 id="stay-section-accused" className="text-base font-semibold text-slate-800">
                 {L.form.sections.accused}
               </h2>
-              <AccusedPanel detail={detail} />
+              {restored && editing && (
+                <p data-testid="stay-accused-restored" className="text-sm text-slate-600">
+                  {L.form.accused.restoredReadOnly}
+                </p>
+              )}
+              {isNew && editing && (
+                <p data-testid="stay-accused-new-hint" className="text-sm text-slate-500">
+                  {L.form.accused.newHint}
+                </p>
+              )}
+              <AccusedTable
+                register={register}
+                rows={accused}
+                onChange={setAccused}
+                editable={editing && !restored}
+                hidden={hiddenAccused}
+                errors={accusedErrors}
+                subjects={accusedSubjects}
+              />
             </section>
           </div>
         )}

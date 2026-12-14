@@ -19,6 +19,9 @@ export const STAY_ENTRY_TEXT_MAX = {
   custodyOfficerName: 200,
 } as const;
 
+/** The most accused one entry lists (a file of dozens of accused is already unusual). */
+export const STAY_ACCUSED_MAX = 50;
+
 /** The same for the cells of an accused. */
 export const STAY_ACCUSED_TEXT_MAX = {
   fullName: 200,

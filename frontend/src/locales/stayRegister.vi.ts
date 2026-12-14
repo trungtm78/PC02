@@ -265,6 +265,42 @@ export const stayRegister = {
     },
     accusedNone: 'Chưa xác định bị can',
     /** Until the tab of the history lists the changes (Task 58). */
+    /** The tab "Bị can" (AC-19): rows of people, each with the decisions that concern them. */
+    accused: {
+      add: 'Thêm bị can',
+      /** Said in place of the rows when the entry has none: valid, a case suspended because nobody is accused yet (E-13). */
+      noneHint: 'Bấm "Thêm bị can" khi đã xác định được người bị can.',
+      /** Said when an entry that is being typed has none yet: they are saved with it. */
+      newHint: 'Bị can được lưu cùng bản ghi.',
+      rowTitle: (position: number) => `Bị can ${position}`,
+      remove: (position: number) => `Xoá bị can ${position}`,
+      moveUp: (position: number) => `Chuyển bị can ${position} lên`,
+      moveDown: (position: number) => `Chuyển bị can ${position} xuống`,
+      pickSubject: 'Chọn từ đối tượng của vụ án',
+      pickSubjectPlaceholder: 'Chọn đối tượng...',
+      noSubjects: 'Vụ án này chưa có đối tượng nào để chọn.',
+      subjectsFailed: 'Không tải được danh sách đối tượng của vụ án. Vẫn nhập tay được.',
+      fields: {
+        fullName: 'Họ và tên',
+        birthYear: 'Năm sinh',
+        prosecutionDecisionNumber: 'Số QĐ khởi tố bị can',
+        prosecutionDecisionDate: 'Ngày QĐ khởi tố bị can',
+        stayDecisionNumber: {
+          [StayRegisterKind.SUSPENSION]: 'Số QĐ tạm đình chỉ bị can',
+          [StayRegisterKind.DISCONTINUATION]: 'Số QĐ đình chỉ bị can',
+        },
+        stayDecisionDate: {
+          [StayRegisterKind.SUSPENSION]: 'Ngày QĐ tạm đình chỉ bị can',
+          [StayRegisterKind.DISCONTINUATION]: 'Ngày QĐ đình chỉ bị can',
+        },
+      },
+      nameRequired: 'Nhập họ và tên bị can.',
+      birthYearRange: (lastYear: number) => `Năm sinh phải từ 1900 đến ${lastYear}.`,
+      fixErrors: 'Có bị can chưa hợp lệ: xem các ô báo lỗi ở tab Bị can.',
+      /** The tab is read, not edited: the entry is shown, or restored (only the note is edited then). */
+      readOnly: 'Chỉ xem: bản ghi không ở chế độ sửa.',
+      restoredReadOnly: 'Bản ghi đã phục hồi: chỉ còn sửa được Ghi chú.',
+    },
     historySoon: 'Lịch sử thay đổi của bản ghi.',
     /** A stored entry that cannot be shown: gone, or not for this person. Two sentences, never one for both. */
     notFound: 'Không tìm thấy bản ghi này. Bản ghi có thể đã bị xoá, hoặc địa chỉ không đúng.',
@@ -476,6 +512,7 @@ export const stayRegister = {
       'Bản ghi đã kết thúc nên giữ nguyên thời hiệu lúc kết thúc, không sửa được nữa.',
     STAY_ENTRY_RESTORED_NOTE_ONLY: 'Bản ghi đã phục hồi chỉ còn sửa được Ghi chú.',
 
+    STAY_ACCUSED_ONLY_FOR_CASE: 'Chỉ bản ghi của Vụ án mới có danh sách bị can.',
     STAY_REVIEW_ENTRY_ENDED: 'Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được.',
     STAY_REVIEW_DATE_IN_FUTURE: 'Ngày rà soát không được sau hôm nay.',
     STAY_REVIEW_DATE_BEFORE_DECISION: 'Ngày rà soát không được trước ngày quyết định.',
