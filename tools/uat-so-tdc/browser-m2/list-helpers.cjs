@@ -69,6 +69,28 @@ async function setMulti(ctx, page, testId, labels) {
   await apply(ctx, page);
 }
 
+/**
+ * The next page of the list, read once its own rows are drawn: the pager names page 2 while the rows of page 1 are still
+ * shown dimmed.
+ */
+async function nextPage(ctx, page) {
+  const { ui } = ctx;
+  const was = await ui.rows(page).first().getAttribute('data-testid');
+  await ui.tid(page, 'list-page-shell-pagination').getByRole('button', { name: 'Sau' }).click();
+  await page
+    .waitForFunction(
+      (before) => {
+        const table = document.querySelector('[data-testid="stay-list-table"]');
+        const first = table?.querySelector('[data-testid^="stay-row-"]')?.getAttribute('data-testid');
+        return !!first && first !== before && table.getAttribute('aria-busy') !== 'true';
+      },
+      was,
+      { timeout: 20000 },
+    )
+    .catch(() => {});
+  await ui.listReady(page);
+}
+
 /** "Bộ lọc mọi trạng thái": every status of the box. */
 async function allStatuses(ctx, page) {
   const { ui } = ctx;
@@ -900,6 +922,8 @@ async function discontinuationTools(s, ctx) {
   const page = await ctx.page('tt1');
   await openMenuGroup(ctx, page);
   await menuEntry(page, TITLES.dc).first().click();
+  await ui.shows(ui.tid(page, 'stay-search'), 90000);
+  await ui.shows(ui.rows(page).first(), 30000);
   await ui.listReady(page);
   const first = (await ui.table(page)).rows;
   s.check('by default only "Đang hiệu lực", 20 rows a page', first.length === 20 && first.every((r) => r.cells['Trạng thái'] === 'Đang hiệu lực'), { rows: first.length, statuses: [...new Set(first.map((r) => r.cells['Trạng thái']))] });
@@ -908,6 +932,9 @@ async function discontinuationTools(s, ctx) {
   s.check('Alt+N opens "Thêm mới bản ghi sổ đình chỉ"', await ui.shows(page.getByText('Thêm mới bản ghi sổ đình chỉ').first(), 5000), (await ui.bodyText(page)).slice(0, 300));
   await page.settle();
   await page.keyboard.press('Escape');
+  await page.waitForURL((url) => !url.pathname.endsWith('/new'), { timeout: 10000 }).catch(() => {});
+  await ui.shows(ui.tid(page, 'stay-search'), 30000);
+  await ui.shows(ui.rows(page).first(), 30000);
   await ui.listReady(page);
   await page.keyboard.press('Control+k');
   await page.waitForTimeout(300);
@@ -933,13 +960,13 @@ async function discontinuationTools(s, ctx) {
     await ui.tid(page, 'sort-decisionDate').click();
     await ui.listReady(page);
   }
-  await ui.tid(page, 'list-page-shell-pagination').getByRole('button', { name: 'Sau' }).click();
-  await ui.listReady(page);
+  await nextPage(ctx, page);
   const wanted = { ids: (await ui.table(page)).rows.map((r) => r.id), url: page.url() };
-  await ui.rows(page).first().getByTestId('btn-view').click();
+  await ui.rows(page).first().getByTestId(/^btn-view-/).click();
   await ui.shows(ui.tid(page, 'stay-form'), 60000);
   await page.settle();
   await page.goBack();
+  await ui.shows(ui.rows(page).first(), 30000);
   await ui.listReady(page);
   const back = { ids: (await ui.table(page)).rows.map((r) => r.id), url: page.url(), pager: await ui.pager(page), sort: await th.getAttribute('aria-sort') };
   s.check('Back returns to page 2 with the filter and the order', back.pager.page === 2 && back.sort === 'descending' && JSON.stringify(back.ids) === JSON.stringify(wanted.ids) && back.url === wanted.url, { back, wanted });
@@ -973,8 +1000,7 @@ async function stateKept(s, ctx) {
     await ui.tid(page, 'sort-decisionDate').click();
     await ui.listReady(page);
   }
-  await ui.tid(page, 'list-page-shell-pagination').getByRole('button', { name: 'Sau' }).click();
-  await ui.listReady(page);
+  await nextPage(ctx, page);
   const state = async (p) => ({ ids: (await ui.table(p)).rows.map((r) => r.id), pager: await ui.pager(p), sort: await thOf(p).getAttribute('aria-sort') });
   const wanted = await state(page);
   s.check('on page 2, severity "Nghiêm trọng", "QĐ TĐC" falling', wanted.pager.page === 2 && wanted.sort === 'descending' && wanted.ids.length > 2, wanted);
@@ -986,7 +1012,7 @@ async function stateKept(s, ctx) {
     s.check(name, now.pager.page === 2 && now.sort === 'descending' && JSON.stringify(now.ids) === JSON.stringify(wanted.ids) && now.pager.total === wanted.pager.total && /phan_loai=NGHIEM_TRONG/.test(p.url()), { url: p.url(), now, wanted });
   };
   const open = async () => {
-    await ui.rows(page).nth(2).getByTestId('btn-view').click();
+    await ui.rows(page).nth(2).getByTestId(/^btn-view-/).click();
     await ui.shows(ui.tid(page, 'stay-form'), 60000);
     await page.settle();
   };
@@ -1154,7 +1180,7 @@ async function filterCriteria(s, ctx) {
     if (s.check('lượt nhập: the box is offered', (await trigger.count()) > 0)) {
       await trigger.click();
       s.check('lượt nhập: the box is type-to-search', (await ui.tid(page, 'filter-luot-nhap-search').count()) > 0);
-      const option = page.locator('[data-testid^="filter-luot-nhap-option-"]').first();
+      const option = ui.tid(page, `filter-luot-nhap-option-${imported.id}`);
       if (s.check('lượt nhập: the batch is offered', await ui.shows(option, 8000))) {
         await option.click();
         await closeBox(page);
@@ -1183,8 +1209,11 @@ async function filterCriteria(s, ctx) {
 
 /** A confirmed F-300 import of 300 sound rows of T1 with recent decisions (so none is overdue), once per database. */
 async function ensureImportBatch(ctx) {
-  const done = (await ctx.pg.query(`SELECT b."id", count(e."id")::int n FROM "stay_import_batches" b JOIN "stay_entries" e ON e."importBatchId" = b."id" GROUP BY b."id" HAVING count(e."id") = 300`)).rows[0];
-  if (done) return { rows: done.n };
+  // A batch of this scenario's own file (`UI…/QĐ-TĐC`): the 300 rows of the volume data have been worked on since they
+  // were imported (merged, expired, archived), so the list of that batch no longer holds 300 entries in force.
+  const own = `SELECT "importBatchId" AS id, count(*)::int n FROM "stay_entries" WHERE "decisionNumber" LIKE 'UI%/QĐ-TĐC' AND "importBatchId" IS NOT NULL GROUP BY 1`;
+  const done = (await ctx.pg.query(own)).rows[0];
+  if (done?.n === 300) return { rows: done.n, id: done.id };
   const { L } = ctx.ui;
   const X = require('../sinh-tep-excel.cjs');
   const day = (i) => `2026-${i % 40 < 15 ? '11' : '12'}-${String(i % 40 < 15 ? 15 + (i % 40) : 1 + (i % 10)).padStart(2, '0')}`;
@@ -1203,8 +1232,8 @@ async function ensureImportBatch(ctx) {
   if (!res.ok || !preview?.previewId) return { problem: `the preview answered ${res.status}` };
   const confirm = await ctx.call('tt1', 'POST', '/stay-register/import/confirm', { previewId: preview.previewId, choices: [] });
   if (confirm.status >= 300) return { problem: `the confirm answered ${confirm.status} ${String(confirm.text).slice(0, 200)}` };
-  const made = (await ctx.pg.query(`SELECT count(*)::int n FROM "stay_entries" WHERE "decisionNumber" LIKE 'UI%/QĐ-TĐC' AND "importBatchId" IS NOT NULL`)).rows[0].n;
-  return made === 300 ? { rows: made } : { problem: `${made} of 300 rows were written` };
+  const made = (await ctx.pg.query(own)).rows[0];
+  return made?.n === 300 ? { rows: made.n, id: made.id } : { problem: `${made?.n ?? 0} of 300 rows were written` };
 }
 
 module.exports = {
