@@ -1,11 +1,11 @@
 {
- "at": "2026-12-14T23:08:27.710Z",
+ "at": "2026-12-14T23:48:42.693Z",
  "group": "g08",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
-  "PASS": 10,
+  "PASS": 12,
   "PASS (adapter)": 2,
-  "FAIL": 6
+  "FAIL": 4
  },
  "results": [
   {
@@ -934,7 +934,7 @@
   {
    "id": "SDC-08-15",
    "title": "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "the new form of the discontinuation register has the kind \"Vụ án\" only",
@@ -946,13 +946,11 @@
     },
     {
      "name": "the import of the discontinuation register offers the sheet \"Vụ án ĐC\" only",
-     "status": "FAIL",
-     "detail": "{\"field\":\"Sheet cần nhập Vụ án ĐC\",\"sheets\":[\"Vụ việc TĐC\",\"Vụ án TĐC\",\"Vụ án ĐC\"]}"
+     "status": "PASS"
     },
     {
      "name": "the preview with the incident sheet is refused in words",
-     "status": "FAIL",
-     "detail": "200 {\"previewId\":\"cmxidz6t50085zsm7v8arkbhc\",\"expiresAt\":\"2026-12-11T03:18:15.079Z\",\"fileName\":\"0815.xlsx\",\"sheet\":\"Vụ việc TĐC\",\"register\":\"SUSPENSION\",\"recordKind\":\"INCIDENT\",\"sheets\":[{\"name\":\"Vụ việc TĐC\",\"register\":\"SUSPENSION\",\"recordKind\":\"INCIDENT\",\"permitted\":true},{\"name\":\"Vụ án TĐC\",\"register"
+     "status": "PASS"
     },
     {
      "name": "the discontinuation register holds what it held, and no incident",
@@ -960,7 +958,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:36:51.165Z"
+   "at": "2026-12-14T23:47:45.911Z"
   },
   {
    "id": "SDC-08-16",
@@ -1008,7 +1006,7 @@
   {
    "id": "SDC-08-18",
    "title": "Tải lại trang ở bước xem trước nhập: phải chọn tệp lại và được báo rõ",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "F-300 is previewed and not yet confirmed",
@@ -1028,8 +1026,7 @@
     },
     {
      "name": "the import history has no new run",
-     "status": "FAIL",
-     "detail": "undefined"
+     "status": "PASS"
     },
     {
      "name": "chosen again, the file is previewed and imported",
@@ -1037,7 +1034,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:43:28.649Z"
+   "at": "2026-12-14T23:48:06.822Z"
   },
   {
    "id": "SDC-08-19",

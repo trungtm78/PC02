@@ -1,11 +1,11 @@
 {
- "at": "2026-12-14T22:47:43.745Z",
+ "at": "2026-12-14T23:48:42.697Z",
  "group": "g00",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
   "PASS (adapter)": 3,
-  "PASS": 14,
-  "FAIL": 2
+  "PASS": 15,
+  "FAIL": 1
  },
  "results": [
   {
@@ -173,7 +173,7 @@
   {
    "id": "V-07",
    "title": "A cell \"47 ↵ 11/01/2000\" is split into 47 and 11/01/2000 (AC-57)",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "the preview reads the row without an error",
@@ -181,8 +181,7 @@
     },
     {
      "name": "the preview shows the number 47 and the day 11/01/2000 split apart",
-     "status": "FAIL",
-     "detail": "5 V07-2ALT1/QĐ 10/02/2026 Hết thời hiệu: 10/10/2032 Vụ án của tệp V07-2ALT1/QĐ Bị can: Trần Văn Bảy Hợp lệ"
+     "status": "PASS"
     },
     {
      "name": "the row is written",
@@ -194,7 +193,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:46:32.176Z"
+   "at": "2026-12-14T23:48:41.648Z"
   },
   {
    "id": "V-08",

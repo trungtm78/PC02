@@ -1,11 +1,11 @@
 {
- "at": "2026-12-14T21:48:23.069Z",
+ "at": "2026-12-14T23:48:42.686Z",
  "group": "g06",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
   "PASS": 12,
-  "FAIL": 2,
-  "PASS (adapter)": 3
+  "PASS (adapter)": 4,
+  "NGHI SAI KỊCH BẢN": 1
  },
  "results": [
   {
@@ -64,7 +64,7 @@
   {
    "id": "SDC-06-02",
    "title": "Nhập đúng tệp mẫu gốc của chủ dự án: xem trước hiểu đúng từng ô",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "F-GOC has no value in \"Ngày tiếp nhận/Ngày xảy ra\": a day was typed into E5 of the copy that is confirmed, and its decision numbers were made new",
    "checks": [
     {
@@ -73,13 +73,11 @@
     },
     {
      "name": "sheet Vụ việc row 5: every filled cell of the file can be read in the preview",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"173\",\"TCTS\",\"/Nghiêm trọng|\\\\bNT\\\\b/\",\"149\",\"08/03/2018\",\"Truy tìm Ngọc\",\"Tổ công tác Số 1\",\"Lê Tấn Thành\"],\"text\":\"5 22 08/07/2018 Mất trộm két sắt bên trong có 10,000 USD, 200 đô la Thụy Sỹ, 150 triệu, nhiều trang sức vàng tại số 48 Dạ Nam, P2Q8. Ô N5 (Tình trạng hồ sơ): Giá trị không có trong danh mục nên ô này được để trống. Ô O5 (Kết quả giải quyết): Giá trị không có trong danh mục nên ô này được để trống. Ô Q5 (Cán bộ Quản lý hồ sơ): Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ \\\"Chưa gán cán bộ\\\". Ô M5 (Ngày/tháng/năm hết thời hiệu truy cứu TNHS): Ngày hết thời hiệu ghi trong tệp không được dùng: hệ thống tự tính theo phân loại và ngày xảy r"
+     "status": "PASS"
     },
     {
      "name": "sheet Vụ việc row 6: every filled cell of the file can be read in the preview",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"174\",\"Lừa đảo CĐTS\",\"/Nghiêm trọng|\\\\bNT\\\\b/\",\"21\",\"16/11/2018\",\"Chưa làm việc đối tượng\",\"Tổ công tác Số 1\",\"Huỳnh Trọng Nghĩa\"],\"text\":\"6 27 08/03/2019 Xảy ra tại số 6C Phú Định, P16Q8, 150 triệu Ô Q6 (Cán bộ Quản lý hồ sơ): Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ \\\"Chưa gán cán bộ\\\". Ô M6 (Ngày/tháng/năm hết thời hiệu truy cứu TNHS): Ngày hết thời hiệu ghi trong tệp không được dùng: hệ thống tự tính theo phân loại và ngày xảy ra (thiếu hai ô này thì chưa tính được).\"}"
+     "status": "PASS"
     },
     {
      "name": "sheet Vụ án: each row of the file gives one row of the preview (rows 6 and 7)",
@@ -87,18 +85,15 @@
     },
     {
      "name": "sheet Vụ án row 6: the accused, birth year, decisions and unit can be read in the preview",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"142\",\"/Ít nghiêm trọng|\\\\bINT\\\\b/\",\"/\\\\b47\\\\b/\",\"11/01/2000\",\"1968\",\"Tổ công tác Số 1\",\"Trần Thanh Tùng\"],\"text\":\"6 Mua dâm trẻ em ngày 05/12/1999 trên địa bàn huyện Bình Chánh Bị can: Nguyễn Văn Sơn Ô I6 (ngày/tháng/năm): Ô bắt buộc đang trống. Điền ô này rồi nhập lại. Ô Q6 (Tình trạng hồ sơ): Giá trị không có trong danh mục nên ô này được để trống. Ô R6 (Kết quả giải quyết): Giá trị không có trong danh mục nên ô này được để trống. Ô T6 (Cán bộ Quản lý hồ sơ): Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ \\\"Chưa gán cán bộ\\\". Ô H6 ((Số)): Thiếu số quyết định: bản ghi sẽ mang cờ \\\"Thiếu QĐ\\\".\"}"
+     "status": "PASS"
     },
     {
      "name": "sheet Vụ án row 7: the accused, birth year, decisions and unit can be read in the preview",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"175\",\"/Ít nghiêm trọng|\\\\bINT\\\\b/\",\"/\\\\b49\\\\b/\",\"26/07/1999\",\"/\\\\b270\\\\b/\",\"20/04/1999\",\"1977\",\"Tổ công tác Số 1\",\"Trần Thanh Tùng\"],\"text\":\"7 Lạm dụng tín nhiệm chiếm đoạt tài sản ngày 05/7/1999 trên địa bàn huyện Bình Chánh Bị can: Phạm Mạnh Cương Ô I7 (ngày/tháng/năm): Ô bắt buộc đang trống. Điền ô này rồi nhập lại. Ô T7 (Cán bộ Quản lý hồ sơ): Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ \\\"Chưa gán cán bộ\\\". Ô H7 ((Số)): Thiếu số quyết định: bản ghi sẽ mang cờ \\\"Thiếu QĐ\\\".\"}"
+     "status": "PASS"
     },
     {
      "name": "the cell \"47 ↵ 11/01/2000\" of the accused is split: number 47 and day 11/01/2000",
-     "status": "FAIL",
-     "detail": "6 Mua dâm trẻ em ngày 05/12/1999 trên địa bàn huyện Bình Chánh Bị can: Nguyễn Văn Sơn Ô I6 (ngày/tháng/năm): Ô bắt buộc đang trống. Điền ô này rồi nhập lại. Ô Q6 (Tình trạng hồ sơ): Giá trị không có trong danh mục nên ô này được để trống. Ô R6 (Kết quả giải quyết): Giá trị không có trong danh mục nên ô này được để trống. Ô T6 (Cán bộ Quản lý hồ sơ): Tên cán bộ không khớp tài khoản nào: tên được lưu dạng chữ, bản ghi mang cờ \"Chưa gán cán bộ\". Ô H6 ((Số)): Thiếu số quyết định: bản ghi sẽ mang cờ \"Thiếu QĐ\"."
+     "status": "PASS"
     },
     {
      "name": "the copy to confirm has no blocked row",
@@ -126,12 +121,12 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T19:25:28.798Z"
+   "at": "2026-12-14T23:47:28.712Z"
   },
   {
    "id": "SDC-06-03",
    "title": "Các dạng ô \"số ↵ ngày\" và ô ngày được đọc đúng",
-   "status": "FAIL",
+   "status": "NGHI SAI KỊCH BẢN",
    "checks": [
     {
      "name": "the incident sheet has no single \"QĐ TĐC\" cell",
@@ -176,8 +171,7 @@
     },
     {
      "name": "case sheet row 1: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"/(?<![\\\\d/])47(?![\\\\d/])/\",\"11/01/2000\"],\"text\":\"5 DOW3Y03-0 10/02/2026 Hết thời hiệu: 10/10/2032 Vụ án của tệp DOW3Y03-0 Bị can: Bị Can Dạng 1 Hợp lệ\"}"
+     "status": "PASS"
     },
     {
      "name": "case sheet row 1: no blocking finding",
@@ -185,8 +179,7 @@
     },
     {
      "name": "case sheet row 2: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"26/07/1999\"],\"text\":\"6 DOW3Y03-1 10/02/2026 Hết thời hiệu: 10/10/2032 Vụ án của tệp DOW3Y03-1 Bị can: Bị Can Dạng 2 Hợp lệ\"}"
+     "status": "PASS"
     },
     {
      "name": "case sheet row 2: no blocking finding",
@@ -194,8 +187,7 @@
     },
     {
      "name": "case sheet row 3: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"1949A/QĐ-ĐTTH\",\"26/07/1999\"],\"text\":\"7 DOW3Y03-2 10/02/2026 Hết thời hiệu: 10/10/2032 Vụ án của tệp DOW3Y03-2 Bị can: Bị Can Dạng 3 Hợp lệ\"}"
+     "status": "PASS"
     },
     {
      "name": "case sheet row 3: no blocking finding",
@@ -203,8 +195,7 @@
     },
     {
      "name": "case sheet row 4: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
-     "status": "FAIL",
-     "detail": "{\"missing\":[\"105/QĐ\",\"02/06/2026\"],\"text\":\"8 DOW3Y03-3 10/02/2026 Hết thời hiệu: 10/10/2032 Vụ án của tệp DOW3Y03-3 Bị can: Bị Can Dạng 4 Hợp lệ\"}"
+     "status": "PASS"
     },
     {
      "name": "case sheet row 4: no blocking finding",
@@ -220,7 +211,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T19:25:38.893Z"
+   "at": "2026-12-14T23:47:38.353Z"
   },
   {
    "id": "SDC-06-04",

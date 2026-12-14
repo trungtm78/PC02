@@ -1,10 +1,11 @@
 {
- "at": "2026-12-14T23:12:25.673Z",
+ "at": "2026-12-14T23:48:42.695Z",
  "group": "g12",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
-  "FAIL": 3,
-  "PASS (adapter)": 3
+  "FAIL": 2,
+  "PASS (adapter)": 3,
+  "PASS": 1
  },
  "results": [
   {
@@ -148,7 +149,7 @@
   {
    "id": "SDC-12-03",
    "title": "J-03 Tổ trưởng theo dõi: xử lý 12 bản ghi quá kỳ rà soát hàng loạt rồi xuất danh sách sắp hết thời hiệu",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "step 1: the card \"Quá kỳ rà soát\" says 12",
@@ -188,8 +189,7 @@
     },
     {
      "name": "step 7: its columns are the ones on screen",
-     "status": "FAIL",
-     "detail": "{\"header\":[\"STT\",\"Mã\",\"Điều luật\",\"Tội danh\",\"Nội dung\",\"Ngày tiếp nhận\",\"Ngày xảy ra\",\"Phân loại\",\"QĐ phân công\",\"QĐ TĐC\",\"Căn cứ\",\"Thời hiệu\",\"Tình trạng hồ sơ\",\"Kết quả giải quyết\",\"Đơn vị lưu giữ\",\"Cán bộ quản lý\",\"Rà soát gần nhất\",\"Trạng thái\",\"Ghi chú\"],\"shownHeaders\":[\"Thao tác\",\"Mã\",\"Điều luật\",\"Tội danh\",\"Nội dung\",\"Ngày tiếp nhận\",\"Ngày xảy ra\",\"Phân loại\",\"QĐ phân công\",\"QĐ TĐC\",\"Căn cứ\",\"Thời hiệu\",\"Tình trạng hồ sơ\",\"Kết quả giải quyết\",\"Đơn vị lưu giữ\",\"Cán bộ quản lý\",\"Rà soát gần nhất\",\"Trạng thái\",\"Ghi chú\"]}"
+     "status": "PASS"
     },
     {
      "name": "step 7: days are written dd/mm/yyyy",
@@ -201,7 +201,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:10:59.311Z"
+   "at": "2026-12-14T23:48:29.494Z"
   },
   {
    "id": "SDC-12-04",
