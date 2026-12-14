@@ -28,7 +28,7 @@ import {
   MergeStayEntryDto,
 } from './dto/stay-link.dto';
 import { RestoreStayEntryDto } from './dto/restore-stay-entry.dto';
-import { stayCaseMask } from './stay-case-mask';
+import { publicStayEntry, stayCaseMask } from './stay-case-mask';
 import {
   registerSubjectOf,
   StayEntryQueryService,
@@ -210,14 +210,13 @@ export class StayLinkController {
       throw new ForbiddenException('Insufficient permissions');
   }
 
-  /** An entry as a write replies it: masked like every read of it. */
-  private async shown(
-    user: { id: string },
-    entry: StayEntry,
-  ): Promise<StayEntry> {
-    return (
-      await stayCaseMask(this.prisma, user.id, entry.register, [entry.caseId])
-    ).apply(entry);
+  /** An entry as a write replies it: masked like every read of it, and without the columns kept only for the server (M-2). */
+  private async shown(user: { id: string }, entry: StayEntry) {
+    return publicStayEntry(
+      (
+        await stayCaseMask(this.prisma, user.id, entry.register, [entry.caseId])
+      ).apply(entry),
+    );
   }
 }
 

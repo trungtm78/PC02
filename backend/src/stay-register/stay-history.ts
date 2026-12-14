@@ -1,3 +1,5 @@
+import { hidesDerived } from './stay-case-mask';
+
 /** One row of `StayEntryChange` with the person who wrote it, as it is read. */
 export interface StayChangeRow {
   id: string;
@@ -35,12 +37,22 @@ export const STAY_HISTORY_MAX = 500;
 /**
  * What the values of a kind that carries more than cells and counts may show. A row written for a kind not named here
  * and not a plain cell change gives its scalar identifiers only: a name or a text never travels in a history (AC-78).
+ * The keys are the ones the writers emit (`StayLinkService.merge`, `writeAttachment`): a merge names the entry on the
+ * other side (`entryId`, `code`), its role and how many accused it copied, never the cells it filled.
  */
 const SAFE_KEYS: Record<string, readonly string[]> = {
   ACCUSED_ADDED_BY_IMPORT: ['importBatchId'],
-  MERGE: ['role', 'otherEntryId', 'otherEntryCode', 'status'],
-  ATTACH: ['recordId', 'recordKind', 'status', 'previousStatus'],
+  MERGE: ['role', 'status', 'entryId', 'code', 'accusedAdded'],
+  ATTACH: ['recordId', 'recordKind', 'recordCode', 'status', 'previousStatus'],
 };
+
+/** The keys of a merge row that name the entry on the other side: given only to a reader who may read that entry. */
+const PARTNER_KEYS: Record<string, readonly string[]> = {
+  MERGE: ['entryId', 'code'],
+};
+
+/** A key of a row that is another name of a cell of the case policy (`recordCode` is the code of the case). */
+const CELL_OF_KEY: Record<string, string> = { recordCode: 'sourceCode' };
 
 const PERSONAL_KEYS = /^(fullName|birthYear|name|content|accused|note)$/;
 
@@ -59,12 +71,21 @@ export function presentHistoryRow(
    * of): those the reader reads, with the decision cells of both entries. None given, none shown (BR-18).
    */
   duplicates: ReadonlySet<string> = new Set(),
+  /**
+   * The ids of the entries a merge row may name (`entryId`, `code`): those the reader reads. None given, none named: the
+   * entry on the other side of a merge may be one the reader may not know of (BR-18).
+   */
+  partners: ReadonlySet<string> = new Set(),
 ): StayHistoryItem {
-  let restricted = row.field !== null && hides(row.field);
+  const hidden = (cell: string) => hides(cell) || hidesDerived(cell, hides);
+  let restricted = row.field !== null && hidden(row.field);
   const project = (value: unknown): unknown => {
     if (row.field !== null) return restricted ? null : value;
     if (!isObject(value)) return value ?? null;
     const safe = SAFE_KEYS[row.kind];
+    const partner = PARTNER_KEYS[row.kind];
+    const named =
+      typeof value.entryId === 'string' && partners.has(value.entryId);
     const shown: Record<string, unknown> = {};
     for (const [key, cell] of Object.entries(value)) {
       // Naming an entry of the same decision confirms a guess of a cell the reader may not read: filtered by the reader.
@@ -76,7 +97,8 @@ export function presentHistoryRow(
         continue;
       }
       if (safe ? !safe.includes(key) : PERSONAL_KEYS.test(key)) continue;
-      if (hides(key)) {
+      if (partner?.includes(key) && !named) continue;
+      if (hidden(CELL_OF_KEY[key] ?? key)) {
         shown[key] = null;
         restricted = true;
       } else shown[key] = cell;

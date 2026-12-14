@@ -130,20 +130,155 @@ describe('presentHistoryRow (AC-21, AC-78)', () => {
     ).toEqual(counts);
   });
 
-  it('carries only the identifiers of a merge, never a name or a text', () => {
-    const shown = presentHistoryRow(
+  describe('the rows the merge and the attachment write (the shapes of StayLinkService)', () => {
+    const merged = (role: 'TARGET' | 'SOURCE') =>
       row({
-        kind: 'MERGE',
-        newValue: {
-          role: 'KEPT',
-          otherEntryCode: 'TDC-1',
-          fullName: 'Name',
-          content: 'text',
-        },
-      }),
-      none,
+        kind: STAY_CHANGE_KIND.MERGE,
+        newValue:
+          role === 'TARGET'
+            ? {
+                role,
+                entryId: 'e2',
+                code: 'TDC-2',
+                fields: ['decisionNumber', 'missingDecision'],
+                accusedAdded: 2,
+              }
+            : { role, status: 'MERGED', entryId: 'e1', code: 'TDC-1' },
+      });
+
+    it('names the entry merged in, and what was copied by count, only to a reader who was given its id; never the cells', () => {
+      expect(
+        presentHistoryRow(merged('TARGET'), none, new Set(), new Set(['e2']))
+          .newValue,
+      ).toEqual({
+        role: 'TARGET',
+        entryId: 'e2',
+        code: 'TDC-2',
+        accusedAdded: 2,
+      });
+      expect(
+        presentHistoryRow(merged('SOURCE'), none, new Set(), new Set(['e1']))
+          .newValue,
+      ).toEqual({
+        role: 'SOURCE',
+        status: 'MERGED',
+        entryId: 'e1',
+        code: 'TDC-1',
+      });
+    });
+
+    it('does not name an entry the reader may not read: the role and the count stay, the id and the code go', () => {
+      const shown = presentHistoryRow(merged('TARGET'), none);
+      expect(shown.newValue).toEqual({ role: 'TARGET', accusedAdded: 2 });
+      expect(JSON.stringify(shown)).not.toContain('TDC-2');
+    });
+
+    it('never carries a name or a text of a merge', () => {
+      const shown = presentHistoryRow(
+        row({
+          kind: STAY_CHANGE_KIND.MERGE,
+          newValue: {
+            role: 'TARGET',
+            entryId: 'e2',
+            code: 'TDC-2',
+            fullName: 'Name',
+            content: 'text',
+          },
+        }),
+        none,
+        new Set(),
+        new Set(['e2']),
+      );
+      expect(shown.newValue).toEqual({
+        role: 'TARGET',
+        entryId: 'e2',
+        code: 'TDC-2',
+      });
+    });
+
+    const attached = row({
+      kind: STAY_CHANGE_KIND.ATTACH,
+      newValue: {
+        recordKind: 'CASE',
+        recordId: 'r1',
+        recordCode: 'VA-1',
+        previousStatus: 'DANG_DIEU_TRA',
+        recordLimitationEndsOn: '2034-01-02',
+        requestKey: 'key-1',
+      },
+    });
+
+    it('names the record an entry was attached to, with its code, and never the limitation date nor the request key', () => {
+      expect(presentHistoryRow(attached, none).newValue).toEqual({
+        recordKind: 'CASE',
+        recordId: 'r1',
+        recordCode: 'VA-1',
+        previousStatus: 'DANG_DIEU_TRA',
+      });
+    });
+
+    it('does not name the code of a record the case policy hides from the reader', () => {
+      const shown = presentHistoryRow(attached, hides('sourceCode'));
+      expect(shown.newValue).toEqual({
+        recordKind: 'CASE',
+        recordId: 'r1',
+        recordCode: null,
+        previousStatus: 'DANG_DIEU_TRA',
+      });
+      expect(shown.restricted).toBe(true);
+    });
+  });
+
+  describe('values computed from a cell the reader may not read (BR-18)', () => {
+    const flag = (field: string, oldValue: unknown, newValue: unknown) =>
+      row({ field, oldValue, newValue, reason: 'because' });
+
+    it.each([
+      ['missingDecision', 'decisionNumber', true, false],
+      ['missingInfo', 'decisionNumber', true, false],
+      ['missingInfo', 'content', true, false],
+      ['officerUnassigned', 'custodyOfficerId', false, true],
+      ['limitationMode', 'limitationEndsOn', 'PROVISIONAL', 'BY_OCCURRENCE'],
+    ])(
+      'blanks the change of %s when the reader may not read %s, and says so',
+      (field, hidden, oldValue, newValue) => {
+        const shown = presentHistoryRow(
+          flag(field, oldValue, newValue),
+          hides(hidden),
+        );
+        expect(shown).toMatchObject({
+          field,
+          oldValue: null,
+          newValue: null,
+          reason: null,
+          restricted: true,
+        });
+      },
     );
-    expect(shown.newValue).toEqual({ role: 'KEPT', otherEntryCode: 'TDC-1' });
+
+    it('keeps the change of a flag when none of the cells it is computed from is hidden', () => {
+      expect(
+        presentHistoryRow(
+          flag('missingDecision', true, false),
+          hides('limitationEndsOn'),
+        ),
+      ).toMatchObject({ oldValue: true, newValue: false, restricted: false });
+    });
+
+    it('blanks a derived flag inside a record as well', () => {
+      const shown = presentHistoryRow(
+        row({
+          kind: STAY_CHANGE_KIND.CONFIRM_EXPIRY,
+          newValue: { expiryConfirmed: true, missingDecision: false },
+        }),
+        hides('decisionNumber'),
+      );
+      expect(shown.newValue).toEqual({
+        expiryConfirmed: true,
+        missingDecision: null,
+      });
+      expect(shown.restricted).toBe(true);
+    });
   });
 
   describe('duplicateOf of a new entry (BR-18)', () => {

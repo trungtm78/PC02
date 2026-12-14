@@ -96,6 +96,7 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
   let door: StayRegisterService;
   let commands: StayEntryCommandService;
   let controller: StayLinkController;
+  let history: StayEntryQueryService;
   /** The writes the edit of a case would make, as a double: the case's own edit has its own specs. */
   const editCase = jest.fn<
     Promise<unknown>,
@@ -111,7 +112,13 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
   let n = 0;
 
   const actor = (
-    who: 'officer' | 'sensitive' | 'maker' | 'restorer' = 'officer',
+    who:
+      | 'officer'
+      | 'sensitive'
+      | 'maker'
+      | 'restorer'
+      | 'bOnly'
+      | 'editor' = 'officer',
   ) => ({
     id: id[who],
     ipAddress: '10.0.0.9',
@@ -216,6 +223,10 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       'restore:DiscontinuationEntry',
       'write:Incident',
       'write:Case',
+      'edit:SuspensionEntry',
+      'edit:DiscontinuationEntry',
+      'edit:Incident',
+      'edit:Case',
     ];
     const READS = keys.filter((k) => k.startsWith('read:'));
     const permission: Record<string, string> = {};
@@ -253,6 +264,19 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
         'restorer',
         [...READS, 'restore:SuspensionEntry', 'restore:DiscontinuationEntry'],
       ],
+      // May change an entry and the record it is about: what the routes of attaching and merging ask.
+      [
+        'editor',
+        [
+          ...READS,
+          'edit:SuspensionEntry',
+          'edit:DiscontinuationEntry',
+          'edit:Incident',
+          'edit:Case',
+        ],
+      ],
+      // Reads team B only: the entries of team A are not theirs to read.
+      ['bOnly', READS],
     ] as [string, string[]][]) {
       const role = await db.role.create({ data: { name: `${tag}-${who}` } });
       await db.rolePermission.createMany({
@@ -271,7 +295,7 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
         })
       ).id;
       await db.userTeam.createMany({
-        data: ['A', 'B'].map((team) => ({
+        data: (who === 'bOnly' ? ['B'] : ['A', 'B']).map((team) => ({
           userId: id[who],
           teamId: id[team],
         })),
@@ -280,6 +304,7 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
     for (const [key, restricted] of [
       ['hidesLimitation', ['capDoToiPham']],
       ['hidesProsecution', ['soQuyetDinhKhoiTo']],
+      ['hidesDecision', ['soQuyetDinhTamDinhChi', 'investigatorId']],
     ] as [string, string[]][])
       id[key] = (
         await db.caseFieldDefinitionVersion.create({
@@ -382,11 +407,8 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       commands,
       records as unknown as StayCaseActionService,
     );
-    controller = new StayLinkController(
-      service,
-      new StayEntryQueryService(db as never),
-      db as never,
-    );
+    history = new StayEntryQueryService(db as never);
+    controller = new StayLinkController(service, history, db as never);
   });
 
   afterEach(() => {
@@ -631,11 +653,7 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
         ),
       );
       expect(wrong.code).toBe(STAY_ERROR.LINK_RECORD_NOT_ATTACHABLE);
-      expect(wrong.details[0]).toMatchObject({
-        reason: 'STATUS',
-        status: 'TAM_DINH_CHI',
-        expected: 'DINH_CHI',
-      });
+      expect(wrong.details[0]).toEqual({ reason: 'STATUS' });
       expect((await reload(e.id)).caseId).toBeNull();
 
       await service.attach(
@@ -733,11 +751,7 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       const r = await refused(e, record.id);
       expect(r.status).toBe(409);
       expect(r.code).toBe(STAY_ERROR.LINK_RECORD_NOT_ATTACHABLE);
-      expect(r.details[0]).toMatchObject({
-        reason: 'STATUS',
-        status: 'DANG_XAC_MINH',
-        expected: 'TAM_DINH_CHI',
-      });
+      expect(r.details[0]).toEqual({ reason: 'STATUS' });
     });
 
     it('a record that has an entry in force leads to that entry (BR-02)', async () => {
@@ -842,6 +856,171 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       expect(
         await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
       ).toEqual(recordBefore);
+    });
+  });
+
+  describe('nothing about a record is told before the person may change it (M-1, BR-18)', () => {
+    const asBOnly = async (promise: Promise<unknown>) => refusal(promise);
+
+    it('attach: a record outside the write scope is a 403 whatever its status', async () => {
+      const record = await caseRecord({
+        assignedTeamId: id.A,
+        status: 'DANG_DIEU_TRA',
+      });
+      const e = await entry({ assignedTeamId: id.B });
+
+      const r = await asBOnly(
+        service.attach(
+          actor(),
+          teamBOnly(),
+          e.id,
+          attachInput(e, record.id),
+          NOW,
+        ),
+      );
+
+      expect(r.status).toBe(403);
+      expect(r.code).not.toBe(STAY_ERROR.LINK_RECORD_NOT_ATTACHABLE);
+      expect(JSON.stringify(r)).not.toContain('DANG_DIEU_TRA');
+    });
+
+    it('attach: a case that hides its limitation is a 403 whatever its status', async () => {
+      const record = await caseRecord({
+        fieldDefinitionVersionId: id.hidesLimitation,
+        status: 'DANG_DIEU_TRA',
+      });
+      const e = await entry();
+
+      const r = await asBOnly(
+        service.attach(actor(), teamA(), e.id, attachInput(e, record.id), NOW),
+      );
+
+      expect(r.status).toBe(403);
+      expect(JSON.stringify(r)).not.toContain('DANG_DIEU_TRA');
+    });
+
+    it('attach: a person who may change the record is told the reason of the refusal and no more', async () => {
+      const record = await caseRecord({ status: 'DANG_DIEU_TRA' });
+      const e = await entry();
+
+      const r = await asBOnly(
+        service.attach(actor(), teamA(), e.id, attachInput(e, record.id), NOW),
+      );
+
+      expect(r.code).toBe(STAY_ERROR.LINK_RECORD_NOT_ATTACHABLE);
+      expect(r.details).toEqual([{ reason: 'STATUS' }]);
+    });
+
+    it('merge: a record outside the write scope is a 403 before anyone is told whether it has an entry in force', async () => {
+      const noEntry = await caseRecord({ assignedTeamId: id.A });
+      const held = await caseRecord({ assignedTeamId: id.A });
+      const target = await holder(held.id, { assignedTeamId: id.A });
+      const source = await entry({ assignedTeamId: id.B });
+      const input = (recordId: string, t: StayEntry) => ({
+        recordId,
+        expectedUpdatedAt: source.updatedAt,
+        targetExpectedUpdatedAt: t.updatedAt,
+      });
+
+      for (const [recordId, t] of [
+        [noEntry.id, source],
+        [held.id, target],
+      ] as const) {
+        const r = await asBOnly(
+          service.merge(
+            actor(),
+            teamBOnly(),
+            source.id,
+            input(recordId, t),
+            NOW,
+          ),
+        );
+        expect(r.status).toBe(403);
+      }
+    });
+  });
+
+  describe('what a write answers with carries no internal column (M-2)', () => {
+    const req = () =>
+      ({
+        dataScope: teamA(),
+        ip: '10.0.0.9',
+        headers: { 'user-agent': 'jest' },
+      }) as unknown as ScopedRequest;
+    const INTERNAL = [
+      'endSnapshot',
+      'recordSnapshot',
+      'mergeSnapshot',
+      'requestKey',
+      'alertGeneration',
+      'alertedLevel',
+    ];
+    const expectPublic = (entry: object) => {
+      const keys = Object.keys(entry);
+      for (const internal of INTERNAL) expect(keys).not.toContain(internal);
+      expect(keys.filter((key) => key.endsWith('Bd'))).toEqual([]);
+      // The columns a screen reads stay.
+      expect(keys).toEqual(
+        expect.arrayContaining(['id', 'code', 'status', 'updatedAt']),
+      );
+    };
+
+    it('attach: the entry is as the list gives it', async () => {
+      const record = await caseRecord();
+      const e = await entry();
+      const done = await controller.attach(
+        e.id,
+        {
+          recordId: record.id,
+          expectedUpdatedAt: e.updatedAt.toISOString(),
+        },
+        { id: id.editor },
+        req(),
+      );
+      expectPublic(done.entry);
+    });
+
+    it('merge: both entries are as the list gives them, and the merged one has no snapshot to read', async () => {
+      const record = await caseRecord();
+      const t = await holder(record.id);
+      const s = await entry();
+      const done = await controller.merge(
+        s.id,
+        {
+          recordId: record.id,
+          expectedUpdatedAt: s.updatedAt.toISOString(),
+          targetExpectedUpdatedAt: t.updatedAt.toISOString(),
+        },
+        { id: id.editor },
+        req(),
+      );
+      expectPublic(done.merged);
+      expectPublic(done.target);
+      expect(done.merged.status).toBe('MERGED');
+      // The snapshot is what "Bỏ gộp" reads on the server: it is still stored.
+      expect((await reload(s.id)).mergeSnapshot).not.toBeNull();
+    });
+
+    it('restore-new-record: the entry is as the list gives it', async () => {
+      const e = await entry({
+        recordKind: 'INCIDENT',
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-02'),
+        content: `${tag} m2 text`,
+      });
+      const done = await controller.restoreNew(
+        e.id,
+        {
+          expectedUpdatedAt: e.updatedAt.toISOString(),
+          restoreDecisionNumber: 'PH-M2',
+          restoreDecisionDate: '2026-06-01',
+          restoreBasis: 'basis',
+        },
+        { id: id.maker },
+        req(),
+      );
+      expectPublic(done.entry);
+      expect(done.entry.status).toBe('RESTORED');
     });
   });
 
@@ -1299,6 +1478,167 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
     });
   });
 
+  describe('the history of the entries a link command wrote (I-3)', () => {
+    const readHistory = async (reader: string, entryId: string) =>
+      (await history.entryHistory({ id: reader }, entryId)).items;
+    const rowOf = (
+      items: Awaited<ReturnType<typeof readHistory>>,
+      field: string,
+    ) => items.find((item) => item.field === field);
+    const mergeInput = (s: StayEntry, t: StayEntry, recordId: string) => ({
+      recordId,
+      expectedUpdatedAt: s.updatedAt,
+      targetExpectedUpdatedAt: t.updatedAt,
+    });
+
+    it('a reader who may not read the custody officer is not told by the flag computed from it that the merge gave the entry one', async () => {
+      const record = await caseRecord({
+        fieldDefinitionVersionId: id.hidesDecision,
+      });
+      const t = await holder(record.id, {
+        custodyOfficerId: null,
+        officerUnassigned: true,
+      });
+      const s = await entry({ custodyOfficerId: id.officer });
+
+      // The person who merges reads everything (sensitive access), so the merge is theirs to make.
+      await service.merge(
+        actor('sensitive'),
+        teamA(),
+        s.id,
+        mergeInput(s, t, record.id),
+        NOW,
+      );
+
+      const items = await readHistory(id.officer, t.id);
+      // The merge filled the officer and flipped the flag: two rows exist, and each says only that it is restricted.
+      const rows = ['custodyOfficerId', 'officerUnassigned'].map((field) =>
+        rowOf(items, field),
+      );
+      expect(rows.map((row) => row?.field)).toEqual([
+        'custodyOfficerId',
+        'officerUnassigned',
+      ]);
+      for (const row of rows)
+        expect(row).toMatchObject({
+          oldValue: null,
+          newValue: null,
+          reason: null,
+          restricted: true,
+        });
+      expect(JSON.stringify(items)).not.toContain(id.officer);
+      // The person who may read the cell reads the flag as it was.
+      expect(
+        rowOf(await readHistory(id.sensitive, t.id), 'officerUnassigned'),
+      ).toMatchObject({ oldValue: true, newValue: false, restricted: false });
+    });
+
+    it('a reader who may not read the limitation is not told the mode it was computed in', async () => {
+      const record = await caseRecord({
+        fieldDefinitionVersionId: id.hidesLimitation,
+      });
+      const t = await holder(record.id, {
+        severity: null,
+        occurredOn: null,
+        receivedOn: day('2019-02-03'),
+        limitationEndsOn: null,
+        limitationMode: 'PROVISIONAL',
+      });
+      const s = await entry({
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-02'),
+      });
+      await service.merge(
+        actor('sensitive'),
+        teamA(),
+        s.id,
+        mergeInput(s, t, record.id),
+        NOW,
+      );
+      const mode = rowOf(await readHistory(id.officer, t.id), 'limitationMode');
+      expect(mode).toMatchObject({
+        oldValue: null,
+        newValue: null,
+        restricted: true,
+      });
+      expect(
+        rowOf(await readHistory(id.sensitive, t.id), 'limitationMode'),
+      ).toMatchObject({ restricted: false });
+    });
+
+    it('the rows a REAL merge writes keep their identification: each entry names the other to a reader who reads it, and neither names it to one who does not', async () => {
+      const record = await caseRecord({ assignedTeamId: id.B });
+      const t = await holder(record.id, { assignedTeamId: id.B });
+      const s = await entry({ assignedTeamId: id.A });
+      const both: DataScope = {
+        teamIds: [id.A, id.B],
+        userIds: [],
+        writableTeamIds: [id.A, id.B],
+        writableUserIds: [],
+      };
+      await service.merge(
+        actor(),
+        both,
+        s.id,
+        mergeInput(s, t, record.id),
+        NOW,
+      );
+
+      const target = (await readHistory(id.officer, t.id)).find(
+        (item) => item.kind === STAY_CHANGE_KIND.MERGE,
+      );
+      expect(target?.newValue).toEqual({
+        role: 'TARGET',
+        entryId: s.id,
+        code: s.code,
+        accusedAdded: 0,
+      });
+      const source = (await readHistory(id.officer, s.id)).find(
+        (item) => item.kind === STAY_CHANGE_KIND.MERGE,
+      );
+      expect(source?.newValue).toEqual({
+        role: 'SOURCE',
+        status: 'MERGED',
+        entryId: t.id,
+        code: t.code,
+      });
+      // A person of team B reads the target and not the entry of team A: the row says that a merge happened, not with what.
+      const outsider = (await readHistory(id.bOnly, t.id)).find(
+        (item) => item.kind === STAY_CHANGE_KIND.MERGE,
+      );
+      expect(outsider?.newValue).toEqual({ role: 'TARGET', accusedAdded: 0 });
+      expect(JSON.stringify(outsider)).not.toContain(s.code);
+      // The cells the merge filled are never listed in the row.
+      expect(JSON.stringify(target)).not.toContain('"fields"');
+    });
+
+    it('the row of an attachment names the record by its code, never its limitation date nor the request key', async () => {
+      const record = await caseRecord();
+      const e = await entry({
+        recordKind: 'CASE',
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-02'),
+      });
+      await service.attach(
+        actor(),
+        teamA(),
+        e.id,
+        attachInput(e, record.id),
+        NOW,
+      );
+      const row = (await readHistory(id.officer, e.id)).find(
+        (item) => item.kind === STAY_CHANGE_KIND.ATTACH,
+      );
+      expect(row?.newValue).toMatchObject({
+        recordKind: 'CASE',
+        recordId: record.id,
+        recordCode: record.caseCode,
+      });
+      expect(JSON.stringify(row)).not.toContain('recordLimitationEndsOn');
+      expect(JSON.stringify(row)).not.toContain('requestKey');
+    });
+  });
+
   describe('"Tạo hồ sơ mới" restores an entry that has no record (BR-17, AC-39)', () => {
     const body = (e: StayEntry, over: Record<string, unknown> = {}) => ({
       expectedUpdatedAt: e.updatedAt.toISOString(),
@@ -1402,6 +1742,45 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
           STAY_AUDIT.ENTRY_RESTORED,
         ]),
       );
+    });
+
+    it('a request key sent again answers the first restoration with applied false, whatever the stamp has become, and makes nothing more (I-2)', async () => {
+      const e = await fresh('inc-replay');
+      const requestKey = `${tag}-replay-inc`;
+      const first = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e, { requestKey }),
+        NOW,
+      );
+      expect(first.applied).toBe(true);
+      const counted = await scratch.db.documentNumberLog.count({
+        where: { template: { name: { startsWith: tag } } },
+      });
+
+      const again = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e, { requestKey }),
+        NOW,
+      );
+
+      expect(again.applied).toBe(false);
+      expect(again).toMatchObject({
+        outcome: 'RESTORED',
+        record: first.record,
+        status: first.status,
+        action: null,
+      });
+      expect(again.entry.id).toBe(e.id);
+      expect(await incidentsOf('inc-replay')).toHaveLength(1);
+      expect(
+        await scratch.db.documentNumberLog.count({
+          where: { template: { name: { startsWith: tag } } },
+        }),
+      ).toBe(counted);
     });
 
     it('a failure half way leaves no orphan: the incident, its code and the attachment all go with the transaction', async () => {
@@ -1648,7 +2027,9 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
           tx,
           {
             register:
-              record.status === 'TAM_DINH_CHI' ? 'SUSPENSION' : 'DISCONTINUATION',
+              record.status === 'TAM_DINH_CHI'
+                ? 'SUSPENSION'
+                : 'DISCONTINUATION',
             caseId,
             outcome: 'RESTORED',
             decision: {
@@ -1672,7 +2053,11 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       editCase.mockImplementation(editThroughTheDoor);
     });
 
-    const expectNothingLeft = async (marker: string, e: StayEntry, before: number) => {
+    const expectNothingLeft = async (
+      marker: string,
+      e: StayEntry,
+      before: number,
+    ) => {
       expect(await casesOf(marker)).toEqual([]);
       expect(await counterRows()).toBe(before);
       expect(await reload(e.id)).toEqual(e);
@@ -1740,7 +2125,67 @@ run('StayLinkService (attach, compare, merge) on PostgreSQL', () => {
       await expectNothingLeft('case-stale', e, before);
     });
 
-    it('with a valid restoration the real door closes the entry of the case it just made (the refusals above are the door\'s own)', async () => {
+    it('a request key sent again answers the first restoration with applied false, whatever the stamp has become, and makes nothing more (I-2)', async () => {
+      const e = await fresh('case-replay');
+      const requestKey = `${tag}-replay-case`;
+      const first = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e, { requestKey }),
+        NOW,
+      );
+      expect(first.applied).toBe(true);
+      const counted = await counterRows();
+      editCase.mockClear();
+
+      // The same request, with the stamp the person saw first: the entry has moved on since.
+      const again = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        e.id,
+        body(e, { requestKey }),
+        NOW,
+      );
+
+      expect(again.applied).toBe(false);
+      expect(again).toMatchObject({
+        outcome: 'RESTORED',
+        record: first.record,
+        status: null,
+      });
+      expect(again.entry.id).toBe(e.id);
+      expect(again.entry.status).toBe('RESTORED');
+      expect(await casesOf('case-replay')).toHaveLength(1);
+      expect(await counterRows()).toBe(counted);
+      expect(editCase).not.toHaveBeenCalled();
+    });
+
+    it('a request key of ANOTHER entry is not a replay: the key is read on this entry only', async () => {
+      const requestKey = `${tag}-replay-other`;
+      const one = await fresh('case-key-one');
+      await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        one.id,
+        body(one, { requestKey }),
+        NOW,
+      );
+      const two = await fresh('case-key-two');
+
+      const done = await service.restoreWithNewRecord(
+        actor('maker'),
+        teamA(),
+        two.id,
+        body(two, { requestKey }),
+        NOW,
+      );
+
+      expect(done.applied).toBe(true);
+      expect(await casesOf('case-key-two')).toHaveLength(1);
+    });
+
+    it("with a valid restoration the real door closes the entry of the case it just made (the refusals above are the door's own)", async () => {
       const e = await fresh('case-real-door');
 
       const done = await service.restoreWithNewRecord(

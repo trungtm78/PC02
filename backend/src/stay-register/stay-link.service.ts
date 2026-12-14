@@ -61,6 +61,7 @@ import {
   StayLimitationService,
 } from './stay-limitation.service';
 import { STAY_AUDIT, STAY_CHANGE_KIND } from './stay-register.codes';
+import { mayWriteRecordOf } from './stay-unattached-verdict';
 import {
   assertCaseEntryRestorable,
   assertIncidentReceived,
@@ -157,6 +158,8 @@ export interface RestoreWithNewRecordResult {
   /** The status the incident came back to; `null` for a case. */
   status: string | null;
   action: RestoreCaseEntryResult['action'];
+  /** False when the request key had already done this restoration: it is answered again, nothing is written (I-2). */
+  applied: boolean;
 }
 
 /** The record as the attachment reads it, whichever kind it is. */
@@ -493,6 +496,7 @@ export class StayLinkService {
     entry: StayEntry,
     host: HostRecord,
     now: Date,
+    requestKey: string | null = null,
   ): Promise<AttachStayEntryResult> {
     const holder = await tx.stayEntry.findFirst({
       where: { ...keyOf(host), status: StayEntryStatus.ACTIVE },
@@ -547,6 +551,8 @@ export class StayLinkService {
             recordCode: host.code,
             previousStatus,
             recordLimitationEndsOn: dayText(host.limitation),
+            // The key of "Tạo hồ sơ mới" that made the record: a request sent again is found by it (I-2).
+            ...(requestKey !== null && { requestKey }),
           },
           changedById: actor.id,
         },
@@ -629,6 +635,13 @@ export class StayLinkService {
       select: { recordKind: true, register: true },
     });
     if (!probe) entryNotFound();
+    // A request sent again with the key that made this restoration is answered with it (`applied: false`), whatever the
+    // stamp has become since: the screen guards a double click, this guards a network retry (I-2).
+    const requestKey = input.requestKey?.trim() || null;
+    if (requestKey !== null) {
+      const replay = await this.replayOf(actor, scope, entryId, requestKey);
+      if (replay) return replay;
+    }
     if (probe.recordKind === StayRecordKind.CASE) {
       const door = this.commands;
       if (!door)
@@ -657,6 +670,7 @@ export class StayLinkService {
           entry,
           host,
           now,
+          requestKey,
         );
         // What the case's own edit refuses a restoration for (a limitation that has run out, a day before the decision
         // that suspended) is judged HERE, on the entry as the attachment left it and by the very function the door runs:
@@ -688,6 +702,7 @@ export class StayLinkService {
         record: made.record,
         status: null,
         action: restored.action,
+        applied: true,
       };
     }
     const door = this.door;
@@ -707,14 +722,21 @@ export class StayLinkService {
       const created = await records.createIncident(tx, seedOf(entry), actor.id);
       const host = await this.lockHost(tx, StayRecordKind.INCIDENT, created.id);
       await this.audit.log(this.createdLine(actor, entry, host), tx);
-      const attached = await this.writeAttachment(tx, actor, entry, host, now);
+      const attached = await this.writeAttachment(
+        tx,
+        actor,
+        entry,
+        host,
+        now,
+        requestKey,
+      );
       const restored = await door.restoreIncident(
         tx,
         {
           incidentId: host.id,
           entryId: entry.id,
           expectedEntryUpdatedAt: attached.entry.updatedAt,
-          requestKey: input.requestKey?.trim() || null,
+          requestKey,
           restoreDecisionNumber: input.restoreDecisionNumber,
           restoreDecisionDate: restoreDay(input.restoreDecisionDate),
           restoreBasis: input.restoreBasis,
@@ -731,10 +753,79 @@ export class StayLinkService {
         record: attached.record,
         status: restored.status as string,
         action: null,
+        applied: true,
       };
     });
     await this.alerts?.runAfterCommand([result.entry.id]);
     return result;
+  }
+
+  /**
+   * The restoration a request key of "Tạo hồ sơ mới" already did, as it was answered: the key is kept on the attachment
+   * row of the entry it restored. `null` when this entry was not restored under this key (a key of another entry is not
+   * a replay). The person needs the same reach as for the restoration itself.
+   */
+  private async replayOf(
+    actor: StayActor,
+    scope: Scope,
+    entryId: string,
+    requestKey: string,
+  ): Promise<RestoreWithNewRecordResult | null> {
+    const entry = await reachableEntry(
+      this.prisma,
+      this.prisma,
+      actor,
+      scope,
+      entryId,
+      'restore',
+      false,
+    );
+    if (entry.status !== StayEntryStatus.RESTORED) return null;
+    const row = await this.prisma.stayEntryChange.findFirst({
+      where: {
+        entryId,
+        kind: STAY_CHANGE_KIND.ATTACH,
+        newValue: { path: ['requestKey'], equals: requestKey },
+      },
+      select: { id: true },
+    });
+    if (!row) return null;
+    if (entry.incidentId !== null) {
+      const incident = await this.prisma.incident.findUniqueOrThrow({
+        where: { id: entry.incidentId },
+        select: { id: true, code: true, status: true },
+      });
+      const snapshot = entry.recordSnapshot as { restoredTo?: string } | null;
+      return {
+        outcome: 'RESTORED',
+        entry,
+        record: {
+          kind: StayRecordKind.INCIDENT,
+          id: incident.id,
+          code: incident.code,
+        },
+        status: snapshot?.restoredTo ?? incident.status,
+        action: null,
+        applied: false,
+      };
+    }
+    if (entry.caseId === null) return null;
+    const record = await this.prisma.case.findUniqueOrThrow({
+      where: { id: entry.caseId },
+      select: { id: true, caseCode: true },
+    });
+    return {
+      outcome: 'RESTORED',
+      entry,
+      record: {
+        kind: StayRecordKind.CASE,
+        id: record.id,
+        code: record.caseCode ?? record.id,
+      },
+      status: null,
+      action: null,
+      applied: false,
+    };
   }
 
   /**
@@ -777,17 +868,7 @@ export class StayLinkService {
         decisionNumberField: 'restoreDecisionNumber',
       },
     );
-    if (
-      !recordInScope(
-        {
-          assignedTeamId: entry.assignedTeamId,
-          ownerId: entry.custodyOfficerId,
-        },
-        scope,
-        'write',
-        entry.recordKind === StayRecordKind.INCIDENT ? 'Incident' : 'Case',
-      )
-    )
+    if (!mayWriteRecordOf(entry, scope))
       throw new ForbiddenException('Insufficient permissions');
     return entry;
   }
@@ -895,9 +976,8 @@ export class StayLinkService {
         where: { ...keyOf(host), status: StayEntryStatus.ACTIVE },
         select: { id: true },
       });
-      if (!holder) refuseNoActiveEntry(host.kind);
       // The two entries, locked in id order: two merges that meet over the same pair never wait for each other in a cycle.
-      await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id IN (${entryId}, ${holder.id}) ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "stay_entries" WHERE id IN (${entryId}, ${holder?.id ?? entryId}) ORDER BY id FOR UPDATE`;
       const source = await reachableEntry(
         this.prisma,
         tx,
@@ -908,10 +988,14 @@ export class StayLinkService {
         true,
       );
       assertSameStamp(source, input.expectedUpdatedAt);
+      // Within the person's reach first: whether the record has an entry in force, or what it is, is theirs to be told
+      // only once they may change the record (M-1, BR-18).
+      await this.assertHostWithinReach(tx, actor, scope, source, host);
+      if (!holder) refuseNoActiveEntry(host.kind);
       const target = await this.targetOf(tx, actor, scope, source, host);
       assertSameStamp(target, input.targetExpectedUpdatedAt);
       transitionTarget(factsOf(source), 'MERGE');
-      await this.assertHostTakesEntry(tx, actor, scope, source, host);
+      assertAttachableStatus(source, host);
       const mask = await this.maskOf(tx, actor, target);
       if (LINK_HIDDEN_CELLS.some((cell) => mask.hides(target.caseId, cell)))
         throw new ForbiddenException(
@@ -1258,7 +1342,23 @@ export class StayLinkService {
     entry: StayEntry,
     host: HostRecord,
   ): Promise<void> {
+    await this.assertHostWithinReach(tx, actor, scope, entry, host);
+    // Only a person who may change the record and read what the entry writes over is told its status (BR-18).
     assertAttachableStatus(entry, host);
+  }
+
+  /**
+   * The record is within the person's write scope, and a case that hides its code, name or limitation from them is not
+   * one they take an entry to. Judged BEFORE anything else is said about the record (its status, whether it has an entry
+   * in force): a refusal of those would tell what the person may not know (M-1, BR-18).
+   */
+  private async assertHostWithinReach(
+    tx: Tx,
+    actor: StayActor,
+    scope: Scope,
+    entry: Pick<StayEntry, 'register'>,
+    host: HostRecord,
+  ): Promise<void> {
     if (
       !recordInScope(
         { assignedTeamId: host.assignedTeamId, ownerId: host.investigatorId },

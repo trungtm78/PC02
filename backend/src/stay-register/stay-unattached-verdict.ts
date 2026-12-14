@@ -1,7 +1,10 @@
 import { StayEntryStatus, StayRecordKind } from '@prisma/client';
 import type { StayRegisterKind } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
-import { recordInActionScope } from '../common/utils/scope-filter.util';
+import {
+  recordInActionScope,
+  recordInScope,
+} from '../common/utils/scope-filter.util';
 import { registerSubjectOf } from './stay-entry-query.service';
 import type { StayRowReader } from './stay-list-rows';
 
@@ -23,6 +26,26 @@ export interface UnattachedVerdict {
   canRestoreUnattached: boolean;
   /** "Tạo hồ sơ mới từ bản ghi này": the person may also create the kind of record the entry is about. */
   canCreateRecord: boolean;
+}
+
+/**
+ * Whether the person may change the record "Tạo hồ sơ mới" would make for the entry (its team, its custody officer, the
+ * kind the entry is about): the write reach the save asks, as ONE predicate, so that the box never offers a creation the
+ * save then refuses (M-5). The reach of RESTORING the entry is another question, `unattachedVerdict` asks it too.
+ */
+export function mayWriteRecordOf(
+  entry: Pick<
+    UnattachedEntryCells,
+    'recordKind' | 'assignedTeamId' | 'custodyOfficerId'
+  >,
+  scope: DataScope | null | undefined,
+): boolean {
+  return recordInScope(
+    { assignedTeamId: entry.assignedTeamId, ownerId: entry.custodyOfficerId },
+    scope,
+    'write',
+    entry.recordKind === StayRecordKind.INCIDENT ? 'Incident' : 'Case',
+  );
 }
 
 /**
@@ -58,6 +81,6 @@ export async function unattachedVerdict(
     restores && recordInActionScope(reach, scope, subject, 'restore');
   return {
     canRestoreUnattached: mayRestore,
-    canCreateRecord: mayRestore && creates,
+    canCreateRecord: mayRestore && creates && mayWriteRecordOf(entry, scope),
   };
 }

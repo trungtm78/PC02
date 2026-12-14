@@ -119,8 +119,61 @@ const DERIVED_FROM: readonly (readonly [
   ['missingInfo', MISSING_INFO_CELLS, false],
 ];
 
+/**
+ * What only the history says besides `DERIVED_FROM`: the mode the limitation was computed in (from the class and the day
+ * of the offence, or the day of receipt) tells what the limitation date tells. The entry itself carries it as a plain
+ * enumeration, so the rows above do not blank it; a change of it written in the history is as hidden as the date.
+ */
+const DERIVED_IN_HISTORY: readonly (readonly [
+  key: string,
+  cells: readonly StayCell[],
+])[] = [['limitationMode', ['limitationEndsOn']]];
+
+/**
+ * Whether `key` is a value computed from cells the reader may not read (`hides` says which): a row of the history that
+ * names it says what the cell says, as the detail's flags do (BR-18, I-3).
+ */
+export function hidesDerived(
+  key: string,
+  hides: (cell: string) => boolean,
+): boolean {
+  const cells = [...DERIVED_FROM, ...DERIVED_IN_HISTORY].find(
+    ([derived]) => derived === key,
+  )?.[1];
+  return cells !== undefined && cells.some(hides);
+}
+
 /** Stored copies of the cells (snapshots, search shadows): they never travel with an entry that hides something. */
 const STORED_COPIES = /(Snapshot|Bd)$/;
+
+/** Columns the screens never read and that are no business of the reply of a write: the idempotency key and the alert counters. */
+const INTERNAL_COLUMNS: ReadonlySet<string> = new Set([
+  'requestKey',
+  'alertGeneration',
+  'alertedLevel',
+]);
+
+/**
+ * An entry as a WRITE replies it (M-2): the stored copies and the bookkeeping columns are left out, whatever the mask
+ * hid or not — the stored columns themselves stay in the database, only the reply drops them.
+ */
+export function publicStayEntry<T extends object>(
+  entry: T,
+): Omit<
+  T,
+  | 'requestKey'
+  | 'alertGeneration'
+  | 'alertedLevel'
+  | 'endSnapshot'
+  | 'recordSnapshot'
+  | 'mergeSnapshot'
+> {
+  return Object.fromEntries(
+    Object.entries(entry).filter(
+      ([key]) => !STORED_COPIES.test(key) && !INTERNAL_COLUMNS.has(key),
+    ),
+  ) as never;
+}
 
 /** What one person may not see of the entries of the cases shown or written to, case by case. */
 export class StayCaseMask {

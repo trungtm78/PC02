@@ -64,11 +64,8 @@ export function assertAttachableStatus(
 ): void {
   const expected = attachableStatus(entry.register, entry.recordKind);
   if (expected === null || record.status !== expected)
-    refuseNotAttachable({
-      reason: 'STATUS',
-      status: record.status,
-      expected,
-    });
+    // The reason only: the status of a record is told to nobody by a refusal (M-1, BR-18).
+    refuseNotAttachable({ reason: 'STATUS' });
 }
 
 /** An entry is merged into an entry of its own register only: a case is in one register at a time (BR-03). */
@@ -77,10 +74,7 @@ export function assertSameRegister(
   target: { register: StayRegisterKind },
 ): void {
   if (source.register !== target.register)
-    refuseNotAttachable({
-      reason: 'REGISTER',
-      register: target.register,
-    });
+    refuseNotAttachable({ reason: 'REGISTER' });
 }
 
 // ── The shared cells (BR-34) ────────────────────────────────────────────────────────────────────────────────────

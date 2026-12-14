@@ -39,11 +39,8 @@ describe('assertAttachableStatus, assertSameRegister', () => {
     expect(error.getResponse().code).toBe(
       STAY_ERROR.LINK_RECORD_NOT_ATTACHABLE,
     );
-    expect(error.getResponse().details[0]).toEqual({
-      reason: 'STATUS',
-      status: 'TAM_DINH_CHI',
-      expected: 'DINH_CHI',
-    });
+    // The reason only: the status of the record is not told by a refusal (M-1).
+    expect(error.getResponse().details[0]).toEqual({ reason: 'STATUS' });
   });
 
   it('takes the record in the right status, and refuses a register that takes no record of the kind', () => {
@@ -74,10 +71,7 @@ describe('assertAttachableStatus, assertSameRegister', () => {
         { register: 'DISCONTINUATION' },
       ),
     );
-    expect(error.getResponse().details[0]).toMatchObject({
-      reason: 'REGISTER',
-      register: 'DISCONTINUATION',
-    });
+    expect(error.getResponse().details[0]).toEqual({ reason: 'REGISTER' });
   });
 });
 

@@ -43,7 +43,7 @@ import {
   STAY_HISTORY_MAX,
   type StayHistoryItem,
 } from './stay-history';
-import { STAY_ERROR } from './stay-register.codes';
+import { STAY_CHANGE_KIND, STAY_ERROR } from './stay-register.codes';
 import { StayRuleError } from './stay-errors';
 import { reviewOverdueCutoff } from './stay-review.rules';
 import { readStaySettings, type StaySettings } from './stay-settings';
@@ -1314,6 +1314,72 @@ export class StayEntryQueryService {
   }
 
   /**
+   * The ids the history of `entry` may name as `duplicateOf` for this reader: the same rule as `duplicatesOf`: an entry
+   * the reader reads, when they read the decision cells of both it and `entry` (BR-18, BR-15). Asked at read time, since
+   * the row keeps the ids of the entries the CREATOR could not be told of, which says nothing of the reader.
+   */
+  private async readableDuplicates(
+    reader: StayReader,
+    entry: { id: string; register: StayRegisterKind; caseId: string | null },
+    rows: readonly { newValue: unknown }[],
+  ): Promise<Set<string>> {
+    const named = new Set<string>();
+    for (const { newValue } of rows) {
+      const ids = (newValue as { duplicateOf?: unknown } | null)?.duplicateOf;
+      if (Array.isArray(ids))
+        for (const id of ids) if (typeof id === 'string') named.add(id);
+    }
+    if (named.size === 0) return new Set();
+    const others = await this.prisma.stayEntry.findMany({
+      where: {
+        AND: [
+          { id: { in: [...named] }, register: entry.register },
+          await stayReadWhere(this.prisma, reader, entry.register),
+        ],
+      },
+      select: { id: true, caseId: true },
+    });
+    const mask = await stayCaseMask(this.prisma, reader.id, entry.register, [
+      entry.caseId,
+      ...others.map((other) => other.caseId),
+    ]);
+    const hidesMatch = (caseId: string | null) =>
+      DUPLICATE_CELLS.some((cell) => mask.hides(caseId, cell));
+    if (hidesMatch(entry.caseId)) return new Set();
+    return new Set(
+      others.filter((other) => !hidesMatch(other.caseId)).map((o) => o.id),
+    );
+  }
+
+  /**
+   * The ids of the entries on the other side of a merge that this reader may be told of: those they read (BR-18). The row
+   * of a merge keeps the id and the code of the other entry, which says nothing of what the reader may know.
+   */
+  private async readablePartners(
+    reader: StayReader,
+    entry: { register: StayRegisterKind },
+    rows: readonly { kind: string; newValue: unknown }[],
+  ): Promise<Set<string>> {
+    const named = new Set<string>();
+    for (const { kind, newValue } of rows) {
+      const id = (newValue as { entryId?: unknown } | null)?.entryId;
+      if (kind === STAY_CHANGE_KIND.MERGE && typeof id === 'string')
+        named.add(id);
+    }
+    if (named.size === 0) return new Set();
+    const readable = await this.prisma.stayEntry.findMany({
+      where: {
+        AND: [
+          { id: { in: [...named] } },
+          await stayReadWhere(this.prisma, reader, entry.register),
+        ],
+      },
+      select: { id: true },
+    });
+    return new Set(readable.map((other) => other.id));
+  }
+
+  /**
    * The history of one entry, newest first (AC-21, AC-78): one row per change of `StayEntryChange`, with the person and
    * the time. `ENTRY_NOT_FOUND` when the entry is not there or not for this person to read, as its detail. The cells the
    * case policy hides from this person are blank in it, and no row carries a name (`presentHistoryRow`).
@@ -1353,53 +1419,17 @@ export class StayEntryQueryService {
     });
     const shown = rows.slice(0, STAY_HISTORY_MAX);
     const duplicates = await this.readableDuplicates(reader, entry, shown);
+    const partners = await this.readablePartners(reader, entry, shown);
     return {
       items: shown.map((row) =>
         presentHistoryRow(
           row,
           (cell) => mask.hides(entry.caseId, cell),
           duplicates,
+          partners,
         ),
       ),
       truncated: rows.length > STAY_HISTORY_MAX,
     };
-  }
-
-  /**
-   * The ids the history of `entry` may name as `duplicateOf` for this reader: the same rule as `duplicatesOf`: an entry
-   * the reader reads, when they read the decision cells of both it and `entry` (BR-18, BR-15). Asked at read time, since
-   * the row keeps the ids of the entries the CREATOR could not be told of, which says nothing of the reader.
-   */
-  private async readableDuplicates(
-    reader: StayReader,
-    entry: { id: string; register: StayRegisterKind; caseId: string | null },
-    rows: readonly { newValue: unknown }[],
-  ): Promise<Set<string>> {
-    const named = new Set<string>();
-    for (const { newValue } of rows) {
-      const ids = (newValue as { duplicateOf?: unknown } | null)?.duplicateOf;
-      if (Array.isArray(ids))
-        for (const id of ids) if (typeof id === 'string') named.add(id);
-    }
-    if (named.size === 0) return new Set();
-    const others = await this.prisma.stayEntry.findMany({
-      where: {
-        AND: [
-          { id: { in: [...named] }, register: entry.register },
-          await stayReadWhere(this.prisma, reader, entry.register),
-        ],
-      },
-      select: { id: true, caseId: true },
-    });
-    const mask = await stayCaseMask(this.prisma, reader.id, entry.register, [
-      entry.caseId,
-      ...others.map((other) => other.caseId),
-    ]);
-    const hidesMatch = (caseId: string | null) =>
-      DUPLICATE_CELLS.some((cell) => mask.hides(caseId, cell));
-    if (hidesMatch(entry.caseId)) return new Set();
-    return new Set(
-      others.filter((other) => !hidesMatch(other.caseId)).map((o) => o.id),
-    );
   }
 }
