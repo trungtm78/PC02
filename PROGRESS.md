@@ -1,9 +1,9 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T07:01+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 54/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: sửa review Task 51, chuẩn bị UAT mốc 1
+Cập nhật: 2026-12-14T07:11+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 54/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: sửa review Task 51, chuẩn bị UAT mốc 1
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
-Quyết định thay blocker chờ duyệt: 3 | Giả định nghiệp vụ chờ duyệt: 7
+Quyết định thay blocker chờ duyệt: 4 | Giả định nghiệp vụ chờ duyệt: 7
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
 
@@ -57,6 +57,7 @@ File liên quan: `PLAN.md` (Task 1), `backend/src/incidents/incidents.service.ts
 | QĐ-1 | Đường cơ sở AC-R09: `incidents-handoff.integration.spec.ts` đòi CSDL ở cổng 55441 (Windows loại trừ dải này) và không nằm trong Database Gate; chạy bản sao tạm trên cổng 5433: 15 đạt, 1 đỏ (`Case form: audit lỗi rollback…` nhận 403 `Case read permission required` thay vì 400) trên mã CHƯA sửa | Chạy nguyên bản (không chạy được), bản sao tạm (1 đỏ có sẵn); cấp thêm `read:Case` trong bản sao vẫn 403 | Ghi nhận đỏ có sẵn, KHÔNG sửa spec/mã ở Task 6; AC-R09 dùng 15 ca đạt + `incidents-prosecution-integrity.spec.ts` (35 đạt) làm đường cơ sở, ca đỏ theo dõi riêng; xem lại khi làm Task 100 (hồi quy luồng chuyển hồ sơ) | AC-R09, Task 6, Task 100 | Thấp-vừa: luồng khởi tố qua form Vụ án chưa có đường cơ sở tự động | Sửa fixture/spec rồi thêm vào Database Gate |
 | QĐ-2 | Task 108: `POST /legacy-migration/commit` (chỉ ADMIN) ghi `TAM_DINH_CHI` cho Vụ việc (`legacy-migration.service.ts:316,322`), as-is H14 chỉ kể CLI | Xếp vào ngoại lệ di trú của BR-40 (cùng loại với CLI); không đóng đường này vì dữ liệu hệ cũ cần nạp | Giữ ngoại lệ di trú, cổng Task 15/113 có allow-list nêu đúng hai đường (CLI + HTTP), runbook đối soát nhắc cả HTTP | Task 15, 113, runbook đối soát | Đóng nhầm thì không nạp được dữ liệu hệ cũ; mở nhầm thì còn một đường lọt vào "một cửa" | Gỡ khỏi allow-list và chặn bằng cổng |
 | QĐ-3 | Task 99: tiêu chí "không còn danh sách trạng thái kết thúc thứ hai trong scheduler/" không đạt theo nghĩa đen: `REMINDER_RESOLVED_STATUSES` (deadline.scheduler.ts) lệch `TRANG_THAI_KET_THUC`; gộp sẽ đổi nhắc hạn (Vụ án DA_CHUYEN_DON_VI/DA_NHAP_VU_KHAC/CHUYEN_XPHC và Vụ việc DINH_CHI im lặng; Vụ việc PHUC_HOI_NGUON_TIN được nhắc; 9 trạng thái Đơn thư im lặng) | Gộp hai danh sách (đổi hành vi người dùng thấy) | Giữ danh sách riêng, chỉ tách TĐC ra nhóm "tạm dừng" lấy từ `TRANG_THAI_TAM_DINH_CHI`; hành vi mọi trạng thái khác giữ nguyên từng byte (Task 6 đã ghim) | Task 99, AC-R08 | Gộp nhầm làm đổi người nhận nhắc hạn của hồ sơ đã xử lý | Thống nhất định nghĩa "kết thúc" ở một task riêng nếu chủ dự án muốn |
+| QĐ-4 | `check:quick` đỏ ở ca giao diện không thuộc lượt này (`TrackingPage.test.tsx` hết hạn `waitFor`, `configuration-editors.test.tsx` quá 20 giây) khi máy đang chạy nhiều tác tử cùng lúc | Chạy riêng từng tệp: 60/60 và 8/8 đạt; nhánh không sửa màn Theo dõi | Không sửa ca kiểm, không nới hạn; chạy lại toàn bộ trên cây yên ở checkpoint mốc 1, còn đỏ thì điều tra tiếp | Checkpoint M1 | Một lỗi thật bị coi là do tải | Đối chiếu lại ở lượt chạy đầy đủ của mốc 1 |
 
 ## Trạng thái test
 Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend đạt sau sửa) | Patch coverage: — | Test fail: không | Kiểm tra nhanh: `npm run check:quick` đạt 11/12/2026
@@ -72,7 +73,7 @@ Full suite: chưa chạy cho lượt này (lượt gần nhất 03/12: backend �
 # LƯU TRỮ — các lượt trước
 
 # ACTIVE EPIC (16/11/2026): ward assignment requests ("Hồ sơ phân công Công an cấp phường/xã")
-Cập nhật: 2026-12-14T07:01+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 54/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: sửa review Task 51, chuẩn bị UAT mốc 1
+Cập nhật: 2026-12-14T07:11+07:00 | Milestone: M1/13 (26/26 task, đang kiểm mốc) | Task: 54/118 xong (1-32, 34-38, 47-50, 61-64, 75, 79, 80, 93, 99, 108-111); đang làm: sửa review Task 51, chuẩn bị UAT mốc 1
 Spec = TOP section of the plan file `C:\Users\Than Minh Trung\.claude\plans\t-i-m-n-h-nh-danh-twinkling-acorn.md`; inside it the section "SỬA ĐỔI SAU /plan-eng-review (16/11/2026)" WINS over anything above it (decisions A1–A15, Q1–Q2, P1–P2, R1–R8, C1–C8; order PR 0–8; tasks T1–T14). Requirement files: `docs/Requirements/trinh phân công.xlsx`, `docs/Requirements/YCĐT 1949A CAP.Vườn Lài 321.docx` (folder git-ignored). Protocol: the AUTONOMOUS EXECUTION PROTOCOL the owner pasted 16/11 (no stopping to ask; DoD of 6 points; review + Codex per task; UAT 100% at the end).
 
 ## Milestones
