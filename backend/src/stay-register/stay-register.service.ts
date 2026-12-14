@@ -32,12 +32,14 @@ import {
   VALID_TRANSITIONS,
 } from '../incidents/incidents.constants';
 import { congNgay } from '../incidents/tinh-thoi-han';
+import { PrismaService } from '../prisma/prisma.service';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { alertLevelOf, todayInVietnam } from './alert-level';
 import { STAY_ALERT_PATHS } from './stay-alerts/stay-alert.dispatch';
 import { computeLimitation, type LimitationYears } from './limitation';
 import { stayCellsHiddenFrom } from './stay-case-mask';
 import { nextStayCode } from './stay-entry-code';
+import { stayReadWhere } from './stay-entry-query.service';
 import {
   assertDecisionDateNotFuture,
   assertExpiryFactsNotSent,
@@ -727,24 +729,42 @@ async function expiryReplayOf(
 function activeHolderOf(tx: Tx, opening: EntryOpening) {
   return tx.stayEntry.findFirst({
     where: { ...opening.holds, status: StayEntryStatus.ACTIVE },
-    select: { id: true, code: true },
+    select: { id: true, code: true, register: true },
   });
 }
 
 /**
- * BR-02 refused, leading to the entry that holds the place (the one place that code is raised). The entry is named only
- * when `mayName`: whoever may not read it (BR-18, AC-111) is told that the place is held, not by which entry.
+ * Who is refused: the person, and the service that builds the read policy of the registers. Without the service the
+ * policy cannot be asked, and the refusal then names nothing (the safe answer).
  */
-export function refuseSecondActive(
-  active: {
-    id: string;
-    code: string;
-  },
-  mayName = true,
-): never {
+export interface HolderReader {
+  prisma: PrismaService | undefined;
+  actor: StayActor;
+}
+
+/**
+ * BR-02 refused, leading to the entry that holds the place: THE one way to say "this record already has an entry in
+ * force" (the one place that code is raised). The entry (code, id) is named only to a person who may READ it by the read
+ * policy of its register (`stayReadWhere`; BR-18, AC-111): whoever may not is told the fact, with no detail of the entry.
+ */
+export async function refuseSecondActive(
+  tx: Tx,
+  who: HolderReader,
+  holder: { id: string; code: string; register: StayRegisterKind },
+): Promise<never> {
+  const mayName =
+    who.prisma !== undefined &&
+    (await tx.stayEntry.count({
+      where: {
+        AND: [
+          { id: holder.id },
+          await stayReadWhere(who.prisma, who.actor, holder.register, tx),
+        ],
+      },
+    })) > 0;
   throw new StayRuleError(
     STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
-    mayName ? { entryId: active.id, code: active.code } : {},
+    mayName ? { entryId: holder.id, code: holder.code } : {},
   );
 }
 
@@ -755,6 +775,7 @@ export function refuseSecondActive(
  */
 async function explainUniqueViolation(
   tx: Tx,
+  who: HolderReader,
   opening: EntryOpening,
   requestKey: string | null,
 ): Promise<{ entry: StayEntry; created: false } | null> {
@@ -763,7 +784,7 @@ async function explainUniqueViolation(
     if (sent) return replayOf(sent, opening);
   }
   const active = await activeHolderOf(tx, opening);
-  if (active) refuseSecondActive(active);
+  if (active) await refuseSecondActive(tx, who, active);
   return null;
 }
 
@@ -773,6 +794,7 @@ async function explainUniqueViolation(
  */
 async function openUnderSavepoint(
   tx: Tx,
+  who: HolderReader,
   opening: EntryOpening,
   requestKey: string | null,
   create: () => Promise<StayEntry>,
@@ -785,7 +807,12 @@ async function openUnderSavepoint(
   } catch (error) {
     await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT stay_entry_open');
     if (isUniqueViolation(error)) {
-      const explained = await explainUniqueViolation(tx, opening, requestKey);
+      const explained = await explainUniqueViolation(
+        tx,
+        who,
+        opening,
+        requestKey,
+      );
       if (explained) return explained;
     }
     throw error;
@@ -1071,7 +1098,15 @@ export class StayRegisterService {
     private readonly audit: AuditService,
     private readonly deadlineRules: DeadlineRulesService,
     private readonly deadlineWriter: RecordDeadlineWriter,
+    // The read policy of the registers needs it (a refusal names the holder entry only to a person who may read it).
+    // The application always injects it; a door built without it names no holder, the safe answer.
+    private readonly prisma?: PrismaService,
   ) {}
+
+  /** Who a refusal of BR-02 is told to: the person and the service of the read policy. */
+  private holderReader(actor: StayActor): HolderReader {
+    return { prisma: this.prisma, actor };
+  }
 
   /**
    * Suspends an incident: the row locked, the request key and the stamp compared, one ACTIVE entry per register
@@ -1103,7 +1138,7 @@ export class StayRegisterService {
     input.assertCustody?.(incident);
 
     const active = await activeHolderOf(tx, opening);
-    if (active) refuseSecondActive(active);
+    if (active) await refuseSecondActive(tx, this.holderReader(actor), active);
     assertIncidentTransition(incident.status, IncidentStatus.TAM_DINH_CHI);
 
     const existingEntries = await tx.stayEntry.count({
@@ -1132,15 +1167,20 @@ export class StayRegisterService {
       existingEntries,
     });
 
-    const opened = await openUnderSavepoint(tx, opening, requestKey, () =>
-      this.createSuspensionEntry(tx, {
-        incident,
-        values,
-        sequenceNo,
-        requestKey,
-        actor,
-        now,
-      }),
+    const opened = await openUnderSavepoint(
+      tx,
+      this.holderReader(actor),
+      opening,
+      requestKey,
+      () =>
+        this.createSuspensionEntry(tx, {
+          incident,
+          values,
+          sequenceNo,
+          requestKey,
+          actor,
+          now,
+        }),
     );
     if ('created' in opened) return opened;
     const entry = opened;
@@ -1498,7 +1538,7 @@ export class StayRegisterService {
       if (sent) return replayOf(sent, opening);
     }
     const active = await activeHolderOf(tx, opening);
-    if (active) refuseSecondActive(active);
+    if (active) await refuseSecondActive(tx, this.holderReader(actor), active);
 
     const values = await caseOpeningValues(tx, record, input, now);
     return this.writeCaseOpening(tx, {
@@ -2028,7 +2068,7 @@ export class StayRegisterService {
     assertFieldsFilled({ reason }, ['reason']);
     assertUndoWindow(entry, now, undoRestoreDays);
     const holder = await activeHolderOf(tx, incidentOpening(incident.id));
-    if (holder) refuseSecondActive(holder);
+    if (holder) await refuseSecondActive(tx, this.holderReader(actor), holder);
 
     const endedWith =
       snapshot.action === 'RESTORE' ? snapshot.restoredTo : snapshot.recordedAs;
@@ -2456,7 +2496,7 @@ export class StayRegisterService {
       },
     });
     const active = await activeHolderOf(tx, opening);
-    if (active) refuseSecondActive(active);
+    if (active) await refuseSecondActive(tx, this.holderReader(actor), active);
 
     const opened = await this.writeCaseOpening(tx, {
       opening,
@@ -2533,20 +2573,25 @@ export class StayRegisterService {
     const previousStatus = input.caseRecord.status;
     const previousInvestigationPhase = input.caseRecord.investigationPhase;
 
-    const opened = await openUnderSavepoint(tx, opening, requestKey, () =>
-      this.createCaseEntry(tx, {
-        register,
-        caseId: record.id,
-        record,
-        values,
-        sequenceNo,
-        previousStatus,
-        previousInvestigationPhase,
-        requestKey,
-        previousEntryId,
-        actor,
-        now: input.now,
-      }),
+    const opened = await openUnderSavepoint(
+      tx,
+      this.holderReader(actor),
+      opening,
+      requestKey,
+      () =>
+        this.createCaseEntry(tx, {
+          register,
+          caseId: record.id,
+          record,
+          values,
+          sequenceNo,
+          previousStatus,
+          previousInvestigationPhase,
+          requestKey,
+          previousEntryId,
+          actor,
+          now: input.now,
+        }),
     );
     if ('created' in opened) return opened;
     const entry = opened;

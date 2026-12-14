@@ -224,6 +224,29 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
     id.otherTeam = (
       await db.team.create({ data: { code: `${tag}-U`, name: `${tag} Tổ 2` } })
     ).id;
+    // A refusal names the entry that holds a record's place only to a person who may READ it (BR-18): the officer of
+    // this suite reads the registers and the records, within the team that holds them.
+    await db.userTeam.create({
+      data: { userId: id.officer, teamId: id.team },
+    });
+    for (const [action, subject] of [
+      ['read', 'SuspensionEntry'],
+      ['read', 'DiscontinuationEntry'],
+      ['read', 'Case'],
+      ['read', 'Incident'],
+    ])
+      await db.rolePermission.create({
+        data: {
+          roleId: role.id,
+          permissionId: (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id,
+        },
+      });
     id.crime = (
       await db.crime.create({
         data: {
@@ -259,6 +282,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       audit,
       deadlineRules,
       new RecordDeadlineWriter(db as never, {} as never),
+      db as never,
     );
   });
 
@@ -301,6 +325,12 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       });
       await db.incident.deleteMany({ where: { id: { in: mine } } });
       await db.crime.deleteMany({ where: { code: { startsWith: tag } } });
+      await db.userTeam.deleteMany({
+        where: { team: { code: { startsWith: tag } } },
+      });
+      await db.rolePermission.deleteMany({
+        where: { role: { name: { startsWith: tag } } },
+      });
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
       await db.role.deleteMany({ where: { name: { startsWith: tag } } });
@@ -677,6 +707,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
           recordKind: 'INCIDENT',
           incidentId,
           source: 'LEGACY',
+          assignedTeamId: id.team,
           everLinked: true,
         },
       });
@@ -1239,9 +1270,9 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
       const otherWriter = () =>
         scratch.pg
           .query(
-            `INSERT INTO stay_entries (id, code, register, "recordKind", "incidentId", source, status, "updatedAt")
-             VALUES ($1, $1, 'SUSPENSION', 'INCIDENT', $2, 'LEGACY', 'ACTIVE', now())`,
-            [otherCode, incidentId],
+            `INSERT INTO stay_entries (id, code, register, "recordKind", "incidentId", source, status, "assignedTeamId", "updatedAt")
+             VALUES ($1, $1, 'SUSPENSION', 'INCIDENT', $2, 'LEGACY', 'ACTIVE', $3, now())`,
+            [otherCode, incidentId, id.team],
           )
           .then(() => undefined);
       const counterBefore = await counterOfOwnYear();

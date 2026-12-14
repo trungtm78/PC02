@@ -521,6 +521,8 @@ run(
       permissions = await ensurePermissions(scratch, [
         'read:Case',
         'edit:Case',
+        'read:SuspensionEntry',
+        'read:DiscontinuationEntry',
         'operate:CaseGovernance',
         'review:CaseGovernance',
         'publish:CaseGovernance',
@@ -566,7 +568,14 @@ run(
         });
         return user.id;
       };
-      const caseKeys = ['read:Case', 'edit:Case'];
+      // A refusal names the entry that holds a case's place only to a person who may READ it (BR-18): everybody of this
+      // suite reads the registers, within the team that holds the cases.
+      const caseKeys = [
+        'read:Case',
+        'edit:Case',
+        'read:SuspensionEntry',
+        'read:DiscontinuationEntry',
+      ];
       id.author = await actor('author', [
         ...caseKeys,
         'operate:CaseGovernance',
@@ -605,6 +614,7 @@ run(
           audit,
           new DeadlineRulesService(db as never, audit, {} as never),
           new RecordDeadlineWriter(db as never, {} as never),
+          db as never,
         ),
         new StayLimitationService(audit),
       );

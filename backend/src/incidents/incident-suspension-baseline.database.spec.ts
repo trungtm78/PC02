@@ -188,6 +188,29 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
     await db.userTeam.create({
       data: { userId: id.investigator, teamId: id.team },
     });
+    // A refusal names the entry that holds a record's place only to a person who may READ it (BR-18): the officer of
+    // this suite reads the registers and the records, within the team that holds them.
+    await db.userTeam.create({
+      data: { userId: id.officer, teamId: id.team },
+    });
+    for (const [action, subject] of [
+      ['read', 'SuspensionEntry'],
+      ['read', 'DiscontinuationEntry'],
+      ['read', 'Case'],
+      ['read', 'Incident'],
+    ])
+      await db.rolePermission.create({
+        data: {
+          roleId: role.id,
+          permissionId: (
+            await db.permission.upsert({
+              where: { action_subject: { action, subject } },
+              update: {},
+              create: { action, subject },
+            })
+          ).id,
+        },
+      });
     // The deadline after a restoration is the versioned rule's (BR-30): the suite holds the shared turn on the active
     // version and adds its own, 30 days as the seed makes it, so that no other suite's version decides the answer.
     await ownActiveDeadlineRules(scratch, tag, { THOI_HAN_PHUC_HOI: 30 });
@@ -221,6 +244,7 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
         audit,
         deadlineRules,
         new RecordDeadlineWriter(db as never, {} as never),
+        db as never,
       ),
     );
   });
@@ -265,6 +289,9 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
       }
       await db.userTeam.deleteMany({
         where: { team: { code: { startsWith: tag } } },
+      });
+      await db.rolePermission.deleteMany({
+        where: { role: { name: { startsWith: tag } } },
       });
       await db.team.deleteMany({ where: { code: { startsWith: tag } } });
       await db.user.deleteMany({ where: { username: { startsWith: tag } } });
@@ -564,6 +591,7 @@ run('IncidentsService.updateStatus around suspension, on PostgreSQL', () => {
             recordKind: 'INCIDENT',
             incidentId,
             source: StaySource.MANUAL,
+            assignedTeamId: id.team,
             everLinked: true,
           },
         });

@@ -167,6 +167,27 @@ run(
         })
       ).id;
       await db.userTeam.create({ data: { userId: id.keeper, teamId: id.B } });
+      // A refusal names the entry that holds a record's place only to a person who may READ it (BR-18): the officer of
+      // this suite reads the registers and the records, within the team that holds them.
+      await db.userTeam.create({ data: { userId: id.officer, teamId: id.A } });
+      for (const [action, subject] of [
+        ['read', 'SuspensionEntry'],
+        ['read', 'DiscontinuationEntry'],
+        ['read', 'Case'],
+        ['read', 'Incident'],
+      ])
+        await db.rolePermission.create({
+          data: {
+            roleId: role.id,
+            permissionId: (
+              await db.permission.upsert({
+                where: { action_subject: { action, subject } },
+                update: {},
+                create: { action, subject },
+              })
+            ).id,
+          },
+        });
       id.fileStatus = (
         await db.directory.create({
           data: {
@@ -224,6 +245,7 @@ run(
           audit,
           deadlineRules,
           new RecordDeadlineWriter(db as never, {} as never),
+          db as never,
         ),
       );
     });
@@ -268,6 +290,9 @@ run(
         }
         await db.userTeam.deleteMany({
           where: { team: { code: { startsWith: tag } } },
+        });
+        await db.rolePermission.deleteMany({
+          where: { role: { name: { startsWith: tag } } },
         });
         await db.team.deleteMany({ where: { code: { startsWith: tag } } });
         await db.user.deleteMany({ where: { username: { startsWith: tag } } });

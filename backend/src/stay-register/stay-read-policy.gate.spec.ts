@@ -295,6 +295,161 @@ const key = (site: Site) => `${site.file}::${site.fn}`;
 const exemptionKeyOf = (site: Site): string | undefined =>
   [key(site), `${site.file}::*`].find((candidate) => candidate in EXEMPT);
 
+/**
+ * THE one way to say "the record already has an entry in force" (BR-02 refused, BR-18, AC-111): `refuseSecondActive`,
+ * which names the holder entry only to a person who may READ it. A command that raised the code by hand would name the
+ * holder to anybody, and a call whose promise is not awaited would not refuse at all.
+ */
+interface RefusalFault {
+  file: string;
+  line: number;
+  fault: string;
+}
+const REFUSAL_HELPER = 'refuseSecondActive';
+const REFUSAL_CODE = 'RECORD_ALREADY_IN_REGISTER';
+const REFUSAL_WIRE = 'STAY_RECORD_ALREADY_IN_REGISTER';
+
+function scanRefusals(
+  file: string,
+  source: string,
+): { calls: number; definitions: number; faults: RefusalFault[] } {
+  const sf = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const lineOf = (node: ts.Node) =>
+    sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const faults: RefusalFault[] = [];
+  let calls = 0;
+  let definitions = 0;
+  const insideHelper = (node: ts.Node): boolean => {
+    for (let n: ts.Node | undefined = node.parent; n; n = n.parent)
+      if (ts.isFunctionDeclaration(n) && n.name?.text === REFUSAL_HELPER)
+        return true;
+    return false;
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === REFUSAL_HELPER) {
+      definitions += 1;
+      if (!/\bstayReadWhere\b/.test(node.getText(sf)))
+        faults.push({
+          file,
+          line: lineOf(node),
+          fault: 'the helper does not ask the read policy',
+        });
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === REFUSAL_HELPER
+    ) {
+      calls += 1;
+      if (
+        !ts.isAwaitExpression(node.parent) &&
+        !ts.isReturnStatement(node.parent)
+      )
+        faults.push({
+          file,
+          line: lineOf(node),
+          fault: 'the refusal is not awaited, so it would not refuse',
+        });
+    }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === REFUSAL_CODE &&
+      !insideHelper(node)
+    )
+      faults.push({
+        file,
+        line: lineOf(node),
+        fault: 'raises the code by hand instead of through the helper',
+      });
+    if (ts.isStringLiteralLike(node) && node.text === REFUSAL_WIRE)
+      faults.push({
+        file,
+        line: lineOf(node),
+        fault: 'spells the wire code by hand',
+      });
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { calls, definitions, faults };
+}
+
+describe('the refusal of BR-02 goes through the one helper that reads the policy (Lane W, BR-18, AC-111)', () => {
+  const real = sourceFiles(ROOT)
+    // The table of the codes defines the code; it is the one place that may spell it.
+    .filter((file) => relative(file) !== 'stay-register.codes.ts')
+    .map((file) => ({
+      file: relative(file),
+      ...scanRefusals(relative(file), fs.readFileSync(file, 'utf8')),
+    }));
+
+  it('finds the helper and every command that refuses with it (the gate is not green by being empty)', () => {
+    expect(real.reduce((sum, r) => sum + r.definitions, 0)).toBe(1);
+    // Suspend an incident, the race after the check, open for case, undo an ending, move to the other register, attach.
+    expect(real.reduce((sum, r) => sum + r.calls, 0)).toBeGreaterThanOrEqual(6);
+    expect(
+      real.find((r) => r.file === 'stay-link.service.ts')?.calls,
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it('no command raises the code by hand, none forgets to await the refusal, and the helper asks the policy', () => {
+    expect(real.flatMap((r) => r.faults)).toEqual([]);
+  });
+
+  describe('seeded faults', () => {
+    const helper = (body: string) =>
+      `export async function refuseSecondActive(tx: any) { ${body} }`;
+    const faultsOf = (source: string) =>
+      scanRefusals('fixture.ts', source).faults.map((f) => f.fault);
+
+    it('a command that throws the code by hand is red', () => {
+      expect(
+        faultsOf(
+          `function f(active: any) { throw new StayRuleError(STAY_ERROR.RECORD_ALREADY_IN_REGISTER, { entryId: active.id }); }`,
+        ),
+      ).toEqual(['raises the code by hand instead of through the helper']);
+    });
+
+    it('the wire code spelled by hand is red', () => {
+      expect(
+        faultsOf(`const code = 'STAY_RECORD_ALREADY_IN_REGISTER';`),
+      ).toEqual(['spells the wire code by hand']);
+    });
+
+    it('a call that is not awaited is red', () => {
+      expect(
+        faultsOf(
+          `${helper('await stayReadWhere(tx); throw new Error(STAY_ERROR.RECORD_ALREADY_IN_REGISTER);')}
+           async function f(tx: any, h: any) { refuseSecondActive(tx, h); }`,
+        ),
+      ).toEqual(['the refusal is not awaited, so it would not refuse']);
+    });
+
+    it('a helper that does not ask the read policy is red', () => {
+      expect(
+        faultsOf(
+          helper('throw new Error(STAY_ERROR.RECORD_ALREADY_IN_REGISTER);'),
+        ),
+      ).toEqual(['the helper does not ask the read policy']);
+    });
+
+    it('the helper that asks the policy and a command that awaits it are green', () => {
+      expect(
+        faultsOf(
+          `${helper('await stayReadWhere(tx); throw new Error(STAY_ERROR.RECORD_ALREADY_IN_REGISTER);')}
+           async function f(tx: any, h: any) { await refuseSecondActive(tx, h); }
+           async function g(tx: any, h: any) { return refuseSecondActive(tx, h); }`,
+        ),
+      ).toEqual([]);
+    });
+  });
+});
+
 describe('the read-policy gate (Task 118)', () => {
   const sites = realSites();
 

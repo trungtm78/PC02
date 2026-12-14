@@ -553,21 +553,11 @@ export class StayLinkService {
   ): Promise<AttachStayEntryResult> {
     const holder = await tx.stayEntry.findFirst({
       where: { ...keyOf(host), status: StayEntryStatus.ACTIVE },
-      select: { id: true, code: true },
+      select: { id: true, code: true, register: true },
     });
-    if (holder) {
-      // BR-18: the refusal leads to the entry that holds the record's place only when the person may read that entry.
-      const mayRead =
-        (await tx.stayEntry.count({
-          where: {
-            AND: [
-              { id: holder.id },
-              await stayReadWhere(this.prisma, actor, entry.register, tx),
-            ],
-          },
-        })) > 0;
-      refuseSecondActive(holder, mayRead);
-    }
+    // BR-18: the refusal names the entry that holds the record's place only to a person who may read that entry.
+    if (holder)
+      await refuseSecondActive(tx, { prisma: this.prisma, actor }, holder);
 
     const previousStatus = await this.statusBefore(tx, host);
     const shared = sharedValuesOnAttach(
