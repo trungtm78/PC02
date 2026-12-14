@@ -16,6 +16,7 @@ import {
   ConflictException,
   ForbiddenException,
   InternalServerErrorException,
+  Logger,
   Optional,
 } from '@nestjs/common';
 import {
@@ -337,9 +338,23 @@ function takeColumn<T>(
  * them, nothing else does. A body that still carries them (an old screen sends every column back) is not refused, it
  * is saved without them. An edit that moves the status is judged by `planStayMove`, which takes the cells it needs.
  */
-function leaveOutRegisterColumns(data: Prisma.CaseUncheckedUpdateInput): void {
-  for (const column of CASE_REGISTER_COLUMNS)
+export function leaveOutRegisterColumns(
+  data: Prisma.CaseUncheckedUpdateInput,
+): string[] {
+  const left: string[] = [];
+  for (const column of CASE_REGISTER_COLUMNS) {
+    if (column in data) left.push(column);
     delete (data as Record<string, unknown>)[column];
+  }
+  return left;
+}
+
+/** The log line of an edit saved without columns of the register: their NAMES, never a value (M-9, BR-24). */
+export function registerColumnsLeftOutMessage(
+  caseId: string,
+  columns: readonly string[],
+): string {
+  return `Edit of case ${caseId} saved without the columns of the register: ${columns.join(', ')}`;
 }
 
 // ─── UTDT pure helpers (exported for testing) ────────────────────────────────
@@ -594,6 +609,8 @@ export type DongDanhSachVuAn = Prisma.CaseGetPayload<{
 
 @Injectable()
 export class CasesService {
+  private readonly logger = new Logger(CasesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -3703,8 +3720,12 @@ export class CasesService {
         updateData.metadata = custom.metadata as JsonInput;
         updateData.fieldDefinitionVersionId = custom.fieldDefinitionVersionId;
         // After the governed-columns check above, which still tells an adopted case from a change it may not make.
-        if (dto.status === undefined || dto.status === currentCase.status)
-          leaveOutRegisterColumns(updateData);
+        if (dto.status === undefined || dto.status === currentCase.status) {
+          const left = leaveOutRegisterColumns(updateData);
+          // An old screen sends every column back: said once in the log, so that a client that writes them is found (M-9).
+          if (left.length > 0)
+            this.logger.warn(registerColumnsLeftOutMessage(id, left));
+        }
         const stayMove = await this.planStayMove(
           tx,
           currentCase,
