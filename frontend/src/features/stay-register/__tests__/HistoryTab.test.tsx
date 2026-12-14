@@ -131,6 +131,14 @@ describe('HistoryTab', () => {
     expect(texts.join(' ')).not.toMatch(/null|undefined/);
   });
 
+  it('words the seriousness of the offence, never its code', async () => {
+    answer([item({ field: 'severity', oldValue: 'NGHIEM_TRONG', newValue: 'RAT_NGHIEM_TRONG' })]);
+    show();
+    const [text] = await rows();
+    expect(text).toContain('Nghiêm trọng → Rất nghiêm trọng');
+    expect(text).not.toMatch(/NGHIEM_TRONG/);
+  });
+
   it('tells that a cell kept as an id or a list of codes changed, and never shows the id', async () => {
     answer([
       item({ field: 'assignedTeamId', oldValue: 'cm0abcdefghijk1', newValue: 'cm0abcdefghijk2' }),

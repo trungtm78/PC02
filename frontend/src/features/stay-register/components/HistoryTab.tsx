@@ -12,6 +12,7 @@ import { formatVNDate, formatVNDateTime } from '@/lib/dates';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterHistory as T } from '@/locales/stayRegisterHistory.vi';
 import type { StayRegisterKind } from '@/shared/enums/generated';
+import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
 import {
   STAY_HISTORY_MAX,
   STAY_HISTORY_QUERY_KEYS,
@@ -57,6 +58,7 @@ function valueText(field: string, value: unknown): string {
   if (typeof value !== 'string') return T.changedWithoutValue;
   if (field === 'limitationMode') return (T.limitationModes as Record<string, string>)[value] ?? T.changedWithoutValue;
   if (field === 'status') return (L.status as Record<string, string>)[value] ?? T.changedWithoutValue;
+  if (field === 'severity') return (CAP_DO_TOI_PHAM_LABEL as Record<string, string>)[value] ?? T.changedWithoutValue;
   return DAY.test(value) ? formatVNDate(value) : value;
 }
 
