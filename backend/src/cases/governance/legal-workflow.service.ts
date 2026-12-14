@@ -64,7 +64,10 @@ import {
   planLegalAction,
   type LegalActionPlan,
 } from './legal-action.validation';
-import { StayRegisterService } from '../../stay-register/stay-register.service';
+import {
+  refuseSecondActive,
+  StayRegisterService,
+} from '../../stay-register/stay-register.service';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
 import { assertExpiryFactsNotSent } from '../../stay-register/stay-entry.rules';
 type Tx = Prisma.TransactionClient;
@@ -935,6 +938,7 @@ export class LegalWorkflowService {
         const row = await this.load(tx, caseId, id, dto);
         if (row.authorId !== actor.actorId || row.status !== 'DRAFT')
           throw new ForbiddenException('Author draft required');
+        await this.refuseSecondSuspension(tx, caseId, row.actionCode, actor);
         const { plan } = await this.readiness(tx, caseRecord, row, actor);
         // What the register would refuse at execution is refused now, before two people have approved it.
         await this.checkStayRegister(tx, caseRecord, plan, id, actor);
@@ -1368,6 +1372,33 @@ export class LegalWorkflowService {
    * limitation), so a request it would refuse is refused at submission with the field, not stuck after the approval.
    * Nothing it writes survives: no entry, no code number, no audit line. Execution still runs the door for real.
    */
+  /**
+   * AC-98: suspending a case that already has a suspension in force is refused as the register refuses it, naming the
+   * entry to who may read it. Asked before the state of the case is judged, which would only say that it does not fit.
+   */
+  private async refuseSecondSuspension(
+    tx: Tx,
+    caseId: string,
+    actionCode: string,
+    actor: ActorContext,
+  ): Promise<void> {
+    if (!actionCode.startsWith('SUSPEND_')) return;
+    const inForce = await tx.stayEntry.findFirst({
+      where: {
+        caseId,
+        register: StayRegisterKind.SUSPENSION,
+        status: 'ACTIVE',
+      },
+      select: { id: true, code: true, register: true },
+    });
+    if (inForce)
+      await refuseSecondActive(
+        tx,
+        { prisma: this.prisma, actor: { id: actor.actorId } },
+        inForce,
+      );
+  }
+
   private async checkStayRegister(
     tx: Tx,
     caseRecord: Case,

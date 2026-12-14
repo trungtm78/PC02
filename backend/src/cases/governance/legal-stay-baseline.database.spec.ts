@@ -3075,6 +3075,26 @@ run(
           expect(await footprint(caseId)).toEqual(written);
           expect((await requestOf(requestId)).status).toBe('DRAFT');
         });
+
+        // The state of a case in the register is "Tạm đình chỉ": the refusal must still be the register's, with the entry.
+        it('SUSPEND_* on a case that IS suspended is refused with the entry in force, not with the state of the case (AC-98)', async () => {
+          const { caseId, documentId, target } = await suspendedCase();
+          const entry = await suspensionEntry(caseId);
+          const requestId = await draft(
+            caseId,
+            documentId,
+            'SUSPEND_INITIAL',
+            target.caseId,
+          );
+          const written = await footprint(caseId);
+
+          expect(await refusal(submit(caseId, requestId))).toEqual({
+            code: STAY_ERROR.RECORD_ALREADY_IN_REGISTER,
+            details: [{ entryId: entry.id, code: entry.code }],
+          });
+          expect(await footprint(caseId)).toEqual(written);
+          expect((await requestOf(requestId)).status).toBe('DRAFT');
+        });
       });
 
       describe('the draft the register hands to a case under legal actions (Task 42, AC-41, AC-43)', () => {

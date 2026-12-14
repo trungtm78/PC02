@@ -260,6 +260,8 @@ const EXEMPT: Record<string, string> = {
     'Finds the entry of the time before; its only caller, `openingSuggestions`, tells it to the person only when that entry passes `stayReadWhere` (found by Task 118: it used to tell it without the check).',
   'stay-link.service.ts::StayLinkService.writeAttachment':
     'Looks for a second entry in force on the record the entry is attached to, to refuse (BR-02); a write path; the refusal names the holder only to a person who may read it (`stayReadWhere`, Task 118).',
+  'stay-link.service.ts::StayLinkService.compare':
+    'Reads the names behind the unit, officer and crime of the two entries the comparison has just read under `reachableEntry`; the name of a target cell the person may not read is left out.',
   'stay-link.service.ts::StayLinkService.merge':
     'Finds the entry in force the merge folds into, to lock it; the target is then read with `reachableEntry` (the read policy and the reach of the change) before anything is done or said.',
   'stay-link.service.ts::StayLinkService.targetOf':
