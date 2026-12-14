@@ -3637,6 +3637,9 @@ export class CasesService {
         );
         updateData.metadata = custom.metadata as JsonInput;
         updateData.fieldDefinitionVersionId = custom.fieldDefinitionVersionId;
+        // After the governed-columns check above, which still tells an adopted case from a change it may not make.
+        if (dto.status === undefined || dto.status === currentCase.status)
+          leaveOutRegisterColumns(updateData);
         const stayMove = await this.planStayMove(
           tx,
           currentCase,
@@ -3702,9 +3705,6 @@ export class CasesService {
             tx,
             { kind: StayRecordKind.CASE, id },
             {
-        // After the governed-columns check above, which still tells an adopted case from a change it may not make.
-        if (dto.status === undefined || dto.status === currentCase.status)
-          leaveOutRegisterColumns(updateData);
               id: actorId,
               ipAddress: meta?.ipAddress,
               userAgent: meta?.userAgent,
