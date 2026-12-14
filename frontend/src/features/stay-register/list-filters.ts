@@ -10,14 +10,16 @@
  * old address narrows less, it never turns the list into a failure.
  */
 import { createListFilterRegistry, type FilterField } from '@/features/_shared/list-filters/registry';
+import { stayDiscontinuation as D } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayAlertLevel, StayEntryStatus, StayReviewPeriod, StaySource } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
-import type { StayListFilters } from './types';
+import { STAY_LIMITATION_STATES, type StayListFilters } from './types';
 
 const SEVERAL = [
   'status',
   'alertLevel',
+  'limitationState',
   'severity',
   'crimeId',
   'assignedTeamId',
@@ -50,6 +52,8 @@ const MAX_VALUES = 200;
 const MAX_ID_LENGTH = 64;
 
 const F = L.list.filters;
+/** The label of each box: the discontinuation register's own box is worded in its own file. */
+const LABELS = { ...F.labels, limitationState: D.filters.limitationState };
 
 const wordsOf = <T extends string>(codes: Record<string, T>, words: Record<T, string>) =>
   Object.values(codes).map((value) => ({ value, label: words[value] }));
@@ -58,6 +62,7 @@ const wordsOf = <T extends string>(codes: Record<string, T>, words: Record<T, st
 const CODES: Partial<Record<Several, { value: string; label: string }[]>> = {
   status: wordsOf(StayEntryStatus, L.status),
   alertLevel: wordsOf(StayAlertLevel, F.alertLevels),
+  limitationState: STAY_LIMITATION_STATES.map((value) => ({ value, label: D.filters.limitationStates[value] })),
   severity: [...CAP_DO_TOI_PHAM_OPTIONS],
   source: wordsOf(StaySource, F.sources),
   lastReviewPeriod: wordsOf(StayReviewPeriod, F.reviewPeriods),
@@ -72,7 +77,7 @@ type Field = FilterField<StayFilterValue>;
 
 const field = (key: Field['key'], type: Field['type'], urlKey: string, testid: string, options?: Field['options']) => ({
   key,
-  label: F.labels[key],
+  label: LABELS[key],
   type,
   urlKey,
   testid,
@@ -108,6 +113,18 @@ export const STAY_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().reg
   field('noTeam', 'fkSelect', 'chua_co_don_vi', 'filter-chua-co-don-vi', yesNo(F.yes, F.no)),
   field('reviewOverdue', 'fkSelect', 'qua_ky_ra_soat', 'filter-qua-ky-ra-soat', yesNo(F.yes, F.no)),
 ]);
+
+/**
+ * The panel of the discontinuation register (S-03): the boxes of the suspension register's, with the words of the
+ * limitation in the place of the alert level, and without "Quá kỳ rà soát" — this register has neither a level nor a
+ * review flag (BR-29). One list of fields, so a box added to the first is in the second.
+ */
+export const DISCONTINUATION_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().registerMany(
+  STAY_LIST_FILTERS.all().flatMap((box) => {
+    if (box.key === 'alertLevel') return [several('limitationState', 'thoi_hieu', 'filter-thoi-hieu')];
+    return box.key === 'reviewOverdue' ? [] : [box];
+  }),
+);
 
 /** A day of the calendar written `YYYY-MM-DD` (31/02 is not one). */
 function isDay(value: string | undefined): value is string {

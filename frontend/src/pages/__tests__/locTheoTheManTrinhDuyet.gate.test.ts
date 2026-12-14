@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import danhMuc from '../admin/MasterClassPage.tsx?raw';
 import soTamDinhChi from '../stay-register/SuspensionRegisterListPage.tsx?raw';
+import { discontinuationScreenSource } from './registerScreenSource';
 
 /**
  * CỔNG: 1 màn tải hết dòng về rồi lọc tại chỗ đều tìm bằng ô thẻ (`useLocTheoThe`), cùng ngữ
@@ -145,6 +146,14 @@ describe('GATE tìm kiếm — 1 màn lọc phía trình duyệt', () => {
     expect(coOThe(soTamDinhChi)).toBe(true);
     expect(dungHook(soTamDinhChi)).toBe(false);
     expect(locTuHook(soTamDinhChi)).toBe(false);
+  });
+
+  it('Sổ đình chỉ (same shared view): server-side search, no local filtering', () => {
+    expect(/useTheTimKiem\(/.test(discontinuationScreenSource)).toBe(true);
+    expect(coOThe(discontinuationScreenSource)).toBe(true);
+    expect(dungHook(discontinuationScreenSource)).toBe(false);
+    expect(locTuHook(discontinuationScreenSource)).toBe(false);
+    expect(dungHook(discontinuationScreenSource.replace(/useTheTimKiem\(/, 'useLocTheoThe({'))).toBe(true);
   });
 
   it('gieo lỗi: sổ chuyển sang lọc tại chỗ bằng useLocTheoThe → ranh giới bị bắt', () => {

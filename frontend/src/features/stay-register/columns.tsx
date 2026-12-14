@@ -1,12 +1,14 @@
 /**
- * The columns of the suspension register (AC-02), declared once: the two kinds of record differ in three of them.
- * Every column but the code can be hidden (AC-03). The first click on a header sorts ascending (SDC-01-05).
+ * The columns of the stay registers (AC-02, AC-10), declared once: the two kinds of record differ in three of them, and
+ * the discontinuation register (cases only) words its decision as "QĐ đình chỉ". Every column but the code can be
+ * hidden (AC-03). The first click on a header sorts ascending (SDC-01-05).
  */
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { DateCell, SummaryCell, type ColumnDef } from '@/components/shared/ListPageShell';
 import { A11Y_FOCUS_RING } from '@/constants/styles';
 import { hoTen } from '@/lib/hoTen';
+import { stayDiscontinuation } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
@@ -85,10 +87,10 @@ const column = (
   ...(key !== 'code' && { optional: 'show' as const }),
 });
 
-export function suspensionColumns(recordKind: StayRecordKind): Column[] {
+function stayColumns(register: StayRegisterKind, recordKind: StayRecordKind): Column[] {
   const ofCases = recordKind === StayRecordKind.CASE;
-  const paths = STAY_PATHS[StayRegisterKind.SUSPENSION];
-  return [
+  const paths = STAY_PATHS[register];
+  const columns: Column[] = [
     column('code', '10rem', { sortKey: 'code', timKiem: 'ma' }, (r) => (
       <Link
         to={paths.view(r.id)}
@@ -189,4 +191,16 @@ export function suspensionColumns(recordKind: StayRecordKind): Column[] {
     column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => L.status[r.status]),
     column('note', '14rem', { timKiem: 'ghiChu' }, (r) => <SummaryCell value={r.note} />),
   ];
+  // The one column worded by the register: the decision that put the record in it.
+  return register === StayRegisterKind.DISCONTINUATION
+    ? columns.map((c) => (c.key === 'suspensionDecision' ? { ...c, header: stayDiscontinuation.list.decision } : c))
+    : columns;
 }
+
+/** The columns of the suspension register: those of incidents or of cases, by the tab. */
+export const suspensionColumns = (recordKind: StayRecordKind): Column[] =>
+  stayColumns(StayRegisterKind.SUSPENSION, recordKind);
+
+/** The columns of the discontinuation register: those of cases (only cases are discontinued, BR-01). */
+export const discontinuationColumns = (): Column[] =>
+  stayColumns(StayRegisterKind.DISCONTINUATION, StayRecordKind.CASE);

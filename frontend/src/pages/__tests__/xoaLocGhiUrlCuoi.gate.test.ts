@@ -5,6 +5,7 @@ import vuAn from '../cases/CaseListPageShell.tsx?raw';
 import tongHop from '../cases/ComprehensiveListPageShell.tsx?raw';
 import hoSoPhanCong from '../ward-assignments/WardAssignmentListPage.tsx?raw';
 import soTamDinhChi from '../stay-register/SuspensionRegisterListPage.tsx?raw';
+import { discontinuationScreenSource } from './registerScreenSource';
 
 /**
  * CỔNG: nút "Xóa lọc" của màn danh sách phải xoá HẾT — thẻ tìm kiếm, ô chữ, trạng thái, mặt lọc.
@@ -29,6 +30,7 @@ const MAN = [
   ['Tổng hợp', tongHop],
   ['Hồ sơ phân công', hoSoPhanCong],
   ['Sổ tạm đình chỉ', soTamDinhChi],
+  ['Sổ đình chỉ', discontinuationScreenSource],
 ] as const;
 
 function thanXoaLoc(src: string): string {
@@ -78,6 +80,27 @@ describe('GATE "Xóa lọc" — clearAll là lần ghi URL cuối, cùng tiền 
       "$1'khac'",
     );
     expect(lech).not.toBe(soTamDinhChi);
+    expect(tienTo(lech).loc).not.toBe(tienTo(lech).url);
+  });
+
+  it('Sổ đình chỉ: its own prefix, never the suspension one; seeded faults caught', () => {
+    const { url, loc } = tienTo(discontinuationScreenSource);
+    expect(url).toBe('sdc');
+    expect(loc).toBe('sdc');
+    expect(url).not.toBe(tienTo(soTamDinhChi).url);
+    expect(discontinuationScreenSource).toMatch(/url\.clearAll\(\[\], KEPT_ON_CLEAR\)/);
+    const dao = discontinuationScreenSource.replace(
+      /listFilters\.reset\(\);\s*url\.clearAll\(\[\], KEPT_ON_CLEAR\);/,
+      'url.clearAll([], KEPT_ON_CLEAR);\n    listFilters.reset();',
+    );
+    expect(dao).not.toBe(discontinuationScreenSource);
+    expect(viTriSai(dao)).not.toBeNull();
+    expect(viTriSai(discontinuationScreenSource.replace(/url\.clearAll\(\[\], KEPT_ON_CLEAR\);/, ''))).not.toBeNull();
+    const lech = discontinuationScreenSource.replace(
+      /(useListFilters<[^>]*>\(\{\s*(?:\/\/[^\n]*\n\s*)*prefix:\s*)'sdc'/,
+      "$1'khac'",
+    );
+    expect(lech).not.toBe(discontinuationScreenSource);
     expect(tienTo(lech).loc).not.toBe(tienTo(lech).url);
   });
 

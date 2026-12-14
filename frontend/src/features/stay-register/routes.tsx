@@ -6,7 +6,7 @@ import { StayRegisterKind } from '@/shared/enums/generated';
 import { StayRegisterGate } from './components/StayRegisterGate';
 import { STAY_PATHS } from './menu';
 
-const StayRegisterTitlePage = lazy(() => import('@/pages/stay-register/StayRegisterTitlePage'));
+const DiscontinuationRegisterListPage = lazy(() => import('@/pages/stay-register/DiscontinuationRegisterListPage'));
 const SuspensionRegisterListPage = lazy(() => import('@/pages/stay-register/SuspensionRegisterListPage'));
 const StayEntryFormPage = lazy(() => import('@/pages/stay-register/StayEntryFormPage'));
 
@@ -25,7 +25,7 @@ function routesOf(register: StayRegisterKind): ReactElement[] {
           {register === StayRegisterKind.SUSPENSION ? (
             <SuspensionRegisterListPage />
           ) : (
-            <StayRegisterTitlePage register={register} screen="list" />
+            <DiscontinuationRegisterListPage />
           )}
         </StayRegisterGate>,
       )}

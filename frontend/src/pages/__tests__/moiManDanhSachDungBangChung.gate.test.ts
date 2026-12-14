@@ -10,6 +10,12 @@ import processingFlowRaw from '../admin/processing-flow/ProcessingFlowListPage.t
 import processingCalendarRaw from '../admin/processing-flow/ProcessingCalendarListPage.tsx?raw';
 import wardAssignmentsRaw from '../ward-assignments/WardAssignmentListPage.tsx?raw';
 import staySuspensionRaw from '../stay-register/SuspensionRegisterListPage.tsx?raw';
+import {
+  discontinuationPage,
+  discontinuationScreenSource,
+  registerListView,
+  resolveScreenSource,
+} from './registerScreenSource';
 
 /**
  * CỔNG: mọi màn DANH SÁCH đều dùng bảng chung và bật cá nhân hoá cột.
@@ -33,6 +39,8 @@ const MAN_DANH_SACH: Array<[string, string]> = [
   ['admin/processing-flow/ProcessingCalendarListPage.tsx', processingCalendarRaw],
   ['ward-assignments/WardAssignmentListPage.tsx', wardAssignmentsRaw],
   ['stay-register/SuspensionRegisterListPage.tsx', staySuspensionRaw],
+  // Built on RegisterListView: the page configuration joined to the shared view (see registerScreenSource.ts).
+  ['stay-register/DiscontinuationRegisterListPage.tsx + RegisterListView.tsx', discontinuationScreenSource],
 ];
 
 /**
@@ -117,5 +125,45 @@ describe('GATE — gieo lỗi trên màn Sổ tạm đình chỉ', () => {
     expect(coChonCot(staySuspensionRaw.replace('<ColumnPicker', '<Khac'))).toBe(false);
     expect(coChonCot(staySuspensionRaw.replace('onDoiCho=', 'onKhac='))).toBe(false);
     expect(khoaBang(staySuspensionRaw.replace("useBoCucCot('stay-suspension'", 'useBoCucCot(ten'))).toBeUndefined();
+  });
+});
+
+/**
+ * Seeded faults on the Sổ đình chỉ screen, which is built on the shared `RegisterListView`: the table keys
+ * come from the page configuration, so a page that copies the suspension register's key (or drops one of the
+ * table abilities from the view) must turn the gate red.
+ */
+describe('GATE — seeded faults on the discontinuation register screen', () => {
+  const dungBangChung = (ma: string) => ma.includes('ListPageShell.Table') && !maKhongChuThich(ma).includes('<table');
+  const khoaBang = (ma: string) => /useBoCucCot\(\s*'([^']+)'/.exec(ma)?.[1];
+
+  it('the real screen passes and has its own table key', () => {
+    expect(dungBangChung(discontinuationScreenSource)).toBe(true);
+    expect(discontinuationScreenSource.includes('onKeoGian')).toBe(true);
+    expect(discontinuationScreenSource.includes('datTongBeRong')).toBe(true);
+    expect(khoaBang(discontinuationScreenSource)).toBe('stay-discontinuation');
+  });
+
+  it('a page that copies the suspension key makes the keys collide', () => {
+    const hong = resolveScreenSource(
+      discontinuationPage.replace("layoutKey: 'stay-discontinuation'", "layoutKey: 'stay-suspension'"),
+      registerListView,
+    );
+    expect(khoaBang(hong)).toBe('stay-suspension');
+    const khoa = [staySuspensionRaw, hong].map((ma) => khoaBang(ma));
+    expect(new Set(khoa).size).not.toBe(khoa.length);
+  });
+
+  it('a page whose key is not a literal leaves the key unresolved, so the gate cannot find it', () => {
+    const hong = resolveScreenSource(discontinuationPage.replace("layoutKey: 'stay-discontinuation'", 'layoutKey: KEY'), registerListView);
+    expect(khoaBang(hong)).toBeUndefined();
+  });
+
+  it('own table, drag-resize, total width and column picker removed from the view turn each condition red', () => {
+    const view = discontinuationScreenSource;
+    expect(dungBangChung(view.replace('<ListPageShell.Table<StayListItem>', '<table'))).toBe(false);
+    expect(view.replace('onKeoGian=', 'onKhac=').includes('onKeoGian')).toBe(false);
+    expect(view.replace('datTongBeRong=', 'khac=').includes('datTongBeRong')).toBe(false);
+    expect(view.replace('<ColumnPicker', '<Khac').includes('<ColumnPicker')).toBe(false);
   });
 });

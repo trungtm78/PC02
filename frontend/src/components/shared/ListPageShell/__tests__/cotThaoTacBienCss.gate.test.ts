@@ -30,6 +30,7 @@ const MAN_CO_COT_THAO_TAC = [
   'pages/cases/ComprehensiveListPageShell.tsx',
   'pages/ward-assignments/WardAssignmentListPage.tsx',
   'pages/stay-register/SuspensionRegisterListPage.tsx',
+  'pages/stay-register/RegisterListView.tsx',
 ];
 
 describe('biến CSS bề rộng cột Thao tác', () => {

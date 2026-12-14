@@ -195,10 +195,16 @@ export interface StayChoicesResponse {
   officers: (OfficerAccount & { isActive: boolean })[];
 }
 
+/** WIRE FORMAT: the words of the limitation of the discontinuation register (`STAY_LIMITATION_STATES` of the server). */
+export const STAY_LIMITATION_STATES = ['RUNNING', 'EXPIRED'] as const;
+export type StayLimitationState = (typeof STAY_LIMITATION_STATES)[number];
+
 /** The filters of the list (AC-06), as `ListStayEntriesQueryDto` takes them: a list of values, days, yes or no. */
 export interface StayListFilters {
   status?: StayEntryStatus[];
   alertLevel?: StayAlertLevel[];
+  /** The discontinuation register only: the last day of the limitation is today or later (`RUNNING`) or before today. */
+  limitationState?: StayLimitationState[];
   severity?: CapDoToiPham[];
   source?: StaySource[];
   crimeId?: string[];
@@ -260,6 +266,11 @@ export interface StayRowCan {
 export type StayListItem = StayEntry & {
   /** `null` for a row that has no level: ended, not computed, not applicable. */
   alert: StayAlert | null;
+  /**
+   * What the discontinuation register says of the limitation instead of an alert (AC-97, BR-29); `null` for the
+   * suspension register and for an entry with no date, no limitation or no longer in force.
+   */
+  limitationState: StayLimitationState | null;
   can: StayRowCan;
   /** "Ghi nhận hết thời hiệu" is offered (BR-12): the limitation has run out, or it cannot be computed. */
   canRecogniseExpiry: boolean;
@@ -293,12 +304,19 @@ export const STAY_CARD_KEYS = [
 ] as const;
 export type StayCardKey = (typeof STAY_CARD_KEYS)[number];
 
+/**
+ * The six cards of the discontinuation register (S-03): the words of the limitation instead of the alert levels, no
+ * review card (BR-29). Kept apart from `STAY_CARD_KEYS`, which is the suspension register's seven.
+ */
+export const STAY_DISCONTINUATION_CARD_KEYS = ['active', 'running', 'expired', 'unlinked', 'restored', 'archived'] as const;
+export type StayDiscontinuationCardKey = (typeof STAY_DISCONTINUATION_CARD_KEYS)[number];
+
 /** The dimensions a card replaces in the list: choosing one drops the panel's own choice of them. */
-export type StayCardFilter = Pick<StayListQuery, 'archived' | 'status' | 'alertLevel' | 'linked'>;
+export type StayCardFilter = Pick<StayListQuery, 'archived' | 'status' | 'alertLevel' | 'linked' | 'limitationState'>;
 
 /** `GET /stay-register/entries/list-stats`: the cards with their numbers and filters (`filter` is `null` for a card with none yet). */
 export interface StayListStats {
-  cards: { key: StayCardKey; count: number; filter: StayCardFilter | null }[];
+  cards: { key: StayCardKey | StayDiscontinuationCardKey; count: number; filter: StayCardFilter | null }[];
   recordKinds: Record<StayRecordKind, number>;
 }
 

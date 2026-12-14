@@ -52,7 +52,7 @@ describe('stay register routes', () => {
   // Paid here once, so that no case waits for it.
   beforeAll(async () => {
     await Promise.all([
-      import('@/pages/stay-register/StayRegisterTitlePage'),
+      import('@/pages/stay-register/DiscontinuationRegisterListPage'),
       import('@/pages/stay-register/SuspensionRegisterListPage'),
       import('@/pages/stay-register/StayEntryFormPage'),
     ]);

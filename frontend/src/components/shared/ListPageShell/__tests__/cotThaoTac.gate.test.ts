@@ -16,6 +16,8 @@ const NGUON = import.meta.glob(
     '../../../../pages/cases/ComprehensiveListPageShell.tsx',
     '../../../../pages/ward-assignments/WardAssignmentListPage.tsx',
     '../../../../pages/stay-register/SuspensionRegisterListPage.tsx',
+    // The body of the register lists (the screen of the discontinuations is a declaration over it).
+    '../../../../pages/stay-register/RegisterListView.tsx',
   ],
   { eager: true, query: '?raw', import: 'default' },
 ) as Record<string, string>;
@@ -26,8 +28,8 @@ describe('cột Thao tác', () => {
     expect(TABLE_CELL_WRAP).toMatch(/\boverflow-hidden\b/);
   });
 
-  it('sáu màn danh sách hồ sơ dùng CHUNG hằng số bề rộng cột Thao tác (không số viết tay)', () => {
-    expect(Object.keys(NGUON)).toHaveLength(6);
+  it('bảy nguồn danh sách hồ sơ dùng CHUNG hằng số bề rộng cột Thao tác (không số viết tay)', () => {
+    expect(Object.keys(NGUON)).toHaveLength(7);
     for (const [tep, ma] of Object.entries(NGUON)) {
       const i = ma.indexOf("key: 'actions'");
       expect(i, tep).toBeGreaterThan(0);

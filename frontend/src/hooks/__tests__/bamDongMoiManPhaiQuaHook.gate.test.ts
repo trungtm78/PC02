@@ -93,4 +93,20 @@ describe('mọi hành động bấm-vào-dòng đi qua useBamDong', () => {
       expect(t!.nd, tep).toMatch(new RegExp(`useBamDong<[^>]*>\\('${khoa}'`));
     }
   });
+
+  /**
+   * The Sổ đình chỉ list is built on the shared `RegisterListView`: the view reads `screen.rowClickKey` and the page
+   * declares the literal. Both halves must be there, and the literal must be a key no other screen uses (the
+   * setting `BAM_DONG_<KEY>` is per screen).
+   */
+  it('Sổ đình chỉ: the view hooks the click to screen.rowClickKey and the page gives it its own key', () => {
+    const view = TEP.find((x) => x.ten === 'pages/stay-register/RegisterListView.tsx');
+    const page = TEP.find((x) => x.ten === 'pages/stay-register/DiscontinuationRegisterListPage.tsx');
+    expect(view).toBeDefined();
+    expect(page).toBeDefined();
+    expect(view!.nd).toMatch(/useBamDong<[^>]*>\(screen\.rowClickKey/);
+    expect(page!.nd).toMatch(/rowClickKey:\s*'SO_DINH_CHI'/);
+    const suspension = TEP.find((x) => x.ten === 'pages/stay-register/SuspensionRegisterListPage.tsx');
+    expect(suspension!.nd).not.toMatch(/'SO_DINH_CHI'/);
+  });
 });
