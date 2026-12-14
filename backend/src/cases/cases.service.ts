@@ -73,7 +73,10 @@ import {
   previousRecordLimitation,
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
+import { StayRuleError } from '../stay-register/stay-errors';
+import { assertSanity } from '../stay-register/stay-entry.rules';
 import {
+  calendarDay,
   StayRegisterService,
   type CaseRestoreDecision,
   type CaseStayDecision,
@@ -157,8 +160,72 @@ interface CaseStayPlan {
     register: StayRegisterKind;
     decision: CaseStayDecision;
     moves: boolean;
+    /** Old values the register would refuse (BR-27): left off the entry, written back to the case. */
+    keep: Prisma.CaseUncheckedUpdateInput;
   } | null;
 }
+
+/** The states of a case that hold a register entry. */
+const STAYED_STATUSES = Object.keys(STAY_REGISTER_OF_STATUS) as CaseStatus[];
+
+/** The number, day and basis of one decision, as an edit sends them or as a case holds them. */
+interface DecisionCells {
+  number?: string | null;
+  date?: Date | null;
+  basis?: string | null;
+}
+
+const cellText = (value: string | null | undefined): string =>
+  value?.trim() ?? '';
+const sameText = (
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean => cellText(a) === cellText(b);
+/** Compared by the day in Việt Nam: the form sends a stored instant back as that day. */
+const sameDay = (
+  a: Date | null | undefined,
+  b: Date | null | undefined,
+): boolean => calendarDay(a)?.getTime() === calendarDay(b)?.getTime();
+
+/**
+ * The cells of a decision this edit really states; a cell it does not state is `undefined`. The case form sends every
+ * old column back, so once the case has been through this before (`first` false) a value equal to the stored one is
+ * the EARLIER decision's and counts as not sent. The basis is the exception: under a new number AND a new day, the
+ * same text typed again is the basis of this decision (the same article is often cited twice).
+ */
+function statedDecision(
+  sent: DecisionCells,
+  stored: DecisionCells,
+  first: boolean,
+): DecisionCells {
+  if (first) return sent;
+  const number = sameText(sent.number, stored.number) ? undefined : sent.number;
+  const date = sameDay(sent.date, stored.date) ? undefined : sent.date;
+  const newDecision = cellText(number) !== '' && !!date;
+  const basis =
+    !newDecision && sameText(sent.basis, stored.basis) ? undefined : sent.basis;
+  return { number, date, basis };
+}
+
+/** Whether the register's sanity rules (BR-27) refuse these cells of a decision for a case received on `receivedOn`. */
+function refusedByRegister(
+  number: string | null,
+  date: Date | null,
+  receivedOn: Date | null,
+): boolean {
+  try {
+    assertSanity(
+      { decisionNumber: number, decisionDate: calendarDay(date), receivedOn },
+      { today: new Date() },
+    );
+    return false;
+  } catch (error) {
+    if (error instanceof StayRuleError) return true;
+    throw error;
+  }
+}
+
+const SUSPENSION_DATE_REQUIRED = 'A real suspension decision date is required';
 
 /** Takes a column out of the edit's write: the register's door writes it instead. */
 function takeColumn<T>(
@@ -481,74 +548,171 @@ export class CasesService {
       held !== null &&
       leaving === StayRegisterKind.SUSPENSION &&
       entering === StayRegisterKind.DISCONTINUATION;
-    // The decision of a restoration is what this edit sends: the one stored may be of an earlier time.
     const restore =
       held && leaving && !moves
         ? {
             register: leaving,
-            decision: {
-              number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
-              date: takeColumn<Date | null>(data, 'ngayPhucHoi'),
-              basis: takeColumn<string | null>(data, 'canCuPhucHoiVuAn'),
-              result: takeColumn<KetQuaPhucHoiVuAn | null>(
-                data,
-                'ketQuaPhucHoiVuAn',
-              ),
-            },
+            decision: await this.restorationOfEdit(tx, before, data),
           }
         : null;
     const open = entering
       ? {
           register: entering,
-          decision: await this.stayDecisionOfEdit(tx, before, entering, data),
+          ...(await this.stayDecisionOfEdit(tx, before, entering, data)),
           moves,
         }
       : null;
     return restore || open ? { restore, open } : null;
   }
 
+  /** Whether the case has never been in the state of `register`: no entry, no status history, no suspension count. */
+  private async firstStay(
+    tx: PrismaTx,
+    before: Case,
+    register: StayRegisterKind,
+  ): Promise<boolean> {
+    const suspension = register === StayRegisterKind.SUSPENSION;
+    if (suspension && before.soLanTamDinhChi > 0) return false;
+    const status = suspension ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI;
+    const entries = await tx.stayEntry.count({
+      where: { caseId: before.id, register },
+    });
+    if (entries > 0) return false;
+    const changes = await tx.caseStatusHistory.count({
+      where: {
+        caseId: before.id,
+        OR: [{ fromStatus: status }, { toStatus: status }],
+      },
+    });
+    return changes === 0;
+  }
+
+  /** Whether the case has never been restored: the restoration columns cannot hold an earlier decision. */
+  private async firstRestoration(tx: PrismaTx, before: Case): Promise<boolean> {
+    // A second suspension implies a restoration between the two, registered or not.
+    if (before.soLanTamDinhChi > 1) return false;
+    const entries = await tx.stayEntry.count({
+      where: { caseId: before.id, status: StayEntryStatus.RESTORED },
+    });
+    if (entries > 0) return false;
+    const changes = await tx.caseStatusHistory.count({
+      where: {
+        caseId: before.id,
+        fromStatus: { in: STAYED_STATUSES },
+        toStatus: { notIn: STAYED_STATUSES },
+      },
+    });
+    return changes === 0;
+  }
+
+  /** The decision of the restoration this edit states (BR-05); what it does not state is left to the door to refuse. */
+  private async restorationOfEdit(
+    tx: PrismaTx,
+    before: Case,
+    data: Prisma.CaseUncheckedUpdateInput,
+  ): Promise<CaseRestoreDecision> {
+    const stated = statedDecision(
+      {
+        number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
+        date: takeColumn<Date | null>(data, 'ngayPhucHoi'),
+        basis: takeColumn<string | null>(data, 'canCuPhucHoiVuAn'),
+      },
+      {
+        number: before.soQuyetDinhPhucHoi,
+        date: before.ngayPhucHoi,
+        basis: before.canCuPhucHoiVuAn,
+      },
+      await this.firstRestoration(tx, before),
+    );
+    return {
+      ...stated,
+      result: takeColumn<KetQuaPhucHoiVuAn | null>(data, 'ketQuaPhucHoiVuAn'),
+    };
+  }
+
   /**
-   * The decision of the entry the edit opens: what it sends. A cell it leaves out is the one stored on the case only
-   * the first time the case enters that register (as the door does for an incident): after that the columns hold the
-   * EARLIER decision.
+   * The decision of the entry the edit opens. The first time the case enters that register, a cell the edit leaves out
+   * is the one stored on the case (as the door does for an incident); after that only what the edit states counts.
+   * A value only carried over from the case that the register would refuse (migrated data) does not stop the status
+   * change: the whole carried decision is left off the entry, which then says it is missing, and `keep` puts the
+   * case's own values back after the door has written.
    */
   private async stayDecisionOfEdit(
     tx: PrismaTx,
     before: Case,
     register: StayRegisterKind,
     data: Prisma.CaseUncheckedUpdateInput,
-  ): Promise<CaseStayDecision> {
+  ): Promise<{
+    decision: CaseStayDecision;
+    keep: Prisma.CaseUncheckedUpdateInput;
+  }> {
     const suspension = register === StayRegisterKind.SUSPENSION;
-    const first =
-      (!suspension || before.soLanTamDinhChi === 0) &&
-      (await tx.stayEntry.count({
-        where: { caseId: before.id, register },
-      })) === 0;
-    const cell = <T>(sent: T | undefined, stored: T): T | null =>
-      sent !== undefined ? sent : first ? stored : null;
-    if (!suspension)
-      return {
-        number: cell(
-          takeColumn<string | null>(data, 'soQDDinhChiVuAn'),
-          before.soQDDinhChiVuAn,
-        ),
-        date: cell(
-          takeColumn<Date | null>(data, 'ngayDinhChiVuAn'),
-          before.ngayDinhChiVuAn,
-        ),
-      };
+    const numberColumn = suspension
+      ? 'soQuyetDinhTamDinhChi'
+      : 'soQDDinhChiVuAn';
+    const dateColumn = suspension ? 'ngayTamDinhChi' : 'ngayDinhChiVuAn';
+    const stored: DecisionCells = {
+      number: before[numberColumn],
+      date: before[dateColumn],
+      basis: suspension ? before.canCuTamDinhChiVuAn : undefined,
+    };
+    const first = await this.firstStay(tx, before, register);
+    const stated = statedDecision(
+      {
+        number: takeColumn<string | null>(data, numberColumn),
+        date: takeColumn<Date | null>(data, dateColumn),
+        basis: suspension
+          ? takeColumn<string | null>(data, 'canCuTamDinhChiVuAn')
+          : undefined,
+      },
+      stored,
+      first,
+    );
+    // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
+    if (suspension && !stated.date)
+      throw new BadRequestException(SUSPENSION_DATE_REQUIRED);
+
+    const cell = <T>(said: T | undefined, held: T | undefined): T | null =>
+      said !== undefined ? said : first ? (held ?? null) : null;
+    let number = cell(stated.number, stored.number);
+    let date = cell(stated.date, stored.date);
+
+    // BR-27 judges what the person changed: a value equal to the stored one was only carried over.
+    const carriedNumber =
+      cellText(number) !== '' && sameText(number, stored.number);
+    const carriedDate = date !== null && sameDay(date, stored.date);
+    const receivedOn = calendarDay(
+      data.receiveDate !== undefined
+        ? (data.receiveDate as Date | null)
+        : before.receiveDate,
+    );
+    const keep: Prisma.CaseUncheckedUpdateInput = {};
+    if (
+      refusedByRegister(
+        carriedNumber ? number : null,
+        carriedDate ? date : null,
+        receivedOn,
+      )
+    ) {
+      if (carriedNumber) {
+        number = null;
+        keep[numberColumn] = before[numberColumn];
+      }
+      if (carriedDate) {
+        date = null;
+        keep[dateColumn] = before[dateColumn];
+      }
+    }
+
+    if (!suspension) return { decision: { number, date }, keep };
     return {
-      number: cell(
-        takeColumn<string | null>(data, 'soQuyetDinhTamDinhChi'),
-        before.soQuyetDinhTamDinhChi,
-      ),
-      // The day and the reasons are required of the edit itself.
-      date: takeColumn<Date | null>(data, 'ngayTamDinhChi'),
-      reasonCodes: takeColumn<string[]>(data, 'lyDoTamDinhChiVuAn'),
-      legalBasisClause: cell(
-        takeColumn<string | null>(data, 'canCuTamDinhChiVuAn'),
-        before.canCuTamDinhChiVuAn,
-      ),
+      decision: {
+        number,
+        date,
+        reasonCodes: takeColumn<string[]>(data, 'lyDoTamDinhChiVuAn'),
+        legalBasisClause: cell(stated.basis, stored.basis),
+      },
+      keep,
     };
   }
 
@@ -605,6 +769,8 @@ export class CasesService {
         { register: plan.open.register, ...opening },
         actor,
       ));
+    if (Object.keys(plan.open.keep).length > 0)
+      await tx.case.update({ where: { id: before.id }, data: plan.open.keep });
     return {
       id: opened.entry.id,
       code: opened.entry.code,
@@ -2976,9 +3142,7 @@ export class CasesService {
           new Date(updateData.ngayTamDinhChi as string).getTime(),
         )
       ) {
-        throw new BadRequestException(
-          'A real suspension decision date is required',
-        );
+        throw new BadRequestException(SUSPENSION_DATE_REQUIRED);
       }
     }
 

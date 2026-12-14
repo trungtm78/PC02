@@ -14,7 +14,10 @@ import {
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import { IncidentsService } from '../incidents/incidents.service';
-import { StayRegisterService } from '../stay-register/stay-register.service';
+import {
+  calendarDay,
+  StayRegisterService,
+} from '../stay-register/stay-register.service';
 import { CasesService } from './cases.service';
 
 /**
@@ -1352,6 +1355,302 @@ run('the direct edit of a case around suspension, on PostgreSQL', () => {
         } finally {
           await setSwitch(false);
         }
+      },
+    );
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  describe('the case form sends every old column back with each save', () => {
+    beforeAll(() => setSwitch(false));
+
+    const stayCode = (error: { getResponse(): unknown }) =>
+      (error.getResponse() as { code?: string }).code;
+
+    /**
+     * The body the edit form sends: the old columns as it loaded them (text trimmed, a date as its day in Việt Nam, an
+     * empty cell as null), changed by what the person typed.
+     */
+    const resent = async (caseId: string, typed: Record<string, unknown>) => {
+      const row = await stored(caseId);
+      const text = (value: string | null) => value?.trim() || null;
+      const day = (value: Date | null) =>
+        calendarDay(value)?.toISOString().slice(0, 10) ?? null;
+      return {
+        soQDDinhChiVuAn: text(row.soQDDinhChiVuAn),
+        ngayDinhChiVuAn: day(row.ngayDinhChiVuAn),
+        canCuTamDinhChiVuAn: text(row.canCuTamDinhChiVuAn),
+        canCuPhucHoiVuAn: text(row.canCuPhucHoiVuAn),
+        soQuyetDinhTamDinhChi: text(row.soQuyetDinhTamDinhChi),
+        ngayTamDinhChi: day(row.ngayTamDinhChi),
+        lyDoTamDinhChiVuAn: row.lyDoTamDinhChiVuAn,
+        ngayHetThoiHieu: day(row.ngayHetThoiHieu),
+        soQuyetDinhPhucHoi: text(row.soQuyetDinhPhucHoi),
+        ngayPhucHoi: day(row.ngayPhucHoi),
+        ...typed,
+      };
+    };
+    const save = async (caseId: string, typed: Record<string, unknown>) =>
+      edit(caseId, await resent(caseId, typed));
+    const refuseSave = async (caseId: string, typed: Record<string, unknown>) =>
+      refuse(caseId, await resent(caseId, typed));
+    /** A case suspended once, with a number and a basis, and restored again. */
+    const restoredOnce = async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await save(caseId, {
+        status: C.TAM_DINH_CHI,
+        ...SUSPENSION,
+        soQuyetDinhTamDinhChi: '1/QĐ-TĐC',
+        canCuTamDinhChiVuAn: 'Điều 229',
+      });
+      await save(caseId, { status: C.DANG_DIEU_TRA, ...RESTORATION });
+      return caseId;
+    };
+    /** Status history of a stay before the registers existed: into `state` and out of it again. */
+    const stayedBeforeTheRegisters = async (
+      caseId: string,
+      state: CaseStatus,
+    ) => {
+      await scratch.db.caseStatusHistory.createMany({
+        data: [
+          { caseId, fromStatus: C.DANG_DIEU_TRA, toStatus: state },
+          { caseId, fromStatus: state, toStatus: C.DANG_DIEU_TRA },
+        ],
+      });
+    };
+
+    it('gives a second suspension none of the number and basis of the first', async () => {
+      const caseId = await restoredOnce();
+      await save(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: LATER_DAY,
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: null,
+        legalBasisClause: null,
+        missingDecision: true,
+        decisionDate: new Date(LATER_DAY_ISO),
+      });
+      const after = await stored(caseId);
+      expect(after.soQuyetDinhTamDinhChi).toBeNull();
+      expect(after.canCuTamDinhChiVuAn).toBeNull();
+    });
+
+    it('takes a basis typed the same as before when the number and the date of the decision are new', async () => {
+      const caseId = await restoredOnce();
+      await save(caseId, {
+        status: C.TAM_DINH_CHI,
+        ngayTamDinhChi: LATER_DAY,
+        soQuyetDinhTamDinhChi: '2/QĐ-TĐC',
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        decisionNumber: '2/QĐ-TĐC',
+        legalBasisClause: 'Điều 229',
+        missingDecision: false,
+      });
+    });
+
+    it('is refused a second suspension that still carries the date of the first: nothing is written', async () => {
+      const caseId = await restoredOnce();
+      const error = await refuseSave(caseId, { status: C.TAM_DINH_CHI });
+      expect(error.getStatus()).toBe(400);
+      expect(error.message).toBe('A real suspension decision date is required');
+    });
+
+    it.each([
+      ['a discontinuance by the status alone', C.DINH_CHI, {}],
+      ['a second suspension', C.TAM_DINH_CHI, { ngayTamDinhChi: '2026-05-05' }],
+    ])(
+      'is refused restoring after %s with only the restoration of the earlier time on screen (BR-05)',
+      async (_name, state, typed) => {
+        const caseId = await restoredOnce();
+        await save(caseId, { status: state, ...typed });
+        const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
+        expect(error.getStatus()).toBe(400);
+        expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+      },
+    );
+
+    it('restores a second time with a new number and date, the basis typed the same as before', async () => {
+      const caseId = await restoredOnce();
+      await save(caseId, { status: C.DINH_CHI });
+      await save(caseId, {
+        status: C.DANG_DIEU_TRA,
+        soQuyetDinhPhucHoi: '8/QĐ-PH',
+        ngayPhucHoi: '2026-05-05',
+      });
+      expect((await entries(caseId))[1]).toMatchObject({
+        status: 'RESTORED',
+        restoreDecisionNumber: '8/QĐ-PH',
+        restoreDecisionDate: new Date('2026-05-05T00:00:00.000Z'),
+        restoreBasis: 'Điều 235',
+      });
+    });
+
+    it('is refused a restoration that carries the one recorded before the registers existed', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        soQuyetDinhPhucHoi: '3/QĐ-PH',
+        ngayPhucHoi: new Date('2025-02-01'),
+        canCuPhucHoiVuAn: 'Điều 235',
+      });
+      await stayedBeforeTheRegisters(caseId, C.TAM_DINH_CHI);
+      await save(caseId, { status: C.DINH_CHI });
+      const error = await refuseSave(caseId, { status: C.DANG_DIEU_TRA });
+      expect(stayCode(error)).toBe('STAY_REQUIRED_FIELD_MISSING');
+    });
+
+    it('takes the first restoration saved on the case before the status is changed', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA);
+      await save(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+      await save(caseId, { ...RESTORATION });
+      await save(caseId, { status: C.DANG_DIEU_TRA });
+      expect((await entries(caseId))[0]).toMatchObject({
+        status: 'RESTORED',
+        restoreDecisionNumber: '5/QĐ-PH',
+        restoreBasis: 'Điều 235',
+      });
+    });
+
+    it.each([
+      [
+        'discontinuance',
+        C.DINH_CHI,
+        {
+          soQDDinhChiVuAn: '9/QĐ-ĐC',
+          ngayDinhChiVuAn: new Date(DAY_ISO),
+        },
+        {},
+      ],
+      [
+        'suspension',
+        C.TAM_DINH_CHI,
+        {
+          soQuyetDinhTamDinhChi: '9/QĐ-TĐC',
+          canCuTamDinhChiVuAn: 'Điều 229',
+        },
+        { ...SUSPENSION, ngayTamDinhChi: LATER_DAY },
+      ],
+    ])(
+      'does not give a new %s the decision of one recorded before the registers existed',
+      async (_name, state, old, typed) => {
+        const caseId = await make(C.DANG_DIEU_TRA, old);
+        await stayedBeforeTheRegisters(caseId, state);
+        await save(caseId, { status: state, ...typed });
+        const [entry] = await entries(caseId);
+        expect(entry).toMatchObject({
+          decisionNumber: null,
+          legalBasisClause: null,
+          missingDecision: true,
+        });
+      },
+    );
+
+    // Data carried over from the old system that the register would refuse if it were typed now (BR-27).
+    it.each([
+      [
+        'a discontinuance dated before the case was received',
+        C.DINH_CHI,
+        {
+          receiveDate: new Date('2026-04-01'),
+          soQDDinhChiVuAn: '9/QĐ-ĐC',
+          ngayDinhChiVuAn: new Date(DAY_ISO),
+        },
+        {},
+      ],
+      [
+        'a discontinuance dated after today',
+        C.DINH_CHI,
+        {
+          soQDDinhChiVuAn: '9/QĐ-ĐC',
+          ngayDinhChiVuAn: new Date('2999-01-01'),
+        },
+        {},
+      ],
+      [
+        'a discontinuance number too long for the register',
+        C.DINH_CHI,
+        {
+          soQDDinhChiVuAn: '9'.repeat(60),
+          ngayDinhChiVuAn: new Date(DAY_ISO),
+        },
+        {},
+      ],
+      [
+        'a suspension dated before the case was received',
+        C.TAM_DINH_CHI,
+        {
+          receiveDate: new Date('2026-04-01'),
+          soQuyetDinhTamDinhChi: '9/QĐ-TĐC',
+          ngayTamDinhChi: new Date(DAY_ISO),
+        },
+        { lyDoTamDinhChiVuAn: SUSPENSION.lyDoTamDinhChiVuAn },
+      ],
+    ])(
+      'still moves a case with %s: the entry says the decision is missing, the case keeps it',
+      async (_name, state, old, typed) => {
+        const caseId = await make(C.DANG_DIEU_TRA, old);
+        const before = await stored(caseId);
+        await save(caseId, { status: state, ...typed });
+        const after = await stored(caseId);
+        expect(after.status).toBe(state);
+        expect((await entries(caseId))[0]).toMatchObject({
+          status: 'ACTIVE',
+          decisionNumber: null,
+          decisionDate: null,
+          missingDecision: true,
+        });
+        for (const column of [
+          'soQDDinhChiVuAn',
+          'ngayDinhChiVuAn',
+          'soQuyetDinhTamDinhChi',
+          'ngayTamDinhChi',
+        ] as const)
+          expect(after[column]).toEqual(before[column]);
+      },
+    );
+
+    it('keeps the number just typed and leaves off only the old date the register would refuse', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        ngayDinhChiVuAn: new Date('2999-01-01'),
+      });
+      await save(caseId, {
+        status: C.DINH_CHI,
+        soQDDinhChiVuAn: '10/QĐ-ĐC',
+      });
+      expect((await entries(caseId))[0]).toMatchObject({
+        decisionNumber: '10/QĐ-ĐC',
+        decisionDate: null,
+      });
+      expect(iso((await stored(caseId)).ngayDinhChiVuAn)).toBe(
+        '2999-01-01T00:00:00.000Z',
+      );
+    });
+
+    it('still refuses a date the person just changed to one the register cannot take (BR-27)', async () => {
+      const caseId = await make(C.DANG_DIEU_TRA, {
+        ngayDinhChiVuAn: new Date('2999-01-01'),
+      });
+      const error = await refuseSave(caseId, {
+        status: C.DINH_CHI,
+        ngayDinhChiVuAn: '2998-01-01',
+      });
+      expect(error.getStatus()).toBe(400);
+    });
+
+    it.each([
+      ['into suspension', false],
+      ['out of suspension', true],
+    ])(
+      'is refused a status change %s with a stale stamp: nothing is written and no entry moves',
+      async (_name, held) => {
+        const caseId = await make(C.DANG_DIEU_TRA);
+        if (held) await save(caseId, { status: C.TAM_DINH_CHI, ...SUSPENSION });
+        const error = await refuseSave(caseId, {
+          ...(held
+            ? { status: C.DANG_DIEU_TRA, ...RESTORATION }
+            : { status: C.TAM_DINH_CHI, ...SUSPENSION }),
+          expectedUpdatedAt: '2000-01-01T00:00:00.000Z',
+        });
+        expect(error.getStatus()).toBe(409);
       },
     );
   });
