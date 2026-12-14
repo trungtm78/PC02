@@ -22,7 +22,7 @@ export function useRowLifecycle(): RowLifecycle {
   const [done, setDone] = useState<string | null>(null);
   const open = useCallback((row: StayListItem, action: LifecycleAction) => {
     setDone(null);
-    setTarget({ action, entry: { id: row.id, code: row.code, updatedAt: row.updatedAt } });
+    setTarget({ action, entry: { id: row.id, code: row.code, updatedAt: row.updatedAt, register: row.register } });
   }, []);
   return {
     open,

@@ -715,14 +715,15 @@ run('StayLinkService.unmerge and StayReconcileService on PostgreSQL', () => {
       return row;
     };
 
-    it('offers "Bỏ gộp" while the target is as the merge left it, and stops when somebody changed it', async () => {
+    // AC-121: the person has to READ why it is refused, so the button stays; the command says no, naming the cells.
+    it('keeps offering "Bỏ gộp" after somebody changed the target, so that the refusal can be read', async () => {
       const m = await merged();
       expect((await judged(m.s.id, 'officer')).can.unmerge).toBe(true);
       await scratch.db.stayEntry.update({
         where: { id: m.t.id },
         data: { note: 'edited after the merge' },
       });
-      expect((await judged(m.s.id, 'officer')).can.unmerge).toBe(false);
+      expect((await judged(m.s.id, 'officer')).can.unmerge).toBe(true);
     });
 
     it('offers "Đóng do đối soát" to the administrator alone, for an entry in force linked to a record', async () => {

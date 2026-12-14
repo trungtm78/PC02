@@ -50,8 +50,9 @@ const ENDED = new Set<StayEntryStatus>([
 /**
  * The undos the rows offer, at "now". An ending is offered while it is inside the window, kept a snapshot and, for an
  * entry linked to an incident, the incident is still as the ending left it and nobody has changed it since (the same
- * test as the door). An entry of a case is never offered one (a new legal action takes it back). A merge is offered while
- * its target is as the merge left it.
+ * test as the door). An entry of a case is never offered one (a new legal action takes it back). A merge that kept its
+ * snapshot is offered even when its target has changed since: the command refuses it and names the changed cells, which
+ * the person has to be able to read (AC-121).
  */
 export async function undoOffers(
   db: PrismaService,
@@ -132,31 +133,11 @@ export async function undoOffers(
     (snapshot.action === 'RESTORE' ? restore : expiry).add(row.id);
   }
 
-  const targetIds = [
-    ...new Set(
-      merges.flatMap((row) =>
-        row.mergedIntoId === null ? [] : [row.mergedIntoId],
-      ),
-    ),
-  ];
-  const targets = new Map<string, Date>(
-    (targetIds.length === 0
-      ? []
-      : await db.stayEntry.findMany({
-          where: { id: { in: targetIds } },
-          select: { id: true, updatedAt: true },
-        })
-    ).map((target): [string, Date] => [target.id, target.updatedAt]),
-  );
   const unmerge = new Set<string>();
   for (const row of merges) {
     const entry = keptOf.get(row.id);
     const snapshot = entry ? mergeSnapshotOf(entry) : null;
-    if (snapshot === null || snapshot.targetId !== row.mergedIntoId) continue;
-    if (
-      targets.get(snapshot.targetId)?.toISOString() ===
-      snapshot.target.updatedAt
-    )
+    if (snapshot !== null && snapshot.targetId === row.mergedIntoId)
       unmerge.add(row.id);
   }
   return { restore, expiry, unmerge };

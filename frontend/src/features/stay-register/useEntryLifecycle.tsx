@@ -61,7 +61,10 @@ export function useEntryLifecycle(
   const open = (action: LifecycleAction) => {
     if (!detail) return;
     setDone(null);
-    setTarget({ action, entry: { id: detail.id, code: detail.code, updatedAt: detail.updatedAt } });
+    setTarget({
+      action,
+      entry: { id: detail.id, code: detail.code, updatedAt: detail.updatedAt, register: detail.register },
+    });
   };
   // Only an entry in force can diverge from its record: an ended one is history (AC-103).
   const diverged =

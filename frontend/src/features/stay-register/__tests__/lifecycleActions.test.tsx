@@ -19,10 +19,10 @@ import { useEntryLifecycle } from '../useEntryLifecycle';
  */
 vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
 
-const refusal = (status: number, code: string) =>
+const refusal = (status: number, code: string, details: Record<string, unknown>[] = []) =>
   Object.assign(new Error(code), {
     isAxiosError: true,
-    response: { status, data: { success: false, error: { code, message: code, details: [] } } },
+    response: { status, data: { success: false, error: { code, message: code, details } } },
   });
 
 const STAMP = '2026-12-10T01:00:00.000Z';
@@ -144,6 +144,18 @@ describe('the dialog of a correction (BR-35): explains first, asks the reason, k
     await userEvent.click(screen.getByTestId('stay-lifecycle-confirm'));
     expect(await screen.findByRole('alert')).toHaveTextContent(L.errors.STAY_UNDO_WINDOW_PASSED);
     expect(screen.getByRole('alert')).not.toHaveTextContent('STAY_UNDO_WINDOW_PASSED');
+  });
+
+  it('names the cells of the target that changed since the merge (AC-121)', async () => {
+    vi.mocked(api.post).mockRejectedValue(
+      refusal(409, 'STAY_UNMERGE_TARGET_CHANGED', [{ field: 'note' }, { field: 'fileStatusId' }, { field: 'note' }]),
+    );
+    renderDialog({ action: 'unmerge', entry: ENTRY });
+    await userEvent.type(screen.getByTestId('stay-lifecycle-reason'), 'Nhầm');
+    await userEvent.click(screen.getByTestId('stay-lifecycle-confirm'));
+    const said = await screen.findByRole('alert');
+    expect(said).toHaveTextContent(L.errors.STAY_UNMERGE_TARGET_CHANGED);
+    expect(said).toHaveTextContent(T.dialog.changedCells(`${L.form.fields.note}, ${L.form.fields.fileStatus}`));
   });
 
   it('archive and unarchive ask no reason: they are undone by each other', async () => {

@@ -24,6 +24,7 @@ export const stayRegisterLifecycle = {
     working: 'Đang thực hiện…',
     reload: 'Tải lại bản ghi',
     codeLine: (code: string) => `Bản ghi ${code}`,
+    changedCells: (cells: string) => `Các ô đã đổi: ${cells}.`,
   },
   archive: {
     title: 'Lưu trữ bản ghi',

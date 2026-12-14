@@ -20,6 +20,7 @@ import {
   type StayHistoryItem,
 } from '../history.api';
 import { STAY_PATHS } from '../menu';
+import { cellLabel } from '../cellLabel';
 
 interface Props {
   entryId: string;
@@ -35,17 +36,6 @@ const personOf = (by: StayHistoryItem['by']): string =>
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-/** The word of a cell of the entry: its own (limitation, expiry), else the form's (the decision cells by register). */
-function cellLabel(field: string, register: StayRegisterKind): string | null {
-  const own = (T.fields as Record<string, string>)[field];
-  if (own) return own;
-  const labels = L.form.fields as Record<string, unknown>;
-  const label = labels[field] ?? labels[field.replace(/Id$/, '')];
-  if (typeof label === 'string') return label;
-  if (typeof label === 'object' && label !== null) return (label as Record<string, string>)[register] ?? null;
-  return null;
-}
 
 /** A cell kept as an id or as a list of codes: its change is told, its value is not (an id says nothing to a person). */
 const hasNoShownValue = (field: string, ...values: unknown[]): boolean =>

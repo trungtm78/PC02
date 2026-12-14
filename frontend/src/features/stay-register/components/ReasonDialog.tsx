@@ -9,7 +9,9 @@ import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, LABEL_BASE, LABEL_REQUIRED_MARKER, TEXTAREA_BASE } from '@/constants/styles';
 import { stayRegisterLifecycle as T } from '@/locales/stayRegisterLifecycle.vi';
-import { explainStayError } from '../errors';
+import { StayRegisterKind } from '@/shared/enums/generated';
+import { cellLabel } from '../cellLabel';
+import { explainStayError, type StayExplainedError } from '../errors';
 import { stayLifecycleApi } from '../lifecycle.api';
 
 export type ReasonAction = 'archive' | 'unarchive' | 'undoRestore' | 'undoExpiry' | 'unmerge' | 'reconcile';
@@ -48,6 +50,23 @@ export interface ReasonDialogEntry {
   id: string;
   code: string;
   updatedAt: string;
+  /** Which register it is of: the words of the decision cells differ. */
+  register?: StayRegisterKind;
+}
+
+/**
+ * The sentence of a refusal; a refused un-merge also names the cells of the target that changed since the merge, as the
+ * server lists them (AC-121).
+ */
+function refusalText(explained: StayExplainedError, register: StayRegisterKind): string {
+  if (explained.code !== 'STAY_UNMERGE_TARGET_CHANGED') return explained.message;
+  const cells = explained.details.flatMap((detail) => {
+    const field = typeof detail.field === 'string' ? detail.field : typeof detail.status === 'string' ? 'status' : null;
+    const label = field === null ? null : cellLabel(field, register);
+    return label === null ? [] : [label];
+  });
+  const named = [...new Set(cells)].join(', ');
+  return named === '' ? explained.message : `${explained.message} ${T.dialog.changedCells(named)}`;
 }
 
 interface Props {
@@ -80,7 +99,10 @@ export function ReasonDialog({ action, entry, onClose, onDone, onReload }: Props
     } catch (err) {
       const explained = explainStayError(err);
       // The typed reason stays: the person fixes what the server says and sends it again.
-      setError({ text: explained.message, conflict: explained.conflict });
+      setError({
+        text: refusalText(explained, entry.register ?? StayRegisterKind.SUSPENSION),
+        conflict: explained.conflict,
+      });
       setBusy(false);
     }
   };
