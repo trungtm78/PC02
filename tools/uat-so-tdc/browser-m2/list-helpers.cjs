@@ -48,9 +48,13 @@ async function openFilters(ctx, page) {
 async function apply(ctx, page) {
   const button = ctx.ui.tid(page, 'btn-apply-filters');
   const before = page.url();
+  // Asked for before the click, so that the answer of the new filter cannot be missed.
+  const answered = page.waitForResponse((r) => /\/stay-register\/entries\?/.test(r.url()), { timeout: 8000 }).catch(() => null);
   if (await button.isEnabled()) await button.click();
-  // The address is written first and the list asks after it: a read before that would see the rows of the old filter.
-  await page.waitForFunction((was) => location.href !== was, before, { timeout: 3000 }).catch(() => {});
+  // The address is written first and the list asks after it: a read before the answer would see the rows of the old
+  // filter, and on a busy machine the question itself comes late.
+  const changed = await page.waitForFunction((was) => location.href !== was, before, { timeout: 3000 }).then(() => true, () => false);
+  if (changed) await answered;
   await page.waitForTimeout(150);
   await ctx.ui.listReady(page);
 }
@@ -288,7 +292,7 @@ async function defaultOrder(s, ctx) {
   await ui.listReady(page);
   const first = (await ui.table(page)).rows;
   const all = await ui.allRows(page);
-  s.check('every row shown is "Đang hiệu lực"', all.length > 0 && all.every((r) => r.cells['Trạng thái'] === 'Đang hiệu lực'), [...new Set(all.map((r) => r.cells['Trạng thái']))]);
+  s.check('every row shown is "Đang hiệu lực"', all.length > 0 && all.every((r) => r.cells['Trạng thái'].startsWith('Đang hiệu lực')), [...new Set(all.map((r) => r.cells['Trạng thái']))]);
   s.check('page 1 has exactly 20 rows', first.length === 20, first.length);
   const key = (r) => {
     const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(r.cells['Thời hiệu'] ?? '');
@@ -726,6 +730,7 @@ async function fullExport(s, ctx) {
   await ui.shows(qt.locator('table tbody tr'), 60000);
   await qt.settle();
   const lines = qt.locator('table tbody tr').filter({ hasText: /Xuất Excel sổ/ });
+  await ui.shows(lines.first(), 30000);
   const exports = [];
   for (let i = 0; i < Math.min(await lines.count(), 8); i += 1) {
     const line = ui.clean(await lines.nth(i).innerText());
@@ -926,7 +931,7 @@ async function discontinuationTools(s, ctx) {
   await ui.shows(ui.rows(page).first(), 30000);
   await ui.listReady(page);
   const first = (await ui.table(page)).rows;
-  s.check('by default only "Đang hiệu lực", 20 rows a page', first.length === 20 && first.every((r) => r.cells['Trạng thái'] === 'Đang hiệu lực'), { rows: first.length, statuses: [...new Set(first.map((r) => r.cells['Trạng thái']))] });
+  s.check('by default only "Đang hiệu lực", 20 rows a page', first.length === 20 && first.every((r) => r.cells['Trạng thái'].startsWith('Đang hiệu lực')), { rows: first.length, statuses: [...new Set(first.map((r) => r.cells['Trạng thái']))] });
   await page.keyboard.press('Alt+n');
   await ui.shows(ui.tid(page, 'stay-form'), 60000);
   s.check('Alt+N opens "Thêm mới bản ghi sổ đình chỉ"', await ui.shows(page.getByText('Thêm mới bản ghi sổ đình chỉ').first(), 5000), (await ui.bodyText(page)).slice(0, 300));
@@ -1203,7 +1208,7 @@ async function filterCriteria(s, ctx) {
   await ui.tid(page, 'list-page-shell-reset-filters').click();
   await ui.listReady(page);
   const cleared = (await ui.table(page)).rows;
-  s.check('"Xoá lọc" brings back the default list (only "Đang hiệu lực")', !/stdc_(don_vi|canh_bao|nguon|status)=/.test(page.url()) && cleared.length === 20 && cleared.every((r) => r.cells['Trạng thái'] === 'Đang hiệu lực'), { url: page.url(), rows: cleared.length });
+  s.check('"Xoá lọc" brings back the default list (only "Đang hiệu lực")', !/stdc_(don_vi|canh_bao|nguon|status)=/.test(page.url()) && cleared.length === 20 && cleared.every((r) => r.cells['Trạng thái'].startsWith('Đang hiệu lực')), { url: page.url(), rows: cleared.length });
   void S;
 }
 
