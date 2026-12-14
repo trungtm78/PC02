@@ -1058,12 +1058,12 @@ async function filterCriteria(s, ctx) {
       return { rows: list, listed: list.length, total: p.total ?? list.length };
     }
     const head = (await ui.table(page)).rows;
-    await ui.tid(page, 'list-page-shell-pagination').getByRole('button', { name: 'Sau' }).click();
-    await ui.listReady(page);
+    await nextPage(ctx, page);
     const second = (await ui.table(page)).rows;
     const url = new URL(page.url());
     url.searchParams.set('stdc_page', String(p.pages));
     await page.goto(url.href);
+    await ui.shows(ui.rows(page).first(), 30000);
     await ui.listReady(page);
     const tail = (await ui.table(page)).rows;
     return { rows: [...head, ...second, ...tail], listed: (p.pages - 1) * 20 + tail.length, total: p.total };

@@ -823,7 +823,7 @@ module.exports = {
     'SDC-02-02': { run: shortcuts },
     'SDC-02-03': { run: tabsByKind },
     'SDC-02-04': { run: requiredCells },
-    'SDC-02-05': { run: missingInfo },
+    'SDC-02-05': { run: missingInfo, qd: 'QĐ-15' },
     'SDC-02-06': { run: articleFills },
     'SDC-02-07': { run: limitationShown },
     'SDC-02-08': { run: saveNew },

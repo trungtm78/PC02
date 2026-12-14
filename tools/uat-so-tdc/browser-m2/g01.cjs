@@ -90,7 +90,7 @@ const SCENARIOS = {
   },
   'SDC-01-13': { run: (s, ctx) => H.listExport(s, ctx) },
   'SDC-01-14': { run: (s, ctx) => H.fullExport(s, ctx) },
-  'SDC-01-15': { run: (s, ctx) => H.layoutRoundTrip(s, ctx) },
+  'SDC-01-15': { run: (s, ctx) => H.layoutRoundTrip(s, ctx), qd: 'QĐ-14' },
   'SDC-01-16': { run: (s, ctx) => H.emptyStates(s, ctx) },
   'SDC-01-17': { run: (s, ctx) => H.discontinuationList(s, ctx) },
   'SDC-01-18': {
