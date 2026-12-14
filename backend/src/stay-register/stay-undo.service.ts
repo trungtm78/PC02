@@ -1,11 +1,16 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import type { IncidentStatus, StayEntry } from '@prisma/client';
+import {
+  StayRecordKind,
+  type IncidentStatus,
+  type StayEntry,
+} from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { recordInScope } from '../common/utils/scope-filter.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { reachableEntry } from './stay-entry-command.service';
 import { assertSameStamp } from './stay-entry-stamp';
+import { StayLimitationService } from './stay-limitation.service';
 import {
   StayRegisterService,
   type StayActor,
@@ -34,7 +39,8 @@ export interface UndoEndingOutcome {
  * entry within the reach of `restore` and readable, the stamp compared, an entry of a CASE refused (a new legal action
  * takes it back), an entry linked to an incident undone through the door with the incident one the person may change,
  * an entry linked to no record undone alone. The door (`StayRegisterService`) holds every rule that needs the world
- * around the entry and writes everything.
+ * around the entry and writes everything the ending wrote; back in force, the entry then takes the values the record
+ * holds now (BR-34, `StayLimitationService.syncFromParent`).
  */
 @Injectable()
 export class StayUndoService {
@@ -42,6 +48,7 @@ export class StayUndoService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly door: StayRegisterService,
+    private readonly limitation: StayLimitationService,
   ) {}
 
   /** Takes back the restoration of an entry (L5 step 6). */
@@ -90,47 +97,58 @@ export class StayUndoService {
       if (entry.caseId !== null && endedBy(kind, entry.status))
         refuseCaseEntry(entry.recordKind);
 
-      const result: UndoEndingResult =
-        entry.incidentId === null
-          ? await this.undoUnlinked(tx, actor, entry, kind, input, now)
-          : await this.door.undoIncidentEnding(
+      if (entry.incidentId === null)
+        return this.undoUnlinked(tx, actor, entry, kind, input, now);
+      const incidentId = entry.incidentId;
+      const undone = await this.door.undoIncidentEnding(
+        tx,
+        {
+          incidentId,
+          entryId: entry.id,
+          kind,
+          reason: input.reason,
+          expectedEntryUpdatedAt: input.expectedUpdatedAt,
+          // Judged on the rows as they are once the door holds the incident, the entry locked here too (record, then
+          // entry: the door's order).
+          assertReach: async (locked) => {
+            await reachableEntry(
+              this.prisma,
               tx,
-              {
-                incidentId: entry.incidentId,
-                entryId: entry.id,
-                kind,
-                reason: input.reason,
-                expectedEntryUpdatedAt: input.expectedUpdatedAt,
-                // Judged on the rows as they are once the door holds the incident, the entry locked here too (record,
-                // then entry: the door's order).
-                assertReach: async (locked) => {
-                  await reachableEntry(
-                    this.prisma,
-                    tx,
-                    actor,
-                    scope,
-                    id,
-                    'restore',
-                    true,
-                  );
-                  if (
-                    !recordInScope(
-                      {
-                        assignedTeamId: locked.assignedTeamId,
-                        ownerId: locked.investigatorId,
-                      },
-                      scope,
-                      'write',
-                      'Incident',
-                    )
-                  )
-                    throw new ForbiddenException('Insufficient permissions');
-                },
-              },
               actor,
-              now,
+              scope,
+              id,
+              'restore',
+              true,
             );
-      return result;
+            if (
+              !recordInScope(
+                {
+                  assignedTeamId: locked.assignedTeamId,
+                  ownerId: locked.investigatorId,
+                },
+                scope,
+                'write',
+                'Incident',
+              )
+            )
+              throw new ForbiddenException('Insufficient permissions');
+          },
+        },
+        actor,
+        now,
+      );
+      // Nothing followed the entry while it had ended: it takes the record as it is now, not as it was (BR-34).
+      await this.limitation.syncFromParent(
+        tx,
+        { kind: StayRecordKind.INCIDENT, id: incidentId },
+        actor,
+      );
+      return {
+        ...undone,
+        entry: await tx.stayEntry.findUniqueOrThrow({
+          where: { id: entry.id },
+        }),
+      };
     });
   }
 

@@ -23,6 +23,7 @@ import {
 } from './stay-register.codes';
 import { StayRegisterService } from './stay-register.service';
 import { readStaySettings } from './stay-settings';
+import { StayLimitationService } from './stay-limitation.service';
 import { StayUndoService } from './stay-undo.service';
 import { describeStayRows, stayRowReader } from './stay-list-rows';
 
@@ -338,7 +339,12 @@ run('Taking back a restoration or a recorded expiry on PostgreSQL', () => {
       undefined,
       { draft: jest.fn() } as unknown as StayCaseActionService,
     );
-    undo = new StayUndoService(db as never, audit, door);
+    undo = new StayUndoService(
+      db as never,
+      audit,
+      door,
+      new StayLimitationService(audit),
+    );
     windowDays = (await readStaySettings(db as never)).undoRestoreDays;
   });
 
@@ -942,6 +948,36 @@ run('Taking back a restoration or a recorded expiry on PostgreSQL', () => {
     });
   });
 
+  describe('an entry brought back into force takes the record as it is now (BR-34)', () => {
+    it('reads the gravity and the offence day edited since, and computes the limitation again', async () => {
+      const { incidentId, entry } = await restoredEntry();
+      const computed = await scratch.db.stayEntry.update({
+        where: { id: entry.id },
+        data: { limitationMode: 'BY_OCCURRENCE', limitationEndsOn: null },
+      });
+      // Edited on the incident while no entry of it was in force, so nothing followed.
+      await scratch.db.incident.update({
+        where: { id: incidentId },
+        data: { capDoToiPham: 'NGHIEM_TRONG', ngayXayRa: day('2080-01-15') },
+      });
+
+      const result = await undoRestore(entry.id, { stamp: computed.updatedAt });
+
+      const stored = await entryOf(entry.id);
+      expect(stored).toMatchObject({
+        status: 'ACTIVE',
+        severity: 'NGHIEM_TRONG',
+        occurredOn: day('2080-01-15'),
+      });
+      expect(stored.limitationEndsOn?.getUTCFullYear()).toBe(2090);
+      // The answer carries the entry as it was left, and the record holds the same date.
+      expect(result.entry.updatedAt).toEqual(stored.updatedAt);
+      expect((await incidentOf(incidentId)).ngayHetThoiHieuVV).toEqual(
+        stored.limitationEndsOn,
+      );
+    });
+  });
+
   describe('what the list offers (AC-102, AC-103)', () => {
     /** The row of an entry as the list judges it, for a person who holds every right and is not the administrator. */
     const judged = async (entryId: string, now: Date) => {
@@ -1031,7 +1067,12 @@ run('Taking back a restoration or a recorded expiry on PostgreSQL', () => {
       new DeadlineRulesService(scratch.db as never, down, {} as never),
       new RecordDeadlineWriter(scratch.db as never, {} as never),
     );
-    const broken = new StayUndoService(scratch.db as never, down, brokenDoor);
+    const broken = new StayUndoService(
+      scratch.db as never,
+      down,
+      brokenDoor,
+      new StayLimitationService(down),
+    );
     await expect(
       broken.undoRestore(
         actor(),
