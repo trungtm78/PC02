@@ -233,16 +233,25 @@ run('the review filters and the card, on PostgreSQL', () => {
       }
     }
     AuthzService.enforceAvailable = true;
-    authz = new AuthzService(db as never);
-    await db.systemSetting.upsert({
-      where: { key: SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO },
-      update: {},
-      create: {
-        key: SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO,
-        value: 'ENFORCE',
-        label: 'Mode',
+    // Permissions by team ENFORCED without writing the mode row, which the whole database shares and other suites read:
+    // the real client, except that the mode row says ENFORCE (as `stay-permission-matrix.database.spec.ts` does).
+    const enforced = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property !== 'systemSetting')
+          return Reflect.get(target, property, receiver) as unknown;
+        return new Proxy(target.systemSetting, {
+          get(setting, method, settingReceiver) {
+            if (method !== 'findUnique')
+              return Reflect.get(setting, method, settingReceiver) as unknown;
+            return (args: { where: { key: string } }) =>
+              args.where.key === SETTINGS_KEY.QUYEN_THEO_TO_CHE_DO
+                ? Promise.resolve({ key: args.where.key, value: 'ENFORCE' })
+                : setting.findUnique(args as never);
+          },
+        });
       },
     });
+    authz = new AuthzService(enforced as never);
     scopes = new AuthzScopeService(authz);
     await authz.refresh();
     scopes.onApplicationBootstrap();
