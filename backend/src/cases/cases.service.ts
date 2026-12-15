@@ -88,6 +88,7 @@ import {
   type CaseStayDecision,
   type StayActor,
 } from '../stay-register/stay-register.service';
+import { StayAlertDispatchService } from '../stay-register/stay-alerts/stay-alert.dispatch';
 import type { ExecutedStayEntry } from './governance/legal-workflow.service';
 import { TrangThaiPhanHoi } from './dto/query-cases.dto';
 import type { DataScope } from '../auth/services/unit-scope.service';
@@ -659,6 +660,7 @@ export class CasesService {
     @Optional() private readonly listAlerts?: RecordListAlertService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
     @Optional() private readonly stayRegister?: StayRegisterService,
+    @Optional() private readonly stayAlerts?: StayAlertDispatchService,
   ) {}
 
   /**
@@ -3914,6 +3916,8 @@ export class CasesService {
       }
       throw e;
     }
+    // The edit may have opened the suspension entry of the case or moved its date (L9.1).
+    await this.stayAlerts?.runAfterRecordCommand({ caseId: id });
 
     // v0.37.2.5: Sync petitionType with EXISTING linked Petition only.
     // Phantom Petition auto-create REMOVED (BLTTHS Đ.143 compliance — provenance

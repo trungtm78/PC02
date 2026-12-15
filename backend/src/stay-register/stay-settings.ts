@@ -131,6 +131,13 @@ export const STAY_SETTING_DESCRIPTORS: readonly StaySettingDescriptor[] = [
   },
 ];
 
+/**
+ * Said (EventEmitter) once the settings of the registers are stored: the years recomputed every auto-computed date and
+ * the thresholds moved the levels, so the bells of the whole register are due at once (SPEC L9.1). The generic settings
+ * route says it; the block of the registers asks the sender directly.
+ */
+export const STAY_SETTINGS_SAVED_EVENT = 'stay-register.settings-saved';
+
 export const STAY_SETTING_KEYS: readonly StaySettingKey[] =
   STAY_SETTING_DESCRIPTORS.map((descriptor) => descriptor.key);
 

@@ -70,6 +70,7 @@ import {
   StayRegisterService,
 } from '../../stay-register/stay-register.service';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
+import { StayAlertDispatchService } from '../../stay-register/stay-alerts/stay-alert.dispatch';
 import { assertExpiryFactsNotSent } from '../../stay-register/stay-entry.rules';
 import { refuseWhileSuspensionWaits } from '../../stay-register/stay-pending-action';
 type Tx = Prisma.TransactionClient;
@@ -143,6 +144,7 @@ export class LegalWorkflowService {
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
     @Optional() private readonly stayRegister?: StayRegisterService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayAlerts?: StayAlertDispatchService,
   ) {}
   async actionCapabilities(
     caseId: string,
@@ -1106,7 +1108,7 @@ export class LegalWorkflowService {
     dto: ActionVersion,
     actor: ActorContext,
   ) {
-    return this.core.mutateCase(
+    const executed = await this.core.mutateCase(
       this.input(caseId, 'LEGAL_ACTION_EXECUTE', dto, {
         requestId: id,
         revision: dto.expectedRevision,
@@ -1380,6 +1382,9 @@ export class LegalWorkflowService {
         };
       },
     );
+    // An executed action may have opened the suspension entry of the case: its bell rings at once (L9.1).
+    await this.stayAlerts?.runAfterRecordCommand({ caseId });
+    return executed;
   }
   /**
    * The register command of `plan` run against the case as it is now, then taken back (a savepoint): the register's own

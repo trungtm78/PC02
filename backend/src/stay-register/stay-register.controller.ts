@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Optional,
   Put,
   Query,
   Req,
@@ -28,6 +29,7 @@ import { CaseGovernanceService } from '../cases/governance/case-governance.servi
 import { FeatureFlag } from '../feature-flags/decorators/feature-flag.decorator';
 import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { ArchiveStayEntryDto } from './dto/archive-stay-entry.dto';
 import {
   ManualLimitationDto,
@@ -677,6 +679,7 @@ export class StaySettingsController {
   constructor(
     private readonly limitation: StayLimitationService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly alerts?: StayAlertDispatchService,
   ) {}
 
   @Get()
@@ -695,15 +698,18 @@ export class StaySettingsController {
 
   @Put()
   @RequirePermissions({ action: 'write', subject: 'Setting' })
-  save(
+  async save(
     @Body() body: StaySettingsChangeDto,
     @CurrentUser() user: { id: string },
     @Req() req: ScopedRequest,
   ) {
-    return this.prisma.$transaction(
+    const saved = await this.prisma.$transaction(
       (tx) => this.limitation.saveSettings(tx, actorOf(user, req), body.values),
       STAY_SETTINGS_TRANSACTION,
     );
+    // The new years recomputed the dates and the new thresholds moved the levels: the bells are due at once (L9.1).
+    await this.alerts?.runAfterCommand();
+    return saved;
   }
 }
 

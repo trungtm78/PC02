@@ -10,6 +10,7 @@ import {
   DEFAULT_STAY_SETTINGS,
   STAY_SETTING_DESCRIPTORS,
   STAY_SETTING_KEYS,
+  STAY_SETTINGS_SAVED_EVENT,
   readStaySettings,
 } from './stay-settings';
 
@@ -217,6 +218,22 @@ run('stay register settings on PostgreSQL', () => {
       yellowMonths: 6,
       redMonths: 3,
     });
+  });
+
+  it('a threshold saved by the generic settings route says the settings changed, once stored (L9.1)', async () => {
+    const heard: [string, string | null][] = [];
+    const announcing = new SettingsService(
+      scratch.db as never,
+      new AuditService(scratch.db as never),
+      {
+        emitAsync: async (event: string) => {
+          heard.push([event, await valueOf(K.NHAC_LAI_HET_THOI_HIEU_NGAY)]);
+          return [];
+        },
+      } as never,
+    );
+    await announcing.updateValue(K.NHAC_LAI_HET_THOI_HIEU_NGAY, '14', adminId);
+    expect(heard).toEqual([[STAY_SETTINGS_SAVED_EVENT, '14']]);
   });
 
   it('a corrupted threshold set does not stop an admin from correcting a year count', async () => {

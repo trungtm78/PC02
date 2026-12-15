@@ -15,6 +15,7 @@ import {
   type EnsuredPermissions,
   type ScratchDatabase,
 } from '../../common/testing/scratch-database';
+import { RecordingStayAlerts } from '../../common/testing/recording-stay-alerts';
 import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
 import { RecordDeadlineWriter } from '../../processing-flow/records/record-deadline-writer.service';
 import {
@@ -148,6 +149,7 @@ run(
     let scratch: ScratchDatabase;
     let core: CaseGovernanceService;
     let legal: LegalWorkflowService;
+    let alerts: RecordingStayAlerts;
     let audit: AuditService;
     let permissions: EnsuredPermissions;
     let ruleId: string;
@@ -599,6 +601,7 @@ run(
 
       core = new CaseGovernanceService(db as never);
       audit = new AuditService(db as never);
+      alerts = new RecordingStayAlerts(db);
       legal = new LegalWorkflowService(
         db as never,
         core,
@@ -617,6 +620,7 @@ run(
           db as never,
         ),
         new StayLimitationService(audit),
+        alerts,
       );
 
       // The rule version the requests are pinned to must contain every action the suite uses: an action that is
@@ -792,6 +796,8 @@ run(
         const entries = await entriesOf(caseId);
         expect(entries).toHaveLength(1);
         const [entry] = entries;
+        // Its bell is asked for once the execution is committed (L9.1).
+        expect(alerts.asked.map((run) => run.ids)).toContainEqual([entry.id]);
         expect(entry).toMatchObject({
           register: 'SUSPENSION',
           recordKind: 'CASE',

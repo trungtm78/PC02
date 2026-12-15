@@ -56,6 +56,7 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRegisterService } from '../stay-register/stay-register.service';
+import { StayAlertDispatchService } from '../stay-register/stay-alerts/stay-alert.dispatch';
 import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
 import {
   assertCustodyInReach,
@@ -356,6 +357,7 @@ export class IncidentsService {
     // the optional collaborators; a service built by hand without it refuses Tạm đình chỉ (`door`).
     private readonly stayRegister?: StayRegisterService,
     @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayAlerts?: StayAlertDispatchService,
   ) {}
 
   /**
@@ -1823,6 +1825,8 @@ export class IncidentsService {
       }
       throw e;
     }
+    // The entry in force may have followed this edit: its bell rings at once (L9.1).
+    await this.stayAlerts?.runAfterRecordCommand({ incidentId: id });
 
     if (reviewedDuplicateIds.length > 0) {
       await this.audit.log({
@@ -2467,6 +2471,8 @@ export class IncidentsService {
           }),
         };
       });
+    // A new entry whose limitation may already be near or past its end (L9.1).
+    await this.stayAlerts?.runAfterCommand([entry.id]);
     return {
       success: true,
       data: record,

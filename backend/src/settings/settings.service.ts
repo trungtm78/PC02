@@ -1,4 +1,5 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
@@ -21,6 +22,7 @@ import {
 } from '../deadline-rules/constants/deadline-rule-keys.constants';
 import {
   STAY_SETTING_DESCRIPTORS,
+  STAY_SETTINGS_SAVED_EVENT,
   isStaySettingKey,
   type StaySettingKey,
 } from '../stay-register/stay-settings';
@@ -54,6 +56,7 @@ export class SettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   async getAll() {
@@ -264,6 +267,8 @@ export class SettingsService {
 
     this.cache.clear();
     this.cacheTimestamp = 0;
+    // The years and thresholds moved dates and levels: the bells of the registers follow at once (L9.1).
+    await this.events?.emitAsync(STAY_SETTINGS_SAVED_EVENT);
     return {
       success: true,
       data: updated,

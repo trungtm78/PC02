@@ -30,6 +30,7 @@ import {
   ownActiveDeadlineRules,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
+import { RecordingStayAlerts } from '../common/testing/recording-stay-alerts';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { IncidentsService } from '../incidents/incidents.service';
@@ -2074,6 +2075,223 @@ run(
           }),
         ).rejects.toBeDefined();
         expect(seen).toEqual([]);
+      });
+    });
+
+    describe('every command that opens an entry or moves a date asks for its bells once committed (L9.1)', () => {
+      /** The services of the suite, with the sender of the bells recording what each command asks for. */
+      const ringing = () => {
+        const db = scratch.db as never;
+        const alerts = new RecordingStayAlerts(scratch.db);
+        const audit = new AuditService(db);
+        const deadlineRules = new DeadlineRulesService(db, audit, {} as never);
+        const settings = {
+          getKyThongKe: () =>
+            Promise.resolve({
+              ky: 'TAT_CA',
+              truong: 'NGAY_TIEP_NHAN',
+              tuNgay: null,
+              denNgay: null,
+            }),
+        };
+        const register = new StayEntryCommandService(
+          db,
+          audit,
+          limitation,
+          undefined,
+          alerts,
+        );
+        const incidentService = new IncidentsService(
+          db,
+          audit,
+          settings as never,
+          deadlineRules,
+          {} as never,
+          { emit: () => false } as never,
+          {} as never,
+          new CaseChildAccessService(db, new CaseGovernanceService(db)),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          door,
+          limitation,
+          alerts,
+        );
+        const caseService = new CasesService(
+          db,
+          audit,
+          settings as never,
+          {} as never,
+          { emit: () => false } as never,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          limitation,
+          door,
+          alerts,
+        );
+        return { alerts, register, incidentService, caseService };
+      };
+      const meta = { ipAddress: '10.0.0.8', userAgent: 'jest' };
+      const endsOfSevere = () => plusYears('1970-03-08', years.NGHIEM_TRONG);
+
+      it('an entry typed by hand, then edited at the register', async () => {
+        const { alerts, register } = ringing();
+        n += 1;
+        const { entry } = await register.create(
+          actor(),
+          scope(),
+          {
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            crimeId: id.crime,
+            content: `${tag} typed ${n}`,
+            decisionNumber: `${n}/${tag}/TAY`,
+            decisionDate: '1972-03-10',
+            assignedTeamId: id.team,
+            severity: CapDoToiPham.NGHIEM_TRONG,
+            occurredOn: '1970-03-08',
+          },
+          NOW,
+        );
+        expect(alerts.asked).toEqual([
+          { ids: [entry.id], committedEndsOn: [endsOfSevere()] },
+        ]);
+
+        await register.update(
+          actor(),
+          scope(),
+          entry.id,
+          { occurredOn: '1970-09-09', expectedUpdatedAt: entry.updatedAt },
+          NOW,
+        );
+        expect(alerts.asked.slice(1)).toEqual([
+          {
+            ids: [entry.id],
+            committedEndsOn: [plusYears('1970-09-09', years.NGHIEM_TRONG)],
+          },
+        ]);
+      });
+
+      it('an incident suspended by the status dialog, then its offence day edited', async () => {
+        const { alerts, incidentService } = ringing();
+        const incidentId = await makeIncident({
+          capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+          ngayXayRa: day('1970-03-08'),
+        });
+        const answered = await incidentService.updateStatus(
+          incidentId,
+          {
+            status: S.TAM_DINH_CHI,
+            expectedUpdatedAt: (
+              await incidentOf(incidentId)
+            ).updatedAt.toISOString(),
+            decisionNumber: `${tag}-ST-${incidentId.slice(-6)}/QĐ`,
+            decisionDate: '1972-03-10',
+            lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+            canCu: 'Điểm a khoản 1 Điều 148',
+          } as never,
+          id.officer,
+          meta,
+        );
+        const entryId = (answered as { stayEntry: { id: string } }).stayEntry
+          .id;
+        expect(alerts.asked).toEqual([
+          { ids: [entryId], committedEndsOn: [endsOfSevere()] },
+        ]);
+
+        await incidentService.update(
+          incidentId,
+          {
+            ngayXayRa: '1970-09-09',
+            expectedUpdatedAt: (
+              await incidentOf(incidentId)
+            ).updatedAt.toISOString(),
+          } as never,
+          id.officer,
+          meta,
+        );
+        expect(alerts.asked.slice(1)).toEqual([
+          {
+            ids: [entryId],
+            committedEndsOn: [plusYears('1970-09-09', years.NGHIEM_TRONG)],
+          },
+        ]);
+      });
+
+      it('a case suspended by its edit, then its classification edited', async () => {
+        const { alerts, caseService } = ringing();
+        n += 1;
+        const caseRow = await scratch.db.case.create({
+          data: {
+            name: `${tag} case ${n}`,
+            assignedTeamId: id.team,
+            createdById: id.officer,
+            investigatorId: id.officer,
+            caseProvenance: 'DIRECT_DISCOVERY',
+            status: 'DANG_DIEU_TRA',
+            capDoToiPham: CapDoToiPham.NGHIEM_TRONG,
+            ngayXayRa: day('1970-03-08'),
+          },
+        });
+        const edit = async (fields: Record<string, unknown>) =>
+          caseService.update(
+            caseRow.id,
+            {
+              ...fields,
+              expectedUpdatedAt: (
+                await scratch.db.case.findUniqueOrThrow({
+                  where: { id: caseRow.id },
+                })
+              ).updatedAt.toISOString(),
+            } as never,
+            id.officer,
+            meta,
+          );
+
+        await edit({
+          status: 'TAM_DINH_CHI',
+          soQuyetDinhTamDinhChi: `${n}/${tag}/QĐ`,
+          ngayTamDinhChi: '1972-03-10',
+          lyDoTamDinhChiVuAn: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+        });
+        const { id: entryId } = await scratch.db.stayEntry.findFirstOrThrow({
+          where: { caseId: caseRow.id },
+          select: { id: true },
+        });
+        expect(alerts.asked).toEqual([
+          { ids: [entryId], committedEndsOn: [endsOfSevere()] },
+        ]);
+
+        await edit({ capDoToiPham: CapDoToiPham.RAT_NGHIEM_TRONG });
+        expect(alerts.asked.slice(1)).toEqual([
+          {
+            ids: [entryId],
+            committedEndsOn: [plusYears('1970-03-08', years.RAT_NGHIEM_TRONG)],
+          },
+        ]);
+      });
+
+      it('a record with no suspension entry in force asks for no run', async () => {
+        const { alerts, incidentService } = ringing();
+        const incidentId = await makeIncident();
+        await incidentService.update(
+          incidentId,
+          {
+            ngayXayRa: '1970-09-09',
+            expectedUpdatedAt: (
+              await incidentOf(incidentId)
+            ).updatedAt.toISOString(),
+          } as never,
+          id.officer,
+          meta,
+        );
+        expect(alerts.asked).toEqual([]);
       });
     });
 

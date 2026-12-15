@@ -728,6 +728,21 @@ export class StayEntryCommandService {
     within?: Tx,
     origin: CreateOrigin = {},
   ): Promise<CreateStayEntryResult> {
+    const made = await this.createIn(actor, scope, input, now, within, origin);
+    // The bell of the new entry (L9.1). In a caller's transaction (the Excel import) nothing is committed yet: the
+    // caller asks once, for all its rows.
+    if (!within) await this.alerts?.runAfterCommand([made.entry.id]);
+    return made;
+  }
+
+  private async createIn(
+    actor: StayActor,
+    scope: Scope,
+    input: CreateStayEntryInput,
+    now: Date,
+    within: Tx | undefined,
+    origin: CreateOrigin,
+  ): Promise<CreateStayEntryResult> {
     const source = origin.source ?? StaySource.MANUAL;
     return this.inTransaction(within, async (tx) => {
       assertRegisterAcceptsRecord(input.register, input.recordKind);
@@ -859,6 +874,29 @@ export class StayEntryCommandService {
     now: Date = new Date(),
     within?: Tx,
     origin: UpdateOrigin = {},
+  ): Promise<StayEntry> {
+    const saved = await this.updateIn(
+      actor,
+      scope,
+      id,
+      input,
+      now,
+      within,
+      origin,
+    );
+    // As for a new entry: its date may have moved, and a new officer or unit is told what is still due (L9.1).
+    if (!within) await this.alerts?.runAfterCommand([saved.id]);
+    return saved;
+  }
+
+  private async updateIn(
+    actor: StayActor,
+    scope: Scope,
+    id: string,
+    input: UpdateStayEntryInput,
+    now: Date,
+    within: Tx | undefined,
+    origin: UpdateOrigin,
   ): Promise<StayEntry> {
     return this.inTransaction(within, async (tx) => {
       // The record first, then the entry: the order of the door, which an edit of a linked entry also writes (BR-34).

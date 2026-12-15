@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import {
   StayRecordKind,
   type IncidentStatus,
@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { recordInScope } from '../common/utils/scope-filter.util';
 import { PrismaService } from '../prisma/prisma.service';
+import { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { reachableEntry } from './stay-entry-command.service';
 import { assertSameStamp } from './stay-entry-stamp';
 import { StayLimitationService } from './stay-limitation.service';
@@ -49,6 +50,7 @@ export class StayUndoService {
     private readonly audit: AuditService,
     private readonly door: StayRegisterService,
     private readonly limitation: StayLimitationService,
+    @Optional() private readonly alerts?: StayAlertDispatchService,
   ) {}
 
   /** Takes back the restoration of an entry (L5 step 6). */
@@ -73,7 +75,28 @@ export class StayUndoService {
     return this.undo('RECORD_EXPIRY', actor, scope, id, input, now);
   }
 
-  private undo(
+  private async undo(
+    kind: UndoKind,
+    actor: StayActor,
+    scope: Scope,
+    id: string,
+    input: UndoEndingInput,
+    now: Date,
+  ): Promise<UndoEndingOutcome> {
+    const outcome = await this.undoInTransaction(
+      kind,
+      actor,
+      scope,
+      id,
+      input,
+      now,
+    );
+    // Back in force with the values the record holds now: a level reached meanwhile is told at once (L9.1).
+    await this.alerts?.runAfterCommand([outcome.entry.id]);
+    return outcome;
+  }
+
+  private undoInTransaction(
     kind: UndoKind,
     actor: StayActor,
     scope: Scope,

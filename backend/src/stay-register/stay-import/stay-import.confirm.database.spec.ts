@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
+import { RecordingStayAlerts } from '../../common/testing/recording-stay-alerts';
 import { takeTurnOnSharedRow } from '../../common/testing/shared-row-turn';
 import {
   openScratchDatabase,
@@ -939,6 +940,79 @@ run('the confirmation of an Excel import on PostgreSQL', () => {
       );
 
       expect(result.added).toBe(1);
+    });
+  });
+
+  describe('the bells of the entries of a file (L9.1, L9.4, AC-104)', () => {
+    /** The confirmation with the sender of the bells recording; the command of the form shares it, as in the module. */
+    const ringing = () => {
+      const alerts = new RecordingStayAlerts(scratch.db);
+      const audit = new AuditService(scratch.db as never);
+      return {
+        alerts,
+        service: new StayImportConfirmService(
+          scratch.db as never,
+          new StayEntryCommandService(
+            scratch.db as never,
+            audit,
+            undefined,
+            undefined,
+            alerts,
+          ),
+          audit,
+          alerts,
+        ),
+      };
+    };
+
+    it('are asked for in ONE run, for every entry added or updated, once the file is committed', async () => {
+      const decision = `${tag}-bell-a/QĐ`;
+      await seedEntry('bell-a', {
+        decisionNumber: decision,
+        decisionDate: day('2026-03-03'),
+        content: `${own} old`,
+      });
+      await seedEntry('bell-b', {
+        decisionNumber: `${tag}-bell-b/QĐ`,
+        decisionDate: day('2026-03-03'),
+        content: `${own} skipped`,
+      });
+      const shown = await preview('Vụ việc TĐC', [
+        named({ decisionNumber: decision, content: `${own} new` }),
+        named({ decisionNumber: `${tag}-bell-b/QĐ` }),
+        named(),
+        named(),
+      ]);
+      const { alerts, service } = ringing();
+
+      await confirm(
+        shown.previewId,
+        [
+          { rowNumber: FIRST_DATA_ROW, choice: STAY_IMPORT_CHOICE.UPDATE },
+          { rowNumber: FIRST_DATA_ROW + 1, choice: STAY_IMPORT_CHOICE.SKIP },
+        ],
+        'importer',
+        NOW,
+        service,
+      );
+
+      const written = (await mine())
+        .filter((entry) => entry.content !== `${own} skipped`)
+        .map((entry) => entry.id)
+        .sort();
+      expect(written).toHaveLength(3);
+      expect(alerts.asked.map((run) => run.ids)).toEqual([written]);
+      // Read by a separate connection when the run was asked: every one was already there.
+      expect(alerts.asked[0].committedEndsOn).toHaveLength(3);
+    });
+
+    it('are not asked for when the file is refused', async () => {
+      const shown = await preview('Vụ việc TĐC', [named({ content: null })]);
+      const { alerts, service } = ringing();
+
+      await refusal(confirm(shown.previewId, [], 'importer', NOW, service));
+
+      expect(alerts.asked).toEqual([]);
     });
   });
 

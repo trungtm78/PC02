@@ -19,6 +19,7 @@ import {
   STAY_SETTINGS_TRANSACTION,
   type StayLimitationService,
 } from './stay-limitation.service';
+import type { StayAlertDispatchService } from './stay-alerts/stay-alert.dispatch';
 import { StaySettingsController } from './stay-register.controller';
 
 /**
@@ -105,9 +106,11 @@ describe('StaySettingsController: what each route does', () => {
       .mockResolvedValue({ levelChanges: 4, dateChanges: 0 }),
     saveSettings: jest.fn().mockResolvedValue({ changedKeys: [] }),
   };
+  const alerts = { runAfterCommand: jest.fn().mockResolvedValue(undefined) };
   const controller = new StaySettingsController(
     limitation as unknown as StayLimitationService,
     prisma as unknown as PrismaService,
+    alerts as unknown as StayAlertDispatchService,
   );
   const values = { CANH_BAO_THOI_HIEU_XANH_THANG: '18' };
 
@@ -149,5 +152,7 @@ describe('StaySettingsController: what each route does', () => {
       { id: 'admin-1', ipAddress: '10.0.0.1', userAgent: 'jest' },
       values,
     );
+    // The new years or thresholds may move any entry: one run of the whole register, once saved (L9.1).
+    expect(alerts.runAfterCommand).toHaveBeenCalledWith();
   });
 });

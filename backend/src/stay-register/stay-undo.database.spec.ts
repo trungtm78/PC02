@@ -14,6 +14,7 @@ import {
 } from '../common/testing/scratch-database';
 import { DeadlineRulesService } from '../deadline-rules/deadline-rules.service';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
+import { RecordingStayAlerts } from '../common/testing/recording-stay-alerts';
 import type { StayCaseActionService } from './stay-case-action.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import {
@@ -410,6 +411,32 @@ run('Taking back a restoration or a recorded expiry on PostgreSQL', () => {
     } finally {
       await scratch.close();
     }
+  });
+
+  describe('the bell of an entry back in force (L9.1)', () => {
+    it('is asked for once the undo is committed', async () => {
+      const { entry } = await restoredEntry();
+      const alerts = new RecordingStayAlerts(scratch.db);
+      const audit = new AuditService(scratch.db as never);
+      const ringing = new StayUndoService(
+        scratch.db as never,
+        audit,
+        door,
+        new StayLimitationService(audit),
+        alerts,
+      );
+      await ringing.undoRestore(
+        actor(),
+        both(),
+        entry.id,
+        {
+          expectedUpdatedAt: (await entryOf(entry.id)).updatedAt,
+          reason: REASON,
+        },
+        later(3),
+      );
+      expect(alerts.asked.map((run) => run.ids)).toEqual([[entry.id]]);
+    });
   });
 
   describe('a restoration (AC-102, AC-119)', () => {

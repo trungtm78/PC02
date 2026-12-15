@@ -1,8 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import {
   NotificationType,
   type Prisma,
   StayAlertLevel,
+  StayEntryStatus,
   StayRecordKind,
   StayRegisterKind,
 } from '@prisma/client';
@@ -10,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { NotificationSseService } from '../../notifications/notification-sse.service';
 import { nextWorkHoursTime } from '../../notifications/work-hours.util';
 import { PrismaService } from '../../prisma/prisma.service';
+import { STAY_SETTINGS_SAVED_EVENT } from '../stay-settings';
 import {
   calculateStayAlerts,
   type StayAlertDb,
@@ -155,22 +158,60 @@ export class StayAlertDispatchService {
   }
 
   /**
-   * The run right after a command moved the limitation of `entryIds`. The command is already committed and must not be
-   * failed by its bell: a run that fails is logged, and the 07:00 run tells the bell (the generation was taken back
-   * with it).
+   * The run right after a command moved the limitation of `entryIds` (left out: of any entry, as a change of the
+   * settings does). EVERY command that opens an entry or moves a date calls this or `runAfterRecordCommand` once it has
+   * committed (L9.1); one run for all of them, so that a bulk makes one summary per person (L9.4). The command is
+   * already committed and must not be failed by its bell: a run that fails is logged, and the 07:00 run tells the bell
+   * (the generation was taken back with it).
    */
   async runAfterCommand(
-    entryIds: readonly string[],
+    entryIds?: readonly string[],
     now: Date = new Date(),
   ): Promise<void> {
+    if (entryIds?.length === 0) return;
     try {
       await this.run(now, { entryIds });
     } catch (error) {
-      this.logger.error(
-        'The alert run after a limitation change failed',
-        error,
-      );
+      this.logFailedRun(error);
     }
+  }
+
+  /**
+   * The run right after a command on a RECORD that may have opened its suspension entry or moved its date: the entries
+   * in force of that record; none, no run.
+   */
+  async runAfterRecordCommand(
+    record: { incidentId: string } | { caseId: string },
+    now: Date = new Date(),
+  ): Promise<void> {
+    let entries: { id: string }[];
+    try {
+      entries = await this.prisma.stayEntry.findMany({
+        where: {
+          ...record,
+          register: StayRegisterKind.SUSPENSION,
+          status: StayEntryStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+    } catch (error) {
+      this.logFailedRun(error);
+      return;
+    }
+    await this.runAfterCommand(
+      entries.map((entry) => entry.id),
+      now,
+    );
+  }
+
+  /** The generic settings route stored the settings of the registers: the whole register is looked at again. */
+  @OnEvent(STAY_SETTINGS_SAVED_EVENT)
+  async onSettingsSaved(): Promise<void> {
+    await this.runAfterCommand();
+  }
+
+  private logFailedRun(error: unknown): void {
+    this.logger.error('The alert run after a limitation change failed', error);
   }
 
   private async runIn(
