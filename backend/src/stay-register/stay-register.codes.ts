@@ -121,6 +121,11 @@ export const STAY_ERROR = {
    * `{ field, actions }`, the action codes to use instead, in order).
    */
   DISCONTINUE_GROUND_IS_EXPIRY: 'STAY_DISCONTINUE_GROUND_IS_EXPIRY',
+  /**
+   * The decision that discontinues a suspended case is dated before the decision that suspended it, whichever of the
+   * two is being written (details: `{ field }`). The same day is allowed.
+   */
+  DISCONTINUE_DATE_BEFORE_SUSPENSION: 'STAY_DISCONTINUE_DATE_BEFORE_SUSPENSION',
 
   // ── Discontinuing by the limitation (BR-12, AC-43) ──
   /**
@@ -267,6 +272,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RECORD_NOT_RECEIVED]: 409,
   [STAY_ERROR.DISCONTINUE_CASE_NOT_SUSPENDED]: 409,
   [STAY_ERROR.DISCONTINUE_GROUND_IS_EXPIRY]: 400,
+  [STAY_ERROR.DISCONTINUE_DATE_BEFORE_SUSPENSION]: 400,
   [STAY_ERROR.EXPIRY_NOT_CONFIRMED]: 409,
   [STAY_ERROR.EXPIRY_FACTS_NOT_ACCEPTED]: 400,
   [STAY_ERROR.EXPIRY_NOT_REACHED]: 409,

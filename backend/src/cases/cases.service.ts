@@ -36,6 +36,15 @@ import {
   type ListSortOrder,
 } from '../common/utils/list-sort.util';
 import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
+  /**
+   * The legal basis of the discontinuation this edit states (L2). No column of the case holds it: the entry of the
+   * discontinuation register this edit opens does. The stay dialog (`decisionTypedNow`) must state it.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  canCuDinhChiVuAn?: string;
+
 import { AuditService } from '../audit/audit.service';
 import {
   validateIncidentProsecution,
@@ -74,6 +83,7 @@ import {
   writesSharedValue,
 } from '../stay-register/stay-limitation.service';
 import { StayRuleError } from '../stay-register/stay-errors';
+import { recordRestoreBlock } from '../stay-register/stay-record-restore-block';
 import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
 import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { legacyBasisText } from '../stay-register/stay-record-columns';
@@ -318,8 +328,10 @@ function refusedByRegister(
 const SUSPENSION_DATE_REQUIRED = 'A real suspension decision date is required';
 const SUSPENSION_REASON_REQUIRED = 'Suspension reason required';
 
-/** A cell of the suspension decision is missing: the register's code and the cell, for the screens to name it. */
-function missingSuspensionCell(
+const DISCONTINUATION_BASIS_REQUIRED = 'Discontinuation basis required';
+
+/** A cell of the decision is missing: the register's code and the cell, for the screens to name it. */
+function missingDecisionCell(
   message: string,
   field: 'decisionDate' | 'reasonCodes',
 ): BadRequestException {
@@ -682,6 +694,7 @@ export class CasesService {
     status: CaseStatus | undefined,
     data: Prisma.CaseUncheckedUpdateInput,
     typedNow = false,
+    discontinuationBasis?: string,
   ): Promise<CaseStayPlan | null> {
     if (status === undefined || status === before.status) return null;
     const leaving = STAY_REGISTER_OF_STATUS[before.status];
@@ -730,6 +743,7 @@ export class CasesService {
             data,
             keep,
             typedNow,
+            discontinuationBasis,
           ),
           moves,
         }
@@ -950,6 +964,7 @@ export class CasesService {
     data: Prisma.CaseUncheckedUpdateInput,
     keep: Prisma.CaseUncheckedUpdateInput,
     typedNow: boolean,
+    discontinuationBasis?: string,
   ): Promise<CaseStayDecision> {
     const suspension = register === StayRegisterKind.SUSPENSION;
     const numberColumn = suspension
@@ -998,7 +1013,7 @@ export class CasesService {
           });
     // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
     if (suspension && !taken.date)
-      throw missingSuspensionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
+      throw missingDecisionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
 
     // The reasons: left out on the first suspension, the ones the case holds; on a later one they are required of the
     // edit (the case's may be an earlier suspension's) — never an empty list written over them.
@@ -1010,7 +1025,7 @@ export class CasesService {
         ? sentReasons
         : before.lyDoTamDinhChiVuAn;
     if (suspension && !reasons?.length)
-      throw missingSuspensionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
+      throw missingDecisionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
 
     let number = taken.number ?? null;
     let date = taken.date ?? null;
@@ -1066,7 +1081,16 @@ export class CasesService {
         written &&
         earlier.some((entry) => sameDay(entry.decisionDate, stored.date)),
     });
-    if (!suspension) return { number, date };
+    if (!suspension) {
+      // L2: the dialog states the basis, as L1's does; a body of the old API (no dialog flag) may leave it out.
+      const stated = discontinuationBasis?.trim() || null;
+      if (typedNow && stated === null)
+        throw missingDecisionCell(
+          DISCONTINUATION_BASIS_REQUIRED,
+          'legalBasisClause',
+        );
+      return { number, date, legalBasisClause: stated };
+    }
     keepUntaken(keep, before, 'canCuTamDinhChiVuAn', {
       sent: sent.basis,
       taken: basis,
@@ -3297,7 +3321,7 @@ export class CasesService {
           ? dto.lyDoTamDinhChiVuAn
           : existing.lyDoTamDinhChiVuAn;
       if (!reasons?.length)
-        throw missingSuspensionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
+        throw missingDecisionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
       if (dto.ngayTamDinhChi !== undefined || !existing.ngayTamDinhChi)
         civilDate(dto.ngayTamDinhChi);
     }
@@ -3613,7 +3637,7 @@ export class CasesService {
         !date ||
         !Number.isFinite(new Date(date as string | Date).getTime())
       ) {
-        throw missingSuspensionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
+        throw missingDecisionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
       }
     }
 
@@ -3795,6 +3819,7 @@ export class CasesService {
           dto.status,
           updateData,
           dto.decisionTypedNow === true,
+          dto.canCuDinhChiVuAn,
         );
         const sau = await this.audit.wrapUpdate<
           Prisma.CaseGetPayload<{
@@ -4186,6 +4211,19 @@ export class CasesService {
     }
 
     return { success: true, message: 'Xóa vụ án thành công' };
+  }
+
+  /** Why the screen of this case offers no "Phục hồi" (BR-32), asked before the cells of a restoration are typed. */
+  async stayRestoreBlock(
+    id: string,
+    dataScope: DataScope | null | undefined,
+    actorId: string,
+  ) {
+    await this.getById(id, dataScope, actorId);
+    const restoreBlock = await recordRestoreBlock(this.prisma, actorId, {
+      caseId: id,
+    });
+    return { success: true, data: { restoreBlock } };
   }
 
   // ─────────────────────────────────────────────

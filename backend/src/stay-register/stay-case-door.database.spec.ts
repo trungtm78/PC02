@@ -1176,6 +1176,51 @@ run('StayRegisterService.openForCase / closeForCase on PostgreSQL', () => {
       });
     });
 
+    // A decision cannot discontinue what had not been suspended yet: the door refuses it for every caller (the dialog,
+    // the legal actions, at submission and at execution). The same day is allowed, as for a restoration.
+    it('refuses a discontinuation dated before the suspension decision and writes nothing; the same day is taken', async () => {
+      const { record, suspension } = await suspended();
+      const before = await footprint(record.id);
+      const refused = await refusal(
+        move({
+          caseRecord: record,
+          decision: { ...DISCONTINUATION_DECISION, date: day('2087-03-09') },
+        }),
+      );
+      expect(refused).toEqual({
+        status: 400,
+        code: STAY_ERROR.DISCONTINUE_DATE_BEFORE_SUSPENSION,
+        details: [{ field: 'decisionDate' }],
+      });
+      expect(await footprint(record.id)).toEqual(before);
+
+      await move({
+        caseRecord: record,
+        decision: { ...DISCONTINUATION_DECISION, date: day('2087-03-10') },
+      });
+      expect((await entryOf(suspension.id)).status).toBe(
+        'MOVED_TO_DISCONTINUATION',
+      );
+    });
+
+    // Suspended before the register existed: no entry, the day of the suspension is the case's own column.
+    it('refuses it too for a case suspended before the register existed, by the day the case holds', async () => {
+      const record = await make({
+        status: 'TAM_DINH_CHI',
+        investigationPhase: null,
+        ngayTamDinhChi: day('2087-03-10'),
+      });
+      const refused = await refusal(
+        open({
+          register: 'DISCONTINUATION',
+          caseRecord: record,
+          decision: { ...DISCONTINUATION_DECISION, date: day('2087-03-09') },
+        }),
+      );
+      expect(refused.code).toBe(STAY_ERROR.DISCONTINUE_DATE_BEFORE_SUSPENSION);
+      expect(await entriesOf(record.id)).toEqual([]);
+    });
+
     it('ends the suspension entry MOVED_TO_DISCONTINUATION and opens a discontinuation entry naming it, both ways, and writes the discontinuation columns of the case', async () => {
       const made = await make();
       const subject = await scratch.db.subject.create({

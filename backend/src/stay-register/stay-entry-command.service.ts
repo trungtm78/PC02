@@ -56,6 +56,7 @@ import {
 import {
   assertCanDelete,
   assertDecisionDateNotFuture,
+  assertDiscontinuationNotBeforeSuspension,
   assertKnownDirectoryEntry,
   assertRegisterAcceptsRecord,
   assertRequiredOnSave,
@@ -411,6 +412,39 @@ function comparable(
     receivedOn: values.receivedOn,
     occurredOn: seen('occurredOn'),
   };
+}
+
+/**
+ * The two decisions of a chain stay in order when either day is changed (BR-33): the discontinuation is not before the
+ * suspension it continues, nor the suspension after what continues it. As `comparable`: a person who may not read the
+ * decision day is told nothing by comparing with it.
+ */
+async function assertChainOrder(
+  tx: Tx,
+  entry: StayEntry,
+  decisionDate: Date | null,
+  mask: StayCaseMask,
+): Promise<void> {
+  if (mask.hides(entry.caseId, 'decisionDate')) return;
+  if (entry.previousEntryId !== null) {
+    const continued = await tx.stayEntry.findUnique({
+      where: { id: entry.previousEntryId },
+      select: { decisionDate: true },
+    });
+    assertDiscontinuationNotBeforeSuspension(
+      decisionDate,
+      continued?.decisionDate ?? null,
+    );
+  }
+  const continuations = await tx.stayEntry.findMany({
+    where: { previousEntryId: entry.id },
+    select: { decisionDate: true },
+  });
+  for (const continuation of continuations)
+    assertDiscontinuationNotBeforeSuspension(
+      continuation.decisionDate,
+      decisionDate,
+    );
 }
 
 /** A cell for a history row: a day as `YYYY-MM-DD`, nothing as SQL NULL. */
@@ -995,6 +1029,8 @@ export class StayEntryCommandService {
         OTHER_DECISION_DATES.filter((field) => changed.includes(field)),
         now,
       );
+      if (changed.includes('decisionDate'))
+        await assertChainOrder(tx, entry, after.decisionDate, mask);
       await assertReferences(
         tx,
         entry.register,

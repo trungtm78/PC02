@@ -139,6 +139,9 @@ run('Restoring an entry of a case through HTTP, real module graph', () => {
       ['restore', 'DiscontinuationEntry'],
       ['read', 'Case'],
       ['edit', 'Case'],
+      ['edit', 'SuspensionEntry'],
+      ['edit', 'DiscontinuationEntry'],
+      ['read', 'Incident'],
     ] as const) {
       const permission = await db.permission.upsert({
         where: { action_subject: { action, subject } },
@@ -277,6 +280,7 @@ run('Restoring an entry of a case through HTTP, real module graph', () => {
       await db.subject.deleteMany({ where: { caseId: { in: cases } } });
       await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
       await db.case.deleteMany({ where: { id: { in: cases } } });
+      await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
       await db.userTeam.deleteMany({
         where: { user: { username: { startsWith: tag } } },
       });
@@ -314,6 +318,223 @@ run('Restoring an entry of a case through HTTP, real module graph', () => {
       expect(moved.status).toBe('DANG_DIEU_TRA');
     },
   );
+
+  const put = (path: string, body: Record<string, unknown>) =>
+    request(app.getHttpServer() as App)
+      .put(path)
+      .set('x-user', id.officer)
+      .send(body);
+  const patch = (path: string, body: Record<string, unknown>) =>
+    request(app.getHttpServer() as App)
+      .patch(path)
+      .set('x-user', id.officer)
+      .send(body);
+  const get = (path: string) =>
+    request(app.getHttpServer() as App)
+      .get(path)
+      .set('x-user', id.officer);
+  /** What the "Đình chỉ" dialog sends; the suspensions of this suite are decided on 2019-03-10. */
+  const discontinuation = (extra: Record<string, unknown> = {}) => ({
+    status: 'DINH_CHI',
+    decisionTypedNow: true,
+    soQDDinhChiVuAn: `${tag}/QĐ-ĐC`,
+    ngayDinhChiVuAn: '2019-04-01',
+    canCuDinhChiVuAn: 'Point a, clause 1, article 230',
+    ...extra,
+  });
+  const activeEntries = (caseId: string) =>
+    scratch.db.stayEntry.findMany({ where: { caseId, status: 'ACTIVE' } });
+
+  describe('PUT /cases/:id discontinuing a suspended case (BR-33, L2)', () => {
+    it('refuses a decision dated before the suspension, naming the cell, and writes nothing', async () => {
+      const { record, entry } = await stayedCase('SUSPENSION');
+      const res = await put(
+        `/cases/${record.id}`,
+        discontinuation({ ngayDinhChiVuAn: '2019-02-01' }),
+      );
+      expect({ status: res.status, body: res.body as unknown }).toMatchObject({
+        status: 400,
+        body: {
+          code: 'STAY_DISCONTINUE_DATE_BEFORE_SUSPENSION',
+          error: { details: [{ field: 'decisionDate' }] },
+        },
+      });
+      expect((await activeEntries(record.id)).map((e) => e.id)).toEqual([
+        entry.id,
+      ]);
+      expect(
+        await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
+      ).toMatchObject({ status: 'TAM_DINH_CHI', updatedAt: record.updatedAt });
+    });
+
+    it('refuses the dialog without the basis of the discontinuation, naming the cell', async () => {
+      const { record } = await stayedCase('SUSPENSION');
+      const res = await put(
+        `/cases/${record.id}`,
+        discontinuation({ canCuDinhChiVuAn: '  ' }),
+      );
+      expect({ status: res.status, body: res.body as unknown }).toMatchObject({
+        status: 400,
+        body: {
+          code: 'STAY_REQUIRED_FIELD_MISSING',
+          error: { details: [{ field: 'legalBasisClause' }] },
+        },
+      });
+      expect(
+        await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
+      ).toMatchObject({ status: 'TAM_DINH_CHI' });
+    });
+
+    it('puts the basis on the discontinuation entry, from a suspended case and from one under investigation', async () => {
+      const { record } = await stayedCase('SUSPENSION');
+      const moved = await put(`/cases/${record.id}`, discontinuation());
+      expect(moved.status).toBe(200);
+      const [entry] = await activeEntries(record.id);
+      expect(entry).toMatchObject({
+        register: 'DISCONTINUATION',
+        legalBasisClause: 'Point a, clause 1, article 230',
+      });
+
+      n += 1;
+      const investigated = await scratch.db.case.create({
+        data: {
+          name: `${tag} case ${n}`,
+          assignedTeamId: id.A,
+          createdById: id.officer,
+          investigatorId: id.officer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          status: 'DANG_DIEU_TRA',
+          investigationPhase: 'INITIAL',
+          receiveDate: day('2019-01-10'),
+        },
+      });
+      const direct = await put(`/cases/${investigated.id}`, discontinuation());
+      expect(direct.status).toBe(200);
+      expect((await activeEntries(investigated.id))[0]).toMatchObject({
+        legalBasisClause: 'Point a, clause 1, article 230',
+      });
+    });
+
+    it('still takes a body of the old API that states no basis (no dialog flag)', async () => {
+      const { record } = await stayedCase('SUSPENSION');
+      const res = await put(`/cases/${record.id}`, {
+        status: 'DINH_CHI',
+        soQDDinhChiVuAn: `${tag}/QĐ-ĐC-old`,
+        ngayDinhChiVuAn: '2019-04-01',
+      });
+      expect(res.status).toBe(200);
+    });
+  });
+
+  describe('PATCH /stay-register/entries/:id keeps the two decisions of a chain in order', () => {
+    const chain = async () => {
+      const { record, entry } = await stayedCase('SUSPENSION');
+      expect((await put(`/cases/${record.id}`, discontinuation())).status).toBe(
+        200,
+      );
+      const [continuation] = await activeEntries(record.id);
+      const suspension = await scratch.db.stayEntry.findUniqueOrThrow({
+        where: { id: entry.id },
+      });
+      return { suspension, continuation };
+    };
+    const redate = (entry: StayEntry, decisionDate: string) =>
+      patch(`/stay-register/entries/${entry.id}`, {
+        expectedUpdatedAt: entry.updatedAt.toISOString(),
+        decisionDate,
+      });
+    const refused = {
+      status: 400,
+      body: {
+        code: 'STAY_DISCONTINUE_DATE_BEFORE_SUSPENSION',
+        error: { details: [{ field: 'decisionDate' }] },
+      },
+    };
+
+    it('refuses the discontinuation moved before its suspension', async () => {
+      const { continuation } = await chain();
+      const res = await redate(continuation, '2019-03-09');
+      expect({
+        status: res.status,
+        body: res.body as unknown,
+      }).toMatchObject(refused);
+      expect((await redate(continuation, '2019-03-10')).status).toBe(200);
+    });
+
+    it('refuses the suspension moved after the discontinuation that continues it', async () => {
+      const { suspension } = await chain();
+      const res = await redate(suspension, '2019-04-02');
+      expect({
+        status: res.status,
+        body: res.body as unknown,
+      }).toMatchObject(refused);
+      expect((await redate(suspension, '2019-04-01')).status).toBe(200);
+    });
+  });
+
+  describe('GET …/stay-restore-block: why "Phục hồi" is not offered, asked before the cells are typed (BR-32)', () => {
+    const blockOf = async (caseId: string) => {
+      const res = await get(`/cases/${caseId}/stay-restore-block`);
+      expect(res.status).toBe(200);
+      return (res.body as { data: { restoreBlock: unknown } }).data
+        .restoreBlock;
+    };
+
+    it.each([['SUSPENSION'], ['DISCONTINUATION']] as const)(
+      'says the limitation of a %s case has run out, and nothing while it runs',
+      async (register) => {
+        const { record, entry } = await stayedCase(register);
+        await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data: { limitationEndsOn: day('2099-01-01') },
+        });
+        expect(await blockOf(record.id)).toBeNull();
+        await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data: { limitationEndsOn: day('2019-12-01') },
+        });
+        expect(await blockOf(record.id)).toEqual({
+          reason: 'LIMITATION_EXPIRED',
+        });
+      },
+    );
+
+    it('answers 404 for a case that does not exist', async () => {
+      const res = await get('/cases/no-such-case/stay-restore-block');
+      expect(res.status).toBe(404);
+    });
+
+    it('says the same of a suspended incident', async () => {
+      n += 1;
+      const incident = await scratch.db.incident.create({
+        data: {
+          code: `${tag}-VV-${n}`,
+          name: `${tag} incident ${n}`,
+          assignedTeamId: id.A,
+          investigatorId: id.officer,
+          createdById: id.officer,
+          status: 'TAM_DINH_CHI',
+        },
+      });
+      await scratch.db.stayEntry.create({
+        data: {
+          code: `${tag}-TDC-${n}`,
+          register: 'SUSPENSION',
+          recordKind: 'INCIDENT',
+          source: 'FROM_INCIDENT',
+          incidentId: incident.id,
+          everLinked: true,
+          limitationEndsOn: day('2019-12-01'),
+          createdById: id.officer,
+        },
+      });
+      const res = await get(`/incidents/${incident.id}/stay-restore-block`);
+      expect({ status: res.status, body: res.body as unknown }).toMatchObject({
+        status: 200,
+        body: { data: { restoreBlock: { reason: 'LIMITATION_EXPIRED' } } },
+      });
+    });
+  });
 
   describe('PUT /cases/:id with the register cells of the stay dialog (AC-28)', () => {
     /** A case under investigation, with one accused and a file status of the register to choose. */

@@ -271,6 +271,10 @@ const EXEMPT: Record<string, string> = {
     'Finds the entries that point at the rows of a page that the policy already cut, to say whether a row may be deleted; the answer is a boolean per row, not an entry.',
   'stay-entry-chain.ts::chainReader':
     'Finds the other entries of the chain of an entry. The command reads each through `reachableEntry` (the policy) before anything of it is told; the list only answers a boolean per row.',
+  'stay-entry-command.service.ts::assertChainOrder':
+    'Reads only the decision day of the entry an edited entry continues, or of what continues it, inside the edit the person already reads and may change (`reachableEntry`); it answers a refusal code, never the other entry, and compares nothing when the person may not read the decision day (the case mask).',
+  'stay-record-restore-block.ts::recordRestoreBlock':
+    'The screen of a record asks why "Phục hồi" is not offered: it reads the entry in force of THAT record, which the person reached through the record\'s own read (`getById`, scope and restriction included), and answers only a reason code; a case that hides its limitation from the person gets "unreadable" and no date (BR-18).',
   'stay-entry-command.service.ts::assertNothingMergedInto':
     'Counts the entries merged into those a delete with data already admitted through `reachableEntry`, to refuse it; nothing of them is told.',
   'stay-undo-verdict.ts::undoOffers':

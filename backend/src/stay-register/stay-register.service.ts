@@ -42,6 +42,7 @@ import { nextStayCode } from './stay-entry-code';
 import { stayReadWhere } from './stay-entry-query.service';
 import {
   assertDecisionDateNotFuture,
+  assertDiscontinuationNotBeforeSuspension,
   assertExpiryFactsNotSent,
   assertFieldsFilled,
   assertKnownDirectoryEntry,
@@ -1088,6 +1089,24 @@ export async function assertCaseEntryRestorable(
 }
 
 /**
+ * `assertDiscontinuationNotBeforeSuspension` for this person: as for a restoration (BR-18), a suspension day the person
+ * may not read is not compared, the refusal would tell it.
+ */
+async function assertDiscontinuationDay(
+  tx: Tx,
+  actor: StayActor,
+  suspension: { register: StayRegisterKind; caseId: string | null },
+  suspendedOn: Date | null,
+  discontinuedOn: Date | null,
+): Promise<void> {
+  const unseen = await stayCellsHiddenFrom(tx, actor.id, suspension);
+  assertDiscontinuationNotBeforeSuspension(
+    discontinuedOn,
+    unseen('decisionDate') ? null : suspendedOn,
+  );
+}
+
+/**
  * The ONE door through which a record goes into or out of suspension or discontinuation (BR-03, BR-40): it opens or
  * closes the register entry and writes the record's status and legacy columns (BR-21) in the caller's transaction.
  *
@@ -1544,6 +1563,18 @@ export class StayRegisterService {
     if (active) await refuseSecondActive(tx, this.holderReader(actor), active);
 
     const values = await caseOpeningValues(tx, record, input, now);
+    // Suspended before the register existed: there is no suspension entry, the case alone holds the day.
+    if (
+      input.register === StayRegisterKind.DISCONTINUATION &&
+      input.caseRecord.status === CaseStatus.TAM_DINH_CHI
+    )
+      await assertDiscontinuationDay(
+        tx,
+        actor,
+        { register: StayRegisterKind.SUSPENSION, caseId: record.id },
+        record.ngayTamDinhChi,
+        values.decisionDate,
+      );
     return this.writeCaseOpening(tx, {
       opening,
       record,
@@ -2476,6 +2507,13 @@ export class StayRegisterService {
         accused: input.accused,
       },
       now,
+    );
+    await assertDiscontinuationDay(
+      tx,
+      actor,
+      suspension,
+      suspension.decisionDate,
+      values.decisionDate,
     );
     // What was not sent is the suspension entry's: the file stays where it is kept, with the same people accused. An
     // entry that keeps no unit or officer (a legacy load) leaves the case's defaults, never empties them.

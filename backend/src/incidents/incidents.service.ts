@@ -58,6 +58,7 @@ import {
 import { StayRegisterService } from '../stay-register/stay-register.service';
 import { StayAlertDispatchService } from '../stay-register/stay-alerts/stay-alert.dispatch';
 import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
+import { recordRestoreBlock } from '../stay-register/stay-record-restore-block';
 import {
   assertCustodyInReach,
   unitChoosable,
@@ -1048,6 +1049,19 @@ export class IncidentsService {
       assignedTeamId: record.assignedTeamId,
       investigatorId: record.investigatorId,
     };
+  }
+
+  /** Why this incident offers no restoration (BR-32), asked before the cells of one are typed. */
+  async stayRestoreBlock(
+    id: string,
+    dataScope: DataScope | null | undefined,
+    actorId: string,
+  ) {
+    await this.getById(id, dataScope, actorId);
+    const restoreBlock = await recordRestoreBlock(this.prisma, actorId, {
+      incidentId: id,
+    });
+    return { success: true, data: { restoreBlock } };
   }
 
   async getById(

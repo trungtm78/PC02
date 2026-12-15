@@ -36,6 +36,15 @@ export class UpdateCaseDto extends PartialType(CreateCaseDto, {
   @IsObject()
   register?: Record<string, unknown>;
 
+  /**
+   * The legal basis of the discontinuation this edit states (L2). No column of the case holds it: the entry of the
+   * discontinuation register this edit opens does. The stay dialog (`decisionTypedNow`) must state it.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  canCuDinhChiVuAn?: string;
+
   // v0.37.2.6 — TAM_DINH_CHI fields (BLTTHS Điều 229).
   // Service code casts dto to Record to access these; declaring them properly
   // so ValidationPipe whitelist (forbidNonWhitelisted: true) accepts them.

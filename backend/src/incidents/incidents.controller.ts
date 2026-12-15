@@ -301,6 +301,17 @@ export class IncidentsController {
     );
   }
 
+  // GET /api/v1/incidents/:id/stay-restore-block — why the incident offers no restoration (BR-32)
+  @Get(':id/stay-restore-block')
+  @RequirePermissions({ action: 'read', subject: 'Incident' })
+  stayRestoreBlock(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: ScopedRequest,
+  ) {
+    return this.incidentsService.stayRestoreBlock(id, req.dataScope, user.id);
+  }
+
   // POST /api/v1/incidents — Tạo vụ việc mới
   @Post()
   @RequirePermissions({ action: 'write', subject: 'Incident' })

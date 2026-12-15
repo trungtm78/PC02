@@ -628,6 +628,24 @@ export function assertGroundOtherThanExpiry(
     });
 }
 
+/**
+ * A suspended case is not discontinued by a decision dated before the one that suspended it (calendar days in Việt
+ * Nam; the same day is allowed). Either day unknown: nothing to compare. The one place that code is raised.
+ */
+export function assertDiscontinuationNotBeforeSuspension(
+  discontinuedOn: Date | null,
+  suspendedOn: Date | null,
+): void {
+  if (!discontinuedOn || !suspendedOn) return;
+  if (
+    civilDay('decisionDate', discontinuedOn) <
+    civilDay('decisionDate', suspendedOn)
+  )
+    throw new StayRuleError(STAY_ERROR.DISCONTINUE_DATE_BEFORE_SUSPENSION, {
+      field: 'decisionDate',
+    });
+}
+
 // ── Duplicates (BR-15) ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**
