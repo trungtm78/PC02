@@ -80,3 +80,47 @@
 | 6. So sánh bằng chữ hiển thị | Tìm trong mã của ba thư mục màn hình: không có phép so sánh nào với chữ tiếng Việt. |
 
 **Không đo được:** pha 2; thanh cuộn trên Safari và Firefox; thiết bị cảm ứng; lấy lại tiêu điểm cửa sổ thật (trình duyệt không đầu, đã giả lập bằng sự kiện focusout/focusin và đổi thẻ).
+
+## Lượt dùng thử cuối, toàn hệ thống (15/12/2026)
+
+**Môi trường:** CSDL `pc02_uat_so_tdc_trial` (bộ mẫu 7.3 cộng tập có tên, 420 + 180 + 60 bản ghi), máy chủ tại máy, đồng hồ cố định 11/12/2026, Chromium 1366x768, phân quyền ENFORCE, tổ 1 và tổ 2 nhận mẫu quyền của sổ. Hai người dùng thử mù (không đọc mã, tiêu chí, kịch bản): A làm J-01, J-02, J-03 bằng cb1, tt1, cb2; B làm J-04, J-05, J-06 bằng qt, ld, kq, ht, tt2. Ảnh ở `C:\PC02\Refs\uat-so-tdc\trial-final-a\` và `trial-final-b\shots\`.
+
+**Hành trình làm trọn:** J-01 đến J-06, trừ: luồng trình, duyệt, thực thi hành động pháp lý của J-05 (môi trường chưa có phiên bản quy tắc đã công bố; phần đó đã được các kịch bản UAT SDC-03, 04, 12 chạy), và bước chạy thử công cụ nạp của J-06 (không có màn trình duyệt, chạy bằng dòng lệnh ở SDC-10). Môi trường dùng thử lúc đầu thiếu mẫu quyền của sổ cho tổ: lỗi dựng môi trường của người chạy, không phải của phần mềm; các phát hiện về menu mất đã bỏ.
+
+**Kết quả:** 51 phát hiện. Cao 5, vừa 20, thấp 26. Sửa hết mục cao và vừa thuộc phạm vi đợt này; mục nằm ngoài (có sẵn trên `main`) ghi ở QĐ-18.
+
+| Mã | Màn hình hoặc hành trình | Điều người dùng gặp | Quy tắc bị trái | Mức | Trạng thái |
+| --- | --- | --- | --- | --- | --- |
+| BH-35 | Đình chỉ Vụ án, hộp thoại | Ngày quyết định đình chỉ trước ngày tạm đình chỉ vẫn được nhận | QR-19 | cao | đã sửa |
+| BH-36 | Chi tiết Vụ án | "Bị can 0 người" trong khi tab có 2; tổ viên thấy "Chưa có bị can" mà hộp Tạm đình chỉ liệt kê đủ họ tên. Đường `/cases/:id/subjects` đưa họ tên, CCCD, địa chỉ cho người không có quyền xem bị can (có từ #430, trên `main`) | QR-06, QR-26, bảo mật | cao | đã sửa (cả máy chủ) |
+| BH-37 | Phân quyền theo tổ | Gán mẫu "Sổ: cán bộ" làm mẫu của tổ thì cả tổ mất quyền Vụ án, Vụ việc, Đơn thư mà không được báo trước | QR-21 | cao | đã sửa: hộp xác nhận nêu quyền sẽ mất (QĐ-16) |
+| BH-38 | Nhập Excel, "Cập nhật" dòng trùng | Ghi đè ngày xảy ra (nên cả hạn pháp lý) mà xem trước không nói ô nào đổi | QR-21, QR-04 | cao | đã sửa: xem trước nêu từng ô cũ → mới |
+| BH-39 | Chuông sau nhập Excel và nhiều lệnh khác | Hàng trăm bản ghi đã hết thời hiệu mà không ai nhận chuông | AC-104, L9 | cao | đã sửa: mọi lệnh làm đổi thời hiệu gọi bộ phát chuông |
+| BH-40 | Hộp Chuyển trạng thái | Lỗi ngày hiện "Request failed with status code 400" | QR-05 | vừa | đã sửa |
+| BH-41 | Hộp Tạm đình chỉ, nhiều hộp khác | Lời từ chối nằm ngoài vùng cuộn, tưởng nút không chạy | QR-01 | vừa | đã sửa (13 hộp) |
+| BH-42 | Hộp thoại của sổ | Back để hộp nổi trên trang khác; tải lại mất chữ không hỏi | QR-15, QR-13 | vừa | đã sửa |
+| BH-43 | Form bản ghi sổ | Ghi rà soát khi đang sửa dở làm mất chữ đã gõ | QR-11, QR-15 | vừa | đã sửa |
+| BH-44 | Trang Vụ án đã hết thời hiệu | Còn nút Phục hồi, điền ba ô mới bị từ chối | QR-17, QR-27 | vừa | đã sửa |
+| BH-45 | Sổ ĐC, Phục hồi | Lỗi ngày nói "ngày quyết định tạm đình chỉ" trong khi là ngày đình chỉ | QR-05 | vừa | đã sửa |
+| BH-46 | Hộp Đình chỉ Vụ án | Không có ô căn cứ, bản ghi sinh ra có căn cứ trống | L2 | vừa | đã sửa |
+| BH-47 | Xuất "Theo mẫu sổ" | Tiêu đề "CÒN THỜI HIỆU" có dòng đã hết; mất ngày tiếp nhận | QR-06 | vừa | đã sửa |
+| BH-48 | Nhập Excel, cột "Ngày tiếp nhận / Ngày xảy ra" | Không có cách ghi hai ngày | QR-05 | vừa | đã sửa (quy ước mới, cần chủ dự án xác nhận) |
+| BH-49 | Tìm "Tất cả các cột" | Không ra theo mã hồ sơ gốc | QR-23 | vừa | đã sửa |
+| BH-50 | Tệp xuất đầy đủ | Mã trạng thái thô | QR-32 | vừa | đã sửa |
+| BH-51 | Xem trước nhập Excel | Nút khoá vẫn xanh, lý do ở cuối 300 dòng; "Tạo mới tất cả" không làm gì | QR-01, QR-17 | vừa | đã sửa |
+| BH-52 | Rà soát hàng loạt | Chỉ chọn được 20 dòng của trang; 307 dòng phải lặp 16 lần | QR-25 | vừa | đã sửa: "Chọn cả N bản ghi khớp" |
+| BH-53 | Tiêu đề đầu trang sổ ở 1366 px | Bị cắt "Sổ tạm …" | QR-31 | vừa | đã sửa (cả component dùng chung) |
+| BH-54 | Chuyển trạng thái → Phục hồi | Không có lời báo thành công | QR-01 | vừa | đã sửa. Việc phục hồi bằng đường này không cần quyền của sổ là thiết kế đã chốt (BR-31, AC-R03) |
+| BH-55 | Tab "Vụ việc TĐC" | Lời "mở bản ghi trong sổ" nhưng người không có quyền sổ không có đường | QR-21 | vừa | đã sửa |
+| BH-56 | Nhập tay | Lỗi từng nhóm (lưu ba lần); dòng vừa lưu ngoài tầm nhìn; rà soát hàng loạt đẩy ô cần điền xuống | QR-18, QR-02 | thấp | đã sửa |
+| BH-57 | Tiêu đề phụ Sổ tạm đình chỉ | Ghi nhầm có đình chỉ | QR-17 | thấp | đã sửa |
+| BH-58 | Hộp Phục hồi Vụ án | Nói cả hai trường hợp thay vì trường hợp này | QR-21 | thấp | đã sửa |
+| BH-59 | Xem trước nhập Excel | Đóng bằng X mất tệp không hỏi; hai câu lỗi khác chữ; dòng hết thời hiệu từ 2021 vẫn "Hợp lệ" | QR-15, QR-29 | thấp | đã sửa |
+| BH-60 | Danh sách Vụ việc, Vụ án, bảng điều khiển | Trống "Chưa có vụ việc nào" khi mặc định lọc theo tháng; số bảng điều khiển khác danh sách | QR-26, QR-06 | vừa | mở, QĐ-18 (có sẵn trên `main`, ngoài phạm vi sổ) |
+| BH-61 | Trang Vụ án | Trạng thái hiện mã `DANG_DIEU_TRA`; điều tra viên đảo họ tên; giờ máy chủ thô | QR-32, QR-30 | vừa | mở, QĐ-18 |
+| BH-62 | Danh mục "Tình trạng hồ sơ" | Thêm mã quá 10 ký tự báo tiếng Anh; mã sẵn có dài 14 ký tự | QR-05 | vừa | mở, QĐ-18 |
+| BH-63 | Phân quyền, Cấu hình | "Tạo 3 mẫu khởi đầu" tạo 10; chữ "NgườI dùng"; lời từ chối tiếng Anh ở màn người không có quyền | QR-17, QR-29 | thấp | mở, QĐ-18 |
+| BH-64 | Hộp Tạm đình chỉ, Xem Vụ việc, Nhập tay | Esc ở chế độ xem hỏi "dữ liệu chưa lưu"; Back sau lưu hiện form trống; mở địa chỉ không có ra trang đăng nhập; thẻ mới phải đăng nhập lại | QR-13, QR-24 | thấp | mở, QĐ-18 |
+| BH-65 | Chi tiết Vụ việc sau phục hồi | Nhãn "Tạm đình chỉ" cạnh "Đã phân công" dễ đọc nhầm | QR-21 | thấp | mở |
+
+Ghi chú trạng thái: mục "đã sửa" được kiểm lại bằng ca kiểm tự động (mỗi ca thấy đỏ trước) và bằng lượt chạy UAT màn hình cuối; mục "mở" là điểm thấp hoặc điểm nằm ngoài phạm vi sổ.
