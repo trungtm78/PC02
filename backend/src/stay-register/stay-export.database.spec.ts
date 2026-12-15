@@ -792,7 +792,7 @@ run('Excel exports of the stay registers on PostgreSQL', () => {
         const worksheet = workbook.getWorksheet(SHEET)!;
         // The importer reads the header rows, whatever the title says.
         expect(checkHeader(worksheet, sheetLayoutNamed(SHEET)!)).toEqual([]);
-        return String(worksheet.getCell('G1').value);
+        return String(worksheet.getCell('G1').value as string);
       };
       const full =
         'DANH SÁCH CÁC VỤ ÁN TẠM ĐÌNH CHỈ \nCÒN THỜI HIỆU TRUY CỨU TRÁCH NHIỆM HÌNH SỰ';
