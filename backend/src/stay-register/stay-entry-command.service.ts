@@ -1782,8 +1782,21 @@ export async function assertNoEntryLinks(
   if (entry.previousEntryId !== null) links.push({ link: 'previousEntry' });
   if (await client.stayEntry.count({ where: { previousEntryId: entry.id } }))
     links.push({ link: 'continuedBy' });
-  if (links.length > 0)
-    throw new StayRuleError(STAY_ERROR.ENTRY_DELETE_HAS_LINKS, ...links);
+  if (links.length > 0) refuseEntryLinks(links);
+}
+
+/** The one place the refusal of a delete for the links of an entry is raised. */
+function refuseEntryLinks(links: { link: string }[]): never {
+  throw new StayRuleError(STAY_ERROR.ENTRY_DELETE_HAS_LINKS, ...links);
+}
+
+/** Refused while any entry was merged into one of `ids`: that one is deleted first, it is not part of their chain. */
+export async function assertNothingMergedInto(
+  client: Tx,
+  ids: string[],
+): Promise<void> {
+  if (await client.stayEntry.count({ where: { mergedIntoId: { in: ids } } }))
+    refuseEntryLinks([{ link: 'mergedFrom' }]);
 }
 
 /**

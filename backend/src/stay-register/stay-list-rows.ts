@@ -27,6 +27,12 @@ import {
 import { computeLimitation } from './limitation';
 import type { StayCaseMask } from './stay-case-mask';
 import {
+  chainPartners,
+  chainReader,
+  withLinkFlag,
+  type StayChainReader,
+} from './stay-entry-chain';
+import {
   registerSubjectOf,
   type StayLimitationState,
   type StayListItem,
@@ -64,7 +70,10 @@ export interface StayRowCan {
   unmerge: boolean;
   /** "Đóng do đối soát" (AC-103): an administrator, an entry in force linked to a record. */
   reconcile: boolean;
-  /** "Xoá kèm dữ liệu" (AC-72): an administrator, an entry never linked to a record, with no link to another entry. */
+  /**
+   * "Xoá kèm dữ liệu" (AC-72): an administrator, an entry never linked to a record, nothing merged into it; an entry of
+   * a chain "Tạm đình chỉ → Đình chỉ" only where the whole chain may go with it.
+   */
   purge: boolean;
 }
 
@@ -179,6 +188,8 @@ export interface StayRowReader {
   incidents(ids: string[]): Promise<LinkedIncident[]>;
   /** The links that point at one of `ids`, whoever holds the entry they come from. */
   entryLinks(ids: string[]): Promise<EntryLink[]>;
+  /** The reads of the chains the rows stand in (`chainPartners`). */
+  chainLinks: StayChainReader;
   /** Whether the person is an active administrator (the role is read from the database, not from the request). */
   isAdmin(): Promise<boolean>;
   /** The state of the incidents and cases named, deleted ones included. */
@@ -259,6 +270,7 @@ export function stayRowReader(
         },
         select: { mergedIntoId: true, previousEntryId: true },
       }),
+    chainLinks: chainReader(db),
   };
 }
 
@@ -378,7 +390,9 @@ function passes(rule: () => void): boolean {
   }
 }
 
-function reachOf(row: StayJudgedRow) {
+function reachOf(
+  row: Pick<StayJudgedRow, 'assignedTeamId' | 'custodyOfficerId'>,
+) {
   return {
     assignedTeamId: row.assignedTeamId,
     ownerId: row.custodyOfficerId,
@@ -492,6 +506,45 @@ async function unlinkedIds(
   return new Set(
     free.filter((row) => !pointedAt.has(row.id)).map((row) => row.id),
   );
+}
+
+/**
+ * The ids of `rows` a delete with data takes (AC-72), judged as `StayLifecycleService` judges it: with each row go the
+ * other entries of its chain, each never linked, within reach and in a register the person may delete in; and nothing is
+ * merged into any of them.
+ */
+async function purgeableIds(
+  rows: readonly StayJudgedRow[],
+  scope: DataScope | null,
+  reader: StayRowReader,
+): Promise<Set<string>> {
+  if (rows.length === 0) return new Set();
+  const chains = await chainPartners(rows, reader.chainLinks);
+  const members = rows.flatMap((row) => [row, ...chains.get(row.id)!]);
+  const links = await reader.entryLinks([
+    ...new Set(members.map((member) => member.id)),
+  ]);
+  const mergedInto = new Set(links.map((link) => link.mergedIntoId));
+  const offered = new Set<string>();
+  for (const row of rows) {
+    const partners = chains.get(row.id)!;
+    const goes = await Promise.all(
+      partners.map(async (partner) => {
+        const subject = registerSubjectOf(partner.register);
+        return (
+          recordInActionScope(reachOf(partner), scope, subject, 'delete') &&
+          passes(() => assertCanDelete(withLinkFlag(partner), 'WITH_DATA')) &&
+          (await reader.holds(subject, 'delete'))
+        );
+      }),
+    );
+    if (
+      goes.every(Boolean) &&
+      [row, ...partners].every((member) => !mergedInto.has(member.id))
+    )
+      offered.add(row.id);
+  }
+  return offered;
 }
 
 /**
@@ -741,10 +794,10 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       admin &&
       deletes &&
       recordInActionScope(reachOf(row), scope, subject, 'delete') &&
-      passes(() => assertCanDelete(row, 'WITH_DATA')),
+      passes(() => assertCanDelete(withLinkFlag(row), 'WITH_DATA')),
   );
   const [purgeOffered, offers, divergent] = await Promise.all([
-    unlinkedIds(purgeable, reader),
+    purgeableIds(purgeable, scope, reader),
     restores || edits ? reader.undoOffers(rows, now) : NO_UNDO_OFFERS,
     divergentIds(rows, reader),
   ]);

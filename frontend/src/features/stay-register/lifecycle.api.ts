@@ -5,6 +5,7 @@
  * `updatedAt` as the screen read it; a stale one answers 409 `STAY_ENTRY_CHANGED`.
  */
 import { api } from '@/lib/api';
+import type { StayRegisterKind } from '@/shared/enums/generated';
 import type { StayBulkItem, StayBulkRefusal } from './bulk.api';
 
 const BASE = '/stay-register/entries';
@@ -20,12 +21,26 @@ export interface StayEntryDataCounts {
   alertCount: number;
 }
 
-/** What the confirmation of a delete with data names, with the stamp the delete must then carry. */
+/** Another entry of the chain "Tạm đình chỉ → Đình chỉ" of the entry, which is deleted with it (AC-72). */
+export interface StayLinkedEntry {
+  id: string;
+  code: string;
+  register: StayRegisterKind;
+  status: string;
+  updatedAt: string;
+}
+
+/**
+ * What the confirmation of a delete with data names, with the stamps the delete must then carry. The counts are those of
+ * every entry that goes.
+ */
 export interface StayEntryDataDeletionImpact extends StayEntryDataCounts {
   id: string;
   code: string;
   status: string;
   updatedAt: string;
+  /** Left out when the entry goes alone. */
+  linked?: StayLinkedEntry[];
 }
 
 export interface StayEntryDataDeletion extends StayEntryDataCounts {
@@ -60,7 +75,7 @@ export const stayLifecycleApi = {
   /** What a delete with data would take away (AC-72): nothing is written. */
   purgeImpact: (id: string) => api.get<StayEntryDataDeletionImpact>(`${at(id)}/deletion-with-data-impact`).then(data),
   /** "Xoá kèm dữ liệu" (ADMIN): the code typed back is the confirmation. */
-  purge: (id: string, body: { confirmCode: string; expectedUpdatedAt: string }) =>
+  purge: (id: string, body: { confirmCode: string; expectedUpdatedAt: string; linked?: StayBulkItem[] }) =>
     api.delete<StayEntryDataDeletion>(`${at(id)}/with-data`, { data: body }).then(data),
   undoRestore: (id: string, body: StayCorrectionInput) => api.post(`${at(id)}/undo-restore`, body).then(data),
   undoExpiry: (id: string, body: StayCorrectionInput) => api.post(`${at(id)}/undo-expiry`, body).then(data),

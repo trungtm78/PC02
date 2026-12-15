@@ -72,6 +72,8 @@ export const stayRegisterLifecycle = {
     loading: 'Đang đếm số liệu sẽ bị xoá…',
     explain: (code: string) =>
       `Bản ghi ${code} sẽ bị xoá hẳn cùng toàn bộ số liệu đi kèm. Việc này không hoàn tác được. Nếu chỉ muốn ẩn bản ghi đã kết thúc, hãy lưu trữ.`,
+    linkedTitle: 'Bản ghi liên kết cũng bị xoá (số liệu bên dưới gồm cả bản ghi này):',
+    linkedLine: (code: string, register: string) => `${code} (${register})`,
     countsTitle: 'Số liệu sẽ mất',
     counts: {
       accusedCount: 'bị can',

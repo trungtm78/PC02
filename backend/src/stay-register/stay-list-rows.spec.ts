@@ -15,6 +15,7 @@ import {
   type LinkedIncident,
   type RecordState,
 } from './stay-list-rows';
+import type { StayChainEntry } from './stay-entry-chain';
 import { NO_UNDO_OFFERS, type UndoOffers } from './stay-undo-verdict';
 
 /**
@@ -72,6 +73,8 @@ const YEARS = {
 interface Stored {
   incidents?: Record<string, Partial<LinkedIncident> | null>;
   links?: { mergedIntoId: string | null; previousEntryId: string | null }[];
+  /** The other entries of the chains the rows stand in. */
+  chain?: StayChainEntry[];
   /** The person is an administrator. */
   admin?: boolean;
   /** The records the rows point at, deleted ones included; a record not named is in the status of the register. */
@@ -113,6 +116,15 @@ function reader(
       ),
     ),
     entryLinks: jest.fn(() => Promise.resolve(stored.links ?? [])),
+    chainLinks: jest.fn((continuedIds: string[], previousIds: string[]) =>
+      Promise.resolve(
+        (stored.chain ?? []).filter(
+          (entry) =>
+            previousIds.includes(entry.id) ||
+            continuedIds.includes(entry.previousEntryId ?? ''),
+        ),
+      ),
+    ),
     isAdmin: jest.fn(() => Promise.resolve(stored.admin === true)),
     recordStates: jest.fn((incidentIds: string[], caseIds: string[]) =>
       Promise.resolve({
@@ -1249,5 +1261,81 @@ describe('describeStayRows: why an entry with no record offers no restoration (A
     expect(described.restoreBlock).toBeNull();
     // The list itself offers no "Phục hồi" for an entry with no record.
     expect(described.can.restore).toBe(false);
+  });
+});
+
+// The entries of a chain "tạm đình chỉ → đình chỉ" name each other: they are deleted together or not at all (AC-72).
+describe('describeStayRows: "Xoá kèm dữ liệu" of an entry of a chain', () => {
+  const partner = (over: Partial<StayChainEntry> = {}): StayChainEntry => ({
+    id: 'e2',
+    code: 'DC-1',
+    register: StayRegisterKind.DISCONTINUATION,
+    status: StayEntryStatus.ACTIVE,
+    source: StaySource.EXCEL,
+    previousEntryId: 'e1',
+    everLinked: false,
+    incidentId: null,
+    caseId: null,
+    assignedTeamId: 't1',
+    custodyOfficerId: null,
+    updatedAt: NOW,
+    ...over,
+  });
+  const admins = [...everything, 'delete:DiscontinuationEntry'];
+  const purge = async (
+    over: Partial<StayListItem>,
+    stored: Stored,
+    held = admins,
+  ) =>
+    (await describeOne(over, held, scope, { admin: true, ...stored })).can
+      .purge;
+  const moved = { status: StayEntryStatus.MOVED_TO_DISCONTINUATION };
+
+  it('is offered on the entry that is continued', async () => {
+    expect(await purge(moved, { chain: [partner()] })).toBe(true);
+  });
+
+  it('is offered on the entry that continues', async () => {
+    const previous = partner({
+      id: 'e0',
+      register: StayRegisterKind.SUSPENSION,
+      previousEntryId: null,
+    });
+    expect(await purge({ previousEntryId: 'e0' }, { chain: [previous] })).toBe(
+      true,
+    );
+  });
+
+  it.each<[string, Stored, string[]]>([
+    [
+      'the other entry was linked to a record',
+      { chain: [partner({ everLinked: true })] },
+      admins,
+    ],
+    [
+      'the other entry is linked to a record now',
+      { chain: [partner({ caseId: 'c1' })] },
+      admins,
+    ],
+    [
+      'the other entry is out of the reach of the person',
+      { chain: [partner({ assignedTeamId: 't9' })] },
+      admins,
+    ],
+    [
+      'the person may not delete in the register of the other entry',
+      { chain: [partner()] },
+      everything,
+    ],
+    [
+      'something was merged into the other entry',
+      {
+        chain: [partner()],
+        links: [{ mergedIntoId: 'e2', previousEntryId: null }],
+      },
+      admins,
+    ],
+  ])('is not offered when %s', async (_, stored, held) => {
+    expect(await purge(moved, stored, held)).toBe(false);
   });
 });

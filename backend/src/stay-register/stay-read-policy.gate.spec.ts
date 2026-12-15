@@ -269,6 +269,10 @@ const EXEMPT: Record<string, string> = {
   // ---- The rows of the page are the policy\'s already; these look further only to judge them. ----
   'stay-list-rows.ts::stayRowReader':
     'Finds the entries that point at the rows of a page that the policy already cut, to say whether a row may be deleted; the answer is a boolean per row, not an entry.',
+  'stay-entry-chain.ts::chainReader':
+    'Finds the other entries of the chain of an entry. The command reads each through `reachableEntry` (the policy) before anything of it is told; the list only answers a boolean per row.',
+  'stay-entry-command.service.ts::assertNothingMergedInto':
+    'Counts the entries merged into those a delete with data already admitted through `reachableEntry`, to refuse it; nothing of them is told.',
   'stay-undo-verdict.ts::undoOffers':
     'Judges whether the rows of a page that the policy already cut can be un-done (their snapshot, the stamp of the entry they were merged into); the answer is a set of booleans per row.',
   'stay-previous-manual-limitation.ts::previousManualLimitationFor':

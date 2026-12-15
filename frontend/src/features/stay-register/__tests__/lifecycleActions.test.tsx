@@ -210,6 +210,36 @@ describe('"Xoá kèm dữ liệu" (AC-72): the counts, the code typed back', () 
     expect(props.onDone).toHaveBeenCalledWith(T.purge.done('TDC-2026-00007'), expect.objectContaining({ action: 'purge' }));
   });
 
+  it('names the other entry of the chain that goes too, and sends its stamp (AC-72)', async () => {
+    const linked = {
+      id: 'e-2',
+      code: 'DC-2026-00003',
+      register: 'DISCONTINUATION',
+      status: 'ACTIVE',
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    };
+    vi.mocked(api.get).mockReset().mockResolvedValue({ data: { ...IMPACT, linked: [linked] } });
+    vi.mocked(api.delete).mockResolvedValue({ data: { id: 'e-1', code: 'TDC-2026-00007' } });
+    const props = renderDialog({ action: 'purge', entry: ENTRY });
+    expect(await screen.findByTestId('stay-purge-linked')).toHaveTextContent(
+      T.purge.linkedLine('DC-2026-00003', L.titles.DISCONTINUATION.list),
+    );
+    await userEvent.type(screen.getByTestId('stay-purge-code'), 'TDC-2026-00007');
+    await userEvent.click(screen.getByTestId('stay-purge-confirm'));
+    await waitFor(() => expect(props.onDone).toHaveBeenCalled());
+    expect(api.delete).toHaveBeenCalledWith('/stay-register/entries/e-1/with-data', {
+      data: {
+        confirmCode: 'TDC-2026-00007',
+        expectedUpdatedAt: STAMP,
+        linked: [{ id: 'e-2', expectedUpdatedAt: '2026-12-10T00:00:00.000Z' }],
+      },
+    });
+    expect(props.onDone).toHaveBeenCalledWith(
+      T.purge.done('TDC-2026-00007, DC-2026-00003'),
+      expect.objectContaining({ action: 'purge' }),
+    );
+  });
+
   it('keeps the typed code when the server refuses', async () => {
     vi.mocked(api.delete).mockRejectedValue(refusal(403, 'STAY_DELETE_WITH_DATA_ADMIN_ONLY'));
     renderDialog({ action: 'purge', entry: ENTRY });

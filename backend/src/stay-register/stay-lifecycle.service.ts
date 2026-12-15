@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import {
   NotificationType,
   type StayEntry,
@@ -16,7 +16,13 @@ import {
   type BulkRefusal,
 } from './stay-bulk-refusal';
 import {
-  assertNoEntryLinks,
+  chainPartners,
+  chainReader,
+  continuationsFirst,
+  withLinkFlag,
+} from './stay-entry-chain';
+import {
+  assertNothingMergedInto,
   reachableEntry,
 } from './stay-entry-command.service';
 import {
@@ -28,7 +34,7 @@ import {
   assertCanDelete,
   assertCanUnarchive,
 } from './stay-entry.rules';
-import { assertSameStamp } from './stay-entry-stamp';
+import { assertSameStamp, refuseChangedEntry } from './stay-entry-stamp';
 import { StayRuleError } from './stay-errors';
 import { STAY_ALERT_PATHS } from './stay-alerts/stay-alert.dispatch';
 import {
@@ -63,12 +69,26 @@ export interface StayEntryDataCounts {
   alertCount: number;
 }
 
-/** What the confirmation of a delete with data names (AC-72), with the stamp the delete must then carry. */
+/** Another entry of the chain of the entry named, which goes with it: the links between them are RESTRICT. */
+export interface StayLinkedEntry {
+  id: string;
+  code: string;
+  register: StayRegisterKind;
+  status: StayEntryStatus;
+  updatedAt: Date;
+}
+
+/**
+ * What the confirmation of a delete with data names (AC-72), with the stamps the delete must then carry. The counts are
+ * those of every entry that goes.
+ */
 export interface StayEntryDataDeletionImpact extends StayEntryDataCounts {
   id: string;
   code: string;
   status: StayEntryStatus;
   updatedAt: Date;
+  /** Left out when the entry goes alone. */
+  linked?: StayLinkedEntry[];
 }
 
 /** What a delete with data took away. */
@@ -81,6 +101,8 @@ export interface StayEntryDataDeletion extends StayEntryDataCounts {
 export interface DeleteWithDataCommand {
   confirmCode: string;
   expectedUpdatedAt: string | Date;
+  /** The `linked` entries the confirmation named, each with the stamp it was named with. */
+  linked?: readonly LifecycleItem[];
 }
 
 /**
@@ -206,8 +228,8 @@ export class StayLifecycleService {
   }
 
   /**
-   * What the confirmation of a delete with data names (AC-72): the code and the rows that go with the entry. Refused
-   * here already for anyone but the administrator and for an entry that may not be deleted at all.
+   * What the confirmation of a delete with data names (AC-72): the code, the other entries of its chain and the rows
+   * that go with them. Refused here already for anyone but the administrator and for an entry that may not be deleted.
    */
   async deletionWithDataImpact(
     actor: StayActor,
@@ -224,24 +246,40 @@ export class StayLifecycleService {
       'delete',
       false,
     );
-    assertCanDelete(withLinkFlag(entry), 'WITH_DATA');
-    await assertNoEntryLinks(this.prisma, entry);
+    const [, ...partners] = await this.deletionGroup(
+      this.prisma,
+      actor,
+      scope,
+      entry,
+      false,
+    );
     return {
       id: entry.id,
       code: entry.code,
       status: entry.status,
-      ...(await this.dataOf(this.prisma, entry.id)),
+      ...(await this.dataOf(this.prisma, [entry, ...partners])),
       updatedAt: entry.updatedAt,
+      ...(partners.length > 0 && {
+        linked: partners.map(
+          ({ id, code, register, status, updatedAt }): StayLinkedEntry => ({
+            id,
+            code,
+            register,
+            status,
+            updatedAt,
+          }),
+        ),
+      }),
     };
   }
 
   /**
    * "Xoá kèm dữ liệu" (BR-19, AC-72): the administrator deletes an entry that was never linked to a record, in any status
-   * and of any source, after typing its code back. ONE transaction. The rows that name the entry go first and the entry
-   * last, written out in that order (the schema would take most of them by CASCADE, but the delete does not rest on how
-   * a foreign key happens to be declared, and the order is what a test on PostgreSQL pins). The links between entries
-   * are RESTRICT, so an entry other entries point to is refused beforehand (`ENTRY_DELETE_HAS_LINKS`). The audit line
-   * keeps the code and the counts, no content (BR-24).
+   * and of any source, after typing its code back. An entry of a chain "Tạm đình chỉ → Đình chỉ" goes with the whole
+   * chain, each of which the command names with its stamp. ONE transaction. The rows that name the entries go first and
+   * the entries last, a continuation before what it continues, written out in that order (the schema would take most
+   * rows by CASCADE, but the delete does not rest on how a foreign key happens to be declared, and the order is what a
+   * test on PostgreSQL pins). One audit line an entry: its code and counts, no content (BR-24).
    */
   async deleteWithData(
     actor: StayActor,
@@ -261,48 +299,104 @@ export class StayLifecycleService {
         true,
       );
       assertSameStamp(entry, command.expectedUpdatedAt);
-      assertCanDelete(withLinkFlag(entry), 'WITH_DATA');
-      await assertNoEntryLinks(tx, entry);
+      const group = await this.deletionGroup(tx, actor, scope, entry, true);
+      assertSameEntries(group.slice(1), command.linked ?? []);
       if (command.confirmCode.trim() !== entry.code)
         throw new StayRuleError(STAY_ERROR.DELETE_CODE_MISMATCH);
 
-      const counts = await this.dataOf(tx, entry.id);
-      const own = { entryId: entry.id };
-      await tx.stayAlertSent.deleteMany({ where: own });
-      await tx.stayEntryReview.deleteMany({ where: own });
-      await tx.stayEntryAccused.deleteMany({ where: own });
-      await tx.stayEntryChange.deleteMany({ where: own });
-      await tx.stayImportBatchRow.deleteMany({ where: own });
-      // The bells of the level notices open this entry: left behind they would open a page that is not there.
-      await tx.notification.deleteMany({
-        where: {
-          type: NotificationType.STAY_ALERT_LEVEL,
-          link: STAY_ALERT_PATHS.entry(entry.id),
-        },
-      });
-      await tx.stayEntry.delete({ where: { id: entry.id } });
-
-      await this.audit.log(
-        {
-          userId: actor.id,
-          action: STAY_AUDIT.ENTRY_DELETED_WITH_DATA,
-          subject: registerSubjectOf(entry.register),
-          subjectId: entry.id,
-          metadata: {
-            code: entry.code,
-            register: entry.register,
-            recordKind: entry.recordKind,
-            status: entry.status,
-            source: entry.source,
-            ...counts,
+      const total = await this.dataOf(tx, group);
+      for (const member of continuationsFirst(group)) {
+        const counts = await this.dataOf(tx, [member]);
+        await this.deleteEntry(tx, member.id);
+        const together = group
+          .filter((other) => other.id !== member.id)
+          .map((other) => other.code);
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: STAY_AUDIT.ENTRY_DELETED_WITH_DATA,
+            subject: registerSubjectOf(member.register),
+            subjectId: member.id,
+            metadata: {
+              code: member.code,
+              register: member.register,
+              recordKind: member.recordKind,
+              status: member.status,
+              source: member.source,
+              ...counts,
+              ...(together.length > 0 && { deletedTogether: together }),
+            },
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
           },
-          ipAddress: actor.ipAddress,
-          userAgent: actor.userAgent,
-        },
-        tx,
-      );
-      return { id: entry.id, code: entry.code, ...counts };
+          tx,
+        );
+      }
+      return { id: entry.id, code: entry.code, ...total };
     });
+  }
+
+  /**
+   * The entry named and the other entries of its chain, which are deleted together: each never linked to a record
+   * (BR-19), within the person's reach of deleting and in a register they may delete in (locked when `lock`), and none
+   * with an entry merged into it (that one is deleted first: it is not part of the chain).
+   */
+  private async deletionGroup(
+    client: Parameters<typeof reachableEntry>[1],
+    actor: StayActor,
+    scope: DataScope | null | undefined,
+    entry: StayEntry,
+    lock: boolean,
+  ): Promise<StayEntry[]> {
+    assertCanDelete(withLinkFlag(entry), 'WITH_DATA');
+    const chain = await chainPartners([entry], chainReader(client));
+    const group = [entry];
+    for (const { id } of chain.get(entry.id)!) {
+      const partner = await reachableEntry(
+        this.prisma,
+        client,
+        actor,
+        scope,
+        id,
+        'delete',
+        lock,
+      );
+      assertCanDelete(withLinkFlag(partner), 'WITH_DATA');
+      const held = await this.governance.hasEntityPermission(
+        client,
+        actor.id,
+        registerSubjectOf(partner.register),
+        'delete',
+      );
+      if (!held) throw new ForbiddenException('Insufficient permissions');
+      group.push(partner);
+    }
+    await assertNothingMergedInto(
+      client,
+      group.map((member) => member.id),
+    );
+    return group;
+  }
+
+  /** The rows that name an entry, then the entry. */
+  private async deleteEntry(
+    tx: Parameters<typeof reachableEntry>[1],
+    entryId: string,
+  ): Promise<void> {
+    const own = { entryId };
+    await tx.stayAlertSent.deleteMany({ where: own });
+    await tx.stayEntryReview.deleteMany({ where: own });
+    await tx.stayEntryAccused.deleteMany({ where: own });
+    await tx.stayEntryChange.deleteMany({ where: own });
+    await tx.stayImportBatchRow.deleteMany({ where: own });
+    // The bells of the level notices open this entry: left behind they would open a page that is not there.
+    await tx.notification.deleteMany({
+      where: {
+        type: NotificationType.STAY_ALERT_LEVEL,
+        link: STAY_ALERT_PATHS.entry(entryId),
+      },
+    });
+    await tx.stayEntry.delete({ where: { id: entryId } });
   }
 
   /** The delete with data is the administrator's alone: the role is read from the database, not from the request. */
@@ -324,9 +418,11 @@ export class StayLifecycleService {
       | 'stayImportBatchRow'
       | 'stayAlertSent'
     >,
-    entryId: string,
+    entries: readonly Pick<StayEntry, 'id'>[],
   ): Promise<StayEntryDataCounts> {
-    const own = { where: { entryId } };
+    const own = {
+      where: { entryId: { in: entries.map((entry) => entry.id) } },
+    };
     return {
       accusedCount: await client.stayEntryAccused.count(own),
       reviewCount: await client.stayEntryReview.count(own),
@@ -407,14 +503,17 @@ export class StayLifecycleService {
   }
 }
 
-/**
- * The entry as the delete rules see it: an entry that points to an incident or a case counts as linked even when its
- * flag was never set (BR-19), so the one refusal `DELETE_EVER_LINKED` serves both.
- */
-function withLinkFlag(entry: StayEntry): StayEntry {
-  return {
-    ...entry,
-    everLinked:
-      entry.everLinked || entry.incidentId !== null || entry.caseId !== null,
-  };
+/** The command confirmed exactly the entries that go with the one named, each as it is stored now (BR-20). */
+function assertSameEntries(
+  partners: readonly StayEntry[],
+  confirmed: readonly LifecycleItem[],
+): void {
+  const stamps = new Map(
+    confirmed.map((item) => [item.id, item.expectedUpdatedAt]),
+  );
+  for (const partner of partners) {
+    const stamp = stamps.get(partner.id);
+    if (stamp === undefined) refuseChangedEntry(partner);
+    assertSameStamp(partner, stamp);
+  }
 }

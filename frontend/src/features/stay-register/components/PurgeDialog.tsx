@@ -1,12 +1,14 @@
 /**
- * "Xoá kèm dữ liệu" (ADMIN, BR-19, AC-72): names what goes with the entry (counts read now), asks the code typed back,
- * and deletes with the stamp the count was read with. The typed code stays when the server refuses.
+ * "Xoá kèm dữ liệu" (ADMIN, BR-19, AC-72): names what goes with the entry (counts read now, and the other entries of its
+ * chain), asks the code typed back, and deletes with the stamps the count was read with. The typed code stays when the
+ * server refuses.
  */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_DANGER, BTN_SECONDARY, INPUT_NORMAL, LABEL_BASE } from '@/constants/styles';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterLifecycle as T } from '@/locales/stayRegisterLifecycle.vi';
 import { STAY_QUERY_KEYS } from '../api';
 import { explainStayError } from '../errors';
@@ -35,14 +37,21 @@ export function PurgeDialog({ id, onClose, onDone, onReload }: Props) {
     retry: false,
   });
   const matches = !!impact.data && typed.trim() === impact.data.code;
+  const linked = impact.data?.linked ?? [];
 
   const go = async () => {
     if (!impact.data || !matches) return;
     setBusy(true);
     setError(null);
     try {
-      await stayLifecycleApi.purge(id, { confirmCode: typed.trim(), expectedUpdatedAt: impact.data.updatedAt });
-      onDone(T.purge.done(impact.data.code));
+      await stayLifecycleApi.purge(id, {
+        confirmCode: typed.trim(),
+        expectedUpdatedAt: impact.data.updatedAt,
+        ...(linked.length > 0 && {
+          linked: linked.map((entry) => ({ id: entry.id, expectedUpdatedAt: entry.updatedAt })),
+        }),
+      });
+      onDone(T.purge.done([impact.data.code, ...linked.map((entry) => entry.code)].join(', ')));
     } catch (err) {
       const explained = explainStayError(err);
       setError({ text: explained.message, conflict: explained.conflict });
@@ -77,6 +86,16 @@ export function PurgeDialog({ id, onClose, onDone, onReload }: Props) {
         {impact.data ? (
           <>
             <p className="text-slate-700">{T.purge.explain(impact.data.code)}</p>
+            {linked.length > 0 && (
+              <div data-testid="stay-purge-linked">
+                <p className="font-medium text-slate-800">{T.purge.linkedTitle}</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700">
+                  {linked.map((entry) => (
+                    <li key={entry.id}>{T.purge.linkedLine(entry.code, L.titles[entry.register].list)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div>
               <p className="font-medium text-slate-800">{T.purge.countsTitle}</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-700" data-testid="stay-purge-counts">

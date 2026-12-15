@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { ForbiddenException } from '@nestjs/common';
 import type { Prisma, StayEntry, StayEntryStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import {
   openScratchDatabase,
   type ScratchDatabase,
@@ -203,7 +205,12 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
       adminRole = await db.role.create({ data: { name: 'ADMIN' } });
       adminRoleMade = adminRole.id;
     }
-    for (const [action, subject] of READS) {
+    const ADMIN_RIGHTS = [
+      ...READS,
+      ['delete', 'SuspensionEntry'],
+      ['delete', 'DiscontinuationEntry'],
+    ] as const;
+    for (const [action, subject] of ADMIN_RIGHTS) {
       const permission = await permissionId(action, subject);
       const held = await db.rolePermission.findFirst({
         where: { roleId: adminRole.id, permissionId: permission },
@@ -955,23 +962,15 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
       }
     });
 
-    it('refuses an entry another entry points to, or one that points to another, and deletes nothing', async () => {
+    it('refuses an entry something was merged into, and deletes nothing', async () => {
       const target = await withData();
       const merged = await seeded({
         status: 'MERGED',
         endedAt: new Date(),
         mergedIntoId: target.id,
       });
-      const continued = await withData({
-        status: 'MOVED_TO_DISCONTINUATION',
-        endedAt: new Date(),
-      });
-      const continues = await withData({
-        register: 'DISCONTINUATION',
-        previousEntryId: continued.id,
-      });
 
-      const asTarget = await refusal(
+      const refused = await refusal(
         service.deleteWithData(
           actor('admin'),
           undefined,
@@ -979,31 +978,195 @@ run('StayLifecycleService (archive, unarchive) on PostgreSQL', () => {
           command(target),
         ),
       );
-      expect(asTarget.code).toBe(STAY_ERROR.ENTRY_DELETE_HAS_LINKS);
-      expect(asTarget.details).toEqual([{ link: 'mergedFrom' }]);
-      const asPrevious = await refusal(
-        service.deleteWithData(
-          actor('admin'),
-          undefined,
-          continued.id,
-          command(continued),
-        ),
-      );
-      expect(asPrevious.details).toEqual([{ link: 'continuedBy' }]);
-      const asContinuation = await refusal(
-        service.deleteWithData(
-          actor('admin'),
-          undefined,
-          continues.id,
-          command(continues),
-        ),
-      );
-      expect(asContinuation.details).toEqual([{ link: 'previousEntry' }]);
-
-      for (const entry of [target, continued, continues])
-        expect(await rowsOf(entry.id)).toEqual(ALL_THERE);
+      expect(refused.code).toBe(STAY_ERROR.ENTRY_DELETE_HAS_LINKS);
+      expect(refused.details).toEqual([{ link: 'mergedFrom' }]);
+      expect(await rowsOf(target.id)).toEqual(ALL_THERE);
       expect(await reload(merged.id)).toMatchObject({
         mergedIntoId: target.id,
+      });
+    });
+
+    // A wrong Excel row whose expiry was recorded leaves two entries that name each other (BR-33, AC-90). The link is
+    // RESTRICT, so the only delete there can be is of both, the confirmation naming both (AC-72).
+    describe('the chain "tạm đình chỉ → đình chỉ" goes together', () => {
+      const chain = async (
+        discontinuationOver: Partial<Prisma.StayEntryUncheckedCreateInput> = {},
+      ) => {
+        const suspension = await withData({
+          status: 'MOVED_TO_DISCONTINUATION',
+          endedAt: new Date(),
+          source: 'EXCEL',
+        });
+        const discontinuation = await withData({
+          register: 'DISCONTINUATION',
+          source: 'EXCEL',
+          previousEntryId: suspension.id,
+          ...discontinuationOver,
+        });
+        return { suspension, discontinuation };
+      };
+      const stampsOf = (...entries: StayEntry[]) =>
+        entries.map((entry) => ({
+          id: entry.id,
+          expectedUpdatedAt: entry.updatedAt,
+        }));
+
+      it.each(['suspension', 'discontinuation'] as const)(
+        'opened from the %s entry: names the other one, and deletes both with every row that names them',
+        async (from) => {
+          const pair = await chain();
+          const opened = pair[from];
+          const other =
+            from === 'suspension' ? pair.discontinuation : pair.suspension;
+          const bystander = await withData();
+
+          const impact = await service.deletionWithDataImpact(
+            actor('admin'),
+            undefined,
+            opened.id,
+          );
+          expect(impact).toMatchObject({
+            code: opened.code,
+            accusedCount: 4,
+            reviewCount: 4,
+            changeCount: 6,
+            importRowCount: 2,
+            alertCount: 4,
+          });
+          expect(impact.linked).toEqual([
+            {
+              id: other.id,
+              code: other.code,
+              register: other.register,
+              status: other.status,
+              updatedAt: other.updatedAt,
+            },
+          ]);
+
+          const done = await service.deleteWithData(
+            actor('admin'),
+            undefined,
+            opened.id,
+            { ...command(opened), linked: stampsOf(other) },
+          );
+
+          expect(done).toMatchObject({ id: opened.id, accusedCount: 4 });
+          expect(await rowsOf(opened.id)).toEqual(ALL_GONE);
+          expect(await rowsOf(other.id)).toEqual(ALL_GONE);
+          expect(await rowsOf(bystander.id)).toEqual(ALL_THERE);
+          for (const [entry, partner] of [
+            [opened, other],
+            [other, opened],
+          ]) {
+            const lines = await auditsOf(entry.id);
+            expect(lines.map((line) => line.action)).toEqual([
+              STAY_AUDIT.ENTRY_DELETED_WITH_DATA,
+            ]);
+            expect(lines[0].metadata).toEqual({
+              code: entry.code,
+              register: entry.register,
+              recordKind: entry.recordKind,
+              status: entry.status,
+              source: entry.source,
+              accusedCount: 2,
+              reviewCount: 2,
+              changeCount: 3,
+              importRowCount: 1,
+              alertCount: 2,
+              deletedTogether: [partner.code],
+            });
+          }
+        },
+      );
+
+      it('deletes nothing when the other entry was not confirmed, or changed since it was', async () => {
+        const { suspension, discontinuation } = await chain();
+        const stale = [
+          undefined,
+          [],
+          [{ id: discontinuation.id, expectedUpdatedAt: new Date(0) }],
+        ];
+        for (const linked of stale) {
+          const refused = await refusal(
+            service.deleteWithData(actor('admin'), undefined, suspension.id, {
+              ...command(suspension),
+              linked,
+            }),
+          );
+          expect([refused.status, refused.code]).toEqual([
+            409,
+            STAY_ERROR.ENTRY_CHANGED,
+          ]);
+        }
+        expect(await rowsOf(suspension.id)).toEqual(ALL_THERE);
+        expect(await rowsOf(discontinuation.id)).toEqual(ALL_THERE);
+      });
+
+      it('deletes nothing when one entry of the chain was ever linked to a record (BR-19)', async () => {
+        const { suspension, discontinuation } = await chain({
+          everLinked: true,
+        });
+        const refused = await refusal(
+          service.deleteWithData(actor('admin'), undefined, suspension.id, {
+            ...command(suspension),
+            linked: stampsOf(discontinuation),
+          }),
+        );
+        expect(refused.code).toBe(STAY_ERROR.DELETE_EVER_LINKED);
+        expect(await rowsOf(suspension.id)).toEqual(ALL_THERE);
+        expect(await rowsOf(discontinuation.id)).toEqual(ALL_THERE);
+      });
+
+      it('deletes nothing when something was merged into one entry of the chain', async () => {
+        const { suspension, discontinuation } = await chain();
+        await seeded({
+          register: 'DISCONTINUATION',
+          status: 'MERGED',
+          endedAt: new Date(),
+          mergedIntoId: discontinuation.id,
+        });
+        const refused = await refusal(
+          service.deletionWithDataImpact(
+            actor('admin'),
+            undefined,
+            suspension.id,
+          ),
+        );
+        expect([refused.code, refused.details]).toEqual([
+          STAY_ERROR.ENTRY_DELETE_HAS_LINKS,
+          [{ link: 'mergedFrom' }],
+        ]);
+        expect(await rowsOf(suspension.id)).toEqual(ALL_THERE);
+      });
+
+      it('deletes nothing for who may not delete in the register of the other entry', async () => {
+        const { suspension, discontinuation } = await chain();
+        // Everything is held but the delete of the other register (the reads still answer).
+        const held = jest
+          .spyOn(CaseGovernanceService.prototype, 'hasEntityPermission')
+          .mockImplementation((_tx, _actor, subject, action) =>
+            Promise.resolve(
+              !(subject === 'DiscontinuationEntry' && action === 'delete'),
+            ),
+          );
+        try {
+          await expect(
+            service.deleteWithData(actor('admin'), undefined, suspension.id, {
+              ...command(suspension),
+              linked: stampsOf(discontinuation),
+            }),
+          ).rejects.toThrow(ForbiddenException);
+          expect(held).toHaveBeenCalledWith(
+            expect.anything(),
+            id.admin,
+            'DiscontinuationEntry',
+            'delete',
+          );
+        } finally {
+          held.mockRestore();
+        }
+        expect(await rowsOf(suspension.id)).toEqual(ALL_THERE);
+        expect(await rowsOf(discontinuation.id)).toEqual(ALL_THERE);
       });
     });
 
