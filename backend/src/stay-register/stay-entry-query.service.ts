@@ -30,6 +30,7 @@ import {
   todayInVietnam,
   type AlertThresholds,
 } from './alert-level';
+import { alertRunWhere } from './stay-alerts/stay-alert.dispatch';
 import {
   MISSING_INFO_CELLS,
   stayCaseMask,
@@ -245,6 +246,8 @@ export interface StayListQuery {
   resolutionResultId?: readonly string[];
   /** The batch that created the entry or updated it (not one that skipped it). */
   importBatchId?: readonly string[];
+  /** The alert runs (instants) whose summary the reader opened: the entries that run told THEM of (AC-104). */
+  alertRun?: readonly string[];
   /** Calendar days `YYYY-MM-DD`, both bounds included. */
   decisionDateFrom?: string;
   decisionDateTo?: string;
@@ -634,6 +637,20 @@ const OFFICER_MISSING: Prisma.StayEntryWhereInput = {
 };
 
 /**
+ * The policy, narrowed to the entries the alert runs `runs` told this reader of when the address names them (the link of
+ * a summary notice, AC-104): what the list and the cards start from.
+ */
+function toldOnly(
+  readable: Prisma.StayEntryWhereInput,
+  readerId: string,
+  runs: readonly string[] | undefined,
+): Prisma.StayEntryWhereInput {
+  return runs?.length
+    ? { AND: [readable, alertRunWhere(readerId, runs)] }
+    : readable;
+}
+
+/**
  * The filters of AC-06 (other than the two review ones), each a condition ANDed to the policy. Without a status the
  * list shows the ACTIVE entries (AC-03); the "Đã lưu trữ" tab, whose entries are all ended, has no default status.
  * `alertLevel` is asked only when the level is filtered on (it reads the settings).
@@ -936,7 +953,11 @@ export class StayEntryQueryService {
     query: StayListQuery,
     now: Date,
   ) {
-    const readable = await stayReadWhere(this.prisma, reader, query.register);
+    const readable = toldOnly(
+      await stayReadWhere(this.prisma, reader, query.register),
+      reader.id,
+      query.alertRun,
+    );
     const policy = stayCasePolicy(this.prisma, reader.id, query.register);
     const filter = await policy.filter();
     const where = await this.whereWithin(
@@ -1079,7 +1100,11 @@ export class StayEntryQueryService {
     query: StayListQuery,
     now: Date = new Date(),
   ): Promise<StayListStats> {
-    const readable = await stayReadWhere(this.prisma, reader, query.register);
+    const readable = toldOnly(
+      await stayReadWhere(this.prisma, reader, query.register),
+      reader.id,
+      query.alertRun,
+    );
     const filter = await stayCasePolicy(
       this.prisma,
       reader.id,

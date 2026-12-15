@@ -18,6 +18,7 @@ describe('the filter panel of the suspension list (AC-06)', () => {
       'resolutionResultId',
       'source',
       'importBatchId',
+      'alertRun',
       'lastReviewPeriod',
       'decisionDateFrom',
       'decisionDateTo',
@@ -45,6 +46,7 @@ describe('the filter panel of the suspension list (AC-06)', () => {
       'resolutionResultId',
       'source',
       'importBatchId',
+      'alertRun',
       'lastReviewPeriod',
     ]);
     expect(fields.filter((f) => f.type === 'date')).toHaveLength(4);

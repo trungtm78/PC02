@@ -249,6 +249,8 @@ export interface StayListFilters {
   fileStatusId?: string[];
   resolutionResultId?: string[];
   importBatchId?: string[];
+  /** The alert runs a summary notice opens (AC-104). */
+  alertRun?: string[];
   /** Calendar days `YYYY-MM-DD`, both bounds included. */
   decisionDateFrom?: string;
   decisionDateTo?: string;

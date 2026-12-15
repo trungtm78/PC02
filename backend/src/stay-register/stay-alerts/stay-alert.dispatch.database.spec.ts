@@ -19,6 +19,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import {
   StayAlertDispatchService,
   STAY_ALERT_PATHS,
+  alertRunWhere,
   wordsOfNotice,
 } from './stay-alert.dispatch';
 
@@ -64,7 +65,7 @@ describe('the words of a notice', () => {
     }) as const;
 
   it('a level notice names the entry by its code and opens it', () => {
-    const words = wordsOfNotice(level(0), codes);
+    const words = wordsOfNotice(level(0), codes, NOW);
     expect(words.type).toBe('STAY_ALERT_LEVEL');
     expect(words.message).toContain('TDC-2026-00001');
     expect(words.link).toBe(STAY_ALERT_PATHS.entry('e1'));
@@ -84,6 +85,7 @@ describe('the words of a notice', () => {
         item: { ...level(1).item, level: 'EXPIRED', repeatSequence: 1 },
       },
       codes,
+      NOW,
     );
     expect(words.message).not.toMatch(/chuyển sang mức/);
     expect(words.message).toMatch(/vẫn đã hết thời hiệu/);
@@ -103,13 +105,15 @@ describe('the words of a notice', () => {
         ],
       },
       codes,
+      NOW,
     );
     expect(words.type).toBe('STAY_ALERT_DIGEST');
     expect(words.message).toBe(
       '2 bản ghi đổi mức cảnh báo; 1 bản ghi vẫn đã hết thời hiệu, chưa ghi nhận.',
     );
+    // The run that wrote it, not its levels: a level holds more entries than the notice counted (AC-104).
     expect(words.link).toBe(
-      '/so-tam-dinh-chi?stdc_canh_bao=RED&stdc_canh_bao=EXPIRED',
+      `/so-tam-dinh-chi?stdc_dot_canh_bao=${encodeURIComponent(NOW.toISOString())}`,
     );
     expect(words.metadata).toEqual({
       count: 3,
@@ -494,9 +498,20 @@ run('the sender of the bells of the suspension register, on PostgreSQL', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       type: 'STAY_ALERT_DIGEST',
-      link: '/so-tam-dinh-chi?stdc_canh_bao=RED',
+      link: `/so-tam-dinh-chi?stdc_dot_canh_bao=${encodeURIComponent(NOW.toISOString())}`,
       metadata: { count: 7, changed: 7, repeated: 0, levels: ['RED'] },
     });
+    // Opening it lists the entries of that run for this person, however many more of the level there are.
+    await expect(
+      scratch.db.stayEntry.count({
+        where: alertRunWhere(id.bigLeader, [NOW.toISOString()]),
+      }),
+    ).resolves.toBe(7);
+    await expect(
+      scratch.db.stayEntry.count({
+        where: alertRunWhere('nobody', [NOW.toISOString()]),
+      }),
+    ).resolves.toBe(0);
     for (const entryId of ids) expect(await marksOf(entryId)).toHaveLength(1);
   });
 

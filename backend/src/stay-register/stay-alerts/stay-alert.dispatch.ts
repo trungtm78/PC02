@@ -53,10 +53,25 @@ export const MARK_INSERT_CHUNK = 5000;
 /** The addresses the notices open (WIRE FORMAT: the notices are stored with them). */
 export const STAY_ALERT_PATHS = {
   entry: (entryId: string) => `/so-tam-dinh-chi/${encodeURIComponent(entryId)}`,
-  /** The register filtered by the levels of the notice: the key of the filter is `stdc_canh_bao` (list page). */
-  digest: (levels: readonly StayAlertLevel[]) =>
-    `/so-tam-dinh-chi?${levels.map((level) => `stdc_canh_bao=${level}`).join('&')}`,
+  /**
+   * The register filtered to the entries the run of a summary told its reader of (AC-104): the key of the filter is
+   * `stdc_dot_canh_bao` (list page), its value the instant of the run.
+   */
+  digest: (runAt: Date) =>
+    `/so-tam-dinh-chi?stdc_dot_canh_bao=${encodeURIComponent(runAt.toISOString())}`,
 } as const;
+
+/** The entries that one of the runs `runs` told `recipientId` of: what the link of a summary opens. */
+export function alertRunWhere(
+  recipientId: string,
+  runs: readonly string[],
+): Prisma.StayEntryWhereInput {
+  return {
+    alertsSent: {
+      some: { recipientId, sentAt: { in: runs.map((run) => new Date(run)) } },
+    },
+  };
+}
 
 /** Heaviest last, so that the filter of a summary lists the levels in the order of the colours. */
 const LEVEL_ORDER: readonly StayAlertLevel[] = [
@@ -257,6 +272,8 @@ async function codesOf(
 export function wordsOfNotice(
   notice: StayAlertNotice,
   codes: ReadonlyMap<string, string>,
+  /** The instant of the run, which its marks carry (`sentAt`). */
+  runAt: Date,
 ): {
   type: NotificationType;
   title: string;
@@ -304,7 +321,7 @@ export function wordsOfNotice(
     type: NotificationType.STAY_ALERT_DIGEST,
     title: `Cảnh báo thời hiệu: ${entries.size} bản ghi`,
     message: `${parts.join('; ')}.`,
-    link: STAY_ALERT_PATHS.digest(levels),
+    link: STAY_ALERT_PATHS.digest(runAt),
     metadata: {
       count: entries.size,
       changed,
@@ -325,7 +342,7 @@ async function writeNotices(
   const pushAt = nextWorkHoursTime(now);
   await tx.notification.createMany({
     data: notices.map((notice) => {
-      const words = wordsOfNotice(notice, codes);
+      const words = wordsOfNotice(notice, codes, now);
       return {
         userId: notice.recipientId,
         type: words.type,

@@ -48,6 +48,7 @@ import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
 import { Filters } from '@/features/_shared/list-filters/Filters';
+import { formatVNDateTime } from '@/lib/dates';
 import { useListFilters } from '@/features/_shared/list-filters/useListFilters';
 import { RowActions } from '@/features/_shared/row-actions/RowActions';
 import type { ActionContext } from '@/features/_shared/row-actions/registry';
@@ -380,6 +381,16 @@ export default function SuspensionRegisterListPage() {
       .map((id) => ({ value: id, label: L.list.filters.batch(id) })),
   ];
   const showBatches = batchOptions.length > 0 || !!listFilters.draft.importBatchId?.length;
+  // The run a summary notice opened: named by its moment, and drawn only when the address holds one.
+  const alertRunOptions = (applied.alertRun ?? []).map((run) => ({
+    value: run,
+    label: L.list.filters.alertRunAt(formatVNDateTime(run)),
+  }));
+  const showAlertRun = alertRunOptions.length > 0 || !!listFilters.draft.alertRun?.length;
+  const hiddenFilters: string[] = [
+    ...(showBatches ? [] : ['importBatchId']),
+    ...(showAlertRun ? [] : ['alertRun']),
+  ];
   // The suggestions of the tag box are the columns shown, in their order: a hidden column leaves the suggestions.
   const searchFields = useMemo(
     () => truongGoiY(layout.visibleColumns, TIM_KIEM_SO_TAM_DINH_CHI),
@@ -576,8 +587,9 @@ export default function SuspensionRegisterListPage() {
               dynamicOptions={{
                 ...choices.options,
                 importBatchId: batchOptions,
+                alertRun: alertRunOptions,
               }}
-              hiddenKeys={showBatches ? undefined : ['importBatchId']}
+              hiddenKeys={hiddenFilters}
             >
               {reversed
                 .filter((range) => !reversedInAddress.includes(range))

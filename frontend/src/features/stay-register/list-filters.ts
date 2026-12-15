@@ -28,6 +28,7 @@ const SEVERAL = [
   'resolutionResultId',
   'source',
   'importBatchId',
+  'alertRun',
   'lastReviewPeriod',
 ] as const;
 const RANGES = ['decisionDate', 'limitationEnds'] as const;
@@ -100,6 +101,8 @@ export const STAY_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().reg
   several('resolutionResultId', 'ket_qua', 'filter-ket-qua'),
   several('source', 'nguon', 'filter-nguon'),
   several('importBatchId', 'luot_nhap', 'filter-luot-nhap'),
+  // Only ever set by the link of a summary notice (AC-104): drawn when the address holds it.
+  several('alertRun', 'dot_canh_bao', 'filter-dot-canh-bao'),
   several('lastReviewPeriod', 'ky_ra_soat', 'filter-ky-ra-soat'),
   field('decisionDateFrom', 'date', 'qd_tu', 'filter-qd-tu'),
   field('decisionDateTo', 'date', 'qd_den', 'filter-qd-den'),
@@ -122,7 +125,7 @@ export const STAY_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().reg
 export const DISCONTINUATION_LIST_FILTERS = createListFilterRegistry<StayFilterValue>().registerMany(
   STAY_LIST_FILTERS.all().flatMap((box) => {
     if (box.key === 'alertLevel') return [several('limitationState', 'thoi_hieu', 'filter-thoi-hieu')];
-    return box.key === 'reviewOverdue' ? [] : [box];
+    return box.key === 'reviewOverdue' || box.key === 'alertRun' ? [] : [box];
   }),
 );
 

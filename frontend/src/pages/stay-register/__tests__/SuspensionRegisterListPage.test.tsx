@@ -22,6 +22,7 @@ import { datLaiCauHinhGiaoDienChoCaKiem } from '@/hooks/useCauHinhGiaoDien';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import SuspensionRegisterListPage from '../SuspensionRegisterListPage';
+import { formatVNDateTime } from '@/lib/dates';
 
 // The choices of the filter panel (teams, directories, articles, officers) are read through `api`; the column layout
 // and the row density a person keeps have their own two clients.
@@ -1037,6 +1038,16 @@ describe('the filter panel (AC-06)', () => {
     fireEvent.click(within(alert).getByRole('button', { name: 'Xóa lọc' }));
     await waitFor(() => expect(where()).toBe('/so-tam-dinh-chi'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  // AC-104: the link of a summary notice names the alert run, never its levels.
+  it('the run of a summary notice named in the address is sent and shown, named by its moment', async () => {
+    const run = '2026-12-11T00:00:00.000Z';
+    open(`/so-tam-dinh-chi?stdc_dot_canh_bao=${encodeURIComponent(run)}`);
+    await waitFor(() => expect(lastQuery()).toMatchObject({ alertRun: [run] }));
+    expect(screen.getByTestId(`filter-dot-canh-bao-chip-${run}`)).toHaveTextContent(
+      L.list.filters.alertRunAt(formatVNDateTime(run)),
+    );
   });
 
   it('an import batch named in the address is sent, shown and can be taken away', async () => {
