@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authStore, type AuthUser } from '@/stores/auth.store';
@@ -43,6 +43,7 @@ const HELD: Record<string, unknown> = {
   ngayTamDinhChiVV: '2026-12-01T00:00:00.000Z',
   canCuTamDinhChi: 'Điều 148 BLTTHS',
   lyDoTamDinhChiVuViec: ['CHUA_CO_KET_QUA_GIAM_DINH'],
+  lyDoTamDinhChiText: 'Chờ giám định bổ sung',
   ngayHetThoiHieuVV: '2031-12-01T00:00:00.000Z',
   soQuyetDinhPhucHoiVV: null,
   ngayPhucHoiVV: null,
@@ -130,6 +131,18 @@ describe('IncidentFormPage: the cells of the suspension register', () => {
       const bound = document.querySelector(`[data-testid="field-${field}"]`);
       if (bound) expect(bound.getAttribute('aria-readonly'), field).toBe('true');
     }
+  });
+
+  it('the free-text note on the reason is read-only too: what were typed there would be dropped on saving', async () => {
+    await renderForm(BASE_PERMISSIONS);
+    fireEvent.click(screen.getByTestId('tab-nut-info'));
+    // The section of a record already suspended may be open already: it is opened only when its cells are not drawn.
+    if (!screen.queryByText('Lý do tạm đình chỉ (ghi chú thêm)'))
+      fireEvent.click(within(screen.getByTestId('section-tam-dinh-chi')).getAllByRole('button')[0]);
+    const note = await screen.findByTestId('field-lyDoTamDinhChi');
+    expect(note.tagName).toBe('DIV');
+    expect(note).toHaveAttribute('aria-readonly', 'true');
+    expect(note).toHaveTextContent('Chờ giám định bổ sung');
   });
 
   it('links to the entry of the register for a reader of it with the switch on', async () => {

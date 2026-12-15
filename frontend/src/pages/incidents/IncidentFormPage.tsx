@@ -60,6 +60,7 @@ import { IncidentStatus, StayRecordKind } from "@/shared/enums/generated";
 import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
 import { RegisterLinkBanner } from "@/features/stay-register/components/RegisterLinkBanner";
 import { RegisterOwnedNotice } from "@/features/stay-register/components/RegisterOwnedNotice";
+import { RegisterOwnedCell } from "@/features/stay-register/components/RegisterOwnedCell";
 import { registerOwnedOverrides } from "@/features/stay-register/components/registerOwnedOverrides";
 import { INCIDENT_REGISTER_OWNED_FIELDS, registerOwnedItems } from "@/features/stay-register/registerOwnedFields";
 import { stayRegister as stayRegisterTexts } from "@/locales/stayRegister.vi";
@@ -1668,19 +1669,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               testId="section-tam-dinh-chi"
               disabled={chiXem}
             >
-              <div>
-                <label className={labelClass}>
-                  Lý do tạm đình chỉ (ghi chú thêm)
-                </label>
-                <textarea
-                  value={formData.lyDoTamDinhChi}
-                  onChange={(e) => update("lyDoTamDinhChi", e.target.value)}
-                  rows={3}
-                  className={inputClass}
-                  placeholder="Ghi chú thêm về lý do tạm đình chỉ"
-                  data-testid="field-lyDoTamDinhChi"
-                />
-              </div>
+              {/* A column the registers write: shown, not typed, since a save does not send it (BR-21, AC-R06). */}
+              <RegisterOwnedCell
+                field="lyDoTamDinhChi"
+                label="Lý do tạm đình chỉ (ghi chú thêm)"
+                kind="text"
+                value={formData.lyDoTamDinhChi}
+              />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className={labelClass}>Tình trạng thời hiệu</label>
