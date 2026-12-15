@@ -1,3 +1,7 @@
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -14,6 +18,39 @@ import { StayRegisterModule } from './stay-register.module';
 import { StayRegisterService } from './stay-register.service';
 
 describe('StayRegisterModule wiring', () => {
+  // AuthService reads the JWT key files in its constructor and CI has no `./keys/private.pem` (git-ignored): write
+  // a throw-away pair so the real container builds on every machine, as `app.bootstrap.spec.ts` does.
+  let privatePath: string;
+  let publicPath: string;
+  beforeAll(() => {
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    privatePath = path.join(
+      os.tmpdir(),
+      `pc02-stay-module-priv-${process.pid}.pem`,
+    );
+    publicPath = path.join(
+      os.tmpdir(),
+      `pc02-stay-module-pub-${process.pid}.pem`,
+    );
+    fs.writeFileSync(privatePath, privateKey);
+    fs.writeFileSync(publicPath, publicKey);
+    process.env.JWT_PRIVATE_KEY_PATH = privatePath;
+    process.env.JWT_PUBLIC_KEY_PATH = publicPath;
+  });
+  afterAll(() => {
+    for (const file of [privatePath, publicPath]) {
+      try {
+        if (file) fs.unlinkSync(file);
+      } catch {
+        /* already gone */
+      }
+    }
+  });
+
   it('lists each controller once (a repeated entry is a silent typo: Nest keys controllers by class)', () => {
     const controllers = Reflect.getMetadata(
       'controllers',

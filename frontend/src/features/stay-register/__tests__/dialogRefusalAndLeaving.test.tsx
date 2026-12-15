@@ -279,6 +279,8 @@ describe('a refused cell is brought into view and given the focus', () => {
   it('a cell the server refuses keeps the focus after the dialog has drawn again', async () => {
     vi.mocked(api.post).mockRejectedValue(stale([{ field: 'content' }], 'VALIDATION'));
     show(reviewDialog());
+    // The modal gives its first cell the focus in its first frame; a person cannot press before that, so neither does the test.
+    await nextFrame();
     await pick('review-conclusion', 'dir-1');
     await press('review-dialog-confirm');
     await nextFrame();
