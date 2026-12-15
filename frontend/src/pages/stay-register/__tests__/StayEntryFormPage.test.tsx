@@ -555,6 +555,25 @@ describe('a new entry typed by hand (AC-13, AC-18)', () => {
     expect(screen.getByTestId('stay-note')).toHaveValue('sổ giấy quyển 3');
   });
 
+  it('F2 says the dates the server would refuse in the same pass as the empty cells, not one group per save (AC-11)', async () => {
+    renderAt('/so-tam-dinh-chi/new');
+    await screen.findByTestId('stay-content');
+    type('stay-content', 'Mất xe');
+    type('stay-decisionNumber', '12/QĐ');
+    type('stay-decisionDate', '2099-01-01');
+    type('stay-receivedOn', '2026-05-01');
+    type('stay-occurredOn', '2026-05-02');
+    press('F2');
+    const summary = await screen.findByTestId('stay-errors');
+    expect(stay.create).not.toHaveBeenCalled();
+    expect(within(screen.getByTestId('stay-field-crimeId')).getByText(L.form.required)).toBeInTheDocument();
+    expect(within(screen.getByTestId('stay-field-decisionDate')).getByText(L.errors.STAY_DECISION_DATE_IN_FUTURE)).toBeInTheDocument();
+    expect(within(screen.getByTestId('stay-field-occurredOn')).getByText(L.errors.STAY_OCCURRED_AFTER_RECEIPT)).toBeInTheDocument();
+    expect(summary).toHaveTextContent(L.form.fields.occurredOn);
+    // What was typed stays, and mending the days is enough once the cells are filled.
+    expect(screen.getByTestId('stay-decisionDate')).toHaveValue('2099-01-01');
+  });
+
   it('saves with a request key, then goes to the list of its kind with the new row to highlight (AC-16)', async () => {
     stay.create.mockResolvedValue({ entry: { ...detail(), id: 'new1', code: 'TDC-2026-00042' }, created: true });
     renderAt('/so-tam-dinh-chi/new');

@@ -246,6 +246,41 @@ export function missingRequired(form: StayFormState, edit: StayEditContext | nul
   });
 }
 
+/** The longest decision number the register keeps (BR-27); the server counts characters as a person does. */
+const DECISION_NUMBER_MAX_LENGTH = 50;
+
+/**
+ * What the server's sanity check (`assertSanity`, BR-27) would refuse on the number and the days, ALL of it by cell: the
+ * server reports the first thing wrong, so a person who is told only that would save once per mistake. As the server, an
+ * edit (`edit` given, with the form as it was read) is held only to the cells it changed, and the same day passes every
+ * comparison. `today` is `YYYY-MM-DD` in Việt Nam. The server still decides.
+ */
+export function sanityErrors(
+  form: StayFormState,
+  edit: { start: StayFormState } | null,
+  today: string,
+): Partial<Record<StayFormField, string>> {
+  const changed = (...fields: StayFormField[]) => !edit || fields.some((field) => form[field] !== edit.start[field]);
+  const out: Partial<Record<StayFormField, string>> = {};
+  const number = form.decisionNumber.trim();
+  if (changed('decisionNumber') && Array.from(number.normalize('NFC')).length > DECISION_NUMBER_MAX_LENGTH)
+    out.decisionNumber = L.errors.STAY_DECISION_NUMBER_TOO_LONG;
+  if (changed('decisionDate') && form.decisionDate !== '' && form.decisionDate > today)
+    out.decisionDate = L.errors.STAY_DECISION_DATE_IN_FUTURE;
+  else if (
+    changed('decisionDate', 'receivedOn') &&
+    form.decisionDate !== '' &&
+    form.receivedOn !== '' &&
+    form.decisionDate < form.receivedOn
+  )
+    out.decisionDate = L.errors.STAY_DECISION_DATE_BEFORE_RECEIPT;
+  if (changed('occurredOn', 'receivedOn') && form.occurredOn !== '' && form.receivedOn !== '' && form.occurredOn > form.receivedOn)
+    out.occurredOn = L.errors.STAY_OCCURRED_AFTER_RECEIPT;
+  for (const field of ['assignmentDecisionDate', 'prosecutionDecisionDate'] as const)
+    if (changed(field) && form[field] !== '' && form[field] > today) out[field] = L.errors.STAY_DECISION_DATE_IN_FUTURE;
+  return out;
+}
+
 const FORM_FIELDS: ReadonlySet<string> = new Set<string>(['recordKind', ...CELLS]);
 
 /** A refusal of the server said next to the cells it names (`details: [{ field }]`); cells the form has not are left out. */

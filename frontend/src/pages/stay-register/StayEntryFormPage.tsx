@@ -71,6 +71,7 @@ import {
   isShown,
   listSearchOf,
   missingRequired,
+  sanityErrors,
   stayListSearchKey,
   stayResourceOf,
   toCreateInput,
@@ -90,6 +91,7 @@ import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { usePermission } from '@/hooks/usePermission';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
+import { today } from '@/lib/dates';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { hoTen } from '@/lib/hoTen';
 import { randomUUID } from '@/lib/uuid';
@@ -452,12 +454,19 @@ function StayEntryForm({
     // The list of accused is held to its own rules before anything is sent. What is wrong there is said together with
     // the empty cells of the entry: one summary, not one round of saving per place (AC-11).
     const wrongRows = withAccused && accusedChanged ? validateAccused(accused, new Date().getFullYear()) : {};
-    if (missing.length > 0 || Object.keys(wrongRows).length > 0) {
+    // So are the days and the number the server would refuse: it reports only the first, which would make a person save
+    // once per mistake. An empty cell is said before a wrong one on the same cell.
+    const wrongCells: Partial<Record<StayFormField, string>> = {
+      ...sanityErrors(form, detail ? { start } : null, today()),
+      ...Object.fromEntries(missing.map((field) => [field, L.form.required])),
+    };
+    const firstWrong = FIELD_ORDER.find((field) => wrongCells[field]);
+    if (firstWrong || Object.keys(wrongRows).length > 0) {
       setBanner(null);
-      setErrors(Object.fromEntries(missing.map((field) => [field, L.form.required])));
+      setErrors(wrongCells);
       setAccusedErrors(wrongRows);
-      if (missing.length > 0) {
-        focusField(`stay-${missing[0]}`);
+      if (firstWrong) {
+        focusField(`stay-${firstWrong}`);
       } else {
         const first = accused.findIndex((row) => wrongRows[row.key]);
         focusField(`stay-accused-${first}-${Object.keys(wrongRows[accused[first].key])[0]}`);

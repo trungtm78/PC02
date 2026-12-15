@@ -17,6 +17,7 @@ import {
   handoffOf,
   isShown,
   missingRequired,
+  sanityErrors,
   stayResourceOf,
   toCreateInput,
   type StayFormState,
@@ -170,6 +171,72 @@ describe('the six required cells (BR-27)', () => {
     // A required cell the person changed to blank is held; the untouched blank article is not.
     expect(missingRequired({ ...start, content: '' }, ctx)).toEqual([]);
     expect(missingRequired({ ...start, decisionNumber: '' }, ctx)).toEqual(['decisionNumber']);
+  });
+});
+
+describe('what the server would refuse on the dates and the number, said all at once (BR-27, AC-11)', () => {
+  const today = '2026-12-15';
+  const filled = (over: Partial<StayFormState> = {}): StayFormState => ({
+    ...emptyStayForm(SUSPENSION, {}),
+    recordKind: INCIDENT,
+    crimeId: 'c1',
+    content: 'Mất xe',
+    decisionNumber: '12/QĐ',
+    decisionDate: '2026-12-01',
+    assignedTeamId: 't1',
+    ...over,
+  });
+
+  it('a form that makes sense has nothing to say', () => {
+    expect(sanityErrors(filled({ receivedOn: '2026-11-01', occurredOn: '2026-10-20' }), null, today)).toEqual({});
+  });
+
+  it('every wrong cell is said in one pass, not one group per save', () => {
+    const wrong = sanityErrors(
+      filled({
+        decisionNumber: 'x'.repeat(51),
+        decisionDate: '2026-12-20',
+        occurredOn: '2026-12-02',
+        receivedOn: '2026-12-01',
+        assignmentDecisionDate: '2027-01-01',
+      }),
+      null,
+      today,
+    );
+    expect(wrong).toEqual({
+      decisionNumber: L.errors.STAY_DECISION_NUMBER_TOO_LONG,
+      decisionDate: L.errors.STAY_DECISION_DATE_IN_FUTURE,
+      occurredOn: L.errors.STAY_OCCURRED_AFTER_RECEIPT,
+      assignmentDecisionDate: L.errors.STAY_DECISION_DATE_IN_FUTURE,
+    });
+  });
+
+  it('a decision before the receipt is said on the decision date, and the same day is allowed', () => {
+    expect(sanityErrors(filled({ receivedOn: '2026-12-02' }), null, today)).toEqual({
+      decisionDate: L.errors.STAY_DECISION_DATE_BEFORE_RECEIPT,
+    });
+    expect(sanityErrors(filled({ receivedOn: '2026-12-01', occurredOn: '2026-12-01' }), null, today)).toEqual({});
+  });
+
+  it('the length of the number is counted as a person counts it, and spaces around it do not count', () => {
+    expect(sanityErrors(filled({ decisionNumber: `  ${'đ'.repeat(50)}  ` }), null, today)).toEqual({});
+    expect(sanityErrors(filled({ decisionNumber: 'đ'.repeat(51) }), null, today)).toEqual({
+      decisionNumber: L.errors.STAY_DECISION_NUMBER_TOO_LONG,
+    });
+  });
+
+  it('an edit is held only to the cells it changed: an old entry is not refused for what the person did not touch', () => {
+    const start = filled({ decisionDate: '2026-12-20', occurredOn: '2026-12-25', receivedOn: '2026-12-10' });
+    expect(sanityErrors(start, { start }, today)).toEqual({});
+    expect(sanityErrors({ ...start, note: 'đã xem' }, { start }, today)).toEqual({});
+    expect(sanityErrors({ ...start, decisionDate: '2026-12-30' }, { start }, today)).toEqual({
+      decisionDate: L.errors.STAY_DECISION_DATE_IN_FUTURE,
+    });
+    // The receipt date changed: the days compared with it are judged again.
+    expect(sanityErrors({ ...start, receivedOn: '2026-12-22' }, { start }, today)).toEqual({
+      decisionDate: L.errors.STAY_DECISION_DATE_BEFORE_RECEIPT,
+      occurredOn: L.errors.STAY_OCCURRED_AFTER_RECEIPT,
+    });
   });
 });
 
