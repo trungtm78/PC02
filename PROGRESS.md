@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-15T18:25+07:00 | Milestone: M13/13 (mốc 1 đóng, nhãn `milestone-1`; mốc 2–13 gộp một lượt checkpoint, QĐ-17) | Task: 118/118 đã commit; Task 106 và 107 đã chạy xong, còn sửa 4 điểm của lượt rà giao diện
+Cập nhật: 2026-12-15T18:45+07:00 | Milestone: M13/13 (mốc 1 đóng, nhãn `milestone-1`; mốc 2–13 gộp một lượt checkpoint, QĐ-17) | Task: 118/118 đã commit; Task 106 và 107 đã chạy xong, còn sửa 4 điểm của lượt rà giao diện
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
 Quyết định thay blocker chờ duyệt: 23 | Giả định nghiệp vụ chờ duyệt: 7
 
@@ -20,12 +20,16 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 ## Đang làm dở
 15/12 18:25. Đã xong trên cây mã đã commit: bộ test backend + frontend + Database Gate, UAT màn hình 222 ca (0 đỏ), dùng thử mù (51 phát hiện), monkey MỘT lần (0 đáng ngờ), stub-check, rà giao diện (7 lỗi, xem dưới), đối chiếu SPEC theo từng AC, review độc lập. Số liệu và lệnh: `docs/evidence-report.md` mục "Task 107 - final verification". Chưa push, chưa deploy.
 
+TẠM DỪNG 15/12 18:45 theo lệnh chủ dự án (tắt máy). Đã dừng mọi tiến trình thử, đã CHECKPOINT PostgreSQL. Cây mã đã commit sạch (không còn thay đổi chưa commit). Chưa push, chưa deploy.
+
+Sau 3 bản sửa giao diện (c29c039b, f94576d7, 975616cf): `tsc` backend + frontend exit 0; UAT màn hình nhóm 01 chạy lại: 17 PASS + 1 NGHI SAI (SDC-01-15) trên 18 ca. Nhóm 08 đang chạy lại thì dừng (chưa có kết quả mới; kết quả cũ của nhóm 08 trong `ket-qua/resultats-browser-g08.json` là PASS).
+
 BƯỚC TIẾP THEO (resume):
-1. Agent `afec28e464860b689` đang sửa 4 điểm của rà giao diện: F1 thanh hàng loạt tràn ở 360 px, F2 thanh đè phân trang, F3 trang Vụ án tải hỏng hiện như hồ sơ rỗng, F7 ô lọc ẩn vẫn nằm trong thứ tự Tab. Khi commit xong: chạy `tsc -b` frontend trên cây đã commit, vitest vùng đã đổi, chạy lại UAT màn hình nhóm 01 và 08 (`browser-m2.cjs --recreate --group 01,08 --no-coverage`, CSDL `pc02_uat_so_tdc_x1`, cổng 3994/5204).
-2. F4 (mã trạng thái thô ở trang Vụ án), F5 (nút Hủy của form sửa Vụ việc/Vụ án khi chưa gõ gì), F6 (màn Phân quyền theo tổ tràn ngang), F8: có sẵn trên `main` hoặc mức thấp: ghi QĐ-18, không sửa trong nhánh.
-3. Codex review `--base 1c3dece1` khi có hạn mức (QĐ-19); chạy `codex review` từ gốc kho.
-4. Gắn nhãn `milestone-2` .. `milestone-13` lên cùng một commit (QĐ-17), đặt `STATUS: DONE` theo §8a, báo cáo cuối.
-Dọn khi xong: dừng máy chủ dùng thử cổng 3996/5206 (`browser-m2.cjs serve`), đổi tên lại CSDL thử `pc02_goiy_scope_test` (hiện là bản rỗng mới của lượt chạy cổng CI; các bản cũ là `pc02_goiy_scope_test_kept_1512*`, có dữ liệu, chưa xoá cái nào).
+1. Chạy lại UAT màn hình nhóm 08: `E2E_DB=postgresql://postgres:postgres@127.0.0.1:5433/pc02_uat_so_tdc_x2 UAT_API_PORT=3995 UAT_WEB_PORT=5205 UAT_SHOTS=C:/PC02/Refs/uat-so-tdc/browser-final-x2 node tools/uat-so-tdc/browser-m2.cjs --recreate --group 08 --no-coverage` (khoảng 40 phút khi máy rảnh); không đỏ thì `node tools/uat-so-tdc/browser-m2.cjs --merge-coverage` rồi commit `UAT-COVERAGE.md` và `ket-qua/resultats-browser-g01.json`, `g08.json`. Đỏ thì phân loại lỗi bộ chạy hay lỗi sản phẩm như các lượt trước.
+2. Codex review `codex review --base 1c3dece1` từ gốc kho khi có hạn mức (mở lại 19:42 ngày 15/12; QĐ-19).
+3. Gắn nhãn `milestone-2` .. `milestone-13` lên cùng một commit (QĐ-17), đặt `STATUS: DONE` theo §8a, báo cáo cuối kèm toàn bộ QĐ.
+Còn mở có chủ ý (ghi ở QĐ): QĐ-18 điểm có sẵn trên `main` của lượt dùng thử (BH-60..65, BH-70..73), QĐ-23 ca `stay-entry-commands` "tổ đã ngừng" phụ thuộc chế độ phân quyền.
+Dọn khi mở máy: máy chủ thử cổng 3996/5206 đã dừng; đổi tên lại CSDL thử `pc02_goiy_scope_test` (hiện là bản rỗng của lượt chạy cổng CI) nếu anh muốn bản cũ; các bản cũ tên `pc02_goiy_scope_test_kept_1512*` có dữ liệu, chưa xoá cái nào. PostgreSQL có nhiều CSDL thử nên khởi động lại có thể mất lâu.
 
 ## Hàng đợi task kế tiếp
 1. Task 1 → các task ghim hành vi còn lại của Milestone 1 theo thứ tự xuất hiện trong `PLAN.md` (Task 108 đứng trước Task 15).
