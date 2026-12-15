@@ -34,6 +34,14 @@ import { TeamsService } from '../teams/teams.service';
 import { stayAlertRecipients } from './stay-alerts/stay-alert.recipients';
 import { StayLimitationService } from './stay-limitation.service';
 import { StayRegisterModule } from './stay-register.module';
+import {
+  removeJwtKeyFiles,
+  writeJwtKeyFiles,
+} from '../test-support/jwt-key-files';
+
+// AuthService reads the JWT key files when the real container builds, and a CI runner has none.
+beforeAll(writeJwtKeyFiles);
+afterAll(removeJwtKeyFiles);
 
 /**
  * The read policy of the registers on EVERY read path, on PostgreSQL (Task 118; BR-18, AC-111, AC-75, AC-76, AC-96).

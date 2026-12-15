@@ -32,6 +32,14 @@ import { TeamsService } from '../teams/teams.service';
 import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { StayRegisterModule } from './stay-register.module';
 import { StayRegisterService } from './stay-register.service';
+import {
+  removeJwtKeyFiles,
+  writeJwtKeyFiles,
+} from '../test-support/jwt-key-files';
+
+// AuthService reads the JWT key files when the real container builds, and a CI runner has none.
+beforeAll(writeJwtKeyFiles);
+afterAll(removeJwtKeyFiles);
 
 /**
  * `POST /stay-register/entries/:id/restore` for an entry of a CASE, over HTTP, through the real module graph (the

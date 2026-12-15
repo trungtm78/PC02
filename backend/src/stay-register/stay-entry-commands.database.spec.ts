@@ -1046,9 +1046,11 @@ run('StayEntryCommandService (manual entries) on PostgreSQL', () => {
           form({ assignedTeamId: team.id }),
           reaching(team),
         );
+        // `isActive` is what the read scope looks at; the trigger `teams_status_sync` keeps it in step with `status` in
+        // a migrated database, and a `db push` database (the CI gate) has no trigger, so the spec says both.
         await scratch.db.team.update({
           where: { id: team.id },
-          data: { status },
+          data: { status, isActive: false },
         });
         return { entry: await reload(entry.id), team };
       };

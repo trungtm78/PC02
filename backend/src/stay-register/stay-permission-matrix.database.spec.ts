@@ -48,6 +48,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TeamsService } from '../teams/teams.service';
 import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { StayRegisterModule } from './stay-register.module';
+import {
+  removeJwtKeyFiles,
+  writeJwtKeyFiles,
+} from '../test-support/jwt-key-files';
+
+// AuthService reads the JWT key files when the real container builds, and a CI runner has none.
+beforeAll(writeJwtKeyFiles);
+afterAll(removeJwtKeyFiles);
 
 /**
  * The whole permission matrix of SPEC section 2, through HTTP, the real guards, the real routes and the real services,
