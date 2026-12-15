@@ -229,3 +229,25 @@ with `npm run stay:nap-so` in place of the built file.
 | write with `--xac-nhan 1`, rerun | 1 created, then 0 to create; the diverging entry stays listed and is not closed |
 
 Not tried: step 5 (undo of a batch) and step 6 ("Đóng do đối soát" on screen; covered by the database specs).
+
+## Task 107 - final verification on the closed tree (15/12/2026)
+
+Run on the committed tree after the last fixes of the real-user trial (see `docs/user-trial-report.md`, BH-35..BH-65); nothing here was run on production.
+
+| Check | Command or tool | Result |
+| --- | --- | --- |
+| Backend, no database | `npx jest --ci --coverage` from `backend/` (database specs skip) | 16,691 tests: 12,807 passed, 3,881 skipped (they need PostgreSQL), 3 failed on timeouts of Excel rendering under load (`monthly-report-export.service.spec.ts`, `period-export.spec.ts`); alone: 45/45 pass |
+| Database gate, as CI runs it | the CI command of `.github/workflows/ci.yml` line 175, `--runInBand`, on an EMPTY database built by `prisma db push` (name `pc02_goiy_scope_test`) | 3,860 tests: 3,857 passed, 3 failed: (1) `stay-performance` searched 0 rows because a `db push` schema has no search triggers: the spec now installs them (15/15 on an empty database); (2) `stay-backfill` passes alone and in its group (96/96 with the next); (3) `stay-entry-commands` "officer of a stopped team no longer finds its entry" answers `STAY_UNIT_STOPPED` where the permission-mode row is absent (QĐ-23); the other 63 of the file pass |
+| Gate preconditions found and fixed | read of every new `*.database.spec.ts` | 7 specs refused every database name but their own (`pc02_lane_r_test`, `pc02_dynamic_reports_test`), which would have turned the CI gate red; all 58 new database specs are matched by the CI list |
+| Frontend | `npx vitest run --coverage` from `frontend/` | 8,968 tests; the failures of a loaded run (`StatusDashboardPage`, `StatusMatrixPanel`, `packet-lifecycle`, `TrackingPage`, `baOAnKhongDungNua.gate`) pass alone with `--testTimeout=90000`; the 15 files that failed in the first run: 373/373 alone |
+| Patch coverage (`tools/patch-line-coverage.mjs --base plan-approved`) | backend lcov of the two runs above | 98.71 % (7,649 of 7,749 executable changed lines) |
+| | frontend lcov | 95.96 % (3,894 of 4,058) |
+| Types | `npx tsc --noEmit -p tsconfig.json` (backend), `npx tsc -b` (frontend) on the committed tree | both exit 0 |
+| Screen UAT on the final code | `tools/uat-so-tdc/browser-m2.cjs --recreate --group ...` in three parallel runs, then the failed ids on their own | 222 cases: 146 PASS, 66 PASS (adapter), 10 NGHI SAI KỊCH BẢN, 0 FAIL, 0 NOT RUN. 12 cases failed at first: all 12 were steps of the runner made obsolete by deliberate changes (basis cell of the discontinuation dialog, lost-rights confirmation, strip of refusals, two-date column), and one product defect found by SDC-08-10: the audit export read the table of case links once per row (fixed, `972f696c`) |
+| Monkey test, ONCE | `tools/monkey-test/chay-tong.cjs`, profile `so-tam-dinh-chi`, Chromium, 1366x768 and 390x844, seeds 101, 102, 103 and random 1170396887 | 14 screens, 350 actions per seed: 0 suspicious, 0 unchecked |
+| stub-check | scan of the 338 changed source files | no stub handler, no button without an action; `alert()` only in existing error paths |
+| Runtime UI audit | 43 screens x 3 viewports (1366x768, 1366x657, 360x740), 129 measurements | 7 findings: 4 fixed in this branch (F1, F2, F3, F7), 3 older than the branch (QĐ-18) |
+| Real-user trial, two blind users | `docs/user-trial-report.md` | 51 findings: all high and medium of this branch fixed; the rest open under QĐ-18 |
+| Independent reviews | read-only agents on `1c3dece1..HEAD` and on every AC (136) against SPEC | 3 important defects and 13 criteria met only partly: all fixed. Codex could not be used (account quota): QĐ-19 |
+
+Two things found on the way that matter beyond this branch: `GET /cases/:id/subjects` gave names, identity numbers, addresses and phones to anybody who could read the case (on `main` since #430; fixed here, QĐ-21), and earlier commits of this branch had put four hunks into the wrong function (found by `tsc` on the committed tree, repaired in `b79a8f81`).
