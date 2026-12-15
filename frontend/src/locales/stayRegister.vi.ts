@@ -23,7 +23,7 @@ export const stayRegister = {
     suspension: 'Sổ tạm đình chỉ',
     discontinuation: 'Sổ đình chỉ',
   },
-  description: 'Sổ theo dõi các lần tạm đình chỉ, đình chỉ Vụ việc và Vụ án',
+  description: 'Sổ theo dõi các lần tạm đình chỉ Vụ việc và Vụ án',
 
   /** Titles of the screens of each register (the three modes of the form: AC-11). */
   titles: {
