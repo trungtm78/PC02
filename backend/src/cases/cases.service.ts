@@ -78,6 +78,7 @@ import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-gua
 import { STAY_ERROR } from '../stay-register/stay-register.codes';
 import { legacyBasisText } from '../stay-register/stay-record-columns';
 import { assertSanity } from '../stay-register/stay-entry.rules';
+import { assertCustodyInReach } from '../stay-register/stay-entry-command.service';
 import { CASE_REGISTER_COLUMNS } from '../stay-register/stay-status-writers.allowlist';
 import { assertCaseCreatedOutsideStay } from '../stay-register/stay-case-creation.rules';
 import {
@@ -612,6 +613,33 @@ export type DongDanhSachVuAn = Prisma.CaseGetPayload<{
   select: typeof CHON_DONG_DANH_SACH_VU_AN;
 }>;
 
+/**
+ * A custody unit or officer chosen in the stay dialog is a choice like the register's own (AC-106): within what the
+ * person writes. The case's own team and investigator, which the dialog fills in, are checked by nobody.
+ */
+function assertChosenCustodyInReach(
+  before: Case,
+  register: RegisterGroup | null,
+  into: StayRegisterKind,
+  dataScope: DataScope | null | undefined,
+): void {
+  const team = register?.fields.assignedTeamId ?? null;
+  const officer = register?.fields.custodyOfficerId ?? null;
+  const unitChosen = team !== null && team !== before.assignedTeamId;
+  const officerChosen = officer !== null && officer !== before.investigatorId;
+  if (!unitChosen && !officerChosen) return;
+  assertCustodyInReach(
+    {
+      assignedTeamId: team ?? before.assignedTeamId,
+      custodyOfficerId: officer ?? before.investigatorId,
+    },
+    dataScope,
+    into,
+    unitChosen,
+    unitChosen ? 'assignedTeamId' : 'custodyOfficerId',
+  );
+}
+
 @Injectable()
 export class CasesService {
   private readonly logger = new Logger(CasesService.name);
@@ -1065,6 +1093,7 @@ export class CasesService {
     data: Prisma.CaseUncheckedUpdateInput,
     actor: StayActor,
     register: RegisterGroup | null = null,
+    dataScope?: DataScope | null,
   ): Promise<ExecutedStayEntry | undefined> {
     const door = this.stayRegister as StayRegisterService;
     // An entry about to end first takes what this edit changes of the values it shares with the case (BR-34).
@@ -1092,6 +1121,7 @@ export class CasesService {
       await this.putBack(tx, before.id, plan.keep);
       return closed;
     }
+    assertChosenCustodyInReach(before, register, plan.open.register, dataScope);
     const opening = {
       caseRecord: {
         id: before.id,
@@ -3800,6 +3830,7 @@ export class CasesService {
                 userAgent: meta?.userAgent,
               },
               register,
+              dataScope,
             );
             // Read again: the audit of this edit shows the columns the door wrote too.
             return tx.case.findUniqueOrThrow({

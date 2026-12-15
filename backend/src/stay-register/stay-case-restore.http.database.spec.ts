@@ -432,6 +432,31 @@ run('Restoring an entry of a case through HTTP, real module graph', () => {
       ).toMatchObject({ status: 'DANG_DIEU_TRA', updatedAt: record.updatedAt });
     });
 
+    // As the register's own create and edit (AC-106): the dialog offers only the units the person writes in.
+    it('refuses a custody unit outside what the person writes, and writes nothing', async () => {
+      const { record } = await investigated();
+      const other = await scratch.db.team.create({
+        data: { code: `${tag}-OTHER`, name: `${tag} Tổ khác` },
+      });
+      try {
+        const res = await suspend(record.id, {
+          register: { assignedTeamId: other.id },
+        });
+        expect({ status: res.status, body: res.body as unknown }).toMatchObject(
+          { status: 400, body: { code: 'STAY_CUSTODY_OUT_OF_REACH' } },
+        );
+        expect(await entriesOf(record.id)).toEqual([]);
+        expect(
+          await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
+        ).toMatchObject({
+          status: 'DANG_DIEU_TRA',
+          updatedAt: record.updatedAt,
+        });
+      } finally {
+        await scratch.db.team.delete({ where: { id: other.id } });
+      }
+    });
+
     it('refuses the cells with an edit that opens no entry: nothing typed is dropped in silence', async () => {
       const { record } = await investigated();
       const res = await request(app.getHttpServer() as App)
