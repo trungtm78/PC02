@@ -105,6 +105,63 @@
     "permissions: the role of cb1 decides (team permission mode set to OFF on the copy); the data is the control database of the baseline run, which holds the permissions, switches and accounts of the previous version",
     "the suspension was made at 10:00 and the restoration at 09:00: the flow moves a deadline by the exact time stopped (engine/pauses.ts), so a restoration later in the day than the suspension moves an end-of-day deadline into the next day (31/12 instead of 30/12); this is the same before and after the deployment"
    ]
+  },
+  {
+   "id": "SDC-10-06",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T03:52:38.263Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   precondition: the register holds only entries made from the records (none typed, none imported, no review) -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   precondition: 2026-10196 is taken into verification by the new version -> HTTP 200 ",
+    "ok   precondition: the new version suspends the Vụ việc 2026-10196 -> HTTP 200 ",
+    "ok   precondition: the data is in the new tables and in the old columns -> [1,{\"status\":\"TAM_DINH_CHI\",\"number\":\"AG3-1006/QĐ-TĐC\",\"day\":\"2026-12-15\"}]",
+    "ok   the rollback script runs without an error -> exit 0; DO",
+    "ok   no table, column or switch of the registers is left -> {\"stayTables\":0,\"incidentColumns\":0,\"crimeColumn\":0,\"teamShadows\":0,\"flag\":0}",
+    "ok   the build of the previous version starts and answers \"ok\" -> {\"status\":\"ok\",\"timestamp\":\"2026-12-15T03:52:34.072Z\",\"version\":\"0.0.0.0\",\"buildId\":\"0.0.0.0\"}",
+    "ok   the lists of Vụ việc and Vụ án and the report TĐC open on the old build -> [\"HTTP 200 \",\"HTTP 200 \",\"HTTP 200 \"]",
+    "ok   the Vụ việc opens \"Tạm đình chỉ\" with the number and the day of the decision in the old cells -> [\"HTTP 200 \",\"TAM_DINH_CHI\",\"AG3-1006/QĐ-TĐC\",\"2026-12-15T00:00:00.000Z\"]",
+    "ok   the report TĐC of the old build has the line of that Vụ việc: rows 2 and 5 count one more than before -> [[0,0],[1,1],[1,1]]"
+   ],
+   "notes": [
+    "the migrated copy is pc02_uat_so_tdc_mig_a, a copy of the same snapshot brought to this version by the migrations of this tree",
+    "rows of reasons that differ between the two builds (2.1: old 0, new 1; 5.6.1: old 0, new 1): the previous version does not count this reason in its own row, which the branch changed on purpose (commit 5055c61b)"
+   ]
+  },
+  {
+   "id": "SDC-10-08",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T03:46:14.760Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   (b) precondition: the register holds only entries made from the records -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   (b) precondition: tt1 imports an Excel file of 2 rows -> HTTP 200 ",
+    "ok   (b) the register is in use: 2 imported rows -> {\"entries\":148,\"manual\":0,\"excel\":2,\"reviews\":0}",
+    "ok   (b) the rollback script refuses and says why in words -> exit 3; STAY_REGISTER_IN_USE: 2 register entries entered by hand or imported, 0 review rows, 0 incidents with a crime gravity or an offence day that `fromDate` does not hold, 0 entries of existing records worked on in the register\r",
+    "ok   (b) no table, column, entry or review row is gone -> {\"objects\":{\"stayTables\":9,\"incidentColumns\":2,\"crimeColumn\":1,\"teamShadows\":2,\"flag\":1},\"counts\":{\"entries\":148,\"manual\":0,\"excel\":2,\"reviews\":0}}",
+    "ok   (c) precondition: the register holds only entries made from the records -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   (c) precondition: cb1 records a review of TDC-2020-00001, an entry made from a Vụ việc -> HTTP 201 ",
+    "ok   (c) the register is in use: 1 review row -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":1}",
+    "ok   (c) the rollback script refuses and says why in words -> exit 3; STAY_REGISTER_IN_USE: 0 register entries entered by hand or imported, 1 review rows, 0 incidents with a crime gravity or an offence day that `fromDate` does not hold, 1 entries of existing records worked on in the register\r",
+    "ok   (c) no table, column, entry or review row is gone -> {\"objects\":{\"stayTables\":9,\"incidentColumns\":2,\"crimeColumn\":1,\"teamShadows\":2,\"flag\":1},\"counts\":{\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":1}}",
+    "ok   (a) precondition: the register holds only entries made from the records -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   (a) precondition: tt1 adds the entry \"412/QĐ\" of 09/12/2026 by hand -> HTTP 201 ",
+    "ok   (a) the register is in use: 1 entry typed by hand -> {\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0}",
+    "ok   (a) the rollback script refuses and says why in words -> exit 3; STAY_REGISTER_IN_USE: 1 register entries entered by hand or imported, 0 review rows, 0 incidents with a crime gravity or an offence day that `fromDate` does not hold, 0 entries of existing records worked on in the register\r",
+    "ok   (a) no table, column, entry or review row is gone -> {\"objects\":{\"stayTables\":9,\"incidentColumns\":2,\"crimeColumn\":1,\"teamShadows\":2,\"flag\":1},\"counts\":{\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0}}",
+    "ok   qt downloads the \"Đầy đủ\" file of every part of the two registers that holds an entry -> [\"SUSPENSION/INCIDENT: 119 entries, HTTP 200\",\"SUSPENSION/CASE: 28 entries, HTTP 200\",\"DISCONTINUATION/CASE: 0 entries, HTTP 400\"]",
+    "ok   the file holds the entry \"412/QĐ\" with its number, day, content, day of the offence, team, legal basis, article and gravity -> 1 | cmxo5r67600002wm7uyehf1li | TDC-2026-00029 | Sổ tạm đình chỉ | Vụ việc | Nhập tay | Đang hiệu lực | 1 | Điều 173 · Tội trộm cắp tài sản | Nhập tay để thử đường lùi | 02/05/2020 | 01/05/2020 | Nghiêm trọng | 412/QĐ | 09/12/2026 | CHUA_CO_KET_QUA_GIAM_DINH | điểm a khoản 1 Điều 148 BLTTHS | 01/05/2030 | Tính từ ngày xảy ra | Cơ sở 1 | Không | Không | Có | Không | Không | Không | Phạm Quốc Tuấn | 15/12/2026 | 15/12/2026",
+    "ok   with the switch off the menu has no register",
+    "ok   the list of Vụ việc works",
+    "ok   the address of the register cannot be used: no register on the page -> http://127.0.0.1:5193/so-tam-dinh-chi HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? T tt1@ag3.local ag3-role-tt1 Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆ",
+    "ok   the report TĐC (/reports/tdac) works -> HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? T tt1@ag3.local ag3-role-tt1 Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sá",
+    "ok   no page error and no 5xx answer on the screens -> []",
+    "ok   switched on again, tt1 finds \"412/QĐ\" whole under its old code TDC-2026-00029 -> HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? T tt1@ag3.local ag3-role-tt1 Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆ",
+    "ok   the number of entries is the number recorded -> [{\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0},{\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0}]"
+   ],
+   "notes": [
+    "the migrated copy is pc02_uat_so_tdc_mig_a, a copy of the same snapshot brought to this version by the migrations of this tree"
+   ]
   }
  ]
 }

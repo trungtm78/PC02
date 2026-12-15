@@ -379,12 +379,17 @@ async function sdc1006() {
   await accounts(pg);
   const only = await registerCounts(pg);
   check('precondition: the register holds only entries made from the records (none typed, none imported, no review)', only.entries > 0 && only.manual === 0 && only.excel === 0 && only.reviews === 0, only);
-  const record = (await pg.query(`SELECT i.id, i.code FROM incidents i WHERE i.status = 'DANG_XAC_MINH' AND i."deletedAt" IS NULL AND i."assignedTeamId" IS NOT NULL AND i."capDoToiPham" IS NULL AND NOT EXISTS (SELECT 1 FROM stay_entries e WHERE e."incidentId" = i.id) ORDER BY i."createdAt" DESC LIMIT 1`)).rows[0];
+  const record = (await pg.query(`SELECT i.id, i.code FROM incidents i WHERE i.status = 'TIEP_NHAN' AND i."deletedAt" IS NULL AND i."assignedTeamId" IS NOT NULL AND i."capDoToiPham" IS NULL AND NOT EXISTS (SELECT 1 FROM stay_entries e WHERE e."incidentId" = i.id) ORDER BY i."createdAt" DESC LIMIT 1`)).rows[0];
   await pg.end();
 
   let server = await serve(NEW, DB.a, '10-06-new');
+  // A report keeps the figures of one period for five minutes: the reading before uses a period a day shorter.
   const reportUrl = '/reports/tdac/vu-viec?fromDate=2000-01-01&toDate=2026-12-31';
-  const reportBefore = body(await server.call('qt', 'GET', reportUrl));
+  const earlierUrl = '/reports/tdac/vu-viec?fromDate=2000-01-01&toDate=2026-12-30';
+  // The incidents of the snapshot are all new or already suspended: this one is taken into verification first.
+  const verifying = await server.call('qt', 'PATCH', `/incidents/${record.id}/status`, { status: 'DANG_XAC_MINH' });
+  check(`precondition: ${record.code} is taken into verification by the new version`, ok2xx(verifying), said(verifying));
+  const reportBefore = body(await server.call('qt', 'GET', earlierUrl));
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
   const suspended = await server.call('qt', 'PATCH', `/incidents/${record.id}/status`, {
     status: 'TAM_DINH_CHI',
@@ -419,17 +424,28 @@ async function sdc1006() {
   const opened = await server.call('qt', 'GET', `/incidents/${record.id}`);
   await server.stop();
   check('the lists of Vụ việc and Vụ án and the report TĐC open on the old build', lists.every((r) => ok2xx(r) && totalOf(r) > 0) && ok2xx(report), [...lists.map(said), said(report)]);
+  fs.writeFileSync(path.join(OUT, '10-06-reports.json'), JSON.stringify({ before: reportBefore, withTheNewBuild: reportWith, oldBuild: body(report) }, null, 1));
   const seen = body(opened);
   check('the Vụ việc opens "Tạm đình chỉ" with the number and the day of the decision in the old cells', ok2xx(opened) && seen.status === 'TAM_DINH_CHI' && seen.soQuyetDinhTamDinhChiVV === 'AG3-1006/QĐ-TĐC' && String(seen.ngayTamDinhChiVV).slice(0, 10) === today, [said(opened), seen.status, seen.soQuyetDinhTamDinhChiVV, seen.ngayTamDinhChiVV]);
-  check('the report TĐC of the old build counts that Vụ việc (its figures are those the new build showed with it)', steady(body(report)) === steady(reportWith) && steady(reportWith) !== steady(reportBefore), [digest(reportBefore), digest(reportWith), digest(body(report))]);
+  // The rows of the decisions of the period (2) and of the stock at its end (5) are the line of this Vụ việc.
+  const counted = (figures) => ['2', '5'].map((key) => figures.rows.find((row) => row.rowKey === key)?.total);
+  check('the report TĐC of the old build has the line of that Vụ việc: rows 2 and 5 count one more than before', steady(counted(reportBefore)) === '[0,0]' && steady(counted(body(report))) === '[1,1]', [counted(reportBefore), counted(reportWith), counted(body(report))]);
+  const apart = body(report).rows.filter((row, i) => row.total !== reportWith.rows[i]?.total).map((row) => `${row.rowKey}: old ${row.total}, new ${reportWith.rows.find((r) => r.rowKey === row.rowKey)?.total}`);
+  if (apart.length) note(`rows of reasons that differ between the two builds (${apart.join('; ')}): the previous version does not count this reason in its own row, which the branch changed on purpose (commit 5055c61b)`);
 }
 
 // ── SDC-10-08 ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** A team that holds an incident entry loaded from the records, the article and the entry itself. */
+/**
+ * An incident entry loaded from the records, the unit its officer and leader work in, and the article. The suspended
+ * incidents of the snapshot hold no unit, so the entry and its incident are both given one before the round starts.
+ */
 async function subjects(pg) {
-  const entry = (await pg.query(`SELECT e.id, e.code, e."assignedTeamId" AS team, t.name AS "teamName" FROM stay_entries e JOIN teams t ON t.id = e."assignedTeamId" WHERE e."incidentId" IS NOT NULL AND e.status = 'ACTIVE' AND e.register = 'SUSPENSION' AND t.status::text = 'ACTIVE' ORDER BY e.code LIMIT 1`)).rows[0];
+  const entry = (await pg.query(`SELECT e.id, e.code, e."incidentId" FROM stay_entries e WHERE e."incidentId" IS NOT NULL AND e.status = 'ACTIVE' AND e.register = 'SUSPENSION' ORDER BY e.code LIMIT 1`)).rows[0];
+  const team = (await pg.query(`SELECT t.id, t.name FROM teams t WHERE t.status::text = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM teams o WHERE o.id <> t.id AND lower(o.name) = lower(t.name)) ORDER BY t.name LIMIT 1`)).rows[0];
+  await pg.query('UPDATE incidents SET "assignedTeamId" = $2 WHERE id = $1', [entry.incidentId, team.id]);
+  await pg.query('UPDATE stay_entries SET "assignedTeamId" = $2 WHERE id = $1', [entry.id, team.id]);
   const crime = (await pg.query(`SELECT id, "articleNo" FROM crimes WHERE "articleNo" = 173 LIMIT 1`)).rows[0];
-  return { entry, crime };
+  return { entry: { ...entry, team: team.id, teamName: team.name }, crime };
 }
 
 /** Runs the rollback script on a register in use and proves that it refused and changed nothing. */
