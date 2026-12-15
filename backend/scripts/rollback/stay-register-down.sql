@@ -28,8 +28,10 @@
 --     exists nowhere else and stops it;
 --   - an entry opened from a record's status change, or loaded from existing records, that somebody has since worked on,
 --     which no rebuild gives back: it has a history row other than its creation; or one of the columns only the
---     register holds is filled (note, crime abbreviation, content of the basis, reason of a limitation set by hand, file
---     status, resolution result, officer written by name, restoration and recorded expiry); or, for a status-change
+--     register holds is filled (note, crime abbreviation, reason of a limitation set by hand, file status, resolution
+--     result, officer written by name, restoration and recorded expiry); or it holds a content of the basis that the
+--     record does not (the suspension dialog writes the clause and the content to both, `legacyBasisText`, so that one
+--     stays with the record; a case has no such column for a discontinuation); or, for a status-change
 --     entry in force, its team or officer is not the record's (the dialog chose them, or the record was assigned anew
 --     since: nobody can tell which, so it stops).
 -- Entries opened from a record's status change and entries loaded from existing records that carry nothing of this can
@@ -53,16 +55,29 @@ BEGIN
      WHERE "capDoToiPham" IS NOT NULL
         OR ("ngayXayRa" IS NOT NULL AND "ngayXayRa" IS DISTINCT FROM "fromDate");
     -- The loader and the status door write one CREATE row and none of these columns: anything more is somebody's work.
+    -- The content of the basis is the exception: the suspension dialog fills it and writes it to the record as well.
     SELECT count(*) INTO worked_on FROM "stay_entries" e
      WHERE e."source" NOT IN ('MANUAL', 'EXCEL')
        AND (
            EXISTS (SELECT 1 FROM "stay_entry_changes" c WHERE c."entryId" = e."id" AND c."kind" <> 'CREATE')
            OR num_nonnulls(
-                  e."note", e."crimeAbbreviation", e."legalBasisContent", e."limitationAdjustReason",
+                  e."note", e."crimeAbbreviation", e."limitationAdjustReason",
                   e."fileStatusId", e."resolutionResultId", e."custodyOfficerName",
                   e."restoreDecisionNumber", e."restoreDecisionDate", e."restoreBasis", e."restoreResult",
                   e."expiryDecisionNumber", e."expiryDecisionDate", e."expiryResult", e."expiryReason"
               ) > 0
+           OR (
+               e."legalBasisContent" IS NOT NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM "incidents" i
+                    WHERE i."id" = e."incidentId" AND e."register" = 'SUSPENSION'
+                      AND i."canCuTamDinhChi" = concat_ws(': ', e."legalBasisClause", e."legalBasisContent")
+                   UNION ALL
+                   SELECT 1 FROM "cases" k
+                    WHERE k."id" = e."caseId" AND e."register" = 'SUSPENSION'
+                      AND k."canCuTamDinhChiVuAn" = concat_ws(': ', e."legalBasisClause", e."legalBasisContent")
+               )
+           )
            OR (
                e."source" IN ('FROM_INCIDENT', 'FROM_CASE') AND e."status" = 'ACTIVE'
                AND EXISTS (

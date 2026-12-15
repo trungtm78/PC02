@@ -594,6 +594,70 @@ run('stay register schema on PostgreSQL', () => {
       });
     });
 
+    /** The entry the suspension dialog of a record leaves: the content of the basis, also in the record's one column. */
+    const suspendedByDialog = async (
+      kind: 'INCIDENT' | 'CASE',
+      heldByRecord: string,
+    ) => {
+      const entryId = await insertEntry(
+        kind === 'INCIDENT'
+          ? { source: 'FROM_INCIDENT', incidentId: id.incident1 }
+          : { source: 'FROM_CASE', recordKind: 'CASE', caseId: id.case1 },
+      );
+      await historyRow(entryId, 'CREATE');
+      await pg.query(
+        `UPDATE stay_entries SET "legalBasisClause" = 'Điều 148', "legalBasisContent" = 'chưa rõ đối tượng' WHERE id = $1`,
+        [entryId],
+      );
+      if (kind === 'INCIDENT') {
+        await recordHeldAsTheEntry();
+        await pg.query(
+          `UPDATE incidents SET "canCuTamDinhChi" = $2 WHERE id = $1`,
+          [id.incident1, heldByRecord],
+        );
+      } else {
+        await pg.query(
+          `UPDATE cases SET "assignedTeamId" = $2, "investigatorId" = NULL, "canCuTamDinhChiVuAn" = $3 WHERE id = $1`,
+          [id.case1, id.team, heldByRecord],
+        );
+      }
+      return entryId;
+    };
+
+    it.each(['INCIDENT', 'CASE'] as const)(
+      'a suspension of a %s made from its dialog does not stop it: the record holds the same basis',
+      async (kind) => {
+        await inRolledBackTransaction(async () => {
+          await suspendedByDialog(kind, 'Điều 148: chưa rõ đối tượng');
+          expect(await rollbackFailure()).toBeNull();
+        });
+      },
+    );
+
+    it.each(['INCIDENT', 'CASE'] as const)(
+      'refuses while the %s no longer holds the content of the basis the entry holds',
+      async (kind) => {
+        await inRolledBackTransaction(async () => {
+          await suspendedByDialog(kind, 'Điều 148');
+          await expectRefused();
+        });
+      },
+    );
+
+    it('refuses the content of a discontinuation: a case has no column for it, whatever its suspension basis reads', async () => {
+      await inRolledBackTransaction(async () => {
+        const entryId = await suspendedByDialog(
+          'CASE',
+          'Điều 148: chưa rõ đối tượng',
+        );
+        await pg.query(
+          `UPDATE stay_entries SET register = 'DISCONTINUATION'::"StayRegisterKind" WHERE id = $1`,
+          [entryId],
+        );
+        await expectRefused();
+      });
+    });
+
     it('a loaded entry whose record was assigned anew since does not stop it: nobody typed the register’s copy', async () => {
       await inRolledBackTransaction(async () => {
         await derivedEntry('LEGACY');
