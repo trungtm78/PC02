@@ -226,6 +226,8 @@ describe('import from Excel on the list', () => {
     held.value = ['read:SuspensionEntry', 'import:SuspensionEntry'];
     open();
     await previewFile('so.xlsx');
+    // Closing a preview asks first: the person says yes.
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByTestId('stay-import-cancel'));
 
     const next = within(open().container);
