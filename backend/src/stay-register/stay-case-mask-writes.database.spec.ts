@@ -697,6 +697,69 @@ run('Case field policy on the writes of the stay registers', () => {
     });
   });
 
+  describe('what "Cập nhật" would change on an entry whose case hides some cells', () => {
+    const updateFor = async (who: string, entry: StayEntry) => {
+      const row = {
+        rowNumber: 2,
+        entry: {
+          decisionNumber: entry.decisionNumber,
+          decisionDate: '2019-05-09',
+          assignedTeamId: id.A,
+          content: `${tag} nội dung mới`,
+          occurredOn: '2015-01-01',
+        },
+        accused: null,
+        errors: [],
+        warnings: [],
+        duplicate: null,
+        mergedInto: null,
+        mergedRows: [],
+      } as unknown as PreviewRow;
+      await markDuplicates(db as unknown as PrismaService, [row], {
+        layout: { register: 'SUSPENSION', recordKind: 'CASE' } as SheetLayout,
+        columns: [],
+        actorId: id[who],
+        refs: {
+          labels: new Map(),
+          limitationYears: {
+            IT_NGHIEM_TRONG: 5,
+            NGHIEM_TRONG: 10,
+            RAT_NGHIEM_TRONG: 15,
+            DAC_BIET_NGHIEM_TRONG: 20,
+          },
+        },
+        today: new Date('2026-12-15T03:00:00.000Z'),
+      });
+      return row.duplicate && 'update' in row.duplicate
+        ? row.duplicate.update
+        : undefined;
+    };
+
+    it('names a cell the person may not read and tells nothing of it, not even whether it differs', async () => {
+      const entry = await caseEntry({}, 'dayOnly');
+      const seen = await updateFor('officer', entry);
+
+      expect(seen?.cells).toEqual([
+        { field: 'content', from: `${tag} noidung`, to: `${tag} nội dung mới` },
+        { field: 'occurredOn', from: null, to: null, hidden: true },
+      ]);
+      // The limitation is computed from the day of the offence: it is hidden with it.
+      expect(JSON.stringify(seen)).not.toContain('2019-01-02');
+      expect(JSON.stringify(seen)).not.toContain('2034-01-02');
+    });
+
+    it('tells every value to who may read the cells', async () => {
+      const entry = await caseEntry({}, 'dayOnly');
+      const seen = await updateFor('sensitive', entry);
+
+      expect(seen?.cells.map((c) => [c.field, c.from, c.to])).toEqual([
+        ['content', `${tag} noidung`, `${tag} nội dung mới`],
+        ['occurredOn', '2019-01-02', '2015-01-01'],
+        ['limitationEndsOn', '2034-01-02', '2030-01-01'],
+      ]);
+    });
+  });
+
   describe('an edit of the case that its entry follows', () => {
     const follow = async (who: string, hidden: Over) => {
       const row = await caseEntry(hidden);

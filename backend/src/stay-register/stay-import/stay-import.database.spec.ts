@@ -1813,6 +1813,23 @@ run('the preview of an Excel import on PostgreSQL', () => {
           decisionNumber: '22/QĐ',
           decisionDate: '2026-03-03',
         }),
+        // What "Cập nhật" would write (BR-15): the cells the file fills that the entry has otherwise or blank.
+        update: {
+          accused: [],
+          cells: [
+            {
+              field: 'crimeId',
+              from: null,
+              to: expect.stringContaining('173 – ') as string,
+            },
+            {
+              field: 'content',
+              from: expect.stringContaining('bản ghi active') as string,
+              to: expect.stringContaining('nội dung') as string,
+            },
+            { field: 'severity', from: null, to: 'NGHIEM_TRONG' },
+          ],
+        },
       });
       // A duplicate of the register waits for a choice; it is not a finding that blocks the file.
       expect(result.rows[0].errors).toEqual([]);

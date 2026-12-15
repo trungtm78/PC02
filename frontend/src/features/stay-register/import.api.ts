@@ -78,11 +78,30 @@ export interface ImportDuplicateEntry {
   updatedAt: string;
 }
 
+/** One cell "Cập nhật" will change: a day as `YYYY-MM-DD`, a record by its name, the severity as its code. */
+export interface ImportCellChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+  /** The person may not read the cell: no value is told, and the register refuses to write it. */
+  hidden?: boolean;
+  /** The new end of the limitation has passed. */
+  ranOut?: boolean;
+}
+
+/** What "Cập nhật" writes on the entry: the cells that change and the accused it adds. */
+export interface ImportUpdate {
+  cells: ImportCellChange[];
+  accused: string[];
+}
+
 export type ImportDuplicate =
   | {
       kind: typeof STAY_IMPORT_DUPLICATE.ACTIVE | typeof STAY_IMPORT_DUPLICATE.ENDED;
       choices: StayImportChoice[];
       entry: ImportDuplicateEntry;
+      /** For an entry in force: what updating it with the row would change. */
+      update?: ImportUpdate;
     }
   | { kind: typeof STAY_IMPORT_DUPLICATE.OUT_OF_REACH; choices: StayImportChoice[] };
 
@@ -116,7 +135,7 @@ export interface ImportColumn {
   /** The title over the columns of a group (which decision a number or a day belongs to). */
   group?: string;
   /** How the cell is read (`ColumnValue` of the server's declaration). */
-  kind: 'TEXT' | 'CODE' | 'DATE' | 'SEVERITY' | 'YEAR' | 'NUMBER_AND_DATE';
+  kind: 'TEXT' | 'CODE' | 'DATE' | 'SEVERITY' | 'YEAR' | 'NUMBER_AND_DATE' | 'RECEIVED_AND_OCCURRED';
   /** The cell is matched against a record: its value is an id, named in the preview's `labels`. */
   lookup?: boolean;
   /** Where a row holds what was read from this column. */

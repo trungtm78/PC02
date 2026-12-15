@@ -5,10 +5,12 @@ import {
   StayEntryStatus,
   StayLimitationMode,
 } from '@prisma/client';
+import { NO_DATE_MARK } from './cell-parsers';
 import {
   FIRST_DATA_ROW,
   SEVERITY_ABBREVIATION,
   columnsOf,
+  fieldRefsOf,
   type ColumnKey,
   type ColumnValue,
   type FieldRef,
@@ -24,6 +26,8 @@ import { addTemplateSheet } from './template';
  * `cell-parsers.ts` and `stay-import.row.ts` read it back:
  *  - a lookup column (the crime article, the file status, the resolution result, the custody team and officer) holds the
  *    NAME the importer matches by, never an id;
+ *  - the cell of the two dates is the day of the offence alone, or the date of receipt, a line break and the day of the
+ *    offence ("-" when there is none);
  *  - a date is `dd/mm/yyyy` text, a "number ↵ date" cell is the number, a line break and the date (the number alone or
  *    the date alone are both read);
  *  - the severity is the abbreviation of the owner's workbook;
@@ -49,6 +53,7 @@ export const LAYOUT_ENTRY_SELECT = {
   crime: { select: { articleNo: true } },
   crimeAbbreviation: true,
   content: true,
+  receivedOn: true,
   occurredOn: true,
   severity: true,
   assignmentDecisionNumber: true,
@@ -193,6 +198,12 @@ function cellOf(
       const text = [number, date].filter((part) => part !== '').join('\n');
       return text === '' ? null : text;
     }
+    case 'RECEIVED_AND_OCCURRED': {
+      const received = asText(rawField(entry, accused, value.received));
+      const occurred = asText(rawField(entry, accused, value.occurred));
+      if (received === '') return occurred === '' ? null : occurred;
+      return `${received}\n${occurred === '' ? NO_DATE_MARK : occurred}`;
+    }
     case 'SEVERITY': {
       const level = rawField(entry, accused, value.target);
       return level === null || level === undefined
@@ -209,9 +220,7 @@ function cellOf(
 /** Whether a sheet has columns of the accused person (the case sheets): then one row is written per accused. */
 export function hasAccusedColumns(sheet: SheetLayout): boolean {
   return columnsOf(sheet).some(({ value }) =>
-    value.kind === 'NUMBER_AND_DATE'
-      ? value.number.on === 'ACCUSED' || value.date.on === 'ACCUSED'
-      : value.kind !== 'ROW_NUMBER' && value.target.on === 'ACCUSED',
+    fieldRefsOf(value).some((ref) => ref.on === 'ACCUSED'),
   );
 }
 

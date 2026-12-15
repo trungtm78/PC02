@@ -133,8 +133,8 @@ describe('the error file of an import (AC-65)', () => {
     expect(sheet.getCell(FIRST_DATA_ROW, column).value).toBeNull();
     const second = sheet.getCell(FIRST_DATA_ROW + 1, column).value as string;
     expect(second.split('\n')).toEqual([
-      'Lỗi: Ô bắt buộc đang trống. Điền ô này. (ô J6)',
-      'Lỗi: Không đọc được ngày. Ghi dạng dd/mm/yyyy. (ô I6) Đang ghi: "hôm qua".',
+      'Lỗi: Ô bắt buộc đang trống. Điền ô này rồi nhập lại. (ô J6)',
+      'Lỗi: Không đọc được ngày. Ghi theo dạng ngày/tháng/năm, ví dụ 26/07/1999. (ô I6) Đang ghi: "hôm qua".',
     ]);
     expect(sheet.getCell(FIRST_DATA_ROW + 2, column).value as string).toMatch(
       /^Cảnh báo: Thiếu số quyết định/,
@@ -150,7 +150,7 @@ describe('the error file of an import (AC-65)', () => {
         otherRow: 6,
       }),
     ).toBe(
-      'Quyết định này đã có ở một dòng khác của tệp. Chỉ giữ một dòng. (ô K9) Xem dòng 6.',
+      'Dòng này trùng quyết định (số, ngày, đơn vị lưu giữ) với một dòng khác trong tệp. Bỏ dòng thừa hoặc sửa số quyết định. Sheet Vụ án: các dòng cùng vụ chỉ được gộp khi cùng ghi số và ngày quyết định khởi tố vụ án, mỗi dòng một bị can khác nhau. (ô K9) Xem dòng 6.',
     );
   });
 

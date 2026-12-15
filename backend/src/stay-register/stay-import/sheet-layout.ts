@@ -82,6 +82,8 @@ export type LookupKind =
  *  - TEXT: free text, several lines allowed;
  *  - CODE: one line, text or a whole number (`parseDecisionNumberCell` of `cell-parsers.ts`);
  *  - DATE: a date (`parseDateCell`);
+ *  - RECEIVED_AND_OCCURRED: the date of receipt and the day of the offence in one cell
+ *    (`parseReceivedAndOccurredCell`), two fields;
  *  - NUMBER_AND_DATE: "number ↵ date" in one cell (`parseNumberAndDateCell`), two fields;
  *  - SEVERITY: one of {@link SEVERITY_ABBREVIATION};
  *  - YEAR: a year of birth, a whole number.
@@ -94,7 +96,26 @@ export type ColumnValue =
       lookup?: LookupKind;
     }
   | { kind: 'DATE' | 'SEVERITY' | 'YEAR'; target: FieldRef }
-  | { kind: 'NUMBER_AND_DATE'; number: FieldRef; date: FieldRef };
+  | { kind: 'NUMBER_AND_DATE'; number: FieldRef; date: FieldRef }
+  | {
+      kind: 'RECEIVED_AND_OCCURRED';
+      received: FieldRef;
+      occurred: FieldRef;
+    };
+
+/** The fields a column fills: two for a cell of two values, none for the row number. */
+export function fieldRefsOf(value: ColumnValue): FieldRef[] {
+  switch (value.kind) {
+    case 'ROW_NUMBER':
+      return [];
+    case 'NUMBER_AND_DATE':
+      return [value.number, value.date];
+    case 'RECEIVED_AND_OCCURRED':
+      return [value.received, value.occurred];
+    default:
+      return [value.target];
+  }
+}
 
 /** A header as the owner writes it: plain, or a bold lead followed by a note in regular type ("(Số/ngày, …)"). */
 export type HeaderText = string | { lead: string; note: string };
@@ -112,6 +133,8 @@ export interface LayoutColumn {
    * QĐ"), and so may the officer; the kind of record is the sheet's. No "number ↵ date" cell is required.
    */
   required?: true;
+  /** What Excel shows on a selected cell of the column, saying how to write it (255 characters at most). */
+  inputHint?: { title: string; text: string };
 }
 
 export type HeaderBlock =
@@ -166,6 +189,18 @@ const single = (column: LayoutColumn): HeaderBlock => ({
 });
 
 const OCCURRED_ON = 'Ngày tiếp nhận nguồn tin/ Ngày xảy ra';
+/** How the two dates of that column are read and written, the same on every sheet. */
+const RECEIVED_AND_OCCURRED = {
+  value: {
+    kind: 'RECEIVED_AND_OCCURRED',
+    received: { on: 'ENTRY', field: 'receivedOn' },
+    occurred: { on: 'ENTRY', field: 'occurredOn' },
+  },
+  inputHint: {
+    title: 'Cách ghi ngày',
+    text: 'Một ngày dd/mm/yyyy là ngày xảy ra. Hai ngày: ngày tiếp nhận ở dòng trên, ngày xảy ra ở dòng dưới (Alt+Enter để xuống dòng). Chỉ có ngày tiếp nhận thì dòng dưới ghi "-".',
+  },
+} as const satisfies Pick<LayoutColumn, 'value' | 'inputHint'>;
 const SEVERITY_HEADER = 'Phân loại tội phạm';
 const LIMITATION_HEADER = 'Ngày/tháng/năm hết thời hiệu truy cứu TNHS';
 const BASIS_CLAUSE = 'Điểm, Khoản, Điều luật';
@@ -283,7 +318,7 @@ const INCIDENT_SUSPENSION: SheetLayout = {
       key: 'occurredOn',
       header: OCCURRED_ON,
       width: 11.61,
-      value: { kind: 'DATE', target: entry('occurredOn') },
+      ...RECEIVED_AND_OCCURRED,
     }),
     single({
       key: 'severity',
@@ -407,7 +442,7 @@ const CASE_SUSPENSION: SheetLayout = {
       key: 'occurredOn',
       header: OCCURRED_ON,
       width: 22.84,
-      value: { kind: 'DATE', target: entry('occurredOn') },
+      ...RECEIVED_AND_OCCURRED,
     }),
     single({
       key: 'severity',

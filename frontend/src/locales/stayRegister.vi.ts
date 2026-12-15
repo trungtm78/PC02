@@ -591,6 +591,8 @@ export const stayRegister = {
     STAY_IMPORT_DATE_UNREADABLE: 'Không đọc được ngày. Ghi theo dạng ngày/tháng/năm, ví dụ 26/07/1999.',
     STAY_IMPORT_DATE_NOT_A_DAY: 'Ngày này không có trên lịch. Ghi ngày dạng dd/mm/yyyy.',
     STAY_IMPORT_DATE_YEAR_OUT_OF_RANGE: 'Năm phải từ 1900 đến 9999.',
+    STAY_IMPORT_DATE_PAIR_UNREADABLE:
+      'Không đọc được ô ngày tiếp nhận/ngày xảy ra. Ghi một ngày dd/mm/yyyy (ngày xảy ra), hoặc hai ngày trên hai dòng (Alt+Enter): ngày tiếp nhận trước, ngày xảy ra sau. Chỉ có ngày tiếp nhận thì dòng dưới ghi "-".',
     STAY_IMPORT_CELL_VALUE_UNSUPPORTED:
       'Ô chứa kiểu dữ liệu không đọc được (đúng/sai, lỗi công thức, số lẻ, hoặc ngày đặt ở ô số).',
     STAY_IMPORT_CELL_TOO_MANY_LINES:
@@ -633,6 +635,8 @@ export const stayRegister = {
     STAY_IMPORT_CRIME_UNKNOWN: 'Điều luật không có trong danh mục tội danh. Ghi số điều, ví dụ 173.',
     STAY_IMPORT_TEAM_UNKNOWN: 'Tên đơn vị lưu giữ không khớp tổ nào đang hoạt động. Ghi đúng tên tổ.',
     STAY_IMPORT_TEAM_OUT_OF_REACH: 'Đơn vị lưu giữ nằm ngoài phạm vi bạn được nhập. Chọn tổ trong phạm vi của bạn.',
+    STAY_IMPORT_LIMITATION_RAN_OUT:
+      'Thời hiệu truy cứu TNHS của dòng này đã hết. Kiểm tra ngày xảy ra và phân loại; dòng vẫn nhập được.',
     STAY_IMPORT_OFFICER_AMBIGUOUS:
       'Họ tên cán bộ trùng với nhiều tài khoản nên không biết là ai. Để trống ô này, nhập xong thì gán cán bộ trên bản ghi.',
     STAY_IMPORT_YEAR_UNREADABLE: 'Năm sinh phải là số, ví dụ 1980.',

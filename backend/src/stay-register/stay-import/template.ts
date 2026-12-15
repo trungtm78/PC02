@@ -17,9 +17,10 @@ import {
  * comes from `sheet-layout.ts`; this file only lays them out.
  *
  * Choices made here:
- *  - Data cells of the number, date and "number ↵ date" columns are formatted as text, so that Excel keeps "11/01/2000"
+ *  - Data cells of the number, date, "number ↵ date" and two-date columns are formatted as text, so that Excel keeps "11/01/2000"
  *    as typed instead of turning it into a date of its own locale (month first on an English Excel); the cell readers
  *    read dd/mm/yyyy text.
+ *  - A column with an input hint shows it on each of those rows (how to write one or two dates).
  *  - The severity list covers {@link TEMPLATE_INPUT_ROWS} rows from row 5, the most one import may hold.
  */
 
@@ -30,6 +31,9 @@ export const XLSX_CONTENT_TYPE =
 const FONT_NAME = 'Times New Roman';
 const HEADER_FONT_SIZE = 14;
 const TEXT_FORMAT = '@';
+/** The columns whose cells may hold two lines. */
+const TWO_LINE_KINDS = ['NUMBER_AND_DATE', 'RECEIVED_AND_OCCURRED'];
+const TEXT_FORMAT_KINDS = ['CODE', 'DATE', ...TWO_LINE_KINDS];
 const THIN: Partial<ExcelJS.Border> = { style: 'thin' };
 const BOXED: Partial<ExcelJS.Borders> = {
   top: THIN,
@@ -92,9 +96,9 @@ export function addTemplateSheet(
   for (const column of columns) {
     const target = worksheet.getColumn(column.index);
     target.width = column.width;
-    if (column.value.kind === 'NUMBER_AND_DATE')
+    if (TWO_LINE_KINDS.includes(column.value.kind))
       target.alignment = { wrapText: true, vertical: 'top' };
-    if (['CODE', 'DATE', 'NUMBER_AND_DATE'].includes(column.value.kind))
+    if (TEXT_FORMAT_KINDS.includes(column.value.kind))
       target.numFmt = TEXT_FORMAT;
   }
   sheet.rowHeights.forEach((height, i) => {
@@ -106,19 +110,30 @@ export function addTemplateSheet(
     for (const column of columns)
       worksheet.getCell(row, column.index).border = BOXED;
 
+  const lastRow = FIRST_DATA_ROW + TEMPLATE_INPUT_ROWS - 1;
+  const { dataValidations } = worksheet as unknown as WithRangeValidations;
+  const overInputRows = (letter: string) =>
+    `${letter}${FIRST_DATA_ROW}:${letter}${lastRow}`;
   const severity = columns.find((column) => column.value.kind === 'SEVERITY');
-  if (severity !== undefined) {
-    const lastRow = FIRST_DATA_ROW + TEMPLATE_INPUT_ROWS - 1;
-    (worksheet as unknown as WithRangeValidations).dataValidations.add(
-      `${severity.letter}${FIRST_DATA_ROW}:${severity.letter}${lastRow}`,
-      {
-        type: 'list',
+  if (severity !== undefined)
+    dataValidations.add(overInputRows(severity.letter), {
+      type: 'list',
+      allowBlank: true,
+      showErrorMessage: true,
+      formulae: [`"${Object.values(SEVERITY_ABBREVIATION).join(',')}"`],
+    });
+  // A hint refuses nothing: the rule it is attached to allows any text a cell can hold.
+  for (const column of columns)
+    if (column.inputHint !== undefined)
+      dataValidations.add(overInputRows(column.letter), {
+        type: 'textLength',
+        operator: 'lessThanOrEqual',
+        formulae: [32767],
         allowBlank: true,
-        showErrorMessage: true,
-        formulae: [`"${Object.values(SEVERITY_ABBREVIATION).join(',')}"`],
-      },
-    );
-  }
+        showInputMessage: true,
+        promptTitle: column.inputHint.title,
+        prompt: column.inputHint.text,
+      });
   return worksheet;
 }
 

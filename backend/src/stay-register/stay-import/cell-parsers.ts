@@ -27,6 +27,9 @@ import { phanNgayVN } from '../../common/utils/thoi-gian-vn.util';
  *  - A single line that is only a date is a date; a single line that ends in a blank and a date ("47 11/01/2000") is
  *    refused, so a date is never swallowed into the decision number.
  *  - A date is returned as a date-only value: midnight UTC, the shape the register stores.
+ *  - The cell "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" holds one date, the day of the offence (G-01), or two: the date of
+ *    receipt then the day of the offence, as the header orders them, on two lines or on one line separated by ";", ",",
+ *    "/" or a dash. "-" on one of two lines leaves that date empty. Two complete dates cannot be taken for one.
  */
 
 /** WIRE FORMAT: the import screen translates a failed cell by these codes; never rename one without the screen. */
@@ -37,6 +40,8 @@ export const CELL_PARSE_ERROR = {
   DATE_NOT_A_DAY: 'STAY_IMPORT_DATE_NOT_A_DAY',
   /** A year before 1900 or after 9999, or a serial outside the days Excel counts. */
   DATE_YEAR_OUT_OF_RANGE: 'STAY_IMPORT_DATE_YEAR_OUT_OF_RANGE',
+  /** The cell of the two dates holds neither one date nor two in a way they can be told apart. */
+  DATE_PAIR_UNREADABLE: 'STAY_IMPORT_DATE_PAIR_UNREADABLE',
   /** The cell holds a kind of value that cannot be read here: a boolean, an error, a fraction as a number, a date as a number. */
   VALUE_UNSUPPORTED: 'STAY_IMPORT_CELL_VALUE_UNSUPPORTED',
   /** More lines than the cell can hold: two ("number ↵ date") in a combined cell, one in a number cell. */
@@ -60,6 +65,15 @@ export interface CellFailure {
 }
 
 export type DateCellResult = { ok: true; date: Date | null } | CellFailure;
+export type ReceivedAndOccurredCellResult =
+  | {
+      ok: true;
+      received: Date | null;
+      occurred: Date | null;
+      /** Each date as typed, or null when the cell did not hold it as text. */
+      written: { received: string | null; occurred: string | null };
+    }
+  | CellFailure;
 export type DecisionNumberCellResult =
   | { ok: true; number: string | null }
   | CellFailure;
@@ -272,6 +286,77 @@ export function parseDateCell(raw: unknown, today: Date): DateCellResult {
         : fail(outcome.code, 'DATE', content.value.toISOString().slice(0, 10));
     }
   }
+}
+
+// ── Two dates in one cell ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** WIRE FORMAT of the template and the export: what stands for the date a cell of two dates does not hold. */
+export const NO_DATE_MARK = '-';
+const NO_DATE = new Set(['', NO_DATE_MARK, '–', '—']);
+const ONE_DATE = String.raw`\d{1,2} ?[/.-] ?\d{1,2} ?[/.-] ?(?:\d{4}|\d{2})`;
+const TWO_DATES_ON_ONE_LINE = new RegExp(
+  `^(${ONE_DATE}) ?[;,/–—-] ?(${ONE_DATE})$`,
+);
+
+function receivedAndOccurredFromText(
+  text: string,
+  today: Date,
+): ReceivedAndOccurredCellResult {
+  const unreadable = () =>
+    fail(CELL_PARSE_ERROR.DATE_PAIR_UNREADABLE, 'CELL', text);
+  let parts = text.split(LINE_BREAK).map(squashed);
+  while (parts[parts.length - 1] === '') parts.pop();
+  if (parts.length > 2) return unreadable();
+  if (parts.length === 1) {
+    const [line] = parts;
+    if (DATE_TEXT.test(line)) parts = ['', line];
+    else {
+      const two = TWO_DATES_ON_ONE_LINE.exec(line);
+      if (two === null) return unreadable();
+      parts = [two[1], two[2]];
+    }
+  }
+  const dates: (Date | null)[] = [];
+  for (const part of parts) {
+    if (NO_DATE.has(part)) {
+      dates.push(null);
+      continue;
+    }
+    const outcome = dateFromText(part, today);
+    if (!outcome.ok)
+      return outcome.code === CELL_PARSE_ERROR.DATE_UNREADABLE
+        ? unreadable()
+        : fail(outcome.code, 'DATE', text);
+    dates.push(outcome.date);
+  }
+  const [received, occurred] = parts.map((part) =>
+    NO_DATE.has(part) ? null : part,
+  );
+  return {
+    ok: true,
+    received: dates[0],
+    occurred: dates[1],
+    written: { received, occurred },
+  };
+}
+
+/** The cell of the two dates: see the top of the file. A lone number or date cell is the day of the offence. */
+export function parseReceivedAndOccurredCell(
+  raw: unknown,
+  today: Date,
+): ReceivedAndOccurredCellResult {
+  const content = contentOf(raw);
+  if (content.kind === 'text')
+    return receivedAndOccurredFromText(content.text, today);
+  const read = parseDateCell(raw, today);
+  return read.ok
+    ? {
+        ok: true,
+        received: null,
+        occurred: read.date,
+        written: { received: null, occurred: null },
+      }
+    : read;
 }
 
 // ── Decision numbers ────────────────────────────────────────────────────────────────────────────────────────────

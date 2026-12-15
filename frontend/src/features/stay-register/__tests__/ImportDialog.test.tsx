@@ -488,6 +488,125 @@ describe('ImportDialog (S-05)', () => {
     ]);
   });
 
+  it('says which of the two dates of the combined cell is which, also when the cell held only one', async () => {
+    renderDialog();
+    const header = 'Ngày tiếp nhận nguồn tin/ Ngày xảy ra';
+    const combined: ImportColumn = {
+      key: 'occurredOn',
+      letter: 'E',
+      header,
+      required: false,
+      kind: 'RECEIVED_AND_OCCURRED',
+      fields: [
+        { on: 'ENTRY', field: 'receivedOn' },
+        { on: 'ENTRY', field: 'occurredOn' },
+      ],
+    };
+    await previewOf(
+      preview(
+        [row(5, { entry: { receivedOn: '2026-03-01', occurredOn: '2026-02-15' } }), row(6, { entry: { occurredOn: '2026-02-15' } })],
+        { columns: [combined] },
+      ),
+    );
+
+    const shown = (line: number) => {
+      fireEvent.click(screen.getByTestId(`stay-import-more-${line}`));
+      return screen.getByTestId(`stay-import-cells-${line}`).querySelector('dd')?.textContent;
+    };
+    expect(shown(5)).toBe('Ngày tiếp nhận: 01/03/2026 · Ngày xảy ra: 15/02/2026');
+    expect(shown(6)).toBe('Ngày xảy ra: 15/02/2026');
+  });
+
+  it('shows, for each row to be updated, the cells that will change, old to new, before the confirmation (BR-15, AC-61)', async () => {
+    renderDialog();
+    const update = {
+      cells: [
+        { field: 'occurredOn', from: '2024-02-10', to: '2011-02-02' },
+        { field: 'limitationEndsOn', from: '2027-02-10', to: '2021-02-02', ranOut: true },
+        { field: 'severity', from: null, to: 'NGHIEM_TRONG' },
+        { field: 'custodyOfficerName', from: null, to: 'Trần Thị Hoa' },
+        { field: 'content', from: null, to: null, hidden: true },
+      ],
+      accused: ['Lê Văn C'],
+    };
+    await previewOf(
+      preview([
+        row(5, { duplicate: { ...ACTIVE_DUPLICATE, update } }),
+        row(6, { duplicate: { ...ACTIVE_DUPLICATE, update: { cells: [], accused: [] } } }),
+      ]),
+    );
+    // Nothing is listed for a row that will not be updated.
+    expect(screen.queryByTestId('stay-import-changes-5')).toBeNull();
+    fireEvent.click(screen.getByTestId('stay-import-choice-5-SKIP'));
+    expect(screen.queryByTestId('stay-import-changes-5')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('stay-import-apply-UPDATE'));
+
+    const changes = screen.getByTestId('stay-import-changes-5');
+    expect([...changes.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      `Ngày xảy ra: 10/02/2024 → 02/02/2011`,
+      `Ngày hết thời hiệu: 10/02/2027 → 02/02/2021 ${T.update.ranOut}`,
+      `Phân loại: ${T.update.blank} → Nghiêm trọng`,
+      `Cán bộ quản lý (ghi bằng tên): ${T.update.blank} → Trần Thị Hoa`,
+      `Nội dung: ${T.update.hidden}`,
+      T.update.accused('Lê Văn C'),
+    ]);
+    expect(screen.getByTestId('stay-import-changes-6')).toHaveTextContent(T.update.nothing);
+    // Said once above the rows too: a list of 300 rows hides row 205.
+    expect(screen.getByTestId('stay-import-update-summary')).toHaveTextContent(T.update.summary(1, '5'));
+  });
+
+  it('says at the top why blocked rows stop the confirmation, offers the error file there, and the button looks disabled', async () => {
+    renderDialog();
+    await previewOf(
+      preview([row(3, { errors: [{ code: 'STAY_IMPORT_CRIME_UNKNOWN', column: 'crime', cell: 'J3' }] })]),
+    );
+
+    const top = screen.getByTestId('stay-import-blocked');
+    expect(top).toHaveTextContent(T.blockedHint(1));
+    expect(within(top).getByTestId('stay-import-error-file')).toBeEnabled();
+    const table = screen.getByTestId('stay-import-table');
+    expect(top.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('stay-import-confirm')).toHaveClass('disabled:opacity-50', 'disabled:cursor-not-allowed');
+  });
+
+  it('offers "for every duplicate row" only the choices some row has', async () => {
+    renderDialog();
+    await previewOf(preview([row(5, { duplicate: ACTIVE_DUPLICATE })]));
+
+    expect(screen.getByTestId('stay-import-apply-SKIP')).toBeInTheDocument();
+    expect(screen.getByTestId('stay-import-apply-UPDATE')).toBeInTheDocument();
+    expect(screen.queryByTestId('stay-import-apply-CREATE')).toBeNull();
+  });
+
+  it('asks before closing a preview, and keeps it when the person says no', async () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    await previewOf(preview([row(2)]));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    fireEvent.click(screen.getByTestId('stay-import-cancel'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(asked).toHaveBeenCalledTimes(3);
+    expect(asked).toHaveBeenCalledWith(T.discardConfirm);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('stay-import-step-preview')).toBeInTheDocument();
+
+    asked.mockReturnValue(true);
+    fireEvent.click(screen.getByTestId('stay-import-cancel'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    asked.mockRestore();
+  });
+
+  it('closes without asking when there is no preview to lose', () => {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog();
+    fireEvent.click(screen.getByTestId('stay-import-cancel'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
   describe('opened from the discontinuation register (S-03, AC-56)', () => {
     it('has the sheet "Vụ án ĐC" chosen already, and sends it with the file', async () => {
       renderDialog('DISCONTINUATION');

@@ -78,6 +78,8 @@ function targetsOf(sheet: SheetLayout, on: FieldRef['on']): string[] {
   const refs = columnsOf(sheet).flatMap((column): FieldRef[] => {
     const { value } = column;
     if (value.kind === 'ROW_NUMBER') return [];
+    if (value.kind === 'RECEIVED_AND_OCCURRED')
+      return [value.received, value.occurred];
     return value.kind === 'NUMBER_AND_DATE'
       ? [value.number, value.date]
       : [value.target];
@@ -615,6 +617,86 @@ run('the export "Theo mẫu sổ" read back by the import on PostgreSQL', () => 
         errors: 0,
         blockedRows: 0,
       });
+    });
+  });
+
+  describe('the cell "Ngày tiếp nhận nguồn tin/ Ngày xảy ra"', () => {
+    const datesOf = async () =>
+      (
+        await scratch.db.stayEntry.findMany({
+          where: { content: { contains: own } },
+          select: { receivedOn: true, occurredOn: true },
+          orderBy: { content: 'asc' },
+        })
+      ).map((e) => [plain(e.receivedOn), plain(e.occurredOn)]);
+    const incident = (name: string, dates: string) =>
+      base({ content: `${own} ${name}`, occurredOn: dates });
+
+    it('stores the date of receipt and the day of the offence, however the two are separated', async () => {
+      await importFile(
+        INCIDENT_SHEET,
+        await fileWith(
+          INCIDENT_SHEET,
+          ['\n', ' - ', '/ ', '; ', ', '].map((separator, i) =>
+            incident(`row ${i}`, `01/03/2026${separator}15/02/2026`),
+          ),
+        ),
+      );
+
+      expect(await datesOf()).toEqual(
+        Array(5).fill(['2026-03-01', '2026-02-15']),
+      );
+    });
+
+    it('is written back by the export so that the file imports equal: both, receipt only, occurrence only', async () => {
+      const result = await roundTrip(INCIDENT_SHEET, [
+        incident('a both', '01/03/2026\n15/02/2026'),
+        incident('b received', '01/03/2026\n-'),
+        incident('c occurred', '15/02/2026'),
+      ]);
+
+      expect(result.against.totals).toMatchObject({
+        errors: 0,
+        blockedRows: 0,
+      });
+      expect(result.differences).toEqual([]);
+      expect(await datesOf()).toEqual([
+        ['2026-03-01', '2026-02-15'],
+        ['2026-03-01', null],
+        [null, '2026-02-15'],
+      ]);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(result.file as never);
+      const worksheet = workbook.getWorksheet(INCIDENT_SHEET)!;
+      const column = columnsOf(sheetLayoutNamed(INCIDENT_SHEET)!).find(
+        (c) => c.key === 'occurredOn',
+      )!.index;
+      expect(
+        [0, 1, 2]
+          .map(
+            (i) =>
+              worksheet.getRow(FIRST_DATA_ROW + i).getCell(column)
+                .value as string,
+          )
+          .sort(),
+      ).toEqual(['01/03/2026\n-', '01/03/2026\n15/02/2026', '15/02/2026']);
+    });
+
+    it('holds the two dates to the order of the register, on the cell (BR-27)', async () => {
+      const shown = await preview(
+        INCIDENT_SHEET,
+        await fileWith(INCIDENT_SHEET, [
+          // Written the other way round: the offence would be after its receipt.
+          incident('reversed', '15/02/2026\n01/03/2026'),
+          // Received after the day of the decision (03/03/2026).
+          incident('late', '04/03/2026\n15/02/2026'),
+        ]),
+      );
+
+      expect(shown.rows.map((row) => row.errors.map((e) => e.code))).toEqual([
+        ['STAY_OCCURRED_AFTER_RECEIPT'],
+        ['STAY_DECISION_DATE_BEFORE_RECEIPT'],
+      ]);
     });
   });
 

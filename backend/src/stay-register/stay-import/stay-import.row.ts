@@ -10,6 +10,7 @@ import type { DataScope } from '../../auth/services/unit-scope.service';
 import { CAP_DO_TOI_PHAM_LABEL } from '../../common/constants/status-labels.constants';
 import { boDauTiengViet } from '../../common/utils/chuan-hoa-ten.util';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { todayInVietnam } from '../alert-level';
 import { computeLimitation } from '../limitation';
 import { STAY_DIRECTORY_TYPE } from '../stay-directory-types';
 import { unitChoosable } from '../stay-entry-command.service';
@@ -28,10 +29,12 @@ import {
   parseDateCell,
   parseDecisionNumberCell,
   parseNumberAndDateCell,
+  parseReceivedAndOccurredCell,
   type CellFailure,
   type CellPart,
 } from './cell-parsers';
 import {
+  fieldRefsOf,
   SEVERITY_ABBREVIATION,
   cellText,
   type ColumnKey,
@@ -139,6 +142,7 @@ export const CELL_PARSER_OF_KIND = {
   CODE: parseDecisionNumberCell,
   DATE: parseDateCell,
   NUMBER_AND_DATE: parseNumberAndDateCell,
+  RECEIVED_AND_OCCURRED: parseReceivedAndOccurredCell,
 } as const satisfies Partial<Record<ColumnValue['kind'], unknown>>;
 
 const iso = (date: Date): string => date.toISOString().slice(0, 10);
@@ -417,14 +421,6 @@ export interface RowContext {
   today: Date;
 }
 
-/** The fields a column fills: two for a "number ↵ date" cell, none for the row number. */
-export function targetsOf(value: ColumnValue): FieldRef[] {
-  if (value.kind === 'ROW_NUMBER') return [];
-  return value.kind === 'NUMBER_AND_DATE'
-    ? [value.number, value.date]
-    : [value.target];
-}
-
 class RowReader {
   readonly entry: Record<string, PreviewValue> = {};
   readonly accused: Record<string, PreviewValue> = {};
@@ -564,6 +560,23 @@ class RowReader {
         this.set(value.number, read.number);
         return this.set(value.date, this.dateOf(column, raw, read.date));
       }
+      case 'RECEIVED_AND_OCCURRED': {
+        const read = CELL_PARSER_OF_KIND.RECEIVED_AND_OCCURRED(
+          raw,
+          this.context.today,
+        );
+        if (!read.ok) return this.cellFailure(column, read);
+        // A row with no date of receipt says nothing of it (G-01).
+        if (read.received !== null)
+          this.set(
+            value.received,
+            this.dateOf(column, read.written.received, read.received),
+          );
+        return this.set(
+          value.occurred,
+          this.dateOf(column, read.written.occurred ?? raw, read.occurred),
+        );
+      }
       case 'SEVERITY': {
         const text = cellText(raw).trim();
         const level = text === '' ? null : severityOf(text);
@@ -679,10 +692,10 @@ class RowReader {
   private requireFilled(): void {
     const { columns } = this.context;
     const filled = (column: PlacedColumn): boolean =>
-      targetsOf(column.value).some((target) => this.valueOf(target) !== null);
+      fieldRefsOf(column.value).some((target) => this.valueOf(target) !== null);
     const namesAccused = columns.some(
       (column) =>
-        targetsOf(column.value).some((target) => target.on === 'ACCUSED') &&
+        fieldRefsOf(column.value).some((target) => target.on === 'ACCUSED') &&
         (filled(column) || this.failed.has(column.key)),
     );
     for (const column of columns) {
@@ -700,7 +713,7 @@ class RowReader {
   /** The column that fills an entry or accused field, for a finding a rule names by its field. */
   private columnOfField(field: string): PlacedColumn | undefined {
     return this.context.columns.find((column) =>
-      targetsOf(column.value).some((target) => target.field === field),
+      fieldRefsOf(column.value).some((target) => target.field === field),
     );
   }
 
@@ -714,6 +727,7 @@ class RowReader {
           {
             decisionNumber: this.entry.decisionNumber as string | null,
             decisionDate: dayIn(this.entry, 'decisionDate'),
+            receivedOn: dayIn(this.entry, 'receivedOn'),
             occurredOn: dayIn(this.entry, 'occurredOn'),
             accusedBirthYears: typeof birthYear === 'number' ? [birthYear] : [],
           },
@@ -766,6 +780,16 @@ class RowReader {
       this.warn(limitationColumn, {
         code: STAY_IMPORT_ISSUE.LIMITATION_DIFFERS,
         inFile: this.limitationFile,
+        computed: endsOn,
+      });
+    // A paper register holds old files: a limitation that has run out is said, never refused.
+    if (
+      computed.endsOn !== null &&
+      computed.endsOn < todayInVietnam(this.context.today) &&
+      limitationColumn !== undefined
+    )
+      this.warn(limitationColumn, {
+        code: STAY_IMPORT_ISSUE.LIMITATION_RAN_OUT,
         computed: endsOn,
       });
     if (!this.officerUnmatched && 'custodyOfficerId' in this.entry)

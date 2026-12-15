@@ -3,6 +3,7 @@
  * reads the PREVIEW, which writes nothing. A row with a blocking finding is red, a warning yellow, a row the register has
  * already orange with the entry it duplicates; each orange row gets a choice (skip, update, create), or one choice for all.
  * The confirmation is enabled when no row is blocked and every orange row has a choice, and says why when it is not.
+ * A row to be updated lists what will change, old → new. Closing a preview asks first.
  * It writes everything or nothing; the answer is the three numbers and the list opens on the batch just imported.
  *
  * The server keeps no copy of the file (it holds personal data), so the page being reloaded in the preview loses it: the
@@ -21,6 +22,7 @@ import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 import type { CapDoToiPham, StayEntryStatus, StayRegisterKind } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
 import { STAY_QUERY_KEYS } from '../api';
+import { cellLabel } from '../cellLabel';
 import { explainStayError, stayCodeMessage } from '../errors';
 import {
   STAY_IMPORT_CHOICE,
@@ -108,6 +110,7 @@ const day = (value: string | number | null | undefined) => {
 function issueDetail(issue: ImportIssue): string {
   if (issue.code === 'STAY_IMPORT_LIMITATION_DIFFERS' && issue.inFile && issue.computed)
     return ` ${T.limitationBoth(day(issue.inFile), day(issue.computed))}`;
+  if (issue.code === 'STAY_IMPORT_LIMITATION_RAN_OUT' && issue.computed) return ` ${T.ranOutOn(day(issue.computed))}`;
   if (issue.accounts?.length) return ` ${T.accounts(issue.accounts.map((a) => `${a.fullName} (${a.username})`).join(', '))}`;
   if (issue.readAs) return ` ${T.readAs(day(issue.readAs))}`;
   return '';
@@ -137,12 +140,50 @@ function readCells(row: ImportPreviewRow, columns: ImportColumn[], labels: Recor
     };
     const values = column.fields.flatMap(({ on, field }) => {
       const value = (on === 'ENTRY' ? row.entry : row.accused)?.[field];
-      return value === null || value === undefined || value === '' ? [] : [written(value)];
+      if (value === null || value === undefined || value === '') return [];
+      // Two dates under one header: each says which it is, also when the cell held only one.
+      return column.kind === 'RECEIVED_AND_OCCURRED' ? [`${stayRegister.form.fields[field as 'receivedOn' | 'occurredOn']}: ${day(value)}`] : [written(value)];
     });
     if (values.length === 0) return [];
     const label = column.group ? `${column.group} – ${column.header}` : column.header;
     return [{ key: column.key, label, value: values.join(' · ') }];
   });
+}
+
+/** What "Cập nhật" would change on the entry the row duplicates, when the register can tell. */
+const updateOf = (row: ImportPreviewRow) =>
+  row.duplicate && row.duplicate.kind !== STAY_IMPORT_DUPLICATE.OUT_OF_REACH ? row.duplicate.update : undefined;
+
+/** The changes of an update, cell by cell, old → new: said before the confirmation (BR-15). */
+function UpdateChanges({ row, register }: { row: ImportPreviewRow; register: StayRegisterKind }) {
+  const update = updateOf(row);
+  if (!update) return null;
+  const shown = (field: string, value: string | null) => {
+    if (value === null || value === '') return T.update.blank;
+    if (field === 'severity') return CAP_DO_TOI_PHAM_LABEL[value as CapDoToiPham] ?? value;
+    return day(value);
+  };
+  return (
+    <div data-testid={`stay-import-changes-${row.rowNumber}`} className="mt-1 text-xs text-slate-800">
+      {update.cells.length === 0 && update.accused.length === 0 ? (
+        <p>{T.update.nothing}</p>
+      ) : (
+        <>
+          <p className="font-medium">{T.update.title}</p>
+          <ul className="list-disc space-y-0.5 pl-4">
+            {update.cells.map((cell) => (
+              <li key={cell.field} className={cell.ranOut ? 'font-medium text-red-700' : 'break-words'}>
+                {`${cellLabel(cell.field, register) ?? cell.field}: ${
+                  cell.hidden ? T.update.hidden : `${shown(cell.field, cell.from)} → ${shown(cell.field, cell.to)}`
+                }${cell.ranOut ? ` ${T.update.ranOut}` : ''}`}
+              </li>
+            ))}
+            {update.accused.length > 0 && <li>{T.update.accused(update.accused.join(', '))}</li>}
+          </ul>
+        </>
+      )}
+    </div>
+  );
 }
 
 function rowTone(row: ImportPreviewRow): string {
@@ -196,6 +237,22 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
       : unchosen.length > 0
         ? T.whyDisabled.unchosen(unchosen.length)
         : '';
+
+  // A preview holds the file and the choices made on it: closing it asks first. Nothing else is lost by closing.
+  const close = () => {
+    if (preview && !result && !window.confirm(T.discardConfirm)) return;
+    onClose();
+  };
+
+  // The rows about to be updated that change something, and those among them that move the end of the limitation.
+  const updating = (preview?.rows ?? []).filter((row) => {
+    const update = updateOf(row);
+    return choices[row.rowNumber] === STAY_IMPORT_CHOICE.UPDATE && !!update && update.cells.length + update.accused.length > 0;
+  });
+  const limitationRows = updating
+    .filter((row) => updateOf(row)?.cells.some((cell) => cell.field === 'limitationEndsOn' && !cell.hidden))
+    .map((row) => row.rowNumber)
+    .join(', ');
 
   const held = heldRegisterOf(register);
   const sheetOptions = (preview ? preview.sheets.map((s) => s.name) : [...offeredSheetsOf(register)]).map((name) => ({
@@ -332,7 +389,7 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
       <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={back} data-testid="stay-import-back">
         {T.back}
       </button>
-      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={onClose} data-testid="stay-import-cancel">
+      <button type="button" className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING}`} onClick={close} data-testid="stay-import-cancel">
         {T.cancel}
       </button>
       <button
@@ -383,7 +440,7 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
   );
 
   return (
-    <Modal open onClose={onClose} title={T.title} footer={footer} notice={notice || null} maxWidth="max-w-6xl">
+    <Modal open onClose={close} title={T.title} footer={footer} notice={notice || null} maxWidth="max-w-6xl">
       <div data-testid="stay-import-dialog" className="space-y-3">
         {result ? (
           <p role="status" data-testid="stay-import-done" className="flex items-center gap-2 text-sm text-green-800">
@@ -444,10 +501,28 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
             </div>
             <p className="text-xs text-slate-500">{T.legend}</p>
 
+            {blocked.length > 0 && (
+              <div
+                data-testid="stay-import-blocked"
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              >
+                <p className="flex-1">{T.blockedHint(blocked.length)}</p>
+                <button
+                  type="button"
+                  data-testid="stay-import-error-file"
+                  className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2 bg-white`}
+                  disabled={busy !== null}
+                  onClick={() => void downloadErrors()}
+                >
+                  {busy === 'errors' ? T.errorFileWorking : T.errorFile}
+                </button>
+              </div>
+            )}
+
             {toChoose.length > 0 && (
               <div className="flex flex-wrap items-center gap-2" data-testid="stay-import-apply-all">
                 <span className="text-sm font-medium text-slate-700">{T.applyAll}:</span>
-                {CHOICE_ORDER.map((choice) => (
+                {CHOICE_ORDER.filter((choice) => toChoose.some((row) => row.duplicate?.choices.includes(choice))).map((choice) => (
                   <button
                     key={choice}
                     type="button"
@@ -459,6 +534,12 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
                   </button>
                 ))}
               </div>
+            )}
+
+            {updating.length > 0 && (
+              <p role="status" data-testid="stay-import-update-summary" className="text-sm font-medium text-amber-800">
+                {T.update.summary(updating.length, limitationRows)}
+              </p>
             )}
 
             <div className="max-h-[50vh] overflow-auto rounded border border-slate-200">
@@ -478,6 +559,7 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
                       key={`${preview.previewId}-${row.rowNumber}`}
                       row={row}
                       columns={preview.columns}
+                      register={preview.register}
                       labels={preview.labels}
                       choice={choices[row.rowNumber]}
                       onChoose={(choice) => setChoices((current) => ({ ...current, [row.rowNumber]: choice }))}
@@ -486,18 +568,6 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
                 </tbody>
               </table>
             </div>
-
-            {blocked.length > 0 && (
-              <button
-                type="button"
-                data-testid="stay-import-error-file"
-                className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
-                disabled={busy !== null}
-                onClick={() => void downloadErrors()}
-              >
-                {busy === 'errors' ? T.errorFileWorking : T.errorFile}
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -508,11 +578,13 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
 function PreviewRowView({
   row,
   columns,
+  register,
   labels,
   choice,
   onChoose,
 }: {
   row: ImportPreviewRow;
+  register: StayRegisterKind;
   columns: ImportColumn[];
   labels: Record<string, string>;
   choice: StayImportChoice | undefined;
@@ -567,6 +639,7 @@ function PreviewRowView({
           )}
           {row.mergedInto !== null && <li className="text-slate-600">{T.joinsRow(row.mergedInto)}</li>}
         </ul>
+        {choice === STAY_IMPORT_CHOICE.UPDATE && <UpdateChanges row={row} register={register} />}
         {cells.length > 0 && (
           <button
             type="button"

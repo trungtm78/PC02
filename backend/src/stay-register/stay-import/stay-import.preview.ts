@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { computeSha256 } from '../../xlsx-imports/hostile-xlsx-guard';
 import { cutText } from './cell-parsers';
 import {
+  fieldRefsOf,
   columnsOf,
   plainText,
   type ColumnKey,
@@ -28,12 +29,7 @@ import {
   safeText,
   type ImportableSheet,
 } from './stay-import.file';
-import {
-  loadReferences,
-  readRow,
-  targetsOf,
-  type PreviewRow,
-} from './stay-import.row';
+import { loadReferences, readRow, type PreviewRow } from './stay-import.row';
 
 export {
   StayImportError,
@@ -170,7 +166,7 @@ function previewColumnsOf(
     .map((column) => {
       const value = column.value;
       const lookup = 'lookup' in value ? value.lookup : undefined;
-      const fields = targetsOf(value);
+      const fields = fieldRefsOf(value);
       // An officer of no account is kept as text beside the empty id.
       if (lookup === 'OFFICER')
         fields.push({ on: 'ENTRY', field: 'custodyOfficerName' });
@@ -245,6 +241,8 @@ export class StayImportPreviewService {
       layout,
       columns,
       actorId: context.actorId,
+      refs: rowContext.refs,
+      today: now,
     });
 
     const payload: StoredImportPreview = {

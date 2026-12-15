@@ -9,6 +9,7 @@ import {
   parseDateCell,
   parseDecisionNumberCell,
   parseNumberAndDateCell,
+  parseReceivedAndOccurredCell,
   type CellFailure,
 } from './cell-parsers';
 
@@ -872,5 +873,72 @@ describe('a received value cut to its length keeps whole characters', () => {
     );
     expect(cutText('short', 100)).toBe('short');
     expect(cutText(`${'a'.repeat(4)}😀`, 5)).toBe('aaaa…');
+  });
+});
+
+describe('parseReceivedAndOccurredCell: the cell "Ngày tiếp nhận nguồn tin/ Ngày xảy ra"', () => {
+  const read = (raw: unknown) => parseReceivedAndOccurredCell(raw, TODAY);
+  const RECEIVED = utcDay('2026-03-01');
+  const OCCURRED = utcDay('2026-02-15');
+
+  it('one date alone is the day of the offence (G-01): as text, as a date cell, as a serial', () => {
+    for (const raw of ['15/02/2026', '15-02-2026', OCCURRED, 46068])
+      expect(read(raw)).toMatchObject({
+        ok: true,
+        received: null,
+        occurred: OCCURRED,
+      });
+  });
+
+  it.each(['\n', '\r\n', ' - ', '-', '/ ', '/', '; ', ';', ', ', ' – '])(
+    'two dates separated by %j are the date of receipt, then the day of the offence',
+    (separator) => {
+      expect(read(`01/03/2026${separator}15/02/2026`)).toMatchObject({
+        ok: true,
+        received: RECEIVED,
+        occurred: OCCURRED,
+      });
+    },
+  );
+
+  it('a "-" on one of the two lines leaves that date empty', () => {
+    expect(read('01/03/2026\n-')).toMatchObject({
+      ok: true,
+      received: RECEIVED,
+      occurred: null,
+    });
+    for (const raw of ['-\n15/02/2026', '\n15/02/2026'])
+      expect(read(raw)).toMatchObject({
+        ok: true,
+        received: null,
+        occurred: OCCURRED,
+      });
+  });
+
+  it('an empty cell holds neither date', () => {
+    for (const raw of [null, '', '  '])
+      expect(read(raw)).toMatchObject({
+        ok: true,
+        received: null,
+        occurred: null,
+      });
+  });
+
+  it.each([
+    'ngày một',
+    '-',
+    '01/03/2026 15/02/2026',
+    '01/03/2026 và 15/02/2026',
+    '01/03/2026\nhôm qua',
+    '01/03/2026\n15/02/2026\n01/01/2026',
+  ])('%j is refused with the code that says how to write the cell', (raw) => {
+    expect(failureOf(read(raw)).code).toBe(
+      CELL_PARSE_ERROR.DATE_PAIR_UNREADABLE,
+    );
+  });
+
+  it('a day that is not in the calendar keeps its own code', () => {
+    for (const raw of ['31/02/2026', '01/03/2026 - 31/02/2026'])
+      expect(failureOf(read(raw)).code).toBe(CELL_PARSE_ERROR.DATE_NOT_A_DAY);
   });
 });

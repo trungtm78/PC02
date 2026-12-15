@@ -134,6 +134,8 @@ export const STAY_IMPORT_ISSUE = {
   DIRECTORY_VALUE_UNMATCHED: 'STAY_IMPORT_DIRECTORY_VALUE_UNMATCHED',
   /** A row joining a record writes something else than its first row, which is kept (AC-66; details: `otherRow`). */
   MERGED_CELL_DIFFERS: 'STAY_IMPORT_MERGED_CELL_DIFFERS',
+  /** The limitation computed for the row has already run out. */
+  LIMITATION_RAN_OUT: 'STAY_IMPORT_LIMITATION_RAN_OUT',
 } as const;
 
 export type StayImportIssueCode =

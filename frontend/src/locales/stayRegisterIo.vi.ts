@@ -30,6 +30,18 @@ export const stayRegisterIo = {
     exporting: "Đang xuất…",
     exportFailed: "Không xuất được tệp Excel. Vui lòng thử lại.",
     exportFileName: "so-tam-dinh-chi-dong-da-chon.xlsx",
+    exportTooMany: (max: number) => `Xuất Excel các dòng đã chọn làm được với tối đa ${max.toLocaleString("vi-VN")} dòng.`,
+    /** Under the bar, once the whole page is ticked and more rows match the filters (J-03). */
+    selectAll: {
+      onPage: (shown: number, total: number) =>
+        `Đã chọn ${shown.toLocaleString("vi-VN")} bản ghi của trang này, trong ${total.toLocaleString("vi-VN")} bản ghi khớp bộ lọc.`,
+      all: (total: number) => `Chọn cả ${total.toLocaleString("vi-VN")} bản ghi khớp bộ lọc`,
+      reading: "Đang đọc các bản ghi…",
+      chosen: (total: number) => `Đã chọn cả ${total.toLocaleString("vi-VN")} bản ghi khớp bộ lọc.`,
+      tooMany: (total: number, max: number) =>
+        `Có ${total.toLocaleString("vi-VN")} bản ghi khớp bộ lọc, nhiều hơn ${max.toLocaleString("vi-VN")} bản ghi mà một lần chọn lấy được. Thu hẹp bộ lọc rồi chọn tiếp.`,
+      failed: "Không đọc được các bản ghi khớp bộ lọc. Vẫn đang chọn các dòng của trang này.",
+    },
     delete: "Xoá các dòng đã chọn",
     deleteDialog: {
       title: (count: number) => `Xoá ${count.toLocaleString("vi-VN")} bản ghi`,
@@ -114,6 +126,7 @@ export const stayRegisterIo = {
     createAnother: 'Tạo bản ghi mới (lần khác)',
     limitationOf: (day: string) => `Hết thời hiệu: ${day}`,
     limitationBoth: (inFile: string, computed: string) => `Tệp ghi ${inFile}, hệ thống tính ${computed}.`,
+    ranOutOn: (day: string) => `Ngày hết: ${day}.`,
     accounts: (names: string) => `Các tài khoản trùng tên: ${names}.`,
     readAs: (day: string) => `Đã hiểu là ${day}.`,
     choices: {
@@ -135,6 +148,20 @@ export const stayRegisterIo = {
         `Còn ${count.toLocaleString('vi-VN')} dòng có lỗi chặn nên chưa nhập được. Sửa tệp rồi chọn lại tệp, hoặc tải tệp lỗi để xem từng dòng.`,
       unchosen: (count: number) =>
         `Còn ${count.toLocaleString('vi-VN')} dòng trùng chưa chọn cách xử lý.`,
+    },
+    discardConfirm: 'Bỏ bản xem trước và tệp đã chọn? Chưa có gì được ghi.',
+    blockedHint: (count: number) =>
+      `Chưa xác nhận được: ${count.toLocaleString('vi-VN')} dòng có lỗi chặn. Tải tệp lỗi, sửa các ô được nêu rồi chọn lại tệp.`,
+    /** What "Cập nhật bản ghi đã có" will change on the entry the register holds (BR-15). */
+    update: {
+      title: 'Cập nhật sẽ đổi:',
+      nothing: 'Không ô nào thay đổi.',
+      blank: '(trống)',
+      ranOut: '(đã hết thời hiệu)',
+      hidden: 'bạn không được xem ô này nên không cập nhật được; chọn Bỏ qua.',
+      accused: (names: string) => `Thêm bị can: ${names}`,
+      summary: (count: number, limitationRows: string) =>
+        `Cập nhật sẽ đổi ô của ${count.toLocaleString('vi-VN')} bản ghi${limitationRows ? `; đổi ngày hết thời hiệu ở dòng ${limitationRows}` : ''}. Xem "cũ → mới" tại từng dòng.`,
     },
     errorFile: 'Tải tệp lỗi',
     errorFileWorking: 'Đang tạo tệp lỗi…',

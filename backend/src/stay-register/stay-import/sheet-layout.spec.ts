@@ -23,7 +23,8 @@ import { buildImportTemplate } from './template';
  *  - "Vụ án ĐC" follows SPEC G-11 and uat/approved/06-nhap-excel SDC-06-01: the "Vụ án TĐC" sheet with "QĐ TĐC" written
  *    "QĐ đình chỉ" and no "QĐ TĐC bị can" column (the columns after it move one to the left);
  *  - the four levels of the "Phân loại" list are the ones the owner's workbook offers (F5: "INT,NT,RNT,ĐBNT");
- *  - SPEC G-01: the column "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" is read into the occurrence date.
+ *  - SPEC G-01: one date in the column "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" is the occurrence date; two dates are the
+ *    date of receipt then the occurrence date, as the header orders them (docs/decisions.md, 15/12/2026).
  */
 
 const OWNER_WORKBOOK = path.resolve(
@@ -346,24 +347,42 @@ describe('the declaration of the three sheets', () => {
   });
 
   it.each(SHEET_NAMES)(
-    '%s: "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" is read into the occurrence date, and no column fills the date received (G-01)',
+    '%s: "Ngày tiếp nhận nguồn tin/ Ngày xảy ra" holds both dates, receipt and occurrence',
     (name) => {
-      const columns = columnsOf(sheetLayoutNamed(name)!);
-      const combined = columns.find(
+      const combined = columnsOf(sheetLayoutNamed(name)!).find(
         (c) => plainText(c.header) === 'Ngày tiếp nhận nguồn tin/ Ngày xảy ra',
       )!;
       expect(combined.value).toEqual({
-        kind: 'DATE',
-        target: { on: 'ENTRY', field: 'occurredOn' },
+        kind: 'RECEIVED_AND_OCCURRED',
+        received: { on: 'ENTRY', field: 'receivedOn' },
+        occurred: { on: 'ENTRY', field: 'occurredOn' },
       });
-      const targets = columns.flatMap((c) =>
-        c.value.kind === 'NUMBER_AND_DATE'
-          ? [c.value.number.field, c.value.date.field]
-          : c.value.kind === 'ROW_NUMBER'
-            ? []
-            : [c.value.target.field],
-      );
-      expect(targets).not.toContain('receivedOn');
+    },
+  );
+
+  it.each(SHEET_NAMES)(
+    '%s: the template says, on the cells of that column, how to write one or two dates',
+    async (name) => {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load((await buildImportTemplate()) as never);
+      const column = columnsOf(sheetLayoutNamed(name)!).find(
+        (c) => c.key === 'occurredOn',
+      )!;
+      for (const row of [
+        FIRST_DATA_ROW,
+        FIRST_DATA_ROW + TEMPLATE_INPUT_ROWS - 1,
+      ]) {
+        const hint = workbook
+          .getWorksheet(name)!
+          .getCell(`${column.letter}${row}`).dataValidation;
+        expect(hint).toMatchObject({ showInputMessage: true });
+        expect(hint.prompt).toContain('ngày tiếp nhận');
+        expect(hint.prompt).toContain('ngày xảy ra');
+        expect(hint.prompt).toContain('Alt+Enter');
+        // Excel cuts, then refuses, a longer input message or title.
+        expect(hint.prompt!.length).toBeLessThanOrEqual(255);
+        expect(hint.promptTitle!.length).toBeLessThanOrEqual(32);
+      }
     },
   );
 

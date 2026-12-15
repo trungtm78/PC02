@@ -11,6 +11,7 @@ import {
   parseDateCell,
   parseDecisionNumberCell,
   parseNumberAndDateCell,
+  parseReceivedAndOccurredCell,
 } from './cell-parsers';
 import {
   STAY_IMPORT_SHEETS,
@@ -40,6 +41,8 @@ const fieldsOf = (column: PlacedColumn): string[] => {
   if (value.kind === 'ROW_NUMBER') return [];
   if (value.kind === 'NUMBER_AND_DATE')
     return [value.number.field, value.date.field];
+  if (value.kind === 'RECEIVED_AND_OCCURRED')
+    return [value.received.field, value.occurred.field];
   return [value.target.field];
 };
 
@@ -57,6 +60,7 @@ describe('every kind of column has its reader (gate)', () => {
       CODE: parseDecisionNumberCell,
       DATE: parseDateCell,
       NUMBER_AND_DATE: parseNumberAndDateCell,
+      RECEIVED_AND_OCCURRED: parseReceivedAndOccurredCell,
     });
   });
 

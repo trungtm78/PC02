@@ -1,15 +1,22 @@
 import { StayEntryStatus, type Prisma } from '@prisma/client';
 import { boDauTiengViet } from '../../common/utils/chuan-hoa-ten.util';
+import { hoTenCanBo } from '../../common/xuat-danh-sach/dinh-dang';
 import type { PrismaService } from '../../prisma/prisma.service';
-import { stayCaseMask } from '../stay-case-mask';
+import { stayCaseMask, type StayCaseMask } from '../stay-case-mask';
 import { stayReadWhere } from '../stay-entry-query.service';
 import {
   decisionNumberKey,
   DUPLICATE_CELLS,
   duplicateKey,
+  isCaseUnderGovernance,
 } from '../stay-entry.rules';
 import { cutText } from './cell-parsers';
-import type { ColumnKey, PlacedColumn, SheetLayout } from './sheet-layout';
+import {
+  fieldRefsOf,
+  type ColumnKey,
+  type PlacedColumn,
+  type SheetLayout,
+} from './sheet-layout';
 import {
   STAY_IMPORT_CHOICE,
   STAY_IMPORT_DUPLICATE,
@@ -17,7 +24,9 @@ import {
   STAY_IMPORT_ISSUE,
   type StayImportChoice,
 } from './stay-import.codes';
-import { dayIn, type PreviewRow } from './stay-import.row';
+import { accusedOf as accusedRowsOf } from './stay-import.cells';
+import { dayIn, type PreviewRow, type References } from './stay-import.row';
+import { previewUpdate, type ImportUpdate } from './stay-import.update';
 
 /**
  * The duplicates of the rows of an import preview (BR-15, AC-61, AC-66). Two things are the same decision by the key of
@@ -61,6 +70,8 @@ export type ImportDuplicate =
       /** What the person may choose for the row. */
       choices: StayImportChoice[];
       entry: DuplicateEntry;
+      /** For an entry in force: what "Cập nhật" with this row would change on it. */
+      update?: ImportUpdate;
     }
   | {
       kind: typeof STAY_IMPORT_DUPLICATE.OUT_OF_REACH;
@@ -72,6 +83,9 @@ export interface DuplicateContext {
   columns: PlacedColumn[];
   /** Who previews: what they may see of the register is read from the server, for them. */
   actorId: string;
+  /** The names of the records the file's cells can point at, the years of the limitation, and "now". */
+  refs?: Pick<References, 'labels' | 'limitationYears'>;
+  today?: Date;
 }
 
 function keyOf(row: PreviewRow, layout: SheetLayout): string | null {
@@ -126,12 +140,7 @@ function accusedOf(row: PreviewRow): string | null {
 
 /** The fields of the entry a column writes (the officer column also keeps the name of no account). */
 function entryFieldsOf({ value }: PlacedColumn): string[] {
-  if (value.kind === 'ROW_NUMBER') return [];
-  const targets =
-    value.kind === 'NUMBER_AND_DATE'
-      ? [value.number, value.date]
-      : [value.target];
-  const fields: string[] = targets
+  const fields: string[] = fieldRefsOf(value)
     .filter((target) => target.on === 'ENTRY')
     .map((target) => target.field);
   if (value.kind === 'TEXT' && value.lookup === 'OFFICER')
@@ -257,13 +266,82 @@ function duplicateOf(
   };
 }
 
+/** What "Cập nhật" would change, told on each row that duplicates an entry in force the person reads (BR-15). */
+async function tellUpdates(
+  prisma: PrismaService,
+  rows: readonly PreviewRow[],
+  { layout, actorId, refs, today }: DuplicateContext,
+  mask: StayCaseMask,
+): Promise<void> {
+  // The caller that only asks whether a row is a duplicate (the import of the other entry points) has no references.
+  if (refs === undefined || today === undefined) return;
+  const updatable = rows.flatMap((row) =>
+    row.duplicate?.kind === STAY_IMPORT_DUPLICATE.ACTIVE
+      ? [{ row, duplicate: row.duplicate }]
+      : [],
+  );
+  if (updatable.length === 0) return;
+  // Only entries the person reads (BR-18): the duplicate was marked from them, and the read is asked again here.
+  const policy = await stayReadWhere(prisma, { id: actorId }, layout.register);
+  const found = await prisma.stayEntry.findMany({
+    where: {
+      AND: [{ id: { in: updatable.map((u) => u.duplicate.entry.id) } }, policy],
+    },
+    include: {
+      accused: {
+        select: { fullName: true, birthYear: true },
+        orderBy: { position: 'asc' },
+      },
+      crime: { select: { articleNo: true, name: true } },
+      custodyOfficer: {
+        select: { firstName: true, lastName: true, username: true },
+      },
+      fileStatus: { select: { name: true } },
+      resolutionResult: { select: { name: true } },
+      case: {
+        select: {
+          governanceRuleVersionId: true,
+          fieldDefinitionVersionId: true,
+          governanceRevision: true,
+        },
+      },
+    },
+  });
+  const byId = new Map(found.map((entry) => [entry.id, entry]));
+  const byNumber = new Map(rows.map((row) => [row.rowNumber, row]));
+  for (const { row, duplicate } of updatable) {
+    const stored = byId.get(duplicate.entry.id);
+    if (stored === undefined) continue;
+    // A stored value no longer offered has no name among the file's references: the entry's own relations name it.
+    const own = new Map<string | null, string>([
+      [
+        stored.crimeId,
+        stored.crime ? `${stored.crime.articleNo} – ${stored.crime.name}` : '',
+      ],
+      [stored.custodyOfficerId, hoTenCanBo(stored.custodyOfficer)],
+      [stored.fileStatusId, stored.fileStatus?.name ?? ''],
+      [stored.resolutionResultId, stored.resolutionResult?.name ?? ''],
+    ]);
+    duplicate.update = previewUpdate({
+      stored,
+      row: row.entry,
+      accused: accusedRowsOf(row, byNumber),
+      governed: stored.case !== null && isCaseUnderGovernance(stored.case),
+      hides: (cell) => mask.hides(stored.caseId, cell),
+      named: (_, value) => refs.labels.get(value) || own.get(value) || value,
+      years: refs.limitationYears,
+      today,
+    });
+  }
+}
+
 /** The entries of the register that have the decision of a row: each first row gets what its person may see of them. */
 async function markEntries(
   prisma: PrismaService,
   firstRows: ReadonlyMap<string, PreviewRow>,
   { layout, actorId }: DuplicateContext,
-): Promise<void> {
-  if (firstRows.size === 0) return;
+): Promise<StayCaseMask | null> {
+  if (firstRows.size === 0) return null;
   const rows = [...firstRows.values()];
   const distinct = (values: unknown[]) => [...new Set(values as string[])];
   const candidates = await prisma.stayEntry.findMany({
@@ -289,7 +367,7 @@ async function markEntries(
     if (key === null || !firstRows.has(key)) continue;
     matches.set(key, [...(matches.get(key) ?? []), candidate]);
   }
-  if (matches.size === 0) return;
+  if (matches.size === 0) return null;
   const policy = await stayReadWhere(prisma, { id: actorId }, layout.register);
   const found = [...matches.values()].flat().map((candidate) => candidate.id);
   const readable = new Set(
@@ -318,6 +396,7 @@ async function markEntries(
       readable,
     );
   }
+  return mask;
 }
 
 /** Marks the duplicates of the rows read, within the file and against the register. */
@@ -339,5 +418,6 @@ export async function markDuplicates(
     judgeGroup(group, context);
     firstRows.set(key, group[0]);
   }
-  await markEntries(prisma, firstRows, context);
+  const mask = await markEntries(prisma, firstRows, context);
+  if (mask !== null) await tellUpdates(prisma, rows, context, mask);
 }

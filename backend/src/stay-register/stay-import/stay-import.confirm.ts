@@ -1,4 +1,4 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Optional } from '@nestjs/common';
 import {
   StayImportRowAction,
   StaySource,
@@ -9,18 +9,14 @@ import {
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../../cases/governance/case-governance.service';
-import { boDauTiengViet } from '../../common/utils/chuan-hoa-ten.util';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  StayEntryCommandService,
-  type StayEntryFields,
-} from '../stay-entry-command.service';
+import { StayEntryCommandService } from '../stay-entry-command.service';
 import { registerSubjectOf } from '../stay-entry-query.service';
 import {
   assertRegisterAcceptsRecord,
   isCaseUnderGovernance,
-  isGovernedCell,
 } from '../stay-entry.rules';
+import { StayAlertDispatchService } from '../stay-alerts/stay-alert.dispatch';
 import { STAY_AUDIT, STAY_CHANGE_KIND } from '../stay-register.codes';
 import type { StayActor } from '../stay-register.service';
 import {
@@ -43,6 +39,7 @@ import {
   yearOf,
 } from './stay-import.cells';
 import { StayImportError, refuse } from './stay-import.file';
+import { cellsToUpdate, newAccusedOf } from './stay-import.update';
 import type { StoredImportPreview } from './stay-import.preview';
 import type { PreviewRow, PreviewValue } from './stay-import.row';
 
@@ -96,13 +93,6 @@ export interface ConfirmStayImportResult {
 const TRANSACTION_TIMEOUT_MS = 10 * 60 * 1000;
 const TRANSACTION_MAX_WAIT_MS = 30 * 1000;
 
-/** The cells of a row that identify its decision: an update never changes them (AC-61). */
-const KEY_CELLS: ReadonlySet<string> = new Set([
-  'decisionNumber',
-  'decisionDate',
-  'assignedTeamId',
-]);
-
 type Tx = Prisma.TransactionClient;
 
 interface Counts {
@@ -119,6 +109,7 @@ export class StayImportConfirmService {
     private readonly prisma: PrismaService,
     private readonly commands: StayEntryCommandService,
     private readonly audit: AuditService,
+    @Optional() private readonly alerts?: StayAlertDispatchService,
   ) {
     this.governance = new CaseGovernanceService(prisma);
   }
@@ -128,7 +119,9 @@ export class StayImportConfirmService {
     context: ConfirmStayImportContext,
   ): Promise<ConfirmStayImportResult> {
     const now = context.now ?? new Date();
-    return this.prisma.$transaction(
+    /** The entries the file added or changed: the bells ring for them once, after the commit. */
+    const rung: string[] = [];
+    const result = await this.prisma.$transaction(
       async (tx) => {
         const preview = await this.claim(tx, input.previewId, context, now);
         const { register, recordKind } = preview;
@@ -204,6 +197,8 @@ export class StayImportConfirmService {
           }
         }
         await flush();
+        for (const [entryId, action] of touched)
+          if (action !== StayImportRowAction.SKIPPED) rung.push(entryId);
 
         if (touched.size > 0)
           await tx.stayImportBatchRow.createMany({
@@ -243,6 +238,9 @@ export class StayImportConfirmService {
       },
       { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS },
     );
+    // L9.1 and L9.4: one run for the whole file, so that a person told of many gets one summary (AC-104).
+    await this.alerts?.runAfterCommand(rung);
+    return result;
   }
 
   /**
@@ -486,11 +484,7 @@ export class StayImportConfirmService {
             },
           });
     const governed = linked !== null && isCaseUnderGovernance(linked);
-    const cells = entryCells(row.entry, true);
-    for (const field of Object.keys(cells)) {
-      if (KEY_CELLS.has(field) || (governed && isGovernedCell(field)))
-        delete cells[field as keyof StayEntryFields];
-    }
+    const cells = cellsToUpdate(row.entry, governed);
 
     const updated = await this.commands.update(
       context.actor,
@@ -509,16 +503,8 @@ export class StayImportConfirmService {
         where: { entryId: id },
         select: { fullName: true, birthYear: true, position: true },
       });
-      const known = new Set(
-        held.map((a) => accusedKey(a.fullName, a.birthYear)),
-      );
       let position = held.reduce((max, a) => Math.max(max, a.position), -1);
-      const missing = accused.filter((a) => {
-        const key = accusedKey(a.fullName as string, yearOf(a.birthYear));
-        if (known.has(key)) return false;
-        known.add(key);
-        return true;
-      });
+      const missing = newAccusedOf(held, accused);
       for (const a of missing) {
         position += 1;
         await tx.stayEntryAccused.create({
@@ -571,10 +557,6 @@ function creatingRows(
     return [{ row, plain: choice === null, accused: accusedOf(row, byNumber) }];
   });
 }
-
-/** An accused is the same person when the name without accents and the year of birth are the same. */
-const accusedKey = (name: string, birthYear: number | null): string =>
-  `${boDauTiengViet(name)}|${birthYear ?? ''}`;
 
 /**
  * A row the register refused when it was written, as the one refusal of the import: it names the row and the rule, and
