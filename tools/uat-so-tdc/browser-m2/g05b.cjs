@@ -603,7 +603,10 @@ const SCENARIOS = {
     run: async (s, ctx) => {
       const { ui } = ctx;
       const page = await ctx.page('tt1');
-      const AT = '2026-12-11T07:00:00+07:00';
+      // A summary opens what ITS run told the reader of, and a run is known by its instant. In production every run has
+      // an instant of its own (the clock moves); the job here takes the instant from the command line, so each round is
+      // given one that no other run of this database has.
+      const instantOf = (round) => new Date(Date.parse('2026-12-11T07:00:00+07:00') + round * 60_000 + (Date.now() % 60_000)).toISOString();
       const rounds = [
         [1, 300, { D: '2004-03-01', occurredOn: '1999-03-01', source: 'EXCEL' }],
         [2, 3, { D: '2027-02-01', occurredOn: '2022-02-01' }],
@@ -617,7 +620,7 @@ const SCENARIOS = {
           ids.push((await B.newEntry(ctx, `0526${round}-${i}`, { severity: 'IT_NGHIEM_TRONG', officer: null, officerName: 'Trần Văn Cũ', content: tag, ...over })).id);
         }
         const before = new Set((await T.noticesOf(ctx, 'tt1')).map((x) => x.id));
-        await T.alertJob(ctx, AT, ids);
+        await T.alertJob(ctx, instantOf(round), ids);
         const fresh = (await T.noticesOf(ctx, 'tt1')).filter((x) => !before.has(x.id));
         await ui.goList(page, 'tdc');
         const items = await T.openBell(ctx, page);
@@ -638,7 +641,6 @@ const SCENARIOS = {
           s.check(`round ${round}: a notice opens its one entry`, ids.some((id) => page.url().endsWith(id)), page.url());
         }
       }
-      s.note('the summary opens the register filtered by the warning level, so its total holds every visible entry of that level, not only those the notice counted');
       s.adapter('the entries were written as fixtures (not imported through the screen); the alert job was run as its cron runs it');
     },
   },

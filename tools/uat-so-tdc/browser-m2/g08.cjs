@@ -1291,8 +1291,14 @@ const SCENARIOS = {
       const { ui } = ctx;
       const page = await ctx.page('cb1');
       const typed = 'đang gõ dở';
+      // Edit mode is reached the way a person reaches it: from the record, by "Sửa". The step before the form is then a
+      // step of the app, which "back" takes without loading another page. (A form opened by its address has another
+      // document behind it, and "back" raises the browser's own leave question, which the runner answers yes.)
       await ui.goList(page, 'tdc');
-      await ui.goEntry(page, 'uat-e-R-TAY-1', { edit: true });
+      await ui.goEntry(page, 'uat-e-R-TAY-1');
+      await page.getByTestId('stay-edit').first().click();
+      await ui.shows(page.getByTestId('stay-note'), 60000);
+      await page.settle();
       const old = (await entryOf(ctx, 'uat-e-R-TAY-1')).note;
       const note = () => page.getByTestId('stay-note').inputValue().catch(() => null);
       const here = () => new URL(page.url()).pathname.endsWith('/uat-e-R-TAY-1/edit');

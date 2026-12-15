@@ -1,11 +1,10 @@
 {
- "at": "2026-12-15T00:41:44.208Z",
+ "at": "2026-12-15T01:05:43.696Z",
  "group": "g05",
- "database": "pc02_uat_so_tdc_ui4",
+ "database": "pc02_uat_so_tdc_ag1",
  "count": {
   "PASS": 19,
-  "PASS (adapter)": 8,
-  "FAIL": 1
+  "PASS (adapter)": 9
  },
  "results": [
   {
@@ -1102,7 +1101,7 @@
   {
    "id": "SDC-05-26",
    "title": "Một lượt tính làm nhiều hơn 5 bản ghi của một người đổi mức thì người đó nhận một thông báo tổng",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "the entries were written as fixtures (not imported through the screen); the alert job was run as its cron runs it",
    "checks": [
     {
@@ -1115,8 +1114,7 @@
     },
     {
      "name": "round 1: the total of that list equals the 300 of the notice",
-     "status": "FAIL",
-     "detail": "[302,\"http://127.0.0.1:5184/so-tam-dinh-chi?stdc_dot_canh_bao=2026-12-11T00%3A00%3A00.000Z\"]"
+     "status": "PASS"
     },
     {
      "name": "round 2: 3 separate notices, one per entry",
@@ -1144,14 +1142,11 @@
     },
     {
      "name": "round 4: the total of that list equals the 6 of the notice",
-     "status": "FAIL",
-     "detail": "[316,\"http://127.0.0.1:5184/so-tam-dinh-chi?stdc_dot_canh_bao=2026-12-11T00%3A00%3A00.000Z\"]"
+     "status": "PASS"
     }
    ],
-   "notes": [
-    "the summary opens the register filtered by the warning level, so its total holds every visible entry of that level, not only those the notice counted"
-   ],
-   "at": "2026-12-15T00:40:35.341Z"
+   "notes": [],
+   "at": "2026-12-15T01:05:42.972Z"
   },
   {
    "id": "SDC-05-27",

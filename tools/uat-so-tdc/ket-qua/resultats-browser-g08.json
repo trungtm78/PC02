@@ -1,11 +1,10 @@
 {
- "at": "2026-12-15T00:41:44.210Z",
+ "at": "2026-12-15T01:05:43.691Z",
  "group": "g08",
- "database": "pc02_uat_so_tdc_ui4",
+ "database": "pc02_uat_so_tdc_ag1",
  "count": {
-  "PASS": 14,
-  "PASS (adapter)": 2,
-  "FAIL": 2
+  "PASS": 15,
+  "PASS (adapter)": 3
  },
  "results": [
   {
@@ -961,7 +960,7 @@
   {
    "id": "SDC-08-16",
    "title": "Rời form đang sửa dở có hỏi lại",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "the menu item asks before leaving",
@@ -969,33 +968,29 @@
     },
     {
      "name": "the back button asks before leaving",
-     "status": "FAIL",
-     "detail": "{\"viaBack\":\"\",\"url\":\"http://127.0.0.1:5184/so-tam-dinh-chi\",\"note\":null}"
+     "status": "PASS"
     },
     {
      "name": "a reload or a closed tab asks before losing the text",
-     "status": "FAIL",
-     "detail": "{\"unload\":false,\"note\":null}"
+     "status": "PASS"
     },
     {
-     "name": "the script ran to its end",
-     "status": "FAIL",
-     "detail": "locator.focus: Timeout 15000ms exceeded. | Call log: | \u001b[2m  - waiting for getByTestId('stay-note')\u001b[22m | "
+     "name": "after saving, leaving asks nothing",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:38:10.865Z"
+   "at": "2026-12-15T01:01:37.188Z"
   },
   {
    "id": "SDC-08-17",
    "title": "Hết phiên giữa chừng: sau khi đăng nhập lại người dùng về đúng bản ghi đang mở",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "the tab \"Lịch sử\" sent no request (read with the form): the server was asked by recording a review",
    "checks": [
     {
      "name": "the person is told that the session has ended and is brought to the sign-in",
-     "status": "FAIL",
-     "detail": "{\"url\":\"http://127.0.0.1:5184/login\",\"words\":\"HỆ THỐNG QUẢN LÝ VỤ ÁN PC02 Công an Thành phố Hồ Chí Minh Tài khoản đăng nhập * Dùng số hiệu ngành (vd: 277-794), số điện thoại, email hoặc tên đăng nhập. Mật khẩu * Nhớ mật khẩu Quên mật khẩu? Đăng nhập Lưu ý: Chỉ cán bộ được ủy quyền mới có thể truy cập hệ thống. Mọi thông tin đều được mã hóa và b\"}"
+     "status": "PASS"
     },
     {
      "name": "no blank page",
@@ -1007,7 +1002,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:38:21.287Z"
+   "at": "2026-12-15T01:01:55.502Z"
   },
   {
    "id": "SDC-08-18",
