@@ -71,6 +71,7 @@ export const permissions = {
     teams: 'Tổ & đơn vị',
     settings: 'Cài đặt hệ thống',
     llmConfig: 'Cấu hình LLM',
+    backups: 'Sao lưu dữ liệu',
     ocrImport: 'Nhập từ ảnh scan',
     ocrQuality: 'Chất lượng OCR',
     editWindow: 'Yêu cầu mở khoá sửa',
@@ -122,6 +123,7 @@ export const permissions = {
     restoreEntry: 'Phục hồi hồ sơ, ghi nhận hết thời hiệu',
     recordReview: 'Ghi nhận rà soát',
     adjustLimitation: 'Sửa tay thời hiệu, đánh dấu không áp dụng',
+    manageBackups: 'Sao lưu ngay, thử khôi phục, xoá bản thủ công',
   } as Record<string, string>,
   reaches: {
     OWN: 'Chỉ của mình',
