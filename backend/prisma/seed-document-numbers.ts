@@ -11,7 +11,12 @@
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { counterPeriodKey, type ResetPeriod, type YearStart } from '../src/document-numbers/period-key.util';
+import {
+  counterPeriodKey,
+  UNIT_NUMBERING_YEAR_STARTS_ON,
+  type ResetPeriod,
+  type YearStart,
+} from '../src/document-numbers/period-key.util';
 
 /**
  * The day the unit's numbering year begins (owner's order, 16/12/2026): a document made on 15/12/2026 or later carries
@@ -19,7 +24,7 @@ import { counterPeriodKey, type ResetPeriod, type YearStart } from '../src/docum
  * the database (set by migration 20261216100000_numbering_year_starts_15_12, or taken away by its rollback script),
  * because this seed runs on every deploy and would otherwise undo a rollback, or the migration, at the next deploy.
  */
-export const NUMBERING_YEAR_STARTS_ON: YearStart = { month: 12, day: 15 };
+export const NUMBERING_YEAR_STARTS_ON: YearStart = UNIT_NUMBERING_YEAR_STARTS_ON;
 
 interface TemplateSpec {
   name: string;
