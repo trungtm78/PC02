@@ -41,6 +41,12 @@ export const DIRECT_STAY_LAYOUTS: Record<StayRegisterKind, RegisterGroupLayout> 
   DISCONTINUATION: { register: StayRegisterKind.DISCONTINUATION, facts: true, reasons: false },
 };
 
+/**
+ * The actions that end the suspension entry in force and move it to the discontinuation register. A custody unit or
+ * officer they do not send is carried over from that entry, so their form fills in nothing from the case.
+ */
+export const MOVES_SUSPENSION_ENTRY: ReadonlySet<string> = new Set(['DISCONTINUE_SUSPENDED', 'DISCONTINUE_EXPIRED']);
+
 /** The legal actions that carry the group, and which of its cells each takes. */
 export const REGISTER_GROUP_LAYOUTS: Record<string, RegisterGroupLayout> = {
   SUSPEND_INITIAL: { register: StayRegisterKind.SUSPENSION, facts: true, reasons: true },

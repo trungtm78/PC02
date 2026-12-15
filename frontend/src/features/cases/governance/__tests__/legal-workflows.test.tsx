@@ -819,6 +819,28 @@ it("sends the register cells chosen on the form, with the decision, and nothing 
   );
 });
 
+// An action that moves a suspended case to the discontinuation register: a unit that is not sent is carried over from
+// the suspension entry, so the case's own unit must not be filled in over it.
+it.each([
+  ["SUSPEND_INITIAL", true],
+  [discontinueSuspended.code, false],
+  ["DISCONTINUE_EXPIRED", false],
+])("%s fills the case's unit in by itself: %s", async (code, fills) => {
+  serveRegisterRoutes();
+  const before = vi.mocked(api.get).getMockImplementation()!;
+  vi.mocked(api.get).mockImplementation(async (url, config) =>
+    url === "/cases/c1" ? { data: { data: { assignedTeamId: "team1" } } } : before(url, config),
+  );
+  mount();
+  change("Thao tác nghiệp vụ", code);
+  const unit = await screen.findByTestId("register-team-trigger");
+  // Time for the case and the pickers to be read and the fill to happen.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  expect(unit.textContent?.includes("Authorized team")).toBe(fills);
+});
+
 it("sends no register object at all when none of its cells was filled", async () => {
   mount();
   change("Thao tác nghiệp vụ", "SUSPEND_INITIAL");

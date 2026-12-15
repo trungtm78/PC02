@@ -10,6 +10,7 @@ import {
   cleanRegisterGroup,
   hasRegisterGroup,
   type RegisterGroupValue,
+  MOVES_SUSPENSION_ENTRY,
 } from "@/features/stay-register/components/registerGroup";
 import { stayCodeMessage } from "@/features/stay-register/errors";
 import { STAY_PATHS } from "@/features/stay-register/menu";
@@ -436,7 +437,7 @@ export function LegalActionsPanel({
               value={(payload.register as RegisterGroupValue | undefined) ?? {}}
               onChange={(next) => change("register", next)}
               disabled={!can(data, "operate") || request?.status === "EXECUTED"}
-              prefill={!request}
+              prefill={!request && !MOVES_SUSPENSION_ENTRY.has(code)}
             />
           )}
           {(code.includes("MERGE") || code === "LINK_RELATED") && (
