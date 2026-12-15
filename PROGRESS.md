@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-14T23:20+07:00 | Milestone: M13/13 (mốc 1 đã đóng, nhãn `milestone-1`; checkpoint mốc 2-13 CHƯA làm) | Task: 116/118 đã commit; còn 106 (UAT HTTP + trình duyệt, đang làm) và 107 (hồi quy, dùng thử, monkey)
+Cập nhật: 2026-12-15T08:06+07:00 | Milestone: M13/13 (mốc 1 đã đóng, nhãn `milestone-1`; checkpoint mốc 2-13 CHƯA làm) | Task: 116/118 đã commit; còn 106 (UAT HTTP + trình duyệt, đang làm) và 107 (hồi quy, dùng thử, monkey)
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
 Quyết định thay blocker chờ duyệt: 17 | Giả định nghiệp vụ chờ duyệt: 7
 
@@ -18,12 +18,23 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 - [x] Duyệt (`/sdlc approve all`): 33 giả định thành "đã duyệt", giữ T1..T13
 
 ## Đang làm dở
-Cập nhật 14/12 (đợt 2): chủ dự án cho tối đa 5 agent song song; 5–6 làn cùng cây làm việc, phép tắc `.superpowers/sdd/PLAN/lanes-brief.md`, review độc lập `.superpowers/sdd/PLAN/review-lanes-ABCDE-1.md`.
-Chi tiết từng task và commit: `.superpowers/sdd/PLAN/progress.md`, `git log main..HEAD`. Review độc lập đã chạy 3 vòng (`review-lanes-ABCDE-1.md`, `review-lanes-2.md`, `review-lanes-3.md`), phát hiện đã sửa; phần commit sau vòng 3 đang chờ vòng 4 (`review-lanes-4.md`). Codex CHƯA chạy cho các task sau mốc 1.
-Đang chạy (đêm 14/12): hoàn tất UAT HTTP (`tools/uat-so-tdc/workflow-m2.cjs`, lượt 23:09: 55 ca chạy không FAIL, 47 chưa chạy được, 148 chờ trình duyệt); UAT trình duyệt (`browser-m2.cjs`, nhóm 01-02 trước); chạy lại thử lùi migration sau `5aa46f0d`; review vòng 4.
-Sau đó: UAT trình duyệt nhóm 03-12 → Task 107 (bộ đầy đủ chạy lần lượt, dùng thử như người dùng thật, stub-check, ui-runtime-audit, monkey MỘT lần) → checkpoint mốc 2-13 theo §6 (đối chiếu spec, Codex, nhãn `milestone-N`) → §8a.
-BƯỚC TIẾP THEO: chờ 5 làn (UAT HTTP; UAT trình duyệt nhóm 01-02, 03-05 [CSDL ui2, cổng 3972/5182], 06-12 [ui3, 3973/5183]; sửa review vòng 4 [CSDL lane_x4]) và thử lùi migration; khi xong: gộp kết quả trình duyệt bằng `browser-m2.cjs --merge-coverage`, chạy lại thử lùi nếu làn R4 đổi script lùi, rồi Task 107.
-File liên quan: `.superpowers/sdd/PLAN/lanes-brief.md`, `tools/uat-so-tdc/README.md`
+TẠM DỪNG 15/12 08:06 theo lệnh chủ dự án (tắt máy). Đã dừng mọi agent và tiến trình thử. Chưa push, chưa deploy.
+Máy mở lại: PostgreSQL 18 @5433 có hơn 328 CSDL thử, lần trước khởi động mất ~45 phút mới nhận kết nối (đã chạy CHECKPOINT trước khi tắt).
+
+### Thay đổi CHƯA COMMIT trên đĩa (không được `git checkout`/`reset`)
+| Nhóm tệp | Việc | Trạng thái | Cần làm |
+| --- | --- | --- | --- |
+| `backend/src/cases/governance/legal-workflow.service.ts`, `legal-stay-baseline.database.spec.ts`, `backend/src/stay-register/stay-correction.controller.spec.ts` | Danh sách phiên bản quy tắc xếp theo `publishedAt` (trước xếp theo `revision` = số lần sửa dự thảo, nên bản ghi sổ có thể soạn theo phiên bản cũ) | Ca kiểm đỏ trước, sau sửa thư mục governance 466 đạt 44 bỏ qua | Chạy eslint + `tsc` backend rồi commit (`fix(cases)`) |
+| `frontend/src/lib/{api.ts,returnPath.ts,useLeaveGuard.ts,features/FeatureFlagsContext.tsx}` + test, `pages/auth/LoginPage.tsx` + test, `tools/uat-so-tdc/browser-m2/{g05b,g08}.cjs`, `ket-qua/resultats-browser-{g05,g08}.json` | SDC-05-26, 08-16, 08-17 (agent) | Agent báo cả 3 ca đạt trên CSDL mới; dừng khi đang chạy `/verify` | `tsc -b`, vitest quanh các tệp, eslint rồi commit; đọc diff để ghi nguyên nhân |
+| `tools/uat-so-tdc/browser-m2/g04.cjs`, `ket-qua/resultats-browser-g04.json` | SDC-04-05 nửa "Z" (hạn do quy trình xử lý giữ), agent viết dở | CHƯA xác nhận chạy đạt | Chạy lại `--only SDC-04-05`, đạt thì commit |
+
+### BƯỚC TIẾP THEO
+1. Ba dòng trong bảng trên.
+2. Phần còn lại của agent "ca chưa chạy": SDC-10-05, 10-06, 10-08, 11-11 (NOT RUN ở nửa HTTP), chạy lại SDC-03-22 (đã sửa 76dcf9c7).
+3. `node tools/uat-so-tdc/browser-m2.cjs --merge-coverage`, đếm lại kết quả toàn bộ dòng UAT. V-18 đã đạt.
+4. Task 107: bộ test đầy đủ backend rồi frontend (lần lượt, máy rảnh, kèm coverage → `tools/patch-line-coverage.mjs --base plan-approved`), `tsc` hai phía, Database Gate, thử runbook `so-tdc-phat-hanh-quy-tac.md`, dùng thử mù như người dùng thật (§9), `ui-runtime-audit`, monkey MỘT lần. (stub-check đã chạy 15/12: không có stub.)
+5. Một lượt checkpoint gộp mốc 2–13 (QĐ-17), `docs/evidence-report.md`, `STATUS: DONE` theo §8a, báo cáo kèm toàn bộ QĐ.
+Ghi thêm khi tổng kết: hộp "Chưa đủ điều kiện thực hiện" còn hiện mã thô (`COMPLETE_VERIFIED_FACTS_REQUIRED`, có sẵn trên main); liên kết menu chứa nút lồng trong (trợ năng); `/ward-assignments` 500 có sẵn trên main (sửa ở 18647761, có thể đang xảy ra trên production).
 
 ## Hàng đợi task kế tiếp
 1. Task 1 → các task ghim hành vi còn lại của Milestone 1 theo thứ tự xuất hiện trong `PLAN.md` (Task 108 đứng trước Task 15).
