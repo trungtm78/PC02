@@ -3,7 +3,7 @@ STATUS: RUNNING
 # PROGRESS
 Cập nhật: 2026-12-14T23:20+07:00 | Milestone: M13/13 (mốc 1 đã đóng, nhãn `milestone-1`; checkpoint mốc 2-13 CHƯA làm) | Task: 116/118 đã commit; còn 106 (UAT HTTP + trình duyệt, đang làm) và 107 (hồi quy, dùng thử, monkey)
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
-Quyết định thay blocker chờ duyệt: 7 | Giả định nghiệp vụ chờ duyệt: 7
+Quyết định thay blocker chờ duyệt: 17 | Giả định nghiệp vụ chờ duyệt: 7
 
 Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-register`. Đặc tả `docs/spec/SPEC.md` (duyệt tất cả 11/12/2026, nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`.
 
@@ -75,6 +75,8 @@ File liên quan: `.superpowers/sdd/PLAN/lanes-brief.md`, `tools/uat-so-tdc/READM
 | QĐ-13 | `npm run check:quick` của hook dừng phiên bị cắt giữa chừng: đợt này đổi khoảng 330 tệp backend + 290 frontend nên chạy lâu hơn hạn của hook (và máy đang chạy 5 làn) | Đọc từng thông báo: lint đỏ thì sửa; phần test chạy đủ riêng | Không sửa hook; chạy đủ bộ test ở Task 107, lần lượt từng phía khi các làn đã xong | Task 107 | Một ca đỏ bị cắt khỏi thông báo chỉ lộ ở lượt chạy đủ | Chạy `npm run test:changed` ra tệp |
 | QĐ-14 | SDC-01-15 NGHI SAI: kịch bản đòi ô quyết định "số ↵ ngày" như tệp mẫu, nhưng sheet "Vụ việc TĐC" của tệp mẫu tách quyết định thành hai cột "Số", "Ngày" | Đối chiếu tiêu đề và ô gộp của tệp tải về từ hộp thoại nhập với tệp xuất (trùng khớp); xem trước đọc lại mọi dòng, không lỗi chặn | Giữ tệp xuất đúng bố cục tệp mẫu (AC-08); không sửa kịch bản | SDC-01-15, AC-08 | Người quen ô gộp thấy hai cột | Ghi "số ↵ ngày" ở bộ xuất và bộ đọc cho sheet Vụ việc |
 | QĐ-15 | SDC-02-05 NGHI SAI bước 3: gõ rồi xoá trống một ô vốn trống không tính là "ô vừa đổi", nên lưu được | Chạy đúng từng bước; kiểm thêm xoá một ô bắt buộc đang có giá trị (bị chặn đúng ô, không ghi gì) | Giữ hành vi theo BR-27; không sửa kịch bản | SDC-02-05, AC-13 | Người dùng gõ nhầm rồi xoá không được nhắc ô còn thiếu | Ép ô bắt buộc với mọi ô đã chạm trong phiên sửa |
+| QĐ-16 | SDC-11-16: mỗi tổ chỉ nhận một mẫu quyền, nên gán thẳng "Sổ: cán bộ" làm mẫu của tổ đang làm việc thì cả tổ nhận 403 ở Đơn thư, Vụ việc, Vụ án (đã tái hiện ở chế độ quyền production) | Cho hai mẫu sổ kèm luôn quyền cán bộ (lệch ma trận mục 2 và Task 93, có thể nới phạm vi của tổ đang dùng mẫu hẹp) | Giữ hai mẫu chỉ có quyền sổ; ghi cảnh báo vào mô tả mẫu và runbook `docs/runbooks/so-tdc-gan-quyen-to.md`; bộ chạy gán như bộ mẫu (mẫu sổ + giữ quyền cũ của tổ) | AC-77, AC-R11, J-06, bước triển khai | Quản trị gán thẳng mẫu sổ trên production thì cả tổ mất quyền cho đến khi gán lại | Đổi hai mẫu dựng sẵn thành gồm cả quyền cán bộ, hoặc bắt màn Tổ xác nhận khi lưu làm mất quyền |
+| QĐ-17 | Giao thức đòi checkpoint đầy đủ cho từng mốc 2–13; làm riêng 12 lượt (full suite, đối chiếu spec, review, dùng thử, UAT) tốn nhiều giờ cho cùng một cây mã | Làm riêng từng mốc | Gộp thành một lượt checkpoint trên cây mã cuối, rồi gắn nhãn các mốc | Task 107, mục 8 giao thức | Lỗi của một mốc lộ muộn và khó khoanh vùng hơn | Chạy lại checkpoint theo từng nhãn mốc |
 
 ## Trạng thái test
 UAT mốc 1 (54 kịch bản): 40 đạt (19 nguyên văn, 21 qua adapter), 0 FAIL, 2 nghi sai kịch bản, 1 ngoài mốc 1, 11 chưa kết luận (8 chờ mốc sau; SDC-11-08, 11-11, 11-16 thiếu dữ liệu hoặc chưa đúng ngày của kịch bản, chạy lại ở UAT cuối). Chi tiết `.superpowers/sdd/PLAN/m1-uat-results.md`.
