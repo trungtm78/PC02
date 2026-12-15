@@ -40,6 +40,10 @@ export const stayDiscontinuation = {
   restoreCase: {
     sentence:
       'Vụ án trở về Đang điều tra. Vụ án đã nhận quản trị thì việc phục hồi được soạn thành hành động pháp lý chờ duyệt, Vụ án chưa nhận quản trị thì được phục hồi ngay.',
+    /** The same for a case known to be under legal actions, and for one known not to be. */
+    sentenceGoverned:
+      'Vụ án này đã nhận quản trị: xác nhận chỉ soạn hành động pháp lý phục hồi, chờ trình và duyệt. Vụ án và bản ghi sổ chưa đổi; hành động được thực thi thì Vụ án trở về Đang điều tra.',
+    sentenceDirect: 'Xác nhận là Vụ án được phục hồi ngay và trở về Đang điều tra.',
     done: 'Đã phục hồi. Vụ án trở về Đang điều tra.',
     drafted: 'Đã soạn hành động pháp lý phục hồi cho Vụ án, chờ trình và duyệt. Bản ghi sổ chưa đổi.',
     openCase: 'Mở Vụ án',

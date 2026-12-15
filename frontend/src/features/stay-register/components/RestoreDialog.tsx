@@ -50,7 +50,7 @@ import { stayRegisterApi } from '../api';
 import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
-import { useRestoreUnpublished } from '../useRestoreUnpublished';
+import { useRestoreGoverned, useRestoreUnpublished } from '../useRestoreUnpublished';
 import { useRevealRefusal } from '../useRevealRefusal';
 import type {
   StayEntryDetail,
@@ -248,6 +248,14 @@ export function RestoreDialog({
   const incident = incidentQ.data;
   // Whether the rule version that names the restoring legal action of the case is published (BR-42, Task 111).
   const unpublished = useRestoreUnpublished(entry, isCase);
+  // What confirming will do to THIS case (QR-21); both possibilities only where that cannot be read.
+  const governed = useRestoreGoverned(entry, isCase);
+  const caseSentence =
+    governed === undefined
+      ? D.restoreCase.sentence
+      : governed
+        ? D.restoreCase.sentenceGoverned
+        : D.restoreCase.sentenceDirect;
 
   const [values, setValues] = useState<Values>(EMPTY);
   const [cellErrors, setCellErrors] = useState<CellErrors>({});
@@ -614,7 +622,7 @@ export function RestoreDialog({
                   data-testid="restore-case-sentence"
                   className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
                 >
-                  {D.restoreCase.sentence}
+                  {caseSentence}
                 </p>
               )}
               {choosing && (
