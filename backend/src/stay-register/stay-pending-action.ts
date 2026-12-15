@@ -1,5 +1,7 @@
 import type { Prisma, StayEntry } from '@prisma/client';
 import { StayEntryStatus } from '@prisma/client';
+import { StayRuleError } from './stay-errors';
+import { STAY_ERROR } from './stay-register.codes';
 
 /**
  * The legal actions of a case that, while they wait for a decision or for their execution, put the label "Đang chờ
@@ -68,4 +70,28 @@ export async function pendingActionsOf(
     if (waiting) answer.set(entry.id, waiting);
   }
   return answer;
+}
+
+/**
+ * E-10: while a suspension of the case waits (filed or approved), another one is not filed: each would open its own
+ * entry at its execution. `requestId` is the one being filed.
+ */
+export async function refuseWhileSuspensionWaits(
+  client: Pick<Prisma.TransactionClient, 'caseActionRequest'>,
+  caseId: string,
+  requestId: string,
+): Promise<void> {
+  const waiting = await client.caseActionRequest.findFirst({
+    where: {
+      caseId,
+      id: { not: requestId },
+      actionCode: { startsWith: 'SUSPEND_' },
+      status: { in: [...PENDING_REQUEST_STATUSES] },
+    },
+    select: { id: true },
+  });
+  if (waiting)
+    throw new StayRuleError(STAY_ERROR.SUSPENSION_ALREADY_PENDING, {
+      requestId: waiting.id,
+    });
 }

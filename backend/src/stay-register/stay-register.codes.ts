@@ -99,6 +99,8 @@ export const STAY_ERROR = {
   RECORD_CHANGED: 'STAY_RECORD_CHANGED',
   /** The record already has an ACTIVE entry in that register (details: `{ entryId, code }`, to lead the person there). */
   RECORD_ALREADY_IN_REGISTER: 'STAY_RECORD_ALREADY_IN_REGISTER',
+  /** A suspension of the case waits for its decision or execution: a second one would open a second entry (E-10). */
+  SUSPENSION_ALREADY_PENDING: 'STAY_SUSPENSION_ALREADY_PENDING',
   /** The record's status does not allow the step (details: `{ status, target }`). */
   RECORD_STATUS_NOT_ALLOWED: 'STAY_RECORD_STATUS_NOT_ALLOWED',
   /** The request key was already used by a command on another record. */
@@ -258,6 +260,7 @@ export const STAY_ERROR_STATUS: Record<StayErrorCode, 400 | 403 | 404 | 409> = {
   [STAY_ERROR.RECORD_NOT_FOUND]: 404,
   [STAY_ERROR.RECORD_CHANGED]: 409,
   [STAY_ERROR.RECORD_ALREADY_IN_REGISTER]: 409,
+  [STAY_ERROR.SUSPENSION_ALREADY_PENDING]: 409,
   [STAY_ERROR.RECORD_STATUS_NOT_ALLOWED]: 409,
   [STAY_ERROR.REQUEST_KEY_REUSED]: 409,
   [STAY_ERROR.RECORD_NOT_IN_REGISTER]: 409,

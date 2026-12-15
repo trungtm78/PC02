@@ -476,6 +476,8 @@ export const stayRegister = {
       'Hồ sơ gốc đã sang trạng thái khác (hoặc bản ghi kế tiếp đã được dùng) kể từ lần này, nên không kéo ngược về được. Xem trạng thái hiện tại của hồ sơ rồi xử lý ở đó.',
     STAY_UNDO_NEEDS_LEGAL_ACTION:
       'Bản ghi gắn Vụ án: muốn đưa Vụ án trở lại thì lập hành động pháp lý mới tại Vụ án, không huỷ ở sổ.',
+    STAY_SUSPENSION_ALREADY_PENDING:
+      'Vụ án đang có một hành động tạm đình chỉ chờ duyệt. Chờ hành động đó được thực hiện hoặc bị từ chối rồi mới trình hành động khác.',
     STAY_UNMERGE_TARGET_CHANGED:
       'Không bỏ gộp được vì bản ghi đích đã thay đổi kể từ lúc gộp, bỏ gộp sẽ ghi đè việc đã làm sau đó. Các ô đã đổi được nêu cùng lời báo này.',
     STAY_RECORD_HAS_ACTIVE_ENTRY:

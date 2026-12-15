@@ -71,6 +71,7 @@ import {
 } from '../../stay-register/stay-register.service';
 import { StayLimitationService } from '../../stay-register/stay-limitation.service';
 import { assertExpiryFactsNotSent } from '../../stay-register/stay-entry.rules';
+import { refuseWhileSuspensionWaits } from '../../stay-register/stay-pending-action';
 type Tx = Prisma.TransactionClient;
 /** What the register group of an action writes, by the field of the case each value is (or mirrors). Only what is sent. */
 function registerGroupWrites(plan: LegalActionPlan): Record<string, unknown> {
@@ -941,7 +942,13 @@ export class LegalWorkflowService {
         const row = await this.load(tx, caseId, id, dto);
         if (row.authorId !== actor.actorId || row.status !== 'DRAFT')
           throw new ForbiddenException('Author draft required');
-        await this.refuseSecondSuspension(tx, caseId, row.actionCode, actor);
+        await this.refuseSecondSuspension(
+          tx,
+          caseId,
+          id,
+          row.actionCode,
+          actor,
+        );
         const { plan } = await this.readiness(tx, caseRecord, row, actor);
         // What the register would refuse at execution is refused now, before two people have approved it.
         await this.checkStayRegister(tx, caseRecord, plan, id, actor);
@@ -1376,16 +1383,18 @@ export class LegalWorkflowService {
    * Nothing it writes survives: no entry, no code number, no audit line. Execution still runs the door for real.
    */
   /**
-   * AC-98: suspending a case that already has a suspension in force is refused as the register refuses it, naming the
+   * AC-27, E-10, AC-98: suspending a case that already has a suspension in force is refused as the register refuses it, naming the
    * entry to who may read it. Asked before the state of the case is judged, which would only say that it does not fit.
    */
   private async refuseSecondSuspension(
     tx: Tx,
     caseId: string,
+    requestId: string,
     actionCode: string,
     actor: ActorContext,
   ): Promise<void> {
     if (!actionCode.startsWith('SUSPEND_')) return;
+    await refuseWhileSuspensionWaits(tx, caseId, requestId);
     const inForce = await tx.stayEntry.findFirst({
       where: {
         caseId,

@@ -3076,6 +3076,37 @@ run(
           expect((await requestOf(requestId)).status).toBe('DRAFT');
         });
 
+        it('a second SUSPEND_* is refused at submission while one waits for its decision or execution, and may be filed once that one is refused (AC-27, E-10)', async () => {
+          const { caseId, documentId } = await fixture(
+            'DANG_DIEU_TRA',
+            'INITIAL',
+          );
+          const target = await fixture('DANG_DIEU_TRA', 'INITIAL');
+          const file = () =>
+            draft(caseId, documentId, 'SUSPEND_INITIAL', target.caseId);
+          const first = await file();
+          const second = await file();
+          await submit(caseId, first);
+          const pending = {
+            code: STAY_ERROR.SUSPENSION_ALREADY_PENDING,
+            details: [{ requestId: first }],
+          };
+
+          expect(await refusal(submit(caseId, second))).toEqual(pending);
+          await review(caseId, first, true);
+          expect(await refusal(submit(caseId, second))).toEqual(pending);
+          expect((await requestOf(second)).status).toBe('DRAFT');
+
+          // Refused in its turn, the first waits for nobody any more.
+          const third = await file();
+          await scratch.db.caseActionRequest.update({
+            where: { id: first },
+            data: { status: 'REJECTED' },
+          });
+          await submit(caseId, third);
+          expect((await requestOf(third)).status).toBe('SUBMITTED');
+        });
+
         // The state of a case in the register is "Tạm đình chỉ": the refusal must still be the register's, with the entry.
         it('SUSPEND_* on a case that IS suspended is refused with the entry in force, not with the state of the case (AC-98)', async () => {
           const { caseId, documentId, target } = await suspendedCase();
