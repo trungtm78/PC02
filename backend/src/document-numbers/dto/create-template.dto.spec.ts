@@ -68,7 +68,7 @@ describe('CreateTemplateDto', () => {
   // P2-1: counterConfig omitted → 400
   it('rejects when counterConfig is missing', async () => {
     const plain = { ...VALID_BASE };
-    delete (plain as any).counterConfig;
+    delete (plain as Partial<typeof VALID_BASE>).counterConfig;
     const instance = plainToInstance(CreateTemplateDto, plain);
     const errors = await validate(instance);
     expect(errors.length).toBeGreaterThan(0);

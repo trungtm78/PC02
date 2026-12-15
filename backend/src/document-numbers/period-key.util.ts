@@ -143,6 +143,6 @@ export function computePeriodKey(
     case 'MAX_NUMBER':
       return 'global';
     default:
-      throw new Error(`Unknown resetPeriod: ${resetPeriod}`);
+      throw new Error(`Unknown resetPeriod: ${String(resetPeriod)}`);
   }
 }

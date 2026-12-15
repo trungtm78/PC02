@@ -253,6 +253,7 @@ export default function DocumentNumberSettingsPage() {
 
       {modalOpen && (
         <TemplateFormModal
+          key={editingTemplate?.id ?? 'new'}
           template={editingTemplate}
           onClose={() => {
             setEditingTemplate(null);

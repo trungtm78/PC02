@@ -28,10 +28,17 @@ const LOOKUP_FIELD_ALLOWLIST: Record<string, Set<string>> = {
   directories: new Set(['code', 'name', 'shortName']),
 };
 
+/** The one call of a Prisma delegate this resolver makes: read one row by its key, selected columns only. */
+type FindUnique = (args: {
+  where: Record<string, string>;
+  select: Record<string, true>;
+}) => Promise<Record<string, unknown> | null>;
+
 export async function resolveSource(
   source: string,
   ctx: ResolutionContext,
-  prisma: any,
+  /** The Prisma client or transaction: only `<model>.findUnique` is used. */
+  prisma: unknown,
   /** The instant the number is given: the caller reads the clock once for the counter's period and for this. */
   now: Date = new Date(),
 ): Promise<Date | string | number> {
@@ -68,7 +75,10 @@ export async function resolveSource(
     if (!entityId) return '';
 
     const modelName = PRISMA_MODEL_MAP[tableName];
-    const record = await prisma[modelName].findUnique({
+    const delegate = (prisma as Record<string, { findUnique: FindUnique }>)[
+      modelName
+    ];
+    const record = await delegate.findUnique({
       where: { id: entityId },
       select: { [fieldName]: true },
     });
@@ -79,11 +89,13 @@ export async function resolveSource(
 
   if (source.startsWith('setting:')) {
     const key = source.slice('setting:'.length);
-    const record = await prisma.systemSetting.findUnique({
+    const settings = (prisma as { systemSetting: { findUnique: FindUnique } })
+      .systemSetting;
+    const record = await settings.findUnique({
       where: { key },
       select: { value: true },
     });
-    return record?.value ?? '';
+    return (record?.value as string | null | undefined) ?? '';
   }
 
   throw new Error(`Unknown source type: ${source}`);

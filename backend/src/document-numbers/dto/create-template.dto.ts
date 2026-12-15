@@ -43,7 +43,7 @@ function MinLessThanMax(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) =>
     registerDecorator({
       name: 'MinLessThanMax',
-      target: (object as any).constructor,
+      target: object.constructor,
       propertyName,
       options: validationOptions,
       validator: {
@@ -123,13 +123,13 @@ export class SegmentDto {
   @IsIn(['LITERAL', 'FORMULA', 'COUNTER'])
   type: string;
 
-  @ValidateIf((o) => o.type === 'LITERAL')
+  @ValidateIf((o: SegmentDto) => o.type === 'LITERAL')
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   value?: string;
 
-  @ValidateIf((o) => o.type === 'FORMULA')
+  @ValidateIf((o: SegmentDto) => o.type === 'FORMULA')
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
@@ -148,13 +148,17 @@ function HasAtMostOneCounter(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) =>
     registerDecorator({
       name: 'HasAtMostOneCounter',
-      target: (object as any).constructor,
+      target: object.constructor,
       propertyName,
       options: validationOptions,
       validator: {
-        validate(segments: any[]) {
+        validate(segments: unknown) {
           if (!Array.isArray(segments)) return true;
-          return segments.filter((s) => s?.type === 'COUNTER').length <= 1;
+          return (
+            segments.filter(
+              (s) => (s as { type?: unknown } | null)?.type === 'COUNTER',
+            ).length <= 1
+          );
         },
         defaultMessage() {
           return 'segments must contain at most one COUNTER segment';
