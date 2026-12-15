@@ -4680,14 +4680,16 @@ export class CasesService {
         fullName: true,
         type: true,
         dateOfBirth: true,
-        gender: true,
-        idNumber: true,
-        address: true,
-        phone: true,
-        occupationId: true,
-        nationalityId: true,
-        crimeId: true,
-        notes: true,
+        ...(!detailsWithheld && {
+          gender: true,
+          idNumber: true,
+          address: true,
+          phone: true,
+          occupationId: true,
+          nationalityId: true,
+          crimeId: true,
+          notes: true,
+        }),
       },
     });
     return { success: true, data };
@@ -4698,6 +4700,10 @@ export class CasesService {
    * thấy vật chứng đã có và không nhập lại (trước 19/09/2026 không nơi nào đọc được bảng `evidences`).
    */
   async getEvidences(
+   *
+   * Whoever reads the case gets what the case detail already gives (name, type, birth date). Everything that identifies
+   * or locates a person is the subject record and needs `read:Subject`, as GET /subjects does; a caller without it is
+   * told so (`detailsWithheld`), so that no screen shows the missing cells as empty ones.
     id: string,
     dataScope?: DataScope | null,
     actorId?: string,
@@ -4705,6 +4711,15 @@ export class CasesService {
     await this.kiemXemVuAn(id, dataScope, actorId);
     const data = await this.prisma.evidence.findMany({
       where: { caseId: id, deletedAt: null },
+    const detailsWithheld = !(
+      actorId &&
+      (await this.governance.hasEntityPermission(
+        this.prisma,
+        actorId,
+        'Subject',
+        'read',
+      ))
+    );
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
@@ -4721,7 +4736,7 @@ export class CasesService {
         warehouseReceipt: true,
       },
     });
-    return { success: true, data };
+    return { success: true, data, detailsWithheld };
   }
 
   // ─────────────────────────────────────────────

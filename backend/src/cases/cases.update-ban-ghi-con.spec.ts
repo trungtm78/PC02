@@ -255,8 +255,18 @@ describe('GET /cases/:id/subjects', () => {
     writableUserIds: ['u1'],
     canDispatch: false,
   };
-  function dungDoc(vuAn: Record<string, unknown> | null) {
+  function dungDoc(
+    vuAn: Record<string, unknown> | null,
+    subjectActions: string[] = [],
+  ) {
+    const actor = ordinaryCaseActorFixture();
+    actor.role.permissions.push(
+      ...subjectActions.map((action) => ({
+        permission: { subject: 'Subject', action, conditions: null },
+      })),
+    );
     const prisma = {...ordinaryCaseAuthorityFixture(),
+      user: { findUnique: jest.fn().mockResolvedValue(actor) },
       case: { findFirst: jest.fn().mockResolvedValue(vuAn) },
       subject: {
         findMany: jest.fn().mockResolvedValue([{ id: 's1', fullName: 'A' }]),
@@ -273,9 +283,10 @@ describe('GET /cases/:id/subjects', () => {
   }
 
   it('trả MỌI đối tượng chưa xoá của vụ án (không có take)', async () => {
-    const { service, prisma } = dungDoc(VU_AN);
-    const kq = await service.getSubjectsDaCo('c1', canBo as never);
+    const { service, prisma } = dungDoc(VU_AN, ['read']);
+    const kq = await service.getSubjectsDaCo('c1', canBo as never, 'actor-1');
     expect(kq.data).toEqual([{ id: 's1', fullName: 'A' }]);
+    expect(kq.detailsWithheld).toBe(false);
     const [[arg]] = prisma.subject.findMany.mock.calls as unknown as [
       [Record<string, unknown>],
     ];
@@ -306,6 +317,35 @@ describe('GET /cases/:id/subjects', () => {
     );
     expect(prisma.subject.findMany).not.toHaveBeenCalled();
   });
+
+  /*
+    The case detail already gives every case reader the name, type and birth date of each subject. What identifies and
+    locates a person (identity number, address, phone, notes...) is the subject record itself: `read:Subject`.
+  */
+  it.each([
+    ['a case reader without read:Subject', 'actor-1'],
+    ['a call that names no actor', undefined],
+  ])(
+    'gives %s only what the case detail gives, and says so',
+    async (_who, actorId) => {
+      const { service, prisma } = dungDoc(VU_AN, ['write']);
+      const result = await service.getSubjectsDaCo(
+        'c1',
+        canBo as never,
+        actorId,
+      );
+      expect(result.detailsWithheld).toBe(true);
+      const [[arg]] = prisma.subject.findMany.mock.calls as unknown as [
+        [{ select: Record<string, boolean> }],
+      ];
+      expect(Object.keys(arg.select).sort()).toEqual([
+        'dateOfBirth',
+        'fullName',
+        'id',
+        'type',
+      ]);
+    },
+  );
 });
 
 /**
