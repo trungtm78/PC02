@@ -36,6 +36,7 @@ Xong từ 08:42: phiên bản quy tắc xếp theo ngày công bố (eadc5af5), 
 - 15 tệp đỏ vì **quá hạn giờ** khi máy đang tải (worker thread + coverage): chạy lại riêng từng tệp, không coverage, để xác nhận.
 - 2 tệp đỏ **so sánh sai, cần sửa**: `src/common/validators/__tests__/is-ngay-that.spec.ts` (có ô ngày dùng `@IsDateString` trần) và `src/common/trang-thai/cong-dong-moc.spec.ts`.
 - Chưa chạy: Database Gate (tuần tự), bộ frontend, patch coverage.
+- `node tools/check-quick/run.cjs lint` (15/12, 334 tệp backend + 306 frontend) thoát mã 1 mà KHÔNG in lỗi nào: chưa rõ lỗi mã hay lỗi bộ chạy (tiến trình eslint hỏng im lặng); kiểm lại bằng eslint theo từng thư mục.
 
 ### BƯỚC TIẾP THEO
 1. Hoàn tất các dòng trong bảng trên (agent mới đọc mô tả dòng tương ứng nếu không tiếp tục được agent cũ).
