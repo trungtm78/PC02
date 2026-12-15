@@ -77,6 +77,34 @@
     "ok   and that refusal carries the code of the entry in force (TDC-2026-00186) (AC-98)",
     "ok   the register still holds R-VA-2BC only for this case"
    ]
+  },
+  {
+   "id": "SDC-11-11",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T03:33:38.780Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   precondition: AG3-1111-A is \"Đang xác minh\" of T1, its step due 20/12/2026 -> 2026-12-20T16:59:59.999Z",
+    "ok   precondition: AG3-1111-B is \"Đang xác minh\" of T1, its step due 20/12/2026 -> 2026-12-20T16:59:59.999Z",
+    "ok   before the deployment: on 01/12 cb1 suspends AG3-1111-A by PATCH /incidents/:id/status -> HTTP 200 ",
+    "ok   before the deployment: on 05/12 the clock of the flow stands (since 01/12), the step is not overdue -> [\"2026-12-01T03:00:57.902Z\",\"2026-12-20T16:59:59.999Z\",\"OPEN\",\"NONE\",null]",
+    "ok   before the deployment: on 11/12 the incident comes back -> HTTP 200 ",
+    "ok   before the deployment: the step is due 30/12/2026, later by the ten days stopped -> 2026-12-30T15:59:58.614Z",
+    "ok   the deployment migrates the same data (6 new migrations) -> []",
+    "ok   after the deployment: on 01/12 cb1 suspends AG3-1111-A by PATCH /incidents/:id/status -> HTTP 200 ",
+    "ok   after the deployment: on 05/12 the clock of the flow stands (since 01/12), the step is not overdue -> [\"2026-12-01T03:00:59.366Z\",\"2026-12-20T16:59:59.999Z\",\"OPEN\",\"NONE\",null]",
+    "ok   after the deployment: on 11/12 the incident comes back -> HTTP 200 ",
+    "ok   after the deployment: the step is due 30/12/2026, later by the ten days stopped -> 2026-12-30T15:59:57.865Z",
+    "ok   the result is the same before and after the deployment -> [\"2026-12-30\",\"2026-12-30\"]",
+    "ok   after the deployment, restored from the dialog of the register: on 01/12 cb1 suspends AG3-1111-B by PATCH /incidents/:id/status -> HTTP 200 ",
+    "ok   after the deployment, restored from the dialog of the register: on 05/12 the clock of the flow stands (since 01/12), the step is not overdue -> [\"2026-12-01T03:00:57.933Z\",\"2026-12-20T16:59:59.999Z\",\"OPEN\",\"NONE\",null]",
+    "ok   after the deployment, restored from the dialog of the register: on 11/12 the incident comes back -> HTTP 200 ",
+    "ok   after the deployment, restored from the dialog of the register: the step is due 30/12/2026, later by the ten days stopped -> 2026-12-30T16:00:00.238Z"
+   ],
+   "notes": [
+    "permissions: the role of cb1 decides (team permission mode set to OFF on the copy); the data is the control database of the baseline run, which holds the permissions, switches and accounts of the previous version",
+    "the suspension was made at 10:00 and the restoration at 09:00: the flow moves a deadline by the exact time stopped (engine/pauses.ts), so a restoration later in the day than the suspension moves an end-of-day deadline into the next day (31/12 instead of 30/12); this is the same before and after the deployment"
+   ]
   }
  ]
 }
