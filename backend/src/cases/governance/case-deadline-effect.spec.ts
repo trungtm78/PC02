@@ -510,3 +510,65 @@ describe('versioned investigation deadline effects', () => {
     expect(getter).not.toHaveBeenCalled();
   });
 });
+
+// A person is told what to type: the refusal names the inputs, not only that something is not ready (QR-05).
+describe('a refused deadline calculation says what is missing', () => {
+  function refusalOf(run: () => unknown) {
+    try {
+      run();
+    } catch (error) {
+      return (error as { getResponse(): unknown }).getResponse();
+    }
+    throw new Error('expected a refusal');
+  }
+
+  it('names every anchor and the gravity that were not given, and where they are read from', () => {
+    const d = definition('SUPPLEMENTARY');
+    d.deadlineEffect.gravityPath = 'payload.gravity';
+    expect(
+      refusalOf(() => evaluateDeadlineEffect(d, record, {}, clock)),
+    ).toEqual({
+      message: 'Deadline inputs are not ready',
+      code: 'DEADLINE_INPUTS_NOT_READY',
+      details: [
+        { input: 'dossierReceipt', source: 'PAYLOAD' },
+        { input: 'requestReceipt', source: 'PAYLOAD' },
+        { input: 'gravity', source: 'PAYLOAD' },
+        { input: 'authority', source: 'PAYLOAD' },
+      ],
+    });
+  });
+
+  it('says a fact of the case record is the one missing', () => {
+    expect(
+      refusalOf(() =>
+        evaluateDeadlineEffect(
+          definition(),
+          {},
+          { facts: { initiation: fact('2024-03-01') } },
+          clock,
+        ),
+      ),
+    ).toMatchObject({
+      code: 'DEADLINE_INPUTS_NOT_READY',
+      details: [{ input: 'gravity', source: 'CASE' }],
+    });
+  });
+
+  it('tells a gravity the published rule has no period for apart from a gravity not given', () => {
+    expect(
+      refusalOf(() =>
+        evaluateDeadlineEffect(
+          definition(),
+          { gravity: 'UNMAPPED' },
+          { facts: { initiation: fact('2024-03-01') } },
+          clock,
+        ),
+      ),
+    ).toEqual({
+      message: 'Deadline inputs are not ready',
+      code: 'DEADLINE_DURATION_NOT_CONFIGURED',
+      details: [{ gravity: 'UNMAPPED' }],
+    });
+  });
+});

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { randomUUID } from "@/lib/uuid";
 import { extractApiError } from "@/lib/api-errors";
+import { deadlineRefusal } from "./deadline-refusal";
 import { explainStayError, stayCodeMessage } from "@/features/stay-register/errors";
 export interface Row extends Record<string, unknown> {
   id: string;
@@ -253,7 +254,9 @@ export function useCommand(refresh: () => Promise<void>) {
       const details = extractApiError(cause);
       // A rule of the stay registers answers with a CODE and the cells concerned: the words are the screen's.
       const ofRegisters = details.code && stayCodeMessage(details.code);
-      setError(ofRegisters || details.messages.join(" · "));
+      // So does a new deadline that cannot be worked out yet: the sentence names what to type.
+      const ofDeadline = deadlineRefusal(details.code, explainStayError(cause).details);
+      setError(ofRegisters || ofDeadline || details.messages.join(" · "));
       const held =
         details.code === "STAY_RECORD_ALREADY_IN_REGISTER"
           ? explainStayError(cause).details[0]

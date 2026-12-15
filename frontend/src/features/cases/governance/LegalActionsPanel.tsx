@@ -15,6 +15,7 @@ import { stayCodeMessage } from "@/features/stay-register/errors";
 import { STAY_PATHS } from "@/features/stay-register/menu";
 import { StayRegisterKind } from "@/shared/enums/generated";
 import { stayRegister } from "@/locales/stayRegister.vi";
+import { caseDeadline } from "@/locales/caseDeadline.vi";
 import { CASE_CANONICAL_FIELDS } from "../canonical-fields";
 import {
   Panel,
@@ -752,17 +753,14 @@ function DeadlineFacts({
     change("deadlineFacts", { ...facts, [key]: value });
   return (
     <fieldset className="border rounded-lg p-4 space-y-3">
-      <legend className="text-sm font-semibold">Căn cứ thời hạn thực tế</legend>
+      <legend className="text-sm font-semibold">{caseDeadline.panel}</legend>
       <p className="text-xs text-slate-600">
         Máy chủ tính theo phiên bản quy tắc đã thẩm định. Chỉ nhập ngày thực tế;
         không suy từ ngày gửi bàn giao.
       </p>
       <div className="grid md:grid-cols-2 gap-4">
-        {[
-          ["restoration", "Ngày phục hồi thực tế"],
-          ["dossierReceipt", "Ngày nhận hồ sơ"],
-          ["requestReceipt", "Ngày nhận yêu cầu"],
-        ].map(([key, title]) => {
+        {(["restoration", "dossierReceipt", "requestReceipt"] as const).map((key) => {
+          const title = caseDeadline.inputs[key];
           const fact = (facts[key] as Record<string, unknown>) ?? {};
           return (
             <div key={key} className="space-y-2">
@@ -773,7 +771,7 @@ function DeadlineFacts({
                 onChange={(value) => write(key, { ...fact, date: value })}
               />
               <Field
-                label={`Chất lượng ${title.toLowerCase()}`}
+                label={caseDeadline.qualityOf(title)}
                 value={fact.quality}
                 options={[
                   { value: "VERIFIED", label: "Đã xác minh" },
@@ -785,18 +783,13 @@ function DeadlineFacts({
           );
         })}
         <Field
-          label="Mức độ nghiêm trọng"
+          label={caseDeadline.inputs.gravity}
           value={facts.gravity}
-          options={[
-            ["IT_NGHIEM_TRONG", "Ít nghiêm trọng"],
-            ["NGHIEM_TRONG", "Nghiêm trọng"],
-            ["RAT_NGHIEM_TRONG", "Rất nghiêm trọng"],
-            ["DAC_BIET_NGHIEM_TRONG", "Đặc biệt nghiêm trọng"],
-          ].map(([value, label]) => ({ value, label }))}
+          options={Object.entries(caseDeadline.gravities).map(([value, label]) => ({ value, label }))}
           onChange={(value) => write("gravity", value)}
         />
         <Field
-          label="Cơ quan yêu cầu"
+          label={caseDeadline.inputs.authority}
           value={facts.authority}
           options={[
             { value: "VKS", label: "Viện kiểm sát" },

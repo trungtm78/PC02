@@ -15,6 +15,7 @@ import inventory from "../../../../../../docs/requirements/case-governance/actio
 import { api } from "@/lib/api";
 import { stayCodeMessage } from "@/features/stay-register/errors";
 import { stayRegister } from "@/locales/stayRegister.vi";
+import { caseDeadline } from "@/locales/caseDeadline.vi";
 import { LyDoKhongKhoiTo } from "@/shared/enums/generated";
 import { LegalActionsPanel } from "../LegalActionsPanel";
 import { emptyWorkspace, type WorkspaceData } from "../shared";
@@ -905,4 +906,45 @@ it("no link to an entry when the refusal is of another kind", async () => {
     stayRegister.errors.STAY_DISCONTINUE_CASE_NOT_SUSPENDED,
   );
   expect(screen.queryByTestId("legal-existing-entry")).toBeNull();
+});
+
+// QR-05: the person is told what to type and where, not the server's English sentence.
+it("names the inputs of the new deadline that are missing and the block they are typed in", async () => {
+  await submitDraft(
+    refused(400, "DEADLINE_INPUTS_NOT_READY", [
+      { input: "restoration", source: "PAYLOAD" },
+      { input: "gravity", source: "PAYLOAD" },
+    ]),
+  );
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    caseDeadline.missingOnForm([
+      "Ngày phục hồi thực tế (kèm chất lượng ngày, không sau hôm nay)",
+      "Mức độ nghiêm trọng",
+    ]),
+  );
+  expect(alert).toHaveTextContent("Căn cứ thời hạn thực tế");
+  expect(alert).not.toHaveTextContent("DEADLINE_INPUTS_NOT_READY");
+});
+
+it("says a fact of the case record is missing when the form has no cell for it", async () => {
+  await submitDraft(
+    refused(400, "DEADLINE_INPUTS_NOT_READY", [
+      { input: "gravity", source: "CASE" },
+    ]),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    caseDeadline.missingOnCase(["Mức độ nghiêm trọng"]),
+  );
+});
+
+it("says the published rule has no period for the chosen gravity", async () => {
+  await submitDraft(
+    refused(400, "DEADLINE_DURATION_NOT_CONFIGURED", [
+      { gravity: "NGHIEM_TRONG" },
+    ]),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    caseDeadline.durationNotConfigured("Nghiêm trọng"),
+  );
 });
