@@ -1,0 +1,351 @@
+{
+ "at": "2026-12-15T08:46:23.331Z",
+ "group": "g09",
+ "database": "pc02_uat_so_tdc_f3",
+ "count": {
+  "PASS (adapter)": 4,
+  "PASS": 2
+ },
+ "results": [
+  {
+   "id": "SDC-09-02",
+   "title": "Chạy thật: mỗi hồ sơ đang TĐC/ĐC có đúng một bản ghi đang hiệu lực với dữ liệu lấy từ hồ sơ",
+   "status": "PASS (adapter)",
+   "adapter": "the load is the command of the product run from source; \"V + A + D equals the numbers of the dry run\" on a clean database is checked by the command half; the register has no filter by source record: the entry of each record is found in the database and reached through the band of the record",
+   "checks": [
+    {
+     "name": "step 1: the real run writes entries and prints its batch",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: with \"Nguồn = Dữ liệu cũ\" the INCIDENT tab counts the 33 loaded entries",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: with \"Nguồn = Dữ liệu cũ\" the CASE tab counts the 16 loaded entries",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: each of the 171 suspended records has exactly one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the form of each of 20 Vụ việc and 10 Vụ án has the band to its entry",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the entry of VV-N2-945DL-1 shows its code, unit, officer, decision number and day as on the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the code of VV-N2-945DL-1 takes the year 2025 of the decision day",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the entry of VV-N2-945DL-2 shows its code, unit, officer, decision number and day as on the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the code of VV-N2-945DL-2 takes the year 2025 of the decision day",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the entry of VV-N2-945DL-17 shows its code, unit, officer as on the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the code of VV-N2-945DL-17 takes the year 2026 of the creation of the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the entry of VA-N2-945DL-1 shows its code, unit, officer, decision number and day as on the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the code of VA-N2-945DL-1 takes the year 2025 of the decision day",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the entry of VA-N2-945DL-2 shows its code, unit, officer, decision number and day as on the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the code of VA-N2-945DL-2 takes the year 2025 of the decision day",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: \"Thiếu QĐ\" lists the 4 Vụ việc entries without a decision, the four of this run among them",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: their QĐ cell is empty",
+     "status": "PASS"
+    },
+    {
+     "name": "no record changed status",
+     "status": "PASS"
+    },
+    {
+     "name": "the \"Tạm đình chỉ\" card of the incidents list shows the same number as before the load",
+     "status": "PASS"
+    },
+    {
+     "name": "the \"Tạm đình chỉ\" card of the cases list shows the same number as before the load",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the run wrote 34 entries (batch cmxicqmc80000k4m772ldrp5x)"
+   ],
+   "at": "2026-12-15T08:39:40.313Z"
+  },
+  {
+   "id": "SDC-09-04",
+   "title": "Hoàn tác theo mã lượt xoá đúng các bản ghi của lượt, không chạm bản ghi khác",
+   "status": "PASS (adapter)",
+   "adapter": "the load and its undo are the commands of the product run from source; the two hand entries and the suspension of the third record are sent through the API, as the dialogs send them",
+   "checks": [
+    {
+     "name": "precondition: a load with its batch id",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: tt1 adds hand entry 1",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: tt1 adds hand entry 2",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: cb1 suspends one more incident",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: three entries outside the batch, their codes noted",
+     "status": "PASS"
+    },
+    {
+     "name": "step 1: an unknown batch id is said not to be found and nothing is deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the undo says it deleted the 2 entries of the batch",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: no entry of the batch is left",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the entry TDC-2026-00811 outside the batch is still listed",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the entry TDC-2026-00812 outside the batch is still listed",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the entry TDC-2026-00813 outside the batch is still listed",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: nothing of VV-N4-945DM-1 is left under \"Dữ liệu cũ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: nothing of VV-N4-945DM-2 is left under \"Dữ liệu cũ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the Vụ việc of the batch has no band to the register any more",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: it is still \"Tạm đình chỉ\" with the same cells",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: the dry run says 2 entries again",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:40:22.139Z"
+  },
+  {
+   "id": "SDC-09-05",
+   "title": "Bản ghi nạp có trạng thái trước lấy từ lịch sử; hồ sơ không có lịch sử thì để trống và phải chọn khi phục hồi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: the load made the three entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of VV-TDC-CU says its source \"Dữ liệu cũ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and \"Trạng thái trước: Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its restore box says \"sẽ trở về trạng thái Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of VV-TDC-CU-2 leaves \"Trạng thái trước\" empty",
+     "status": "PASS"
+    },
+    {
+     "name": "its restore box asks to choose \"Đang xác minh\" or \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and does not restore without it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:12:44.819Z"
+  },
+  {
+   "id": "SDC-09-06",
+   "title": "Hồ sơ không có tổ: bản ghi nạp vào nhóm \"Chưa có đơn vị lưu giữ\", chỉ người có phạm vi Toàn bộ thấy",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: the load made the three entries, with no holding unit",
+     "status": "PASS"
+    },
+    {
+     "name": "ld sees exactly the three entries under \"Chưa có đơn vị lưu giữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "their cell \"Đơn vị lưu giữ\" is empty",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 sees none of them, and the list says there is no result for the filter",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not find TDC-2026-00192 by its code",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not find TDC-2026-00193 by its code",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not find TDC-2026-00194 by its code",
+     "status": "PASS"
+    },
+    {
+     "name": "qt gives the first one to T1 and saves",
+     "status": "PASS"
+    },
+    {
+     "name": "it leaves the filter, which shows two rows",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 now sees that entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:13:49.756Z"
+  },
+  {
+   "id": "SDC-09-07",
+   "title": "Nạp dữ liệu cũ không tính, không ghi đè cột thời hiệu, rà soát, số lần TĐC đang có của hồ sơ",
+   "status": "PASS (adapter)",
+   "adapter": "the load is the command of the product run from source; the two record forms have no cell for the review day and for the number of suspensions, which are read in the database",
+   "checks": [
+    {
+     "name": "step 1: the load made the entries of P and Q",
+     "status": "PASS"
+    },
+    {
+     "name": "on P the limitation 01/01/2030, the review 05/10/2026 and 3 suspensions are as before",
+     "status": "PASS"
+    },
+    {
+     "name": "on Q the three cells are still empty",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the form of P shows the limitation 01/01/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the form of Q has its limitation cell empty",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the entry of P says \"Lần thứ 3\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the entry of Q says \"Lần thứ 1\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:40:56.898Z"
+  },
+  {
+   "id": "SDC-09-08",
+   "title": "Chạy lại công cụ nạp sổ sau CLI di trú dữ liệu hệ cũ: hồ sơ mới vào TĐC nhận bản ghi, bản ghi của hồ sơ đã rời TĐC mang cờ lệch, không tạo trùng",
+   "status": "PASS (adapter)",
+   "adapter": "the legacy migration command needs the old system: its write of the two statuses is made directly (BR-28: it writes the status as it is); the register has no filter by source record: the entries are searched by the code of the record that their content carries",
+   "checks": [
+    {
+     "name": "precondition: every suspended record has its entry, B among them",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: right after the migration A has no entry and the entry of B is still \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the dry run says 1 entry and writes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the real run creates it",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: A has exactly one entry, \"Đang hiệu lực\", of source \"Dữ liệu cũ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the entry of B carries the flag \"Lệch với hồ sơ gốc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the form of B says \"Đã giải quyết\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: B stays \"Đã giải quyết\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: the next run creates 0 and the total rose by exactly 1",
+     "status": "PASS"
+    },
+    {
+     "name": "no record has two entries in force",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:41:40.072Z"
+  }
+ ]
+}

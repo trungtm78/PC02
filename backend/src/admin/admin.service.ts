@@ -24,7 +24,6 @@ import {
 } from './dto/update-role-permissions.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
 import { CreateDataGrantDto } from './dto/create-data-grant.dto';
-import { AccessLevel } from '@prisma/client';
 import {
   ROLE_NAMES,
   VAI_TRO_HE_THONG,
@@ -66,7 +65,7 @@ export interface ToCuaCanBo {
  * Trả cả hai là mời người đọc sau này bám vào bản thô, và bản thô lồng thêm một tầng
  * `team` nữa nên mỗi nơi dùng lại phải tự mở — đúng kiểu lặp mà một hình duy nhất tránh được.
  */
-function withTeams<T extends Record<string, unknown>>(
+export function withTeams<T extends Record<string, unknown>>(
   user: T,
 ): Omit<T, 'userTeams'> & { teams: ToCuaCanBo[] } {
   const { userTeams, ...phanConLai } = user as T & {

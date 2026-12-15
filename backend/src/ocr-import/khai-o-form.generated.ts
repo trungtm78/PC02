@@ -1477,7 +1477,7 @@ export const OCR_FORM_FIELDS: Record<FormEntity, readonly OcrFormField[]> = {
         'Phân loại tội phạm (Chỉ xác định sau khi có Quyết định khởi tố vụ án)',
       kind: 'select',
       required: false,
-      storage: 'metadata',
+      storage: 'column',
       storageKey: 'capDoToiPham',
     },
     {
@@ -1863,7 +1863,7 @@ export const OCR_FORM_FIELDS: Record<FormEntity, readonly OcrFormField[]> = {
       caption: 'Ngày tội phạm xảy ra',
       kind: 'date',
       required: false,
-      storage: 'metadata',
+      storage: 'column',
       storageKey: 'ngayXayRa',
     },
     {

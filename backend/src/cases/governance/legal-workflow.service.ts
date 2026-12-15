@@ -3,10 +3,17 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Case, CaseActionRequest, Prisma } from '@prisma/client';
+import {
+  Case,
+  CaseActionRequest,
+  Prisma,
+  StayEntryStatus,
+  StayRegisterKind,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DocumentNumbersService } from '../../document-numbers/document-numbers.service';
 import { ProcessingOutboxService } from '../../processing-flow/records/processing-outbox.service';
@@ -27,7 +34,11 @@ import {
   ADDITIONAL_ACTIONS,
   validateRuleDefinition,
 } from './configuration.validation';
-import { CASE_ACTION_CATALOG } from './legal-action.catalog';
+import {
+  ACTION_NOT_IN_PUBLISHED_RULE,
+  ACTIONS_AWAITING_PUBLICATION,
+  CASE_ACTION_CATALOG,
+} from './legal-action.catalog';
 import {
   nativePolicyAliases,
   isPublishedFieldSchema,
@@ -48,8 +59,67 @@ import {
   object,
   ownFact,
 } from './legal-workflow.validation';
-import { planLegalAction } from './legal-action.validation';
+import {
+  actionNotInPublishedRule,
+  planLegalAction,
+  type LegalActionPlan,
+} from './legal-action.validation';
+import { caseTakesLegalActions } from '../../stay-register/stay-entry.rules';
+import {
+  refuseSecondActive,
+  StayRegisterService,
+} from '../../stay-register/stay-register.service';
+import { StayLimitationService } from '../../stay-register/stay-limitation.service';
+import { StayAlertDispatchService } from '../../stay-register/stay-alerts/stay-alert.dispatch';
+import { assertExpiryFactsNotSent } from '../../stay-register/stay-entry.rules';
+import { refuseWhileSuspensionWaits } from '../../stay-register/stay-pending-action';
 type Tx = Prisma.TransactionClient;
+/** What the register group of an action writes, by the field of the case each value is (or mirrors). Only what is sent. */
+function registerGroupWrites(plan: LegalActionPlan): Record<string, unknown> {
+  const group = plan.register;
+  if (!group) return {};
+  const { severity, occurredOn, assignedTeamId, custodyOfficerId } =
+    group.fields;
+  const reasons =
+    plan.stayRegister?.register === 'SUSPENSION' && group.reasonCodes?.length
+      ? group.reasonCodes
+      : null;
+  return Object.fromEntries(
+    Object.entries({
+      capDoToiPham: severity,
+      ngayXayRa: occurredOn,
+      assignedTeamId,
+      investigatorId: custodyOfficerId,
+      lyDoTamDinhChiVuAn: reasons,
+    }).filter(([, value]) => value !== null && value !== undefined),
+  );
+}
+/** What a rule version says of an action; `undefined` when it does not name it (a draft may not be well formed). */
+function namedAction(
+  definition: unknown,
+  code: string,
+): Record<string, unknown> | undefined {
+  const actions = (definition as { actions?: unknown } | null)?.actions;
+  return Array.isArray(actions)
+    ? ((actions as (Record<string, unknown> | null)[]).find(
+        (action) => action?.code === code,
+      ) ?? undefined)
+    : undefined;
+}
+/** The register entry an execution opened, closed or marked, as the executor is answered (AC-98). */
+export interface ExecutedStayEntry {
+  id: string;
+  code: string;
+  register: StayRegisterKind;
+  /** A move to the discontinuation register only: the suspension entry it ended, which this entry continues (AC-43). */
+  previousEntry?: { id: string; code: string };
+  /** Opening only: a limitation set by hand on the entry before this one, now only a suggestion (AC-123). */
+  previousManualLimitation?: Awaited<
+    ReturnType<StayLimitationService['previousManualLimitation']>
+  >;
+  /** Opening only: the date the case held before the entry's replaced it (AC-30), as a suggestion. */
+  previousRecordLimitation?: { date: string } | null;
+}
 export interface ActionVersion {
   requestKey: string;
   expectedUpdatedAt: string;
@@ -72,6 +142,9 @@ export class LegalWorkflowService {
     @Optional() private readonly evidence?: CaseEvidenceGovernanceService,
     @Optional() private readonly processingOutbox?: ProcessingOutboxService,
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
+    @Optional() private readonly stayRegister?: StayRegisterService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayAlerts?: StayAlertDispatchService,
   ) {}
   async actionCapabilities(
     caseId: string,
@@ -104,7 +177,12 @@ export class LegalWorkflowService {
           effectiveFrom: { lte: date },
           OR: [{ effectiveTo: null }, { effectiveTo: { gt: date } }],
         },
-        orderBy: { revision: 'desc' },
+        // The one published last comes first: it is what a draft made for a person takes. `revision` counts the edits of
+        // one version and says nothing about which of two versions is newer.
+        orderBy: [
+          { publishedAt: { sort: 'desc', nulls: 'last' } },
+          { id: 'desc' },
+        ],
       }),
     ]);
     let writable = true;
@@ -189,11 +267,14 @@ export class LegalWorkflowService {
           rule.approvedRevision === rule.revision &&
           !!rule.reviewedById &&
           rule.reviewedById !== rule.authorId &&
-          (object(rule.definition).actions as Record<string, unknown>[]).some(
-            (a) => a.code === code,
-          ),
+          !!namedAction(rule.definition, code),
       );
-      if (!usable.length) reasons.push('PUBLISHED_RULE_REQUIRED');
+      if (!usable.length)
+        reasons.push(
+          ACTIONS_AWAITING_PUBLICATION.has(code)
+            ? ACTION_NOT_IN_PUBLISHED_RULE
+            : 'PUBLISHED_RULE_REQUIRED',
+        );
       if (
         code === 'DISCONTINUE_EXPIRED' &&
         !(await this.prisma.caseDecision.findFirst({
@@ -206,9 +287,7 @@ export class LegalWorkflowService {
         reasons.push('APPROVED_EXPIRATION_EVALUATION_REQUIRED');
       if (
         usable.some((rule) => {
-          const a = (
-            object(rule.definition).actions as Record<string, unknown>[]
-          ).find((x) => x.code === code)!;
+          const a = namedAction(rule.definition, code)!;
           const paths = [
             ...((a.requiredFields ?? []) as string[]),
             ...(a.deadlineEffect ? getDeadlineEffectRequiredInputs(a) : []),
@@ -291,6 +370,8 @@ export class LegalWorkflowService {
         status: record.status,
         investigationPhase: record.investigationPhase,
         configurationAsOf: date.toISOString().slice(0, 10),
+        // Whether the case is changed by legal actions only; where it is not, the screens edit it directly.
+        governed: await caseTakesLegalActions(this.prisma, record),
         actions,
       },
     };
@@ -401,7 +482,14 @@ export class LegalWorkflowService {
         const rule = await tx.caseRuleVersion.findUnique({
           where: { id: dto.ruleVersionId },
         });
-        if (!rule || rule.status !== 'PUBLISHED' || !rule.sourceVerified)
+        const published = rule?.status === 'PUBLISHED' && rule.sourceVerified;
+        // Refused before anything is drafted, and in the same words for a version not published yet (AC-113).
+        if (
+          ACTIONS_AWAITING_PUBLICATION.has(dto.actionCode) &&
+          !(published && namedAction(rule.definition, dto.actionCode))
+        )
+          throw actionNotInPublishedRule(dto.actionCode);
+        if (!rule || !published)
           throw new BadRequestException(
             'Published legally verified rule required',
           );
@@ -542,11 +630,8 @@ export class LegalWorkflowService {
       (rule.effectiveTo && date >= rule.effectiveTo)
     )
       throw new BadRequestException('Rule outside legal effective interval');
-    const definition = (
-      object(rule.definition).actions as Record<string, unknown>[]
-    ).find((a) => a.code === row.actionCode);
-    if (!definition)
-      throw new BadRequestException('Action absent from published rule');
+    const definition = namedAction(rule.definition, row.actionCode);
+    if (!definition) throw actionNotInPublishedRule(row.actionCode);
     if (record.fieldDefinitionVersionId) {
       const fields = await tx.caseFieldDefinitionVersion.findUnique({
         where: { id: record.fieldDefinitionVersionId },
@@ -749,25 +834,47 @@ export class LegalWorkflowService {
       });
       if (!schema || !isPublishedFieldSchema(schema))
         throw new ForbiddenException('Pinned field policy unavailable');
+      const sensitive = await this.core.hasSensitiveAccess(
+        tx,
+        record.id,
+        actor,
+      );
+      const policies =
+        (schema.definition as unknown as FieldDefinition).fieldPolicies ?? [];
+      // BR-18, the register group. Compared with nothing: a value sent for a restricted field is refused whether or not
+      // it is the stored one, which accepting it would confirm.
       assertNativeFieldWrites(
-        {
-          status: plan.status,
-          investigationPhase: plan.investigationPhase,
-          deadline: deadlineEffect.deadline,
-          ...(row.actionCode === 'CLASSIFY_SENSITIVITY'
-            ? { sensitivity: payload.sensitivity }
-            : {}),
-          ...machMocGiaiQuyet(
-            'case',
-            record.status,
-            plan.status,
-            record.ngayGiaiQuyet,
-            plan.decision.effectiveDate,
+        registerGroupWrites(plan),
+        {},
+        policies,
+        sensitive,
+      );
+      const own = {
+        status: plan.status,
+        investigationPhase: plan.investigationPhase,
+        deadline: deadlineEffect.deadline,
+        ...(row.actionCode === 'CLASSIFY_SENSITIVITY'
+          ? { sensitivity: payload.sensitivity }
+          : {}),
+        ...machMocGiaiQuyet(
+          'case',
+          record.status,
+          plan.status,
+          record.ngayGiaiQuyet,
+          plan.decision.effectiveDate,
+        ),
+      };
+      // Worked out by the server, not sent: nothing over an empty column writes nothing and is not asked of the policy.
+      assertNativeFieldWrites(
+        Object.fromEntries(
+          Object.entries(own).filter(
+            ([key, value]) =>
+              value !== null || record[key as keyof Case] !== null,
           ),
-        },
+        ),
         record,
-        (schema.definition as unknown as FieldDefinition).fieldPolicies ?? [],
-        await this.core.hasSensitiveAccess(tx, record.id, actor),
+        policies,
+        sensitive,
       );
     }
     return { plan, payload, rule, deadlineEffect };
@@ -842,7 +949,16 @@ export class LegalWorkflowService {
         const row = await this.load(tx, caseId, id, dto);
         if (row.authorId !== actor.actorId || row.status !== 'DRAFT')
           throw new ForbiddenException('Author draft required');
-        await this.readiness(tx, caseRecord, row, actor);
+        await this.refuseSecondSuspension(
+          tx,
+          caseId,
+          id,
+          row.actionCode,
+          actor,
+        );
+        const { plan } = await this.readiness(tx, caseRecord, row, actor);
+        // What the register would refuse at execution is refused now, before two people have approved it.
+        await this.checkStayRegister(tx, caseRecord, plan, id, actor);
         if (dto.reviewerId) {
           if (
             dto.reviewerId === actor.actorId ||
@@ -992,7 +1108,7 @@ export class LegalWorkflowService {
     dto: ActionVersion,
     actor: ActorContext,
   ) {
-    return this.core.mutateCase(
+    const executed = await this.core.mutateCase(
       this.input(caseId, 'LEGAL_ACTION_EXECUTE', dto, {
         requestId: id,
         revision: dto.expectedRevision,
@@ -1164,6 +1280,14 @@ export class LegalWorkflowService {
           );
         if (row.actionCode === 'LINK_SOURCE')
           await this.linkSource(tx, caseRecord, payload, actor);
+        // The register, before the case moves: it keeps the status and phase the case had (BR-04, K-03).
+        const stayEntry = await this.applyStayRegister(
+          tx,
+          caseRecord,
+          plan,
+          id,
+          actor,
+        );
         await tx.case.update({
           where: { id: caseId },
           data: {
@@ -1245,9 +1369,207 @@ export class LegalWorkflowService {
             ...(caseRecord.investigatorId ? [caseRecord.investigatorId] : []),
           ],
         );
-        return { success: true, data: { requestId: id, decision, relation } };
+        return {
+          success: true,
+          data: {
+            requestId: id,
+            decision,
+            relation,
+            // Only an execution that opened, closed or marked an entry answers with it: any other answers as before
+            // (AC-R04).
+            ...(stayEntry ? { stayEntry } : {}),
+          },
+        };
       },
     );
+    // An executed action may have opened the suspension entry of the case: its bell rings at once (L9.1).
+    await this.stayAlerts?.runAfterRecordCommand({ caseId });
+    return executed;
+  }
+  /**
+   * The register command of `plan` run against the case as it is now, then taken back (a savepoint): the register's own
+   * door judges the request with its own rules and codes (BR-27 dates and number, BR-02, the restoration's date and
+   * limitation), so a request it would refuse is refused at submission with the field, not stuck after the approval.
+   * Nothing it writes survives: no entry, no code number, no audit line. Execution still runs the door for real.
+   */
+  /**
+   * AC-27, E-10, AC-98: suspending a case that already has a suspension in force is refused as the register refuses it, naming the
+   * entry to who may read it. Asked before the state of the case is judged, which would only say that it does not fit.
+   */
+  private async refuseSecondSuspension(
+    tx: Tx,
+    caseId: string,
+    requestId: string,
+    actionCode: string,
+    actor: ActorContext,
+  ): Promise<void> {
+    if (!actionCode.startsWith('SUSPEND_')) return;
+    await refuseWhileSuspensionWaits(tx, caseId, requestId);
+    const inForce = await tx.stayEntry.findFirst({
+      where: {
+        caseId,
+        register: StayRegisterKind.SUSPENSION,
+        status: 'ACTIVE',
+      },
+      select: { id: true, code: true, register: true },
+    });
+    if (inForce)
+      await refuseSecondActive(
+        tx,
+        { prisma: this.prisma, actor: { id: actor.actorId } },
+        inForce,
+      );
+  }
+
+  private async checkStayRegister(
+    tx: Tx,
+    caseRecord: Case,
+    plan: LegalActionPlan,
+    requestId: string,
+    actor: ActorContext,
+  ): Promise<void> {
+    if (!plan.stayRegister) return;
+    await tx.$executeRawUnsafe('SAVEPOINT legal_action_stay_check');
+    try {
+      await this.applyStayRegister(tx, caseRecord, plan, requestId, actor);
+    } finally {
+      await tx.$executeRawUnsafe(
+        'ROLLBACK TO SAVEPOINT legal_action_stay_check',
+      );
+      await tx.$executeRawUnsafe('RELEASE SAVEPOINT legal_action_stay_check');
+    }
+  }
+  /**
+   * The register command of an executed action (AC-27, K-03), in the transaction of the execution: a fault of the door
+   * takes the whole execution back. Opening: an entry with the decision and the register group. Restoration: the
+   * ACTIVE entry of the register the case is restored from is closed RESTORED (RESTORE_SUSPENDED: the suspension
+   * register; RESTORE_DISCONTINUED: the discontinuation register, AC-36); a case stayed before the register existed has
+   * none, and is restored as before (the legacy import, L10, opens the entries of the cases still stayed). Evaluation of
+   * the expiry (REVIEW_EXPIRY): recorded on the ACTIVE suspension entry, which stays ACTIVE (AC-43, BR-12; none: nothing
+   * to record), and DISCONTINUE_EXPIRED then asks for that record. An entry whose
+   * limitation has run out is refused by the door (BR-32, AC-91), in both registers. Discontinuation of a suspended case
+   * (BR-33; DISCONTINUE_EXPIRED, DISCONTINUE_SUSPENDED): its ACTIVE suspension entry moves to the discontinuation
+   * register, answered with both entries.
+   */
+  private async applyStayRegister(
+    tx: Tx,
+    caseRecord: Case,
+    plan: LegalActionPlan,
+    requestId: string,
+    actor: ActorContext,
+  ): Promise<ExecutedStayEntry | null> {
+    const effect = plan.stayRegister;
+    if (!effect) return null;
+    if (!this.stayRegister || !this.stayLimitation)
+      throw new InternalServerErrorException(
+        'Stay register door unavailable: the legal action cannot be executed',
+      );
+    const register = StayRegisterKind[effect.register];
+    const stayActor = { id: actor.actorId };
+    // The commands on the ACTIVE entry: a case stayed before the register existed has none, and nothing to write.
+    if (
+      effect.command === 'CLOSE_RESTORED' ||
+      effect.command === 'RECORD_EXPIRY'
+    ) {
+      const active = await tx.stayEntry.findFirst({
+        where: {
+          caseId: caseRecord.id,
+          register,
+          status: StayEntryStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+      if (!active) return null;
+      if (effect.command === 'RECORD_EXPIRY') {
+        const { entry } = await this.stayRegister.recordExpiryForCase(
+          tx,
+          {
+            caseId: caseRecord.id,
+            decision: {
+              number: plan.decision.number,
+              date: plan.decision.date,
+              result: plan.expirationEvaluation,
+              reason: plan.decision.legalBasis,
+            },
+          },
+          stayActor,
+        );
+        return { id: entry.id, code: entry.code, register: entry.register };
+      }
+      const { entry } = await this.stayRegister.closeForCase(
+        tx,
+        {
+          register,
+          caseId: caseRecord.id,
+          outcome: StayEntryStatus.RESTORED,
+          decision: {
+            number: plan.decision.number,
+            date: plan.decision.date,
+            basis: plan.decision.legalBasis,
+          },
+        },
+        stayActor,
+      );
+      return { id: entry.id, code: entry.code, register: entry.register };
+    }
+    const group = plan.register;
+    // Before the two ways in part: a case stayed before the register existed moves no entry, and is refused alike.
+    const byExpiry =
+      effect.command === 'MOVE_TO_DISCONTINUATION' &&
+      effect.requiresConfirmedExpiry;
+    if (byExpiry) assertExpiryFactsNotSent(group?.fields);
+    const opening = {
+      caseRecord,
+      decision: {
+        number: plan.decision.number,
+        date: plan.decision.date,
+        reasonCodes: group?.reasonCodes ?? null,
+        legalBasisClause: plan.decision.legalBasis,
+      },
+      registerFields: group?.fields ?? null,
+      accused: group?.accused ?? null,
+      // One request opens at most one entry.
+      requestKey: `case-action:${requestId}`,
+    };
+    // A suspended case moves its ACTIVE suspension entry (BR-33). One suspended before the register existed has none:
+    // it still enters Đình chỉ through the door, with an entry of its own (BR-03).
+    const moves =
+      effect.command === 'MOVE_TO_DISCONTINUATION' &&
+      (await tx.stayEntry.findFirst({
+        where: {
+          caseId: caseRecord.id,
+          register: StayRegisterKind.SUSPENSION,
+          status: StayEntryStatus.ACTIVE,
+        },
+        select: { id: true },
+      })) !== null;
+    let opened: Awaited<ReturnType<StayRegisterService['openForCase']>>;
+    let previousEntry: ExecutedStayEntry['previousEntry'];
+    if (moves) {
+      const moved = await this.stayRegister.moveToDiscontinuation(
+        tx,
+        { ...opening, requiresConfirmedExpiry: byExpiry },
+        stayActor,
+      );
+      opened = moved;
+      previousEntry = { id: moved.closed.id, code: moved.closed.code };
+    } else
+      opened = await this.stayRegister.openForCase(
+        tx,
+        { register, ...opening },
+        stayActor,
+      );
+    return {
+      id: opened.entry.id,
+      code: opened.entry.code,
+      register: opened.entry.register,
+      ...(previousEntry ? { previousEntry } : {}),
+      ...(await this.stayLimitation.openingSuggestions(
+        tx,
+        opened,
+        actor.actorId,
+      )),
+    };
   }
   async assertRelation(
     tx: Tx,
@@ -1493,7 +1815,8 @@ export class LegalWorkflowService {
         teamInScope(source.assignedTeamId, scope, 'write', subject)
       ) &&
       !(
-        source.createdById && userInScope(source.createdById, scope, 'write', subject)
+        source.createdById &&
+        userInScope(source.createdById, scope, 'write', subject)
       ) &&
       source.investigatorId !== actor.actorId
     )

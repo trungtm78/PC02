@@ -53,7 +53,7 @@ describe("incidentsRowActions", () => {
         ),
     ).toBe(true);
   });
-  it("registers View/Edit/Delete/Print/Assign/Transition/Merge/Prosecute in order", () => {
+  it("registers View/Edit/Delete/Print/Assign/Transition/Suspend/Merge/Prosecute in order", () => {
     expect(incidentsRowActions.all().map((a) => a.key)).toEqual([
       "view",
       "edit",
@@ -63,6 +63,8 @@ describe("incidentsRowActions", () => {
       "print",
       "assign",
       "transition",
+      // L1 step 1: "Tạm đình chỉ" on the row, next to the transition it shortens.
+      "suspend",
       "merge",
       "prosecute",
     ]);
@@ -129,6 +131,49 @@ describe("incidentsRowActions", () => {
     expect(action.visible?.({ id: "I", status: "TIEP_NHAN" }, makeCtx())).toBe(
       false,
     );
+  });
+
+  describe('"Tạm đình chỉ" on the row (L1 step 1, M-01)', () => {
+    const suspend = () => incidentsRowActions.all().find((a) => a.key === "suspend")!;
+    const ctx = () => makeCtx({ statusTransition: { open: vi.fn() } });
+
+    it.each(["DANG_XAC_MINH", "DA_PHAN_CONG", "QUA_HAN", "PHUC_HOI_NGUON_TIN"])(
+      "is offered on an incident %s, received, the person may edit",
+      (status) => {
+        expect(suspend().visible?.({ id: "I", status, intakeStage: "DA_NHAN" }, ctx())).toBe(true);
+        // A row that does not say whether it is writable is not refused here (the server decides).
+        expect(suspend().visible?.({ id: "I", status }, ctx())).toBe(true);
+      },
+    );
+
+    it("is absent where it is not allowed: suspended already, still received, not received, not writable, no edit permission", () => {
+      expect(suspend().visible?.({ id: "I", status: "TAM_DINH_CHI" }, ctx())).toBe(false);
+      expect(suspend().visible?.({ id: "I", status: "TIEP_NHAN" }, ctx())).toBe(false);
+      expect(
+        suspend().visible?.({ id: "I", status: "DANG_XAC_MINH", intakeStage: "CHO_NHAN" }, ctx()),
+      ).toBe(false);
+      expect(suspend().visible?.({ id: "I", status: "DANG_XAC_MINH", quyenGhi: false }, ctx())).toBe(false);
+      const noEdit = makeCtx({
+        statusTransition: { open: vi.fn() },
+        perms: { canDispatch: true, canEdit: false, canDelete: true },
+      });
+      expect(suspend().visible?.({ id: "I", status: "DANG_XAC_MINH" }, noEdit)).toBe(false);
+      expect(suspend().visible?.({ id: "I", status: "DANG_XAC_MINH" }, makeCtx())).toBe(false);
+    });
+
+    it("opens S-10 straight, with the stamp of the row", () => {
+      const open = vi.fn();
+      suspend().execute(
+        { id: "I4", status: "DANG_XAC_MINH", updatedAt: "2026-01-01T00:00:00Z" },
+        makeCtx({ statusTransition: { open } }),
+      );
+      expect(open).toHaveBeenCalledWith({
+        recordId: "I4",
+        currentStatus: "DANG_XAC_MINH",
+        currentUpdatedAt: "2026-01-01T00:00:00Z",
+        target: "TAM_DINH_CHI",
+      });
+    });
   });
 
   it("Transition execute opens statusTransition modal", () => {
@@ -244,6 +289,8 @@ describe("incidentsListFilters", () => {
       "emptyField",
       "historyStatus",
       "loaiDonVu",
+      // "Phân loại tội phạm" (AC-26): ô gõ-để-tìm bốn mức.
+      "capDoToiPham",
       "reporter",
       "fromDateRange",
       "toDateRange",
@@ -274,6 +321,17 @@ describe("incidentsListFilters", () => {
     ).toBeUndefined();
   });
 
+  it("capDoToiPham is a type-to-search box (FKSelect) with the four levels, light to heavy (AC-26, BR-23)", () => {
+    const f = incidentsListFilters.all().find((x) => x.key === "capDoToiPham")!;
+    expect(f.type).toBe("fkSelect");
+    expect(f.options).toEqual([
+      { value: "IT_NGHIEM_TRONG", label: "Ít nghiêm trọng" },
+      { value: "NGHIEM_TRONG", label: "Nghiêm trọng" },
+      { value: "RAT_NGHIEM_TRONG", label: "Rất nghiêm trọng" },
+      { value: "DAC_BIET_NGHIEM_TRONG", label: "Đặc biệt nghiêm trọng" },
+    ]);
+  });
+
   it("loaiDonVu is enumSelect with 3 options", () => {
     const f = incidentsListFilters.all().find((x) => x.key === "loaiDonVu")!;
     expect(f.type).toBe("enumSelect");
@@ -293,6 +351,7 @@ describe("incidentsListFilters", () => {
       "filter-empty-field",
       "filter-history-status",
       "filter-loai-don-vu",
+      "filter-cap-do-toi-pham",
       "filter-reporter",
       "filter-from-date",
       "filter-to-date",

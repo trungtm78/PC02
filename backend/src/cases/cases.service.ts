@@ -3,7 +3,10 @@ import { OcrBinder } from '../ocr-import/binding/ocr-binder';
 import { ProcessingOutboxService } from '../processing-flow/records/processing-outbox.service';
 import { RecordStepAccessService } from '../processing-flow/records/record-step-access.service';
 import { RecordListAlertService } from '../processing-flow/tracking/record-list-alert.service';
-import { STEP_ONLY_WITHHELD, withoutKeys } from '../processing-flow/records/step-projection';
+import {
+  STEP_ONLY_WITHHELD,
+  withoutKeys,
+} from '../processing-flow/records/step-projection';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import { assertDeadlineNotManaged } from '../processing-flow/records/deadline-managed.guard';
 import {
@@ -12,6 +15,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  InternalServerErrorException,
+  Logger,
   Optional,
 } from '@nestjs/common';
 import {
@@ -59,7 +64,33 @@ import {
   CaseType,
   Incident,
   Petition,
+  StayRecordKind,
+  StayRegisterKind,
+  StayEntryStatus,
+  type Case,
 } from '@prisma/client';
+import {
+  StayLimitationService,
+  writesSharedValue,
+} from '../stay-register/stay-limitation.service';
+import { StayRuleError } from '../stay-register/stay-errors';
+import { recordRestoreBlock } from '../stay-register/stay-record-restore-block';
+import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
+import { STAY_ERROR } from '../stay-register/stay-register.codes';
+import { legacyBasisText } from '../stay-register/stay-record-columns';
+import { assertSanity } from '../stay-register/stay-entry.rules';
+import { assertCustodyInReach } from '../stay-register/stay-entry-command.service';
+import { CASE_REGISTER_COLUMNS } from '../stay-register/stay-status-writers.allowlist';
+import { assertCaseCreatedOutsideStay } from '../stay-register/stay-case-creation.rules';
+import {
+  calendarDay,
+  StayRegisterService,
+  type CaseRestoreDecision,
+  type CaseStayDecision,
+  type StayActor,
+} from '../stay-register/stay-register.service';
+import { StayAlertDispatchService } from '../stay-register/stay-alerts/stay-alert.dispatch';
+import type { ExecutedStayEntry } from './governance/legal-workflow.service';
 import { TrangThaiPhanHoi } from './dto/query-cases.dto';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -83,7 +114,11 @@ import {
 } from './cases.constants';
 import { normalizeCanonicalCaseWrite } from './case-canonical-fields';
 import { CaseFieldSchemaService } from './governance/case-field-schema.service';
-import { civilDate } from './governance/legal-workflow.validation';
+import {
+  civilDate,
+  registerGroup,
+  type RegisterGroup,
+} from './governance/legal-workflow.validation';
 import { CaseGovernanceService } from './governance/case-governance.service';
 import { legacyFormParityData } from './legacy-form-parity.mapper';
 import { CASE_MESSAGES } from './cases.messages';
@@ -118,6 +153,219 @@ import type { DongXuatDayDuModel } from '../common/xuat-danh-sach/xuat-day-du-mo
 
 type JsonInput = Prisma.InputJsonValue;
 type PrismaTx = Prisma.TransactionClient;
+
+/** The register an entry of a case in this status stands in (BR-03); a case in any other status has none. */
+const STAY_REGISTER_OF_STATUS: Partial<Record<CaseStatus, StayRegisterKind>> = {
+  [CaseStatus.TAM_DINH_CHI]: StayRegisterKind.SUSPENSION,
+  [CaseStatus.DINH_CHI]: StayRegisterKind.DISCONTINUATION,
+};
+
+/** What a status change of the direct edit asks of the register's door. */
+interface CaseStayPlan {
+  /** The ACTIVE entry the case leaves behind, closed as restored. */
+  restore: {
+    register: StayRegisterKind;
+    decision: CaseRestoreDecision;
+  } | null;
+  /** The entry of the status the case goes to; `moves`: the ACTIVE suspension entry goes on into it (BR-33). */
+  open: {
+    register: StayRegisterKind;
+    decision: CaseStayDecision;
+    moves: boolean;
+  } | null;
+  /** Columns the door writes but no entry took a value for: put back afterwards, so this path erases nothing. */
+  keep: Prisma.CaseUncheckedUpdateInput;
+}
+
+/** The states of a case that hold a register entry. */
+const STAYED_STATUSES = Object.keys(STAY_REGISTER_OF_STATUS) as CaseStatus[];
+
+/** The number, day and basis of one decision, as an edit sends them or as a case holds them. */
+interface DecisionCells {
+  number?: string | null;
+  date?: Date | null;
+  basis?: string | null;
+}
+
+const cellText = (value: string | null | undefined): string =>
+  value?.trim() ?? '';
+const sameText = (
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean => cellText(a) === cellText(b);
+/** Compared by the day in Việt Nam: the form sends a stored instant back as that day. */
+const sameDay = (
+  a: Date | null | undefined,
+  b: Date | null | undefined,
+): boolean => calendarDay(a)?.getTime() === calendarDay(b)?.getTime();
+
+/** The decision on screen: what the edit sends, else what the case holds. */
+const onScreen = (
+  sent: DecisionCells,
+  stored: DecisionCells,
+): DecisionCells => ({
+  number: sent.number !== undefined ? sent.number : stored.number,
+  date: sent.date !== undefined ? sent.date : stored.date,
+  basis: sent.basis !== undefined ? sent.basis : stored.basis,
+});
+
+/** What a new decision is told apart from. */
+interface EarlierDecision {
+  /** The cells of the last register entry; an empty one is not held by it. */
+  last: DecisionCells;
+  /** The legal day the previous stay ended (a restoration date); `null` when no decision says. */
+  end: Date | null;
+  /**
+   * With no legal end, the day the status history left the previous stay: when the system was told, which no decision
+   * of that stay comes after, but which a decision entered late may rightly come before.
+   */
+  told: Date | null;
+}
+
+/** When the previous stay ended, as `EarlierDecision` keeps it. */
+type PreviousStayEnd = Pick<EarlierDecision, 'end' | 'told'>;
+
+/**
+ * The cells of the decision the edit sends that are of THIS time, each judged by itself; a cell that may be of an
+ * earlier time is `undefined`, so that the entry says it is missing rather than repeat an old decision. The case form
+ * sends every old column back, which is why a cell being sent says nothing.
+ * - the day: not the last entry's, and after the legal end of the previous stay; with no legal end, after the day the
+ *   history left the stay or else not the stored one;
+ * - the number: a new day or typed now, never the number of the earlier decision. A real decision of the same number
+ *   (numbering restarts every year) is left off: the dialog of the case screen (plan Task 44) does not lift this rule;
+ * - the basis: with a new day and number, the same article included; otherwise only when typed now and not the old one.
+ */
+function cellsOfThisTime(
+  sent: DecisionCells,
+  stored: DecisionCells,
+  { last, end, told }: EarlierDecision,
+): DecisionCells {
+  const screen = onScreen(sent, stored);
+  const day = calendarDay(screen.date);
+  const newDay =
+    !!day &&
+    !(last.date && sameDay(day, last.date)) &&
+    (end
+      ? day.getTime() > end.getTime()
+      : (!!told && day.getTime() > told.getTime()) ||
+        !sameDay(day, stored.date));
+
+  const newNumber =
+    cellText(screen.number) !== '' &&
+    !sameText(screen.number, last.number || stored.number) &&
+    (newDay || !sameText(screen.number, stored.number));
+
+  const newBasis =
+    cellText(screen.basis) !== '' &&
+    ((newDay && newNumber) ||
+      (!sameText(screen.basis, stored.basis) &&
+        !sameText(screen.basis, last.basis || stored.basis)));
+
+  // Only a cell sent is taken: on a later cycle a cell left out is never filled from what the case holds, which may be
+  // an earlier decision's. A decision saved first and the status changed later is sent again with the status change by
+  // the case form (plan Task 44).
+  return {
+    number: newNumber ? sent.number : undefined,
+    date: newDay ? sent.date : undefined,
+    basis: newBasis ? sent.basis : undefined,
+  };
+}
+
+/**
+ * Marks for `keep` what a column holds when no entry took a value for it (the door writes it empty): what the person
+ * typed now; else the old value, unless it would stand beside cells of another decision while an earlier entry still
+ * holds it (`superseded`).
+ */
+function keepUntaken(
+  keep: Prisma.CaseUncheckedUpdateInput,
+  before: Case,
+  column:
+    | 'soQuyetDinhTamDinhChi'
+    | 'ngayTamDinhChi'
+    | 'canCuTamDinhChiVuAn'
+    | 'soQDDinhChiVuAn'
+    | 'ngayDinhChiVuAn'
+    | 'ketQuaPhucHoiVuAn',
+  cell: { sent: unknown; taken: unknown; typed: boolean; superseded: boolean },
+): void {
+  if ((cell.taken ?? null) !== null) return;
+  const value = cell.typed
+    ? cell.sent
+    : cell.superseded
+      ? null
+      : before[column];
+  if (value !== null && value !== undefined)
+    Object.assign(keep, { [column]: value });
+}
+
+/** Whether the register's sanity rules (BR-27) refuse these cells of a decision for a case received on `receivedOn`. */
+function refusedByRegister(
+  number: string | null,
+  date: Date | null,
+  receivedOn: Date | null,
+): boolean {
+  try {
+    assertSanity(
+      { decisionNumber: number, decisionDate: calendarDay(date), receivedOn },
+      { today: new Date() },
+    );
+    return false;
+  } catch (error) {
+    if (error instanceof StayRuleError) return true;
+    throw error;
+  }
+}
+
+const SUSPENSION_DATE_REQUIRED = 'A real suspension decision date is required';
+const SUSPENSION_REASON_REQUIRED = 'Suspension reason required';
+
+const DISCONTINUATION_BASIS_REQUIRED = 'Discontinuation basis required';
+
+/** A cell of the decision is missing: the register's code and the cell, for the screens to name it. */
+function missingDecisionCell(
+  message: string,
+  field: 'decisionDate' | 'reasonCodes' | 'legalBasisClause',
+): BadRequestException {
+  return new BadRequestException({
+    message,
+    code: STAY_ERROR.REQUIRED_FIELD_MISSING,
+    details: [{ field }],
+  });
+}
+
+/** Takes a column out of the edit's write: the register's door writes it instead. */
+function takeColumn<T>(
+  data: Prisma.CaseUncheckedUpdateInput,
+  column: keyof Prisma.CaseUncheckedUpdateInput,
+): T | undefined {
+  const value = data[column] as T | undefined;
+  delete data[column];
+  return value;
+}
+
+/**
+ * Leaves the columns of the register out of an edit that moves no status (BR-21, AC-R06): the register's door writes
+ * them, nothing else does. A body that still carries them (an old screen sends every column back) is not refused, it
+ * is saved without them. An edit that moves the status is judged by `planStayMove`, which takes the cells it needs.
+ */
+export function leaveOutRegisterColumns(
+  data: Prisma.CaseUncheckedUpdateInput,
+): string[] {
+  const left: string[] = [];
+  for (const column of CASE_REGISTER_COLUMNS) {
+    if (column in data) left.push(column);
+    delete (data as Record<string, unknown>)[column];
+  }
+  return left;
+}
+
+/** The log line of an edit saved without columns of the register: their NAMES, never a value (M-9, BR-24). */
+export function registerColumnsLeftOutMessage(
+  caseId: string,
+  columns: readonly string[],
+): string {
+  return `Edit of case ${caseId} saved without the columns of the register: ${columns.join(', ')}`;
+}
 
 // ─── UTDT pure helpers (exported for testing) ────────────────────────────────
 
@@ -369,8 +617,37 @@ export type DongDanhSachVuAn = Prisma.CaseGetPayload<{
   select: typeof CHON_DONG_DANH_SACH_VU_AN;
 }>;
 
+/**
+ * A custody unit or officer chosen in the stay dialog is a choice like the register's own (AC-106): within what the
+ * person writes. The case's own team and investigator, which the dialog fills in, are checked by nobody.
+ */
+function assertChosenCustodyInReach(
+  before: Case,
+  register: RegisterGroup | null,
+  into: StayRegisterKind,
+  dataScope: DataScope | null | undefined,
+): void {
+  const team = register?.fields.assignedTeamId ?? null;
+  const officer = register?.fields.custodyOfficerId ?? null;
+  const unitChosen = team !== null && team !== before.assignedTeamId;
+  const officerChosen = officer !== null && officer !== before.investigatorId;
+  if (!unitChosen && !officerChosen) return;
+  assertCustodyInReach(
+    {
+      assignedTeamId: team ?? before.assignedTeamId,
+      custodyOfficerId: officer ?? before.investigatorId,
+    },
+    dataScope,
+    into,
+    unitChosen,
+    unitChosen ? 'assignedTeamId' : 'custodyOfficerId',
+  );
+}
+
 @Injectable()
 export class CasesService {
+  private readonly logger = new Logger(CasesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -384,7 +661,526 @@ export class CasesService {
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
     @Optional() private readonly stepAccess?: RecordStepAccessService,
     @Optional() private readonly listAlerts?: RecordListAlertService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayRegister?: StayRegisterService,
+    @Optional() private readonly stayAlerts?: StayAlertDispatchService,
   ) {}
+
+  /**
+   * The limitation of the registers, which keeps an ACTIVE entry and its case one value (BR-34). The module provides it;
+   * a service built by hand makes its own (it holds no state).
+   */
+  private get limitation(): StayLimitationService {
+    return this.stayLimitation ?? new StayLimitationService(this.audit);
+  }
+
+  /**
+   * What a status change of the direct edit does to the registers (BR-03, AC-109); `null` when the case neither enters
+   * nor leaves Tạm đình chỉ / Đình chỉ, or only leaves it with no entry to end (stayed before the registers existed:
+   * the edit writes it as before). Takes out of `data` the columns the door is going to write.
+   */
+  private async planStayMove(
+    tx: PrismaTx,
+    before: Case,
+    status: CaseStatus | undefined,
+    data: Prisma.CaseUncheckedUpdateInput,
+    typedNow = false,
+    discontinuationBasis?: string,
+  ): Promise<CaseStayPlan | null> {
+    if (status === undefined || status === before.status) return null;
+    const leaving = STAY_REGISTER_OF_STATUS[before.status];
+    const entering = STAY_REGISTER_OF_STATUS[status];
+    if (!leaving && !entering) return null;
+    // Never past the register: without the door the case does not move at all.
+    if (!this.stayRegister)
+      throw new InternalServerErrorException(
+        'Stay register door unavailable: the case cannot be moved',
+      );
+    const held = leaving
+      ? await tx.stayEntry.findFirst({
+          where: {
+            caseId: before.id,
+            register: leaving,
+            status: StayEntryStatus.ACTIVE,
+          },
+          select: { id: true },
+        })
+      : null;
+    const moves =
+      held !== null &&
+      leaving === StayRegisterKind.SUSPENSION &&
+      entering === StayRegisterKind.DISCONTINUATION;
+    const keep: Prisma.CaseUncheckedUpdateInput = {};
+    const restore =
+      held && leaving && !moves
+        ? {
+            register: leaving,
+            decision: await this.restorationOfEdit(
+              tx,
+              before,
+              data,
+              keep,
+              typedNow,
+            ),
+          }
+        : null;
+    const open = entering
+      ? {
+          register: entering,
+          decision: await this.stayDecisionOfEdit(
+            tx,
+            before,
+            entering,
+            data,
+            keep,
+            typedNow,
+            discontinuationBasis,
+          ),
+          moves,
+        }
+      : null;
+    return restore || open ? { restore, open, keep } : null;
+  }
+
+  /**
+   * Whether the case has never been in the state of `register`: no entry, no status history, no suspension count, and no
+   * restoration on the case (which only an earlier stay can have left).
+   */
+  private async firstStay(
+    tx: PrismaTx,
+    before: Case,
+    register: StayRegisterKind,
+  ): Promise<boolean> {
+    const suspension = register === StayRegisterKind.SUSPENSION;
+    if (suspension && before.soLanTamDinhChi > 0) return false;
+    if (before.ngayPhucHoi || cellText(before.soQuyetDinhPhucHoi)) return false;
+    const status = suspension ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI;
+    const entries = await tx.stayEntry.count({
+      where: { caseId: before.id, register },
+    });
+    if (entries > 0) return false;
+    const changes = await tx.caseStatusHistory.count({
+      where: {
+        caseId: before.id,
+        OR: [{ fromStatus: status }, { toStatus: status }],
+      },
+    });
+    return changes === 0;
+  }
+
+  /**
+   * Whether the case has never been restored: the restoration columns cannot hold an earlier decision. A stay whose
+   * decision is not dated cannot own a restoration dated before the day the case entered it.
+   */
+  private async firstRestoration(tx: PrismaTx, before: Case): Promise<boolean> {
+    // A second suspension implies a restoration between the two, registered or not.
+    if (before.soLanTamDinhChi > 1) return false;
+    const restoredOn = calendarDay(before.ngayPhucHoi);
+    const undated =
+      restoredOn &&
+      (await tx.stayEntry.count({
+        where: {
+          caseId: before.id,
+          status: StayEntryStatus.ACTIVE,
+          decisionDate: null,
+        },
+      }));
+    if (restoredOn && undated) {
+      const entered = await tx.caseStatusHistory.findFirst({
+        where: {
+          caseId: before.id,
+          fromStatus: { notIn: STAYED_STATUSES },
+          toStatus: { in: STAYED_STATUSES },
+        },
+        orderBy: { changedAt: 'desc' },
+        select: { changedAt: true },
+      });
+      const began = calendarDay(entered?.changedAt);
+      if (began && restoredOn.getTime() < began.getTime()) return false;
+    }
+    const entries = await tx.stayEntry.count({
+      where: { caseId: before.id, status: StayEntryStatus.RESTORED },
+    });
+    if (entries > 0) return false;
+    const changes = await tx.caseStatusHistory.count({
+      where: {
+        caseId: before.id,
+        fromStatus: { in: STAYED_STATUSES },
+        toStatus: { notIn: STAYED_STATUSES },
+      },
+    });
+    return changes === 0;
+  }
+
+  /**
+   * The legal day the previous stay of the case ended. When the last exit from the two states went through the register,
+   * the restoration on its entry. Otherwise the restoration on the case if it falls within the stay that ended last.
+   * With no history, the restoration on the case, unless there were two stays and it cannot be told of which it is.
+   * Without a legal end, `told` is the day the history left the stay: when the system was told, not a legal date.
+   */
+  private async endOfPreviousStay(
+    tx: PrismaTx,
+    before: Case,
+  ): Promise<PreviousStayEnd> {
+    const restored = await tx.stayEntry.findFirst({
+      where: { caseId: before.id, status: StayEntryStatus.RESTORED },
+      orderBy: { endedAt: 'desc' },
+      select: { restoreDecisionDate: true, endedAt: true },
+    });
+    const left = await tx.caseStatusHistory.findFirst({
+      where: {
+        caseId: before.id,
+        fromStatus: { in: STAYED_STATUSES },
+        toStatus: { notIn: STAYED_STATUSES },
+      },
+      orderBy: { changedAt: 'desc' },
+      select: { changedAt: true },
+    });
+    const exit = calendarDay(left?.changedAt);
+    const ended = calendarDay(restored?.endedAt);
+    if (
+      restored?.restoreDecisionDate &&
+      (!exit || (ended && exit.getTime() <= ended.getTime()))
+    )
+      return { end: calendarDay(restored.restoreDecisionDate), told: null };
+
+    const onCase = calendarDay(before.ngayPhucHoi);
+    if (!left || !exit)
+      return {
+        end: before.soLanTamDinhChi > 1 ? null : onCase,
+        told: null,
+      };
+    const entered = await tx.caseStatusHistory.findFirst({
+      where: {
+        caseId: before.id,
+        fromStatus: { notIn: STAYED_STATUSES },
+        toStatus: { in: STAYED_STATUSES },
+        changedAt: { lte: left.changedAt },
+      },
+      orderBy: { changedAt: 'desc' },
+      select: { changedAt: true },
+    });
+    const began = calendarDay(entered?.changedAt);
+    return onCase &&
+      began &&
+      began.getTime() <= onCase.getTime() &&
+      onCase.getTime() <= exit.getTime()
+      ? { end: onCase, told: null }
+      : { end: null, told: exit };
+  }
+
+  /**
+   * The decision of the restoration this edit states (BR-05): the first time what it sends, after that only the cells of
+   * this time (`cellsOfThisTime`). A missing one is left to the door to refuse.
+   */
+  private async restorationOfEdit(
+    tx: PrismaTx,
+    before: Case,
+    data: Prisma.CaseUncheckedUpdateInput,
+    keep: Prisma.CaseUncheckedUpdateInput,
+    typedNow: boolean,
+  ): Promise<CaseRestoreDecision> {
+    const sent: DecisionCells = {
+      number: takeColumn<string | null>(data, 'soQuyetDinhPhucHoi'),
+      date: takeColumn<Date | null>(data, 'ngayPhucHoi'),
+      basis: takeColumn<string | null>(data, 'canCuPhucHoiVuAn'),
+    };
+    const result = takeColumn<KetQuaPhucHoiVuAn | null>(
+      data,
+      'ketQuaPhucHoiVuAn',
+    );
+    const restored = await tx.stayEntry.findMany({
+      where: { caseId: before.id, status: StayEntryStatus.RESTORED },
+      orderBy: { endedAt: 'desc' },
+      select: {
+        restoreDecisionNumber: true,
+        restoreDecisionDate: true,
+        restoreBasis: true,
+        restoreResult: true,
+      },
+    });
+    const last = restored[0];
+    const first = await this.firstRestoration(tx, before);
+    const stored: DecisionCells = {
+      number: before.soQuyetDinhPhucHoi,
+      date: before.ngayPhucHoi,
+      basis: before.canCuPhucHoiVuAn,
+    };
+    // Typed now in a dialog that starts empty: the cells sent are this restoration's. Never restored: the restoration on
+    // the case can only be this one, a cell left out being the one saved before. Otherwise the per-cell rule.
+    const taken = typedNow
+      ? sent
+      : first
+        ? onScreen(sent, stored)
+        : cellsOfThisTime(sent, stored, {
+            last: {
+              number: last?.restoreDecisionNumber,
+              date: last?.restoreDecisionDate,
+              basis: last?.restoreBasis,
+            },
+            ...(await this.endOfPreviousStay(tx, before)),
+          });
+    const resultTyped =
+      result !== undefined && result !== before.ketQuaPhucHoiVuAn;
+    // Only a result sent is taken (the column may hold one recorded before any stay, or an earlier restoration's).
+    const resultTaken =
+      typedNow ||
+      first ||
+      resultTyped ||
+      (!!last?.restoreResult && result !== last.restoreResult)
+        ? result
+        : undefined;
+    keepUntaken(keep, before, 'ketQuaPhucHoiVuAn', {
+      sent: result,
+      taken: resultTaken,
+      typed: resultTyped,
+      superseded: restored.some(
+        (entry) => entry.restoreResult === before.ketQuaPhucHoiVuAn,
+      ),
+    });
+    return { ...taken, result: resultTaken };
+  }
+
+  /**
+   * The decision of the entry the edit opens. The first time the case enters that register, what the edit sends, a cell
+   * it leaves out being the one stored on the case (as the door does for an incident); after that only the cells of this
+   * time (`cellsOfThisTime`). A value only carried over from the case that the register would refuse (migrated data)
+   * does not stop the status change: the whole carried decision is left off the entry, which then says it is missing.
+   * Every column left without a value in the entry is settled into `keep`.
+   */
+  private async stayDecisionOfEdit(
+    tx: PrismaTx,
+    before: Case,
+    register: StayRegisterKind,
+    data: Prisma.CaseUncheckedUpdateInput,
+    keep: Prisma.CaseUncheckedUpdateInput,
+    typedNow: boolean,
+    discontinuationBasis?: string,
+  ): Promise<CaseStayDecision> {
+    const suspension = register === StayRegisterKind.SUSPENSION;
+    const numberColumn = suspension
+      ? 'soQuyetDinhTamDinhChi'
+      : 'soQDDinhChiVuAn';
+    const dateColumn = suspension ? 'ngayTamDinhChi' : 'ngayDinhChiVuAn';
+    const stored: DecisionCells = {
+      number: before[numberColumn],
+      date: before[dateColumn],
+      basis: suspension ? before.canCuTamDinhChiVuAn : undefined,
+    };
+    const sent: DecisionCells = {
+      number: takeColumn<string | null>(data, numberColumn),
+      date: takeColumn<Date | null>(data, dateColumn),
+      basis: suspension
+        ? takeColumn<string | null>(data, 'canCuTamDinhChiVuAn')
+        : undefined,
+    };
+    const earlier = await tx.stayEntry.findMany({
+      where: { caseId: before.id, register },
+      orderBy: [{ sequenceNo: 'desc' }, { createdAt: 'desc' }],
+      select: {
+        decisionNumber: true,
+        decisionDate: true,
+        legalBasisClause: true,
+        legalBasisContent: true,
+      },
+    });
+    const basisOf = (entry: (typeof earlier)[number]) =>
+      legacyBasisText(entry.legalBasisClause, entry.legalBasisContent);
+    const last = earlier[0];
+    const first = await this.firstStay(tx, before, register);
+    // Typed now in a dialog that starts empty: the cells sent are this decision's, a number equal to an earlier one
+    // included (numbering restarts every year); the door still applies BR-27 to them.
+    const taken = typedNow
+      ? sent
+      : first
+        ? onScreen(sent, stored)
+        : cellsOfThisTime(sent, stored, {
+            last: {
+              number: last?.decisionNumber,
+              date: last?.decisionDate,
+              basis: last && basisOf(last),
+            },
+            ...(await this.endOfPreviousStay(tx, before)),
+          });
+    // The day of a suspension is required of the edit itself: an earlier suspension's does not count.
+    if (suspension && !taken.date)
+      throw missingDecisionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
+
+    // The reasons: left out on the first suspension, the ones the case holds; on a later one they are required of the
+    // edit (the case's may be an earlier suspension's) — never an empty list written over them.
+    const sentReasons = suspension
+      ? takeColumn<string[] | null>(data, 'lyDoTamDinhChiVuAn')
+      : undefined;
+    const reasons =
+      sentReasons !== undefined || typedNow || !first
+        ? sentReasons
+        : before.lyDoTamDinhChiVuAn;
+    if (suspension && !reasons?.length)
+      throw missingDecisionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
+
+    let number = taken.number ?? null;
+    let date = taken.date ?? null;
+    const basis = taken.basis ?? null;
+
+    // BR-27 judges what the person changed: a value equal to the stored one was only carried over. Typed now, nothing
+    // was carried over: the door refuses what it would refuse.
+    const carriedNumber =
+      !typedNow && cellText(number) !== '' && sameText(number, stored.number);
+    const carriedDate =
+      !typedNow && date !== null && sameDay(date, stored.date);
+    const receivedOn = calendarDay(
+      data.receiveDate !== undefined
+        ? (data.receiveDate as Date | null)
+        : before.receiveDate,
+    );
+    if (
+      refusedByRegister(
+        carriedNumber ? number : null,
+        carriedDate ? date : null,
+        receivedOn,
+      )
+    ) {
+      if (carriedNumber) number = null;
+      if (carriedDate) date = null;
+    }
+
+    const typed = {
+      number:
+        sent.number !== undefined && !sameText(sent.number, stored.number),
+      date: sent.date !== undefined && !sameDay(sent.date, stored.date),
+      basis: sent.basis !== undefined && !sameText(sent.basis, stored.basis),
+    };
+    // Whether some cell of this decision is written: an old value an entry holds does not stand beside it.
+    const written =
+      [number, date, basis].some((value) => value !== null) ||
+      typed.number ||
+      typed.date ||
+      typed.basis;
+    keepUntaken(keep, before, numberColumn, {
+      sent: sent.number,
+      taken: number,
+      typed: typed.number,
+      superseded:
+        written &&
+        earlier.some((entry) => sameText(entry.decisionNumber, stored.number)),
+    });
+    keepUntaken(keep, before, dateColumn, {
+      sent: sent.date,
+      taken: date,
+      typed: typed.date,
+      superseded:
+        written &&
+        earlier.some((entry) => sameDay(entry.decisionDate, stored.date)),
+    });
+    if (!suspension) {
+      // L2: the dialog states the basis, as L1's does; a body of the old API (no dialog flag) may leave it out.
+      const stated = discontinuationBasis?.trim() || null;
+      if (typedNow && stated === null)
+        throw missingDecisionCell(
+          DISCONTINUATION_BASIS_REQUIRED,
+          'legalBasisClause',
+        );
+      return { number, date, legalBasisClause: stated };
+    }
+    keepUntaken(keep, before, 'canCuTamDinhChiVuAn', {
+      sent: sent.basis,
+      taken: basis,
+      typed: typed.basis,
+      superseded:
+        written &&
+        earlier.some((entry) => sameText(basisOf(entry), stored.basis)),
+    });
+    return {
+      number,
+      date,
+      reasonCodes: reasons ?? [],
+      legalBasisClause: basis,
+    };
+  }
+
+  /**
+   * Runs `plan` through the register's door, in the transaction of the edit, after the case took the new status:
+   * `before` is the case as it was (BR-04). Returns the entry the edit opened, else the one it closed, as the execution
+   * of a legal action answers it.
+   */
+  private async applyStayMove(
+    tx: PrismaTx,
+    plan: CaseStayPlan,
+    before: Case,
+    data: Prisma.CaseUncheckedUpdateInput,
+    actor: StayActor,
+    register: RegisterGroup | null = null,
+    dataScope?: DataScope | null,
+  ): Promise<ExecutedStayEntry | undefined> {
+    const door = this.stayRegister as StayRegisterService;
+    // An entry about to end first takes what this edit changes of the values it shares with the case (BR-34).
+    if (writesSharedValue(StayRecordKind.CASE, data, before))
+      await this.limitation.syncFromParent(
+        tx,
+        { kind: StayRecordKind.CASE, id: before.id },
+        actor,
+      );
+    let closed: ExecutedStayEntry | undefined;
+    if (plan.restore) {
+      const { entry } = await door.closeForCase(
+        tx,
+        {
+          register: plan.restore.register,
+          caseId: before.id,
+          outcome: StayEntryStatus.RESTORED,
+          decision: plan.restore.decision,
+        },
+        actor,
+      );
+      closed = { id: entry.id, code: entry.code, register: entry.register };
+    }
+    if (!plan.open) {
+      await this.putBack(tx, before.id, plan.keep);
+      return closed;
+    }
+    assertChosenCustodyInReach(before, register, plan.open.register, dataScope);
+    const opening = {
+      caseRecord: {
+        id: before.id,
+        status: before.status,
+        investigationPhase: before.investigationPhase,
+      },
+      decision: plan.open.decision,
+      // The door checks each against the case, as for a legal action; a cell left out takes its default.
+      registerFields: register?.fields ?? null,
+      accused: register?.accused ?? null,
+    };
+    const moved = plan.open.moves
+      ? await door.moveToDiscontinuation(tx, opening, actor)
+      : null;
+    const opened =
+      moved ??
+      (await door.openForCase(
+        tx,
+        { register: plan.open.register, ...opening },
+        actor,
+      ));
+    await this.putBack(tx, before.id, plan.keep);
+    return {
+      id: opened.entry.id,
+      code: opened.entry.code,
+      register: opened.entry.register,
+      ...(moved && {
+        previousEntry: { id: moved.closed.id, code: moved.closed.code },
+      }),
+      ...(await this.limitation.openingSuggestions(tx, opened, actor.id)),
+    };
+  }
+
+  /** Writes back the columns the door emptied although no entry took their value (`CaseStayPlan.keep`). */
+  private async putBack(
+    tx: PrismaTx,
+    id: string,
+    keep: Prisma.CaseUncheckedUpdateInput,
+  ): Promise<void> {
+    if (Object.keys(keep).length > 0)
+      await tx.case.update({ where: { id }, data: keep });
+  }
 
   private async lockCase(tx: PrismaTx, id: string): Promise<void> {
     await tx.$queryRaw`SELECT id FROM cases WHERE id=${id} FOR UPDATE`;
@@ -493,19 +1289,29 @@ export class CasesService {
   private get governance(): CaseGovernanceService {
     return new CaseGovernanceService(this.prisma);
   }
-  private async authorizeRead(id: string, actorId?: string, stepReaderId?: string, onStepAccess?: () => void) {
+  private async authorizeRead(
+    id: string,
+    actorId?: string,
+    stepReaderId?: string,
+    onStepAccess?: () => void,
+  ) {
     if (actorId)
       return this.governance.assertCaseReadable(
         this.prisma,
         id,
         { actorId },
         undefined,
-        stepReaderId ? { stepAssignee: async () => {
-                const granted = (await this.stepAccess?.mayOpen('CASE', id, stepReaderId)) ?? false;
+        stepReaderId
+          ? {
+              stepAssignee: async () => {
+                const granted =
+                  (await this.stepAccess?.mayOpen('CASE', id, stepReaderId)) ??
+                  false;
                 if (granted) onStepAccess?.();
                 return granted;
               },
-            } : undefined,
+            }
+          : undefined,
       );
     const record = await this.prisma.case.findFirst({
       where: { id, deletedAt: null },
@@ -797,10 +1603,14 @@ export class CasesService {
       caseType: caseType ?? CaseType.REGULAR,
     };
 
-    const kyThongKe = this.timKiem.kyApDung(
-      await this.settings.getKyThongKe({ truong: query.thongKeTruongNgay }),
-      query.tk,
-    );
+    const configured = await this.settings.getKyThongKe({
+      truong: query.thongKeTruongNgay,
+    });
+    // A governance queue is every case of the queue, as the dashboard counts it: no default period over it, or the
+    // count leads to a shorter list (an empty one for a case proposed before this month).
+    const kyThongKe = (query as QueryCasesDto).governanceQueue
+      ? { ...configured, ky: 'TAT_CA' as const, tuNgay: null, denNgay: null }
+      : this.timKiem.kyApDung(configured, query.tk);
     // The configured date is an input to the policy partitions. Applying it
     // globally would expose private dates through list/count membership.
     const periodWhere: Prisma.CaseWhereInput = {};
@@ -1413,7 +2223,14 @@ export class CasesService {
     try {
       this.checkRecordInScope(record, dataScope);
     } catch (error) {
-      if (!(error instanceof ForbiddenException && stepReaderId && (await this.stepAccess?.mayOpen('CASE', id, stepReaderId)))) throw error;
+      if (
+        !(
+          error instanceof ForbiddenException &&
+          stepReaderId &&
+          (await this.stepAccess?.mayOpen('CASE', id, stepReaderId))
+        )
+      )
+        throw error;
       viaStep = true;
     }
 
@@ -1435,7 +2252,9 @@ export class CasesService {
     return {
       success: true,
       data: {
-        ...(viaStep ? withoutKeys(serialized, STEP_ONLY_WITHHELD.CASE) : serialized),
+        ...(viaStep
+          ? withoutKeys(serialized, STEP_ONLY_WITHHELD.CASE)
+          : serialized),
         utdtReplyConflict:
           record.caseType === CaseType.UY_THAC_DIEU_TRA
             ? hasUtdtReplyConflict(record)
@@ -1608,6 +2427,7 @@ export class CasesService {
     dto = normalizeCanonicalCaseWrite(
       dto as unknown as Record<string, unknown>,
     ) as unknown as CreateCaseDto;
+    assertCaseCreatedOutsideStay(dto.status);
     const reviewedDuplicateIds = assertReviewedCandidates(
       await this.findDuplicateCandidates(
         dto.name,
@@ -1956,7 +2776,12 @@ export class CasesService {
               data: { documentId: newCase.id },
             });
             // A case made from a petition: one outbox row in the same transaction.
-            await this.processingOutbox?.enqueue(tx, 'CASE', newCase.id, 'CONVERTED');
+            await this.processingOutbox?.enqueue(
+              tx,
+              'CASE',
+              newCase.id,
+              'CONVERTED',
+            );
             await this.ocrBinder?.bindIfRequested(tx, dto, {
               entity: 'CASE',
               recordId: newCase.id,
@@ -2074,8 +2899,7 @@ export class CasesService {
                 ...custom,
                 moTaChiTiet: dto.moTaChiTiet ?? incident.description,
                 crimeChinhId: dto.crimeChinhId ?? incident.crimeChinhId,
-                donViGiaiQuyet:
-                  dto.donViGiaiQuyet ?? incident.donViGiaiQuyet,
+                donViGiaiQuyet: dto.donViGiaiQuyet ?? incident.donViGiaiQuyet,
                 metadata: {
                   ...custom.metadata,
                   incidentSourceSnapshot: incidentSourceSnapshot(incident),
@@ -2091,7 +2915,12 @@ export class CasesService {
               data: { documentId: newCase.id },
             });
             // A case made from an incident: one outbox row in the same transaction.
-            await this.processingOutbox?.enqueue(tx, 'CASE', newCase.id, 'CONVERTED');
+            await this.processingOutbox?.enqueue(
+              tx,
+              'CASE',
+              newCase.id,
+              'CONVERTED',
+            );
             await this.ocrBinder?.bindIfRequested(tx, dto, {
               entity: 'CASE',
               recordId: newCase.id,
@@ -2239,7 +3068,12 @@ export class CasesService {
           data: { documentId: caseRecord.id },
         });
         // A case saved from scratch: one outbox row in the same transaction.
-        await this.processingOutbox?.enqueue(tx, 'CASE', caseRecord.id, 'CREATED');
+        await this.processingOutbox?.enqueue(
+          tx,
+          'CASE',
+          caseRecord.id,
+          'CREATED',
+        );
         await this.ocrBinder?.bindIfRequested(tx, dto, {
           entity: 'CASE',
           recordId: caseRecord.id,
@@ -2297,6 +3131,85 @@ export class CasesService {
   }
 
   // ─────────────────────────────────────────────
+  // CREATE FROM A REGISTER ENTRY (BR-17)
+  // ─────────────────────────────────────────────
+  /**
+   * "Tạo hồ sơ mới" of the stay registers (BR-17): the case an entry that has none is restored through, created in the
+   * status of its register (Tạm đình chỉ / Đình chỉ) in the caller's transaction, with the next code of the case counter
+   * and the entry's data filled in. The one exception to `POST /cases` refusing those statuses (BR-40): the register
+   * attaches the entry to the case before the transaction ends, so no case is ever left in the phase without its entry.
+   * It never passes through a request body.
+   */
+  async createForStayEntry(
+    tx: PrismaTx,
+    seed: {
+      register: StayRegisterKind;
+      name: string;
+      description: string | null;
+      severity: Case['capDoToiPham'];
+      occurredOn: Date | null;
+      receivedOn: Date | null;
+      crimeId: string | null;
+      assignedTeamId: string | null;
+      investigatorId: string | null;
+      decisionNumber: string | null;
+      decisionDate: Date | null;
+    },
+    actorId: string,
+  ): Promise<{ id: string; caseCode: string }> {
+    const suspended = seed.register === StayRegisterKind.SUSPENSION;
+    const committed = await this.docNums.commitWithTx(
+      'CASE',
+      { userId: actorId },
+      tx,
+    );
+    const created = await tx.case.create({
+      data: {
+        caseCode: committed.number,
+        name: seed.name,
+        status: suspended ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI,
+        // A discontinued case was resolved on the day of that decision; with no day stated none is made up.
+        ...(seed.decisionDate
+          ? machMocGiaiQuyet(
+              'case',
+              CaseStatus.TIEP_NHAN,
+              suspended ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI,
+              null,
+              seed.decisionDate,
+            )
+          : {}),
+        caseProvenance: CaseProvenance.OTHER_LEGAL_SOURCE,
+        createdById: actorId,
+        moTaChiTiet: seed.description,
+        capDoToiPham: seed.severity,
+        ngayXayRa: seed.occurredOn,
+        receiveDate: seed.receivedOn,
+        // The day the list and the reports of cases read.
+        ngayDeXuat: seed.receivedOn,
+        crimeChinhId: seed.crimeId,
+        assignedTeamId: seed.assignedTeamId,
+        investigatorId: seed.investigatorId,
+        ...(suspended
+          ? {
+              soQuyetDinhTamDinhChi: seed.decisionNumber,
+              ngayTamDinhChi: seed.decisionDate,
+            }
+          : {
+              soQDDinhChiVuAn: seed.decisionNumber,
+              ngayDinhChiVuAn: seed.decisionDate,
+            }),
+      },
+      select: { id: true, caseCode: true },
+    });
+    await tx.documentNumberLog.update({
+      where: { id: committed.logId },
+      data: { documentId: created.id },
+    });
+    await this.processingOutbox?.enqueue(tx, 'CASE', created.id, 'CREATED');
+    return { id: created.id, caseCode: created.caseCode ?? committed.number };
+  }
+
+  // ─────────────────────────────────────────────
   // UPDATE
   // ─────────────────────────────────────────────
   async update(
@@ -2321,6 +3234,10 @@ export class CasesService {
     }
 
     this.checkWriteScope(existing, dataScope);
+    const register = registerGroup(dto.register);
+    // The reasons have one way in here: the column of the case (`lyDoTamDinhChiVuAn`).
+    if (register?.reasonCodes)
+      throw new BadRequestException('Unsupported register field');
     if (
       dto.metadata &&
       Object.prototype.hasOwnProperty.call(dto.metadata, 'sensitivity') &&
@@ -2385,13 +3302,19 @@ export class CasesService {
     }
 
     // ── TAM_DINH_CHI validation & auto-fields ─────────────────────────────────
-    if (
-      dto.status === CaseStatus.TAM_DINH_CHI &&
-      dto.status !== existing.status
-    ) {
-      if (!dto.lyDoTamDinhChiVuAn?.length)
-        throw new BadRequestException('Suspension reason required');
-      civilDate(dto.ngayTamDinhChi);
+    // A cell the edit leaves out is the one the case holds (the case screens send only what changed); whether a held
+    // date is of this suspension is judged with the register's decision below (`stayDecisionOfEdit`).
+    const enteringSuspension =
+      dto.status === CaseStatus.TAM_DINH_CHI && dto.status !== existing.status;
+    if (enteringSuspension) {
+      const reasons =
+        dto.lyDoTamDinhChiVuAn !== undefined
+          ? dto.lyDoTamDinhChiVuAn
+          : existing.lyDoTamDinhChiVuAn;
+      if (!reasons?.length)
+        throw missingDecisionCell(SUSPENSION_REASON_REQUIRED, 'reasonCodes');
+      if (dto.ngayTamDinhChi !== undefined || !existing.ngayTamDinhChi)
+        civilDate(dto.ngayTamDinhChi);
     }
 
     const updateData: Prisma.CaseUncheckedUpdateInput = {
@@ -2695,22 +3618,18 @@ export class CasesService {
       ...legacyFormParityData(dto as unknown as Record<string, unknown>),
     };
 
-    // Auto-set ngayTamDinhChi and increment soLanTamDinhChi when transitioning TO TAM_DINH_CHI
-    if (
-      dto.status === CaseStatus.TAM_DINH_CHI &&
-      dto.status !== existing.status
-    ) {
+    // A case going into suspension carries a real decision date; the register's door counts the suspension (BR-07).
+    if (enteringSuspension) {
+      const date =
+        updateData.ngayTamDinhChi !== undefined
+          ? updateData.ngayTamDinhChi
+          : existing.ngayTamDinhChi;
       if (
-        !updateData.ngayTamDinhChi ||
-        !Number.isFinite(
-          new Date(updateData.ngayTamDinhChi as string).getTime(),
-        )
+        !date ||
+        !Number.isFinite(new Date(date as string | Date).getTime())
       ) {
-        throw new BadRequestException(
-          'A real suspension decision date is required',
-        );
+        throw missingDecisionCell(SUSPENSION_DATE_REQUIRED, 'decisionDate');
       }
-      updateData.soLanTamDinhChi = { increment: 1 };
     }
 
     // v0.30: CASE_UPDATED via wrapUpdate so audit captures full before/after for inline diff.
@@ -2738,6 +3657,7 @@ export class CasesService {
       sensitivity: existing.sensitivity,
     };
     let record: Prisma.CaseGetPayload<{ include: typeof chonDieuTraVien }>;
+    let stayEntry: ExecutedStayEntry | undefined;
     try {
       record = await this.prisma.$transaction(async (tx) => {
         await this.lockCase(tx, id);
@@ -2877,6 +3797,21 @@ export class CasesService {
         );
         updateData.metadata = custom.metadata as JsonInput;
         updateData.fieldDefinitionVersionId = custom.fieldDefinitionVersionId;
+        // After the governed-columns check above, which still tells an adopted case from a change it may not make.
+        if (dto.status === undefined || dto.status === currentCase.status) {
+          const left = leaveOutRegisterColumns(updateData);
+          // An old screen sends every column back: said once in the log, so that a client that writes them is found (M-9).
+          if (left.length > 0)
+            this.logger.warn(registerColumnsLeftOutMessage(id, left));
+        }
+        const stayMove = await this.planStayMove(
+          tx,
+          currentCase,
+          dto.status,
+          updateData,
+          dto.decisionTypedNow === true,
+          dto.canCuDinhChiVuAn,
+        );
         const sau = await this.audit.wrapUpdate<
           Prisma.CaseGetPayload<{
             include: typeof chonDieuTraVien;
@@ -2890,12 +3825,37 @@ export class CasesService {
             if (!before) throw new NotFoundException('Case not found');
             return before;
           },
-          updateFn: () =>
-            tx.case.update({
+          updateFn: async () => {
+            const updated = await tx.case.update({
               where: { id, ...khoaLacQuan },
               data: updateData,
               include: chonDieuTraVien,
-            }),
+            });
+            // Asked after the write, so that a case changed meanwhile still answers 409. Never dropped in silence.
+            if (register && !stayMove?.open)
+              throw new BadRequestException(
+                'Register cells are taken only with a status that opens a register entry',
+              );
+            if (!stayMove) return updated;
+            stayEntry = await this.applyStayMove(
+              tx,
+              stayMove,
+              currentCase,
+              updateData,
+              {
+                id: actorId,
+                ipAddress: meta?.ipAddress,
+                userAgent: meta?.userAgent,
+              },
+              register,
+              dataScope,
+            );
+            // Read again: the audit of this edit shows the columns the door wrote too.
+            return tx.case.findUniqueOrThrow({
+              where: { id },
+              include: chonDieuTraVien,
+            });
+          },
           action: 'CASE_UPDATED',
           subject: 'Case',
           subjectId: id,
@@ -2909,6 +3869,25 @@ export class CasesService {
           dto as CreateCaseDto,
           actorId,
         );
+        // An ACTIVE entry of the registers shares the classification, the days and the limitation date with the case,
+        // and follows this edit in the same transaction (BR-34).
+        const limitationWritten =
+          writesSharedValue(StayRecordKind.CASE, updateData, currentCase) &&
+          (await this.limitation.syncFromParent(
+            tx,
+            { kind: StayRecordKind.CASE, id },
+            {
+              id: actorId,
+              ipAddress: meta?.ipAddress,
+              userAgent: meta?.userAgent,
+            },
+          ));
+        const saved = limitationWritten
+          ? await tx.case.findUniqueOrThrow({
+              where: { id },
+              include: chonDieuTraVien,
+            })
+          : sau;
         // Ghi nhận riêng khi đổi trạng thái
         if (dto.status !== undefined && dto.status !== existing.status) {
           await tx.caseStatusHistory.create({
@@ -2937,7 +3916,7 @@ export class CasesService {
           );
         }
 
-        return sau;
+        return saved;
       });
     } catch (e) {
       if (
@@ -2953,6 +3932,8 @@ export class CasesService {
       }
       throw e;
     }
+    // The edit may have opened the suspension entry of the case or moved its date (L9.1).
+    await this.stayAlerts?.runAfterRecordCommand({ caseId: id });
 
     // v0.37.2.5: Sync petitionType with EXISTING linked Petition only.
     // Phantom Petition auto-create REMOVED (BLTTHS Đ.143 compliance — provenance
@@ -2994,7 +3975,11 @@ export class CasesService {
 
     return {
       success: true,
-      data: await this.serializeCase(record, actorId),
+      data: {
+        ...(await this.serializeCase(record, actorId)),
+        // Only an edit that opened or closed a register entry answers with it: any other answers as before (AC-R04).
+        ...(stayEntry ? { stayEntry } : {}),
+      },
       message: 'Cập nhật vụ án thành công',
     };
   }
@@ -3029,6 +4014,15 @@ export class CasesService {
     if (!existing) {
       throw new NotFoundException(`Vụ án không tồn tại (id: ${id})`);
     }
+
+    // 1b. A record with an entry in force in a stay register is not deleted (BR-36, AC-103): the answer leads to the entry,
+    // where the status rule below would only say that the record has moved on.
+    await assertNoActiveStayEntry(
+      this.prisma,
+      StayRecordKind.CASE,
+      id,
+      actorId,
+    );
 
     // 2. Status check — chỉ TIEP_NHAN xóa được
     if (existing.status !== CaseStatus.TIEP_NHAN) {
@@ -3208,6 +4202,19 @@ export class CasesService {
     }
 
     return { success: true, message: 'Xóa vụ án thành công' };
+  }
+
+  /** Why the screen of this case offers no "Phục hồi" (BR-32), asked before the cells of a restoration are typed. */
+  async stayRestoreBlock(
+    id: string,
+    dataScope: DataScope | null | undefined,
+    actorId: string,
+  ) {
+    await this.getById(id, dataScope, actorId);
+    const restoreBlock = await recordRestoreBlock(this.prisma, actorId, {
+      caseId: id,
+    });
+    return { success: true, data: { restoreBlock } };
   }
 
   // ─────────────────────────────────────────────
@@ -3691,6 +4698,10 @@ export class CasesService {
   /**
    * MỌI đối tượng chưa xoá của vụ án — CHỈ ĐỌC, cho form sửa hiện "đã có". KHÔNG giới hạn số dòng như GET /subjects
    * (tối đa 100): danh sách "đã có" mà thiếu người thì cán bộ nhập lại, sinh bản trùng (rà mã 19/09/2026).
+   *
+   * Whoever reads the case gets what the case detail already gives (name, type, birth date). Everything that identifies
+   * or locates a person is the subject record and needs `read:Subject`, as GET /subjects does; a caller without it is
+   * told so (`detailsWithheld`), so that no screen shows the missing cells as empty ones.
    */
   async getSubjectsDaCo(
     id: string,
@@ -3698,6 +4709,15 @@ export class CasesService {
     actorId?: string,
   ) {
     await this.kiemXemVuAn(id, dataScope, actorId);
+    const detailsWithheld = !(
+      actorId &&
+      (await this.governance.hasEntityPermission(
+        this.prisma,
+        actorId,
+        'Subject',
+        'read',
+      ))
+    );
     const data = await this.prisma.subject.findMany({
       where: { caseId: id, deletedAt: null },
       orderBy: { createdAt: 'asc' },
@@ -3706,17 +4726,19 @@ export class CasesService {
         fullName: true,
         type: true,
         dateOfBirth: true,
-        gender: true,
-        idNumber: true,
-        address: true,
-        phone: true,
-        occupationId: true,
-        nationalityId: true,
-        crimeId: true,
-        notes: true,
+        ...(!detailsWithheld && {
+          gender: true,
+          idNumber: true,
+          address: true,
+          phone: true,
+          occupationId: true,
+          nationalityId: true,
+          crimeId: true,
+          notes: true,
+        }),
       },
     });
-    return { success: true, data };
+    return { success: true, data, detailsWithheld };
   }
 
   /**

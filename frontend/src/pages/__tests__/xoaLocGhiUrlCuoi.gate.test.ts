@@ -4,6 +4,8 @@ import vuViec from '../incidents/IncidentListPageShell.tsx?raw';
 import vuAn from '../cases/CaseListPageShell.tsx?raw';
 import tongHop from '../cases/ComprehensiveListPageShell.tsx?raw';
 import hoSoPhanCong from '../ward-assignments/WardAssignmentListPage.tsx?raw';
+import soTamDinhChi from '../stay-register/SuspensionRegisterListPage.tsx?raw';
+import { discontinuationScreenSource } from './registerScreenSource';
 
 /**
  * CỔNG: nút "Xóa lọc" của màn danh sách phải xoá HẾT — thẻ tìm kiếm, ô chữ, trạng thái, mặt lọc.
@@ -27,6 +29,8 @@ const MAN = [
   ['Vụ án', vuAn],
   ['Tổng hợp', tongHop],
   ['Hồ sơ phân công', hoSoPhanCong],
+  ['Sổ tạm đình chỉ', soTamDinhChi],
+  ['Sổ đình chỉ', discontinuationScreenSource],
 ] as const;
 
 function thanXoaLoc(src: string): string {
@@ -38,7 +42,7 @@ function thanXoaLoc(src: string): string {
 function viTriSai(src: string): string | null {
   const than = thanXoaLoc(src);
   const reset = than.indexOf('listFilters.reset()');
-  const clear = than.search(/url\.clearAll\(\w*\)/);
+  const clear = than.search(/url\.clearAll\(/);
   if (reset < 0 || clear < 0) return 'thiếu một trong hai lời gọi';
   return reset < clear ? null : '`url.clearAll()` không phải lần ghi cuối';
 }
@@ -59,6 +63,45 @@ describe('GATE "Xóa lọc" — clearAll là lần ghi URL cuối, cùng tiền 
     const { url, loc } = tienTo(src);
     expect(url).toBeDefined();
     expect(loc).toBe(url);
+  });
+
+  it('gieo lỗi trên Sổ tạm đình chỉ: đảo thứ tự, bỏ clearAll, lệch tiền tố → cổng bắt được', () => {
+    // Màn Sổ giữ khoá tab, nên lời gọi có đối số: `url.clearAll([], KEPT_ON_CLEAR)`.
+    expect(soTamDinhChi).toMatch(/url\.clearAll\(\[\], KEPT_ON_CLEAR\)/);
+    const dao = soTamDinhChi.replace(
+      /listFilters\.reset\(\);\s*url\.clearAll\(\[\], KEPT_ON_CLEAR\);/,
+      'url.clearAll([], KEPT_ON_CLEAR);\n    listFilters.reset();',
+    );
+    expect(dao).not.toBe(soTamDinhChi);
+    expect(viTriSai(dao)).not.toBeNull();
+    expect(viTriSai(soTamDinhChi.replace(/url\.clearAll\(\[\], KEPT_ON_CLEAR\);/, ''))).not.toBeNull();
+    const lech = soTamDinhChi.replace(
+      /(useListFilters<[^>]*>\(\{\s*(?:\/\/[^\n]*\n\s*)*prefix:\s*)'stdc'/,
+      "$1'khac'",
+    );
+    expect(lech).not.toBe(soTamDinhChi);
+    expect(tienTo(lech).loc).not.toBe(tienTo(lech).url);
+  });
+
+  it('Sổ đình chỉ: its own prefix, never the suspension one; seeded faults caught', () => {
+    const { url, loc } = tienTo(discontinuationScreenSource);
+    expect(url).toBe('sdc');
+    expect(loc).toBe('sdc');
+    expect(url).not.toBe(tienTo(soTamDinhChi).url);
+    expect(discontinuationScreenSource).toMatch(/url\.clearAll\(\[\], KEPT_ON_CLEAR\)/);
+    const dao = discontinuationScreenSource.replace(
+      /listFilters\.reset\(\);\s*url\.clearAll\(\[\], KEPT_ON_CLEAR\);/,
+      'url.clearAll([], KEPT_ON_CLEAR);\n    listFilters.reset();',
+    );
+    expect(dao).not.toBe(discontinuationScreenSource);
+    expect(viTriSai(dao)).not.toBeNull();
+    expect(viTriSai(discontinuationScreenSource.replace(/url\.clearAll\(\[\], KEPT_ON_CLEAR\);/, ''))).not.toBeNull();
+    const lech = discontinuationScreenSource.replace(
+      /(useListFilters<[^>]*>\(\{\s*(?:\/\/[^\n]*\n\s*)*prefix:\s*)'sdc'/,
+      "$1'khac'",
+    );
+    expect(lech).not.toBe(discontinuationScreenSource);
+    expect(tienTo(lech).loc).not.toBe(tienTo(lech).url);
   });
 
   it('gieo lỗi: đảo thứ tự hoặc lệch tiền tố thì cổng bắt được', () => {

@@ -44,7 +44,7 @@ export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 
 export type RecordScope =
   /** Records of this resource carry their own team and owner. */
-  | { kind: 'own'; subject: string; ownerField: 'investigatorId' | 'enteredById' }
+  | { kind: 'own'; subject: string; ownerField: 'investigatorId' | 'enteredById' | 'custodyOfficerId' }
   /** A child of another resource's record: it is reached as far as its parent is. */
   | { kind: 'parent'; resource: string };
 
@@ -81,6 +81,34 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
     extras: { reviewAssignment: 'review:WardAssignment', matchSubjects: 'matchSubjects:WardAssignment', intakeDesk: 'intake:WardAssignment' },
     recordScope: { kind: 'own', subject: 'WardAssignment', ownerField: 'enteredById' },
     sensitive: ['matchSubjects:WardAssignment'],
+  },
+  {
+    // Sổ Tạm đình chỉ. Reach is measured on the custody officer ("Cán bộ quản lý hồ sơ") of each entry and on its holding unit.
+    key: 'suspensionEntries',
+    group: 'business',
+    basic: { view: 'read:SuspensionEntry', create: 'write:SuspensionEntry', edit: 'edit:SuspensionEntry', delete: 'delete:SuspensionEntry' },
+    extras: {
+      importEntries: 'import:SuspensionEntry',
+      restoreEntry: 'restore:SuspensionEntry',
+      recordReview: 'recordReview:SuspensionEntry',
+      adjustLimitation: 'adjustLimitation:SuspensionEntry',
+      exportFull: 'exportFull:SuspensionEntry',
+    },
+    recordScope: { kind: 'own', subject: 'SuspensionEntry', ownerField: 'custodyOfficerId' },
+  },
+  {
+    // Sổ Đình chỉ. Reach is measured on the custody officer ("Cán bộ quản lý hồ sơ") of each entry and on its holding unit.
+    key: 'discontinuationEntries',
+    group: 'business',
+    basic: { view: 'read:DiscontinuationEntry', create: 'write:DiscontinuationEntry', edit: 'edit:DiscontinuationEntry', delete: 'delete:DiscontinuationEntry' },
+    extras: {
+      importEntries: 'import:DiscontinuationEntry',
+      restoreEntry: 'restore:DiscontinuationEntry',
+      recordReview: 'recordReview:DiscontinuationEntry',
+      adjustLimitation: 'adjustLimitation:DiscontinuationEntry',
+      exportFull: 'exportFull:DiscontinuationEntry',
+    },
+    recordScope: { kind: 'own', subject: 'DiscontinuationEntry', ownerField: 'custodyOfficerId' },
   },
   {
     key: 'incidents',

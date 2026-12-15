@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { stayCodeMessage } from '@/features/stay-register/errors';
 
 /**
  * v0.67 PR1 T2 — useModalLifecycle hook (Issue I4 from /plan-eng-review).
@@ -30,7 +31,14 @@ export interface UseModalLifecycleResult<TArgs, TPayload = void> {
 }
 
 function extractErrorMessage(e: unknown): string {
-  const err = e as { response?: { data?: { message?: string } }; message?: string };
+  const err = e as {
+    response?: { data?: { message?: string; error?: { code?: string; message?: string } } };
+    message?: string;
+  };
+  // The server wraps a refusal as `{ error: { code, message } }`; a code of the registers has its own words.
+  const refusal = err?.response?.data?.error;
+  const said = (refusal?.code ? stayCodeMessage(refusal.code) : undefined) ?? refusal?.message;
+  if (said) return said;
   if (err?.response?.data?.message) return err.response.data.message;
   if (err?.message) return err.message;
   return 'Lỗi không xác định';

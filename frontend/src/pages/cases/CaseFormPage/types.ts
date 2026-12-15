@@ -381,8 +381,17 @@ export interface TabProps {
   isDraftCodeLoading?: boolean;
   onCaseCodeOverride?: () => void;
   isManualCaseCode?: boolean;
+  /** The record is not saved yet: the status choices leave out the two stay statuses (the register records them). */
+  isCreateMode?: boolean;
   /** Notes shown under fields that were filled from scanned images, by field. */
   ocrNotes?: Record<string, React.ReactNode>;
+  /** The saved case, for the link to its register entry on the cells the register writes; absent while creating. */
+  caseId?: string;
+  /**
+   * Edit form only: a status that enters or leaves Tạm đình chỉ / Đình chỉ is never put on the form (the register
+   * records it). `intercept` returns true when it took the choice over; `slot` is drawn under the select.
+   */
+  statusMove?: { intercept: (status: string) => boolean; slot: React.ReactNode };
 }
 
 export const INITIAL_FORM_DATA: CaseFormData = {

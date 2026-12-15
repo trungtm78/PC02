@@ -1,0 +1,1137 @@
+{
+ "at": "2026-12-15T13:28:20.193Z",
+ "group": "g08",
+ "database": "pc02_uat_so_tdc_x2",
+ "count": {
+  "PASS": 15,
+  "PASS (adapter)": 3
+ },
+ "results": [
+  {
+   "id": "SDC-08-01",
+   "title": "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ: cán bộ\"): ô Có làm được, ô Không bị từ chối",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "cb1: the list shows a record of the unit",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: the detail and its history open",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: adds an entry by hand, said in words",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: edits it",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: deletes an unlinked entry of which they are the custody officer",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: archives an ended entry, said in words",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: takes it out of the archive",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: restores a suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: takes the restoration back",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: records that the limitation has run out",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: takes that record back",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: restores an entry with no record by creating one",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: records a review",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: attaches an entry to its record",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: merges an entry into the one of the record",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: takes the merge back",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: changes the holding unit inside their reach",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: exports \"Danh sách\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: exports \"Theo mẫu sổ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: no import, import history or full export on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: no manual limitation on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: no \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: no \"Xoá kèm dữ liệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: no settings block of the registers",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: no \"Xoá\" on an entry of T1 that another officer keeps",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1: every direct command of the \"Không\" cells is refused (10 commands)",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing changed after the refused commands",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:28:55.030Z"
+  },
+  {
+   "id": "SDC-08-02",
+   "title": "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởng\")",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1: the list shows a record of the unit",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: the detail and its history open",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: adds an entry by hand, said in words",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: edits it",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: deletes an unlinked entry of which they are the custody officer",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: archives an ended entry, said in words",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: takes it out of the archive",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: restores a suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: takes the restoration back",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: records that the limitation has run out",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: takes that record back",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: restores an entry with no record by creating one",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: records a review",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: attaches an entry to its record",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: merges an entry into the one of the record",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: takes the merge back",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: changes the holding unit inside their reach",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: exports \"Danh sách\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: exports \"Theo mẫu sổ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: previews an Excel file",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: downloads the error file",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: previews the corrected file",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: imports it",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: reads the import history",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: sets a limitation day by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: is offered \"không áp dụng thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: exports \"Đầy đủ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: deletes an unlinked entry of another officer of the team",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: no \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: no \"Xoá kèm dữ liệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: no settings block of the registers",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: every direct command of the \"Không\" cells is refused (4 commands)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-LECH is still in force, the ended entry whole, the settings unchanged",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:44:13.103Z"
+  },
+  {
+   "id": "SDC-08-03",
+   "title": "Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "ld opens R-DO-1 read only, with no \"Sửa\"",
+     "status": "PASS"
+    },
+    {
+     "name": "ld opens R-T2-1 read only, with no \"Sửa\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the review is recorded with ld as its writer",
+     "status": "PASS"
+    },
+    {
+     "name": "ld downloads \"Danh sách\"",
+     "status": "PASS"
+    },
+    {
+     "name": "ld downloads \"Theo mẫu sổ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "ld downloads \"Đầy đủ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: no add, import or import history on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: no edit, delete or archive on the rows",
+     "status": "PASS"
+    },
+    {
+     "name": "Alt+N and F3 open nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: no restore, attach or delete on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: every direct command of the \"Không\" cells is refused (18 commands)",
+     "status": "PASS"
+    },
+    {
+     "name": "no record changed",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:44:34.552Z"
+  },
+  {
+   "id": "SDC-08-04",
+   "title": "Ma trận quyền, cột Quản trị: mọi thao tác làm được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "qt closes the diverged entry by reconciliation, said in words",
+     "status": "PASS"
+    },
+    {
+     "name": "qt deletes an ended entry with its data",
+     "status": "PASS"
+    },
+    {
+     "name": "qt changes a setting of the registers, said in words",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tình trạng hồ sơ\" is loaded with Kiểm diện, Chưa kiểm diện, Mất",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Kết luận rà soát\" has its four values",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Kết quả giải quyết\" is loaded with values for incidents and for cases",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen \"Danh mục\" lists them",
+     "status": "PASS"
+    },
+    {
+     "name": "qt adds the value \"Đang mượn\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the form offers \"Đang mượn\" at once",
+     "status": "PASS"
+    },
+    {
+     "name": "qt adds an entry for T2",
+     "status": "PASS"
+    },
+    {
+     "name": "qt edits it",
+     "status": "PASS"
+    },
+    {
+     "name": "qt sets its limitation day by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "qt exports \"Đầy đủ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "qt imports a two-row file of T2",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "\"Kết quả giải quyết của sổ\": [{\"name\":\"Khởi tố vụ án\",\"kinds\":[\"INCIDENT\"]},{\"name\":\"Không khởi tố\",\"kinds\":[\"INCIDENT\"]},{\"name\":\"Kết luận điều tra\",\"kinds\":[\"CASE\"]},{\"name\":\"Đình chỉ\",\"kinds\":[\"CASE\"]},{\"name\":\"Đang xác minh\",\"kinds\":[\"INCIDENT\",\"CASE\"]},{\"name\":\"Chuyển nội bộ PC02\",\"kinds\":[\"INCIDENT\",\"CASE\"]}]"
+   ],
+   "at": "2026-12-15T12:46:54.998Z"
+  },
+  {
+   "id": "SDC-08-05",
+   "title": "Ma trận quyền, cột Không có quyền: menu ẩn và mọi route của sổ từ chối",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "/so-tam-dinh-chi: said in Vietnamese that there is no permission, with a way back",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-tam-dinh-chi: no data of the register is shown",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-dinh-chi: said in Vietnamese that there is no permission, with a way back",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-dinh-chi: no data of the register is shown",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-tam-dinh-chi/uat-e-R-DO-1: said in Vietnamese that there is no permission, with a way back",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-tam-dinh-chi/uat-e-R-DO-1: no data of the register is shown",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-tam-dinh-chi?lich_su_nhap=1: said in Vietnamese that there is no permission, with a way back",
+     "status": "PASS"
+    },
+    {
+     "name": "/so-tam-dinh-chi?lich_su_nhap=1: no data of the register is shown",
+     "status": "PASS"
+    },
+    {
+     "name": "the menu has no group of the registers",
+     "status": "PASS"
+    },
+    {
+     "name": "every direct command of kq is refused (17 commands)",
+     "status": "PASS"
+    },
+    {
+     "name": "no answer carries a code, a content or a name",
+     "status": "PASS"
+    },
+    {
+     "name": "a call with no session is refused as not signed in",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:48:42.121Z"
+  },
+  {
+   "id": "SDC-08-06",
+   "title": "Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "searching \"88/QĐ-T2\" does not find R-T2-1",
+     "status": "PASS"
+    },
+    {
+     "name": "searching \"kho hang binh tan\" does not find R-T2-1",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter does not list \"Tổ công tác Số 2\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter does not list \"Trần Thị Hoa\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the export holds no row of T2",
+     "status": "PASS"
+    },
+    {
+     "name": "the box of the source record does not offer the incident of T2",
+     "status": "PASS"
+    },
+    {
+     "name": "the address of R-T2-1 says \"không tìm thấy\", with a way back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "it is not the refusal for a missing permission: the words are those of an entry that does not exist",
+     "status": "PASS"
+    },
+    {
+     "name": "no code and no content of R-T2-1 is told",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Đang hiệu lực\" of cb1 is the number of T1 and T1N",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:49:17.467Z"
+  },
+  {
+   "id": "SDC-08-07",
+   "title": "Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1 finds R-HC",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 does not find R-HC by \"TDC-2026-00175\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 does not find R-HC by \"QĐ-R-HC\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of the kind \"Vụ án\" of cb1 is smaller by exactly the restricted entries cb1 cannot read",
+     "status": "PASS"
+    },
+    {
+     "name": "the export of cb1 has no R-HC",
+     "status": "PASS"
+    },
+    {
+     "name": "the address of R-HC says \"không tìm thấy\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the review command of cb1 is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HC has no new review",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:49:41.546Z"
+  },
+  {
+   "id": "SDC-08-08",
+   "title": "Ba mẫu quyền dựng sẵn có ở màn Phân quyền; gán cho tổ thì thành viên có đúng quyền; Tra cứu quyền giải thích được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the templates \"Sổ: cán bộ\", \"Sổ: tổ trưởng\" and the leadership one are offered",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen has the two resources \"Sổ TĐC\" and \"Sổ ĐC\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the leadership template views both registers",
+     "status": "PASS"
+    },
+    {
+     "name": "before saving, the screen names what the team loses, and the register rights are not among them",
+     "status": "PASS"
+    },
+    {
+     "name": "qt gives the template \"Sổ: cán bộ\" to T10 on the screen",
+     "status": "PASS"
+    },
+    {
+     "name": "the lookup of kq says where the view of \"Sổ TĐC\" comes from",
+     "status": "PASS"
+    },
+    {
+     "name": "kq sees both registers in the menu",
+     "status": "PASS"
+    },
+    {
+     "name": "kq has no \"Nhập từ Excel\"",
+     "status": "PASS"
+    },
+    {
+     "name": "kq adds an entry by hand for T10",
+     "status": "PASS"
+    },
+    {
+     "name": "before taking the template away, the screen names what the team loses, the register rights among them",
+     "status": "PASS"
+    },
+    {
+     "name": "qt takes the template away from T10 on the screen",
+     "status": "PASS"
+    },
+    {
+     "name": "kq has lost the menu and is refused in words",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry kq made is still there for qt",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "after the team gets \"Sổ: cán bộ\" as its member template, kq is refused the list of Vụ việc (HTTP 403): the register template replaces what the role gave, and a team holds one member template only"
+   ],
+   "at": "2026-12-15T12:50:08.639Z"
+  },
+  {
+   "id": "SDC-08-09",
+   "title": "Bốn mức phạm vi xem: Chỉ của mình, Đúng tổ, Cả tổ, Toàn bộ",
+   "status": "PASS (adapter)",
+   "adapter": "ht reads every incident and case (BR-18) through a second team that grants nothing of the register",
+   "checks": [
+    {
+     "name": "Chỉ của mình: ht sees exactly R-HT",
+     "status": "PASS"
+    },
+    {
+     "name": "Chỉ của mình: the total line is the number of entries ht keeps",
+     "status": "PASS"
+    },
+    {
+     "name": "Chỉ của mình: the lookup of ht says that level",
+     "status": "PASS"
+    },
+    {
+     "name": "Đúng tổ: ht sees exactly R-HT, bản ghi của cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "Đúng tổ: the lookup of ht says that level",
+     "status": "PASS"
+    },
+    {
+     "name": "Cả tổ: ht sees exactly R-HT, bản ghi của cb1, R-T1N",
+     "status": "PASS"
+    },
+    {
+     "name": "Cả tổ: the lookup of ht says that level",
+     "status": "PASS"
+    },
+    {
+     "name": "Toàn bộ: ht sees exactly R-HT, bản ghi của cb1, R-T1N, R-T2-1, R-KHONG-TO",
+     "status": "PASS"
+    },
+    {
+     "name": "Toàn bộ: the lookup of ht says that level",
+     "status": "PASS"
+    },
+    {
+     "name": "the totals grow from level to level",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:52:10.566Z"
+  },
+  {
+   "id": "SDC-08-10",
+   "title": "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition of the audit chain: an Excel run",
+     "status": "PASS"
+    },
+    {
+     "name": "the refused command is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"tạo\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"sửa\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"ghi nhận rà soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"sửa tay thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"gắn hồ sơ gốc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"gộp\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"bỏ gộp\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"khôi phục lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"nhập Excel\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"xuất Đầy đủ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for \"xoá\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one line for the changed setting, by qt",
+     "status": "PASS"
+    },
+    {
+     "name": "no line of the trail carries the content or a name of an accused",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit screen says the operations in words, not codes",
+     "status": "PASS"
+    },
+    {
+     "name": "the search of the audit screen finds no line with the two markers",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported trail holds neither marker",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:52:31.163Z"
+  },
+  {
+   "id": "SDC-08-11",
+   "title": "Dữ liệu sai bị máy chủ từ chối và giao diện nói bằng lời cạnh đúng ô",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "lượt 1: ngày QĐ ngày mai: not saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 1: ngày QĐ ngày mai: said in Vietnamese beside the field, with no code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 1: ngày QĐ ngày mai: the other cells keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 2: ngày QĐ trước ngày tiếp nhận: not saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 2: ngày QĐ trước ngày tiếp nhận: said in Vietnamese beside the field, with no code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 2: ngày QĐ trước ngày tiếp nhận: the other cells keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 3: ngày xảy ra sau ngày tiếp nhận: not saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 3: ngày xảy ra sau ngày tiếp nhận: said in Vietnamese beside the field, with no code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 3: ngày xảy ra sau ngày tiếp nhận: the other cells keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4: năm sinh 1899: not saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4: năm sinh 1899: said in Vietnamese beside the field, with no code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4: năm sinh 1899: the other cells keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4d: năm sinh 2027: not saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4d: năm sinh 2027: said in Vietnamese beside the field, with no code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4d: năm sinh 2027: the other cells keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 5: a decision number of 51 characters is not stored whole",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 5: said beside the field that the number is too long",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 1b: ngày QĐ hôm nay: saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 2b: ngày QĐ bằng ngày tiếp nhận: saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 3b: ngày xảy ra bằng ngày tiếp nhận: saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4b: năm sinh 1900: saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4c: năm sinh 2026: saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 5b: số QĐ 50 ký tự: saved",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 1 sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 2 sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 3 sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4 sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 4d sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 5 sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt 6 sent directly: refused with a code",
+     "status": "PASS"
+    },
+    {
+     "name": "no entry was made by the direct commands",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:53:34.735Z"
+  },
+  {
+   "id": "SDC-08-12",
+   "title": "Mọi ô chọn ở các màn và hộp thoại mới là ô gõ-để-tìm",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "every choice box of the new screens and dialogs is a type-to-search box",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "S-07: no button stay-recognise-expiry on R-DO-1"
+   ],
+   "at": "2026-12-15T12:54:51.562Z"
+  },
+  {
+   "id": "SDC-08-14",
+   "title": "Công tắc của sổ tắt: menu và route không dùng được, nhưng tạm đình chỉ Vụ việc vẫn tạo bản ghi",
+   "status": "PASS (adapter)",
+   "adapter": "the switch \"stay-register\" was turned in the database: the product has no screen and no command for feature switches",
+   "checks": [
+    {
+     "name": "switched off: cb1 has no menu group of the registers",
+     "status": "PASS"
+    },
+    {
+     "name": "switched off: the address says so in Vietnamese with a way back",
+     "status": "PASS"
+    },
+    {
+     "name": "switched off: the direct command is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "switched off: the suspension is saved and makes its entry",
+     "status": "PASS"
+    },
+    {
+     "name": "switched off: the message names the register code but offers no link",
+     "status": "PASS"
+    },
+    {
+     "name": "switched off: the form of the incident has no band to the register",
+     "status": "PASS"
+    },
+    {
+     "name": "switched on again: exactly one entry in force, with the decision and the status before",
+     "status": "PASS"
+    },
+    {
+     "name": "the list finds it by the code of the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the form of the incident now has the band",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:55:10.207Z"
+  },
+  {
+   "id": "SDC-08-15",
+   "title": "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the new form of the discontinuation register has the kind \"Vụ án\" only",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct command is refused, saying that the register takes cases only",
+     "status": "PASS"
+    },
+    {
+     "name": "the import of the discontinuation register offers the sheet \"Vụ án ĐC\" only",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview with the incident sheet is refused in words",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register holds what it held, and no incident",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:55:16.868Z"
+  },
+  {
+   "id": "SDC-08-16",
+   "title": "Rời form đang sửa dở có hỏi lại",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the menu item asks before leaving",
+     "status": "PASS"
+    },
+    {
+     "name": "the back button asks before leaving",
+     "status": "PASS"
+    },
+    {
+     "name": "a reload or a closed tab asks before losing the text",
+     "status": "PASS"
+    },
+    {
+     "name": "after saving, leaving asks nothing",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T12:55:30.535Z"
+  },
+  {
+   "id": "SDC-08-17",
+   "title": "Hết phiên giữa chừng: sau khi đăng nhập lại người dùng về đúng bản ghi đang mở",
+   "status": "PASS (adapter)",
+   "adapter": "the tab \"Lịch sử\" sent no request (read with the form): the server was asked by recording a review",
+   "checks": [
+    {
+     "name": "the person is told that the session has ended and is brought to the sign-in",
+     "status": "PASS"
+    },
+    {
+     "name": "no blank page",
+     "status": "PASS"
+    },
+    {
+     "name": "after signing in again the form of R-DO-1 is open",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T13:26:08.350Z"
+  },
+  {
+   "id": "SDC-08-18",
+   "title": "Tải lại trang ở bước xem trước nhập: phải chọn tệp lại và được báo rõ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "F-300 is previewed and not yet confirmed",
+     "status": "PASS"
+    },
+    {
+     "name": "after the reload the preview is gone",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen says that the preview was lost and the file must be chosen again",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing was written, no import run made",
+     "status": "PASS"
+    },
+    {
+     "name": "the import history has no new run",
+     "status": "PASS"
+    },
+    {
+     "name": "chosen again, the file is previewed and imported",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T13:26:41.894Z"
+  },
+  {
+   "id": "SDC-08-19",
+   "title": "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: the run L-HC has three entries",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: the entry is attached to the restricted case",
+     "status": "PASS"
+    },
+    {
+     "name": "ld finds the entry by its decision number",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 finds it neither by the number nor by the code",
+     "status": "PASS"
+    },
+    {
+     "name": "for one unit, the total lines differ by exactly the cases each cannot read",
+     "status": "PASS"
+    },
+    {
+     "name": "and so does the card \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "stay-export-list: no row carries the decision number",
+     "status": "PASS"
+    },
+    {
+     "name": "stay-export-layout: no row carries the decision number",
+     "status": "PASS"
+    },
+    {
+     "name": "stay-export-full: no row carries the decision number",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Thêm từ Vụ án\" does not offer the restricted case",
+     "status": "PASS"
+    },
+    {
+     "name": "the run L-HC is in the import history",
+     "status": "PASS"
+    },
+    {
+     "name": "the run shows the two ordinary entries only",
+     "status": "PASS"
+    },
+    {
+     "name": "the address of the entry says \"không tìm thấy\" and tells nothing of it",
+     "status": "PASS"
+    },
+    {
+     "name": "its history is \"not found\" to the direct command",
+     "status": "PASS"
+    },
+    {
+     "name": "the duplicate line says only \"trùng với một bản ghi anh/chị không xem được\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and offers only \"Bỏ qua\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the alert job ran",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 gets no bell about the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 gets no bell about the entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "ld (all teams): total 189, tab 189; tt1 (T1 tree): total 18, tab 18; restricted entries of T1 tt1 cannot read: 2",
+    "alert job: RESULT {\"skipped\":false,\"levelChanges\":3,\"items\":3,\"marks\":2,\"notifications\":2}\n"
+   ],
+   "at": "2026-12-15T13:28:16.325Z"
+  }
+ ]
+}

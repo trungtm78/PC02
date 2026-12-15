@@ -30,6 +30,18 @@ describe('authStore', () => {
     localStorage.clear();
   });
 
+  describe('clearTokens forgets what a screen kept for the person in this tab', () => {
+    it('drops where the register lists were, and nothing else of the tab', () => {
+      sessionStorage.setItem('stay-register:list-search:SUSPENSION', '?stdc_loai=CASE');
+      sessionStorage.setItem('stay-register:list-search:DISCONTINUATION', '?x=1');
+      sessionStorage.setItem('unrelated', 'kept');
+      authStore.clearTokens();
+      expect(sessionStorage.getItem('stay-register:list-search:SUSPENSION')).toBeNull();
+      expect(sessionStorage.getItem('stay-register:list-search:DISCONTINUATION')).toBeNull();
+      expect(sessionStorage.getItem('unrelated')).toBe('kept');
+    });
+  });
+
   describe('setTokens / getAccessToken / getRefreshToken', () => {
     it('stores access in sessionStorage and refresh in localStorage', () => {
       authStore.setTokens('A', 'R');

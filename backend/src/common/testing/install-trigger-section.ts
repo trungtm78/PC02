@@ -17,10 +17,20 @@ const INSTALL_LOCK = 7226002;
  * CREATE TRIGGER takes an exclusive lock on tables other specs are writing to, and they deadlock. So the triggers
  * are installed ONCE per content: a fingerprint of the SQL is kept as the comment of `markerFunction` (a function
  * that section creates); when it matches, nothing is executed at all.
+ *
+ * `marker` set to '' installs the whole file: a generated search migration has no marker and is idempotent as a whole.
  */
-export async function installTriggerSection(pg: Client, migration: string, markerFunction: string): Promise<void> {
-  const sql = readFileSync(join(__dirname, '../../../prisma/migrations', migration, 'migration.sql'), 'utf8');
-  const at = sql.indexOf(MARKER);
+export async function installTriggerSection(
+  pg: Client,
+  migration: string,
+  markerFunction: string,
+  marker = MARKER,
+): Promise<void> {
+  const sql = readFileSync(
+    join(__dirname, '../../../prisma/migrations', migration, 'migration.sql'),
+    'utf8',
+  );
+  const at = sql.indexOf(marker);
   if (at < 0) throw new Error(`${migration} lost its TRIGGER-SECTION marker`);
   const section = sql.slice(at);
   const fingerprint = `trigger-section:${createHash('sha256').update(section).digest('hex').slice(0, 32)}`;
@@ -36,7 +46,9 @@ export async function installTriggerSection(pg: Client, migration: string, marke
     if (installed.rows[0]?.comment === fingerprint) return;
     await pg.query(section);
     // The name comes from the spec itself, never from input; it is quoted as an identifier all the same.
-    await pg.query(`COMMENT ON FUNCTION "${markerFunction.replace(/"/g, '""')}"() IS '${fingerprint}'`);
+    await pg.query(
+      `COMMENT ON FUNCTION "${markerFunction.replace(/"/g, '""')}"() IS '${fingerprint}'`,
+    );
   } finally {
     await pg.query('SELECT pg_advisory_unlock($1)', [INSTALL_LOCK]);
   }

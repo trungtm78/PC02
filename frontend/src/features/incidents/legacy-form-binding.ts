@@ -79,6 +79,9 @@ const CO_COT_RIENG: Readonly<Partial<Record<CaseFieldPath, keyof IncidentFormDat
   lyDoKhongKhoiTo: 'lyDoKhongKhoiTo',
   tdcKhacPhucBienBan: 'tdcKhacPhucBienBan',
   tdcKhacPhucLyDoBienPhap: 'tdcKhacPhucLyDoBienPhap',
+  // Hai cột của sổ TĐC/ĐC (AC-26, BR-22). Trước đây về `legacyExtra` (metadata) — sổ không đọc được từ đó.
+  capDoToiPham: 'capDoToiPham',
+  ngayXayRa: 'ngayXayRa', // hệ cũ: ngay_xay_ra
 
   // ── Đổi tên, tra từ `buildIncident` ──────────────────────────────────────────────────
   nguonDon: 'chuyenTuDonVi', // nguon_don

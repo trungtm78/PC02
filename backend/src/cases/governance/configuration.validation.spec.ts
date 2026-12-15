@@ -31,6 +31,51 @@ describe('CG06 rules and runtime typed field schemas', () => {
       }),
     ).toThrow();
   });
+  it('takes RESTORE_DISCONTINUED into a rule only with a reviewed calculation of the RESTORED phase, as RESTORE_SUSPENDED (AC-36)', () => {
+    const restoredEffect = {
+      mode: 'CALCULATE',
+      algorithm: 'CIVIL_PERIOD',
+      version: 1,
+      phase: 'RESTORED',
+      anchors: { restoration: 'payload.deadlineFacts.restoration' },
+      gravityPath: 'payload.deadlineFacts.gravity',
+      durations: [{ gravity: 'IT_NGHIEM_TRONG', value: 1, unit: 'MONTHS' }],
+      calendar: {
+        id: 'synthetic-calendar',
+        version: '1',
+        effectiveFrom: '2026-01-01',
+        effectiveTo: '2030-01-01',
+        weekendDays: [0, 6],
+        nonworkingDates: [],
+        workingOverrides: [],
+        sourceReferenceIds: ['synthetic-law'],
+      },
+      sourceReferenceIds: ['synthetic-law'],
+    };
+    const rule = (deadlineEffect: unknown) => ({
+      actions: [
+        {
+          code: 'RESTORE_DISCONTINUED',
+          legalSources: [{ ...source, id: 'synthetic-law' }],
+          ...(deadlineEffect === undefined ? {} : { deadlineEffect }),
+        },
+      ],
+    });
+    expect(() => validateRuleDefinition(rule(restoredEffect))).not.toThrow();
+    // No effect at all is refused before the phase is even read.
+    expect(() => validateRuleDefinition(rule(undefined))).toThrow();
+    for (const wrong of [
+      { mode: 'PRESERVE' },
+      {
+        ...restoredEffect,
+        phase: 'INITIAL',
+        anchors: { initiation: 'payload.deadlineFacts.initiation' },
+      },
+    ])
+      expect(() => validateRuleDefinition(rule(wrong))).toThrow(
+        'New investigation phase requires reviewed actual deadline effect',
+      );
+  });
   it('rejects source reference lacking specific provision/effective date', () => {
     for (const key of Object.keys(source))
       expect(() =>
@@ -93,5 +138,22 @@ describe('CG06 rules and runtime typed field schemas', () => {
         ],
       }),
     ).toThrow();
+  });
+});
+
+describe('a rule naming DISCONTINUE_SUSPENDED (AC-112, BR-42)', () => {
+  it('is taken without a calculated deadline: a discontinuation brings the case back to no investigation phase', () => {
+    for (const deadlineEffect of [undefined, { mode: 'PRESERVE' }])
+      expect(() =>
+        validateRuleDefinition({
+          actions: [
+            {
+              code: 'DISCONTINUE_SUSPENDED',
+              legalSources: [source],
+              ...(deadlineEffect ? { deadlineEffect } : {}),
+            },
+          ],
+        }),
+      ).not.toThrow();
   });
 });

@@ -3,6 +3,7 @@ import { CreateCaseDto } from './create-case.dto';
 import {
   IsArray,
   IsBoolean,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -17,6 +18,32 @@ export class UpdateCaseDto extends PartialType(CreateCaseDto, {
   @IsOptional()
   @IsNgayThat({ message: 'expectedUpdatedAt không đúng định dạng ISO 8601' })
   expectedUpdatedAt?: string;
+
+  /**
+   * The decision cells of this edit were typed now in a dialog that starts empty (the stay dialog of the case screen,
+   * plan Task 44): they are this decision's, not told apart from an earlier one by the per-cell rule. Never written.
+   */
+  @IsOptional()
+  @IsBoolean()
+  decisionTypedNow?: boolean;
+
+  /**
+   * The register's own cells of the entry this edit opens (AC-28): the group `payload.register` of a legal action,
+   * read by the same rule (`registerGroup`), without the reasons, which the edit sends as `lyDoTamDinhChiVuAn`.
+   * Refused with an edit that opens no entry.
+   */
+  @IsOptional()
+  @IsObject()
+  register?: Record<string, unknown>;
+
+  /**
+   * The legal basis of the discontinuation this edit states (L2). No column of the case holds it: the entry of the
+   * discontinuation register this edit opens does. The stay dialog (`decisionTypedNow`) must state it.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  canCuDinhChiVuAn?: string;
 
   // v0.37.2.6 — TAM_DINH_CHI fields (BLTTHS Điều 229).
   // Service code casts dto to Record to access these; declaring them properly

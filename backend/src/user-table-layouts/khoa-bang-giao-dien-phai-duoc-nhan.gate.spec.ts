@@ -19,13 +19,39 @@ const GOC = path.resolve(__dirname, '../../..', 'frontend', 'src');
 /** A call of either hook, with an optional generic argument list, up to the opening parenthesis. */
 const LOI_GOI = /\buse(?:BoCucCot|MatDoDong)\s*(?:<[^>()]*>)?\(/g;
 /** The same call when its first argument is a plain string literal. */
-const GOI_HANG = /\buse(?:BoCucCot|MatDoDong)\s*(?:<[^>()]*>)?\(\s*(['"])([^'"`$\\]+)\1/g;
+const GOI_HANG =
+  /\buse(?:BoCucCot|MatDoDong)\s*(?:<[^>()]*>)?\(\s*(['"])([^'"`$\\]+)\1/g;
 
-export function quetKhoaBang(chu: string): { khoa: string[]; khongPhaiHang: number } {
-  const khoa = [...chu.matchAll(GOI_HANG)].map((m) => m[2]);
+/**
+ * The register lists share one view, which calls the hooks with `screen.layoutKey`: the key itself is the
+ * `layoutKey` each screen declares. Those declarations are read instead, and every one must be a literal
+ * (the `layoutKey: string;` of the type is not a declaration of a key).
+ */
+const GOI_QUA_MAN =
+  /\buse(?:BoCucCot|MatDoDong)\s*(?:<[^>()]*>)?\(\s*screen\.layoutKey\b/g;
+const KHAI_KHOA = /\blayoutKey\s*:(?!\s*string\s*;)/g;
+const KHAI_KHOA_HANG = /\blayoutKey\s*:\s*(['"])([^'"`$\\]+)\1/g;
+
+export function quetKhoaBang(chu: string): {
+  khoa: string[];
+  khongPhaiHang: number;
+} {
+  const goiHang = [...chu.matchAll(GOI_HANG)].map((m) => m[2]);
+  const khaiHang = [...chu.matchAll(KHAI_KHOA_HANG)].map((m) => m[2]);
+  const khaiKhongHang = [...chu.matchAll(KHAI_KHOA)].length - khaiHang.length;
+  const khoa = [...goiHang, ...khaiHang];
   // Declarations (`function useMatDoDong(tableKey: string)`) are not calls.
-  const goi = [...chu.matchAll(LOI_GOI)].filter((m) => !/\bfunction\s+$/.test(chu.slice(Math.max(0, (m.index ?? 0) - 12), m.index)));
-  return { khoa, khongPhaiHang: goi.length - khoa.length };
+  const goi = [...chu.matchAll(LOI_GOI)].filter(
+    (m) =>
+      !/\bfunction\s+$/.test(
+        chu.slice(Math.max(0, (m.index ?? 0) - 12), m.index),
+      ),
+  );
+  const quaMan = [...chu.matchAll(GOI_QUA_MAN)].length;
+  return {
+    khoa,
+    khongPhaiHang: goi.length - goiHang.length - quaMan + khaiKhongHang,
+  };
 }
 
 function tepNguon(dir: string): string[] {
@@ -35,7 +61,11 @@ function tepNguon(dir: string): string[] {
     if (e.isDirectory()) {
       if (e.name === 'node_modules' || e.name === '__tests__') continue;
       ra.push(...tepNguon(p));
-    } else if (/\.(ts|tsx)$/.test(e.name) && !/\.(test|spec)\./.test(e.name) && !/\.d\.ts$/.test(e.name)) {
+    } else if (
+      /\.(ts|tsx)$/.test(e.name) &&
+      !/\.(test|spec)\./.test(e.name) &&
+      !/\.d\.ts$/.test(e.name)
+    ) {
       ra.push(p);
     }
   }
@@ -61,18 +91,46 @@ function duyetFrontend(): { dung: Dung[]; khongPhaiHang: string[] } {
 
 describe('the scanner itself (a gate that cannot go red proves nothing)', () => {
   it('reads literal keys, with or without a generic argument', () => {
-    expect(quetKhoaBang(`const a = useBoCucCot('cases', columns); const [m, d] = useMatDoDong("utdt");`).khoa).toEqual(['cases', 'utdt']);
-    expect(quetKhoaBang(`useBoCucCot<Row>('petitions', cols)`).khoa).toEqual(['petitions']);
+    expect(
+      quetKhoaBang(
+        `const a = useBoCucCot('cases', columns); const [m, d] = useMatDoDong("utdt");`,
+      ).khoa,
+    ).toEqual(['cases', 'utdt']);
+    expect(quetKhoaBang(`useBoCucCot<Row>('petitions', cols)`).khoa).toEqual([
+      'petitions',
+    ]);
   });
 
   it('flags a variable key, a template string and a call with no literal', () => {
     expect(quetKhoaBang(`useBoCucCot(key, columns)`).khongPhaiHang).toBe(1);
     expect(quetKhoaBang('useMatDoDong(`x-${id}`)').khongPhaiHang).toBe(1);
-    expect(quetKhoaBang(`useBoCucCot(TABLE_KEY, c); useMatDoDong('ok')`).khongPhaiHang).toBe(1);
+    expect(
+      quetKhoaBang(`useBoCucCot(TABLE_KEY, c); useMatDoDong('ok')`)
+        .khongPhaiHang,
+    ).toBe(1);
+  });
+
+  it('reads the key a screen of a register declares, and flags one that is not a literal', () => {
+    expect(
+      quetKhoaBang(`layoutKey: string; useBoCucCot(screen.layoutKey, c)`),
+    ).toEqual({ khoa: [], khongPhaiHang: 0 });
+    expect(
+      quetKhoaBang(`const SCREEN = { layoutKey: 'stay-x', y: 1 };`),
+    ).toEqual({ khoa: ['stay-x'], khongPhaiHang: 0 });
+    expect(
+      quetKhoaBang(`const SCREEN = { layoutKey: KEY };`).khongPhaiHang,
+    ).toBe(1);
+    expect(quetKhoaBang(`useBoCucCot(other.layoutKey, c)`).khongPhaiHang).toBe(
+      1,
+    );
   });
 
   it('does not mistake the hook declaration for a call', () => {
-    expect(quetKhoaBang(`export function useMatDoDong(tableKey: string): [MatDo] { return x; }`)).toEqual({ khoa: [], khongPhaiHang: 0 });
+    expect(
+      quetKhoaBang(
+        `export function useMatDoDong(tableKey: string): [MatDo] { return x; }`,
+      ),
+    ).toEqual({ khoa: [], khongPhaiHang: 0 });
   });
 });
 
@@ -81,7 +139,14 @@ describe('every table key used by the frontend is accepted by the server', () =>
 
   it('the scan sees the known screens (a scan that sees nothing proves nothing)', () => {
     const khoa = new Set(dung.map((d) => d.khoa));
-    for (const k of ['petitions', 'incidents', 'cases', 'comprehensive', 'utdt']) expect(khoa.has(k)).toBe(true);
+    for (const k of [
+      'petitions',
+      'incidents',
+      'cases',
+      'comprehensive',
+      'utdt',
+    ])
+      expect(khoa.has(k)).toBe(true);
     expect(dung.length).toBeGreaterThanOrEqual(10);
   });
 
@@ -89,10 +154,17 @@ describe('every table key used by the frontend is accepted by the server', () =>
     expect(khongPhaiHang).toEqual([]);
   });
 
-  it.each([...new Set(dung.map((d) => d.khoa))])('"%s" is in BANG_HOP_LE', (khoa) => {
-    const tep = dung.filter((d) => d.khoa === khoa).map((d) => d.tep);
-    expect({ khoa, trongDanhSach: BANG_HOP_LE.has(khoa), tep }).toEqual({ khoa, trongDanhSach: true, tep });
-  });
+  it.each([...new Set(dung.map((d) => d.khoa))])(
+    '"%s" is in BANG_HOP_LE',
+    (khoa) => {
+      const tep = dung.filter((d) => d.khoa === khoa).map((d) => d.tep);
+      expect({ khoa, trongDanhSach: BANG_HOP_LE.has(khoa), tep }).toEqual({
+        khoa,
+        trongDanhSach: true,
+        tep,
+      });
+    },
+  );
 
   it('the allow-list has no entry the frontend never uses (stale keys hide typos)', () => {
     const dungSet = new Set(dung.map((d) => d.khoa));

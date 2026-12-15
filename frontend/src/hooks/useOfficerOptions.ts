@@ -28,6 +28,50 @@ export interface OfficerOption {
 /** Số cán bộ mỗi lần tải — trần `@Max(500)` của `QueryUsersDto`. */
 const MOI_TRANG = 500;
 
+/** One account as `GET /admin/users` returns it (`GET /stay-register/choices` returns the same shape). */
+export interface OfficerAccount {
+  caseAccessMode?: 'INTERNAL' | 'REPRESENTATION_ONLY';
+  id: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  username?: string | null;
+  teams?: {
+    teamId: string;
+    teamName: string;
+    isLeader?: boolean;
+    laDiaBan?: boolean;
+  }[] | null;
+}
+
+/** Accounts as options of an officer box: labelled by full name, with the user name when two share it, by name. */
+export function toOfficerOptions(users: OfficerAccount[]): OfficerOption[] {
+  // Dùng `hoTen` dùng chung, không chép tay phép ghép: tệp ấy tự nhận là "NƠI DUY NHẤT
+  // quyết định thứ tự HỌ-trước-TÊN-sau", và phép ghép này từng bị chép ở 19 chỗ rồi lệch nhau.
+  const tenHienThi = (u: OfficerAccount) => hoTen(u, undefined) || u.id;
+  // Trùng họ tên (13 cặp trên prod, vd tài khoản cũ + tài khoản `.doi2`) → ghi kèm tên đăng nhập, không thì hai
+  // dòng y hệt và chọn nhầm là lọc ra 0.
+  const soLan = new Map<string, number>();
+  for (const u of users) soLan.set(tenHienThi(u), (soLan.get(tenHienThi(u)) ?? 0) + 1);
+  return users
+    .map((u) => {
+      const nhan = tenHienThi(u);
+      return {
+        ...(u.caseAccessMode && { caseAccessMode: u.caseAccessMode }),
+        value: u.id,
+        label: (soLan.get(nhan) ?? 0) > 1 ? `${nhan} (${u.username ?? u.id})` : nhan,
+        // Máy chủ cũ (trước khi trả tổ) gửi `undefined` — quy về mảng rỗng ngay tại đây để
+        // mọi nơi dùng chỉ gặp MỘT hình, không phải tự đỡ `undefined` từng chỗ.
+        teams: (u.teams ?? []).map((t) => ({
+          teamId: t.teamId,
+          teamName: t.teamName,
+          isLeader: t.isLeader ?? false,
+          laDiaBan: t.laDiaBan ?? false,
+        })),
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, 'vi')) as OfficerOption[];
+}
+
 /**
  * Danh sách cán bộ cho ô lọc "Cán bộ nhập" — bảng lọc theo kiểu hệ cũ.
  *
@@ -50,24 +94,11 @@ export function useOfficerOptions(enabled = true) {
       // ngày 09/09/2026.
       // Tải THEO TRANG tới khi đủ `total` (UAT prod 19/09/2026: 245 tài khoản đang hoạt động mà bản cũ cắt ở 200 →
       // ~45 cán bộ không lọc được). Máy chủ cho tối đa 500 dòng mỗi trang.
-      type NguoiDung = {
-        caseAccessMode?: 'INTERNAL' | 'REPRESENTATION_ONLY';
-        id: string;
-        firstName?: string | null;
-        lastName?: string | null;
-        username?: string | null;
-        teams?: {
-          teamId: string;
-          teamName: string;
-          isLeader?: boolean;
-          laDiaBan?: boolean;
-        }[] | null;
-      };
-      const tatCa: NguoiDung[] = [];
+      const tatCa: OfficerAccount[] = [];
       const daCo = new Set<string>();
       for (let offset = 0; ; offset += MOI_TRANG) {
         const res = await api.get('/admin/users', { params: { limit: MOI_TRANG, offset, status: 'active' } });
-        const than = res.data as NguoiDung[] | { data?: NguoiDung[]; total?: number } | undefined;
+        const than = res.data as OfficerAccount[] | { data?: OfficerAccount[]; total?: number } | undefined;
         const trang = Array.isArray(than) ? than : (than?.data ?? []);
         // Máy chủ sắp theo `createdAt` không khoá phụ → một người có thể lặp giữa hai trang: loại trùng theo id.
         for (const u of trang) {
@@ -79,31 +110,7 @@ export function useOfficerOptions(enabled = true) {
         if (trang.length < MOI_TRANG || tatCa.length >= tong) break;
       }
 
-      // Dùng `hoTen` dùng chung, không chép tay phép ghép: tệp ấy tự nhận là "NƠI DUY NHẤT
-      // quyết định thứ tự HỌ-trước-TÊN-sau", và phép ghép này từng bị chép ở 19 chỗ rồi lệch nhau.
-      const tenHienThi = (u: NguoiDung) => hoTen(u, undefined) || u.id;
-      // Trùng họ tên (13 cặp trên prod, vd tài khoản cũ + tài khoản `.doi2`) → ghi kèm tên đăng nhập, không thì hai
-      // dòng y hệt và chọn nhầm là lọc ra 0.
-      const soLan = new Map<string, number>();
-      for (const u of tatCa) soLan.set(tenHienThi(u), (soLan.get(tenHienThi(u)) ?? 0) + 1);
-      return tatCa
-        .map((u) => {
-          const nhan = tenHienThi(u);
-          return {
-            ...(u.caseAccessMode && { caseAccessMode: u.caseAccessMode }),
-            value: u.id,
-            label: (soLan.get(nhan) ?? 0) > 1 ? `${nhan} (${u.username ?? u.id})` : nhan,
-            // Máy chủ cũ (trước khi trả tổ) gửi `undefined` — quy về mảng rỗng ngay tại đây để
-            // mọi nơi dùng chỉ gặp MỘT hình, không phải tự đỡ `undefined` từng chỗ.
-            teams: (u.teams ?? []).map((t) => ({
-              teamId: t.teamId,
-              teamName: t.teamName,
-              isLeader: t.isLeader ?? false,
-              laDiaBan: t.laDiaBan ?? false,
-            })),
-          };
-        })
-        .sort((a, b) => a.label.localeCompare(b.label, 'vi')) as OfficerOption[];
+      return toOfficerOptions(tatCa);
     },
     enabled,
     staleTime: 10 * 60 * 1000,

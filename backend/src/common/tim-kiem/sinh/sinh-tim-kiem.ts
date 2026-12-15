@@ -69,6 +69,13 @@ export interface TruongTimKiem {
   modelDich?: string;
   cotDich?: string;
   cotNguonDich?: readonly string[];
+  /** Kind `quan-he`: the relation is to-MANY (an entry and its accused): filtered with `some` instead of `is`. */
+  nhieu?: boolean;
+  /**
+   * Kind `ngay`: the column is a calendar day (`@db.Date`), not an instant. It is compared by UTC days; the
+   * Vietnam-time range of an instant would be cut to UTC dates and find the day before the one typed.
+   */
+  chiNgay?: boolean;
   /**
    * Kiểu `chon`: giá trị được nhận (vd mã enum). Giá trị lạ trả 400 thay vì để Prisma ném 500.
    * Chỉ dùng phía máy chủ — bộ sinh không xuất ra giao diện.

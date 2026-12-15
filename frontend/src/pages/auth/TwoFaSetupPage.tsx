@@ -17,6 +17,7 @@ import { AlertCircle, Copy, Check, ShieldCheck } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { authStore } from '@/stores/auth.store';
+import { afterSignInPath } from '@/lib/returnPath';
 import logoCA from '@/assets/logo-cong-an.png';
 
 export default function TwoFaSetupPage() {
@@ -69,7 +70,7 @@ export default function TwoFaSetupPage() {
         return;
       }
       authStore.setTokens(data.accessToken, data.refreshToken);
-      navigate('/dashboard', { replace: true });
+      navigate(afterSignInPath(), { replace: true });
     },
   });
 

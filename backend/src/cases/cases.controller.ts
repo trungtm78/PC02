@@ -391,6 +391,17 @@ export class CasesController {
     );
   }
 
+  // GET /api/v1/cases/:id/stay-restore-block — why the case offers no "Phục hồi" (BR-32)
+  @Get(':id/stay-restore-block')
+  @RequirePermissions({ action: 'read', subject: 'Case' })
+  stayRestoreBlock(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: ScopedRequest,
+  ) {
+    return this.casesService.stayRestoreBlock(id, req.dataScope, user.id);
+  }
+
   // POST /api/v1/cases — Tạo vụ án mới
   @Post()
   @RequirePermissions({ action: 'write', subject: 'Case' })

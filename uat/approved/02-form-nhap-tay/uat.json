@@ -1,0 +1,771 @@
+{
+  "feature": "so-tam-dinh-chi-dinh-chi/02-form-nhap-tay",
+  "title": "Form bản ghi và nhập tay",
+  "generated_at": "2026-12-11",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 16,
+  "test_cases": [
+    {
+      "tc_id": "SDC-02-01",
+      "title": "Form có ba chế độ với tiêu đề đúng cho từng sổ",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02, S-04",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-11",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-11, AC-12; L3; L11",
+      "catches_bug": "Form Sổ ĐC dùng nguyên tiêu đề của Sổ TĐC, hoặc chế độ Chi tiết vẫn cho gõ.",
+      "coverage_ids": [
+        "AC-11",
+        "AC-12"
+      ],
+      "ac": [
+        "AC-11",
+        "AC-12"
+      ],
+      "quality_rules": [
+        "QR-29",
+        "QR-12",
+        "QR-17"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu.",
+      "test_data": "R-TAY-1 (Sổ TĐC), R-DC-1 (Sổ ĐC).",
+      "steps": "1. Đăng nhập tt1. Ở Sổ tạm đình chỉ bấm \"+ Tạo mới\".\n2. Quay lại, mở R-TAY-1 ở chế độ Chi tiết.\n3. Bấm \"Sửa\".\n4. Sang Sổ đình chỉ, lặp lại ba bước trên với R-DC-1.",
+      "expected": "- Tiêu đề lần lượt: \"Thêm mới bản ghi sổ tạm đình chỉ\", \"Chi tiết bản ghi sổ tạm đình chỉ\", \"Cập nhật bản ghi sổ tạm đình chỉ\"; ở Sổ ĐC thay bằng \"… sổ đình chỉ\".\n- Mỗi chế độ có thanh nút ở trên và ở dưới với cùng các nút.\n- Chế độ Chi tiết: mọi ô chỉ đọc, có dải \"Đang xem, bấm Sửa để thay đổi\"; bấm Sửa thì các ô mở ra.\n- Mọi chế độ đều có đường về danh sách (QR-12).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-29, QR-12, QR-17.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02, S-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-02",
+      "title": "Phím tắt của form và khung lỗi tổng đưa người dùng tới đúng ô sai",
+      "type": "UX",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-11",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-11; L3",
+      "catches_bug": "Khung lỗi tổng không nhảy sang tab chứa ô lỗi nên người dùng không tìm ra ô sai.",
+      "coverage_ids": [
+        "AC-11"
+      ],
+      "ac": [
+        "AC-11"
+      ],
+      "quality_rules": [
+        "QR-18",
+        "QR-11",
+        "QR-04",
+        "QR-15"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập tt1.",
+      "test_data": "Form Thêm mới, loại Vụ việc; chỉ nhập Nội dung = \"Thử phím tắt\".",
+      "steps": "1. Mở form Thêm mới, chọn loại Vụ việc, gõ Nội dung, để trống các ô bắt buộc khác.\n2. Bấm F2.\n3. Bấm vào dòng lỗi thứ hai trong khung lỗi tổng.\n4. Bấm Shift+Enter hai lần.\n5. Bấm Esc; ở hộp hỏi chọn ở lại.\n6. Bấm F8.\n7. Bấm Esc khi form đã trống.",
+      "expected": "- F2 không lưu; phía trên form hiện khung lỗi tổng liệt kê từng ô thiếu, con trỏ nhảy tới ô lỗi đầu tiên.\n- Bấm một dòng trong khung lỗi đưa tới đúng ô đó, kể cả khi ô nằm ở tab khác.\n- Shift+Enter đưa con trỏ tới ô lỗi kế tiếp, lần hai tới ô sau nữa.\n- Esc khi đã có thay đổi thì hỏi lại trước khi rời; chọn ở lại thì Nội dung đã gõ còn nguyên.\n- F8 làm trống mọi ô đã nhập.\n- Esc khi không có thay đổi thì về danh sách ngay, không hỏi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-18, QR-11, QR-04, QR-15.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-03",
+      "title": "Số tab của form theo loại hồ sơ: Vụ việc bốn tab, Vụ án năm tab",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-12",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-12",
+      "catches_bug": "Tab Bị can hiện cả ở bản ghi Vụ việc.",
+      "coverage_ids": [
+        "AC-12"
+      ],
+      "ac": [
+        "AC-12"
+      ],
+      "quality_rules": [
+        "QR-29"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu.",
+      "test_data": "R-DO-1 (Vụ việc), R-VA-2BC (Vụ án).",
+      "steps": "1. Đăng nhập cb1, mở R-DO-1 ở chế độ Chi tiết, đọc tên các tab.\n2. Mở R-VA-2BC ở chế độ Chi tiết, đọc tên các tab, bấm tab Bị can.\n3. Mở form Thêm mới, chọn loại Vụ việc rồi đổi sang Vụ án.",
+      "expected": "- R-DO-1 có bốn tab: Thông tin chung, Quyết định và căn cứ, Thời hiệu và rà soát, Lịch sử; không có tab Bị can.\n- R-VA-2BC có năm tab, thêm tab Bị can giữa \"Quyết định và căn cứ\" và \"Thời hiệu và rà soát\"; tab Bị can liệt kê 2 bị can.\n- Ở form Thêm mới, tab Bị can chỉ xuất hiện khi loại là Vụ án; đổi loại không xoá các ô chung đã nhập (QR-11).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-29.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-04",
+      "title": "Nhập tay thiếu ô bắt buộc: lỗi hiện cạnh đúng ô, dữ liệu đã nhập còn nguyên",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-13",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-13; BR-27",
+      "catches_bug": "Máy chủ nhận bản ghi nhập tay thiếu ô bắt buộc, hoặc form xoá sạch dữ liệu khi báo lỗi.",
+      "coverage_ids": [
+        "AC-13"
+      ],
+      "ac": [
+        "AC-13"
+      ],
+      "quality_rules": [
+        "QR-18",
+        "QR-11",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1.",
+      "test_data": "Sáu ô bắt buộc: loại hồ sơ, điều luật, nội dung, số QĐ, ngày QĐ, đơn vị lưu giữ. Bộ giá trị đủ: Vụ việc; một điều luật trong danh mục; Nội dung \"Trộm cắp xe máy tại hẻm 12\"; số QĐ \"105/QĐ\"; ngày QĐ 02/06/2026; đơn vị T1; ghi chú \"sổ giấy quyển 3\".",
+      "steps": "1. Mở form Thêm mới, nhìn nhãn các ô trước khi gõ gì.\n2. Lặp sáu lần: nhập đủ bộ giá trị trừ đúng một ô bắt buộc, bấm F2, đọc kết quả, rồi F8 làm trống.\n3. Lần cuối: để trống cả số QĐ và ngày QĐ, bấm F2; sau đó nhập hai ô còn thiếu và bấm F2.",
+      "expected": "- Sáu ô bắt buộc có dấu * ngay từ đầu; các ô khác (cán bộ quản lý, tình trạng hồ sơ, ghi chú…) không có dấu *.\n- Mỗi lần thiếu một ô: không có bản ghi nào được tạo; lời lỗi bằng tiếng Việt hiện ngay cạnh đúng ô thiếu và trong khung lỗi tổng; các ô đã nhập (kể cả Ghi chú) còn nguyên.\n- Lần cuối: hai lỗi cạnh hai ô; nhập bù rồi F2 thì lưu được, không phải nhập lại ô nào khác.\n- Sau cả lượt, danh sách chỉ có thêm đúng một bản ghi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-18, QR-11, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-05",
+      "title": "Bản ghi mang cờ \"Thiếu thông tin\" lưu được khi chỉ đổi ô khác",
+      "type": "EDGE",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-13",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-13; BR-27",
+      "catches_bug": "Sửa một bản ghi sinh từ hồ sơ gốc bị chặn vĩnh viễn vì các ô nó chưa từng có.",
+      "coverage_ids": [
+        "AC-13"
+      ],
+      "ac": [
+        "AC-13"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Có một bản ghi nguồn \"Từ Vụ việc\" của T1 mang cờ \"Thiếu thông tin\": thiếu Nội dung và thiếu Điều luật (sinh từ đường API cũ).",
+      "test_data": "Ghi chú mới: \"đã đối chiếu sổ giấy\"; Tình trạng hồ sơ: Kiểm diện.",
+      "steps": "1. Đăng nhập cb1, lọc \"Thiếu thông tin\", mở bản ghi đó, bấm Sửa.\n2. Chỉ đổi Ghi chú và Tình trạng hồ sơ, bấm F2.\n3. Mở lại, bấm Sửa; gõ Nội dung \"abc\" rồi xoá trống ô Nội dung, bấm F2.\n4. Gõ Nội dung \"Cố ý gây thương tích tại quán ăn\", bấm F2.",
+      "expected": "- Bước 2 lưu được, có thông báo đã lưu; bản ghi vẫn mang cờ \"Thiếu thông tin\".\n- Bước 3 bị chặn với lỗi cạnh ô Nội dung (ô người dùng vừa đổi thì bị ép); ô Điều luật chưa đụng tới không bị báo lỗi.\n- Bước 4 lưu được; Nội dung mới hiện ở danh sách.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-06",
+      "title": "Chọn điều luật thì tội danh viết tắt tự điền và phân loại được gợi ý theo mức mặc định",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02, M-06",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-14",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-14; BR-22; G-12",
+      "catches_bug": "Gợi ý phân loại ghi đè lựa chọn của người dùng mỗi lần đổi điều luật.",
+      "coverage_ids": [
+        "AC-14"
+      ],
+      "ac": [
+        "AC-14"
+      ],
+      "quality_rules": [
+        "QR-09",
+        "QR-20",
+        "QR-23"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Trong danh mục điều luật, quản trị đã đặt mức mặc định \"Nghiêm trọng\" cho điều luật A; điều luật B để trống mức mặc định.",
+      "test_data": "Điều luật A (có mức mặc định Nghiêm trọng), điều luật B (không có).",
+      "steps": "1. Đăng nhập cb1, mở form Thêm mới loại Vụ việc.\n2. Ở ô Điều luật gõ một phần tên không dấu của điều luật A, chọn A.\n3. Đổi ô Phân loại sang \"Rất nghiêm trọng\".\n4. Đổi Điều luật sang B.\n5. Lưu với đủ ô bắt buộc, mở lại bản ghi.",
+      "expected": "- Ô Điều luật là ô gõ-để-tìm, gõ không dấu ra A.\n- Chọn A: ô \"Tội danh (viết tắt)\" tự điền theo A; ô Phân loại được gợi ý \"Nghiêm trọng\" và vẫn sửa được.\n- Người dùng đổi Phân loại sang \"Rất nghiêm trọng\" được.\n- Chọn B: Tội danh viết tắt đổi theo B; vì B không có mức mặc định nên Phân loại không bị gợi ý đè, giá trị người dùng đã chọn còn nguyên.\n- Mở lại: Điều luật, Tội danh, Phân loại đúng như lúc lưu.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-09, QR-20, QR-23.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02, M-06",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-07",
+      "title": "Ngày hết thời hiệu hiện và đổi ngay trên form trước khi lưu, kèm dòng giải thích",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-15",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-15, AC-44; BR-08; V-04",
+      "catches_bug": "Thời hiệu chỉ được tính sau khi lưu nên người nhập không thấy trước hệ quả.",
+      "coverage_ids": [
+        "AC-15",
+        "AC-44"
+      ],
+      "ac": [
+        "AC-15",
+        "AC-44"
+      ],
+      "quality_rules": [
+        "QR-21",
+        "QR-30"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1.",
+      "test_data": "Phân loại Nghiêm trọng, ngày xảy ra 08/03/2018; sau đó đổi phân loại Rất nghiêm trọng.",
+      "steps": "1. Mở form Thêm mới loại Vụ việc; chưa nhập gì, nhìn vùng thời hiệu.\n2. Chọn Phân loại = Nghiêm trọng.\n3. Nhập Ngày xảy ra 08/03/2018.\n4. Đổi Phân loại = Rất nghiêm trọng.\n5. Xoá Ngày xảy ra.",
+      "expected": "- Khi chưa đủ dữ liệu: hiện \"Chưa đủ dữ liệu để tính\".\n- Chỉ có phân loại, chưa có ngày nào: vẫn \"Chưa đủ dữ liệu để tính\".\n- Đủ hai ô: hiện ngay \"08/03/2028\" kèm dòng \"Ngày xảy ra 08/03/2018 + 10 năm\", chưa cần bấm lưu.\n- Đổi sang Rất nghiêm trọng: đổi ngay thành \"08/03/2033\" và \"… + 15 năm\".\n- Xoá ngày xảy ra (không có ngày tiếp nhận): trở lại \"Chưa đủ dữ liệu để tính\".\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-21, QR-30.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-08",
+      "title": "Lưu bản ghi nhập tay: có mã theo năm quyết định, về danh sách và dòng mới được tô sáng",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02 → S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-16",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-16; BR-25; L3; E-12",
+      "catches_bug": "Mã lấy năm hiện tại thay vì năm của quyết định, hoặc dòng mới chỉ hiện sau khi tải lại.",
+      "coverage_ids": [
+        "AC-16"
+      ],
+      "ac": [
+        "AC-16"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-13",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1; ghi lại số trên thẻ \"Đang hiệu lực\" và \"Chưa gắn hồ sơ gốc\".",
+      "test_data": "Bản ghi 1: Vụ việc, điều luật A, Nội dung \"Cướp giật dây chuyền trên đường Lê Lợi\", số QĐ \"311/QĐ\", ngày QĐ 14/09/2026, đơn vị T1. Bản ghi 2: như trên nhưng số QĐ \"47\", ngày QĐ 11/01/2000.",
+      "steps": "1. Bấm Alt+N, nhập bản ghi 1, bấm F2.\n2. Đọc thông báo và danh sách.\n3. Mở bản ghi vừa tạo, đọc Nguồn và trạng thái.\n4. Tạo tiếp bản ghi 2.",
+      "expected": "- Thông báo \"Đã lưu bản ghi TDC-2026-…\" (5 chữ số); màn hình về danh sách, không đứng lại ở form trống.\n- Dòng mới hiện trong danh sách và được tô sáng mà không cần tải lại trang.\n- Thẻ \"Đang hiệu lực\" và \"Chưa gắn hồ sơ gốc\" mỗi thẻ tăng 1 ngay.\n- Bản ghi có Nguồn \"Nhập tay\", trạng thái \"Đang hiệu lực\", Lần thứ 1.\n- Bản ghi 2 có mã TDC-2000-… (năm lấy theo ngày QĐ, không theo năm tạo); mã của hai bản ghi khác nhau.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-13, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02 → S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-09",
+      "title": "Bấm F2 hai lần liên tiếp chỉ tạo một bản ghi",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-16",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-16; L3",
+      "catches_bug": "Bấm đúp tạo hai bản ghi cùng quyết định với hai mã khác nhau.",
+      "coverage_ids": [
+        "AC-16"
+      ],
+      "ac": [
+        "AC-16"
+      ],
+      "quality_rules": [
+        "QR-03"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1.",
+      "test_data": "Bản ghi hợp lệ với số QĐ \"909/QĐ-TEST\", ngày QĐ 01/10/2026, đơn vị T1.",
+      "steps": "1. Nhập đủ form Thêm mới.\n2. Bấm F2 hai lần thật nhanh (và bấm nút Lưu thêm một lần ngay sau).\n3. Về danh sách, tìm \"909/QĐ-TEST\".",
+      "expected": "- Sau lần bấm đầu, nút Lưu bị vô hiệu và có dấu đang chạy.\n- Danh sách có đúng một bản ghi với số QĐ \"909/QĐ-TEST\"; chỉ một mã được cấp.\n- Không hiện hộp hỏi trùng QĐ (lần bấm thứ hai không được xử lý như một lần lưu mới).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-03.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-10",
+      "title": "Mất mạng khi lưu: báo lỗi, dữ liệu trên form còn nguyên, lưu lại không tạo trùng",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-16",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-16; E-16",
+      "catches_bug": "Form bị xoá trắng sau lỗi mạng, hoặc lần lưu lại sinh bản ghi thứ hai.",
+      "coverage_ids": [
+        "AC-16"
+      ],
+      "ac": [
+        "AC-16"
+      ],
+      "quality_rules": [
+        "QR-11",
+        "QR-05",
+        "QR-28"
+      ],
+      "regression": false,
+      "backend_policy": "mocked-error-injection",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1.",
+      "test_data": "Bản ghi hợp lệ với số QĐ \"910/QĐ-TEST\", ngày QĐ 01/10/2026, đơn vị T1.",
+      "steps": "1. Nhập đủ form Thêm mới.\n2. Cắt kết nối mạng của trình duyệt, bấm F2.\n3. Nối lại mạng, bấm F2.\n4. Về danh sách, tìm \"910/QĐ-TEST\".",
+      "expected": "- Khi mất mạng: thông báo bằng tiếng Việt nói không lưu được vì mất kết nối và mời thử lại; không hiện mã lỗi trần.\n- Mọi ô trên form còn nguyên, nút Lưu bấm lại được.\n- Sau khi nối mạng, F2 lưu thành công.\n- Danh sách có đúng một bản ghi với số QĐ đó.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-11, QR-05, QR-28.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy",
+      "mock_reason": "Phải cắt kết nối của trình duyệt đúng lúc bấm lưu; máy chủ và cơ sở dữ liệu vẫn là thật"
+    },
+    {
+      "tc_id": "SDC-02-11",
+      "title": "Lưu bản ghi trùng quyết định với bản ghi đã có: được hỏi mở bản ghi cũ hay vẫn lưu",
+      "type": "DECISION",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-17",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-17; BR-15; L3",
+      "catches_bug": "So trùng phân biệt hoa thường và khoảng trắng nên \" 22/qđ \" lọt qua, hoặc so trùng bỏ qua đơn vị lưu giữ.",
+      "coverage_ids": [
+        "AC-17"
+      ],
+      "ac": [
+        "AC-17"
+      ],
+      "quality_rules": [
+        "QR-19",
+        "QR-21",
+        "QR-14"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "R-TAY-1 đang có: số QĐ \"22/QĐ\", ngày QĐ 03/03/2026, đơn vị T1, loại Vụ việc.",
+      "test_data": "Bản ghi mới: loại Vụ việc, số QĐ \" 22/qđ \" (có khoảng trắng, viết thường), ngày QĐ 03/03/2026, đơn vị T1. Biến thể không trùng: cùng số và ngày nhưng đơn vị T1N; cùng số, đơn vị nhưng ngày 04/03/2026.",
+      "steps": "1. Đăng nhập tt1, nhập bản ghi mới ở cột Dữ liệu, bấm F2.\n2. Ở hộp hỏi chọn \"Mở bản ghi đã có\".\n3. Quay lại nhập lại như bước 1, bấm F2, chọn \"Vẫn lưu\".\n4. Nhập biến thể đơn vị T1N, bấm F2.\n5. Nhập biến thể ngày 04/03/2026, bấm F2.",
+      "expected": "- Bước 1: hộp hỏi nêu mã của R-TAY-1 (\"Bản ghi TDC-… đã có QĐ này. Mở bản ghi đó hay vẫn lưu?\"); chưa có gì được tạo.\n- \"Mở bản ghi đã có\" mở đúng R-TAY-1.\n- \"Vẫn lưu\" tạo bản ghi mới với mã riêng; R-TAY-1 không đổi.\n- Hai biến thể (khác đơn vị lưu giữ, khác ngày QĐ) lưu thẳng, không có hộp hỏi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-19, QR-21, QR-14.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-12",
+      "title": "Form nhập tay không có ô hồ sơ gốc; sau khi lưu mới có nút Gắn hồ sơ gốc",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02 → S-09",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-18",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-18; BR-16; BR-03; L3",
+      "catches_bug": "Ô chọn hồ sơ liệt kê mọi hồ sơ, kể cả hồ sơ không ở TĐC hoặc của tổ khác.",
+      "coverage_ids": [
+        "AC-18"
+      ],
+      "ac": [
+        "AC-18"
+      ],
+      "quality_rules": [
+        "QR-20",
+        "QR-17"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu. VV-TDC-CU là Vụ việc đang TĐC của T1 chưa có bản ghi sổ; VV-XM-1 đang xác minh; có Vụ việc đang TĐC của T2.",
+      "test_data": "R-TAY-1 (Vụ việc, chưa gắn).",
+      "steps": "1. Đăng nhập cb1, mở form Thêm mới, xem hết bốn tab.\n2. Mở R-TAY-1 ở chế độ Chi tiết.\n3. Bấm \"Gắn hồ sơ gốc\", gõ vào ô chọn mã của VV-TDC-CU, rồi mã của VV-XM-1, rồi mã Vụ việc TĐC của T2, rồi mã của VA-TDC-CU.\n4. Đóng hộp thoại không chọn gì.",
+      "expected": "- Form Thêm mới không có ô nào để chọn hồ sơ gốc.\n- Bản ghi đã lưu có nút \"Gắn hồ sơ gốc\".\n- Ô chọn là ô gõ-để-tìm và chỉ ra VV-TDC-CU. VV-XM-1 (không ở TĐC), Vụ việc của T2 (ngoài phạm vi sửa) và VA-TDC-CU (khác loại) không xuất hiện.\n- Đóng hộp thoại thì bản ghi không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-17.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02 → S-09",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-13",
+      "title": "Tab Bị can: thêm, sửa, xoá dòng; họ tên bắt buộc; tên dài không vỡ bố cục",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-19",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-19; A2; mục 7",
+      "catches_bug": "Sửa một dòng bị can làm mất các dòng khác, hoặc cột Số bị can không cập nhật.",
+      "coverage_ids": [
+        "AC-19"
+      ],
+      "ac": [
+        "AC-19"
+      ],
+      "quality_rules": [
+        "QR-18",
+        "QR-31",
+        "QR-04",
+        "QR-02"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "R-XL-VA (Vụ án, chưa gắn, 3 bị can).",
+      "test_data": "Bị can mới: họ tên 60 ký tự \"Nguyễn Hoàng Phương Thảo Trần Lê Bảo Ngọc Đặng Thị Minh Khuê A\", năm sinh 1987, QĐ khởi tố bị can \"15/QĐ-KTBC\" ngày 02/02/2020, QĐ TĐC bị can \"31/QĐ\" ngày 05/06/2020.",
+      "steps": "1. Đăng nhập cb1, mở R-XL-VA, bấm Sửa, sang tab Bị can.\n2. Thêm một dòng, để trống Họ tên, nhập năm sinh 1987, bấm F2.\n3. Nhập họ tên và các ô ở cột Dữ liệu, bấm F2.\n4. Mở lại, sửa năm sinh của dòng vừa thêm thành 1988, F2.\n5. Mở lại, xoá dòng bị can thứ nhất, F2.\n6. Về danh sách, đọc ô Số bị can và bấm vào nó.",
+      "expected": "- Cột Họ tên có dấu *; lưu thiếu họ tên bị chặn với lỗi cạnh ô của đúng dòng đó.\n- Sau bước 3, tab có 4 dòng; dòng mới giữ đủ sáu giá trị đã nhập, họ tên 60 ký tự hiện đủ, không đè sang cột khác.\n- Sửa năm sinh được lưu.\n- Sau khi xoá và lưu, tab còn 3 dòng; ba dòng còn lại không đổi.\n- Ô Số bị can ở danh sách là 3 và danh sách bấm ra khớp tab Bị can.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-18, QR-31, QR-04, QR-02.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-14",
+      "title": "Bản ghi gắn Vụ án: chọn bị can từ danh sách đối tượng của chính Vụ án đó",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-19",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-19; A2",
+      "catches_bug": "Ô chọn bị can liệt kê đối tượng của mọi vụ án.",
+      "coverage_ids": [
+        "AC-19"
+      ],
+      "ac": [
+        "AC-19"
+      ],
+      "quality_rules": [
+        "QR-09",
+        "QR-20"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "R-VA-0BC gắn Vụ án VA-0BC; quản trị dữ liệu thử vừa thêm 2 đối tượng vào VA-0BC. VA-DT-1 là Vụ án khác có đối tượng riêng.",
+      "test_data": "Hai đối tượng của VA-0BC.",
+      "steps": "1. Đăng nhập cb1, mở R-VA-0BC, bấm Sửa, sang tab Bị can.\n2. Bấm thêm dòng, mở ô chọn bị can, gõ một phần tên không dấu.\n3. Chọn một đối tượng, lưu.",
+      "expected": "- Ô chọn bị can là ô gõ-để-tìm và chỉ liệt kê 2 đối tượng của VA-0BC, không có đối tượng của VA-DT-1.\n- Chọn xong thì họ tên và năm sinh được điền sẵn theo đối tượng, không phải gõ lại.\n- Sau khi lưu, tab Bị can có 1 dòng và dòng \"Chưa xác định bị can\" không còn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-09, QR-20.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-15",
+      "title": "Hai người cùng sửa một bản ghi: người lưu sau được báo và không ghi đè",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-20",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-20; BR-20",
+      "catches_bug": "Người lưu sau ghi đè lặng lẽ lên thay đổi của người lưu trước.",
+      "coverage_ids": [
+        "AC-20"
+      ],
+      "ac": [
+        "AC-20"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "R-TAY-1; hai trình duyệt riêng, một đăng nhập cb1, một đăng nhập tt1.",
+      "test_data": "cb1 đổi Ghi chú thành \"ghi chú của cb1\"; tt1 đổi Tình trạng hồ sơ thành \"Mất\".",
+      "steps": "1. Cả hai mở R-TAY-1 và bấm Sửa.\n2. cb1 đổi Ghi chú, bấm F2.\n3. tt1 đổi Tình trạng hồ sơ, bấm F2.\n4. tt1 bấm nút tải lại trong thông báo, rồi đổi lại Tình trạng hồ sơ và lưu.",
+      "expected": "- cb1 lưu thành công.\n- tt1 nhận thông báo \"Bản ghi đã được người khác thay đổi\" kèm nút tải lại; không có gì của tt1 được ghi.\n- Sau khi tải lại, tt1 thấy Ghi chú \"ghi chú của cb1\" còn nguyên.\n- Lần lưu thứ hai của tt1 thành công; bản ghi có cả hai thay đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-02-16",
+      "title": "Tab Lịch sử liệt kê đủ các việc đã làm với bản ghi theo thời gian, kèm người và lúc",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-21",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-21; BR-09; BR-24",
+      "catches_bug": "Lịch sử chỉ ghi \"đã sửa\" mà không nói ô nào, hoặc thiếu giá trị cũ và lý do khi sửa thời hiệu.",
+      "coverage_ids": [
+        "AC-21"
+      ],
+      "ac": [
+        "AC-21"
+      ],
+      "quality_rules": [
+        "QR-30",
+        "QR-32"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Dùng một bản ghi nhập tay mới của T1 (cb1 tạo). Sau đó lần lượt: cb1 sửa Ghi chú; tt1 sửa tay thời hiệu từ 10/10/2030 thành 10/10/2031 với lý do \"theo kết luận của VKS\"; cb1 ghi nhận rà soát; cb1 gắn vào VV-TDC-CU; cb1 phục hồi; cb1 lưu trữ.",
+      "test_data": "Chuỗi bảy việc ở cột Điều kiện đầu.",
+      "steps": "1. Đăng nhập cb1, mở bản ghi, sang tab Lịch sử.\n2. Đọc từng dòng từ trên xuống.\n3. Đăng nhập ld, mở cùng bản ghi, sang tab Lịch sử.",
+      "expected": "- Có đủ các dòng: tạo; sửa (nêu ô Ghi chú); sửa thời hiệu (10/10/2030 → 10/10/2031, lý do \"theo kết luận của VKS\"); rà soát; gắn hồ sơ gốc; phục hồi; lưu trữ.\n- Mỗi dòng có tên người làm và ngày giờ theo giờ Việt Nam; thứ tự theo thời gian.\n- Dòng sửa thời hiệu ghi tt1, các dòng khác ghi cb1.\n- Loại việc hiện bằng chữ tiếng Việt, không phải mã.\n- ld (chỉ có quyền xem) đọc được cùng nội dung.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-30, QR-32.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7.3",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7.3; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo SDC-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

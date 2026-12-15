@@ -14,6 +14,7 @@ import { useUserShortcutBroadcast } from '@/hooks/useUserShortcuts';
 import { useTuCapNhat } from '@/lib/cap-nhat/useTuCapNhat';
 import { ShortcutCheatSheet, CheatSheetButton } from '@/components/ShortcutCheatSheet';
 import { authStore } from '@/stores/auth.store';
+import { forgetReturnPath } from '@/lib/returnPath';
 import { api } from '@/lib/api';
 import logoCA from '@/assets/logo-cong-an.png';
 
@@ -74,9 +75,11 @@ export function MainLayout() {
   // hash change (e.g., filter updates on list pages). Per /review finding —
   // /autoplan's "watch full location" decision over-corrected and broke the
   // filter-while-drawer-open UX.
-  useEffect(() => {
+  const [drawerPathname, setDrawerPathname] = useState(location.pathname);
+  if (location.pathname !== drawerPathname) {
+    setDrawerPathname(location.pathname);
     setSidebarOpen(false);
-  }, [location.pathname]);
+  }
 
   // Mobile drawer: Escape key closes
   useEffect(() => {
@@ -94,7 +97,6 @@ export function MainLayout() {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(min-width: 1024px)');
     const handler = (e: MediaQueryListEvent) => setIsDesktopWidth(e.matches);
-    setIsDesktopWidth(mq.matches);
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, []);
@@ -103,11 +105,13 @@ export function MainLayout() {
   // is z-50, so without this the drawer would float ABOVE the modal on mobile
   // and let the user activate menu items while the modal is meant to capture
   // focus. Closing the drawer cleanly resolves the z-stack conflict.
-  useEffect(() => {
-    if (changePasswordOpen || twoFaSetupOpen || addressPreview) {
-      setSidebarOpen(false);
-    }
-  }, [changePasswordOpen, twoFaSetupOpen, addressPreview]);
+  // Done while rendering (React's "adjust state when a value changes" pattern), not in an effect.
+  const anyModalOpen = changePasswordOpen || twoFaSetupOpen || Boolean(addressPreview);
+  const [anyModalWasOpen, setAnyModalWasOpen] = useState(anyModalOpen);
+  if (anyModalOpen !== anyModalWasOpen) {
+    setAnyModalWasOpen(anyModalOpen);
+    if (anyModalOpen) setSidebarOpen(false);
+  }
 
   const handleLogout = async () => {
     setDropdownOpen(false);
@@ -119,6 +123,7 @@ export function MainLayout() {
       } catch {
         // Token có thể đã expired hoặc server lỗi — vẫn cleanup local.
       }
+      forgetReturnPath();
       authStore.clearTokens();
       navigate('/login', { replace: true });
     }

@@ -102,16 +102,17 @@ export default function CaseConfigurationPage() {
       },
     );
   };
+  // Only for the field configuration: a chosen rule version leaves `definition` without `fields`.
+  const fieldDefinition = () => ({
+    ...definition,
+    fields: definition.fields.map(stripRuntimeFlags),
+    ...(definition.fieldPolicies && {
+      fieldPolicies: definition.fieldPolicies.map(stripRuntimeFlags),
+    }),
+  });
   const save = async () => {
-    const fieldDefinition = {
-      ...definition,
-      fields: definition.fields.map(stripRuntimeFlags),
-      ...(definition.fieldPolicies && {
-        fieldPolicies: definition.fieldPolicies.map(stripRuntimeFlags),
-      }),
-    };
     const body = {
-      definition: kind === "rules" ? { actions } : fieldDefinition,
+      definition: kind === "rules" ? { actions } : fieldDefinition(),
       ...(kind === "rules" && {
         effectiveFrom,
         effectiveTo: effectiveTo || undefined,

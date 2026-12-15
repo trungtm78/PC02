@@ -63,6 +63,7 @@ import { DocumentTemplatesModule } from './document-templates/document-templates
 import { DynamicReportsModule } from './dynamic-reports/dynamic-reports.module';
 import { ProcessingFlowModule } from './processing-flow/processing-flow.module';
 import { WardAssignmentsModule } from './ward-assignments/ward-assignments.module';
+import { StayRegisterModule } from './stay-register/stay-register.module';
 import { BackupsModule } from './backups/backups.module';
 import { ProcessingRemindersModule } from './processing-flow/reminders/processing-reminders.module';
 import { CrimesModule } from './crimes/crimes.module';
@@ -139,6 +140,7 @@ import { CatalogModule } from './catalog/catalog.module';
     DynamicReportsModule, // PR2
     ProcessingFlowModule,
     WardAssignmentsModule,
+    StayRegisterModule,
     BackupsModule,
     ProcessingRemindersModule,
     // Conditional: only registers when E2E_TEST_MODE=true.

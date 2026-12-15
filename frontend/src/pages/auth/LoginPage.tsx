@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertCircle, CheckCircle2, Lock, User, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Lock, User, Eye, EyeOff } from 'lucide-react';
 
 import { authApi } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { authStore } from '@/stores/auth.store';
+import { afterSignInPath, sessionHasEnded } from '@/lib/returnPath';
+import { errors as errorWords } from '@/locales/vi';
 import logoCA from '@/assets/logo-cong-an.png';
 import { resolveLoginRoute, type LoginResponseLike } from './loginPendingRouting';
 
@@ -61,7 +63,11 @@ export default function LoginPage() {
   const location = useLocation();
   const successMessage = (location.state as { successMessage?: string })?.successMessage;
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  // Read once: the person was sent here because the session ended (AC-107), and is told so.
+  const [sessionEnded] = useState(sessionHasEnded);
+  // The saved username is read once, at the first render, so the form starts filled in.
+  const [savedUsername] = useState(loadEmail);
+  const [rememberMe, setRememberMe] = useState(savedUsername !== '');
   // Lỗi do phản hồi đăng nhập không nhận ra được (máy chủ mới hơn giao diện).
   // Tách khỏi loginMutation.error vì đó là lỗi HTTP, còn đây là HTTP 200 nhưng
   // hình dạng lạ — trước đây rơi vào im lặng.
@@ -70,20 +76,11 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: '', password: '' },
+    defaultValues: { username: savedUsername, password: '' },
   });
-
-  useEffect(() => {
-    const saved = loadEmail();
-    if (saved) {
-      setValue('username', saved);
-      setRememberMe(true);
-    }
-  }, [setValue]);
 
   const loginMutation = useMutation({
     mutationFn: (values: LoginFormValues) =>
@@ -97,7 +94,7 @@ export default function LoginPage() {
       switch (route.kind) {
         case 'authenticated':
           authStore.setTokens(route.accessToken, route.refreshToken);
-          navigate('/dashboard');
+          navigate(afterSignInPath());
           return;
         case 'navigate':
           navigate(route.path, { state: route.state, replace: true });
@@ -181,6 +178,19 @@ export default function LoginPage() {
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
                   <p className="text-sm font-medium text-green-800">{successMessage}</p>
+                </div>
+              </div>
+            )}
+
+            {sessionEnded && (
+              <div
+                role="status"
+                data-testid="login-session-ended"
+                className="mb-6 p-4 bg-amber-50 border-l-4 border-amber-500 rounded-r-lg"
+              >
+                <div className="flex items-start gap-3">
+                  <Clock className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm font-medium text-amber-800">{errorWords.sessionExpired}</p>
                 </div>
               </div>
             )}

@@ -1,0 +1,879 @@
+{
+ "at": "2026-12-15T09:07:52.401Z",
+ "group": "g02",
+ "database": "pc02_uat_so_tdc_f1",
+ "count": {
+  "PASS": 15,
+  "NGHI SAI KỊCH BẢN": 1
+ },
+ "results": [
+  {
+   "id": "SDC-02-01",
+   "title": "Form có ba chế độ với tiêu đề đúng cho từng sổ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tdc new: the title is \"Thêm mới bản ghi sổ tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc new: a bar above and a bar below with the same buttons",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc new: there is a way back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc: back from the new form is the list",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc view: the title is \"Chi tiết bản ghi sổ tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc view: the strip \"Đang xem, bấm Sửa để thay đổi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc view: every box is read only",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc view: no choice box opens",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc view: a bar above and a bar below with the same buttons",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc view: there is a way back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc edit: the title is \"Cập nhật bản ghi sổ tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc edit: the boxes open",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc edit: a bar above and a bar below with the same buttons",
+     "status": "PASS"
+    },
+    {
+     "name": "tdc edit: there is a way back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "dc new: the title is \"Thêm mới bản ghi sổ đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "dc new: a bar above and a bar below with the same buttons",
+     "status": "PASS"
+    },
+    {
+     "name": "dc new: there is a way back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "dc: back from the new form is the list",
+     "status": "PASS"
+    },
+    {
+     "name": "dc view: the title is \"Chi tiết bản ghi sổ đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "dc view: the strip \"Đang xem, bấm Sửa để thay đổi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "dc view: every box is read only",
+     "status": "PASS"
+    },
+    {
+     "name": "dc view: no choice box opens",
+     "status": "PASS"
+    },
+    {
+     "name": "dc view: a bar above and a bar below with the same buttons",
+     "status": "PASS"
+    },
+    {
+     "name": "dc view: there is a way back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "dc edit: the title is \"Cập nhật bản ghi sổ đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "dc edit: the boxes open",
+     "status": "PASS"
+    },
+    {
+     "name": "dc edit: a bar above and a bar below with the same buttons",
+     "status": "PASS"
+    },
+    {
+     "name": "dc edit: there is a way back to the list",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:23:13.612Z"
+  },
+  {
+   "id": "SDC-02-02",
+   "title": "Phím tắt của form và khung lỗi tổng đưa người dùng tới đúng ô sai",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "F2 shows the box listing the errors",
+     "status": "PASS"
+    },
+    {
+     "name": "F2 saved nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "every missing cell has its line",
+     "status": "PASS"
+    },
+    {
+     "name": "F2: the cursor is in \"Điều luật\", on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "a click on the second line: the cursor is in \"Số QĐ tạm đình chỉ\", on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "Shift+Enter: the cursor is in \"Ngày QĐ tạm đình chỉ\", on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "a second Shift+Enter: the cursor is in \"Điều luật\", on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "Esc with changes asks before leaving",
+     "status": "PASS"
+    },
+    {
+     "name": "choosing to stay keeps the form and the content",
+     "status": "PASS"
+    },
+    {
+     "name": "F8 empties what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "Esc with no change goes back to the list without asking",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:23:28.219Z"
+  },
+  {
+   "id": "SDC-02-03",
+   "title": "Số tab của form theo loại hồ sơ: Vụ việc bốn tab, Vụ án năm tab",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-DO-1 has the four tabs, none \"Bị can\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-VA-2BC has five tabs, \"Bị can\" third",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Bị can\" lists the 2 accused",
+     "status": "PASS"
+    },
+    {
+     "name": "a new Vụ việc has no tab \"Bị can\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a new Vụ án has the tab \"Bị can\"",
+     "status": "PASS"
+    },
+    {
+     "name": "changing the kind empties no common cell",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:23:43.067Z"
+  },
+  {
+   "id": "SDC-02-04",
+   "title": "Nhập tay thiếu ô bắt buộc: lỗi hiện cạnh đúng ô, dữ liệu đã nhập còn nguyên",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the six required cells carry * before anything is typed, and no other",
+     "status": "PASS"
+    },
+    {
+     "name": "missing recordKind: nothing is created",
+     "status": "PASS"
+    },
+    {
+     "name": "missing recordKind: the words are next to that cell",
+     "status": "PASS"
+    },
+    {
+     "name": "missing recordKind: the summary box has that one line",
+     "status": "PASS"
+    },
+    {
+     "name": "missing recordKind: what was typed stays",
+     "status": "PASS"
+    },
+    {
+     "name": "after F8 the form is empty again (before the case after recordKind)",
+     "status": "PASS"
+    },
+    {
+     "name": "missing crimeId: nothing is created",
+     "status": "PASS"
+    },
+    {
+     "name": "missing crimeId: the words are next to that cell",
+     "status": "PASS"
+    },
+    {
+     "name": "missing crimeId: the summary box has that one line",
+     "status": "PASS"
+    },
+    {
+     "name": "missing crimeId: what was typed stays",
+     "status": "PASS"
+    },
+    {
+     "name": "after F8 the form is empty again (before the case after crimeId)",
+     "status": "PASS"
+    },
+    {
+     "name": "missing content: nothing is created",
+     "status": "PASS"
+    },
+    {
+     "name": "missing content: the words are next to that cell",
+     "status": "PASS"
+    },
+    {
+     "name": "missing content: the summary box has that one line",
+     "status": "PASS"
+    },
+    {
+     "name": "missing content: what was typed stays",
+     "status": "PASS"
+    },
+    {
+     "name": "after F8 the form is empty again (before the case after content)",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionNumber: nothing is created",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionNumber: the words are next to that cell",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionNumber: the summary box has that one line",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionNumber: what was typed stays",
+     "status": "PASS"
+    },
+    {
+     "name": "after F8 the form is empty again (before the case after decisionNumber)",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionDate: nothing is created",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionDate: the words are next to that cell",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionDate: the summary box has that one line",
+     "status": "PASS"
+    },
+    {
+     "name": "missing decisionDate: what was typed stays",
+     "status": "PASS"
+    },
+    {
+     "name": "after F8 the form is empty again (before the case after decisionDate)",
+     "status": "PASS"
+    },
+    {
+     "name": "missing assignedTeamId: nothing is created",
+     "status": "PASS"
+    },
+    {
+     "name": "missing assignedTeamId: the words are next to that cell",
+     "status": "PASS"
+    },
+    {
+     "name": "missing assignedTeamId: the summary box has that one line",
+     "status": "PASS"
+    },
+    {
+     "name": "missing assignedTeamId: what was typed stays",
+     "status": "PASS"
+    },
+    {
+     "name": "after F8 the form is empty again (before the case after assignedTeamId)",
+     "status": "PASS"
+    },
+    {
+     "name": "two missing cells: two errors, each next to its cell",
+     "status": "PASS"
+    },
+    {
+     "name": "filling the two and F2 saves",
+     "status": "PASS"
+    },
+    {
+     "name": "the run added exactly one entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the saved entry has the other cells as typed",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:24:18.083Z"
+  },
+  {
+   "id": "SDC-02-05",
+   "title": "Bản ghi mang cờ \"Thiếu thông tin\" lưu được khi chỉ đổi ô khác",
+   "status": "NGHI SAI KỊCH BẢN",
+   "qd": "QĐ-15",
+   "checks": [
+    {
+     "name": "the filter \"Thiếu thông tin\" lists the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "changing only the note and the file status saves, with a notice",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry still carries \"Thiếu thông tin\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a content typed then emptied is refused",
+     "status": "SUSPECT",
+     "detail": "a cell that was empty and is empty again is not \"the cell just changed\" (BR-27), so the save goes through"
+    },
+    {
+     "name": "with a content it saves",
+     "status": "PASS"
+    },
+    {
+     "name": "the new content is on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "emptying a required cell that holds a value is refused, with words next to \"Nội dung\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the article, never touched, shows no error",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing of the refused save is stored",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:27:31.196Z"
+  },
+  {
+   "id": "SDC-02-06",
+   "title": "Chọn điều luật thì tội danh viết tắt tự điền và phân loại được gợi ý theo mức mặc định",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the article box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "\"trom cap\" without accents finds article A",
+     "status": "PASS"
+    },
+    {
+     "name": "the short name of the offence is filled from A",
+     "status": "PASS"
+    },
+    {
+     "name": "the gravity is suggested \"Nghiêm trọng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the person can change it to \"Rất nghiêm trọng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the short name follows article B",
+     "status": "PASS"
+    },
+    {
+     "name": "B has no default: the gravity chosen stays",
+     "status": "PASS"
+    },
+    {
+     "name": "saved",
+     "status": "PASS"
+    },
+    {
+     "name": "read again: article B",
+     "status": "PASS"
+    },
+    {
+     "name": "read again: the short name of B and \"Rất nghiêm trọng\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:27:43.870Z"
+  },
+  {
+   "id": "SDC-02-07",
+   "title": "Ngày hết thời hiệu hiện và đổi ngay trên form trước khi lưu, kèm dòng giải thích",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "nothing typed: \"Chưa đủ dữ liệu để tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the gravity alone: still not enough",
+     "status": "PASS"
+    },
+    {
+     "name": "gravity and day of occurrence: \"08/03/2028\" at once",
+     "status": "PASS"
+    },
+    {
+     "name": "with the line \"Ngày xảy ra 08/03/2018 + 10 năm\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Rất nghiêm trọng\": \"08/03/2033\" and \"+ 15 năm\" at once",
+     "status": "PASS"
+    },
+    {
+     "name": "the day taken away: not enough again",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing was saved on the way",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the computed date stands on the tab \"Thời hiệu và rà soát\" while the two boxes it comes from are on \"Thông tin chung\": the person has to change tab to see it"
+   ],
+   "at": "2026-12-15T08:27:57.423Z"
+  },
+  {
+   "id": "SDC-02-08",
+   "title": "Lưu bản ghi nhập tay: có mã theo năm quyết định, về danh sách và dòng mới được tô sáng",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "Alt+N opens the new form",
+     "status": "PASS"
+    },
+    {
+     "name": "the notice \"Đã lưu bản ghi TDC-2026-…\" with five digits",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen is back on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "the new row is on the list without a reload",
+     "status": "PASS"
+    },
+    {
+     "name": "and is highlighted",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đang hiệu lực\" and \"Chưa gắn hồ sơ gốc\" each grow by 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the record reads \"Đang hiệu lực\" and \"Lần thứ\" 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the record reads its source \"Nhập tay\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the second entry takes its year from the decision: TDC-2000-…",
+     "status": "PASS"
+    },
+    {
+     "name": "the two codes differ",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:29:18.132Z"
+  },
+  {
+   "id": "SDC-02-09",
+   "title": "Bấm F2 hai lần liên tiếp chỉ tạo một bản ghi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "after the first press the button is disabled and shows it is running",
+     "status": "PASS"
+    },
+    {
+     "name": "saved once",
+     "status": "PASS"
+    },
+    {
+     "name": "no question about a duplicate decision",
+     "status": "PASS"
+    },
+    {
+     "name": "the list has exactly one entry with \"909/QĐ-TEST\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one code was given",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:29:31.619Z"
+  },
+  {
+   "id": "SDC-02-10",
+   "title": "Mất mạng khi lưu: báo lỗi, dữ liệu trên form còn nguyên, lưu lại không tạo trùng",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "offline: said in Vietnamese that the connection failed, with no bare error code",
+     "status": "PASS"
+    },
+    {
+     "name": "every cell is still filled",
+     "status": "PASS"
+    },
+    {
+     "name": "the save button can be pressed again",
+     "status": "PASS"
+    },
+    {
+     "name": "connected again, F2 saves",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly one entry with \"910/QĐ-TEST\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:29:41.228Z"
+  },
+  {
+   "id": "SDC-02-11",
+   "title": "Lưu bản ghi trùng quyết định với bản ghi đã có: được hỏi mở bản ghi cũ hay vẫn lưu",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "a box asks, naming the code of the entry that has the decision",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing is created yet",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Mở bản ghi đã có\" opens R-TAY-1",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Vẫn lưu\" creates a new entry with its own code",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAY-1 is unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "the variant with unit T1N saves straight away, no box",
+     "status": "PASS"
+    },
+    {
+     "name": "the variant with decision day 04/03/2026 saves straight away, no box",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:30:13.267Z"
+  },
+  {
+   "id": "SDC-02-12",
+   "title": "Form nhập tay không có ô hồ sơ gốc; sau khi lưu mới có nút Gắn hồ sơ gốc",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the new form has no box to choose a source record",
+     "status": "PASS"
+    },
+    {
+     "name": "a saved entry with no record has \"Gắn hồ sơ gốc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "\"VV-TDC-CU\" is offered",
+     "status": "PASS"
+    },
+    {
+     "name": "\"VV-XM-1\" is not offered",
+     "status": "PASS"
+    },
+    {
+     "name": "\"VV-T2-TDC\" is not offered",
+     "status": "PASS"
+    },
+    {
+     "name": "\"VA-TDC-CU\" is not offered",
+     "status": "PASS"
+    },
+    {
+     "name": "closing without choosing changes nothing",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:30:25.206Z"
+  },
+  {
+   "id": "SDC-02-13",
+   "title": "Tab Bị can: thêm, sửa, xoá dòng; họ tên bắt buộc; tên dài không vỡ bố cục",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-XL-VA starts with 3 accused",
+     "status": "PASS"
+    },
+    {
+     "name": "the column \"Họ tên\" carries *",
+     "status": "PASS"
+    },
+    {
+     "name": "saving without a name is refused, with words next to that cell of that row",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing was stored",
+     "status": "PASS"
+    },
+    {
+     "name": "with the name it saves",
+     "status": "PASS"
+    },
+    {
+     "name": "4 rows; the new one keeps its six values",
+     "status": "PASS"
+    },
+    {
+     "name": "the 60-character name is shown whole and runs over no other column",
+     "status": "PASS"
+    },
+    {
+     "name": "the year changed to 1988 is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "after removing the first and saving: 3 rows, the others unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Số bị can\" on the list is 3",
+     "status": "PASS"
+    },
+    {
+     "name": "the list it opens is that of the tab",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:31:01.046Z"
+  },
+  {
+   "id": "SDC-02-14",
+   "title": "Bản ghi gắn Vụ án: chọn bị can từ danh sách đối tượng của chính Vụ án đó",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the row offers a box to choose the accused",
+     "status": "PASS"
+    },
+    {
+     "name": "it is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "it lists exactly the 2 people of VA-0BC",
+     "status": "PASS"
+    },
+    {
+     "name": "a part of the name without accents finds the person",
+     "status": "PASS"
+    },
+    {
+     "name": "name and year of birth are filled from the person",
+     "status": "PASS"
+    },
+    {
+     "name": "saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab has 1 row and no \"Chưa xác định bị can\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:31:15.912Z"
+  },
+  {
+   "id": "SDC-02-15",
+   "title": "Hai người cùng sửa một bản ghi: người lưu sau được báo và không ghi đè",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "cb1 saves",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 is told \"Bản ghi đã được người khác thay đổi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with a button that reads it again",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing of tt1 is written",
+     "status": "PASS"
+    },
+    {
+     "name": "read again, tt1 sees the note of cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "the second save of tt1 goes through",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry has both changes",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:31:38.218Z"
+  },
+  {
+   "id": "SDC-02-16",
+   "title": "Tab Lịch sử liệt kê đủ các việc đã làm với bản ghi theo thời gian, kèm người và lúc",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the history has: created",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has: edited, naming the cell \"Ghi chú\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has: limitation changed 10/10/2030 → 10/10/2031 with the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has: review",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has: attached to its record",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has: restored",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has: archived",
+     "status": "PASS"
+    },
+    {
+     "name": "the limitation line names tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "every other line names cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "every line has a date and a time",
+     "status": "PASS"
+    },
+    {
+     "name": "the time is that of Việt Nam on the day of the run",
+     "status": "PASS"
+    },
+    {
+     "name": "the lines are in the order of time",
+     "status": "PASS"
+    },
+    {
+     "name": "the kinds are Vietnamese words, not codes",
+     "status": "PASS"
+    },
+    {
+     "name": "ld, who may only read, reads the same lines",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:31:51.911Z"
+  }
+ ]
+}

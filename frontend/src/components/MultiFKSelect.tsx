@@ -23,6 +23,8 @@ interface MultiFKSelectProps {
   selectedLabels?: Record<string, string>;
   loading?: boolean;
   disabled?: boolean;
+  /** At least one value must be chosen: marked on the label, and said to assistive technology. */
+  required?: boolean;
   error?: string;
   placeholder?: string;
   searchPlaceholder?: string;
@@ -44,6 +46,7 @@ export function MultiFKSelect({
   selectedLabels,
   loading = false,
   disabled = false,
+  required = false,
   error,
   placeholder = T.placeholder,
   searchPlaceholder = T.searchPlaceholder,
@@ -127,7 +130,9 @@ export function MultiFKSelect({
 
   return (
     <div ref={containerRef} className="relative" data-testid={testId}>
-      <label className={LABEL_BASE}>{label}</label>
+      <label className={LABEL_BASE}>
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
       <div
         role="combobox"
         tabIndex={0}
@@ -135,6 +140,8 @@ export function MultiFKSelect({
         aria-haspopup="listbox"
         aria-controls={`${baseId}-list`}
         aria-label={label}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
         aria-disabled={disabled || undefined}
         onClick={disabled ? undefined : () => setIsOpen((was) => !was)}
         onKeyDown={disabled ? undefined : onTriggerKeyDown}

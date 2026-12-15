@@ -11,7 +11,10 @@
     "test:engine": "npx playwright test --config=playwright.engine.config.ts",
     "guide": "node tools/guide-recorder/run-all.mjs",
     "guide:one": "node tools/guide-recorder/run-all.mjs --only",
-    "guide:all": "node tools/guide-recorder/run-all.mjs"
+    "guide:all": "node tools/guide-recorder/run-all.mjs",
+    "lint": "node tools/check-quick/run.cjs lint",
+    "test:changed": "node tools/check-quick/run.cjs test",
+    "check:quick": "npm run lint && npm run test:changed"
   },
   "keywords": [],
   "author": "",

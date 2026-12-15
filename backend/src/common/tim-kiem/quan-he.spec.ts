@@ -126,3 +126,77 @@ describe('kiểu quan-he — điều kiện', () => {
     expect((ra[0] as { OR: unknown[] }).OR).toHaveLength(2);
   });
 });
+
+/** A to-many relation (register entry -> accused): `some`, not `is`; the same shadow-or-source fallback. */
+describe('kind quan-he with nhieu (to-many relation)', () => {
+  const ACCUSED: KhaiThucThe = {
+    thucThe: 'accused',
+    bang: 'stay_entry_accused',
+    model: 'StayEntryAccused',
+    truong: [{ key: 'name', nhan: 'Name', kieu: 'chu', cot: 'fullName' }],
+  };
+  const ENTRY: KhaiThucThe = {
+    thucThe: 'entry',
+    bang: 'stay_entries',
+    model: 'StayEntry',
+    tatCaGomQuanHe: ['accused'],
+    truong: [
+      { key: 'code', nhan: 'Code', kieu: 'ma', cot: 'code' },
+      {
+        key: 'accused',
+        nhan: 'Accused',
+        kieu: 'quan-he',
+        quanHe: 'accused',
+        nhieu: true,
+        modelDich: 'StayEntryAccused',
+        cotDich: 'fullNameBd',
+        cotNguonDich: ['fullName'],
+      },
+    ],
+  };
+  const some = {
+    accused: {
+      some: {
+        OR: [
+          { fullNameBd: { contains: 'khoi' } },
+          {
+            fullNameBd: null,
+            OR: [{ fullName: { contains: 'Khôi', mode: 'insensitive' } }],
+          },
+        ],
+      },
+    },
+  };
+
+  it('its tag filters with `some` on the shadow column of the target', () => {
+    expect(dungDieuKienTimKiem(docThe(['accused~Khôi'], ENTRY), ENTRY)).toEqual(
+      [some],
+    );
+  });
+
+  it('the "all columns" tag reaches it with `some` too', () => {
+    const [condition] = dungDieuKienTimKiem(docThe(['*~Khôi'], ENTRY), ENTRY, {
+      luiCotGoc: false,
+    });
+    expect((condition as { OR: unknown[] }).OR).toContainEqual(some);
+  });
+
+  it('a value that strips to nothing still asks `some` of the source column, never everything', () => {
+    const mark = String.fromCharCode(0x301);
+    expect(
+      dungDieuKienTimKiem(docThe([`accused~${mark}`], ENTRY), ENTRY),
+    ).toEqual([
+      {
+        accused: {
+          some: { OR: [{ fullName: { contains: mark, mode: 'insensitive' } }] },
+        },
+      },
+    ]);
+  });
+
+  it('the generator builds the target shadow from the target declaration only', () => {
+    const sql = sinhMigrationTimKiem([ACCUSED, ENTRY]);
+    expect(sql).toContain('ON "stay_entry_accused"');
+    expect(sql).not.toContain('"accused_bd"');
+  });
+});

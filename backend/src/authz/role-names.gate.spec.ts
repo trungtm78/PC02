@@ -56,6 +56,13 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   'xlsx-imports/xlsx-imports.service.ts::if (actor.role !== ROLE_NAMES.ADMIN) {',
   'xlsx-imports/xlsx-imports.service.ts::if (actor.role !== ROLE_NAMES.ADMIN && log.uploadedById !== actor.id) {',
   'xlsx-imports/xlsx-imports.service.ts::where: actor.role === ROLE_NAMES.ADMIN ? {} : { uploadedById: actor.id },',
+  // The delete of a stay register entry together with its data (BR-19, AC-72) is the administrator's alone: the SPEC names the role, not a permission.
+  'stay-register/stay-lifecycle.service.ts::if (!user?.isActive || user.role.name !== ROLE_NAMES.ADMIN)',
+  // Closing an entry out of step with its record is the administrator's alone too (BR-36, AC-103), and the list rows ask the same question to decide whether to offer it.
+  'stay-register/stay-reconcile.service.ts::if (!user?.isActive || user.role.name !== ROLE_NAMES.ADMIN)',
+  'stay-register/stay-list-rows.ts::return user?.isActive === true && user.role.name === ROLE_NAMES.ADMIN;',
+  // The operator tool that fills the register from existing records runs with no request and no team: it takes an active administrator as its actor.
+  'stay-register/cli/nap-so-tu-ho-so.ts::if (!actor || !actor.isActive || actor.role.name !== ROLE_NAMES.ADMIN)',
   // Document numbers: an administrator sees and exports the log of everybody, anybody else their own.
   'document-numbers/document-numbers.controller.ts::const ADMIN_ROLES: string[] = [ROLE_NAMES.ADMIN, ROLE_NAMES.SUPER_ADMIN];',
   'document-numbers/document-numbers.controller.ts::if (log.userId !== user.id && !ADMIN_ROLES.includes(user.role)) {',
@@ -138,7 +145,9 @@ interface Mention {
 }
 
 const literalText = (node: ts.Node): string | null =>
-  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : null;
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+    ? node.text
+    : null;
 
 const EQUALITY = [
   ts.SyntaxKind.EqualsEqualsEqualsToken,
@@ -150,7 +159,12 @@ const EQUALITY = [
 /** `x as const`, `(x)`, `x satisfies T`: the expression inside. */
 function unwrap(node: ts.Expression): ts.Expression {
   let inner = node;
-  while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isSatisfiesExpression(inner) || ts.isNonNullExpression(inner)) {
+  while (
+    ts.isParenthesizedExpression(inner) ||
+    ts.isAsExpression(inner) ||
+    ts.isSatisfiesExpression(inner) ||
+    ts.isNonNullExpression(inner)
+  ) {
     inner = inner.expression;
   }
   return inner;
@@ -158,11 +172,17 @@ function unwrap(node: ts.Expression): ts.Expression {
 
 const isRoleNamesAccess = (node: ts.Node): boolean =>
   (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
-  ts.isIdentifier(node.expression) && node.expression.text === 'ROLE_NAMES';
+  ts.isIdentifier(node.expression) &&
+  node.expression.text === 'ROLE_NAMES';
 
 /** The declared name when `const X = ...` is made of role names: one, or a list of them. */
 function aliasDeclared(node: ts.Node): ts.Identifier | null {
-  if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return null;
+  if (
+    !ts.isVariableDeclaration(node) ||
+    !ts.isIdentifier(node.name) ||
+    !node.initializer
+  )
+    return null;
   const named = /role/i.test(node.name.text);
   const isName = (value: ts.Expression): boolean => {
     const inner = unwrap(value);
@@ -173,13 +193,23 @@ function aliasDeclared(node: ts.Node): ts.Identifier | null {
   };
   const initializer = unwrap(node.initializer);
   if (isName(initializer)) return node.name;
-  if (ts.isArrayLiteralExpression(initializer) && initializer.elements.length > 0 && initializer.elements.every(isName)) return node.name;
+  if (
+    ts.isArrayLiteralExpression(initializer) &&
+    initializer.elements.length > 0 &&
+    initializer.elements.every(isName)
+  )
+    return node.name;
   return null;
 }
 
 /** The constants one source file declares from role names. */
 export function aliasesOf(fileName: string, text: string): string[] {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+  );
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
     const alias = aliasDeclared(node);
@@ -191,45 +221,83 @@ export function aliasesOf(fileName: string, text: string): string[] {
 }
 
 /** Every mention of a role name in one source file. `aliases`: the constants declared from role names anywhere. */
-export function mentionsOf(fileName: string, text: string, aliases: readonly string[] = aliasesOf(fileName, text)): Mention[] {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+export function mentionsOf(
+  fileName: string,
+  text: string,
+  aliases: readonly string[] = aliasesOf(fileName, text),
+): Mention[] {
+  const source = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+  );
   const lines = text.split(/\r?\n/);
   const mentions: Mention[] = [];
   const add = (node: ts.Node, why: string) => {
-    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
+    const line = source.getLineAndCharacterOfPosition(
+      node.getStart(source),
+    ).line;
     mentions.push({ line: line + 1, text: lines[line].trim(), why });
   };
   /** Inside the value of a property written `role: ...`. */
   const underRole = (node: ts.Node): boolean => {
     for (let parent = node.parent; parent; parent = parent.parent) {
-      if (ts.isPropertyAssignment(parent) && (ts.isIdentifier(parent.name) || ts.isStringLiteral(parent.name)) && parent.name.text === 'role') return true;
+      if (
+        ts.isPropertyAssignment(parent) &&
+        (ts.isIdentifier(parent.name) || ts.isStringLiteral(parent.name)) &&
+        parent.name.text === 'role'
+      )
+        return true;
     }
     return false;
   };
   /** A use of the name as a value: not `x.NAME`, not `{ NAME: ... }`, not an import or export clause. */
   const isReference = (node: ts.Identifier): boolean => {
     const parent = node.parent;
-    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node)
+      return false;
     if (ts.isPropertyAssignment(parent) && parent.name === node) return false;
-    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent)) return false;
+    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent))
+      return false;
     return true;
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && aliases.includes(node.text) && isReference(node)) {
-      const declared = ts.isVariableDeclaration(node.parent) && node.parent.name === node;
-      add(node, `${declared ? 'declares' : 'uses'} the role-name constant ${node.text}`);
+    if (
+      ts.isIdentifier(node) &&
+      aliases.includes(node.text) &&
+      isReference(node)
+    ) {
+      const declared =
+        ts.isVariableDeclaration(node.parent) && node.parent.name === node;
+      add(
+        node,
+        `${declared ? 'declares' : 'uses'} the role-name constant ${node.text}`,
+      );
     }
-    if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'ROLE_NAMES') {
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'ROLE_NAMES'
+    ) {
       add(node, `ROLE_NAMES.${node.name.text}`);
-    } else if (ts.isElementAccessExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'ROLE_NAMES') {
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'ROLE_NAMES'
+    ) {
       add(node, 'ROLE_NAMES[...]');
     } else {
       const value = literalText(node);
       if (value !== null && NAMES.has(value)) {
         const parent = node.parent;
-        if (ts.isBinaryExpression(parent) && EQUALITY.includes(parent.operatorToken.kind)) {
+        if (
+          ts.isBinaryExpression(parent) &&
+          EQUALITY.includes(parent.operatorToken.kind)
+        ) {
           const other = parent.left === node ? parent.right : parent.left;
-          if (/role/i.test(other.getText(source))) add(node, `compares a role with '${value}'`);
+          if (/role/i.test(other.getText(source)))
+            add(node, `compares a role with '${value}'`);
         } else if (underRole(node)) {
           add(node, `'${value}' inside role: { ... }`);
         }
@@ -242,57 +310,92 @@ export function mentionsOf(fileName: string, text: string, aliases: readonly str
 }
 
 /** What the gate says: the mentions nobody vouched for, and the entries that vouch for nothing. */
-export function judge(found: { file: string; mentions: Mention[] }[], listed: string[]): { offences: string[]; stale: string[] } {
+export function judge(
+  found: { file: string; mentions: Mention[] }[],
+  listed: string[],
+): { offences: string[]; stale: string[] } {
   // How many LINES each entry may still vouch for: an entry listed once covers one line, not every copy of it.
   const left = new Map<string, number>();
   for (const entry of listed) left.set(entry, (left.get(entry) ?? 0) + 1);
   const offences: string[] = [];
   for (const { file, mentions } of found) {
     const lines = new Map<number, Mention[]>();
-    for (const mention of mentions) lines.set(mention.line, [...(lines.get(mention.line) ?? []), mention]);
+    for (const mention of mentions)
+      lines.set(mention.line, [...(lines.get(mention.line) ?? []), mention]);
     for (const [line, onLine] of lines) {
       const entry = `${file}::${onLine[0].text}`;
       const remaining = left.get(entry) ?? 0;
       if (remaining > 0) left.set(entry, remaining - 1);
-      else offences.push(`${file}:${line}  ${onLine.map((m) => m.why).join(', ')}  |  ${onLine[0].text}`);
+      else
+        offences.push(
+          `${file}:${line}  ${onLine.map((m) => m.why).join(', ')}  |  ${onLine[0].text}`,
+        );
     }
   }
-  return { offences, stale: [...left].filter(([, count]) => count > 0).map(([entry]) => entry) };
+  return {
+    offences,
+    stale: [...left].filter(([, count]) => count > 0).map(([entry]) => entry),
+  };
 }
 
 function sourceFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) return sourceFiles(p);
-    return e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') && !e.name.endsWith('.d.ts') ? [p] : [];
+    return e.name.endsWith('.ts') &&
+      !e.name.endsWith('.spec.ts') &&
+      !e.name.endsWith('.d.ts')
+      ? [p]
+      : [];
   });
 }
 
 describe('GATE: nothing decides about a person from the name of their role, unless listed as a fact about the role', () => {
   const files = sourceFiles(SRC);
-  const relative = (file: string) => path.relative(SRC, file).replace(/\\/g, '/');
+  const relative = (file: string) =>
+    path.relative(SRC, file).replace(/\\/g, '/');
   const texts = files
-    .map((file) => ({ file: relative(file), path: file, text: fs.readFileSync(file, 'utf8') }))
+    .map((file) => ({
+      file: relative(file),
+      path: file,
+      text: fs.readFileSync(file, 'utf8'),
+    }))
     .filter((f) => f.file !== 'common/constants/role.constants.ts');
   const aliases = [...new Set(texts.flatMap((f) => aliasesOf(f.path, f.text)))];
-  const found = texts.map((f) => ({ file: f.file, mentions: mentionsOf(f.path, f.text, aliases) }));
-  const mentionsIn = (file: string) => found.find((f) => f.file === file)?.mentions ?? [];
+  const found = texts.map((f) => ({
+    file: f.file,
+    mentions: mentionsOf(f.path, f.text, aliases),
+  }));
+  const mentionsIn = (file: string) =>
+    found.find((f) => f.file === file)?.mentions ?? [];
 
   it('the scan visits the source and sees the mentions known to be there', () => {
     // A scan that visited nothing, or a detector that sees nothing, would be green for the wrong reason.
     expect(files.length).toBeGreaterThanOrEqual(300);
-    expect(mentionsIn('auth/services/unit-scope.service.ts')).toEqual([expect.objectContaining({ why: 'ROLE_NAMES.ADMIN' })]);
+    expect(mentionsIn('auth/services/unit-scope.service.ts')).toEqual([
+      expect.objectContaining({ why: 'ROLE_NAMES.ADMIN' }),
+    ]);
     expect(mentionsIn('cases/governance/case-governance.service.ts')).toEqual(
-      expect.arrayContaining([expect.objectContaining({ why: `compares a role with 'ADMIN'` })]),
+      expect.arrayContaining([
+        expect.objectContaining({ why: `compares a role with 'ADMIN'` }),
+      ]),
     );
-    expect(mentionsIn('notifications/recipient-resolver.service.ts').map((m) => m.why)).toEqual(['ROLE_NAMES.ADMIN', 'ROLE_NAMES.HEAD_UNIT']);
+    expect(
+      mentionsIn('notifications/recipient-resolver.service.ts').map(
+        (m) => m.why,
+      ),
+    ).toEqual(['ROLE_NAMES.ADMIN', 'ROLE_NAMES.HEAD_UNIT']);
     // Constants declared from role names, and their uses.
     expect([...aliases].sort()).toEqual(['ADMIN_ROLE', 'ADMIN_ROLES']);
     expect(mentionsIn('authz/engine/compile.ts').map((m) => m.why)).toEqual([
       'declares the role-name constant ADMIN_ROLE',
       'uses the role-name constant ADMIN_ROLE',
     ]);
-    expect(mentionsIn('document-numbers/document-numbers.controller.ts').filter((m) => m.why === 'uses the role-name constant ADMIN_ROLES')).toHaveLength(3);
+    expect(
+      mentionsIn('document-numbers/document-numbers.controller.ts').filter(
+        (m) => m.why === 'uses the role-name constant ADMIN_ROLES',
+      ),
+    ).toHaveLength(3);
   });
 
   it('every mention of a role name is listed as a fact about the role', () => {
@@ -306,27 +409,81 @@ describe('GATE: nothing decides about a person from the name of their role, unle
   it('reviewing edit-window reset requests no longer decides by the name of a role alone', () => {
     // The one business decision that was written against a role name: it asks the permission now, and the role
     // name survives only inside the fallback handed to `holdsPermission`.
-    const text = fs.readFileSync(path.join(SRC, 'edit-window/edit-window.service.ts'), 'utf8');
-    const headOfUnit = mentionsOf('edit-window.service.ts', text).filter((m) => m.why === 'ROLE_NAMES.HEAD_UNIT');
+    const text = fs.readFileSync(
+      path.join(SRC, 'edit-window/edit-window.service.ts'),
+      'utf8',
+    );
+    const headOfUnit = mentionsOf('edit-window.service.ts', text).filter(
+      (m) => m.why === 'ROLE_NAMES.HEAD_UNIT',
+    );
     expect(headOfUnit).toHaveLength(1);
     expect(headOfUnit[0].text).toContain('holdsPermission(');
   });
 
-  const seen = (body: string) => mentionsOf('sample.ts', body).map((m) => m.why);
+  const seen = (body: string) =>
+    mentionsOf('sample.ts', body).map((m) => m.why);
 
   it.each([
     [`if (user.role === ROLE_NAMES.ADMIN) return null;`, ['ROLE_NAMES.ADMIN']],
-    [`const ADMIN_ROLES: string[] = [ROLE_NAMES.ADMIN, ROLE_NAMES.SUPER_ADMIN];`, ['declares the role-name constant ADMIN_ROLES', 'ROLE_NAMES.ADMIN', 'ROLE_NAMES.SUPER_ADMIN']],
+    [
+      `const ADMIN_ROLES: string[] = [ROLE_NAMES.ADMIN, ROLE_NAMES.SUPER_ADMIN];`,
+      [
+        'declares the role-name constant ADMIN_ROLES',
+        'ROLE_NAMES.ADMIN',
+        'ROLE_NAMES.SUPER_ADMIN',
+      ],
+    ],
     // A constant declared from role names: every use of it is a mention.
-    [`const ADMIN_ROLES = [ROLE_NAMES.ADMIN] as const; if (!ADMIN_ROLES.includes(user.role)) throw new Error();`, ['declares the role-name constant ADMIN_ROLES', 'ROLE_NAMES.ADMIN', 'uses the role-name constant ADMIN_ROLES']],
-    [`export const ADMIN_ROLE = 'ADMIN'; const admin = user.roleName === ADMIN_ROLE;`, ['declares the role-name constant ADMIN_ROLE', 'uses the role-name constant ADMIN_ROLE']],
-    [`const chief = ROLE_NAMES.HEAD_UNIT; return who === chief;`, ['declares the role-name constant chief', 'ROLE_NAMES.HEAD_UNIT', 'uses the role-name constant chief']],
-    [`const name = ROLE_NAMES['ADMIN'];`, ['declares the role-name constant name', 'ROLE_NAMES[...]']],
-    [`if (actor.role.name === 'ADMIN') return null;`, [`compares a role with 'ADMIN'`]],
-    [`if ('TRUONG_DON_VI' != roleName) throw new Error();`, [`compares a role with 'TRUONG_DON_VI'`]],
-    [`if (!user.canDispatch && user.role.name !== 'ADMIN') throw new Error();`, [`compares a role with 'ADMIN'`]],
-    [`const where = { isActive: true, role: { name: { not: 'ADMIN' } } };`, [`'ADMIN' inside role: { ... }`]],
-    [`const where = { role: { name: { in: ['OFFICER', 'DEADLINE_APPROVER'] } } };`, [`'OFFICER' inside role: { ... }`, `'DEADLINE_APPROVER' inside role: { ... }`]],
+    [
+      `const ADMIN_ROLES = [ROLE_NAMES.ADMIN] as const; if (!ADMIN_ROLES.includes(user.role)) throw new Error();`,
+      [
+        'declares the role-name constant ADMIN_ROLES',
+        'ROLE_NAMES.ADMIN',
+        'uses the role-name constant ADMIN_ROLES',
+      ],
+    ],
+    [
+      `export const ADMIN_ROLE = 'ADMIN'; const admin = user.roleName === ADMIN_ROLE;`,
+      [
+        'declares the role-name constant ADMIN_ROLE',
+        'uses the role-name constant ADMIN_ROLE',
+      ],
+    ],
+    [
+      `const chief = ROLE_NAMES.HEAD_UNIT; return who === chief;`,
+      [
+        'declares the role-name constant chief',
+        'ROLE_NAMES.HEAD_UNIT',
+        'uses the role-name constant chief',
+      ],
+    ],
+    [
+      `const name = ROLE_NAMES['ADMIN'];`,
+      ['declares the role-name constant name', 'ROLE_NAMES[...]'],
+    ],
+    [
+      `if (actor.role.name === 'ADMIN') return null;`,
+      [`compares a role with 'ADMIN'`],
+    ],
+    [
+      `if ('TRUONG_DON_VI' != roleName) throw new Error();`,
+      [`compares a role with 'TRUONG_DON_VI'`],
+    ],
+    [
+      `if (!user.canDispatch && user.role.name !== 'ADMIN') throw new Error();`,
+      [`compares a role with 'ADMIN'`],
+    ],
+    [
+      `const where = { isActive: true, role: { name: { not: 'ADMIN' } } };`,
+      [`'ADMIN' inside role: { ... }`],
+    ],
+    [
+      `const where = { role: { name: { in: ['OFFICER', 'DEADLINE_APPROVER'] } } };`,
+      [
+        `'OFFICER' inside role: { ... }`,
+        `'DEADLINE_APPROVER' inside role: { ... }`,
+      ],
+    ],
   ])('sees: %s', (body, expected) => {
     expect(seen(body)).toEqual(expected);
   });
@@ -345,17 +502,48 @@ describe('GATE: nothing decides about a person from the name of their role, unle
   });
 
   it('an unlisted mention is an offence; a listed one is not; an entry that vouches for nothing is stale', () => {
-    const sample = [{ file: 'x/y.ts', mentions: mentionsOf('y.ts', `if (user.role === ROLE_NAMES.HEAD_UNIT) allow();`) }];
-    expect(judge(sample, []).offences).toEqual([`x/y.ts:1  ROLE_NAMES.HEAD_UNIT  |  if (user.role === ROLE_NAMES.HEAD_UNIT) allow();`]);
-    expect(judge(sample, ['x/y.ts::if (user.role === ROLE_NAMES.HEAD_UNIT) allow();'])).toEqual({ offences: [], stale: [] });
-    expect(judge(sample, ['x/y.ts::if (user.role === ROLE_NAMES.HEAD_UNIT) allow();', 'x/gone.ts::return 1;']).stale).toEqual(['x/gone.ts::return 1;']);
+    const sample = [
+      {
+        file: 'x/y.ts',
+        mentions: mentionsOf(
+          'y.ts',
+          `if (user.role === ROLE_NAMES.HEAD_UNIT) allow();`,
+        ),
+      },
+    ];
+    expect(judge(sample, []).offences).toEqual([
+      `x/y.ts:1  ROLE_NAMES.HEAD_UNIT  |  if (user.role === ROLE_NAMES.HEAD_UNIT) allow();`,
+    ]);
+    expect(
+      judge(sample, [
+        'x/y.ts::if (user.role === ROLE_NAMES.HEAD_UNIT) allow();',
+      ]),
+    ).toEqual({ offences: [], stale: [] });
+    expect(
+      judge(sample, [
+        'x/y.ts::if (user.role === ROLE_NAMES.HEAD_UNIT) allow();',
+        'x/gone.ts::return 1;',
+      ]).stale,
+    ).toEqual(['x/gone.ts::return 1;']);
   });
 
   it('an entry vouches for ONE line: the same check copied into another operation is an offence until listed again', () => {
     const check = `if (user.role !== ROLE_NAMES.ADMIN) throw new Error();`;
     const entry = `x/y.ts::${check}`;
-    const twice = [{ file: 'x/y.ts', mentions: mentionsOf('y.ts', ['function a() {', check, '}', 'function b() {', check, '}'].join('\n')) }];
-    expect(judge(twice, [entry]).offences).toEqual([`x/y.ts:5  ROLE_NAMES.ADMIN  |  ${check}`]);
+    const twice = [
+      {
+        file: 'x/y.ts',
+        mentions: mentionsOf(
+          'y.ts',
+          ['function a() {', check, '}', 'function b() {', check, '}'].join(
+            '\n',
+          ),
+        ),
+      },
+    ];
+    expect(judge(twice, [entry]).offences).toEqual([
+      `x/y.ts:5  ROLE_NAMES.ADMIN  |  ${check}`,
+    ]);
     expect(judge(twice, [entry, entry])).toEqual({ offences: [], stale: [] });
     // And an entry listed more often than the line exists is stale.
     expect(judge(twice, [entry, entry, entry]).stale).toEqual([entry]);
@@ -363,7 +551,9 @@ describe('GATE: nothing decides about a person from the name of their role, unle
 
   it('a constant declared from role names in one file is seen where another file uses it', () => {
     const other = `import { ADMIN_ROLE } from './compile'; export const admin = (name: string) => name === ADMIN_ROLE;`;
-    expect(mentionsOf('other.ts', other, ['ADMIN_ROLE']).map((m) => m.why)).toEqual(['uses the role-name constant ADMIN_ROLE']);
+    expect(
+      mentionsOf('other.ts', other, ['ADMIN_ROLE']).map((m) => m.why),
+    ).toEqual(['uses the role-name constant ADMIN_ROLE']);
     expect(mentionsOf('other.ts', other)).toEqual([]);
   });
 });

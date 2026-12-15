@@ -1,0 +1,3551 @@
+{
+ "at": "2026-12-14T19:46:51.281Z",
+ "base": "http://127.0.0.1:3965/api/v1",
+ "database": "pc02_uat_so_tdc_run",
+ "serverClock": "2026-12-11T02:01:19.000Z",
+ "tally": {
+  "deferred-to-browser": 148,
+  "run: PASS (adapter) (screen half pending)": 43,
+  "run: PASS (screen half pending)": 26,
+  "not-runnable": 15,
+  "run: FAIL (screen half pending)": 4,
+  "run: NGHI SAI KỊCH BẢN (screen half pending)": 1,
+  "run: PASS (adapter)": 11,
+  "run: PASS": 2
+ },
+ "results": [
+  {
+   "id": "SDC-01-02",
+   "kind": "scenario",
+   "title": "Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp",
+   "http": "PASS (adapter)",
+   "adapter": "the refusal envelope {\"error\":{\"code\":..}} is not counted as a leaked entry code (SDC-01-02 wording)",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "kq GET /stay-register/entries?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/entries?register=SUSPENSION&recordKind=INCIDENT: the answer holds none of \"TDC-\", \"\\\"code\\\"\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-01-14",
+   "kind": "scenario",
+   "title": "Xuất \"Đầy đủ\" chỉ dành cho người có quyền xuất đầy đủ",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "cb1 GET /stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-01",
+   "kind": "scenario",
+   "title": "Tạm đình chỉ một Vụ việc đang xác minh: Vụ việc đổi trạng thái và sổ có đúng một bản ghi",
+   "http": "PASS (adapter)",
+   "adapter": "the dialog was replaced by the same PATCH the dialog sends; the register and history were read by SQL",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "checks": [
+    {
+     "name": "the suspension command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds exactly one entry of the incident, in force",
+     "status": "PASS"
+    },
+    {
+     "name": "source \"Từ Vụ việc\", status before \"Đang xác minh\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "code TDC-2026-NNNNN",
+     "status": "PASS"
+    },
+    {
+     "name": "decision number \"145/QĐ-TĐC\", decision day 10/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "unit T1, officer cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "the reason, the basis and the classification typed are on the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "limitation day 08/03/2028 (Nghiêm trọng, occurred 08/03/2018)",
+     "status": "PASS"
+    },
+    {
+     "name": "the status history has \"Đang xác minh\" to \"Tạm đình chỉ\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-08",
+   "kind": "scenario",
+   "title": "Tạm đình chỉ Vụ việc đã có bản ghi đang hiệu lực bị từ chối và dẫn tới bản ghi đó",
+   "http": "PASS (adapter)",
+   "adapter": "step 2 is the command itself; the register was read by SQL; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the missing \"Tạm đình chỉ\" button",
+   "checks": [
+    {
+     "name": "the direct suspension of VV-DO-1: it already has an entry in force: refused, the words match /đang hiệu lực|đang có hiệu lực|đã có bản ghi/i (STAY_RECORD_ALREADY_IN_REGISTER)",
+     "status": "PASS"
+    },
+    {
+     "name": "the refusal carries the code of R-DO-1 (TDC-2026-00001)",
+     "status": "PASS"
+    },
+    {
+     "name": "the register still has R-DO-1 only in force, the same decision number",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of suspensions of the incident did not rise",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-18",
+   "kind": "scenario",
+   "title": "Các ô TĐC cũ của Vụ việc khớp bản ghi sổ sau khi tạm đình chỉ",
+   "http": "PASS (adapter)",
+   "adapter": "the form and the register entry were read by SQL instead of the screens",
+   "partial": "the open form and the Báo cáo TĐC row are screens; the stored values are checked here",
+   "checks": [
+    {
+     "name": "the suspension command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds exactly one entry of the incident, in force",
+     "status": "PASS"
+    },
+    {
+     "name": "source \"Từ Vụ việc\", status before \"Đang xác minh\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "code TDC-2026-NNNNN",
+     "status": "PASS"
+    },
+    {
+     "name": "decision number \"145/QĐ-TĐC\", decision day 10/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "unit T1, officer cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "the reason, the basis and the classification typed are on the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "limitation day 08/03/2028 (Nghiêm trọng, occurred 08/03/2018)",
+     "status": "PASS"
+    },
+    {
+     "name": "the status history has \"Đang xác minh\" to \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident holds \"145/QĐ-TĐC\", 10/12/2026, count 1, limitation 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "reason and basis are the ones typed",
+     "status": "PASS"
+    },
+    {
+     "name": "the six values equal those of the register entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-20",
+   "kind": "scenario",
+   "title": "Tạm đình chỉ lần hai một Vụ việc đã phục hồi: bản ghi mới \"Lần thứ 2\", bản ghi cũ còn nguyên",
+   "http": "PASS (adapter)",
+   "adapter": "the two dialogs were replaced by commands; entries were read by SQL",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "checks": [
+    {
+     "name": "precondition: suspended, then restored with \"02/QĐ-PH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the second suspension succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "two entries of the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the old one is \"Đã phục hồi\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "every cell of the old entry is as it was copied before the second suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "the new one is \"Đang hiệu lực\", \"Lần thứ 2\", another code",
+     "status": "PASS"
+    },
+    {
+     "name": "the suspension count of the incident is 2",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision number and day on the incident are those of the second time",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-22",
+   "kind": "scenario",
+   "title": "Trình hành động Tạm đình chỉ cho Vụ án đã có bản ghi đang hiệu lực bị từ chối kèm liên kết",
+   "http": "FAIL",
+   "adapter": "the dialog was replaced by draft and submit over HTTP under the rule version of the release step",
+   "partial": "the actions offered on the case screen",
+   "checks": [
+    {
+     "name": "the suspension action of VA-2BC cannot be submitted: it has an entry in force: refused, the words match /đang hiệu lực|đang có hiệu lực|đã có bản ghi/i (CONFLICT)",
+     "status": "FAIL",
+     "detail": "[409,\"CONFLICT\",\"Action source state/phase mismatch\"]"
+    },
+    {
+     "name": "the refusal carries the code of R-VA-2BC (TDC-2026-00012)",
+     "status": "FAIL",
+     "detail": "{\"success\":false,\"error\":{\"code\":\"CONFLICT\",\"message\":\"Action source state/phase mismatch\",\"details\":[]},\"timestamp\":\"2026-12-11T02:01:45.960Z\",\"path\":\"/api/v1/cases/uat-case-VA-2BC/actions/71b528d2-7188-4d2f-8f26-72dffd964089/submit\"}"
+    },
+    {
+     "name": "no new suspension action waits for approval",
+     "status": "PASS"
+    },
+    {
+     "name": "a case under investigation that already has an entry in force: the suspension action is refused at submission (AC-98)",
+     "status": "PASS"
+    },
+    {
+     "name": "and that refusal carries the code of the entry in force (TDC-2026-00193) (AC-98)",
+     "status": "PASS"
+    },
+    {
+     "name": "the register still holds R-VA-2BC only for this case",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-24",
+   "kind": "scenario",
+   "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa vào Tạm đình chỉ cũng mở bản ghi sổ",
+   "http": "PASS (adapter)",
+   "adapter": "VA-C is a fixture case of this runner (not yet taken over by governance)",
+   "partial": "step 2-3 (the register screen filtered by VA-C, the case form) are screens",
+   "checks": [
+    {
+     "name": "the direct edit succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "VA-C is \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds exactly one entry of VA-C, in force, status before \"Đang điều tra\", flagged \"Thiếu thông tin\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of suspensions of the case is 1",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-25",
+   "kind": "scenario",
+   "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa ra khỏi Tạm đình chỉ cũng đóng bản ghi sổ",
+   "http": "NGHI SAI KỊCH BẢN",
+   "adapter": "VA-C is a fixture case of this runner, put into suspension first as SDC-03-24 leaves it; the registers were read by SQL",
+   "suspect": "the body of the scenario holds no \"căn cứ phục hồi\", which BR-05 / AC-37 require for a restoration (only the old incident route may leave it empty, BR-31); the steps were run again with the basis added",
+   "partial": "the register screens of steps 2-3",
+   "checks": [
+    {
+     "name": "precondition: VA-C is suspended with one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the body as written (no basis) is refused and the answer names the basis (BR-05)",
+     "status": "PASS"
+    },
+    {
+     "name": "with the basis the edit back to \"Đang điều tra\" succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "VA-C is \"Đang điều tra\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its register entry is \"Đã phục hồi\" and none of VA-C is in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the edit to \"Đình chỉ\" succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has exactly one entry in force of VA-C",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-26",
+   "kind": "scenario",
+   "title": "Vụ án đã nhận quản trị: `PUT /cases/:id` đổi trạng thái vào hoặc ra Tạm đình chỉ, Đình chỉ bị từ chối dù công tắc quản trị ở trạng thái nào",
+   "http": "FAIL",
+   "adapter": "VA-DT-2 is given the governance mark (governanceRevision 1) the scenario assumes; VA-2BC already carries it",
+   "partial": "the two registers and the status history screens of step 4 are screens",
+   "checks": [
+    {
+     "name": "switch as found: VA-DT-2 to Tạm đình chỉ: it must be done by a legal action: refused, the words match /hành động pháp lý/i (BAD_REQUEST)",
+     "status": "FAIL",
+     "detail": "[400,\"BAD_REQUEST\",\"Use a governed legal action; recovery mode preserves adopted Case state\"]"
+    },
+    {
+     "name": "switch as found: VA-DT-2 to Đình chỉ: it must be done by a legal action: refused, the words match /hành động pháp lý/i (BAD_REQUEST)",
+     "status": "FAIL",
+     "detail": "[400,\"BAD_REQUEST\",\"Use a governed legal action; recovery mode preserves adopted Case state\"]"
+    },
+    {
+     "name": "switch as found: VA-2BC to Đang điều tra: it must be done by a legal action: refused, the words match /hành động pháp lý/i (BAD_REQUEST)",
+     "status": "FAIL",
+     "detail": "[400,\"BAD_REQUEST\",\"Use a governed legal action; recovery mode preserves adopted Case state\"]"
+    },
+    {
+     "name": "switch flipped: VA-DT-2 to Tạm đình chỉ: it must be done by a legal action: refused, the words match /hành động pháp lý/i (BAD_REQUEST)",
+     "status": "FAIL",
+     "detail": "[400,\"BAD_REQUEST\",\"Use a governed legal action; recovery mode preserves adopted Case state\"]"
+    },
+    {
+     "name": "switch flipped: VA-DT-2 to Đình chỉ: it must be done by a legal action: refused, the words match /hành động pháp lý/i (BAD_REQUEST)",
+     "status": "FAIL",
+     "detail": "[400,\"BAD_REQUEST\",\"Use a governed legal action; recovery mode preserves adopted Case state\"]"
+    },
+    {
+     "name": "switch flipped: VA-2BC to Đang điều tra: it must be done by a legal action: refused, the words match /hành động pháp lý/i (BAD_REQUEST)",
+     "status": "FAIL",
+     "detail": "[400,\"BAD_REQUEST\",\"Use a governed legal action; recovery mode preserves adopted Case state\"]"
+    },
+    {
+     "name": "no new row in the status history of the two cases",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing moved: VA-DT-2 still \"Đang điều tra\" with no entry, VA-2BC still \"Tạm đình chỉ\" with R-VA-2BC in force",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-28",
+   "kind": "scenario",
+   "title": "Trước khi phiên bản quy tắc chứa hai hành động mới được phát hành: nút vô hiệu kèm lý do, API trả mã lỗi riêng; soạn, người thứ hai duyệt, phát hành thì trình được",
+   "http": "PASS (adapter)",
+   "adapter": "the environment holds no published rule version: the state right after deployment was made through the product (see REL-RULE); VA-2BC and VA-DC-1 of the named set carry the investigation phase INITIAL, a state no action produces on a suspended or discontinued case; the phase was cleared for the two submissions and put back",
+   "partial": "the disabled buttons with their sentence and the \"Đang chờ duyệt\" label of the rows are screens",
+   "checks": [
+    {
+     "name": "environment: the version of the state after deployment (7 old actions) is published by two different people",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the capabilities of VA-2BC give DISCONTINUE_SUSPENDED the reason ACTION_NOT_IN_PUBLISHED_RULE and no rule version",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the capabilities of VA-DC-1 give RESTORE_DISCONTINUED the reason ACTION_NOT_IN_PUBLISHED_RULE and no rule version",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the direct create of DISCONTINUE_SUSPENDED is refused with the code ACTION_NOT_IN_PUBLISHED_RULE (HTTP 400, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the direct create of RESTORE_DISCONTINUED is refused with the code ACTION_NOT_IN_PUBLISHED_RULE (HTTP 400, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "before: no request was created and the two cases did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "qt drafts the replacement version holding both new actions",
+     "status": "PASS"
+    },
+    {
+     "name": "qt validates the draft (\"Kiểm tra cấu hình\")",
+     "status": "PASS"
+    },
+    {
+     "name": "qt reviewing the version qt drafted is refused (a second person is needed) and the version is not published",
+     "status": "PASS"
+    },
+    {
+     "name": "qt publishing it is refused too",
+     "status": "PASS"
+    },
+    {
+     "name": "qt2 reviews the version independently",
+     "status": "PASS"
+    },
+    {
+     "name": "qt2 publishes it",
+     "status": "PASS"
+    },
+    {
+     "name": "after: DISCONTINUE_SUSPENDED no longer has ACTION_NOT_IN_PUBLISHED_RULE and its ruleVersionIds hold the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "after: RESTORE_DISCONTINUED no longer has ACTION_NOT_IN_PUBLISHED_RULE and its ruleVersionIds hold the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "the database holds a PUBLISHED version with both codes",
+     "status": "PASS"
+    },
+    {
+     "name": "after: the direct create of DISCONTINUE_SUSPENDED is no longer refused for the rule version (it answered 201 )",
+     "status": "PASS"
+    },
+    {
+     "name": "after: the direct create of RESTORE_DISCONTINUED is no longer refused for the rule version (it answered 201 )",
+     "status": "PASS"
+    },
+    {
+     "name": "DISCONTINUE_SUSPENDED can be submitted after the release and waits for approval",
+     "status": "PASS"
+    },
+    {
+     "name": "RESTORE_DISCONTINUED can be submitted after the release and waits for approval",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: at least 1 row(s)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-03-29",
+   "kind": "scenario",
+   "title": "`POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo",
+   "http": "PASS",
+   "partial": "the screens of step 4 (search by the three names) are screens",
+   "checks": [
+    {
+     "name": "the create with status Tạm đình chỉ is refused with a code (not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "the create with status Đình chỉ is refused with a code (not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "the create without status makes the case, in \"Tiếp nhận\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of cases rose by exactly 1",
+     "status": "PASS"
+    },
+    {
+     "name": "no case is named ZXQ-TDC or ZXQ-DC",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of entries of the two registers is unchanged",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-01",
+   "kind": "scenario",
+   "title": "Phục hồi bản ghi gắn Vụ việc: Vụ việc về Đang xác minh, lịch sử có hai dòng cách nhau 1 mili giây, bản ghi \"Đã phục hồi\"",
+   "http": "PASS (adapter)",
+   "adapter": "the dialog was replaced by the restore command; history and entry were read by SQL",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "checks": [
+    {
+     "name": "the restore command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is back to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "two new history rows: \"Tạm đình chỉ\" to \"Phục hồi nguồn tin\", then to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 1 millisecond apart",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" with the decision \"12/QĐ-PH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "new deadline = restore decision day 10/12/2026 + 30 days = 09/01/2027 (rule THOI_HAN_PHUC_HOI)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-02",
+   "kind": "scenario",
+   "title": "Phục hồi Vụ việc có trạng thái trước là Đã phân công",
+   "http": "PASS (adapter)",
+   "adapter": "the dialog was replaced by the restore command; history read by SQL",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "checks": [
+    {
+     "name": "the restore command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Đã phân công\", investigator still cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "two history rows 1 ms apart: to \"Phục hồi nguồn tin\", then to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-03",
+   "kind": "scenario",
+   "title": "Trạng thái trước là Quá hạn hoặc Phục hồi nguồn tin: về Đã phân công khi có ĐTV, Đang xác minh khi không",
+   "http": "PASS (adapter)",
+   "adapter": "the four dialogs were replaced by restore commands by tt1; incident statuses read by SQL",
+   "partial": "the screen half (buttons, dialog sentences, toasts, cards) is for browser.cjs",
+   "checks": [
+    {
+     "name": "(a) status before QUA_HAN, with an investigator: restore succeeds and the incident is \"DA_PHAN_CONG\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) status before QUA_HAN, without an investigator: restore succeeds and the incident is \"DANG_XAC_MINH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(c) status before PHUC_HOI_NGUON_TIN, with an investigator: restore succeeds and the incident is \"DA_PHAN_CONG\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(d) status before PHUC_HOI_NGUON_TIN, without an investigator: restore succeeds and the incident is \"DANG_XAC_MINH\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-04",
+   "kind": "scenario",
+   "title": "Sau phục hồi, hạn giải quyết của Vụ việc = ngày QĐ phục hồi + 30 ngày theo quy tắc hạn `THOI_HAN_PHUC_HOI`, và các ô phục hồi được ghi",
+   "http": "PASS (adapter)",
+   "adapter": "the incident forms were read by SQL",
+   "partial": "the Báo cáo TĐC rows (step 3) are a screen; the incident cells are checked here",
+   "checks": [
+    {
+     "name": "both restores succeed",
+     "status": "PASS"
+    },
+    {
+     "name": "X: deadline 15/12/2026 (15/11/2026 + 30 days)",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: deadline 04/01/2027 (05/12/2026 + 30 days, across the year), not 05/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "X keeps the restore number, day and result typed",
+     "status": "PASS"
+    },
+    {
+     "name": "Y keeps the restore number, day and result typed",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-15",
+   "kind": "scenario",
+   "title": "Bản ghi \"Đã phục hồi\" chỉ còn sửa được Ghi chú và không còn nút Phục hồi, Rà soát",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value \"RESTORED\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-16",
+   "kind": "scenario",
+   "title": "Nút \"Ghi nhận hết thời hiệu\" chỉ hiện khi đã hết thời hiệu; gọi thẳng với bản ghi còn thời hiệu bị từ chối",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the buttons of the four entries are for browser.cjs",
+   "checks": [
+    {
+     "name": "the direct call for R-DO-1: the entry is still within its limitation: refused, the words match /còn thời hiệu/i (STAY_EXPIRY_NOT_REACHED)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1 is still \"Đang hiệu lực\" and VV-DO-1 still \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value \"ACTIVE/TAM_DINH_CHI\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-21",
+   "kind": "scenario",
+   "title": "Bản ghi đã hết thời hiệu không phục hồi được ở cả hai sổ",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the missing button and its sentence are for browser.cjs",
+   "checks": [
+    {
+     "name": "the direct restore of R-HET-1: it has expired: refused, the words match /hết thời hiệu/i (STAY_RESTORE_LIMITATION_EXPIRED)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HET-1 is unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "the record of R-HET-1 is unchanged and no legal action was opened",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct restore of R-DC-HET: it has expired: refused, the words match /hết thời hiệu/i (STAY_RESTORE_LIMITATION_EXPIRED)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-HET is unchanged",
+     "status": "PASS"
+    },
+    {
+     "name": "the record of R-DC-HET is unchanged and no legal action was opened",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 2",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-23",
+   "kind": "scenario",
+   "title": "Huỷ phục hồi một Vụ việc trong 7 ngày: Vụ việc về Tạm đình chỉ, bản ghi về \"Đang hiệu lực\"",
+   "http": "PASS (adapter)",
+   "adapter": "the incident was read by SQL instead of the form",
+   "partial": "the confirm box, the empty-reason block and the audit/history tabs are screens",
+   "checks": [
+    {
+     "name": "precondition: restored on 08/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "without a reason the command is refused and nothing changes",
+     "status": "PASS"
+    },
+    {
+     "name": "the undo succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is back to \"Tạm đình chỉ\"; the entry \"Đang hiệu lực\" without a restore decision",
+     "status": "PASS"
+    },
+    {
+     "name": "the restore cells of the incident are empty again",
+     "status": "PASS"
+    },
+    {
+     "name": "the two rows of the restore are gone and no reverse row was added (the history is exactly what it was before the restore)",
+     "status": "PASS"
+    },
+    {
+     "name": "the restore cells of the incident: no restore day either",
+     "status": "PASS"
+    },
+    {
+     "name": "the deadline of the incident is as before the restore (null)",
+     "status": "PASS"
+    },
+    {
+     "name": "the history of the entry keeps the undo with its reason and the person",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly one \"cancel restore\" audit row for the entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-24",
+   "kind": "scenario",
+   "title": "Không huỷ phục hồi được sau 7 ngày, khi Vụ việc đã đổi trạng thái tiếp, hoặc với Vụ án đã nhận quản trị",
+   "http": "PASS (adapter)",
+   "adapter": "(a) is a restored entry of this runner dated 01/11/2026 (the named R-PH-CU keeps no restore snapshot); the others are fixtures dated as the scenario says; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "step 1 (the missing \"Huỷ phục hồi\" button of each row, and the button of (c)) is a screen",
+   "checks": [
+    {
+     "name": "(a) 40 days ago: the direct undo: refused, the words match /quá thời hạn/i (STAY_UNDO_WINDOW_PASSED)",
+     "status": "PASS"
+    },
+    {
+     "name": "(a) 40 days ago: the entry is unchanged (\"Đã phục hồi\")",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) the 8th day: the direct undo: refused, the words match /quá thời hạn/i (STAY_UNDO_WINDOW_PASSED)",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) the 8th day: the entry is unchanged (\"Đã phục hồi\")",
+     "status": "PASS"
+    },
+    {
+     "name": "(d) the Vụ việc moved on: the direct undo: refused, the words match /trạng thái khác/i (STAY_UNDO_RECORD_MOVED_ON)",
+     "status": "PASS"
+    },
+    {
+     "name": "(d) the Vụ việc moved on: the entry is unchanged (\"Đã phục hồi\")",
+     "status": "PASS"
+    },
+    {
+     "name": "(e) a governed Vụ án: the direct undo: refused, the words match /hành động pháp lý/i (STAY_UNDO_NEEDS_LEGAL_ACTION)",
+     "status": "PASS"
+    },
+    {
+     "name": "(e) a governed Vụ án: the entry is unchanged (\"Đã phục hồi\")",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc of (d) is still where it was moved to",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 4",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-04-27",
+   "kind": "scenario",
+   "title": "Phục hồi rồi Huỷ phục hồi: lịch sử trạng thái không còn hai dòng của lần phục hồi và các báo cáo đếm như chưa từng phục hồi",
+   "http": "FAIL",
+   "adapter": "an own copy of R-DO-1 / VV-DO-1; the reports of step 4 were read by so-sanh-bao-cao.cjs as the second administrator (all reports, T1, 2026, monthly package 12/2026); history and audit were read by SQL",
+   "partial": "the dialog and the two history tabs are screens",
+   "checks": [
+    {
+     "name": "snapshot A of the reports was read",
+     "status": "PASS"
+    },
+    {
+     "name": "after the restore the history has N + 2 rows (N = 1)",
+     "status": "PASS"
+    },
+    {
+     "name": "control: while the entry is restored the same comparison sees a difference (it can go red)",
+     "status": "PASS"
+    },
+    {
+     "name": "after the undo the history is back to exactly N rows",
+     "status": "PASS"
+    },
+    {
+     "name": "snapshot B equals snapshot A in every number (nothing differs, no allowed difference either)",
+     "status": "FAIL",
+     "detail": "compared 25301 values (period 2026-01-01 .. 2026-12-31, monthly package 2026-12)\n\nALLOWED, by reason (rows 2.n and 5.6.n of the TĐC report, Task 98): 0\n\nOUTSIDE the by-reason group: 124\n  monthly.snapshot.appendices[PL03].rows[#30].cells.expiryDate: 1/1/2030 -> \n  monthly.snapshot.appendices[PL03].rows[#30].issues[STATUTORY_EXPIRY_REQUIRED:uat-inc-VV-M2-0427-NKL5V1J].code: (absent) -> STATUTORY_EXPIRY_REQUIRED:uat-inc-VV-M2-0427-NKL5V1J\n  monthly.snapshot.appendices[PL03].rows[#30].issues[STATUT"
+    },
+    {
+     "name": "the incident was not counted one more suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "the history of the entry has the restoration and its cancellation with the reason, cb1 and the time",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit log has one STAY_ENTRY_RESTORED row of cb1 without the content of the case",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit log has one STAY_ENTRY_RESTORE_UNDONE row of cb1 without the content of the case",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-03",
+   "kind": "scenario",
+   "title": "Thiếu ngày xảy ra thì tính từ ngày tiếp nhận và gắn nhãn \"Tạm tính\"; bổ sung thì tính lại, mất nhãn",
+   "http": "PASS (adapter)",
+   "adapter": "an own copy of R-TAM was typed through the API; the list cell was read from the list answer; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the labels, the explanation line and the field error beside the box are screens",
+   "checks": [
+    {
+     "name": "the entry without a day of occurrence is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "limitation day 20/05/2029, \"Tạm tính\" (receipt day + 10 years)",
+     "status": "PASS"
+    },
+    {
+     "name": "the list row of cb1 carries 2029-05-20 and the provisional mode",
+     "status": "PASS"
+    },
+    {
+     "name": "adding the day of occurrence 08/03/2018 is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the day becomes 08/03/2028 and \"Tạm tính\" is gone",
+     "status": "PASS"
+    },
+    {
+     "name": "the list row follows",
+     "status": "PASS"
+    },
+    {
+     "name": "a day of occurrence after the receipt day: refused, the words match /không được sau ngày tiếp nhận/i (STAY_OCCURRED_AFTER_RECEIPT)",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing moved",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-04",
+   "kind": "scenario",
+   "title": "Thiếu phân loại hoặc thiếu cả hai ngày: không có ngày, hiện \"Chưa đủ dữ liệu để tính\" và lọc ra được",
+   "http": "PASS (adapter)",
+   "adapter": "R-CDL is an own copy (an entry without classification, with a day of occurrence); the second record was typed through the API",
+   "partial": "the sentence \"Chưa đủ dữ liệu để tính\" and the missing colour are screens",
+   "checks": [
+    {
+     "name": "both entries are saved",
+     "status": "PASS"
+    },
+    {
+     "name": "neither has a limitation day",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter \"Chưa tính được thời hiệu\" holds both and not R-KHONG-MAU",
+     "status": "PASS"
+    },
+    {
+     "name": "its total equals the rows it lists, and no listed row has a day",
+     "status": "PASS"
+    },
+    {
+     "name": "sorted by the limitation day, the entries without a day are at the end, both among them",
+     "status": "PASS"
+    },
+    {
+     "name": "choosing \"Ít nghiêm trọng\" is saved and gives a day",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry has left the filter",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-05",
+   "kind": "scenario",
+   "title": "Sửa tay ngày hết thời hiệu: bắt buộc lý do, lịch sử ghi cũ → mới, không bị tính đè, \"Tính lại theo quy tắc\" đưa về giá trị tính",
+   "http": "PASS (adapter)",
+   "adapter": "history read by SQL; the entry is an own copy of R-KHONG-MAU (same classification, days, link to a Vụ việc)",
+   "partial": "the dialog, the box \"Tính lại theo quy tắc\" and the history tab are screens",
+   "checks": [
+    {
+     "name": "without a reason the manual day is refused and nothing moves",
+     "status": "PASS"
+    },
+    {
+     "name": "with a reason the manual day is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "after the manual day: the entry and its Vụ việc both show 2030-03-08",
+     "status": "PASS"
+    },
+    {
+     "name": "the way of calculating is \"manual\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the classification is changed to \"Rất nghiêm trọng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "after the change of classification (the manual day is kept): the entry and its Vụ việc both show 2030-03-08",
+     "status": "PASS"
+    },
+    {
+     "name": "the history holds old day, new day, the reason and tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tính lại theo quy tắc\" succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "after the recalculation (15 years from 08/03/2018): the entry and its Vụ việc both show 2033-03-08",
+     "status": "PASS"
+    },
+    {
+     "name": "the way of calculating is no longer \"manual\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the history got a row for the recalculation",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-06",
+   "kind": "scenario",
+   "title": "Người không có quyền sửa thời hiệu không thấy nút và bị máy chủ từ chối",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "cb1 POST /stay-register/entries/R-KHONG-MAU/limitation/manual: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-KHONG-MAU/limitation/not-applicable: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value \"2028-03-08\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-08",
+   "kind": "scenario",
+   "title": "Ranh giới mức Đỏ: D = 28/02/2027 thì 27/11/2026 còn Vàng, 28/11/2026 là Đỏ",
+   "http": "PASS (adapter)",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens",
+   "partial": "the colour and the words of the Thời hiệu cell",
+   "checks": [
+    {
+     "name": "27/11/2026 23:59: the level is Vàng",
+     "status": "PASS"
+    },
+    {
+     "name": "28/11/2026 00:00: the level is Đỏ",
+     "status": "PASS"
+    },
+    {
+     "name": "27/08/2026 12:00: the level is Xanh",
+     "status": "PASS"
+    },
+    {
+     "name": "28/08/2026 12:00: the level is Vàng",
+     "status": "PASS"
+    },
+    {
+     "name": "27/02/2026 12:00: the level is không màu",
+     "status": "PASS"
+    },
+    {
+     "name": "28/02/2026 12:00: the level is Xanh",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-09",
+   "kind": "scenario",
+   "title": "Mốc ngưỡng được kẹp về ngày cuối tháng khi tháng đích ngắn hơn: D = 31/05/2027",
+   "http": "PASS (adapter)",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens",
+   "partial": "the colour of the cell",
+   "checks": [
+    {
+     "name": "27/02/2027 12:00: the level is Vàng",
+     "status": "PASS"
+    },
+    {
+     "name": "28/02/2027 12:00: the level is Đỏ",
+     "status": "PASS"
+    },
+    {
+     "name": "29/11/2026 12:00: the level is Xanh",
+     "status": "PASS"
+    },
+    {
+     "name": "30/11/2026 12:00: the level is Vàng",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-10",
+   "kind": "scenario",
+   "title": "Ranh giới mức Xanh và Vàng: D = 15/08/2027",
+   "http": "PASS (adapter)",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens; R-XANH is an own entry with the same day D",
+   "partial": "the colour of the cell",
+   "checks": [
+    {
+     "name": "14/08/2026 12:00: the level is không màu",
+     "status": "PASS"
+    },
+    {
+     "name": "15/08/2026 12:00: the level is Xanh",
+     "status": "PASS"
+    },
+    {
+     "name": "14/02/2027 12:00: the level is Xanh",
+     "status": "PASS"
+    },
+    {
+     "name": "15/02/2027 12:00: the level is Vàng",
+     "status": "PASS"
+    },
+    {
+     "name": "14/05/2027 12:00: the level is Vàng",
+     "status": "PASS"
+    },
+    {
+     "name": "15/05/2027 12:00: the level is Đỏ",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-11",
+   "kind": "scenario",
+   "title": "Ngày D còn Đỏ, ngày D + 1 mới là \"Đã hết thời hiệu\", tính theo giờ Việt Nam",
+   "http": "PASS (adapter)",
+   "adapter": "a second server from source whose clock the runner sets (tools/uat-so-tdc/m2-clock.cjs); the level is read from the list answer, the colour and the cell words are screens; the presence of each button is checked by calling its command; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the buttons \"Phục hồi\" / \"Ghi nhận hết thời hiệu\" and the sentences; their commands are called here",
+   "checks": [
+    {
+     "name": "28/02/2027 23:59: Đỏ",
+     "status": "PASS"
+    },
+    {
+     "name": "28/02/2027 23:59: the expiry cannot be recognised yet: refused, the words match /còn thời hiệu/i (STAY_EXPIRY_NOT_REACHED)",
+     "status": "PASS"
+    },
+    {
+     "name": "01/03/2027 00:00: \"Đã hết thời hiệu\", overdue by 1 day",
+     "status": "PASS"
+    },
+    {
+     "name": "01/03/2027 00:00: the restore is refused with words: refused, the words match /hết thời hiệu/i (STAY_RESTORE_LIMITATION_EXPIRED)",
+     "status": "PASS"
+    },
+    {
+     "name": "01/03/2027 06:30: \"Đã hết thời hiệu\", overdue by 1 day",
+     "status": "PASS"
+    },
+    {
+     "name": "01/03/2027 06:30: the restore is refused with words: refused, the words match /hết thời hiệu/i (STAY_RESTORE_LIMITATION_EXPIRED)",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc stays \"Tạm đình chỉ\" throughout",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-14",
+   "kind": "scenario",
+   "title": "Mức \"Đã hết thời hiệu\" được nhắc lại sau 7 ngày nếu chưa ghi nhận, và thôi nhắc khi đã ghi nhận",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen; the recognition of 16/12 is sent to the server whose clock is set to that day",
+   "checks": [
+    {
+     "name": "2026-12-01: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-01: cb1 has 1 bell(s) \"Đã hết thời hiệu\" about the entry, tt1 the same",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-02: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-02: cb1 has 1 bell(s) \"Đã hết thời hiệu\" about the entry, tt1 the same",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-07: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-07: cb1 has 1 bell(s) \"Đã hết thời hiệu\" about the entry, tt1 the same",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-08: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-08: cb1 has 2 bell(s) \"Đã hết thời hiệu\" about the entry, tt1 the same",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-15: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-15: cb1 has 3 bell(s) \"Đã hết thời hiệu\" about the entry, tt1 the same",
+     "status": "PASS"
+    },
+    {
+     "name": "16/12: cb1 records the expiry",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-12-22: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "22/12: still 3, no more reminder",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-05-29",
+   "kind": "scenario",
+   "title": "Thông báo và dấu đã gửi nằm trong một giao dịch: lỗi sau khi ghi thì không còn cả hai, lượt sau gửi đúng một chuông",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen; the injected fault is a deferred database trigger that fails the commit after the notices and the sent marks are written",
+   "checks": [
+    {
+     "name": "set-up (the entry is yellow): the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "the run with the fault ends in an error",
+     "status": "PASS"
+    },
+    {
+     "name": "nobody got a bell; no notice and no sent mark of this level is left",
+     "status": "PASS"
+    },
+    {
+     "name": "the list still shows Đỏ (the level is computed at read time)",
+     "status": "PASS"
+    },
+    {
+     "name": "fault off: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 and tt1 each get exactly one red bell",
+     "status": "PASS"
+    },
+    {
+     "name": "one more run: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "the extra run sends nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 2",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-06-07",
+   "kind": "scenario",
+   "title": "Có lỗi chặn: nút Xác nhận vô hiệu kèm lý do; gọi thẳng lệnh xác nhận vẫn bị từ chối, không dòng nào được ghi",
+   "http": "PASS",
+   "partial": "the disabled Xác nhận button is a screen",
+   "checks": [
+    {
+     "name": "the preview answers",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 4 rows are blocked, each by its team name",
+     "status": "PASS"
+    },
+    {
+     "name": "the rows blocked are rows 17, 58, 120 and 233",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm is not offered (canConfirm false) and the preview counts 6 duplicates",
+     "status": "PASS"
+    },
+    {
+     "name": "a direct confirm is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "no row of the file was written",
+     "status": "PASS"
+    },
+    {
+     "name": "no batch of the file was recorded",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-06-12",
+   "kind": "scenario",
+   "title": "Lỗi ở dòng cuối lúc xác nhận thì không dòng nào được ghi",
+   "http": "PASS (adapter)",
+   "adapter": "the injected fault is a database trigger that refuses the insert of the 300th row; an own 300-row file (new numbers) stands for F-300, which an earlier run of the database may hold already",
+   "checks": [
+    {
+     "name": "the preview of the 300 rows has no error",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm answers an error with words",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of entries did not move: none of the first 299 rows was written",
+     "status": "PASS"
+    },
+    {
+     "name": "the import history holds no run of this file",
+     "status": "PASS"
+    },
+    {
+     "name": "with the fault off the file is previewed again and all 300 rows are written",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-06-13",
+   "kind": "scenario",
+   "title": "Mã xem trước dùng một lần và chỉ người tạo dùng được",
+   "http": "PASS (adapter)",
+   "adapter": "the double click of the screen was sent as two requests at once; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the double click on \"Xác nhận nhập\" is sent as two requests at once",
+   "checks": [
+    {
+     "name": "tt1 gets the two preview codes",
+     "status": "PASS"
+    },
+    {
+     "name": "two confirmations of M1 at once: exactly one succeeds, the other is refused (no server error)",
+     "status": "PASS"
+    },
+    {
+     "name": "M1 once more: the code has been used: refused, the words match /đã (được )?(dùng|xác nhận)/i (STAY_IMPORT_PREVIEW_USED)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt2 with M2 is refused and no row of the second file is written",
+     "status": "PASS"
+    },
+    {
+     "name": "the total rose by exactly 5 and the history holds exactly one run",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-06-19",
+   "kind": "scenario",
+   "title": "Gọi xem trước nhập quá 10 lần trong một phút bị từ chối với lời \"thử lại sau\"",
+   "http": "PASS (adapter)",
+   "adapter": "a second server started with the request limits on (every other case runs with THROTTLE_DISABLE, as the harnesses of this repository do); refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "checks": [
+    {
+     "name": "calls 1 to 10 are handled (within 60 seconds)",
+     "status": "PASS"
+    },
+    {
+     "name": "call 11 is refused with the invitation to try later: refused, the words match /chờ.*thử lại|thử lại sau/i (STAY_IMPORT_PREVIEW_RATE_LIMITED)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt2 is not affected while tt1 is blocked",
+     "status": "PASS"
+    },
+    {
+     "name": "after more than a minute tt1 is served again",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/import/preview: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-06-20",
+   "kind": "scenario",
+   "title": "Hai yêu cầu xác nhận đồng thời chỉ một thành công; bản xem trước còn dùng được sau khi máy chủ khởi động lại",
+   "http": "PASS (adapter)",
+   "adapter": "\"restart of the server\": M6 is previewed on a server process that is then stopped, and confirmed on a process started afterwards; refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "checks": [
+    {
+     "name": "tt1 gets M5 and M6",
+     "status": "PASS"
+    },
+    {
+     "name": "M5 sent twice at once: exactly one succeeds with \"added 5, updated 0, skipped 0\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the other is refused because the preview is used, not with a server error",
+     "status": "PASS"
+    },
+    {
+     "name": "5 entries more, one per decision number of the file, one run in the history",
+     "status": "PASS"
+    },
+    {
+     "name": "M6 is confirmed by the process started afterwards: 5 more entries",
+     "status": "PASS"
+    },
+    {
+     "name": "M6 sent again is refused: used: refused, the words match /đã (được )?(dùng|xác nhận)/i (STAY_IMPORT_PREVIEW_USED)",
+     "status": "PASS"
+    },
+    {
+     "name": "after the whole scenario: 10 entries more and two runs in the history",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-02",
+   "kind": "scenario",
+   "title": "Gắn sai hồ sơ: không có thao tác gỡ liên kết; quản trị \"Đóng do đối soát\" rồi chạy đối soát thì hồ sơ có bản ghi đúng",
+   "http": "PASS (adapter)",
+   "adapter": "step 4 is driven on a copy entry (the named R-TAY-1 stays in force for the other scenarios); the copy has its own incident; steps 4-6 run on an own incident and hand entry (the named R-TAY-1 stays in force for the other scenarios); the load tool runs from source",
+   "partial": "the form and the buttons of steps 1 and 3 are screens",
+   "checks": [
+    {
+     "name": "the direct edit with an empty record does not change the link (answered 400)",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct edit with another record (VV-TDC-CU-2) does not change the link (answered 400)",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: without a reason \"Đóng do đối soát\" is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "qt: with a reason the entry goes to \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the Vụ việc stays \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the reason is in the history of the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "precondition: the hand entry is attached to the suspended incident",
+     "status": "PASS"
+    },
+    {
+     "name": "qt closes it \"Đóng do đối soát\"; the incident stays \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the load tool creates exactly one entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident has one new entry in force, source \"Dữ liệu cũ\", status before \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the closed entry stays \"Đóng do đối soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a second run creates 0 entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the suspension register grew by exactly 1 over the start",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value \"RECONCILED:1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-TAY-1/reconcile: refused (401/403/404)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-07",
+   "kind": "scenario",
+   "title": "Ô chọn hồ sơ gốc chỉ có hồ sơ hợp lệ; không có hồ sơ hợp lệ thì nói rõ điều kiện; gọi thẳng bị từ chối",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "cb1 POST /stay-register/entries/R-TAY-1/attach: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 1",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-09",
+   "kind": "scenario",
+   "title": "Bản ghi \"Đang hiệu lực\" không lưu trữ được",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the missing button is for browser.cjs",
+   "checks": [
+    {
+     "name": "the direct archive of R-DO-1 (in force): an entry in force still has a term to watch: refused, the words match /đang hiệu lực.*phải theo dõi/i (STAY_ARCHIVE_NOT_ENDED)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1 is not archived",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1 is still in the default list",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HTH (ended) can be archived",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HTH is un-archived again (the named set is left as found)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-CDC (ended) can be archived",
+     "status": "PASS"
+    },
+    {
+     "name": "R-CDC is un-archived again (the named set is left as found)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-GOP (ended) can be archived",
+     "status": "PASS"
+    },
+    {
+     "name": "R-GOP is un-archived again (the named set is left as found)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 1",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-11",
+   "kind": "scenario",
+   "title": "Bản ghi đã gắn hồ sơ hoặc đã phục hồi không xoá được; máy chủ từ chối và mời Lưu trữ",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the missing Xoá button and F3 are for browser.cjs",
+   "checks": [
+    {
+     "name": "the direct delete of R-DO-1: the entry has been attached to its record: refused, the words match /gắn hồ sơ gốc/i (STAY_DELETE_EVER_LINKED)",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct delete of R-PH-CU: it invites to archive: refused, the words match /lưu trữ/i (STAY_DELETE_NOT_ACTIVE)",
+     "status": "PASS"
+    },
+    {
+     "name": "both entries are intact",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 2",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-13",
+   "kind": "scenario",
+   "title": "Người không phải quản trị không thấy \"Xoá kèm dữ liệu\" và bị máy chủ từ chối; bản ghi đã từng gắn hồ sơ thì quản trị cũng không xoá được",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "tt1 DELETE /stay-register/entries/R-K/with-data: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 2",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-14",
+   "kind": "scenario",
+   "title": "Bản ghi gắn Vụ án đã nhận quản trị: số QĐ, ngày QĐ, căn cứ chỉ đọc kèm chú thích",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 1",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-19",
+   "kind": "scenario",
+   "title": "Đổi đơn vị lưu giữ sang tổ ngoài phạm vi ghi của người sửa bị từ chối",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the Đơn vị lưu giữ box listing (step 1) is a screen",
+   "checks": [
+    {
+     "name": "changing the unit to T1N (inside cb1's write scope) is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry shows the unit T1N",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct change to T2 (outside the write scope): refused, the words match /phạm vi/i (STAY_CUSTODY_OUT_OF_REACH)",
+     "status": "PASS"
+    },
+    {
+     "name": "the unit is still T1N",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 PATCH /stay-register/entries/R-TAY-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 1",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-07-24",
+   "kind": "scenario",
+   "title": "\"Bỏ gộp\" bị từ chối khi bản ghi đích đã được sửa sau lúc gộp; lời báo nêu các ô đã đổi, hai bản ghi giữ nguyên",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 1",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-01",
+   "kind": "scenario",
+   "title": "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ: cán bộ\"): ô Có làm được, ô Không bị từ chối",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "cb1 GET /stay-register/entries?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/entries/R-DO-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/entries/R-DO-1/history: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 PATCH /stay-register/entries/R-TAY-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 DELETE /stay-register/entries/R-TAY-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-HTH/archive: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-HTH/unarchive: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/import/preview: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/import/confirm: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-DO-1/restore: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-DO-1/recognise-expiry: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-PH-CU/undo-restore: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-TAY-1/restore-new-record: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-DO-1/reviews: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-DO-1/limitation/manual: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-DO-1/limitation/not-applicable: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-TAY-1/attach: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-TAY-1/merge: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-E/unmerge: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/import/batches: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-TAY-1/reconcile: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 DELETE /stay-register/entries/R-K/with-data: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 PUT /stay-register/settings: refused (401/403/404)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-02",
+   "kind": "scenario",
+   "title": "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởng\")",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "tt1 GET /stay-register/entries?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/entries/R-DO-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/entries/R-DO-1/history: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 PATCH /stay-register/entries/R-TAY-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 DELETE /stay-register/entries/R-TAY-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-HTH/archive: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-HTH/unarchive: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/import/preview: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/import/confirm: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-DO-1/restore: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-DO-1/recognise-expiry: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-PH-CU/undo-restore: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-TAY-1/restore-new-record: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-DO-1/reviews: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-DO-1/limitation/manual: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-DO-1/limitation/not-applicable: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-TAY-1/attach: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-TAY-1/merge: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-E/unmerge: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/import/batches: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 POST /stay-register/entries/R-TAY-1/reconcile: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 DELETE /stay-register/entries/R-K/with-data: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 PUT /stay-register/settings: refused (401/403/404)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-03",
+   "kind": "scenario",
+   "title": "Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "ld GET /stay-register/entries?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/entries/R-DO-1: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/entries/R-DO-1/history: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld PATCH /stay-register/entries/R-TAY-1: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld DELETE /stay-register/entries/R-TAY-1: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-HTH/archive: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-HTH/unarchive: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/import/preview: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/import/confirm: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-DO-1/restore: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-DO-1/recognise-expiry: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-PH-CU/undo-restore: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-TAY-1/restore-new-record: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-DO-1/reviews: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-DO-1/limitation/manual: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-DO-1/limitation/not-applicable: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-TAY-1/attach: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-TAY-1/merge: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-E/unmerge: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/import/batches: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld POST /stay-register/entries/R-TAY-1/reconcile: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld GET /stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT: allowed (not 401/403/404, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld DELETE /stay-register/entries/R-K/with-data: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld PUT /stay-register/settings: refused (401/403/404)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-05",
+   "kind": "scenario",
+   "title": "Ma trận quyền, cột Không có quyền: menu ẩn và mọi route của sổ từ chối",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "kq GET /stay-register/entries?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/entries/R-DO-1: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/entries/R-DO-1/history: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq PATCH /stay-register/entries/R-TAY-1: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq DELETE /stay-register/entries/R-TAY-1: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-HTH/archive: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-HTH/unarchive: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/import/preview: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/import/confirm: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-DO-1/restore: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-DO-1/recognise-expiry: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-PH-CU/undo-restore: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-TAY-1/restore-new-record: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-DO-1/reviews: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-DO-1/limitation/manual: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-DO-1/limitation/not-applicable: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-TAY-1/attach: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-TAY-1/merge: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-E/unmerge: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/import/batches: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq POST /stay-register/entries/R-TAY-1/reconcile: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq GET /stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq DELETE /stay-register/entries/R-K/with-data: refused (401/403/404)",
+     "status": "PASS"
+    },
+    {
+     "name": "kq PUT /stay-register/settings: refused (401/403/404)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-06",
+   "kind": "scenario",
+   "title": "Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu",
+   "http": "PASS (adapter)",
+   "adapter": "the export file was read with exceljs; the card of step 6 is compared with the count of T1 and T1N by SQL",
+   "partial": "the filter boxes and the not-found page are screens",
+   "checks": [
+    {
+     "name": "cb1 (T1) reading an entry of T2 by its address is not given it (404)",
+     "status": "PASS"
+    },
+    {
+     "name": "the answer holds nothing of the entry (decision number, content, code)",
+     "status": "PASS"
+    },
+    {
+     "name": "the list searched for that decision number does not show it",
+     "status": "PASS"
+    },
+    {
+     "name": "control: tt2 (T2) reads it",
+     "status": "PASS"
+    },
+    {
+     "name": "the unaccented search \"kho hang binh tan\" does not show R-T2-1",
+     "status": "PASS"
+    },
+    {
+     "name": "the export \"Danh sách\" of cb1 has rows (control: R-DO-1 is in it) and none of T2",
+     "status": "PASS"
+    },
+    {
+     "name": "the box \"Gắn hồ sơ gốc\" of R-TAY-1 does not offer the incident of T2 (VV-R-T2-1)",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Đang hiệu lực\" of cb1 is 370, the entries in force of T1 and T1N",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/entries/R-T2-1: exactly 404",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/entries/R-T2-1: the answer holds none of \"88/QĐ-T2\", \"kho hàng Bình Tân\", \"TDC-2026-00038\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-07",
+   "kind": "scenario",
+   "title": "Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "cb1 GET /stay-register/entries/R-HC: exactly 404",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 GET /stay-register/entries/R-HC: the answer holds none of \"TDC-2026-00039\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-HC/reviews: exactly 404",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 POST /stay-register/entries/R-HC/reviews: the answer holds none of \"TDC-2026-00039\"",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-10",
+   "kind": "scenario",
+   "title": "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
+   "http": "FAIL",
+   "adapter": "the operations were sent as commands; the audit rows are read by SQL instead of the audit-log screen; attach, merge, restore and expiry use records of this runner",
+   "partial": "the audit-log screen, its search box and export",
+   "checks": [
+    {
+     "name": "create: done",
+     "status": "PASS"
+    },
+    {
+     "name": "edit: done",
+     "status": "PASS"
+    },
+    {
+     "name": "record a review: done",
+     "status": "PASS"
+    },
+    {
+     "name": "manual change of the limitation day: done",
+     "status": "PASS"
+    },
+    {
+     "name": "attach to a case: done",
+     "status": "PASS"
+    },
+    {
+     "name": "create the entry to be merged: done",
+     "status": "PASS"
+    },
+    {
+     "name": "merge: done",
+     "status": "PASS"
+    },
+    {
+     "name": "un-merge: done",
+     "status": "PASS"
+    },
+    {
+     "name": "restore: done",
+     "status": "PASS"
+    },
+    {
+     "name": "archive: done",
+     "status": "PASS"
+    },
+    {
+     "name": "take back from the archive: done",
+     "status": "PASS"
+    },
+    {
+     "name": "recognise the expiry of another entry: done",
+     "status": "PASS"
+    },
+    {
+     "name": "import one Excel row: done",
+     "status": "PASS"
+    },
+    {
+     "name": "export \"Đầy đủ\": done",
+     "status": "PASS"
+    },
+    {
+     "name": "change one setting: done",
+     "status": "PASS"
+    },
+    {
+     "name": "delete another hand entry: done",
+     "status": "PASS"
+    },
+    {
+     "name": "a call of a person without the right is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_CREATED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_UPDATED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_REVIEWED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_LIMITATION_ADJUSTED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_ATTACHED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_RESTORED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_ARCHIVED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_UNARCHIVED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_MERGED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_UNMERGED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_EXPIRY_RECORDED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_IMPORT_CONFIRMED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRIES_EXPORTED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "STAY_ENTRY_DELETED: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "the change of the setting: exactly one audit row with the person, the time and what it is about",
+     "status": "PASS"
+    },
+    {
+     "name": "the refused call left no \"done\" row",
+     "status": "PASS"
+    },
+    {
+     "name": "no audit row holds either marker string",
+     "status": "FAIL",
+     "detail": "undefined"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    },
+    {
+     "name": "audit_assert: 1 audit row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "audit_assert: field userId is present",
+     "status": "PASS"
+    },
+    {
+     "name": "audit_assert: field createdAt is present",
+     "status": "PASS"
+    },
+    {
+     "name": "audit_assert: field subjectId is present",
+     "status": "PASS"
+    },
+    {
+     "name": "audit_assert: field action is present",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-15",
+   "kind": "scenario",
+   "title": "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the form and the Excel dialog are for browser.cjs (the server takes the register from the sheet chosen, so no direct command can send a Vụ việc sheet to the discontinuation register)",
+   "checks": [
+    {
+     "name": "the direct create of a discontinuation entry of kind Vụ việc: refused, the words match /đình chỉ chỉ nhận.*Vụ án/i (STAY_REGISTER_RECORD_KIND_INVALID)",
+     "status": "PASS"
+    },
+    {
+     "name": "no such entry exists",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-19",
+   "kind": "scenario",
+   "title": "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "tt1 GET /stay-register/entries/R-HC-2: exactly 404",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/entries/R-HC-2: the answer holds none of \"70/QĐ-TĐC\", \"TDC-2026-00040\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/entries/R-HC-2/history: exactly 404",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 GET /stay-register/entries/R-HC-2/history: the answer holds none of \"70/QĐ-TĐC\", \"TDC-2026-00040\"",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-21",
+   "kind": "scenario",
+   "title": "Cổng kiểm chỗ ghi `status` của Vụ việc và Vụ án: đỏ khi có chỗ ghi ngoài danh sách cho phép hoặc số đếm lệch, không xanh khi tìm thấy 0 chỗ ghi",
+   "http": "PASS (adapter)",
+   "adapter": "the temporary copy is a copy of backend/src and its configuration with a link to the installed packages; \"an empty folder\" is the gate's source root pointed at one",
+   "checks": [
+    {
+     "name": "on the untouched copy the gate is green",
+     "status": "PASS"
+    },
+    {
+     "name": "it prints the number of status writes of incidents: above 0 and equal to the pinned number",
+     "status": "PASS"
+    },
+    {
+     "name": "it prints the number of status writes of cases: above 0 and equal to the pinned number",
+     "status": "PASS"
+    },
+    {
+     "name": "a status write of a incident added to a file outside the list: red, naming the file",
+     "status": "PASS"
+    },
+    {
+     "name": "a status write of a case added to a file outside the list: red, naming the file",
+     "status": "PASS"
+    },
+    {
+     "name": "one more write inside the listed IncidentsBulkService.bulkAssign: red, naming the file with the number found and the number pinned",
+     "status": "PASS"
+    },
+    {
+     "name": "pointed at an empty folder: red, saying that no writer at all was found",
+     "status": "PASS"
+    },
+    {
+     "name": "the seeded-fault cases of the gate itself run and pass",
+     "status": "PASS"
+    },
+    {
+     "name": "with every change dropped the gate is green again",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-08-22",
+   "kind": "scenario",
+   "title": "Cơ sở dữ liệu tự từ chối bản ghi \"Đang hiệu lực\" thứ hai, loại hồ sơ không khớp khoá hồ sơ gốc, và lệnh tạo thứ hai mang cùng khoá yêu cầu",
+   "http": "PASS",
+   "checks": [
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 4",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-09-01",
+   "kind": "scenario",
+   "title": "Chạy thử công cụ nạp dữ liệu: in số liệu, 20 dòng mẫu và số bản ghi nạp chưa có thời hiệu, không ghi gì",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "checks": [
+    {
+     "name": "the tool runs without any option and says it is a dry run",
+     "status": "PASS"
+    },
+    {
+     "name": "entries to create: 72 = V 57 + A 10 + D 5",
+     "status": "PASS"
+    },
+    {
+     "name": "by kind: Vụ việc TĐC = V, Vụ án TĐC = A, Vụ án ĐC = D",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc Tạm đình chỉ: lacking number 6, date 6, classification 41, as counted by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án Tạm đình chỉ: lacking number 8, date 8, classification 6, as counted by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án Đình chỉ: lacking number 3, date 3, classification 4, as counted by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "one sentence says how many entries have no limitation until classified (51)",
+     "status": "PASS"
+    },
+    {
+     "name": "20 example rows",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing was written: entries, record cells and status histories unchanged",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-09-02",
+   "kind": "scenario",
+   "title": "Chạy thật: mỗi hồ sơ đang TĐC/ĐC có đúng một bản ghi đang hiệu lực với dữ liệu lấy từ hồ sơ",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "partial": "the cards, the filtered lists and the strip on the case form are screens",
+   "checks": [
+    {
+     "name": "the real run creates 72 entries and prints its batch id",
+     "status": "PASS"
+    },
+    {
+     "name": "source \"Dữ liệu cũ\": Vụ việc = V, Vụ án = A, discontinued = D",
+     "status": "PASS"
+    },
+    {
+     "name": "each of the 72 records has exactly one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "on every entry the unit, the officer, the decision number and day are those of the record",
+     "status": "PASS"
+    },
+    {
+     "name": "the code takes the year of the decision day, or of the creation when there is none",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter \"Thiếu QĐ\" holds the 6 incidents without a decision number",
+     "status": "PASS"
+    },
+    {
+     "name": "no status of any record changed, no new history row",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-09-03",
+   "kind": "scenario",
+   "title": "Chạy lần hai tạo 0 bản ghi",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens; with nothing to load the tool says \"Không có hồ sơ nào cần nạp\" instead of printing \"0 created\"",
+   "checks": [
+    {
+     "name": "the dry run says 0 entries would be created",
+     "status": "PASS"
+    },
+    {
+     "name": "the second real run creates nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "every record still has one entry in force only",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-09-04",
+   "kind": "scenario",
+   "title": "Hoàn tác theo mã lượt xoá đúng các bản ghi của lượt, không chạm bản ghi khác",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "partial": "the strip on the Vụ việc form",
+   "checks": [
+    {
+     "name": "tt1 types the hand entry 904-1/QĐ",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 types the hand entry 904-2/QĐ",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 suspends one more incident",
+     "status": "PASS"
+    },
+    {
+     "name": "an unknown batch id: the tool says it cannot be found and deletes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "the undo of the batch deletes V + A + D = 72 entries",
+     "status": "PASS"
+    },
+    {
+     "name": "no \"Dữ liệu cũ\" entry of the batch is left",
+     "status": "PASS"
+    },
+    {
+     "name": "the three entries outside the batch are there with their codes",
+     "status": "PASS"
+    },
+    {
+     "name": "the loaded records are still in Tạm đình chỉ with their cells",
+     "status": "PASS"
+    },
+    {
+     "name": "the dry run shows V + A + D = 72 again",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-09-07",
+   "kind": "scenario",
+   "title": "Nạp dữ liệu cũ không tính, không ghi đè cột thời hiệu, rà soát, số lần TĐC đang có của hồ sơ",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens",
+   "partial": "the two forms and the two register screens",
+   "checks": [
+    {
+     "name": "the load ran in write mode",
+     "status": "PASS"
+    },
+    {
+     "name": "on P: limitation 01/01/2030, review 05/10/2026, 3 suspensions, as before",
+     "status": "PASS"
+    },
+    {
+     "name": "on Q: the three cells are still empty",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of P says \"Lần thứ 3\", that of Q \"Lần thứ 1\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-09-08",
+   "kind": "scenario",
+   "title": "Chạy lại công cụ nạp sổ sau CLI di trú dữ liệu hệ cũ: hồ sơ mới vào TĐC nhận bản ghi, bản ghi của hồ sơ đã rời TĐC mang cờ lệch, không tạo trùng",
+   "http": "PASS (adapter)",
+   "adapter": "run from source against a scratch database (the named set plus records of this runner, every register entry removed) instead of a copy of production; counts were read by SQL instead of the list screens; the legacy migration command (it needs the old system) is stood in for by the same direct write of the two statuses (BR-28: it writes status as-is)",
+   "partial": "the flag on the register and the form of B",
+   "checks": [
+    {
+     "name": "before the load: A has no entry, B's entry is still in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the dry run says 1 entry and writes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "the real run creates it",
+     "status": "PASS"
+    },
+    {
+     "name": "A has exactly one entry in force, source \"Dữ liệu cũ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the run lists the entry of B (TDC-2026-00195) under \"Lệch với hồ sơ gốc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of B carries the flag \"Lệch với hồ sơ gốc\" in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "B stays \"Đã giải quyết\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the next run creates 0; the total rose by exactly 1",
+     "status": "PASS"
+    },
+    {
+     "name": "no record has two entries in force",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-10-01",
+   "kind": "scenario",
+   "title": "Danh sách và thẻ thống kê với 5.000 bản ghi: lần chậm thứ ba trong 50 lần gọi không quá 1.000 ms",
+   "http": "PASS (adapter)",
+   "adapter": "the set of 5,000 is the database of Task 104 (gieo-du-lieu.cjs --5000), its account m73_tt1 stands for tt1, the server runs from source instead of a build; m73_tt1 leads one team of 1,938 entries there: it was added to the second team for the measure, so that the precondition of 2,000 visible entries holds",
+   "checks": [
+    {
+     "name": "the database holds at least 5,000 entries",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 sees at least 2,000 entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the list: the third slowest of 50 calls is at most 1,000 ms",
+     "status": "PASS"
+    },
+    {
+     "name": "the list: every call answers 20 rows",
+     "status": "PASS"
+    },
+    {
+     "name": "the cards: the third slowest of 50 calls is at most 1,000 ms",
+     "status": "PASS"
+    },
+    {
+     "name": "the cards: every call answers",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-10-02",
+   "kind": "scenario",
+   "title": "Nhập tệp 2.000 dòng: xem trước xong trong 20 giây, xác nhận trong 30 giây",
+   "http": "PASS (adapter)",
+   "adapter": "the register holds about 700 entries here, not 5,000 (the budgets are absolute, so they apply as written)",
+   "partial": "the spinner, the disabled button while writing and the browser staying responsive with 2,000 preview rows are screens",
+   "checks": [
+    {
+     "name": "the preview of F-2000 is complete in at most 20 s (took 581 ms)",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview reads 2,000 rows and offers the confirm",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm is done in at most 30 s (took 3491 ms)",
+     "status": "PASS"
+    },
+    {
+     "name": "the result is \"added 2,000, updated 0, skipped 0\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the total number of entries rose by exactly 2,000",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-10-03",
+   "kind": "scenario",
+   "title": "Bộ tính cảnh báo 5.000 bản ghi chạy xong trong 60 giây",
+   "http": "PASS (adapter)",
+   "adapter": "the run of the calculator over 5,000 entries and its time are the performance spec on PostgreSQL (stay-performance.database.spec.ts, \"bell calculator\"), since the job has no door; the levels and the cards are read over HTTP on the database of Task 104 as its administrator m73_qt (m73_ld leads one team only there, the leader of the scenario sees every unit)",
+   "checks": [
+    {
+     "name": "one run over 5,000 entries ends within 60 s and tells each person once (the two cases of the spec)",
+     "status": "PASS"
+    },
+    {
+     "name": "50 sampled entries show the level of BR-10 for their day of limitation",
+     "status": "PASS"
+    },
+    {
+     "name": "INCIDENT: there are cards by level",
+     "status": "PASS"
+    },
+    {
+     "name": "INCIDENT: the card \"expiringSoon\" (1247) equals the rows of the export under its filter",
+     "status": "PASS"
+    },
+    {
+     "name": "INCIDENT: the card \"expired\" (616) equals the rows of the export under its filter",
+     "status": "PASS"
+    },
+    {
+     "name": "CASE: there are cards by level",
+     "status": "PASS"
+    },
+    {
+     "name": "CASE: the card \"expiringSoon\" (541) equals the rows of the export under its filter",
+     "status": "PASS"
+    },
+    {
+     "name": "CASE: the card \"expired\" (276) equals the rows of the export under its filter",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-10-04",
+   "kind": "scenario",
+   "title": "Hai tiến trình tính cảnh báo chạy song song không gửi trùng chuông",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen",
+   "checks": [
+    {
+     "name": "both processes end without an error",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 has exactly 4 new bells, one per entry",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 has exactly 4 new bells, one per entry",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 0",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "SDC-10-09",
+   "kind": "scenario",
+   "title": "Mã bản ghi cấp từ bộ đếm riêng theo (sổ, năm QĐ): 20 lệnh tạo đồng thời ra 20 mã khác nhau, mã đã xoá không cấp lại, dãy số của văn bản khác không đổi",
+   "http": "PASS",
+   "gap": "bước 5 (số kế tiếp của loại văn bản khác, Đơn thư mới)",
+   "partial": "step 5 (next numbers of the other document types, a new Đơn thư) is not driven here",
+   "checks": [
+    {
+     "name": "all 20 concurrent creates succeed (no counter conflict)",
+     "status": "PASS"
+    },
+    {
+     "name": "the 20 codes are TDC-2025-NNNNN, pairwise different, each greater than the largest before",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: 1 row(s)",
+     "status": "PASS"
+    },
+    {
+     "name": "db_assert: value 20",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation entry takes DC-2025-… from its own series",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry of 15/05/2024 takes TDC-2024-… from the series of 2024",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry holding the largest code is deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "the next entry takes a code greater than the deleted one",
+     "status": "PASS"
+    },
+    {
+     "name": "the deleted code appears on no entry",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-01",
+   "kind": "example",
+   "title": "TĐC a Vụ việc under verification: it becomes TĐC and the register has one row \"Trạng thái trước: Đang xác minh\" (AC-22)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the suspension command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the register holds exactly one entry of the incident, in force",
+     "status": "PASS"
+    },
+    {
+     "name": "source \"Từ Vụ việc\", status before \"Đang xác minh\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "code TDC-2026-NNNNN",
+     "status": "PASS"
+    },
+    {
+     "name": "decision number \"145/QĐ-TĐC\", decision day 10/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "unit T1, officer cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "the reason, the basis and the classification typed are on the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "limitation day 08/03/2028 (Nghiêm trọng, occurred 08/03/2018)",
+     "status": "PASS"
+    },
+    {
+     "name": "the status history has \"Đang xác minh\" to \"Tạm đình chỉ\"",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-02",
+   "kind": "example",
+   "title": "Restore that row: the Vụ việc is back, new deadline = decision day + 30 days, the row \"Đã phục hồi\" (AC-32, AC-34)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the restore command succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is back to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "two new history rows: \"Tạm đình chỉ\" to \"Phục hồi nguồn tin\", then to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 1 millisecond apart",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" with the decision \"12/QĐ-PH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "new deadline = restore decision day 10/12/2026 + 30 days = 09/01/2027 (rule THOI_HAN_PHUC_HOI)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-03",
+   "kind": "example",
+   "title": "The same Vụ việc suspended a second time: new row \"Lần thứ 2\", the old one untouched (AC-31)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "precondition: suspended, then restored with \"02/QĐ-PH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the second suspension succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "two entries of the incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the old one is \"Đã phục hồi\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "every cell of the old entry is as it was copied before the second suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "the new one is \"Đang hiệu lực\", \"Lần thứ 2\", another code",
+     "status": "PASS"
+    },
+    {
+     "name": "the suspension count of the incident is 2",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision number and day on the incident are those of the second time",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-04",
+   "kind": "example",
+   "title": "Nghiêm trọng, occurred 08/03/2018: limitation day 08/03/2028 at once (AC-15, AC-44)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the preview answers",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng, occurred 08/03/2018: limitation day 08/03/2028",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-05",
+   "kind": "example",
+   "title": "No day of occurrence, a receipt day: counted from the receipt, labelled \"Tạm tính\" (AC-45)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the preview answers",
+     "status": "PASS"
+    },
+    {
+     "name": "no day of occurrence: counted from the receipt day 20/05/2019 (limitation 20/05/2029)",
+     "status": "PASS"
+    },
+    {
+     "name": "flagged \"Tạm tính\" (provisional)",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-08",
+   "kind": "example",
+   "title": "An Excel row that repeats number, decision day and unit of an entry: reported as a duplicate, nothing written until Bỏ qua / Cập nhật (AC-61)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the preview answers",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview reports exactly 6 duplicate rows",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing was written by the preview",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-09",
+   "kind": "example",
+   "title": "A team name in the file matches no team: that row is an error, no row of the file is written (AC-59, AC-60)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the preview answers",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 4 rows are blocked, each by its team name",
+     "status": "PASS"
+    },
+    {
+     "name": "the rows blocked are rows 17, 58, 120 and 233",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm is not offered (canConfirm false) and the preview counts 6 duplicates",
+     "status": "PASS"
+    },
+    {
+     "name": "a direct confirm is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "no row of the file was written",
+     "status": "PASS"
+    },
+    {
+     "name": "no batch of the file was recorded",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-11",
+   "kind": "example",
+   "title": "An officer of team A does not see the rows of team B in the list, the cards, the search (AC-75)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "cb1 (T1) reading an entry of T2 by its address is not given it (404)",
+     "status": "PASS"
+    },
+    {
+     "name": "the answer holds nothing of the entry (decision number, content, code)",
+     "status": "PASS"
+    },
+    {
+     "name": "the list searched for that decision number does not show it",
+     "status": "PASS"
+    },
+    {
+     "name": "control: tt2 (T2) reads it",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-14",
+   "kind": "example",
+   "title": "A manual change of the limitation day needs a reason; the history keeps old, new and the person (AC-47)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "a manual change of the limitation day without a reason is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "the day did not move",
+     "status": "PASS"
+    },
+    {
+     "name": "with a reason the change succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the day is 01/01/2031, mode \"manual\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the history holds the old day, the new day and the person who changed it",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-10",
+   "kind": "example",
+   "title": "Restore an Excel row that has no record: choose a new record (data filled in) or attach an existing one (AC-39)",
+   "http": "PASS",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "restoring an entry that has no record is refused (it must be attached or a record made first)",
+     "status": "PASS"
+    },
+    {
+     "name": "the refusal names the missing record",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is still in force",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-13",
+   "kind": "example",
+   "title": "Delete an entry already linked to a record: refused, with an invitation to archive (AC-71)",
+   "http": "PASS (adapter)",
+   "adapter": "refusal sentences are read from the Vietnamese catalogue of the code the server sends",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the direct delete of R-DO-1: the entry has been attached to its record: refused, the words match /gắn hồ sơ gốc/i (STAY_DELETE_EVER_LINKED)",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct delete of R-PH-CU: it invites to archive: refused, the words match /lưu trữ/i (STAY_DELETE_NOT_ACTIVE)",
+     "status": "PASS"
+    },
+    {
+     "name": "both entries are intact",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-18",
+   "kind": "example",
+   "title": "Assign a new investigator to a suspended Vụ việc: only the investigator changes, it stays suspended, the entry stays in force (AC-R12)",
+   "http": "PASS (adapter)",
+   "adapter": "tt1 was given the dispatch flag for the run (both routes are dispatcher-only), as milestone 1 did",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the assignment succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "only the investigator changed: ht",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is still \"Tạm đình chỉ\" with no new history row",
+     "status": "PASS"
+    },
+    {
+     "name": "the register entry is still in force",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-19",
+   "kind": "example",
+   "title": "Restore with a decision of 05/12/2026: the deadline is 04/01/2027 (AC-34)",
+   "http": "PASS",
+   "checks": [
+    {
+     "name": "the restore with a decision of 05/12/2026 succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the deadline is 04/01/2027 (05/12/2026 + 30 days), not 05/01/2027",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-06",
+   "kind": "example",
+   "title": "Three months left: the row is red, one bell each for the officer and the leader, never repeated (AC-49, AC-50)",
+   "http": "PASS (adapter)",
+   "adapter": "the daily job has no HTTP door: StayAlertDispatchService.run (what the 07:00 cron calls) is run in a process of its own at the instant of the scenario, limited to the entries of the scenario (tools/uat-so-tdc/m2-alert-job.cjs); bells are counted in the database instead of on the screen",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "exactly three months left on 11/12/2026: the row is red",
+     "status": "PASS"
+    },
+    {
+     "name": "11/12: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "one bell each for the officer cb1 and the leader tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "12/12: the alert job ran to its end",
+     "status": "PASS"
+    },
+    {
+     "name": "never repeated: still one each the next day",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-07",
+   "kind": "example",
+   "title": "A cell \"47 ↵ 11/01/2000\" is split into 47 and 11/01/2000 (AC-57)",
+   "http": "PASS (adapter)",
+   "adapter": "the preview was read from its answer and the accused from the database after the confirm; the cell is typed on the case sheet of the template",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the preview reads the row without an error",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm writes it",
+     "status": "PASS"
+    },
+    {
+     "name": "the cell \"47 ↵ 11/01/2000\" became number 47 and day 11/01/2000",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-12",
+   "kind": "example",
+   "title": "A suspended Vụ án past its limitation: REVIEW_EXPIRY then DISCONTINUE_EXPIRED (AC-43)",
+   "http": "PASS (adapter)",
+   "adapter": "the dialogs were replaced by draft, submit, approve and execute over HTTP under the rule version of the release step; the registers were read by SQL",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "REVIEW_EXPIRY is drafted, submitted, approved and executed",
+     "status": "PASS"
+    },
+    {
+     "name": "after it the suspension row is still in force, marked \"Đã xác nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "DISCONTINUE_EXPIRED is executed",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đình chỉ\", the suspension row closed \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has a new row linked to it",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-15",
+   "kind": "example",
+   "title": "A suspension legal action of a Vụ án is submitted, not approved: no row, no status change (AC-27)",
+   "http": "PASS (adapter)",
+   "adapter": "the dialog was replaced by draft and submit over HTTP; the register and the case were read by SQL",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "the suspension action is submitted and not approved",
+     "status": "PASS"
+    },
+    {
+     "name": "the register has no row yet",
+     "status": "PASS"
+    },
+    {
+     "name": "the case status has not changed",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-16",
+   "kind": "example",
+   "title": "A Vụ án sheet with 3 rows of the same case, different accused: one entry with 3 accused (AC-66)",
+   "http": "PASS (adapter)",
+   "adapter": "the entry and its accused were read from the database",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "three rows of the same case are not reported as duplicates",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm writes them",
+     "status": "PASS"
+    },
+    {
+     "name": "one entry with the 3 accused",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "V-17",
+   "kind": "example",
+   "title": "DISCONTINUE_SUSPENDED executed: the case is discontinued, the suspension row closes, the discontinuation register gets a row (AC-92, AC-112)",
+   "http": "PASS (adapter)",
+   "adapter": "the dialog was replaced by draft, submit, approve and execute over HTTP under the rule version of the release step; the registers were read by SQL",
+   "partial": "the screen half is for browser.cjs",
+   "checks": [
+    {
+     "name": "DISCONTINUE_SUSPENDED is executed",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đình chỉ\", the suspension row closed \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation register has a new row linked to it",
+     "status": "PASS"
+    }
+   ]
+  },
+  {
+   "id": "REL-RULE",
+   "kind": "release",
+   "title": "Release preparation of the rule version with the two new actions (runbook so-tdc-phat-hanh-quy-tac.md)",
+   "http": "PASS (adapter)",
+   "adapter": "the database held no published rule version: the version of the state \"right after deployment\" (the 7 old actions) was published first, by qt and qt2",
+   "partial": "the screens of the runbook (sections 2 and 3: \"Tạo bản thay thế\", the buttons) are for browser.cjs",
+   "checks": [
+    {
+     "name": "environment: the version of the state after deployment (7 old actions) is published by two different people",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the capabilities of VA-2BC give DISCONTINUE_SUSPENDED the reason ACTION_NOT_IN_PUBLISHED_RULE and no rule version",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the capabilities of VA-DC-1 give RESTORE_DISCONTINUED the reason ACTION_NOT_IN_PUBLISHED_RULE and no rule version",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the direct create of DISCONTINUE_SUSPENDED is refused with the code ACTION_NOT_IN_PUBLISHED_RULE (HTTP 400, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "before: the direct create of RESTORE_DISCONTINUED is refused with the code ACTION_NOT_IN_PUBLISHED_RULE (HTTP 400, not 5xx)",
+     "status": "PASS"
+    },
+    {
+     "name": "before: no request was created and the two cases did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "qt drafts the replacement version holding both new actions",
+     "status": "PASS"
+    },
+    {
+     "name": "qt validates the draft (\"Kiểm tra cấu hình\")",
+     "status": "PASS"
+    },
+    {
+     "name": "qt reviewing the version qt drafted is refused (a second person is needed) and the version is not published",
+     "status": "PASS"
+    },
+    {
+     "name": "qt publishing it is refused too",
+     "status": "PASS"
+    },
+    {
+     "name": "qt2 reviews the version independently",
+     "status": "PASS"
+    },
+    {
+     "name": "qt2 publishes it",
+     "status": "PASS"
+    },
+    {
+     "name": "after: DISCONTINUE_SUSPENDED no longer has ACTION_NOT_IN_PUBLISHED_RULE and its ruleVersionIds hold the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "after: RESTORE_DISCONTINUED no longer has ACTION_NOT_IN_PUBLISHED_RULE and its ruleVersionIds hold the new version",
+     "status": "PASS"
+    },
+    {
+     "name": "the database holds a PUBLISHED version with both codes",
+     "status": "PASS"
+    },
+    {
+     "name": "after: the direct create of DISCONTINUE_SUSPENDED is no longer refused for the rule version (it answered 201 )",
+     "status": "PASS"
+    },
+    {
+     "name": "after: the direct create of RESTORE_DISCONTINUED is no longer refused for the rule version (it answered 201 )",
+     "status": "PASS"
+    }
+   ]
+  }
+ ]
+}

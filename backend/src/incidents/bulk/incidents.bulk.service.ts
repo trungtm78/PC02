@@ -3,14 +3,26 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { noiVaoWhere } from '../../common/tim-kiem/dieu-kien';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
-import { IncidentStatus, Prisma, type Incident } from '@prisma/client';
+import {
+  IncidentStatus,
+  Prisma,
+  StayRecordKind,
+  type Incident,
+} from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  activeEntriesOfRecords,
+  RECORD_HAS_ACTIVE_ENTRY_SKIP_MESSAGE,
+} from '../../stay-register/stay-record-delete-guard';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { buildScopeFilter } from '../../common/utils/scope-filter.util';
 import { BcaExcelHelper } from '../../common/bca-excel.helper';
 import { INCIDENT_STATUS_LABEL } from '../../common/constants/status-labels.constants';
-import { TERMINAL_STATUSES } from '../incidents.constants';
+import {
+  TERMINAL_STATUSES,
+  assignmentMovesToVerification,
+} from '../incidents.constants';
 import { runBulk } from '../../common/bulk/run-bulk';
 import type { BulkResult, BulkSkippedItem } from '../../common/bulk/run-bulk';
 type IncidentWriteSnapshot = Pick<
@@ -182,9 +194,10 @@ export class IncidentsBulkService {
               ...(input.investigatorId
                 ? { investigatorId: input.investigatorId }
                 : {}),
-              // Codex post-deploy P2: khi assign investigator → transition DANG_XAC_MINH
-              // (match single-assign invariant ở incidents.service.ts:1127).
-              ...(input.investigatorId
+              // An investigator moves the incident to DANG_XAC_MINH, as the single assignment does; a suspended one
+              // keeps its status (AC-R12), guarded on the status read above.
+              ...(input.investigatorId &&
+              assignmentMovesToVerification(snapshot.status)
                 ? { status: IncidentStatus.DANG_XAC_MINH }
                 : {}),
             },
@@ -407,12 +420,28 @@ export class IncidentsBulkService {
         });
         const inScopeMap = new Map(inScope.map((i) => [i.id, i]));
         for (const row of inScope) snapshots.set(row.id, row);
+        // A record with an entry in force in a stay register is not deleted (BR-36, AC-103), whatever its status says.
+        const inRegister = await activeEntriesOfRecords(
+          this.prisma,
+          this.prisma,
+          StayRecordKind.INCIDENT,
+          [...inScopeMap.keys()],
+          input.actorId,
+        );
         const skipped: BulkSkippedItem[] = [];
         const validIds: string[] = [];
         for (const id of ids) {
           const inc = inScopeMap.get(id);
           if (!inc) {
             skipped.push({ id, reason: 'PERMISSION' });
+            continue;
+          }
+          if (inRegister.has(id)) {
+            skipped.push({
+              id,
+              reason: 'INELIGIBLE',
+              message: RECORD_HAS_ACTIVE_ENTRY_SKIP_MESSAGE,
+            });
             continue;
           }
           if (

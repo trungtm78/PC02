@@ -16,6 +16,67 @@ export interface CatalogAction {
   legalSource: { instrument: string; url: string; validation: string };
   [key: string]: unknown;
 }
+/**
+ * What the execution of an action does to the stay registers (AC-27, K-03): open an entry of the case in a register,
+ * close its ACTIVE entry of a register by restoration, or record on its suspension entry that the limitation has run out
+ * (the entry stays ACTIVE: AC-43, BR-12). Kept apart from the catalogue, whose legacy entries are a
+ * frozen oracle (`action-inventory.json`). An action absent here never touches the registers. `DISCONTINUE_EXPIRED`
+ * and `DISCONTINUE_SUSPENDED` move the suspension entry to the discontinuation register instead of opening one (BR-33).
+ */
+export type StayRegisterEffect =
+  | { command: 'OPEN'; register: 'SUSPENSION' | 'DISCONTINUATION' }
+  | { command: 'CLOSE_RESTORED'; register: 'SUSPENSION' | 'DISCONTINUATION' }
+  /** The suspension entry ends "Chuyển đình chỉ" and a discontinuation entry continues it (BR-33). */
+  | {
+      command: 'MOVE_TO_DISCONTINUATION';
+      register: 'DISCONTINUATION';
+      /** By the limitation: the suspension entry must carry the recorded expiry (BR-12). */
+      requiresConfirmedExpiry?: true;
+    }
+  | { command: 'RECORD_EXPIRY'; register: 'SUSPENSION' };
+const OPEN_SUSPENSION: StayRegisterEffect = {
+  command: 'OPEN',
+  register: 'SUSPENSION',
+};
+const OPEN_DISCONTINUATION: StayRegisterEffect = {
+  command: 'OPEN',
+  register: 'DISCONTINUATION',
+};
+const MOVE_TO_DISCONTINUATION: StayRegisterEffect = {
+  command: 'MOVE_TO_DISCONTINUATION',
+  register: 'DISCONTINUATION',
+};
+export const STAY_REGISTER_EFFECTS: Readonly<
+  Record<string, StayRegisterEffect>
+> = {
+  SUSPEND_INITIAL: OPEN_SUSPENSION,
+  SUSPEND_RESTORED: OPEN_SUSPENSION,
+  SUSPEND_REINVESTIGATION: OPEN_SUSPENSION,
+  DISCONTINUE_INITIAL: OPEN_DISCONTINUATION,
+  DISCONTINUE_RESTORED: OPEN_DISCONTINUATION,
+  DISCONTINUE_REINVESTIGATION: OPEN_DISCONTINUATION,
+  REVIEW_EXPIRY: { command: 'RECORD_EXPIRY', register: 'SUSPENSION' },
+  DISCONTINUE_EXPIRED: {
+    ...MOVE_TO_DISCONTINUATION,
+    requiresConfirmedExpiry: true,
+  },
+  DISCONTINUE_SUSPENDED: MOVE_TO_DISCONTINUATION,
+  RESTORE_SUSPENDED: { command: 'CLOSE_RESTORED', register: 'SUSPENSION' },
+  RESTORE_DISCONTINUED: {
+    command: 'CLOSE_RESTORED',
+    register: 'DISCONTINUATION',
+  },
+};
+/**
+ * The actions added beside the frozen inventory: each runs only under a published rule version that names it, and until
+ * one does it is refused with a code of its own (BR-42, AC-113).
+ */
+export const ACTIONS_AWAITING_PUBLICATION: ReadonlySet<string> = new Set([
+  'RESTORE_DISCONTINUED',
+  'DISCONTINUE_SUSPENDED',
+]);
+/** WIRE FORMAT: translated by the screens (`stayRegister.legalActionErrors`). */
+export const ACTION_NOT_IN_PUBLISHED_RULE = 'ACTION_NOT_IN_PUBLISHED_RULE';
 export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
   {
     legacyId: 26,
@@ -854,6 +915,87 @@ export const CASE_ACTION_CATALOG: readonly CatalogAction[] = [
       phase: null,
     },
     resultType: 'MERGE',
+    required: [
+      'decision.number',
+      'decision.date',
+      'decision.issuer',
+      'decision.signatory',
+      'decision.legalBasis',
+      'decision.sourceDocumentId',
+      'expectedUpdatedAt',
+      'requestKey',
+    ],
+    legalSource: {
+      instrument: '17/VBHN-VPQH 2026-02-12',
+      url: 'https://congbao.cdnchinhphu.vn/180507251028987904/2026/3/5/cong-bao-so-132-ngay-28-02-47031_1772691369_signed.pdf',
+      validation: 'UNPUBLISHED_REQUIRES_PER_ACTION_SOURCE_AND_AUTHORITY_REVIEW',
+    },
+    requirements: ['CG04', 'CG05', 'CG06', 'CG07', 'CG10'],
+    oracles: [
+      'allowed exact source state/phase',
+      'reject invalid state/phase',
+      'reject missing or partial date/basis/document',
+      'reject wrongscope or unauthorized reviewer',
+      'reject stale or changed approval revision',
+      'rollback audit/history fault',
+      'same-key retry one commit',
+    ],
+  },
+  // New actions (no legacy id, outside the frozen oracle). Like every action, usable only once a published rule
+  // version names it (BR-42): the version published before does not take it on its own.
+  {
+    // AC-36: the restoration of a discontinued case, built on RESTORE_SUSPENDED (same facts, same two-person review).
+    code: 'RESTORE_DISCONTINUED',
+    label: 'Phục hồi vụ án từ vụ án đình chỉ',
+    source: {
+      status: 'DINH_CHI',
+      phase: null,
+    },
+    target: {
+      status: 'DANG_DIEU_TRA',
+      phase: 'RESTORED',
+    },
+    resultType: 'DECISION',
+    required: [
+      'decision.number',
+      'decision.date',
+      'decision.issuer',
+      'decision.signatory',
+      'decision.legalBasis',
+      'decision.sourceDocumentId',
+      'expectedUpdatedAt',
+      'requestKey',
+    ],
+    legalSource: {
+      instrument: '17/VBHN-VPQH 2026-02-12',
+      url: 'https://congbao.cdnchinhphu.vn/180507251028987904/2026/3/5/cong-bao-so-132-ngay-28-02-47031_1772691369_signed.pdf',
+      validation: 'UNPUBLISHED_REQUIRES_PER_ACTION_SOURCE_AND_AUTHORITY_REVIEW',
+    },
+    requirements: ['CG04', 'CG05', 'CG06', 'CG07', 'CG10'],
+    oracles: [
+      'allowed exact source state/phase',
+      'reject invalid state/phase',
+      'reject missing or partial date/basis/document',
+      'reject wrongscope or unauthorized reviewer',
+      'reject stale or changed approval revision',
+      'rollback audit/history fault',
+      'same-key retry one commit',
+    ],
+  },
+  {
+    // AC-92, AC-112, K-06: a suspended case discontinued on another ground than the limitation, built on
+    // DISCONTINUE_EXPIRED without its expiry evaluation. The expiry as a ground is refused (`planLegalAction`).
+    code: 'DISCONTINUE_SUSPENDED',
+    label: 'Đình chỉ vụ án tạm đình chỉ (căn cứ khác thời hiệu)',
+    source: {
+      status: 'TAM_DINH_CHI',
+      phase: null,
+    },
+    target: {
+      status: 'DINH_CHI',
+      phase: null,
+    },
+    resultType: 'DECISION',
     required: [
       'decision.number',
       'decision.date',

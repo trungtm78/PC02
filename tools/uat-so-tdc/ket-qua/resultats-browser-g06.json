@@ -1,0 +1,908 @@
+{
+ "at": "2026-12-15T10:04:44.591Z",
+ "group": "g06",
+ "database": "pc02_uat_so_tdc_ag3",
+ "count": {
+  "PASS": 12,
+  "PASS (adapter)": 4,
+  "NGHI SAI KỊCH BẢN": 1
+ },
+ "results": [
+  {
+   "id": "SDC-06-01",
+   "title": "\"Tải tệp mẫu\" trả tệp ba sheet đúng bố cục tệp của chủ dự án",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the file is an .xlsx",
+     "status": "PASS"
+    },
+    {
+     "name": "the three sheets: Vụ việc TĐC, Vụ án TĐC, Vụ án ĐC",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc TĐC: the two header rows name the same columns in the same order as F-GOC",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc TĐC: the merged cells of the two header rows are those of F-GOC",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc TĐC: no header beyond column 18",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án TĐC: the two header rows name the same columns in the same order as F-GOC",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án TĐC: the merged cells of the two header rows are those of F-GOC",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án TĐC: no header beyond column 21",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án ĐC: built after Vụ án TĐC, with \"QĐ đình chỉ\" in the place of \"QĐ TĐC\" and no column of the accused suspension decision",
+     "status": "PASS"
+    },
+    {
+     "name": "a cell of the column Phân loại offers the list of the four levels",
+     "status": "PASS"
+    },
+    {
+     "name": "the downloaded template with one row filled is read by the preview without any error",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:52:18.892Z"
+  },
+  {
+   "id": "SDC-06-02",
+   "title": "Nhập đúng tệp mẫu gốc của chủ dự án: xem trước hiểu đúng từng ô",
+   "status": "PASS (adapter)",
+   "adapter": "F-GOC has no value in \"Ngày tiếp nhận/Ngày xảy ra\": a day was typed into E5 of the copy that is confirmed, and its decision numbers were made new",
+   "checks": [
+    {
+     "name": "sheet Vụ việc: each row of the file gives one row of the preview (rows 5 and 6)",
+     "status": "PASS"
+    },
+    {
+     "name": "sheet Vụ việc row 5: every filled cell of the file can be read in the preview",
+     "status": "PASS"
+    },
+    {
+     "name": "sheet Vụ việc row 6: every filled cell of the file can be read in the preview",
+     "status": "PASS"
+    },
+    {
+     "name": "sheet Vụ án: each row of the file gives one row of the preview (rows 6 and 7)",
+     "status": "PASS"
+    },
+    {
+     "name": "sheet Vụ án row 6: the accused, birth year, decisions and unit can be read in the preview",
+     "status": "PASS"
+    },
+    {
+     "name": "sheet Vụ án row 7: the accused, birth year, decisions and unit can be read in the preview",
+     "status": "PASS"
+    },
+    {
+     "name": "the cell \"47 ↵ 11/01/2000\" of the accused is split: number 47 and day 11/01/2000",
+     "status": "PASS"
+    },
+    {
+     "name": "the copy to confirm has no blocked row",
+     "status": "PASS"
+    },
+    {
+     "name": "the two incident rows are imported",
+     "status": "PASS"
+    },
+    {
+     "name": "the imported entries have the source \"Excel\": the list filtered by source Excel holds them",
+     "status": "PASS"
+    },
+    {
+     "name": "the code carries the year of the decision day (TDC-2018-…)",
+     "status": "PASS"
+    },
+    {
+     "name": "the record shows the cells as previewed; the day of the column \"Ngày tiếp nhận/ Ngày xảy ra\" is in Ngày xảy ra and Ngày tiếp nhận is empty",
+     "status": "PASS"
+    },
+    {
+     "name": "the record shows the content, the unit and the officer kept as text",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:52:34.813Z"
+  },
+  {
+   "id": "SDC-06-03",
+   "title": "Các dạng ô \"số ↵ ngày\" và ô ngày được đọc đúng",
+   "status": "NGHI SAI KỊCH BẢN",
+   "checks": [
+    {
+     "name": "the incident sheet has no single \"QĐ TĐC\" cell",
+     "status": "SUSPECT",
+     "detail": "the owner layout (F-GOC) writes the number and the day of the QĐ TĐC in two columns of \"Vụ việc TĐC\"; the combined \"số ↵ ngày\" cells are the two accused columns of the case sheets, so the six forms are typed there, and as number + day on the incident sheet"
+    },
+    {
+     "name": "the six rows are previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "row 1: number (?<![\\d/])47(?![\\d/]), day 11/01/2000 shown as dd/mm/yyyy, no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "row 2: number empty, day 26/07/1999 shown as dd/mm/yyyy, no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "row 3: number 1949A\\/QĐ-ĐTTH, day 26/07/1999 shown as dd/mm/yyyy, no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "row 4: number 105\\/QĐ, day 02/06/2026 shown as dd/mm/yyyy, no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "row 2 (day only) carries the yellow warning \"Thiếu QĐ\", not a blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "row 5: a red blocking finding on the cell, saying the day cannot be read and how to write it (dd/mm/yyyy)",
+     "status": "PASS"
+    },
+    {
+     "name": "row 6: a red blocking finding on the cell, saying the day cannot be read and how to write it (dd/mm/yyyy)",
+     "status": "PASS"
+    },
+    {
+     "name": "the six case rows with combined cells are previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 1: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 1: no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 2: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 2: no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 3: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 3: no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 4: the combined cell is split into its number and its day (shown dd/mm/yyyy)",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 4: no blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 5: blocking finding on the combined cell that says how to write the day",
+     "status": "PASS"
+    },
+    {
+     "name": "case sheet row 6: blocking finding on the combined cell that says how to write the day",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:52:42.030Z"
+  },
+  {
+   "id": "SDC-06-04",
+   "title": "Ô ngày hết thời hiệu trong tệp không được tin: hệ thống tự tính và cảnh báo khi lệch",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the two rows are previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "row 1 has a yellow warning that names both days: the file says 08/03/2030, the system computes 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "row 2 has no warning on the limitation",
+     "status": "PASS"
+    },
+    {
+     "name": "row 1: the limitation the system understands (08/03/2028) can be read in the preview",
+     "status": "PASS"
+    },
+    {
+     "name": "row 2: the limitation the system understands (10/10/2027) can be read in the preview",
+     "status": "PASS"
+    },
+    {
+     "name": "the warning does not block: the confirmation is enabled",
+     "status": "PASS"
+    },
+    {
+     "name": "the two rows are imported",
+     "status": "PASS"
+    },
+    {
+     "name": "the record of TH1-943P4 ends its limitation on 08/03/2028, counted from the day of occurrence, not typed by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "the record of TH2-943P5 ends its limitation on 10/10/2027, counted from the day of occurrence, not typed by hand",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:52:53.975Z"
+  },
+  {
+   "id": "SDC-06-05",
+   "title": "Lỗi chặn theo dòng: mỗi loại nêu đúng ô và cách sửa",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the ten rows are previewed, numbered as the Excel rows 5 to 14",
+     "status": "PASS"
+    },
+    {
+     "name": "row 1 has no error",
+     "status": "PASS"
+    },
+    {
+     "name": "row 2: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 3: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 4: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 5: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 6: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 7: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 8: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 9: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 10: a red blocking finding that names the column in Vietnamese and says what to do",
+     "status": "PASS"
+    },
+    {
+     "name": "row 7: the team name matches no team",
+     "status": "PASS"
+    },
+    {
+     "name": "row 8: the unit is outside what the person may import",
+     "status": "PASS"
+    },
+    {
+     "name": "row 9: the name matches several people and the two accounts are named",
+     "status": "PASS"
+    },
+    {
+     "name": "row 10: it repeats row 1 of the file (Excel row 5)",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview counts 9 rows with a blocking finding",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Xác nhận nhập\" is disabled",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:52:58.646Z"
+  },
+  {
+   "id": "SDC-06-06",
+   "title": "Thiếu số QĐ và cán bộ không khớp tài khoản nào chỉ là cảnh báo: vẫn nhập được, bản ghi mang cờ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the three rows are previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "row 1: a yellow warning, no red error",
+     "status": "PASS"
+    },
+    {
+     "name": "row 2: a yellow warning, no red error",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Xác nhận nhập\" is enabled",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đã thêm 3, cập nhật 0, bỏ qua 0\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter \"Thiếu QĐ\" holds row 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter \"Chưa gán cán bộ hoặc cán bộ đã ngừng\" holds row 2",
+     "status": "PASS"
+    },
+    {
+     "name": "row 3 is saved although it has no officer",
+     "status": "PASS"
+    },
+    {
+     "name": "the record of row 2 keeps the name \"Lê Thị Đã Nghỉ\" as text",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:53:12.384Z"
+  },
+  {
+   "id": "SDC-06-07",
+   "title": "Có lỗi chặn: nút Xác nhận vô hiệu kèm lý do; gọi thẳng lệnh xác nhận vẫn bị từ chối, không dòng nào được ghi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "F-300-LOI is previewed (300 rows)",
+     "status": "PASS"
+    },
+    {
+     "name": "4 blocking rows: 17, 58, 120, 233, the team name matching no team",
+     "status": "PASS"
+    },
+    {
+     "name": "6 repeated rows are reported",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Xác nhận nhập\" is disabled and says why: 4 blocked rows are left",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirmation sent straight to the server is refused with words",
+     "status": "PASS"
+    },
+    {
+     "name": "the number of entries of the register did not move (database and the list of ld)",
+     "status": "PASS"
+    },
+    {
+     "name": "the history of imports has no run of this file",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:59:57.938Z"
+  },
+  {
+   "id": "SDC-06-08",
+   "title": "Dòng trùng bản ghi đang hiệu lực: phải chọn Bỏ qua hoặc Cập nhật; Cập nhật chỉ ghi ô có giá trị",
+   "status": "PASS (adapter)",
+   "adapter": "R-TAY-1, R-XL-VA and R-VA-2BC are made anew for this run with the fields of the precondition (the named set stays as it is); the governed case is one with governance revision 1",
+   "checks": [
+    {
+     "name": "file A is previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "row 1 is orange, reported as repeating, and names the code of the entry (\" 22/qđ \" is \"22/QĐ\")",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing chosen: \"Xác nhận nhập\" is disabled",
+     "status": "PASS"
+    },
+    {
+     "name": "after \"Cập nhật\": updated 1",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAY-1: the file condition is now \"Mất\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAY-1: the note stays \"sổ quyển 3\" (an empty Excel cell erases nothing)",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAY-1: the code did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "file B: the row repeats R-XL-VA",
+     "status": "PASS"
+    },
+    {
+     "name": "file B: confirmed with \"Cập nhật\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XL-VA has 4 accused: the 3 old ones and \"Trần Thị Mới\"; \"nguyen van binh\" 1980 was not added again",
+     "status": "PASS"
+    },
+    {
+     "name": "file C: the row repeats the governed entry",
+     "status": "PASS"
+    },
+    {
+     "name": "file C: confirmed with \"Cập nhật\"",
+     "status": "PASS"
+    },
+    {
+     "name": "governed entry: number, day and basis unchanged (locked cells)",
+     "status": "PASS"
+    },
+    {
+     "name": "governed entry: the other cells of the file are written (note)",
+     "status": "PASS"
+    },
+    {
+     "name": "file A again with \"Bỏ qua\": the confirmation can be pressed",
+     "status": "PASS"
+    },
+    {
+     "name": "\"bỏ qua 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAY-1 did not change",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:53:45.698Z"
+  },
+  {
+   "id": "SDC-06-09",
+   "title": "Dòng trùng bản ghi đã kết thúc: lựa chọn là Bỏ qua hoặc Tạo bản ghi mới, bản ghi cũ không đổi",
+   "status": "PASS (adapter)",
+   "adapter": "R-PH-CU is made anew for this run: an entry \"Đã phục hồi\" with QĐ \"61/QĐ-…\" of 02/02/2026, T1",
+   "checks": [
+    {
+     "name": "the row is previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "the repeat names the code of R-PH-CU and its status \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the two choices are \"Bỏ qua\" and \"Tạo bản ghi mới (lần khác)\", no \"Cập nhật\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the result says \"Đã thêm 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "two entries of the same QĐ: the new one \"Đang hiệu lực\" with its own code",
+     "status": "PASS"
+    },
+    {
+     "name": "R-PH-CU is exactly as copied before the import",
+     "status": "PASS"
+    },
+    {
+     "name": "the list searched by the QĐ number shows the new entry among those in force and the old one among the ended",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:53:59.350Z"
+  },
+  {
+   "id": "SDC-06-10",
+   "title": "Dòng trùng bản ghi ngoài phạm vi người nhập: chỉ có lời báo và Bỏ qua, không lộ nội dung",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the row is previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "the row says it repeats an entry \"anh/chị không xem được\" (SPEC L4 step 3)",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing of the hidden entry: no code, content, case code or accused",
+     "status": "PASS"
+    },
+    {
+     "name": "the only choice is \"Bỏ qua\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with \"Bỏ qua\" chosen the confirmation can be pressed",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đã thêm 0, cập nhật 0, bỏ qua 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HC-2 did not change and no entry was made for the row",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:54:05.342Z"
+  },
+  {
+   "id": "SDC-06-11",
+   "title": "Xác nhận nhập: kết quả nêu số thêm, cập nhật, bỏ qua và danh sách lọc theo lượt nhập",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the preview of the 300 rows: no blocked row, the 6 repeats reported",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirmation is disabled before any choice",
+     "status": "PASS"
+    },
+    {
+     "name": "with 5 of the 6 chosen the confirmation is still disabled",
+     "status": "PASS"
+    },
+    {
+     "name": "the button names the rows that will be imported (298: 294 new and 4 updated) and is enabled",
+     "status": "PASS"
+    },
+    {
+     "name": "while writing, the button is disabled and shows that it is running",
+     "status": "PASS"
+    },
+    {
+     "name": "the message is \"Đã thêm 294, cập nhật 4, bỏ qua 2\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the database holds 294 entries created by the run",
+     "status": "PASS"
+    },
+    {
+     "name": "the list is filtered by the run just done and holds at least the 294 new entries",
+     "status": "PASS"
+    },
+    {
+     "name": "every row on screen belongs to the run",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Đang hiệu lực\" (without the run filter) rose by exactly 294",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:54:26.495Z"
+  },
+  {
+   "id": "SDC-06-13",
+   "title": "Mã xem trước dùng một lần và chỉ người tạo dùng được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: tt1 has the two preview codes of two clean files of 5 rows",
+     "status": "PASS"
+    },
+    {
+     "name": "step 1: the first click succeeds with 5 entries and the second writes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the same code sent again is refused",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: tt2 cannot use the code of tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the total rose by exactly 5 and there is exactly one new run of import",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the history of imports lists the first file once and not the second",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the double click sent 1 confirmation request(s)"
+   ],
+   "at": "2026-12-15T08:54:40.839Z"
+  },
+  {
+   "id": "SDC-06-14",
+   "title": "Mã xem trước hết hạn sau 30 phút, kèm lời mời tải lại tệp",
+   "status": "PASS (adapter)",
+   "adapter": "\"09:29 / 09:31\": the age of the stored preview is moved back 29 and 31 minutes in the database (the clock of the running server is fixed)",
+   "checks": [
+    {
+     "name": "29 minutes after the preview the confirmation succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "31 minutes after: refused, the preview has expired and the file is to be chosen again",
+     "status": "PASS"
+    },
+    {
+     "name": "no row was written",
+     "status": "PASS"
+    },
+    {
+     "name": "the dialog is back at the choice of the file",
+     "status": "PASS"
+    },
+    {
+     "name": "the file chosen again is previewed and imported",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:54:53.396Z"
+  },
+  {
+   "id": "SDC-06-15",
+   "title": "Tệp không hợp lệ bị từ chối với lý do bằng lời",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "(1) an .xls file: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(1) an .xls file: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(1) an .xls file: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(2) a .csv renamed .xlsx: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(2) a .csv renamed .xlsx: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(2) a .csv renamed .xlsx: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(3) a file over 5 MB: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(3) a file over 5 MB: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(3) a file over 5 MB: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(4) 5,001 data rows: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(4) 5,001 data rows: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(4) 5,001 data rows: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(6) the sheet renamed \"Sheet1\": refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(6) the sheet renamed \"Sheet1\": the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(6) the sheet renamed \"Sheet1\": another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(7) a changed header: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(7) a changed header: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(7) a changed header: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(8) a file with a macro: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(8) a file with a macro: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(8) a file with a macro: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(9) a link to another file: refused with words that say why",
+     "status": "PASS"
+    },
+    {
+     "name": "(9) a link to another file: the words are Vietnamese, no bare code or library message",
+     "status": "PASS"
+    },
+    {
+     "name": "(9) a link to another file: another file can be chosen right away",
+     "status": "PASS"
+    },
+    {
+     "name": "(5) 5,000 data rows: accepted, the preview table shows them",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T10:00:14.898Z"
+  },
+  {
+   "id": "SDC-06-16",
+   "title": "\"Lịch sử nhập\" liệt kê từng lượt và bấm ra đúng bản ghi của lượt đó",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the run of 294 added, 4 updated, 2 skipped exists",
+     "status": "PASS"
+    },
+    {
+     "name": "the line of the run: the date and time of Viet Nam, the person tt1, the file name, 294 / 4 / 2",
+     "status": "PASS"
+    },
+    {
+     "name": "pressing it opens the register filtered by the run, with the 294 entries it added",
+     "status": "PASS"
+    },
+    {
+     "name": "there is a way back to the history of imports (the button is on the filtered list)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt2 does not see the run of T1",
+     "status": "PASS"
+    },
+    {
+     "name": "with no run of their own tt2 reads \"Chưa có lượt nhập nào\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 (no right to import) has neither \"Lịch sử nhập\" nor \"Nhập từ Excel\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:55:07.209Z"
+  },
+  {
+   "id": "SDC-06-17",
+   "title": "Sheet Vụ án có nhiều dòng cùng vụ khác bị can: gộp thành một bản ghi nhiều bị can",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the four rows are previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "no blocking finding and no repeat among the three rows of the same case",
+     "status": "PASS"
+    },
+    {
+     "name": "the preview shows that rows 6 and 7 join the record of row 5",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đã thêm 2\" (two records for four rows)",
+     "status": "PASS"
+    },
+    {
+     "name": "the record has exactly the 3 accused with name, birth year and both decisions of each row",
+     "status": "PASS"
+    },
+    {
+     "name": "the column \"Số bị can\" of the list says 3",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:55:18.108Z"
+  },
+  {
+   "id": "SDC-06-18",
+   "title": "Hộp thoại nhập: chọn sheet, \"Áp cho mọi dòng trùng\", và tải tệp lỗi là tệp gốc thêm cột \"Lỗi\"",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the sheet box is type-to-search and lists the importable sheets of the file",
+     "status": "PASS"
+    },
+    {
+     "name": "F-300-LOI is previewed",
+     "status": "PASS"
+    },
+    {
+     "name": "the error file has the added column \"Lỗi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it is the original file: 300 rows in the same order with the same columns",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Lỗi\" is filled at rows 17, 58, 120, 233 only",
+     "status": "PASS"
+    },
+    {
+     "name": "F-300-SUA is previewed with its 6 repeats",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Cập nhật tất cả\" sets the 6 repeated rows to \"Cập nhật\" in one press",
+     "status": "PASS"
+    },
+    {
+     "name": "one row can still be changed alone, and the number of the button follows",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:55:30.933Z"
+  }
+ ]
+}

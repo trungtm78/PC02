@@ -1,8 +1,10 @@
 import {
   evaluateDeadlineEffect,
   getDeadlineEffectRequiredInputs,
+  PHASE_ENTERED_BY_ACTION,
   validateDeadlineEffect,
 } from './case-deadline-effect';
+import { CASE_ACTION_CATALOG } from './legal-action.catalog';
 
 // All durations and calendars are synthetic review fixtures, not statutory rules.
 const calendar = {
@@ -122,6 +124,19 @@ describe('versioned investigation deadline effects', () => {
       clock,
     );
     expect(result.deadline?.toISOString()).toBe('2024-04-01T16:59:59.999Z');
+  });
+
+  it('every catalogued action that brings a case back to investigation names the phase it enters, and only those', () => {
+    const entering = CASE_ACTION_CATALOG.filter(
+      (a) => a.target.status === 'DANG_DIEU_TRA' && a.target.phase !== null,
+    );
+    expect(
+      Object.fromEntries(entering.map((a) => [a.code, a.target.phase])),
+    ).toEqual(PHASE_ENTERED_BY_ACTION);
+    // The restoration from Đình chỉ moves the deadline as the restoration from Tạm đình chỉ does (AC-36).
+    expect(PHASE_ENTERED_BY_ACTION.RESTORE_DISCONTINUED).toBe(
+      PHASE_ENTERED_BY_ACTION.RESTORE_SUSPENDED,
+    );
   });
 
   it('returns actual dependencies for the caller to authorize before calculation', () => {
@@ -493,5 +508,67 @@ describe('versioned investigation deadline effects', () => {
       'Deadline inputs are not ready',
     );
     expect(getter).not.toHaveBeenCalled();
+  });
+});
+
+// A person is told what to type: the refusal names the inputs, not only that something is not ready (QR-05).
+describe('a refused deadline calculation says what is missing', () => {
+  function refusalOf(run: () => unknown) {
+    try {
+      run();
+    } catch (error) {
+      return (error as { getResponse(): unknown }).getResponse();
+    }
+    throw new Error('expected a refusal');
+  }
+
+  it('names every anchor and the gravity that were not given, and where they are read from', () => {
+    const d = definition('SUPPLEMENTARY');
+    d.deadlineEffect.gravityPath = 'payload.gravity';
+    expect(
+      refusalOf(() => evaluateDeadlineEffect(d, record, {}, clock)),
+    ).toEqual({
+      message: 'Deadline inputs are not ready',
+      code: 'DEADLINE_INPUTS_NOT_READY',
+      details: [
+        { input: 'dossierReceipt', source: 'PAYLOAD' },
+        { input: 'requestReceipt', source: 'PAYLOAD' },
+        { input: 'gravity', source: 'PAYLOAD' },
+        { input: 'authority', source: 'PAYLOAD' },
+      ],
+    });
+  });
+
+  it('says a fact of the case record is the one missing', () => {
+    expect(
+      refusalOf(() =>
+        evaluateDeadlineEffect(
+          definition(),
+          {},
+          { facts: { initiation: fact('2024-03-01') } },
+          clock,
+        ),
+      ),
+    ).toMatchObject({
+      code: 'DEADLINE_INPUTS_NOT_READY',
+      details: [{ input: 'gravity', source: 'CASE' }],
+    });
+  });
+
+  it('tells a gravity the published rule has no period for apart from a gravity not given', () => {
+    expect(
+      refusalOf(() =>
+        evaluateDeadlineEffect(
+          definition(),
+          { gravity: 'UNMAPPED' },
+          { facts: { initiation: fact('2024-03-01') } },
+          clock,
+        ),
+      ),
+    ).toEqual({
+      message: 'Deadline inputs are not ready',
+      code: 'DEADLINE_DURATION_NOT_CONFIGURED',
+      details: [{ gravity: 'UNMAPPED' }],
+    });
   });
 });

@@ -27,6 +27,8 @@ interface Props {
   goiY?: string;
   /** KHÔNG gửi danh sách cột (đường xuất đầy đủ tự quyết bộ cột của nó). */
   boQuaCot?: boolean;
+  /** Words shown once the file has been handed to the browser; without it nothing is said. */
+  doneMessage?: string;
 }
 
 /**
@@ -45,9 +47,11 @@ export function NutXuatTheoBoLoc({
   testId,
   goiY,
   boQuaCot,
+  doneMessage,
 }: Props) {
   const [dangXuat, setDangXuat] = useState(false);
   const [loi, setLoi] = useState('');
+  const [done, setDone] = useState(false);
   /** Bấm khi còn thay đổi chưa áp dụng: áp dụng xong (tham số mới về) thì mới xuất. */
   const choXuatSauApDung = useRef(false);
 
@@ -57,6 +61,7 @@ export function NutXuatTheoBoLoc({
   const xuat = useCallback(async () => {
     setDangXuat(true);
     setLoi('');
+    setDone(false);
     try {
       const res = await api.get<Blob>(duongDan, {
         params: {
@@ -68,6 +73,7 @@ export function NutXuatTheoBoLoc({
         responseType: 'blob',
       });
       triggerDownload(res, tenDuPhong);
+      setDone(true);
     } catch (e) {
       setLoi(
         extractApiError(await parseBlobError(e), 'Không xuất được tệp Excel. Vui lòng thử lại.').messages.join(', '),
@@ -137,6 +143,11 @@ export function NutXuatTheoBoLoc({
         {dangXuat ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
         {dangXuat ? 'Đang xuất…' : nhan}
       </button>
+      {done && doneMessage && (
+        <p role="status" className="absolute top-full right-0 mt-1 text-xs text-emerald-700 whitespace-nowrap">
+          {doneMessage}
+        </p>
+      )}
       {loi && (
         <p role="alert" data-testid="loi-xuat-excel" className="absolute top-full right-0 mt-1 text-xs text-red-700 max-w-xs text-right">
           {loi}

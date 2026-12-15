@@ -41,7 +41,8 @@ export function incidentSourceToCase(source: Incident) {
     diaChiCungCap: source.diaChiNguoiToGiac,
     sinhNamCungCap: source.sinhNamNguoiToGiac,
     noiXayRa: source.diaChiXayRa,
-    ngayXayRa: source.fromDate,
+    // `fromDate` is the older column of the same day: read while a row has no `ngayXayRa` of its own.
+    ngayXayRa: source.ngayXayRa ?? source.fromDate,
     donViGiaiQuyet: source.donViGiaiQuyet,
     ngayDeXuat: source.ngayDeXuat,
     lanhDaoToTung: source.lanhDaoToTung,

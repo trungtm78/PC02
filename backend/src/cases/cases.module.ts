@@ -14,6 +14,7 @@ import { CaseChildAccessModule } from '../case-child-access/case-child-access.mo
 
 import { ProcessingFlowModule } from '../processing-flow/processing-flow.module';
 import { OcrBindingModule } from '../ocr-import/binding/ocr-binding.module';
+import { StayRegisterModule } from '../stay-register/stay-register.module';
 
 @Module({
   imports: [
@@ -26,6 +27,9 @@ import { OcrBindingModule } from '../ocr-import/binding/ocr-binding.module';
     DocumentNumbersModule,
     DocumentTemplatesModule,
     CaseChildAccessModule,
+    // StayRegisterService: a case edit that enters or leaves Tạm đình chỉ / Đình chỉ goes through the door (BR-03).
+    // StayLimitationService: a case edit keeps its ACTIVE register entry one value with it (BR-34).
+    StayRegisterModule,
   ], // v0.69: DocumentTemplatesModule (xuất chứng từ động)
   providers: [CasesService, CasesJourneyService, CasesBulkService],
   controllers: [CasesController, CasesBulkController],

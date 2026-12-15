@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import danhMuc from '../admin/MasterClassPage.tsx?raw';
+import soTamDinhChi from '../stay-register/SuspensionRegisterListPage.tsx?raw';
+import { discontinuationScreenSource } from './registerScreenSource';
 
 /**
  * CỔNG: 1 màn tải hết dòng về rồi lọc tại chỗ đều tìm bằng ô thẻ (`useLocTheoThe`), cùng ngữ
@@ -132,5 +134,31 @@ describe('GATE tìm kiếm — 1 màn lọc phía trình duyệt', () => {
     expect(soChuCuKhongChanCo(hong)).toBe(true);
     // Màn thật vẫn chặn đúng.
     for (const [, src] of MAN) expect(soChuCuKhongChanCo(src)).toBe(false);
+  });
+
+  /**
+   * Sổ tạm đình chỉ CỐ Ý không nằm trong `MAN`: sổ tìm ở máy chủ (`useTheTimKiem`, danh sách phân trang), không
+   * tải hết dòng về lọc tại chỗ. Đưa nó vào `MAN` sẽ đòi `useLocTheoThe`, tức lọc trên một trang. Cổng này chốt
+   * ranh giới hai lớp: sổ dùng hook máy chủ + ô thẻ, và KHÔNG tự lọc `dongLoc`.
+   */
+  it('Sổ tạm đình chỉ: tìm ở máy chủ (useTheTimKiem + OTimKiemThe), không lọc tại chỗ', () => {
+    expect(/useTheTimKiem\(/.test(soTamDinhChi)).toBe(true);
+    expect(coOThe(soTamDinhChi)).toBe(true);
+    expect(dungHook(soTamDinhChi)).toBe(false);
+    expect(locTuHook(soTamDinhChi)).toBe(false);
+  });
+
+  it('Sổ đình chỉ (same shared view): server-side search, no local filtering', () => {
+    expect(/useTheTimKiem\(/.test(discontinuationScreenSource)).toBe(true);
+    expect(coOThe(discontinuationScreenSource)).toBe(true);
+    expect(dungHook(discontinuationScreenSource)).toBe(false);
+    expect(locTuHook(discontinuationScreenSource)).toBe(false);
+    expect(dungHook(discontinuationScreenSource.replace(/useTheTimKiem\(/, 'useLocTheoThe({'))).toBe(true);
+  });
+
+  it('gieo lỗi: sổ chuyển sang lọc tại chỗ bằng useLocTheoThe → ranh giới bị bắt', () => {
+    const hong = soTamDinhChi.replace(/useTheTimKiem\(/, 'useLocTheoThe({');
+    expect(hong).not.toBe(soTamDinhChi);
+    expect(dungHook(hong)).toBe(true);
   });
 });

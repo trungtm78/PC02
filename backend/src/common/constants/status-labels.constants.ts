@@ -1,9 +1,12 @@
 import {
+  CapDoToiPham,
   CaseStatus,
   HuongXuLyDon,
   IncidentStatus,
+  KetQuaPhucHoiVuViec,
   PetitionStatus,
   ProposalStatus,
+  StayEntryStatus,
 } from '@prisma/client';
 
 export const CASE_STATUS_LABEL: Record<CaseStatus, string> = {
@@ -76,4 +79,41 @@ export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
   [ProposalStatus.DA_GUI]: 'Đã gửi',
   [ProposalStatus.CO_PHAN_HOI]: 'Đã có phản hồi',
   [ProposalStatus.DA_XU_LY]: 'Đã xử lý',
+};
+
+/**
+ * The four levels of "Phân loại tội phạm" (BLHS 2015 art. 9), as the register and the list show them. Mirror of
+ * `CAP_DO_TOI_PHAM_LABEL` in `frontend/src/shared/enums/status-labels.ts`: keep the two in step.
+ */
+export const CAP_DO_TOI_PHAM_LABEL: Record<CapDoToiPham, string> = {
+  [CapDoToiPham.IT_NGHIEM_TRONG]: 'Ít nghiêm trọng',
+  [CapDoToiPham.NGHIEM_TRONG]: 'Nghiêm trọng',
+  [CapDoToiPham.RAT_NGHIEM_TRONG]: 'Rất nghiêm trọng',
+  [CapDoToiPham.DAC_BIET_NGHIEM_TRONG]: 'Đặc biệt nghiêm trọng',
+};
+
+/** "Trạng thái" of an entry of the suspension / discontinuation registers (SPEC section 4). */
+export const STAY_ENTRY_STATUS_LABEL: Record<StayEntryStatus, string> = {
+  [StayEntryStatus.ACTIVE]: 'Đang hiệu lực',
+  [StayEntryStatus.RESTORED]: 'Đã phục hồi',
+  [StayEntryStatus.EXPIRED]: 'Hết thời hiệu',
+  [StayEntryStatus.MOVED_TO_DISCONTINUATION]: 'Chuyển đình chỉ',
+  [StayEntryStatus.MERGED]: 'Đã gộp',
+  [StayEntryStatus.RECONCILED]: 'Đóng do đối soát',
+};
+
+/**
+ * "Kết quả phục hồi" of an incident. Mirror of `restore.results` in `frontend/src/locales/stayRegister.vi.ts`: keep the
+ * two in step. The result of a case is in the catalogue (`KET_QUA_PHUC_HOI_VU_AN`).
+ */
+export const KET_QUA_PHUC_HOI_VU_VIEC_LABEL: Record<
+  KetQuaPhucHoiVuViec,
+  string
+> = {
+  [KetQuaPhucHoiVuViec.QUYET_DINH_KHOI_TO]: 'Quyết định khởi tố vụ án hình sự',
+  [KetQuaPhucHoiVuViec.QUYET_DINH_KHONG_KHOI_TO]:
+    'Quyết định không khởi tố vụ án hình sự',
+  [KetQuaPhucHoiVuViec.TAM_DINH_CHI_LAI]: 'Tạm đình chỉ lại',
+  [KetQuaPhucHoiVuViec.DANG_XAC_MINH]: 'Đang xác minh',
+  [KetQuaPhucHoiVuViec.CHUYEN_CO_QUAN_KHAC]: 'Chuyển cơ quan khác',
 };

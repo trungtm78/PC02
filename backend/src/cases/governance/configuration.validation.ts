@@ -5,6 +5,7 @@ import type { NativeFieldPolicy } from './case-native-field-policy';
 import {
   validateDeadlineEffect,
   getDeadlineEffectRequiredInputs,
+  PHASE_ENTERED_BY_ACTION,
 } from './case-deadline-effect';
 import {
   civilDate,
@@ -87,15 +88,10 @@ export function validateRuleDefinition(value: unknown): void {
       validateDeadlineEffect(a.deadlineEffect);
       getDeadlineEffectRequiredInputs(a);
     }
-    const entered: Record<string, string> = {
-      RESTORE_SUSPENDED: 'RESTORED',
-      SUPPLEMENT_AFTER_CONCLUSION: 'SUPPLEMENTARY',
-      REINVESTIGATE_AFTER_CONCLUSION: 'REINVESTIGATION',
-      REINVESTIGATE_AFTER_SUPPLEMENT: 'REINVESTIGATION',
-    };
-    if (entered[code]) {
+    const entered = PHASE_ENTERED_BY_ACTION[code];
+    if (entered) {
       const effect = object(a.deadlineEffect);
-      if (effect.mode !== 'CALCULATE' || effect.phase !== entered[code])
+      if (effect.mode !== 'CALCULATE' || effect.phase !== entered)
         throw new BadRequestException(
           'New investigation phase requires reviewed actual deadline effect',
         );

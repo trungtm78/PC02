@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NotificationsModule } from '../NotificationsModule';
 import { api } from '@/lib/api';
+import { stayRegister as stayText } from '@/locales/stayRegister.vi';
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -123,6 +124,27 @@ describe('NotificationsModule', () => {
     });
 
     vi.unstubAllGlobals();
+  });
+
+  // AC-124: the bells of the suspension register are a legal deadline; the screen offers no switch for them, whatever the
+  // server lists, and says why they are missing.
+  it('lists no switch for the bells of the suspension register, even if the server sends rows for them, and says they are always on', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          ...DEFAULT_PREFS,
+          { eventType: 'STAY_ALERT_LEVEL', inApp: false, push: false },
+          { eventType: 'STAY_ALERT_DIGEST', inApp: false, push: false },
+        ],
+      },
+    });
+    renderModule();
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBe(14));
+    expect(screen.getByText(stayText.alerts.alwaysOn)).toBeInTheDocument();
+    for (const box of screen.getAllByRole('checkbox')) {
+      expect(box.getAttribute('aria-label') ?? '').not.toMatch(/STAY_ALERT|thời hiệu/i);
+    }
   });
 
   it('does NOT call POST /reset when reset dialog is cancelled', async () => {

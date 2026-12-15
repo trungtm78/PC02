@@ -7,6 +7,7 @@ import { Eye, EyeOff, AlertCircle, ShieldCheck, KeyRound } from 'lucide-react';
 import { authApi } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { authStore } from '@/stores/auth.store';
+import { afterSignInPath } from '@/lib/returnPath';
 import logoCA from '@/assets/logo-cong-an.png';
 import { firstLoginPasswordChange as t } from '@/locales/vi';
 import {
@@ -62,7 +63,7 @@ export default function FirstLoginChangePasswordPage() {
       const { accessToken, refreshToken } = response.data;
       authStore.setTokens(accessToken, refreshToken);
       // Brief success delay so user sees the confirmation before redirect.
-      setTimeout(() => navigate('/dashboard', { replace: true }), SUCCESS_REDIRECT_DELAY_MS);
+      setTimeout(() => navigate(afterSignInPath(), { replace: true }), SUCCESS_REDIRECT_DELAY_MS);
     },
   });
 

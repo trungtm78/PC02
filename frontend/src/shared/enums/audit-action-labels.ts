@@ -100,6 +100,32 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   DATA_GRANT_CREATED: 'Cấp quyền truy cập dữ liệu',
   DATA_GRANT_REVOKED: 'Thu hồi quyền truy cập dữ liệu',
 
+  // Stay registers (suspension and discontinuation)
+  STAY_ENTRY_CREATED: 'Thêm bản ghi sổ',
+  STAY_ENTRY_RESTORED: 'Phục hồi bản ghi sổ',
+  STAY_ENTRY_EXPIRY_RECORDED: 'Ghi nhận hết thời hiệu',
+  STAY_ENTRY_EXPIRY_CLEARED: 'Bỏ ghi nhận hết thời hiệu',
+  STAY_ENTRY_MOVED_TO_DISCONTINUATION: 'Chuyển bản ghi sổ sang đình chỉ',
+  STAY_ENTRY_UPDATED: 'Sửa bản ghi sổ',
+  STAY_ENTRY_DELETED: 'Xoá bản ghi sổ',
+  STAY_ENTRY_DELETED_WITH_DATA: 'Xoá bản ghi sổ kèm dữ liệu',
+  STAY_ENTRY_ARCHIVED: 'Lưu trữ bản ghi sổ',
+  STAY_ENTRY_UNARCHIVED: 'Khôi phục bản ghi sổ từ lưu trữ',
+  STAY_ENTRY_RESTORE_UNDONE: 'Hoàn tác phục hồi trên sổ',
+  STAY_ENTRY_EXPIRY_UNDONE: 'Hoàn tác hết thời hiệu',
+  STAY_ENTRY_UNMERGED: 'Bỏ gộp bản ghi sổ',
+  STAY_ENTRY_RECONCILED: 'Đóng bản ghi sổ lệch hồ sơ gốc',
+  STAY_ENTRY_ATTACHED: 'Gắn hồ sơ gốc cho bản ghi sổ',
+  STAY_ENTRY_MERGED: 'Gộp bản ghi sổ',
+  STAY_RECORD_CREATED_FROM_ENTRY: 'Tạo hồ sơ từ bản ghi sổ',
+  STAY_ENTRY_LIMITATION_ADJUSTED: 'Sửa thời hiệu trên sổ',
+  STAY_ENTRY_REVIEWED: 'Rà soát bản ghi sổ',
+  STAY_ENTRY_REVIEW_CORRECTED: 'Sửa dòng rà soát',
+  STAY_ENTRIES_EXPORTED: 'Xuất Excel sổ',
+  STAY_IMPORT_CONFIRMED: 'Nhập sổ từ Excel',
+  STAY_BACKFILL_RUN: 'Nạp sổ từ hồ sơ có sẵn',
+  STAY_BACKFILL_UNDONE: 'Hoàn tác lượt nạp sổ',
+
   // Generic CRUD (rarely used directly)
   CREATE: 'Tạo mới',
 };

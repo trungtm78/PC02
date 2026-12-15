@@ -1,0 +1,1268 @@
+{
+ "at": "2026-12-15T10:04:44.589Z",
+ "group": "g05",
+ "database": "pc02_uat_so_tdc_ag3",
+ "count": {
+  "PASS": 19,
+  "PASS (adapter)": 9
+ },
+ "results": [
+  {
+   "id": "SDC-05-01",
+   "title": "Thời hiệu tính đúng cho bốn phân loại với mốc là ngày xảy ra",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "Ít nghiêm trọng + 2022-10-10: the form says 10/10/2027 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Ít nghiêm trọng: the explanation says \"+ 5 năm\"",
+     "status": "PASS"
+    },
+    {
+     "name": "Ít nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Ít nghiêm trọng: stored 2027-10-10",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng + 2018-03-08: the form says 08/03/2028 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng: the explanation says \"+ 10 năm\"",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng: stored 2028-03-08",
+     "status": "PASS"
+    },
+    {
+     "name": "Rất nghiêm trọng + 2015-06-15: the form says 15/06/2030 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Rất nghiêm trọng: the explanation says \"+ 15 năm\"",
+     "status": "PASS"
+    },
+    {
+     "name": "Rất nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Rất nghiêm trọng: stored 2030-06-15",
+     "status": "PASS"
+    },
+    {
+     "name": "Đặc biệt nghiêm trọng + 2010-12-20: the form says 20/12/2030 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Đặc biệt nghiêm trọng: the explanation says \"+ 20 năm\"",
+     "status": "PASS"
+    },
+    {
+     "name": "Đặc biệt nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Đặc biệt nghiêm trọng: stored 2030-12-20",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 10/10/2027, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 10/10/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 08/03/2028, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 15/06/2030, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 15/06/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 20/12/2030, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 20/12/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported \"Danh sách\" says 10/10/2027 for TDC-2026-00184",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported \"Danh sách\" says 08/03/2028 for TDC-2026-00185",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported \"Danh sách\" says 15/06/2030 for TDC-2026-00186",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported \"Danh sách\" says 20/12/2030 for TDC-2026-00187",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:13:55.965Z"
+  },
+  {
+   "id": "SDC-05-02",
+   "title": "Ngày xảy ra 29/02: giữ 29/02 khi năm đích nhuận, thành 28/02 khi không nhuận",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "Đặc biệt nghiêm trọng + 2004-02-29: the form says 29/02/2024 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Đặc biệt nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Đặc biệt nghiêm trọng: stored 2024-02-29",
+     "status": "PASS"
+    },
+    {
+     "name": "Ít nghiêm trọng + 2020-02-29: the form says 28/02/2025 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Ít nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Ít nghiêm trọng: stored 2025-02-28",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng + 2016-02-29: the form says 28/02/2026 before saving",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng: no \"Tạm tính\" on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "Nghiêm trọng: stored 2026-02-28",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 29/02/2024, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 29/02/2024",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 28/02/2025, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 28/02/2025",
+     "status": "PASS"
+    },
+    {
+     "name": "the list shows 28/02/2026, not \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the list never shows 01/03 for 28/02/2026",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:14:52.064Z"
+  },
+  {
+   "id": "SDC-05-03",
+   "title": "Thiếu ngày xảy ra thì tính từ ngày tiếp nhận và gắn nhãn \"Tạm tính\"; bổ sung thì tính lại, mất nhãn",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "list: \"20/05/2029\" with \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "form: 20/05/2029 marked \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the explanation names the day received, 20/05/2019, + 10 năm",
+     "status": "PASS"
+    },
+    {
+     "name": "before saving, the limitation area shows 08/03/2028 without \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "list: 08/03/2028, \"Tạm tính\" gone",
+     "status": "PASS"
+    },
+    {
+     "name": "form: 08/03/2028, \"Tạm tính\" gone",
+     "status": "PASS"
+    },
+    {
+     "name": "a day of offence after the day received is stopped with the error by the cell",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:19:26.164Z"
+  },
+  {
+   "id": "SDC-05-04",
+   "title": "Thiếu phân loại hoặc thiếu cả hai ngày: không có ngày, hiện \"Chưa đủ dữ liệu để tính\" và lọc ra được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-CDL: \"Chưa đủ dữ liệu để tính\" and no day",
+     "status": "PASS"
+    },
+    {
+     "name": "R-CDL in the list: the same words, no day, no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry with neither day: \"Chưa đủ dữ liệu để tính\" and no day",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry with neither day in the list: the same words, no day, no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter \"Chưa tính được thời hiệu\" has both and not the control",
+     "status": "PASS"
+    },
+    {
+     "name": "its total line equals the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "sorted by the limitation ascending, the two stand at the end, after every dated row",
+     "status": "PASS"
+    },
+    {
+     "name": "after the classification is given, R-CDL has a day",
+     "status": "PASS"
+    },
+    {
+     "name": "and it left the filter",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:59:46.568Z"
+  },
+  {
+   "id": "SDC-05-05",
+   "title": "Sửa tay ngày hết thời hiệu: bắt buộc lý do, lịch sử ghi cũ → mới, không bị tính đè, \"Tính lại theo quy tắc\" đưa về giá trị tính",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "without a reason it is stopped, the error by the reason cell",
+     "status": "PASS"
+    },
+    {
+     "name": "with the reason it is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the day is 08/03/2030, marked as set by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident holds the same day",
+     "status": "PASS"
+    },
+    {
+     "name": "changing the classification leaves the day at 08/03/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has the line 08/03/2028 → 08/03/2030 with the reason, tt1 and the time",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tính lại theo quy tắc\" is confirmed",
+     "status": "PASS"
+    },
+    {
+     "name": "the day goes back to 08/03/2033, no longer set by hand",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident holds 08/03/2033",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has the lines of the recomputation",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:27:40.592Z"
+  },
+  {
+   "id": "SDC-05-06",
+   "title": "Người không có quyền sửa thời hiệu không thấy nút và bị máy chủ từ chối",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "cb1 in \"Sửa\" sees no button of the limitation",
+     "status": "PASS"
+    },
+    {
+     "name": "and the day of the limitation is read only",
+     "status": "PASS"
+    },
+    {
+     "name": "manual change sent by cb1 is refused (403)",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Không áp dụng\" sent by cb1 is refused (403)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld sees no button of the limitation either",
+     "status": "PASS"
+    },
+    {
+     "name": "the day is still 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has no new line",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:27:54.440Z"
+  },
+  {
+   "id": "SDC-05-07",
+   "title": "Đánh dấu \"Không áp dụng thời hiệu\": cột hiện \"Không áp dụng\", không cảnh báo, không chuông",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "without a reason it is stopped",
+     "status": "PASS"
+    },
+    {
+     "name": "with the reason it is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "the cell says \"Không áp dụng\", no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Sắp hết thời hiệu\" is down 1",
+     "status": "PASS"
+    },
+    {
+     "name": "after two runs of the job (the second after the old day) neither cb1 nor tt1 has a bell about it",
+     "status": "PASS"
+    },
+    {
+     "name": "it is not in the card \"Đã hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it has no \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the history says it was marked, with the reason and the person",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:29:44.161Z"
+  },
+  {
+   "id": "SDC-05-08",
+   "title": "Ranh giới mức Đỏ: D = 28/02/2027 thì 27/11/2026 còn Vàng, 28/11/2026 là Đỏ",
+   "status": "PASS (adapter)",
+   "adapter": "the page was served by a second backend with its clock set (the calls of the screen passed to it)",
+   "checks": [
+    {
+     "name": "2026-11-27 23:59:00 reads YELLOW, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-11-28 00:00:00 reads RED, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-08-27 12:00:00 reads GREEN, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-08-28 12:00:00 reads YELLOW, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-02-27 12:00:00 reads no colour, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-02-28 12:00:00 reads GREEN, the words with the colour",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:31:46.203Z"
+  },
+  {
+   "id": "SDC-05-09",
+   "title": "Mốc ngưỡng được kẹp về ngày cuối tháng khi tháng đích ngắn hơn: D = 31/05/2027",
+   "status": "PASS (adapter)",
+   "adapter": "the page was served by a second backend with its clock set (the calls of the screen passed to it)",
+   "checks": [
+    {
+     "name": "2027-02-27 12:00:00 reads YELLOW, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-02-28 12:00:00 reads RED, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-11-29 12:00:00 reads GREEN, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-11-30 12:00:00 reads YELLOW, the words with the colour",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:33:26.725Z"
+  },
+  {
+   "id": "SDC-05-10",
+   "title": "Ranh giới mức Xanh và Vàng: D = 15/08/2027",
+   "status": "PASS (adapter)",
+   "adapter": "the page was served by a second backend with its clock set (the calls of the screen passed to it)",
+   "checks": [
+    {
+     "name": "2026-08-14 12:00:00 reads no colour, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2026-08-15 12:00:00 reads GREEN, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-02-14 12:00:00 reads GREEN, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-02-15 12:00:00 reads YELLOW, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-05-14 12:00:00 reads YELLOW, the words with the colour",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-05-15 12:00:00 reads RED, the words with the colour",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:35:43.178Z"
+  },
+  {
+   "id": "SDC-05-11",
+   "title": "Ngày D còn Đỏ, ngày D + 1 mới là \"Đã hết thời hiệu\", tính theo giờ Việt Nam",
+   "status": "PASS (adapter)",
+   "adapter": "the page was served by a second backend with its clock set (the calls of the screen passed to it)",
+   "checks": [
+    {
+     "name": "2027-02-28 23:59:00: red, \"Phục hồi\" offered, no \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-03-01 00:00:00: \"Đã hết thời hiệu\" (\"Đã hết 1 ngày\")",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-03-01 00:00:00: \"Ghi nhận hết thời hiệu\" offered, \"Phục hồi\" replaced by the explanation",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-03-01 06:30:00: \"Đã hết thời hiệu\" (\"Đã hết 1 ngày\")",
+     "status": "PASS"
+    },
+    {
+     "name": "2027-03-01 06:30:00: \"Ghi nhận hết thời hiệu\" offered, \"Phục hồi\" replaced by the explanation",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident stays \"Tạm đình chỉ\": running out changes no status",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:37:05.334Z"
+  },
+  {
+   "id": "SDC-05-12",
+   "title": "Đổi ngưỡng có hiệu lực ngay ở lần đọc kế tiếp; đổi số năm thì ngày hết thời hiệu của mọi bản ghi tự tính đã đổi xong khi yêu cầu lưu trả về",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: R-XANH is green",
+     "status": "PASS"
+    },
+    {
+     "name": "saving says \"Đã lưu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XANH reads \"Vàng\" at the very next read",
+     "status": "PASS"
+    },
+    {
+     "name": "after the thresholds: the card \"Sắp hết thời hiệu\" equals the list it opens",
+     "status": "PASS"
+    },
+    {
+     "name": "the computed entry reads 10/10/2028 at the very next read",
+     "status": "PASS"
+    },
+    {
+     "name": "the day on its incident moved too",
+     "status": "PASS"
+    },
+    {
+     "name": "the day set by hand stays 08/03/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "after the years: the card \"Sắp hết thời hiệu\" equals the list it opens",
+     "status": "PASS"
+    },
+    {
+     "name": "with the old settings the entries are back to their level and day",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:50:39.296Z"
+  },
+  {
+   "id": "SDC-05-13",
+   "title": "Bản ghi sang mức mới: cán bộ quản lý và tổ trưởng mỗi người đúng một chuông; chạy lại không gửi thêm",
+   "status": "PASS (adapter)",
+   "adapter": "the alert job was run as its cron runs it, with the instant of the scenario; the counts of cb2, tt2 and ld were read by SQL",
+   "checks": [
+    {
+     "name": "precondition: yellow on the standard date",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 and tt1 have exactly one bell about it",
+     "status": "PASS"
+    },
+    {
+     "name": "the bell of cb1 shows one notice with the code and \"Đỏ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the bell of tt1 shows one notice with the code and \"Đỏ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "two more runs the same day add nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "cb2, tt2 and ld have none",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:38:45.666Z"
+  },
+  {
+   "id": "SDC-05-15",
+   "title": "Bấm chuông mở đúng bản ghi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the notice of TDC-2026-00202 names the code and the level in words",
+     "status": "PASS"
+    },
+    {
+     "name": "the notice of TDC-2026-00203 names the code and the level in words",
+     "status": "PASS"
+    },
+    {
+     "name": "clicking the first opens the form of the first",
+     "status": "PASS"
+    },
+    {
+     "name": "the form leads back to the suspension register",
+     "status": "PASS"
+    },
+    {
+     "name": "clicking the second opens the second",
+     "status": "PASS"
+    },
+    {
+     "name": "the two are marked read and the number on the bell is down by 2",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:39:16.803Z"
+  },
+  {
+   "id": "SDC-05-16",
+   "title": "Người không đọc được bản ghi không nhận chuông về nó",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "cb1 has no bell about it",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 has exactly one",
+     "status": "PASS"
+    },
+    {
+     "name": "the bell of cb1 shows nothing of it",
+     "status": "PASS"
+    },
+    {
+     "name": "nor does any page cb1 reads it from",
+     "status": "PASS"
+    },
+    {
+     "name": "nor the list of cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 opens the entry from the bell",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:39:56.448Z"
+  },
+  {
+   "id": "SDC-05-17",
+   "title": "Ghi nhận rà soát một bản ghi: thêm dòng có kỳ, cột \"Rà soát gần nhất\" đổi, cờ quá kỳ tắt",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the day defaults to 11/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Kỳ\" defaults to \"Tháng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Kỳ\" offers Tháng, 6 tháng, Năm",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Kết luận\" is type-to-search with the four conclusions",
+     "status": "PASS"
+    },
+    {
+     "name": "the notice says \"Đã ghi nhận rà soát 1 bản ghi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab has one line: 11/12/2026, Tháng, the conclusion, the words, tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Rà soát gần nhất\" is 11/12/2026 and the overdue flag is off",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Quá kỳ rà soát\" is down by 1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:40:22.190Z"
+  },
+  {
+   "id": "SDC-05-18",
+   "title": "Ngày rà soát ở tương lai hoặc trước ngày quyết định bị chặn cạnh ô",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "12/12/2026: refused by the day cell, about the future",
+     "status": "PASS"
+    },
+    {
+     "name": "the conclusion chosen is kept",
+     "status": "PASS"
+    },
+    {
+     "name": "02/03/2026: refused by the day cell, naming the day of the decision",
+     "status": "PASS"
+    },
+    {
+     "name": "03/03/2026 is accepted",
+     "status": "PASS"
+    },
+    {
+     "name": "11/12/2026 is accepted",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab gained exactly 2 lines",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:40:36.852Z"
+  },
+  {
+   "id": "SDC-05-19",
+   "title": "Dòng rà soát không sửa, không xoá được; ghi sai thì thêm dòng \"Đính chính\"",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "each line has \"Đính chính\" only, no edit and no delete",
+     "status": "PASS"
+    },
+    {
+     "name": "one more line, pointing at the line of 05/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "the new line reads \"Đính chính\" with the words",
+     "status": "PASS"
+    },
+    {
+     "name": "the line of 05/12/2026 is struck through with \"đã đính chính\" and still readable",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Rà soát gần nhất\" is back to 10/09/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "the flag \"Quá kỳ rà soát\" is on again",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:40:48.669Z"
+  },
+  {
+   "id": "SDC-05-20",
+   "title": "Ghi nhận rà soát hàng loạt: dòng hợp lệ được ghi, dòng không hợp lệ được nêu lý do và không chặn dòng khác",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the dialog says 3 lines will be written and 2 will not, each with the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "the notice says \"Đã ghi nhận rà soát 3 bản ghi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the result names the two refused and why",
+     "status": "PASS"
+    },
+    {
+     "name": "one line of 11/12/2026 on each of the three, none on the two",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab of R-QH-02 shows its line",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab of R-PH-CU shows none",
+     "status": "PASS"
+    },
+    {
+     "name": "the command of cb2 does not fail as a whole",
+     "status": "PASS"
+    },
+    {
+     "name": "R-T2-1 is written",
+     "status": "PASS"
+    },
+    {
+     "name": "R-QH-03 is reported as not allowed, without its content",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:41:12.608Z"
+  },
+  {
+   "id": "SDC-05-21",
+   "title": "Cờ \"Quá kỳ rà soát\" bật đúng khi quá kỳ cấu hình; bản ghi thiếu ngày QĐ lấy mốc là ngày tạo; thẻ và bộ lọc khớp",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the card \"Quá kỳ rà soát\" of tt2 counts 3 more for the six entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the card opens exactly (a), (c), (e) of the six",
+     "status": "PASS"
+    },
+    {
+     "name": "the filter \"Quá kỳ rà soát\" gives the same three",
+     "status": "PASS"
+    },
+    {
+     "name": "the flag stands on (a), (c), (e) only",
+     "status": "PASS"
+    },
+    {
+     "name": "with a period of 2 months none of the six is flagged",
+     "status": "PASS"
+    },
+    {
+     "name": "and the card no longer counts them",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:42:30.682Z"
+  },
+  {
+   "id": "SDC-05-22",
+   "title": "Màn cài đặt có đủ các ô và từ chối giá trị vô lý kèm lý do",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the block has the ten cells with their defaults",
+     "status": "PASS"
+    },
+    {
+     "name": "there is no cell for the deadline after a restoration",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "round 7: refused, the error beside the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "round 7: the stored values did not change",
+     "status": "PASS"
+    },
+    {
+     "name": "round 7: the cells on screen keep what was typed",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 does not reach the block",
+     "status": "PASS"
+    },
+    {
+     "name": "and its direct command is refused (403)",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:43:09.090Z"
+  },
+  {
+   "id": "SDC-05-23",
+   "title": "Trước khi lưu thay đổi ngưỡng hoặc số năm, màn cài đặt nêu số bản ghi sẽ đổi mức",
+   "status": "PASS (adapter)",
+   "adapter": "the export of the leader leaves out 1 entry(ies) of restricted cases, added to the count by SQL",
+   "checks": [
+    {
+     "name": "before saving the screen says how many entries will change level",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported list carries the level in words",
+     "status": "PASS"
+    },
+    {
+     "name": "as many entries really changed level as the screen said",
+     "status": "PASS"
+    },
+    {
+     "name": "saving with nothing changed announces no change of level",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:51:12.220Z"
+  },
+  {
+   "id": "SDC-05-24",
+   "title": "Thời hiệu được sửa làm mức nhẹ đi thì không gửi chuông; nặng lại thì gửi một chuông",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: cb1 and tt1 have the bells of the two",
+     "status": "PASS"
+    },
+    {
+     "name": "the day is set by hand to 20/04/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "it now reads \"Vàng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "no bell more",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tính lại theo quy tắc\" is done",
+     "status": "PASS"
+    },
+    {
+     "name": "red again: cb1 and tt1 each get exactly one new bell",
+     "status": "PASS"
+    },
+    {
+     "name": "it reads \"Đỏ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a run right after adds nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HET-1 is no longer \"Đã hết\", no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "nobody gets a bell for it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:46:48.318Z"
+  },
+  {
+   "id": "SDC-05-25",
+   "title": "Bản ghi đã kết thúc và mọi bản ghi Sổ ĐC không có màu cảnh báo, không nhận chuông",
+   "status": "PASS (adapter)",
+   "adapter": "the readings of 2030 were taken from a second server with its clock set (the screen of this run stays on 11/12/2026)",
+   "checks": [
+    {
+     "name": "TDC-2026-00222 (ended): no warning colour, no overdue flag",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00223 (ended): no warning colour, no overdue flag",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00224 (ended): no warning colour, no overdue flag",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00225 (ended): no warning colour, no overdue flag",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00226 (ended): no warning colour, no overdue flag",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-1 reads \"Còn thời hiệu tới 05/05/2030\", no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-HET reads \"Đã hết thời hiệu\", no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "at 2030-02-06 R-DC-1 is still within its limitation, not red",
+     "status": "PASS"
+    },
+    {
+     "name": "at 2030-05-06 R-DC-1 has run out",
+     "status": "PASS"
+    },
+    {
+     "name": "over the three runs no bell about the seven entries",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:49:58.154Z"
+  },
+  {
+   "id": "SDC-05-26",
+   "title": "Một lượt tính làm nhiều hơn 5 bản ghi của một người đổi mức thì người đó nhận một thông báo tổng",
+   "status": "PASS (adapter)",
+   "adapter": "the entries were written as fixtures (not imported through the screen); the alert job was run as its cron runs it",
+   "checks": [
+    {
+     "name": "round 1: exactly one summary \"300 bản ghi đổi mức cảnh báo\"",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1: the summary opens the suspension register already filtered",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1: the total of that list equals the 300 of the notice",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2: 3 separate notices, one per entry",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2: a notice opens its one entry",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3: 5 separate notices, one per entry",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3: a notice opens its one entry",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4: exactly one summary \"6 bản ghi đổi mức cảnh báo\"",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4: the summary opens the suspension register already filtered",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4: the total of that list equals the 6 of the notice",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:52:49.572Z"
+  },
+  {
+   "id": "SDC-05-27",
+   "title": "Chuông tới tổ trưởng được đánh dấu; bản ghi chưa gán cán bộ hoặc cán bộ bị khoá thì chỉ tổ trưởng nhận",
+   "status": "PASS (adapter)",
+   "adapter": "the box of the locked account was read by SQL",
+   "checks": [
+    {
+     "name": "tt1 has one bell for each of the three",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 has one for (a) only",
+     "status": "PASS"
+    },
+    {
+     "name": "ht has none",
+     "status": "PASS"
+    },
+    {
+     "name": "the locked account has none",
+     "status": "PASS"
+    },
+    {
+     "name": "on screen tt1 reads exactly its notices",
+     "status": "PASS"
+    },
+    {
+     "name": "on screen cb1 reads exactly its notices",
+     "status": "PASS"
+    },
+    {
+     "name": "on screen ht reads exactly its notices",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:50:34.648Z"
+  },
+  {
+   "id": "SDC-05-28",
+   "title": "Danh sách lọc được theo kỳ của lần rà soát gần nhất",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt2 records a review of the year for (c)",
+     "status": "PASS"
+    },
+    {
+     "name": "filter \"Tháng\": that entry only",
+     "status": "PASS"
+    },
+    {
+     "name": "filter \"6 tháng\": that entry only",
+     "status": "PASS"
+    },
+    {
+     "name": "filter \"Năm\": that entry only",
+     "status": "PASS"
+    },
+    {
+     "name": "each line of (b) says its period in words",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:51:15.576Z"
+  },
+  {
+   "id": "SDC-05-30",
+   "title": "Hai loại chuông của sổ không tắt được: không có trong tuỳ chọn thông báo, API tắt bị từ chối, người đã tắt mọi loại khác vẫn nhận",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the choices of notification hold no type of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "every other type is switched off and stays off",
+     "status": "PASS"
+    },
+    {
+     "name": "switching STAY_ALERT_LEVEL off directly is refused in words, no server error",
+     "status": "PASS"
+    },
+    {
+     "name": "switching STAY_ALERT_DIGEST off directly is refused in words, no server error",
+     "status": "PASS"
+    },
+    {
+     "name": "the screen still does not list them",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 gets exactly two new bells of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "the bell of TDC-2026-00233 says its level",
+     "status": "PASS"
+    },
+    {
+     "name": "and opens TDC-2026-00233",
+     "status": "PASS"
+    },
+    {
+     "name": "the bell of TDC-2026-00234 says its level",
+     "status": "PASS"
+    },
+    {
+     "name": "and opens TDC-2026-00234",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:52:10.632Z"
+  }
+ ]
+}

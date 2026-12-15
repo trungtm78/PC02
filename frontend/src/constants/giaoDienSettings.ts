@@ -26,6 +26,8 @@ export const MAN_BAM_DONG = {
   TONG_HOP: 'BAM_DONG_TONG_HOP',
   UY_THAC: 'BAM_DONG_UY_THAC',
   HO_SO_PHAN_CONG: 'BAM_DONG_HO_SO_PHAN_CONG',
+  SO_TAM_DINH_CHI: 'BAM_DONG_SO_TAM_DINH_CHI',
+  SO_DINH_CHI: 'BAM_DONG_SO_DINH_CHI',
 } as const;
 
 export type ManBamDong = keyof typeof MAN_BAM_DONG;
@@ -43,6 +45,8 @@ export const BAM_DONG_MAC_DINH: Record<KhoaBamDong, BamDongGiaTri> = {
   BAM_DONG_TONG_HOP: 'XEM',
   BAM_DONG_UY_THAC: 'XEM',
   BAM_DONG_HO_SO_PHAN_CONG: 'KHONG',
+  BAM_DONG_SO_TAM_DINH_CHI: 'XEM',
+  BAM_DONG_SO_DINH_CHI: 'XEM',
 };
 
 export function laGiaTriBamDong(v: unknown): v is BamDongGiaTri {

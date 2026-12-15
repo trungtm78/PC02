@@ -143,6 +143,8 @@ export function Toolbar({
       {hasAdvancedFilters && (
         <div
           id={filterPanelId}
+          // Collapsed to zero height is not hidden from the keyboard: inert takes the closed panel out of the Tab order.
+          inert={!expanded}
           className={`${expanded ? FILTER_ACCORDION_EXPANDED : FILTER_ACCORDION_COLLAPSED} mt-3`}
         >
           <div className={FILTER_ACCORDION_CONTENT}>{children}</div>

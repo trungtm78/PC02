@@ -4,6 +4,7 @@ import nguonTrang from '../IncidentFormPage.tsx?raw';
 import nguonNap from '../mergeIncidentApiToFormData.ts?raw';
 import { buildIncidentPayload } from '../buildIncidentPayload';
 import { INITIAL_INCIDENT_FORM, type IncidentFormData } from '../incident-form.types';
+import { INCIDENT_REGISTER_OWNED_FIELDS } from '@/features/stay-register/registerOwnedFields';
 
 /**
  * CỔNG: mọi ô cán bộ nhìn thấy trên form Vụ việc, khi xoá trắng rồi bấm Lưu, phải gửi `null`.
@@ -14,6 +15,9 @@ import { INITIAL_INCIDENT_FORM, type IncidentFormData } from '../incident-form.t
  *
  * Bản trước dùng `const s = (v) => v || undefined` cho ~45 ô, tức TOÀN BỘ form Vụ việc không
  * xoá trắng được ô nào. Cùng lớp lỗi đã vá cho Vụ án (#245) và Đơn thư.
+ *
+ * NGOẠI LỆ DUY NHẤT: ô do sổ ghi (BR-21, AC-R06, AC-115). Chúng chỉ đọc trên form và KHÔNG BAO GIỜ được gửi,
+ * kể cả khi rỗng. Ca kiểm cuối tệp canh điều ngược lại.
  */
 
 /** Đọc thẳng từ mã nguồn để cổng không phải liệt kê tay — thêm ô mới là tự được phủ. */
@@ -61,7 +65,7 @@ describe('Xoá trắng một ô Vụ việc rồi lưu — giá trị cũ phải
    * Hai ô chọn-nhiều: bỏ hết lựa chọn là một hành động, không phải "không nhắc tới". Bỏ khoá
    * thì lựa chọn cũ ở lại và cán bộ không gỡ được lý do đã chọn nhầm.
    */
-  it.each(['lyDoKhongKhoiTo', 'lyDoTamDinhChiVuViec'])(
+  it.each(['lyDoKhongKhoiTo'])(
     'ô chọn-nhiều "%s" bỏ hết lựa chọn thì gửi mảng rỗng, không bỏ khoá',
     (khoa) => {
       const p = payload({ [khoa]: [] } as unknown as Partial<IncidentFormData>);
@@ -149,7 +153,7 @@ describe('Mọi khoá gửi lên đều nạp lại được từ ĐÚNG khoá c
 
   it('phủ được cả ô chọn-nhiều và ô tích, không chỉ nhóm oHeCu', () => {
     expect(MOI_O_TU_FORM.length).toBeGreaterThan(O_GUI_NULL.length);
-    for (const o of ['lyDoKhongKhoiTo', 'lyDoTamDinhChiVuViec', 'xacDinhVuViecTamDung', 'laCongNgheCaoVV']) {
+    for (const o of ['lyDoKhongKhoiTo', 'xacDinhVuViecTamDung', 'laCongNgheCaoVV']) {
       expect(MOI_O_TU_FORM).toContain(o);
     }
   });
@@ -168,5 +172,20 @@ describe('Mọi khoá gửi lên đều nạp lại được từ ĐÚNG khoá c
   it.each(Object.entries(O_DOI_TEN))('ô đổi tên "%s" thật sự đọc "%s"', (o, cot) => {
     expect(o).not.toBe(cot);
     expect(khoiNap).toContain(`d.${cot}`);
+  });
+});
+
+describe('Ô do sổ ghi không bao giờ được gửi, kể cả khi rỗng hay khi tạo mới', () => {
+  const O_CUA_SO = [...INCIDENT_REGISTER_OWNED_FIELDS, 'lyDoTamDinhChi', 'lyDoTamDinhChiText', 'soLanTamDinhChiVV'];
+  it.each(O_CUA_SO)('ô "%s" không có mặt trong payload, sửa hay tạo mới', (khoa) => {
+    for (const isEditMode of [true, false]) {
+      for (const value of ['', 'giá trị cũ', [], ['BAT_KHA_KHANG']]) {
+        const p = buildIncidentPayload(
+          { ...INITIAL_INCIDENT_FORM, [khoa]: value } as unknown as IncidentFormData,
+          { isEditMode, metaState: {}, parityState: {} },
+        );
+        expect(p).not.toHaveProperty(khoa);
+      }
+    }
   });
 });

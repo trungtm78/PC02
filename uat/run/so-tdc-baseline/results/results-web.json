@@ -1,0 +1,52 @@
+{
+ "run": "c047a485",
+ "base": "http://127.0.0.1:3000/api/v1",
+ "database": "pc02_uat_so_tdc",
+ "at": "2026-12-11T05:58:58.539Z",
+ "results": [
+  {
+   "id": "SDC-11-09",
+   "title": "Tab \"Vụ việc TĐC\" và \"Vụ án TĐC\" trong form Vụ án vẫn mở và hiện dữ liệu",
+   "status": "PASS",
+   "partial": false,
+   "checks": [
+    {
+     "name": "tab \"Vụ việc TĐC\" mở được, không lỗi (hiện các ô của tab)",
+     "status": "PASS"
+    },
+    {
+     "name": "tab \"Vụ án TĐC\" mở được, không lỗi (hiện các ô của tab)",
+     "status": "PASS"
+    },
+    {
+     "name": "ô Số QĐ tạm đình chỉ hiện \"70/QĐ-TĐC-c047a485\"",
+     "status": "PASS"
+    },
+    {
+     "name": "ô Ngày QĐ tạm đình chỉ hiện 04/04/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "ô Căn cứ tạm đình chỉ vụ án hiện đúng giá trị đã lưu",
+     "status": "PASS"
+    },
+    {
+     "name": "ô Ngày hết thời hiệu hiện 05/05/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "ô Lý do tạm đình chỉ vụ án hiện lý do đã lưu bằng chữ (\"Chưa xác định được bị can\")",
+     "status": "PASS"
+    },
+    {
+     "name": "không có lỗi JavaScript nào trên trang trong suốt quá trình",
+     "status": "PASS"
+    },
+    {
+     "name": "bản chụp màn hình: results/screens/SDC-11-09-tab-vu-viec-tdc.png, results/screens/SDC-11-09-tab-vu-an-tdc.png; giá trị các ô: results/snapshot-web.json",
+     "status": "NOTE"
+    }
+   ]
+  }
+ ]
+}

@@ -26,6 +26,7 @@ import { REPORTS_MANIFEST } from '../reports/feature.manifest';
 import { PROPOSALS_MANIFEST } from '../proposals/feature.manifest';
 import { GUIDANCE_MANIFEST } from '../guidance/feature.manifest';
 import { WARD_ASSIGNMENTS_MANIFEST } from '../ward-assignments/feature.manifest';
+import { STAY_REGISTER_MANIFEST } from '../stay-register/feature.manifest';
 import { EXCHANGES_MANIFEST } from '../exchanges/feature.manifest';
 import { DELEGATIONS_MANIFEST } from '../delegations/feature.manifest';
 import { CONCLUSIONS_MANIFEST } from '../conclusions/feature.manifest';
@@ -105,6 +106,8 @@ export const FEATURE_REGISTRY: readonly FeatureManifest[] = [
   PROCESSING_FLOW_REMINDERS_MANIFEST, // reminders and escalations by step (later change)
   // Ward assignment requests: inserted OFF by its migration.
   WARD_ASSIGNMENTS_MANIFEST,
+  // Suspension and discontinuation registers: inserted OFF by its migration.
+  STAY_REGISTER_MANIFEST,
   // Backups: ON by default (production had no working daily backup, 03/12/2026).
   BACKUPS_MANIFEST,
 ] as const;

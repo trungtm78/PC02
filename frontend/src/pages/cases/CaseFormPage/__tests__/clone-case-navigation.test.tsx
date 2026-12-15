@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { INITIAL_FORM_DATA } from "../types";
 import { cloneCaseState } from "../clone-case";
+import { caseDetailReads } from "@/locales/caseDetailReads.vi";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -170,6 +171,42 @@ describe("CaseFormPage clone navigation", () => {
         "/cases/case-source/evidences",
       ),
     );
+  });
+
+  it("asks before copying people whose identity details are withheld, and copies nothing when refused", async () => {
+    const original = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      path.endsWith("/subjects")
+        ? Promise.resolve({
+            data: { data: [{ id: "old-subject", type: "SUSPECT", fullName: "Copied person" }], detailsWithheld: true },
+          })
+        : original(path),
+    );
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      const { default: CaseFormPage } = await import("../index");
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/cases/case-source/edit"]}>
+            <Routes>
+              <Route path="/cases/:id/edit" element={<CaseFormPage />} />
+              <Route path="/cases/new" element={<CloneStateProbe />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      fireEvent.click(await screen.findByTestId("btn-clone-case"));
+      await waitFor(() => expect(confirm).toHaveBeenCalledWith(caseDetailReads.cloneWithoutDetails(1)));
+      expect(screen.queryByTestId("clone-state")).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("btn-clone-case")).toBeEnabled());
+
+      confirm.mockReturnValue(true);
+      fireEvent.click(screen.getByTestId("btn-clone-case"));
+      expect(await screen.findByTestId("clone-state")).toHaveTextContent("Copied person");
+    } finally {
+      vi.mocked(api.get).mockImplementation(original);
+    }
   });
 
   it("loads clone input before an old draft and keeps the copied title on the create form", async () => {

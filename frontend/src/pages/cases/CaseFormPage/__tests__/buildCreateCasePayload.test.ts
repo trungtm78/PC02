@@ -343,12 +343,53 @@ describe('buildCreateCasePayload — PR-M2 ghiChuKhac/toiDanhKhacIds + 3 cờ x�
   it('sends cleared catalog arrays when updating an existing record', () => {
     const payload = buildCreateCasePayload({
       ...baseValid,
-      lyDoTamDinhChiVuAn: [],
       toiDanhKhacIds: [],
     }, { includeClearedArrays: true });
 
-    expect(payload.lyDoTamDinhChiVuAn).toEqual([]);
     expect(payload.toiDanhKhacIds).toEqual([]);
+  });
+
+  // BR-21, AC-R06: the register writes these cells; the form shows them read-only and never sends them, whatever it
+  // holds, creating or editing, and with cleared arrays asked for.
+  it.each([
+    ['creating', {}],
+    ['editing', { includeClearedArrays: true, includeFalseStatisticFlags: true }],
+  ])("never sends a cell of the register decisions when %s, and sends the cells beside them", (_mode, options) => {
+    const payload = buildCreateCasePayload({
+      ...baseValid,
+      soQuyetDinhTamDinhChi: '12/QĐ-TĐC',
+      ngayTamDinhChi: '2026-03-10',
+      lyDoTamDinhChiVuAn: ['BAT_KHA_KHANG'],
+      canCuTamDinhChiVuAn: 'Điều 229',
+      soQDDinhChiVuAn: '33/QĐ-ĐC',
+      ngayDinhChiVuAn: '2026-04-20',
+      soQuyetDinhPhucHoi: '5/QĐ-PH',
+      ngayPhucHoi: '2026-05-05',
+      canCuPhucHoiVuAn: 'Điều 235',
+      ngayHetThoiHieu: '2030-01-01',
+      tdcKhacPhucLyDoBienPhap: 'a remedy',
+      tdcKhacPhucBienBan: 'a report',
+      ghiChuKhac: 'a note',
+    }, options);
+    for (const column of [
+      'soQuyetDinhTamDinhChi',
+      'ngayTamDinhChi',
+      'lyDoTamDinhChiVuAn',
+      'canCuTamDinhChiVuAn',
+      'soQDDinhChiVuAn',
+      'ngayDinhChiVuAn',
+      'soQuyetDinhPhucHoi',
+      'ngayPhucHoi',
+      'canCuPhucHoiVuAn',
+      'ngayHetThoiHieu',
+    ])
+      expect(payload, column).not.toHaveProperty(column);
+    // What the officer writes himself on the same tabs goes as before.
+    expect(payload).toMatchObject({
+      tdcKhacPhucLyDoBienPhap: 'a remedy',
+      tdcKhacPhucBienBan: 'a report',
+      ghiChuKhac: 'a note',
+    });
   });
 
   it('sends caseCode only when an officer explicitly overrides it', () => {

@@ -495,7 +495,10 @@ describe('dieuKienNgay — hai nhánh rời nhau, không đếm trùng', () => {
     const nhanh = (dk[0] as { OR: Record<string, unknown>[] }).OR;
     expect(nhanh).toHaveLength(2);
     expect(nhanh[0]).toEqual({
-      petitionDate: { gte: expect.any(Date), lt: expect.any(Date) },
+      petitionDate: {
+        gte: expect.any(Date) as unknown,
+        lt: expect.any(Date) as unknown,
+      },
     });
     expect(nhanh[1]).toEqual({
       petitionDate: null,
@@ -529,7 +532,9 @@ describe('dieuKienNgay — hai nhánh rời nhau, không đếm trùng', () => {
 
   it('chữ không phải ngày → rỗng, không dựng điều kiện rác', () => {
     expect(dieuKienNgay(truongCoEdtf, 'petitionDate', 'abc')).toEqual([]);
-    expect(dieuKienNgay(truongCoEdtf, 'petitionDate', '31/02/2026')).toEqual([]);
+    expect(dieuKienNgay(truongCoEdtf, 'petitionDate', '31/02/2026')).toEqual(
+      [],
+    );
   });
 });
 
@@ -578,7 +583,8 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
   */
   const nhanh = (tk: string[]): unknown[] => {
     const ds = dkDu(tk);
-    const mot = ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
+    const mot =
+      ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
     return mot && Object.keys(mot).length === 1 && Array.isArray(mot.OR)
       ? (mot.OR as unknown[])
       : ds;
@@ -626,9 +632,9 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
 
   it('gõ tháng/năm → nhánh EDTF dùng tiền tố tháng, KHÔNG rò khoảng ngày vào cột chữ', () => {
     const ds = nhanh(['*~09/2026']);
-    const edtf = ds.find(
-      (x) => (x as { OR?: unknown[] }).OR,
-    ) as { OR: Record<string, unknown>[] };
+    const edtf = ds.find((x) => (x as { OR?: unknown[] }).OR) as {
+      OR: Record<string, unknown>[];
+    };
     expect(edtf.OR[1]).toEqual({
       petitionDate: null,
       ngayVietDonEdtf: { startsWith: '2026-09' },
@@ -637,9 +643,9 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
 
   it('chữ không phải ngày → KHÔNG sinh nhánh ngày nào', () => {
     const ds = nhanh(['*~Nguyễn']);
-    expect(
-      ds.filter((x) => JSON.stringify(x).includes('ngayDeXuat')),
-    ).toEqual([]);
+    expect(ds.filter((x) => JSON.stringify(x).includes('ngayDeXuat'))).toEqual(
+      [],
+    );
   });
 
   it('gõ nhãn trạng thái (không dấu, chuỗi con) → lọc bằng MÃ enum', () => {
@@ -674,7 +680,10 @@ describe('thẻ "*" đọc ngày và nhãn trạng thái', () => {
 describe('nhánh "*" — hàng rào', () => {
   const dung = (t: Partial<TruongTimKiem>[]): KhaiThucThe => ({
     ...KHAI,
-    truong: [{ key: 'stt', nhan: 'STT', kieu: 'ma', cot: 'stt' }, ...t] as never,
+    truong: [
+      { key: 'stt', nhan: 'STT', kieu: 'ma', cot: 'stt' },
+      ...t,
+    ] as never,
   });
   const dk = (khai: KhaiThucThe, v: string) =>
     JSON.stringify(
@@ -719,7 +728,12 @@ describe('nhánh "*" — hàng rào', () => {
         cot: 'createdAt',
         vaoTatCa: false,
       },
-      { key: 'ngayDeXuat', nhan: 'Ngày đề xuất', kieu: 'ngay', cot: 'ngayDeXuat' },
+      {
+        key: 'ngayDeXuat',
+        nhan: 'Ngày đề xuất',
+        kieu: 'ngay',
+        cot: 'ngayDeXuat',
+      },
     ]);
     expect(dk(khai, '12/09/2026')).not.toContain('createdAt');
     expect(dk(khai, '12/09/2026')).toContain('ngayDeXuat');
@@ -752,7 +766,8 @@ describe('thẻ "*" gồm Người nhập (tiền giải)', () => {
     });
   const nhanh = (...a: Parameters<typeof dk>) => {
     const ds = dk(...a);
-    const mot = ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
+    const mot =
+      ds.length === 1 ? (ds[0] as Record<string, unknown>) : undefined;
     return mot && Object.keys(mot).length === 1 && Array.isArray(mot.OR)
       ? (mot.OR as unknown[])
       : ds;
@@ -787,5 +802,40 @@ describe('thẻ "*" gồm Người nhập (tiền giải)', () => {
   */
   it('không truyền idNguoi → nhánh quan hệ, không im lặng bỏ', () => {
     expect(JSON.stringify(nhanh('Nguyễn'))).toContain('hoTenBd');
+  });
+});
+
+/*
+  A `@db.Date` column holds a calendar day. A Vietnam-time range [17:00 of the day before, 17:00) is cut to its UTC
+  dates by the database adapter, so it finds the day BEFORE the one typed. Such a column is compared by UTC days.
+*/
+describe('date-only column (chiNgay)', () => {
+  const field = {
+    key: 'decisionDate',
+    nhan: 'Decision date',
+    kieu: 'ngay' as const,
+    cot: 'decisionDate',
+    chiNgay: true,
+  };
+
+  it.each([
+    ['15/03/2026', '2026-03-15', '2026-03-16'],
+    ['2026-03-15', '2026-03-15', '2026-03-16'],
+    ['03/2026', '2026-03-01', '2026-04-01'],
+    ['2026', '2026-01-01', '2027-01-01'],
+    ['31/12/2026', '2026-12-31', '2027-01-01'],
+  ])('%s is the UTC days from %s to before %s', (typed, from, before) => {
+    expect(dieuKienNgay(field, 'decisionDate', typed)).toEqual([
+      {
+        decisionDate: {
+          gte: new Date(`${from}T00:00:00.000Z`),
+          lt: new Date(`${before}T00:00:00.000Z`),
+        },
+      },
+    ]);
+  });
+
+  it('a value that is not a date gives no condition', () => {
+    expect(dieuKienNgay(field, 'decisionDate', 'abc')).toEqual([]);
   });
 });

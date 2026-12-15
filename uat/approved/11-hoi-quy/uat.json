@@ -1,0 +1,936 @@
+{
+  "feature": "so-tam-dinh-chi-dinh-chi/11-hoi-quy",
+  "title": "Hồi quy (hành vi đang có)",
+  "generated_at": "2026-12-11",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 19,
+  "test_cases": [
+    {
+      "tc_id": "SDC-11-01",
+      "title": "Báo cáo TĐC, Phụ lục 1–6 và gói báo cáo tháng cho cùng số liệu trước và sau khi triển khai cộng nạp dữ liệu cũ",
+      "type": "METAMORPHIC",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "/reports/tdac; Phụ lục 1–6; gói báo cáo tháng",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R01; mục 14; BR-21; BR-28; tài liệu hiện trạng H4",
+      "catches_bug": "Công cụ nạp hoặc sổ ghi lại cột thời hiệu, rà soát, số lần TĐC làm đổi số báo cáo.",
+      "coverage_ids": [
+        "AC-R01"
+      ],
+      "ac": [
+        "AC-R01"
+      ],
+      "quality_rules": [
+        "QR-06"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Một bản sao dữ liệu production (504 Vụ việc và 29 Vụ án đang TĐC). Cùng một kỳ báo cáo cho hai lần chạy.",
+      "test_data": "Kỳ báo cáo: 01/01/2026 – 30/11/2026. Báo cáo TĐC vụ án, Báo cáo TĐC vụ việc, Phụ lục 1 đến 6. Gói báo cáo tháng 11/2026.",
+      "steps": "1. Trên bản sao chưa triển khai: đăng nhập qt, mở `/reports/tdac` cho vụ án rồi vụ việc với kỳ đã chọn; mở từng Phụ lục 1–6; dựng gói báo cáo tháng 11/2026; xuất hoặc chép mọi con số.\n2. Triển khai bản mới lên bản sao, chạy công cụ nạp dữ liệu cũ ở chế độ ghi thật.\n3. Mở lại đúng các báo cáo với cùng kỳ; xuất hoặc chép mọi con số.\n4. So từng ô số của hai lần.",
+      "expected": "- Mọi báo cáo mở được ở cả hai lần, không lỗi.\n- Mọi con số của Báo cáo TĐC vụ án, vụ việc, Phụ lục 1–6 và gói báo cáo tháng ở lần hai bằng lần một.\n- Khác biệt duy nhất được chấp nhận nằm ở phần nhóm theo lý do tạm đình chỉ (xem SDC-11-02); tổng của phần đó không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "/reports/tdac; Phụ lục 1–6; gói báo cáo tháng",
+      "status": "chưa chạy",
+      "regression_target": "/reports/tdac (vụ án, vụ việc), Phụ lục 1–6 và gói báo cáo tháng",
+      "note": "Lượt đường cơ sở 11/12/2026 chụp Báo cáo TĐC và Phụ lục 1–6, chưa chụp gói báo cáo tháng; phải chụp bổ sung trước khi triển khai."
+    },
+    {
+      "tc_id": "SDC-11-02",
+      "title": "Báo cáo TĐC nhóm theo lý do: mỗi lý do một nhóm, hồ sơ có hai lý do được đếm ở cả hai nhóm",
+      "type": "EDGE",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "M-07; /reports/tdac",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-R01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R01; mục 14 \"Sẽ đổi\"; T8",
+      "catches_bug": "Hồ sơ nhiều lý do tạo ra một nhóm riêng mang tên ghép của mảng lý do.",
+      "coverage_ids": [
+        "AC-R01"
+      ],
+      "ac": [
+        "AC-R01"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-32"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ dữ liệu thử cho báo cáo: 3 Vụ án đang TĐC trong kỳ: X có lý do A; Y có lý do B; Z có cả hai lý do A và B.",
+      "test_data": "Kỳ báo cáo chứa ngày TĐC của cả ba vụ.",
+      "steps": "1. Đăng nhập qt, mở Báo cáo TĐC vụ án (`/reports/tdac`) với kỳ đã chọn.\n2. Đọc phần nhóm theo lý do.",
+      "expected": "- Phần nhóm theo lý do có đúng hai nhóm: lý do A và lý do B; không có nhóm ghép kiểu \"{A,B}\".\n- Nhóm A đếm 2 (X và Z); nhóm B đếm 2 (Y và Z).\n- Tên nhóm là tên lý do bằng chữ, không phải mã.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-32.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-07; /reports/tdac",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-11-03",
+      "title": "Đổi trạng thái Vụ việc không liên quan TĐC hoạt động như trước",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "PATCH /incidents/:id/status; POST /incidents/:id/prosecute; màn Vụ việc",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R02",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R02; mục 14; tài liệu hiện trạng H1, H9",
+      "catches_bug": "Việc đưa TĐC qua dịch vụ mới làm hỏng bảng chuyển của các trạng thái khác.",
+      "coverage_ids": [
+        "AC-R02"
+      ],
+      "ac": [
+        "AC-R02"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-08"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Chín Vụ việc mới tiếp nhận của T1 (ĐTV cb1), giống hệt nhau ở hai lần chạy: bốn cho giao diện, năm cho lệnh gọi thẳng.",
+      "test_data": "Chuỗi chuyển: (1) tiếp nhận → phân công; (2) phân công → giải quyết; (3) một Vụ việc → không khởi tố; (4) một Vụ việc → chuyển vụ án. Thân yêu cầu như giao diện đang gửi.",
+      "steps": "1. Bằng cb1, thực hiện bốn chuỗi chuyển trên giao diện màn Vụ việc.\n2. Lặp lại trên bốn Vụ việc khác bằng lệnh gọi thẳng: chuỗi 1–3 bằng `PATCH /incidents/:id/status`; chuỗi 4 (chuyển vụ án) bằng `POST /incidents/:id/prosecute`; gọi thêm `PATCH /incidents/:id/status` với đích chuyển vụ án cho một Vụ việc thứ chín.\n3. Với mỗi lần chuyển, ghi: thành công hay bị từ chối, trạng thái sau, dòng lịch sử trạng thái, ô bắt buộc được đòi.\n4. Mở Sổ tạm đình chỉ (lần chạy sau triển khai), lọc theo chín Vụ việc này.",
+      "expected": "- Mỗi lần chuyển cho kết quả giống bản chụp đối chứng: cùng thành công/từ chối, cùng trạng thái sau, cùng ô bắt buộc.\n- Mỗi lần chuyển thành công ghi một dòng lịch sử trạng thái (từ, đến, lúc).\n- Chuỗi 4 bằng `POST /incidents/:id/prosecute`: trả 201, Vụ việc sang trạng thái đã chuyển vụ án, Vụ án mới được tạo.\n- `PATCH /incidents/:id/status` với đích chuyển vụ án: bị từ chối 400 với mã `BUSINESS_ACTION_REQUIRED`, Vụ việc thứ chín giữ trạng thái, không có dòng lịch sử mới (giống bản chụp đối chứng).\n- Sau triển khai, không Vụ việc nào trong chín Vụ việc có bản ghi sổ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-08.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "PATCH /incidents/:id/status; POST /incidents/:id/prosecute; màn Vụ việc",
+      "status": "chưa chạy",
+      "regression_target": "PATCH /incidents/:id/status (các đích ngoài TĐC), POST /incidents/:id/prosecute và nút đổi trạng thái trên màn Vụ việc",
+      "transition": {
+        "from": "tiếp nhận → phân công → giải quyết; → không khởi tố; → chuyển vụ án",
+        "to": "theo bảng chuyển đang dùng",
+        "allowed": true
+      },
+      "note": "Lượt đường cơ sở 11/12/2026 cho thấy đích \"chuyển vụ án\" không đi qua `PATCH /incidents/:id/status` (bị từ chối, Vụ việc giữ trạng thái) mà chỉ qua `POST /incidents/:id/prosecute`; chuỗi 4 đã sửa theo đó, kết quả đường cơ sở ghi ở UAT-COVERAGE là của lời kịch bản trước khi sửa."
+    },
+    {
+      "tc_id": "SDC-11-04",
+      "title": "`PATCH /incidents/:id/status` sang Tạm đình chỉ với thân yêu cầu cũ vẫn thành công, kể cả khi thân không có căn cứ",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "PATCH /incidents/:id/status",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R03",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R03; mục 14; BR-27; L1 bước 2; tài liệu hiện trạng H1",
+      "catches_bug": "Dịch vụ mới đem quy tắc bắt buộc căn cứ của hộp thoại áp cho API cũ, làm ứng dụng đang gọi với thân không có căn cứ bị từ chối.",
+      "coverage_ids": [
+        "AC-R03"
+      ],
+      "ac": [
+        "AC-R03"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Năm Vụ việc Đang xác minh của T1 (ĐTV cb1).",
+      "test_data": "Thân cũ có căn cứ: số QĐ \"170/QĐ-TĐC\", ngày QĐ 10/12/2026, một lý do, căn cứ. Thân cũ không có căn cứ: số QĐ \"172/QĐ-TĐC\", ngày QĐ 10/12/2026, một lý do. Ba thân thiếu: thiếu số QĐ; thiếu ngày QĐ; không có lý do nào.",
+      "steps": "1. Bằng phiên cb1, gọi `PATCH /incidents/:id/status` với thân có căn cứ cho Vụ việc thứ nhất.\n2. Gọi với thân không có căn cứ cho Vụ việc thứ hai.\n3. Gọi với từng thân thiếu cho ba Vụ việc còn lại.\n4. Mở năm Vụ việc trên giao diện: đọc trạng thái, ô số và ngày QĐ TĐC, ô căn cứ, lịch sử trạng thái.\n5. Sau triển khai: mở Sổ tạm đình chỉ, lọc theo hai Vụ việc đã tạm đình chỉ.",
+      "expected": "- Thân có căn cứ: thành công; Vụ việc ở \"Tạm đình chỉ\"; số QĐ \"170/QĐ-TĐC\" và ngày 10/12/2026 nằm ở các ô TĐC của Vụ việc; lịch sử có dòng Đang xác minh → Tạm đình chỉ.\n- Thân không có căn cứ: cũng thành công, trả 200 (API này không bắt buộc căn cứ; chỉ hộp thoại Tạm đình chỉ mới bắt buộc); Vụ việc thứ hai ở \"Tạm đình chỉ\" với số QĐ \"172/QĐ-TĐC\", `canCuTamDinhChi` là null (ô căn cứ để trống).\n- Ba thân thiếu số QĐ, thiếu ngày QĐ, không có lý do: bị từ chối, nêu ô thiếu; ba Vụ việc vẫn ở Đang xác minh (đúng như bản chụp đối chứng).\n- Năm kết quả giống nhau ở lần chạy trước và sau triển khai.\n- Sau triển khai: mỗi Vụ việc trong hai Vụ việc đã tạm đình chỉ có đúng một bản ghi sổ \"Đang hiệu lực\" mang cờ \"Thiếu thông tin\"; bản ghi của thân không có căn cứ để trống ô căn cứ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "PATCH /incidents/:id/status",
+      "status": "chưa chạy",
+      "regression_target": "PATCH /incidents/:id/status → Tạm đình chỉ",
+      "transition": {
+        "from": "Đang xác minh",
+        "to": "Tạm đình chỉ",
+        "allowed": true
+      },
+      "note": "Lời kịch bản đã sửa theo quyết định F5 (API này không bắt buộc căn cứ). Kết quả đường cơ sở ghi ở UAT-COVERAGE là của lời cũ, vốn đòi từ chối thân thiếu căn cứ; lượt ấy đã đo đúng điều lời mới nêu (thân thiếu căn cứ thành công), cần chạy lại để ghi nhận."
+    },
+    {
+      "tc_id": "SDC-11-05",
+      "title": "Từ Tạm đình chỉ, `PATCH /incidents/:id/status` sang \"Phục hồi nguồn tin\" với thân cũ vẫn thành công; đường ra ngoài ba đích bị từ chối",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "PATCH /incidents/:id/status",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R03",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R03; mục 14; tài liệu hiện trạng H1",
+      "catches_bug": "Sau triển khai, API cũ sang Phục hồi nguồn tin trả lỗi vì không tìm thấy bản ghi sổ.",
+      "coverage_ids": [
+        "AC-R03"
+      ],
+      "ac": [
+        "AC-R03"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Ba Vụ việc đang Tạm đình chỉ của T1, vào TĐC từ Đang xác minh (qua API ở SDC-11-04 hoặc tương đương).",
+      "test_data": "Thân cũ đủ: số QĐ phục hồi \"06/QĐ-PH\", ngày 10/12/2026. Thân thiếu: không có số và ngày QĐ. Đích không hợp lệ: Đã giải quyết.",
+      "steps": "1. Gọi `PATCH /incidents/:id/status` đích Phục hồi nguồn tin với thân thiếu cho Vụ việc thứ nhất.\n2. Gọi với thân đủ cho Vụ việc thứ nhất.\n3. Gọi đích Đã giải quyết cho Vụ việc thứ hai.\n4. Mở lịch sử trạng thái của Vụ việc thứ nhất.",
+      "expected": "- Thân thiếu số và ngày QĐ: bị từ chối, Vụ việc vẫn Tạm đình chỉ.\n- Thân đủ: lệnh thành công; lịch sử trạng thái có dòng Tạm đình chỉ → Phục hồi nguồn tin.\n- Đích Đã giải quyết từ Tạm đình chỉ: bị từ chối; Vụ việc thứ hai vẫn Tạm đình chỉ.\n- Ba kết quả trên giống nhau ở lần chạy trước và sau triển khai (trạng thái cuối cùng sau dòng Phục hồi nguồn tin được kiểm riêng ở SDC-11-06).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "PATCH /incidents/:id/status",
+      "status": "chưa chạy",
+      "regression_target": "PATCH /incidents/:id/status → Phục hồi nguồn tin; → trạng thái ngoài bảng chuyển",
+      "transition": {
+        "from": "Tạm đình chỉ",
+        "to": "Phục hồi nguồn tin (được) · Đã giải quyết (không được)",
+        "allowed": true,
+        "note": "Phục hồi nguồn tin: có · Đã giải quyết: không"
+      }
+    },
+    {
+      "tc_id": "SDC-11-06",
+      "title": "Sau triển khai: API cũ sang Tạm đình chỉ tạo bản ghi sổ mang cờ \"Thiếu thông tin\"; API cũ sang Phục hồi nguồn tin đóng bản ghi và đưa Vụ việc về trạng thái trước",
+      "type": "E2E",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "PATCH /incidents/:id/status; S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-R03",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R03; BR-03; BR-27; BR-31; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Ứng dụng khác còn gọi API cũ làm sổ lệch với hồ sơ.",
+      "coverage_ids": [
+        "AC-R03"
+      ],
+      "ac": [
+        "AC-R03"
+      ],
+      "quality_rules": [
+        "QR-08",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Hệ thống đã triển khai. VV-PC-1 đang ở Đã phân công, thuộc T1, ĐTV cb1.",
+      "test_data": "Thân cũ TĐC: số \"171/QĐ-TĐC\", ngày 09/12/2026, một lý do, căn cứ. Thân cũ phục hồi: số \"07/QĐ-PH\", ngày 10/12/2026.",
+      "steps": "1. Bằng phiên cb1, gọi `PATCH /incidents/:id/status` đích Tạm đình chỉ với thân cũ.\n2. Đăng nhập cb1 trên giao diện, mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VV-PC-1; mở bản ghi.\n3. Gọi `PATCH /incidents/:id/status` đích Phục hồi nguồn tin với thân cũ.\n4. Mở VV-PC-1, lịch sử trạng thái và bản ghi sổ.",
+      "expected": "- Sau lệnh thứ nhất: sổ có đúng một bản ghi \"Đang hiệu lực\" của VV-PC-1, mang cờ \"Thiếu thông tin\", đơn vị lưu giữ T1 và cán bộ quản lý cb1 (lấy từ Vụ việc), số QĐ \"171/QĐ-TĐC\", trạng thái trước Đã phân công.\n- Sau lệnh thứ hai: VV-PC-1 ở \"Đã phân công\"; lịch sử có hai dòng → Phục hồi nguồn tin → Đã phân công.\n- Bản ghi ở \"Đã phục hồi\" với QĐ phục hồi \"07/QĐ-PH\"; căn cứ phục hồi để trống.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08, QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "PATCH /incidents/:id/status; S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-11-07",
+      "title": "Hành động pháp lý Vụ án không thuộc nhóm TĐC/ĐC/phục hồi: trình, duyệt, thực thi, từ chối không đổi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "POST /cases/:id/actions → submit → review → execute; M-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R04",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R04; mục 14; tài liệu hiện trạng H3",
+      "catches_bug": "Điểm nối với sổ được gắn vào mọi hành động nên hành động khác cũng sinh bản ghi hoặc bị chặn.",
+      "coverage_ids": [
+        "AC-R04"
+      ],
+      "ac": [
+        "AC-R04"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-16",
+        "QR-08"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Hai Vụ án đang điều tra của T1 (ĐTV cb1; tt1 duyệt). Chọn một hành động pháp lý có trong danh mục hành động của Vụ án mà không thuộc nhóm tạm đình chỉ, đình chỉ, phục hồi, hết thời hiệu; dùng cùng hành động ở hai lần chạy.",
+      "test_data": "Vụ án 1: trình → duyệt → thực thi. Vụ án 2: trình → từ chối.",
+      "steps": "1. cb1 tạo và trình hành động đã chọn cho Vụ án 1; tt1 duyệt và thực thi.\n2. cb1 tạo và trình cho Vụ án 2; tt1 từ chối với lý do.\n3. Ghi lại: các ô form hành động, trạng thái hành động qua từng bước, trạng thái và giai đoạn của Vụ án, dòng quyết định và lịch sử sinh ra.\n4. Sau triển khai: mở hai sổ, lọc theo hai Vụ án.",
+      "expected": "- Form của hành động này không có nhóm ô của sổ.\n- Trạng thái hành động, trạng thái Vụ án, quyết định và lịch sử sinh ra giống bản chụp đối chứng ở từng bước.\n- Hành động bị từ chối không đổi gì trên Vụ án 2.\n- Hai sổ không có bản ghi nào của hai Vụ án.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-16, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "POST /cases/:id/actions → submit → review → execute; M-02",
+      "status": "chưa chạy",
+      "regression_target": "POST /cases/:id/actions và các bước submit, review, execute của một hành động ngoài nhóm SUSPEND_*, DISCONTINUE_* (kể cả DISCONTINUE_SUSPENDED), RESTORE_* (kể cả RESTORE_DISCONTINUED), REVIEW_EXPIRY"
+    },
+    {
+      "tc_id": "SDC-11-08",
+      "title": "Thẻ \"Tạm đình chỉ\" ở danh sách Vụ việc và thẻ \"Tạm đình chỉ\", \"Đình chỉ\" ở danh sách Vụ án không đổi số",
+      "type": "METAMORPHIC",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "thẻ thống kê danh sách Vụ việc, danh sách Vụ án",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R05",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R05; mục 14; tài liệu hiện trạng H5",
+      "catches_bug": "Bản ghi sổ nạp thêm làm đổi cách đếm của danh sách hồ sơ.",
+      "coverage_ids": [
+        "AC-R05"
+      ],
+      "ac": [
+        "AC-R05"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-07"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Một bản sao dữ liệu production.",
+      "test_data": "Ba thẻ: \"Tạm đình chỉ\" (Vụ việc); \"Tạm đình chỉ\", \"Đình chỉ\" (Vụ án). Số đo 11/12/2026 trên production: 504, 29, 0.",
+      "steps": "1. Trước triển khai: đăng nhập qt, đọc số trên ba thẻ; bấm từng thẻ, đọc dòng tổng.\n2. Triển khai, nạp dữ liệu cũ ở chế độ ghi thật.\n3. Đọc lại ba thẻ và dòng tổng khi bấm.\n4. Đăng nhập một tài khoản tổ (tt1), đọc ba thẻ trước và sau.",
+      "expected": "- Ở cả hai lần, số trên mỗi thẻ bằng dòng tổng khi bấm thẻ.\n- Số trên ba thẻ sau triển khai bằng trước triển khai, với qt và với tt1.\n- Trên bản sao production tại ngày đo: thẻ Vụ việc 504, thẻ Vụ án 29 và 0.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-07.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "thẻ thống kê danh sách Vụ việc, danh sách Vụ án",
+      "status": "chưa chạy",
+      "regression_target": "thẻ thống kê của danh sách Vụ việc (nhóm tạm đình chỉ) và danh sách Vụ án (Tạm đình chỉ, Đình chỉ)"
+    },
+    {
+      "tc_id": "SDC-11-09",
+      "title": "Tab \"Vụ việc TĐC\" và \"Vụ án TĐC\" trong form Vụ án vẫn mở và hiện dữ liệu",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "form Vụ án, tab Vụ việc TĐC và Vụ án TĐC",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R06; mục 14; tài liệu hiện trạng H6",
+      "catches_bug": "Tab cũ bị gỡ cùng các thành phần mồ côi nên dữ liệu TĐC cũ không còn chỗ xem.",
+      "coverage_ids": [
+        "AC-R06"
+      ],
+      "ac": [
+        "AC-R06"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-17"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Một Vụ án đang TĐC có sẵn số QĐ, ngày TĐC, lý do, số lần TĐC ở các ô cũ (trên production có 9 Vụ án có trường TĐC).",
+      "test_data": "Vụ án đó; chép giá trị các ô của hai tab.",
+      "steps": "1. Đăng nhập cb1, mở form Vụ án, bấm tab \"Vụ việc TĐC\" rồi tab \"Vụ án TĐC\".\n2. Chép giá trị từng ô.\n3. Sau triển khai: mở lại hai tab, so với bản chép.",
+      "expected": "- Hai tab mở được, không lỗi, ở cả hai lần.\n- Mọi ô có giá trị ở lần một vẫn hiện đúng giá trị đó ở lần hai.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-17.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "form Vụ án, tab Vụ việc TĐC và Vụ án TĐC",
+      "status": "chưa chạy",
+      "regression_target": "form Vụ án: tab \"Vụ việc TĐC\", \"Vụ án TĐC\""
+    },
+    {
+      "tc_id": "SDC-11-10",
+      "title": "Sau triển khai: các ô do sổ ghi trong hai tab TĐC của form Vụ án thành chỉ đọc kèm liên kết tới sổ",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "M-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-R06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R06; BR-21; BR-39; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Tab cũ vẫn sửa tự do làm cột TĐC của Vụ án lệch với sổ.",
+      "coverage_ids": [
+        "AC-R06"
+      ],
+      "ac": [
+        "AC-R06"
+      ],
+      "quality_rules": [
+        "QR-17",
+        "QR-14",
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Hệ thống đã triển khai. VA-2BC đang TĐC với R-VA-2BC. cb1 có quyền xem sổ; một ĐTV khác sửa được Vụ án nhưng không có quyền xem sổ.",
+      "test_data": "Số QĐ TĐC thử sửa: \"999/QĐ\".",
+      "steps": "1. Đăng nhập cb1, mở form VA-2BC ở chế độ sửa, tab \"Vụ án TĐC\".\n2. Thử sửa số QĐ, ngày TĐC, lý do, số lần TĐC, ngày hết thời hiệu.\n3. Bấm liên kết tới sổ.\n4. Đăng nhập ĐTV không có quyền xem sổ, mở cùng tab.",
+      "expected": "- Các ô do sổ ghi (số, ngày QĐ, lý do, số lần, phục hồi, thời hiệu, rà soát) bị khoá, không gõ được.\n- Có liên kết tới bản ghi sổ; bấm mở đúng R-VA-2BC.\n- ĐTV không có quyền xem sổ vẫn thấy giá trị các ô (chỉ đọc) nhưng không thấy liên kết.\n- Lưu form Vụ án với các ô khác thay đổi không làm đổi các ô TĐC.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-17, QR-14, QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-11-11",
+      "title": "Hồ sơ tạm đình chỉ vẫn dừng đồng hồ quy trình; phục hồi thì hạn bước dời đúng thời gian dừng",
+      "type": "BOUNDARY",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "quy trình xử lý của Vụ việc; PATCH /incidents/:id/status",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R07",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R07; mục 14; tài liệu hiện trạng H7",
+      "catches_bug": "Phục hồi qua sổ không báo cho quy trình nên đồng hồ dừng mãi hoặc hạn bước không dời.",
+      "coverage_ids": [
+        "AC-R07"
+      ],
+      "ac": [
+        "AC-R07"
+      ],
+      "quality_rules": [
+        "QR-34",
+        "QR-06"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Công tắc quy trình xử lý bật. Một Vụ việc Đang xác minh của T1 đang ở một bước quy trình có hạn bước 20/12/2026. Đồng hồ giả.",
+      "test_data": "TĐC ngày 01/12/2026 (QĐ ngày 01/12/2026); phục hồi ngày 11/12/2026 (QĐ ngày 11/12/2026): dừng 10 ngày.",
+      "steps": "1. Đặt đồng hồ 01/12/2026, chuyển Vụ việc sang Tạm đình chỉ bằng `PATCH /incidents/:id/status`.\n2. Đặt đồng hồ 05/12/2026, mở màn quy trình của Vụ việc: đọc trạng thái đồng hồ và hạn bước.\n3. Đặt đồng hồ 11/12/2026, chuyển sang Phục hồi nguồn tin bằng cùng API.\n4. Đọc hạn bước.",
+      "expected": "- Trong lúc TĐC, đồng hồ quy trình ở trạng thái dừng; bước không bị tính quá hạn.\n- Sau phục hồi, hạn bước là 30/12/2026 (dời đúng 10 ngày đã dừng).\n- Kết quả giống nhau trước và sau triển khai; sau triển khai, phục hồi từ hộp thoại của sổ cũng cho hạn bước 30/12/2026.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-34, QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "quy trình xử lý của Vụ việc; PATCH /incidents/:id/status",
+      "status": "chưa chạy",
+      "regression_target": "đồng hồ quy trình xử lý (dừng khi TĐC, dời hạn khi mở lại) qua PATCH /incidents/:id/status"
+    },
+    {
+      "tc_id": "SDC-11-12",
+      "title": "Bộ nhắc hạn không nhắc hồ sơ đang tạm đình chỉ",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "bộ nhắc hạn hằng ngày; chuông thông báo",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R08",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R08; mục 14 \"Sẽ đổi\"; tài liệu hiện trạng H8, L6",
+      "catches_bug": "Sửa bộ nhắc hạn để thôi coi TĐC là đã kết thúc lại làm nó bắt đầu nhắc hạn hồ sơ đang TĐC.",
+      "coverage_ids": [
+        "AC-R08"
+      ],
+      "ac": [
+        "AC-R08"
+      ],
+      "quality_rules": [
+        "QR-16"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Hai Vụ việc của T1, ĐTV cb1, cùng hạn giải quyết 12/12/2026: M đang Đang xác minh; N đang Tạm đình chỉ. Ghi lại số chuông nhắc hạn của cb1.",
+      "test_data": "Đồng hồ giả tới thời điểm bộ nhắc hạn chạy cho hạn 12/12/2026.",
+      "steps": "1. Chạy bộ nhắc hạn.\n2. Đăng nhập cb1, đọc chuông nhắc hạn.",
+      "expected": "- cb1 nhận nhắc hạn cho M.\n- cb1 không nhận nhắc hạn nào cho N (hồ sơ đang tạm đình chỉ).\n- Kết quả giống nhau trước và sau triển khai.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-16.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "bộ nhắc hạn hằng ngày; chuông thông báo",
+      "status": "chưa chạy",
+      "regression_target": "bộ nhắc hạn hằng ngày (scheduler) và chuông nhắc hạn"
+    },
+    {
+      "tc_id": "SDC-11-13",
+      "title": "Hồ sơ tạm đình chỉ không bị tính là đã kết thúc ở các màn đếm hồ sơ",
+      "type": "METAMORPHIC",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "danh sách Vụ việc, danh sách Vụ án (thẻ thống kê), bảng điều khiển trang chủ, /kpi",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R08",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R08; mục 14; tài liệu hiện trạng H8",
+      "catches_bug": "Một màn đếm coi TĐC là đã giải quyết làm đẹp giả tỷ lệ giải quyết.",
+      "coverage_ids": [
+        "AC-R08"
+      ],
+      "ac": [
+        "AC-R08"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-07"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Một bản sao dữ liệu. Chọn một Vụ việc Đang xác minh (gọi là W).",
+      "test_data": "Các thẻ và chỉ tiêu đếm hồ sơ đã kết thúc / đã giải quyết ở ba nơi nêu ở cột Màn.",
+      "steps": "1. Chép mọi con số của các thẻ thống kê ở danh sách Vụ việc, Vụ án, của bảng điều khiển trang chủ và của `/kpi`.\n2. Tạm đình chỉ W.\n3. Chép lại mọi con số.\n4. Làm cả ba bước trước và sau triển khai.",
+      "expected": "- Sau khi W sang Tạm đình chỉ: thẻ \"Tạm đình chỉ\" của danh sách Vụ việc tăng 1.\n- Với từng thẻ và từng chỉ tiêu, mức thay đổi do việc tạm đình chỉ W gây ra sau triển khai bằng đúng mức thay đổi đo được trước triển khai; không con số nào đếm hồ sơ đã kết thúc tăng thêm so với lần đo trước triển khai.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-07.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "danh sách Vụ việc, danh sách Vụ án (thẻ thống kê), bảng điều khiển trang chủ, /kpi",
+      "status": "chưa chạy",
+      "regression_target": "thẻ thống kê của danh sách Vụ việc, Vụ án, bảng điều khiển trang chủ và bảng chỉ tiêu /kpi",
+      "note": "Lượt đường cơ sở 11/12/2026 đo thẻ thống kê và `/kpi`, chưa đo bảng điều khiển trang chủ; phải chụp bổ sung trước khi triển khai."
+    },
+    {
+      "tc_id": "SDC-11-14",
+      "title": "Chuyển Vụ việc → Vụ án, Đơn thư → Vụ án, Đơn thư → Vụ việc không đổi; gửi trùng không tạo hai hồ sơ",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "POST /incidents/:id/prosecute; màn Đơn thư (chuyển Vụ án, chuyển Vụ việc)",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R09",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R09; mục 14; tài liệu hiện trạng H9",
+      "catches_bug": "Cột phân loại tội phạm mới trên Vụ việc làm hỏng bước chép dữ liệu sang Vụ án.",
+      "coverage_ids": [
+        "AC-R09"
+      ],
+      "ac": [
+        "AC-R09"
+      ],
+      "quality_rules": [
+        "QR-03",
+        "QR-01",
+        "QR-13",
+        "QR-14"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Một Vụ việc đủ điều kiện khởi tố và hai Đơn thư đủ điều kiện chuyển, của T1; giống nhau ở hai lần chạy. Ghi lại tổng số Vụ án và Vụ việc.",
+      "test_data": "Một `requestKey` cố định cho lệnh khởi tố.",
+      "steps": "1. Bằng phiên cb1, gọi `POST /incidents/:id/prosecute` hai lần với cùng `requestKey`.\n2. Trên giao diện Đơn thư: chuyển Đơn thư thứ nhất thành Vụ án, Đơn thư thứ hai thành Vụ việc.\n3. Đếm tổng số Vụ án, Vụ việc; mở ba hồ sơ mới và ba hồ sơ nguồn.\n4. Sau triển khai: mở hai sổ, lọc theo ba hồ sơ mới.",
+      "expected": "- Hai lần gọi cùng `requestKey` chỉ tạo một Vụ án; Vụ việc nguồn liên kết với đúng Vụ án đó.\n- Tổng số Vụ án tăng 2, tổng số Vụ việc tăng 1.\n- Dữ liệu chuyển sang hồ sơ mới và trạng thái hồ sơ nguồn giống bản chụp đối chứng.\n- Hai sổ không có bản ghi nào của ba hồ sơ mới.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-03, QR-01, QR-13, QR-14.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "POST /incidents/:id/prosecute; màn Đơn thư (chuyển Vụ án, chuyển Vụ việc)",
+      "status": "chưa chạy",
+      "regression_target": "POST /incidents/:id/prosecute; chuyển Đơn thư → Vụ án; chuyển Đơn thư → Vụ việc"
+    },
+    {
+      "tc_id": "SDC-11-15",
+      "title": "Nhập Excel phường/xã phụ trách của Tổ không đổi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "màn Tổ: nhập Excel phường/xã phụ trách",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R10",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R10; mục 14; tài liệu hiện trạng H10",
+      "catches_bug": "Bộ lọc tệp độc hại và bộ đọc Excel dùng chung bị sửa cho sổ làm hỏng bộ nhập cũ.",
+      "coverage_ids": [
+        "AC-R10"
+      ],
+      "ac": [
+        "AC-R10"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-05",
+        "QR-03"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Tệp mẫu của chức năng này (tải từ chính màn đó), điền 3 dòng hợp lệ và 1 dòng sai theo chính quy tắc của tệp mẫu đó (ví dụ một tên không có trong danh mục); một tệp 3 dòng hợp lệ.",
+      "test_data": "Tệp có lỗi; tệp sạch.",
+      "steps": "1. Đăng nhập qt, mở chức năng nhập phường/xã phụ trách, tải tệp mẫu.\n2. Nhập tệp có lỗi, xem trước.\n3. Nhập tệp sạch, xem trước, xác nhận.\n4. Gửi lại lệnh xác nhận với cùng mã xem trước.\n5. Mở danh sách phường/xã phụ trách của tổ.",
+      "expected": "- Tệp mẫu tải được.\n- Tệp có lỗi: xem trước báo lỗi theo dòng, không ghi gì.\n- Tệp sạch: xác nhận ghi 3 dòng, có thông báo kết quả.\n- Gửi lại cùng mã xem trước bị từ chối (mã dùng một lần); không ghi trùng.\n- Bốn kết quả giống nhau trước và sau triển khai.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-05, QR-03.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "màn Tổ: nhập Excel phường/xã phụ trách",
+      "status": "chưa chạy",
+      "regression_target": "nhập Excel phường/xã phụ trách (xem trước → xác nhận) ở màn quản lý Tổ"
+    },
+    {
+      "tc_id": "SDC-11-16",
+      "title": "Phạm vi dữ liệu Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công của mọi tài khoản không đổi",
+      "type": "METAMORPHIC",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "danh sách Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R11",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R11; mục 14; BR-18; K-05",
+      "catches_bug": "Thêm hai tài nguyên vào bộ máy quyền làm đổi phạm vi của các tài nguyên cũ.",
+      "coverage_ids": [
+        "AC-R11"
+      ],
+      "ac": [
+        "AC-R11"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-07",
+        "QR-27"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Tám tài khoản của bộ mẫu trên cùng dữ liệu. Sau triển khai, quản trị đã gán ba mẫu quyền của sổ cho T1, T2 như bộ mẫu.",
+      "test_data": "8 tài khoản × 4 danh sách = 32 con số; cùng 4 địa chỉ hồ sơ của tổ khác cho mỗi tài khoản tổ.",
+      "steps": "1. Trước triển khai: với từng tài khoản, mở bốn danh sách không lọc, chép dòng tổng; mở thẳng địa chỉ một hồ sơ của tổ khác ở mỗi loại, chép kết quả (thấy / bị từ chối).\n2. Sau triển khai và sau khi gán mẫu quyền của sổ: lặp lại y hệt.\n3. So 32 con số và các kết quả mở thẳng.",
+      "expected": "- 32 dòng tổng sau triển khai bằng trước triển khai.\n- Mọi kết quả mở thẳng (thấy / bị từ chối) giống trước.\n- Tài khoản kq (không có quyền của sổ) vẫn thấy Vụ việc của tổ mình như trước.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-07, QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "danh sách Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công",
+      "status": "chưa chạy",
+      "regression_target": "phạm vi dữ liệu ở bốn danh sách: Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công"
+    },
+    {
+      "tc_id": "SDC-11-17",
+      "title": "Phân công ĐTV (đơn và hàng loạt) cho Vụ việc không ở Tạm đình chỉ: Vụ việc sang Đang xác minh, giống trước triển khai",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "PATCH /incidents/:id/assign; POST /incidents/bulk-assign; màn Vụ việc",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R12",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R12; mục 14; BR-40; tài liệu hiện trạng H11",
+      "catches_bug": "Sửa đường phân công để giữ Tạm đình chỉ làm hỏng luôn việc đưa Vụ việc thường sang Đang xác minh khi được phân công.",
+      "coverage_ids": [
+        "AC-R12"
+      ],
+      "ac": [
+        "AC-R12"
+      ],
+      "quality_rules": [
+        "QR-08",
+        "QR-01"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Kịch bản hồi quy: chạy lần một trên hệ thống trước khi triển khai để lấy bản chụp đối chứng (phải đạt ngay trên hệ thống đó), chạy lần hai sau khi triển khai trên cùng dữ liệu. Ba Vụ việc mới tiếp nhận của T1, chưa có ĐTV (gọi là P1, P2, P3), giống hệt nhau ở hai lần chạy. Người phân công: tt1.",
+      "test_data": "Phân công đơn: P1 cho cb1. Phân công hàng loạt một lô: P2 và P3 cho cb1.",
+      "steps": "1. Bằng phiên tt1, gọi `PATCH /incidents/:id/assign` phân công P1 cho cb1.\n2. Gọi `POST /incidents/bulk-assign` phân công lô P2, P3 cho cb1.\n3. Với từng Vụ việc ghi: kết quả lệnh, ĐTV, trạng thái sau, dòng lịch sử trạng thái mới.\n4. Sau triển khai: mở Sổ tạm đình chỉ, lọc theo ba Vụ việc.",
+      "expected": "- Cả hai lệnh thành công; P1, P2, P3 có ĐTV là cb1.\n- Ba Vụ việc ở \"Đang xác minh\".\n- Kết quả lệnh, ĐTV, trạng thái sau và dòng lịch sử trạng thái của từng Vụ việc giống bản chụp đối chứng.\n- Sau triển khai, không Vụ việc nào trong ba Vụ việc có bản ghi sổ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08, QR-01.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "PATCH /incidents/:id/assign; POST /incidents/bulk-assign; màn Vụ việc",
+      "status": "chưa chạy",
+      "regression_target": "PATCH /incidents/:id/assign (phân công đơn) và POST /incidents/bulk-assign (phân công hàng loạt)",
+      "transition": {
+        "from": "Tiếp nhận",
+        "to": "Đang xác minh",
+        "allowed": true
+      }
+    },
+    {
+      "tc_id": "SDC-11-18",
+      "title": "Sau triển khai: phân công ĐTV (đơn và hàng loạt) cho Vụ việc đang Tạm đình chỉ chỉ đổi ĐTV; Vụ việc vẫn Tạm đình chỉ, bản ghi sổ vẫn hiệu lực, lịch sử không có dòng mới",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1; PATCH /incidents/:id/assign; POST /incidents/bulk-assign; S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R12",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R12; BR-40; E-23; V-18; G-30; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Phân công lại điều tra viên âm thầm kéo Vụ việc ra khỏi Tạm đình chỉ mà không có quyết định phục hồi, để lại bản ghi sổ lệch với hồ sơ.",
+      "coverage_ids": [
+        "AC-R12"
+      ],
+      "ac": [
+        "AC-R12"
+      ],
+      "quality_rules": [
+        "QR-08",
+        "QR-06"
+      ],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Hệ thống đã triển khai. VV-DO-1 đang Tạm đình chỉ với R-DO-1 đang hiệu lực, ĐTV cb1. VV-DO-2 đang Tạm đình chỉ với R-DO-2 đang hiệu lực, ĐTV cb1. Một Vụ việc mới tiếp nhận của T1 chưa có ĐTV (gọi là P4). ht là thành viên T1. Chép số dòng lịch sử trạng thái của VV-DO-1, VV-DO-2, số trên thẻ \"Đang hiệu lực\" của sổ và thẻ \"Tạm đình chỉ\" của danh sách Vụ việc.",
+      "test_data": "Phân công đơn: VV-DO-1 cho ht. Phân công hàng loạt một lô: VV-DO-2 và P4 cho ht.",
+      "steps": "1. Bằng phiên tt1, gọi `PATCH /incidents/:id/assign` phân công VV-DO-1 cho ht.\n2. Gọi `POST /incidents/bulk-assign` với lô VV-DO-2 và P4 cho ht.\n3. Mở VV-DO-1, VV-DO-2, P4: đọc ĐTV, trạng thái, lịch sử trạng thái.\n4. Mở R-DO-1, R-DO-2; đọc thẻ \"Đang hiệu lực\" của sổ và thẻ \"Tạm đình chỉ\" của danh sách Vụ việc.",
+      "expected": "- Cả hai lệnh thành công.\n- VV-DO-1 và VV-DO-2: ĐTV là ht; trạng thái vẫn \"Tạm đình chỉ\"; số dòng lịch sử trạng thái đúng bằng số đã chép (không có dòng mới).\n- P4 (không ở Tạm đình chỉ, cùng lô): ĐTV là ht, trạng thái \"Đang xác minh\".\n- R-DO-1 và R-DO-2 vẫn \"Đang hiệu lực\" với trạng thái trước và quyết định không đổi.\n- Thẻ \"Đang hiệu lực\" của sổ và thẻ \"Tạm đình chỉ\" của danh sách Vụ việc không đổi số.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08, QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L1; PATCH /incidents/:id/assign; POST /incidents/bulk-assign; S-01",
+      "status": "chưa chạy",
+      "regression_target": "PATCH /incidents/:id/assign và POST /incidents/bulk-assign với Vụ việc đang Tạm đình chỉ (thay đổi có chủ đích ghi ở mục 14: trước triển khai Vụ việc bị đưa sang Đang xác minh, nên nửa này chỉ chạy sau triển khai)",
+      "transition": {
+        "from": "Tạm đình chỉ",
+        "to": "Đang xác minh (do phân công ĐTV)",
+        "allowed": false
+      }
+    },
+    {
+      "tc_id": "SDC-11-19",
+      "title": "Sau triển khai: các ô TĐC, phục hồi, thời hiệu trong form Vụ việc vẫn hiện dữ liệu, thành chỉ đọc kèm liên kết tới sổ; ô khác lưu được",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "M-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-R06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R06; BR-21; BR-39; BR-40; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Form Vụ việc vẫn cho sửa tự do số quyết định tạm đình chỉ, làm cột của Vụ việc lệch với sổ.",
+      "coverage_ids": [
+        "AC-R06"
+      ],
+      "ac": [
+        "AC-R06"
+      ],
+      "quality_rules": [
+        "QR-17",
+        "QR-14",
+        "QR-27",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Hệ thống đã triển khai. VV-DO-1 đang TĐC với R-DO-1 (số QĐ, ngày QĐ, lý do, căn cứ đã có; ngày hết thời hiệu 14/02/2027). kq sửa được Vụ việc của T10 nhưng không có quyền xem sổ; T10 có một Vụ việc đang TĐC kèm bản ghi sổ.",
+      "test_data": "Giá trị thử gõ: số QĐ TĐC \"999/QĐ\". Ghi chú mới \"bổ sung biên bản\".",
+      "steps": "1. Đăng nhập cb1, mở form VV-DO-1 ở chế độ sửa; đọc các ô TĐC, phục hồi, thời hiệu, rà soát.\n2. Thử gõ vào ô số QĐ TĐC, ngày QĐ, lý do, căn cứ, ngày hết thời hiệu.\n3. Đổi Ghi chú, lưu; mở lại form.\n4. Bấm liên kết tới sổ.\n5. Đăng nhập kq, mở form Vụ việc đang TĐC của T10.",
+      "expected": "- Các ô TĐC, phục hồi, thời hiệu, rà soát hiện đúng giá trị đang có, bằng giá trị trên R-DO-1.\n- Các ô đó bị khoá, không gõ được.\n- Ghi chú mới lưu được; các ô do sổ ghi không đổi sau khi lưu.\n- Liên kết mở đúng R-DO-1.\n- kq thấy giá trị các ô (chỉ đọc) nhưng không thấy liên kết tới sổ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-17, QR-14, QR-27, QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-01",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7.3",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7.3; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo SDC-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

@@ -52,10 +52,10 @@ export function getSelectClass(hasError: boolean, withIcon = false): string {
 // ─── Button Styles ──────────────────────────────────────────────────────────
 
 export const BTN_PRIMARY =
-  "px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium";
+  "px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed";
 
 export const BTN_SECONDARY =
-  "px-4 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors";
+  "px-4 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
 export const BTN_OUTLINE_BLUE =
   "px-4 py-2.5 border border-blue-300 text-blue-700 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors";
@@ -64,7 +64,7 @@ export const BTN_OUTLINE_SLATE =
   "px-4 py-2.5 border border-slate-300 text-slate-700 bg-white rounded-lg hover:bg-slate-50 transition-colors";
 
 export const BTN_DANGER =
-  "px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors";
+  "px-4 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
 export const BTN_ICON_BLUE =
   "p-1.5 text-blue-600 hover:bg-blue-50 rounded transition-colors";
@@ -173,6 +173,9 @@ export const MODAL_BODY =
 
 export const MODAL_FOOTER =
   "border-t border-slate-200 px-4 sm:px-6 py-3 sm:py-4 flex justify-end gap-3 sticky bottom-0 bg-white";
+
+/** A refusal above a dialog's buttons: it does not scroll, so it is seen where the button was pressed. */
+export const MODAL_NOTICE = "flex-shrink-0 border-t border-slate-200 bg-white px-4 sm:px-6 py-3";
 
 // ─── Status Badge Styles ────────────────────────────────────────────────────
 

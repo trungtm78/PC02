@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { authStore } from '@/stores/auth.store';
 import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
+import { PendingReviewsCard } from '@/features/cases/governance/PendingReviewsCard';
 
 const COLORS = {
   navy: '#1B2B4E',
@@ -226,6 +227,11 @@ export default function DashboardPage() {
             {error}
           </div>
         ) : null}
+
+        {/* Work that waits for this person, with its number (QR-16) */}
+        <div className="mb-6 empty:hidden">
+          <PendingReviewsCard />
+        </div>
 
         {/* Statistics Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">

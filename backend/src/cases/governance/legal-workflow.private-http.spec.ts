@@ -4,11 +4,18 @@ import request from 'supertest';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { CaseGovernanceModule } from './case-governance.module';
+import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthzModule } from '../../authz/authz.module';
+import { FeatureFlagsModule } from '../../feature-flags/feature-flags.module';
+import { MetricsModule } from '../../metrics/metrics.module';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Server } from 'node:http';
 
 // CaseGovernanceModule now reaches AuthModule through ProcessingFlowModule, which pulls the 2FA chain (otplib, qrcode:
 // ESM only). The shapes are exactly those of `app.bootstrap.spec.ts` / `permission-resources.gate.spec.ts`.
@@ -16,11 +23,15 @@ jest.mock('otplib', () => ({
   generateSecret: jest.fn().mockReturnValue('JBSWY3DPEHPK3PXP'),
   generateURI: jest
     .fn()
-    .mockReturnValue('otpauth://totp/PC02:user@test.com?secret=JBSWY3DPEHPK3PXP&issuer=PC02'),
+    .mockReturnValue(
+      'otpauth://totp/PC02:user@test.com?secret=JBSWY3DPEHPK3PXP&issuer=PC02',
+    ),
   verify: jest.fn().mockResolvedValue({ valid: true }),
   generate: jest.fn().mockResolvedValue('123456'),
 }));
-jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:image/png;base64,fake') }));
+jest.mock('qrcode', () => ({
+  toDataURL: jest.fn().mockResolvedValue('data:image/png;base64,fake'),
+}));
 const connection = process.env.CASE_GOVERNANCE_UAT_DATABASE_URL;
 if (connection) {
   const u = new URL(connection);
@@ -64,17 +75,27 @@ suite(
     ];
     beforeAll(async () => {
       const module = await Test.createTestingModule({
-        imports: [PrismaModule, CaseGovernanceModule],
+        // The modules the application registers globally, which the governance module's imports rely on.
+        imports: [
+          ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+          EventEmitterModule.forRoot({ global: true }),
+          ThrottlerModule.forRoot({
+            throttlers: [{ ttl: 60000, limit: 1000 }],
+          }),
+          PrismaModule,
+          MetricsModule,
+          AuthzModule,
+          FeatureFlagsModule,
+          CaseGovernanceModule,
+        ],
       })
         .overrideGuard(JwtAuthGuard)
         .useValue({
           canActivate(ctx: ExecutionContext) {
-            const req = ctx
-              .switchToHttp()
-              .getRequest<{
-                headers: { authorization?: string };
-                user?: { id: string };
-              }>();
+            const req = ctx.switchToHttp().getRequest<{
+              headers: { authorization?: string };
+              user?: { id: string };
+            }>();
             req.user = {
               id: req.headers.authorization?.replace(/^Bearer /, '') ?? '',
             };
@@ -164,16 +185,29 @@ suite(
     afterAll(async () => {
       await app?.close();
     });
-    const call = (
+    /** The fields of `body.data` these cases read. */
+    interface ReplyData {
+      id: string;
+      payload: { sourceSnapshot: { sha256: string } };
+      actions: { code: string; ready: boolean }[];
+      decisions: unknown[];
+      requests: { status: string }[];
+      values: Record<string, string>;
+      buckets: { key: string; count: number }[];
+      clock: string;
+      total: number;
+    }
+    const call = async <T = ReplyData>(
       method: 'get' | 'post' | 'patch',
       url: string,
       actor: string,
       body?: object,
     ) => {
-      const req = request(app.getHttpServer())
+      const req = request(app.getHttpServer() as Server)
         [method](prefix + url)
         .set('Authorization', 'Bearer ' + actor);
-      return body === undefined ? req : req.send(body);
+      const reply = await (body === undefined ? req : req.send(body));
+      return { status: reply.status, body: reply.body as { data: T } };
     };
     async function caseVersion() {
       return (
@@ -205,7 +239,7 @@ suite(
     it('routes catalog/default schema/rules/field definitions and denies inactive service identity', async () => {
       expect(
         (await call('get', '/governance/catalog', reader)).body.data.actions,
-      ).toHaveLength(21);
+      ).toHaveLength(23);
       expect(
         (await call('get', '/governance/field-schema', reader)).status,
       ).toBe(200);
@@ -389,9 +423,8 @@ suite(
       );
       expect(caps.status).toBe(200);
       expect(
-        caps.body.data.actions.find(
-          (a: { code: string }) => a.code === 'CONCLUDE_INITIAL',
-        ).ready,
+        caps.body.data.actions.find((a) => a.code === 'CONCLUDE_INITIAL')
+          ?.ready,
       ).toBe(true);
       expect(
         (
@@ -534,11 +567,14 @@ suite(
           )
         ).status,
       ).toBe(200);
-      expect(
-        (await call('get', '/governance/tasks', reader)).body.data.find(
-          (t: { id: string }) => t.id === taskId,
-        ).status,
-      ).toBe('COMPLETED');
+      const tasks = await call<{ id: string; status: string }[]>(
+        'get',
+        '/governance/tasks',
+        reader,
+      );
+      expect(tasks.body.data.find((t) => t.id === taskId)?.status).toBe(
+        'COMPLETED',
+      );
       const dashboard = await call('get', '/governance/dashboard', author);
       expect(dashboard.status).toBe(200);
       for (const bucket of dashboard.body.data.buckets) {

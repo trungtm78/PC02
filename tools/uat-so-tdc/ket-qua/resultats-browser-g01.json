@@ -1,0 +1,1208 @@
+{
+ "at": "2026-12-15T11:32:57.888Z",
+ "group": "g01",
+ "database": "pc02_uat_so_tdc_x1",
+ "count": {
+  "PASS": 17,
+  "NGHI SAI KỊCH BẢN": 1
+ },
+ "results": [
+  {
+   "id": "SDC-01-01",
+   "title": "Người có quyền xem thấy nhóm menu hai sổ ngay dưới Vụ án và bấm tới được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the menu has the group of the two registers",
+     "status": "PASS"
+    },
+    {
+     "name": "the group offers the two register entries",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tạm đình chỉ – Đình chỉ\" holds exactly the two entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the group sits directly below the cases",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Sổ tạm đình chỉ\" opens the list of that register, under that title",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Sổ đình chỉ\" opens the list of that register, under that title",
+     "status": "PASS"
+    },
+    {
+     "name": "Back returns to the suspension register without an error",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:21:32.516Z"
+  },
+  {
+   "id": "SDC-01-02",
+   "title": "Menu của sổ ẩn với người không có quyền và chỉ hiện mục của sổ được cấp",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "kq does not see the group of the registers",
+     "status": "PASS"
+    },
+    {
+     "name": "kq on the suspension register: told in Vietnamese that the right to view is missing",
+     "status": "PASS"
+    },
+    {
+     "name": "kq on the suspension register: there is a way back to the home page",
+     "status": "PASS"
+    },
+    {
+     "name": "kq on the suspension register: not a single row of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "ht sees the group with exactly the entry \"Sổ tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "ht on the discontinuation register: told in Vietnamese that the right to view is missing",
+     "status": "PASS"
+    },
+    {
+     "name": "ht on the discontinuation register: there is a way back to the home page",
+     "status": "PASS"
+    },
+    {
+     "name": "ht on the discontinuation register: not a single row of the register",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:21:47.321Z"
+  },
+  {
+   "id": "SDC-01-03",
+   "title": "Hai thẻ loại Vụ việc và Vụ án của Sổ TĐC hiện đúng bộ cột và số lượng",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "Vụ việc: the number on the tab (36) is the number of rows of its list (36)",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc: the columns are those of the kind",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc: no date is shown in another form than dd/mm/yyyy",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ việc: the status is in Vietnamese words",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án: the number on the tab (6) is the number of rows of its list (6)",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án: the columns are those of the kind",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án: no date is shown in another form than dd/mm/yyyy",
+     "status": "PASS"
+    },
+    {
+     "name": "Vụ án: the status is in Vietnamese words",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Số bị can\" of R-VA-2BC opens exactly the 2 accused with name and year of birth",
+     "status": "PASS"
+    },
+    {
+     "name": "the list stays where it is (the click does not open the record)",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:22:08.700Z"
+  },
+  {
+   "id": "SDC-01-04",
+   "title": "Danh sách mặc định chỉ hiện bản ghi đang hiệu lực, sắp theo thời hiệu gần nhất trước",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "every row shown is \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "page 1 has exactly 20 rows",
+     "status": "PASS"
+    },
+    {
+     "name": "the limitation dates of page 1 rise from top to bottom",
+     "status": "PASS"
+    },
+    {
+     "name": "R-1999, then R-HET-1, then R-DO-2, then R-DO-1",
+     "status": "PASS"
+    },
+    {
+     "name": "entries with no limitation date come after every entry with one",
+     "status": "PASS"
+    },
+    {
+     "name": "R-CDL is among the entries at the end",
+     "status": "PASS"
+    },
+    {
+     "name": "R-PH-1 is not listed under the default status filter",
+     "status": "PASS"
+    },
+    {
+     "name": "searching \"TDC-2026-00151\" under the default filter does not show R-PH-1",
+     "status": "PASS"
+    },
+    {
+     "name": "the column headers are still in sight when the last row is scrolled to",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:22:22.722Z"
+  },
+  {
+   "id": "SDC-01-05",
+   "title": "Phím tắt và công cụ của danh sách làm đúng việc ghi trên nó",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "\"Tạo mới\" carries the hint Alt+N",
+     "status": "PASS"
+    },
+    {
+     "name": "Alt+N opens the form for a new entry",
+     "status": "PASS"
+    },
+    {
+     "name": "Esc goes back to the list",
+     "status": "PASS"
+    },
+    {
+     "name": "Ctrl+K puts the cursor in the search box of the list",
+     "status": "PASS"
+    },
+    {
+     "name": "Alt+R reads the list again",
+     "status": "PASS"
+    },
+    {
+     "name": "Alt+R keeps the filter",
+     "status": "PASS"
+    },
+    {
+     "name": "the column \"Ghi chú\" is gone",
+     "status": "PASS"
+    },
+    {
+     "name": "the row spacing changes with the compact density",
+     "status": "PASS"
+    },
+    {
+     "name": "after a reload \"Ghi chú\" is still hidden",
+     "status": "PASS"
+    },
+    {
+     "name": "after a reload the rows are still compact",
+     "status": "PASS"
+    },
+    {
+     "name": "first click on \"QĐ TĐC\" sorts rising",
+     "status": "PASS"
+    },
+    {
+     "name": "second click sorts falling",
+     "status": "PASS"
+    },
+    {
+     "name": "an arrow shows the direction",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Thao tác\" stays at the left edge when the table is scrolled sideways",
+     "status": "PASS"
+    },
+    {
+     "name": "a click on a row opens that record to read",
+     "status": "PASS"
+    },
+    {
+     "name": "the administrator sets the row click of the register to \"Sửa\" on the settings screen",
+     "status": "PASS"
+    },
+    {
+     "name": "after the change a click on a row opens it to edit",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:23:09.018Z"
+  },
+  {
+   "id": "SDC-01-06",
+   "title": "Ô tìm dạng thẻ tìm ra bản ghi theo cách người dùng thật gõ, ở mọi cột",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "\"1949a/qd-dtth\" (no accents, lower case) finds R-1999",
+     "status": "PASS"
+    },
+    {
+     "name": "\"tran van cu\" finds R-1999 by the officer column",
+     "status": "PASS"
+    },
+    {
+     "name": "\"cho ben thanh\" finds the entry by a part of its content",
+     "status": "PASS"
+    },
+    {
+     "name": "two tags at once keep only the rows that meet both",
+     "status": "PASS"
+    },
+    {
+     "name": "the total follows",
+     "status": "PASS"
+    },
+    {
+     "name": "a string that is not there says \"no result under the filters\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with a button that clears the filters, not a blank page",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "typing a second word and pressing Enter adds it to the \"Tất cả các cột\" tag as \"a hoặc b\" (wider list); narrowing needs the second tag on another column, which nothing on screen says"
+   ],
+   "at": "2026-12-15T11:23:39.062Z"
+  },
+  {
+   "id": "SDC-01-07",
+   "title": "Chọn nhiều dòng: thanh hàng loạt nêu lý do cho dòng không hợp lệ và không chặn dòng hợp lệ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the bar says 3 are chosen",
+     "status": "PASS"
+    },
+    {
+     "name": "the bar offers \"Ghi nhận rà soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the bar offers \"Xuất Excel\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the bar offers \"Lưu trữ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the bar offers \"Xoá\"",
+     "status": "PASS"
+    },
+    {
+     "name": "Delete box: R-TAY-1 is listed as deletable",
+     "status": "PASS"
+    },
+    {
+     "name": "Delete box: R-DO-1 is listed as not deletable because it is linked to its record",
+     "status": "PASS"
+    },
+    {
+     "name": "Delete box: R-PH-CU is listed as not deletable because it is restored",
+     "status": "PASS"
+    },
+    {
+     "name": "the confirm button says that 1 record will be deleted",
+     "status": "PASS"
+    },
+    {
+     "name": "Archive box: R-PH-CU is listed as archivable",
+     "status": "PASS"
+    },
+    {
+     "name": "Archive box: R-TAY-1 and R-DO-1 are listed as not archivable because they are in force",
+     "status": "PASS"
+    },
+    {
+     "name": "the Excel file has exactly the 3 chosen entries",
+     "status": "PASS"
+    },
+    {
+     "name": "closing the boxes changed nothing",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:23:52.392Z"
+  },
+  {
+   "id": "SDC-01-08",
+   "title": "Số trên mỗi thẻ thống kê bằng số dòng khi bấm thẻ, kể cả khi đang có bộ lọc khác",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "no filter: card active says 36 and its list has 36",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: card expiringSoon says 4 and its list has 4",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: \"Sắp hết thời hiệu\" holds only rows marked Xanh, Vàng or Đỏ",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: card expired says 2 and its list has 2",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: card reviewOverdue says 12 and its list has 12",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: card unlinked says 3 and its list has 3",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: card restored says 3 and its list has 3",
+     "status": "PASS"
+    },
+    {
+     "name": "no filter: card archived says 1 and its list has 1",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Quá kỳ rà soát\" of tt1 is 12",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card active says 5 and its list has 5",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card expiringSoon says 1 and its list has 1",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": \"Sắp hết thời hiệu\" holds only rows marked Xanh, Vàng or Đỏ",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card expired says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card reviewOverdue says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card unlinked says 2 and its list has 2",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card restored says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "severity \"Nghiêm trọng\": card archived says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "with the filter no card is larger than without it",
+     "status": "PASS"
+    },
+    {
+     "name": "cb2 sees other numbers than tt1",
+     "status": "PASS"
+    },
+    {
+     "name": "no card of cb2 counts an entry of T1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:25:03.390Z"
+  },
+  {
+   "id": "SDC-01-09",
+   "title": "Cột Thời hiệu hiện ngày, màu và chữ đúng cho từng trường hợp",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-DO-1: \"14/02/2027\", red, \"Đỏ · còn 2 tháng 3 ngày\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HET-1: \"29/11/2026\", \"Đã hết 12 ngày\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-VANG: yellow with the word \"Vàng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-XANH: green with the word \"Xanh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the three colours differ",
+     "status": "PASS"
+    },
+    {
+     "name": "R-KHONG-MAU: the date 08/03/2028 and no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "R-TAM: 20/05/2029 marked \"Tạm tính\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-KAD: \"Không áp dụng\", no colour",
+     "status": "PASS"
+    },
+    {
+     "name": "R-CDL: \"Chưa đủ dữ liệu\", no date",
+     "status": "PASS"
+    },
+    {
+     "name": "R-1999: \"01/03/2004\", \"Đã hết\" with the number of days, a code TDC-1999-…",
+     "status": "PASS"
+    },
+    {
+     "name": "a level is never a colour alone",
+     "status": "PASS"
+    },
+    {
+     "name": "the form of R-DO-1 shows the same date as the list on the tab \"Thời hiệu và rà soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the form of R-HET-1 shows the same date as the list on the tab \"Thời hiệu và rà soát\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:25:47.546Z"
+  },
+  {
+   "id": "SDC-01-10",
+   "title": "Lọc và sắp xếp theo ngày hết thời hiệu",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the range 20/01/2027 to 14/02/2027 has R-DO-2 and R-DO-1 (both ends count)",
+     "status": "PASS"
+    },
+    {
+     "name": "and not R-HET-1",
+     "status": "PASS"
+    },
+    {
+     "name": "every row has its limitation date inside the range",
+     "status": "PASS"
+    },
+    {
+     "name": "the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "sorted falling, R-DO-1 stands before R-DO-2",
+     "status": "PASS"
+    },
+    {
+     "name": "a reversed range is said in words at the boxes",
+     "status": "PASS"
+    },
+    {
+     "name": "the reversed range is not asked of the server",
+     "status": "PASS"
+    },
+    {
+     "name": "the words stay, so the list shown is not read as the answer to the reversed range",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:26:02.206Z"
+  },
+  {
+   "id": "SDC-01-11",
+   "title": "Từng tiêu chí của bộ lọc chỉ để lại dòng thoả tiêu chí và đều là ô gõ-để-tìm",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "trạng thái bản ghi: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "trạng thái bản ghi: typing \"da phuc\" offers \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "trạng thái bản ghi = \"Đã phục hồi\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "trạng thái bản ghi = \"Đã phục hồi\": every row shown meets it (column \"Trạng thái\")",
+     "status": "PASS"
+    },
+    {
+     "name": "mức cảnh báo: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "mức cảnh báo: typing \"do\" offers \"Đỏ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "mức cảnh báo = \"Đỏ\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "mức cảnh báo = \"Đỏ\": every row shown meets it (column \"Thời hiệu\")",
+     "status": "PASS"
+    },
+    {
+     "name": "phân loại tội phạm: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "phân loại tội phạm: typing \"nghiem\" offers \"Nghiêm trọng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "phân loại tội phạm = \"Nghiêm trọng\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "phân loại tội phạm = \"Nghiêm trọng\": every row shown meets it (column \"Phân loại\")",
+     "status": "PASS"
+    },
+    {
+     "name": "điều luật: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "điều luật: typing \"trom\" offers \"Điều 173 · Tội trộm cắp tài sản\"",
+     "status": "PASS"
+    },
+    {
+     "name": "điều luật = \"Điều 173 · Tội trộm cắp tài sản\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "điều luật: every row shown is of article 173",
+     "status": "PASS"
+    },
+    {
+     "name": "đơn vị lưu giữ: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "đơn vị lưu giữ: typing \"so 1\" offers \"Tổ công tác Số 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "đơn vị lưu giữ = \"Tổ công tác Số 1\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "đơn vị lưu giữ = \"Tổ công tác Số 1\": every row shown meets it (column \"Đơn vị lưu giữ\")",
+     "status": "PASS"
+    },
+    {
+     "name": "cán bộ quản lý: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "cán bộ quản lý: typing \"binh\" offers \"Nguyễn Văn (m73) Bình\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cán bộ quản lý = \"Nguyễn Văn (m73) Bình\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "cán bộ quản lý: every row shown has the chosen officer",
+     "status": "PASS"
+    },
+    {
+     "name": "tình trạng hồ sơ: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "tình trạng hồ sơ: typing \"\" offers \"Kiểm diện\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tình trạng hồ sơ = \"Kiểm diện\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "kết quả giải quyết: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "kết quả giải quyết: typing \"\" offers \"Khởi tố vụ án\"",
+     "status": "PASS"
+    },
+    {
+     "name": "kết quả giải quyết = \"Khởi tố vụ án\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "nguồn: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "nguồn: typing \"tu vu viec\" offers \"Từ Vụ việc\"",
+     "status": "PASS"
+    },
+    {
+     "name": "nguồn = \"Từ Vụ việc\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "kỳ của lần rà soát gần nhất: the box is type-to-search, not a plain drop-down",
+     "status": "PASS"
+    },
+    {
+     "name": "kỳ của lần rà soát gần nhất: typing \"thang\" offers \"Tháng\"",
+     "status": "PASS"
+    },
+    {
+     "name": "kỳ của lần rà soát gần nhất = \"Tháng\": the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "ngày QĐ = 01/04/2026 (both ends): rows are listed and each carries that day",
+     "status": "PASS"
+    },
+    {
+     "name": "ngày QĐ: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "ngày hết thời hiệu = 14/02/2027 (both ends): rows are listed and each carries that day",
+     "status": "PASS"
+    },
+    {
+     "name": "ngày hết thời hiệu: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gắn hồ sơ gốc: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gắn hồ sơ gốc: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gắn hồ sơ gốc: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "đã gắn hồ sơ gốc: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "đã gắn hồ sơ gốc: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "đã gắn hồ sơ gốc: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa tính được thời hiệu: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa tính được thời hiệu: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa tính được thời hiệu: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa tính được thời hiệu: has R-CDL",
+     "status": "PASS"
+    },
+    {
+     "name": "thiếu quyết định: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "thiếu quyết định: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "thiếu quyết định: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "thiếu thông tin: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "thiếu thông tin: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "thiếu thông tin: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gán cán bộ hoặc cán bộ đã ngừng: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gán cán bộ hoặc cán bộ đã ngừng: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gán cán bộ hoặc cán bộ đã ngừng: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gán cán bộ hoặc cán bộ đã ngừng: has R-1999",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gán cán bộ hoặc cán bộ đã ngừng: has R-KHOA-1",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa gán cán bộ hoặc cán bộ đã ngừng: has R-KHOA-2",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa có đơn vị lưu giữ: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa có đơn vị lưu giữ: every row shown meets it",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa có đơn vị lưu giữ: the total is the number of rows listed",
+     "status": "PASS"
+    },
+    {
+     "name": "chưa có đơn vị lưu giữ: has R-KHONG-TO",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Quá kỳ rà soát\" + unit T1 lists exactly 12 rows (R-QH-01..12)",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt nhập: the box is offered",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt nhập: the box is type-to-search",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt nhập: the batch is offered",
+     "status": "PASS"
+    },
+    {
+     "name": "lượt nhập: the list of the batch has the 300 rows of the F-300 import",
+     "status": "PASS"
+    },
+    {
+     "name": "unit T1 + level \"Đỏ\" + source \"Từ Vụ việc\": R-DO-1 and R-DO-2 are there",
+     "status": "PASS"
+    },
+    {
+     "name": "and every row meets all three",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Xoá lọc\" brings back the default list (only \"Đang hiệu lực\")",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "tình trạng hồ sơ = \"Kiểm diện\" lists nothing in the sample data: the column check had no row to look at",
+    "kết quả giải quyết = \"Khởi tố vụ án\" lists nothing in the sample data: the column check had no row to look at"
+   ],
+   "at": "2026-12-15T11:31:57.775Z"
+  },
+  {
+   "id": "SDC-01-12",
+   "title": "Bộ lọc, trang và sắp xếp được giữ khi mở bản ghi rồi quay lại, và nằm trên địa chỉ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "on page 2, severity \"Nghiêm trọng\", \"QĐ TĐC\" falling",
+     "status": "PASS"
+    },
+    {
+     "name": "the choices are on the address",
+     "status": "PASS"
+    },
+    {
+     "name": "the third row opens its record",
+     "status": "PASS"
+    },
+    {
+     "name": "the back button of the form returns to the same page, filter and order",
+     "status": "PASS"
+    },
+    {
+     "name": "Back of the browser returns to the same page, filter and order",
+     "status": "PASS"
+    },
+    {
+     "name": "F5 keeps the three",
+     "status": "PASS"
+    },
+    {
+     "name": "a new tab with the copied address shows the same page, filter, order and total",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:32:24.975Z"
+  },
+  {
+   "id": "SDC-01-13",
+   "title": "Xuất Excel \"Danh sách\" ra đúng cột đang hiện và đúng các dòng theo bộ lọc",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "while the file is made the button is disabled and shows it is running",
+     "status": "PASS"
+    },
+    {
+     "name": "when it is done a message in words says so",
+     "status": "PASS"
+    },
+    {
+     "name": "the file has 2 data rows (the total of the screen)",
+     "status": "PASS"
+    },
+    {
+     "name": "the file has the columns that are shown",
+     "status": "PASS"
+    },
+    {
+     "name": "and not \"Ghi chú\"",
+     "status": "PASS"
+    },
+    {
+     "name": "every row of the file is at level \"Đỏ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "dates in the file are dd/mm/yyyy",
+     "status": "PASS"
+    },
+    {
+     "name": "no entry of another team",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:26:14.968Z"
+  },
+  {
+   "id": "SDC-01-14",
+   "title": "Xuất \"Đầy đủ\" chỉ dành cho người có quyền xuất đầy đủ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1: the full file has as many entries as the total (36)",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1: the full file has more fields than the screen shows, \"Ghi chú\" among them",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: the full file has as many entries as the total (383)",
+     "status": "PASS"
+    },
+    {
+     "name": "ld: the full file has more fields than the screen shows, \"Ghi chú\" among them",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 is offered \"đang xem\" and \"theo mẫu sổ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cb1 is not offered the full export",
+     "status": "PASS"
+    },
+    {
+     "name": "the direct call with the session of cb1 is refused with 403 and no file",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit trail has the full export of tt1 and of ld, none of cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "the activity log screen of qt shows a full export of tt1 and one of ld",
+     "status": "PASS"
+    },
+    {
+     "name": "and no full export of cb1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:26:39.028Z"
+  },
+  {
+   "id": "SDC-01-15",
+   "title": "Xuất \"Theo mẫu sổ\" ra đúng bố cục tệp mẫu và nhập lại được",
+   "status": "NGHI SAI KỊCH BẢN",
+   "qd": "QĐ-14",
+   "checks": [
+    {
+     "name": "the filter unit T1 + source \"Nhập tay\" lists the typed entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the sheet has the name of a sheet of the template",
+     "status": "PASS"
+    },
+    {
+     "name": "the two header rows and the merged cells are those of the template",
+     "status": "PASS"
+    },
+    {
+     "name": "the file has 42 data rows",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision is written as the template lays it out (number and date in its two columns)",
+     "status": "PASS"
+    },
+    {
+     "name": "the decision cell is \"number, new line, date\"",
+     "status": "SUSPECT",
+     "detail": "the sheet \"Vụ việc TĐC\" of the template splits the suspension decision into the columns \"Số\" and \"Ngày\", and AC-08 asks for the layout of the template: the file follows the template"
+    },
+    {
+     "name": "the preview reads every row",
+     "status": "PASS"
+    },
+    {
+     "name": "no blocking error",
+     "status": "PASS"
+    },
+    {
+     "name": "every row is told to repeat an entry that is already there (none counts as new)",
+     "status": "PASS"
+    },
+    {
+     "name": "the duplicate names the code of the entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:26:56.115Z"
+  },
+  {
+   "id": "SDC-01-16",
+   "title": "Ba trạng thái trống của danh sách nói khác nhau và có đúng nút đi tiếp",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "kq is told there is no entry yet",
+     "status": "PASS"
+    },
+    {
+     "name": "the empty area offers \"Tạo mới\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the empty area offers \"Nhập từ Excel\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Tạo mới\" of the empty area opens the new-entry form",
+     "status": "PASS"
+    },
+    {
+     "name": "with a search that finds nothing: \"no result under the filters\", another message",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Xoá lọc\" brings the full list back",
+     "status": "PASS"
+    },
+    {
+     "name": "a failed load is said in Vietnamese",
+     "status": "PASS"
+    },
+    {
+     "name": "with a \"Thử lại\" button",
+     "status": "PASS"
+    },
+    {
+     "name": "it does not say there is no entry",
+     "status": "PASS"
+    },
+    {
+     "name": "no card shows 0",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Thử lại\" loads the list, with the filter as it was",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:27:12.600Z"
+  },
+  {
+   "id": "SDC-01-17",
+   "title": "Sổ đình chỉ: danh sách không có thẻ loại, có bộ cột Vụ án đình chỉ và bộ thẻ thống kê riêng",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "no tab for Vụ việc / Vụ án",
+     "status": "PASS"
+    },
+    {
+     "name": "the columns are those of a discontinued case",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly the six cards",
+     "status": "PASS"
+    },
+    {
+     "name": "no \"Sắp hết thời hiệu\" and no \"Quá kỳ rà soát\" card",
+     "status": "PASS"
+    },
+    {
+     "name": "card active says 3 and its list has 3",
+     "status": "PASS"
+    },
+    {
+     "name": "card running says 1 and its list has 1",
+     "status": "PASS"
+    },
+    {
+     "name": "card expired says 1 and its list has 1",
+     "status": "PASS"
+    },
+    {
+     "name": "card unlinked says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "card restored says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "card archived says 0 and its list has 0",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-1 shows \"Còn thời hiệu tới 05/05/2030\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-1 has no warning colour",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-HET shows \"Đã hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-HET has no warning colour",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:27:38.645Z"
+  },
+  {
+   "id": "SDC-01-18",
+   "title": "Sổ đình chỉ: tìm, lọc, giữ bộ lọc, xuất và trạng thái trống hoạt động như Sổ tạm đình chỉ",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "by default only \"Đang hiệu lực\", 20 rows a page",
+     "status": "PASS"
+    },
+    {
+     "name": "Alt+N opens \"Thêm mới bản ghi sổ đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "Ctrl+K goes to the search box",
+     "status": "PASS"
+    },
+    {
+     "name": "\"noi dung ban ghi mau r-dc-1\" finds R-DC-1",
+     "status": "PASS"
+    },
+    {
+     "name": "\"so 1\" offers \"Tổ công tác Số 1\" in the unit box",
+     "status": "PASS"
+    },
+    {
+     "name": "Back returns to page 2 with the filter and the order",
+     "status": "PASS"
+    },
+    {
+     "name": "the address carries the choices",
+     "status": "PASS"
+    },
+    {
+     "name": "the exported file has the total of rows",
+     "status": "PASS"
+    },
+    {
+     "name": "and the columns shown",
+     "status": "PASS"
+    },
+    {
+     "name": "a string that is not there: \"no result under the filters\" with a clear button",
+     "status": "PASS"
+    },
+    {
+     "name": "the bulk bar says 2 are chosen",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T11:32:55.235Z"
+  }
+ ]
+}

@@ -49,6 +49,8 @@ export const permissions = {
   resources: {
     petitions: 'Đơn thư',
     wardAssignments: 'Hồ sơ phân công phường/xã',
+    suspensionEntries: 'Sổ TĐC',
+    discontinuationEntries: 'Sổ ĐC',
     incidents: 'Vụ việc',
     cases: 'Vụ án',
     subjects: 'Đối tượng',
@@ -117,6 +119,10 @@ export const permissions = {
     reviewAssignment: 'Thẩm định, duyệt và trả về hồ sơ phân công',
     matchSubjects: 'Xem đối tượng trùng ở đơn vị khác',
     intakeDesk: 'Bàn nhập chung tại PC02 (trình xong không còn thấy)',
+    importEntries: 'Nhập từ tệp Excel, xem lịch sử nhập',
+    restoreEntry: 'Phục hồi hồ sơ, ghi nhận hết thời hiệu',
+    recordReview: 'Ghi nhận rà soát',
+    adjustLimitation: 'Sửa tay thời hiệu, đánh dấu không áp dụng',
     manageBackups: 'Sao lưu ngay, thử khôi phục, xoá bản thủ công',
   } as Record<string, string>,
   reaches: {
@@ -290,6 +296,18 @@ export const permissions = {
     applying: 'Đang áp dụng…',
     applyNeedsPreview: 'Hãy bấm "Xem trước thay đổi" trước khi áp dụng.',
     applied: (count: number) => `Đã áp thiết lập cho ${count} tổ. Xem tab Lịch sử để hoàn tác.`,
+    /** Asked before a save that takes anything away from anybody. */
+    loss: {
+      title: 'Lưu thiết lập này sẽ làm mất quyền',
+      people: (count: number) => `${count} người sẽ mất quyền hoặc bị thu hẹp phạm vi.`,
+      hint: 'Một tổ chỉ nhận một mẫu quyền cho mỗi vai trong tổ: mẫu mới thay toàn bộ mẫu cũ, không cộng thêm.',
+      permissions: 'Quyền bị mất',
+      holders: (count: number) => `${count} người`,
+      detail: 'Từng người',
+      confirm: 'Lưu và thu hồi quyền',
+      cancel: 'Không lưu',
+      checking: 'Đang kiểm tra quyền bị mất…',
+    },
   },
   overrides: {
     permission: 'Quyền',
@@ -336,10 +354,13 @@ export const permissions = {
     showAll: 'Hiện cả những quyền không có',
     nothing: 'Người này chưa có quyền nào.',
     because: '← vì:',
+    /** The line of a register entry names its source in the words of the permission matrix: "← mẫu Sổ: cán bộ của Tổ công tác Số 10". */
+    becauseRegister: '←',
     why: {
       role: 'vai trò (như hiện nay)',
       template: (team: string, template: string, asLeader: boolean) =>
         `${team}, mẫu "${template}" (${asLeader ? 'tổ trưởng' : 'thành viên'})`,
+      registerTemplate: (template: string, team: string) => `mẫu ${template} của ${team}`,
       via: (team: string) => `theo thiết lập của ${team}`,
       teamOverride: (team: string) => `ngoại lệ của ${team}`,
       userOverride: 'ngoại lệ riêng của người này',

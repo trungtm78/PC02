@@ -160,7 +160,14 @@ async function giaiDuong(duong, cfg, token, boNho) {
   const tuMoiTruong = process.env[`MONKEY_${nhan}`];
   if (tuMoiTruong) return duong.replace(m[0], encodeURIComponent(tuMoiTruong));
   if (nhan.startsWith('BC_')) return null;
-  const DUONG_API = { DON_THU: '/petitions?limit=1', VU_VIEC: '/incidents?limit=1', VU_AN: '/cases?limit=1' };
+  const DUONG_API = {
+    DON_THU: '/petitions?limit=1',
+    VU_VIEC: '/incidents?limit=1',
+    VU_AN: '/cases?limit=1',
+    // Sổ TĐC / Sổ ĐC: the list asks for the register and the kind of record.
+    STAY_ID: '/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT',
+    DISCONTINUED_ID: '/stay-register/entries?register=DISCONTINUATION&recordKind=CASE',
+  };
   const api = DUONG_API[nhan];
   if (!api) return null;
   if (!boNho.has(nhan)) {

@@ -41,8 +41,8 @@ import { ProvinceWardSelect } from "@/components/ProvinceWardSelect";
 import type { TabProps, Subject, Evidence, MediaFile } from "./types";
 import { EntityDocumentsTab } from "@/components/documents/EntityDocumentsTab";
 import { caseForm as caseFormLabels } from "@/locales/vi";
+import { statusOptionsFor } from "./createStatusOptions";
 import {
-  STATUS_OPTIONS,
   SUBJECT_TYPE_COLORS,
   CASE_PROVENANCE_OPTIONS,
 } from "./constants";
@@ -160,7 +160,7 @@ export function CardNguonVuAn({ formData, errors, update }: {
   );
 }
 
-function TabInfoBoSung({ formData, setFormData, errors, setErrors, dsCanBo = [], handlerLoading = false, isDraftCodeLoading = false, onCaseCodeOverride, isManualCaseCode = false }: TabProps) {
+function TabInfoBoSung({ formData, setFormData, errors, setErrors, dsCanBo = [], handlerLoading = false, isDraftCodeLoading = false, onCaseCodeOverride, isManualCaseCode = false, isCreateMode = false, statusMove }: TabProps) {
   /**
    * GHIM người hồ sơ đang trỏ tới.
    *
@@ -257,10 +257,14 @@ function TabInfoBoSung({ formData, setFormData, errors, setErrors, dsCanBo = [],
           <FormSelect
             label="Trạng thái"
             value={formData.status}
-            onChange={(v) => update("status", v)}
-            options={STATUS_OPTIONS}
+            onChange={(v) => {
+              if (statusMove?.intercept(v)) return;
+              update("status", v);
+            }}
+            options={statusOptionsFor(isCreateMode)}
             placeholder="-- Chọn trạng thái --"
           />
+          {statusMove && <div className="md:col-span-2">{statusMove.slot}</div>}
           <FKSelect
             label="Mức độ ưu tiên"
             value={formData.priority}

@@ -7,7 +7,6 @@ export interface IncidentFormData {
   name: string;
   incidentType: string;
   description: string;
-  fromDate: string;
   toDate: string;
   deadline: string;
   doiTuongCaNhan: string;
@@ -23,6 +22,13 @@ export interface IncidentFormData {
   diaChiNguoiToGiac: string;
   cmndNguoiToGiac: string;
   diaChiXayRa: string;
+  /** "Phân loại tội phạm" (bốn mức BLHS Điều 9) — gốc của thời hiệu ở sổ TĐC (AC-26). Rỗng = chưa phân loại. */
+  capDoToiPham: string;
+  /**
+   * "Ngày tội phạm xảy ra" — mốc đầu của thời hiệu (AC-26), cột `ngayXayRa`. Cột cũ `fromDate` (hệ cũ gọi cùng nhãn "Ngày xảy ra")
+   * không còn ô nhập: form chỉ ĐỌC nó khi hồ sơ chưa có `ngayXayRa` (xem `mergeIncidentApiToFormData`) và không gửi lại.
+   */
+  ngayXayRa: string;
   canBoNhapId: string;
   investigatorId: string;
   ketQuaXuLy: string;
@@ -99,7 +105,6 @@ export const INITIAL_INCIDENT_FORM: IncidentFormData = {
   name: "",
   incidentType: "",
   description: "",
-  fromDate: "",
   toDate: "",
   deadline: "",
   doiTuongCaNhan: "",
@@ -115,6 +120,8 @@ export const INITIAL_INCIDENT_FORM: IncidentFormData = {
   diaChiNguoiToGiac: "",
   cmndNguoiToGiac: "",
   diaChiXayRa: "",
+  capDoToiPham: "",
+  ngayXayRa: "",
   canBoNhapId: "",
   investigatorId: "",
   ketQuaXuLy: "",

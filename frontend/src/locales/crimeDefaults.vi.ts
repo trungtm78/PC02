@@ -1,0 +1,30 @@
+/** Vietnamese labels of the default gravity ("mức mặc định") of a crime article, edited on the Directories screen. */
+export const crimeDefaults = {
+  /** The entry of the directory type list that opens the crime article panel. */
+  typeLabel: 'Điều luật: mức mặc định',
+  heading: 'Mức mặc định theo điều luật',
+  intro:
+    'Khi chọn điều luật có mức mặc định, ô Phân loại được gợi ý sẵn mức đó (người dùng vẫn đổi được). Đổi mức ở đây không sửa các hồ sơ đã lưu.',
+  searchLabel: 'Tìm điều luật',
+  searchPlaceholder: 'Tìm theo tên hoặc số Điều...',
+  columnArticle: 'Điều luật',
+  columnAbbreviation: 'Tội danh (viết tắt)',
+  columnSeverity: 'Mức mặc định',
+  columnActions: 'Thao tác',
+  notSet: 'Chưa đặt',
+  loading: 'Đang tải...',
+  loadWhat: 'danh sách điều luật',
+  loadRetry: 'Vui lòng thử lại.',
+  empty: 'Không tìm thấy điều luật',
+  articleLabel: (articleNo: number, name: string) => `Điều ${articleNo} · ${name}`,
+  edit: 'Sửa',
+  editFor: (articleNo: number) => `Sửa mức mặc định của Điều ${articleNo}`,
+  clear: 'Bỏ mức',
+  clearFor: (articleNo: number) => `Bỏ mức mặc định của Điều ${articleNo}`,
+  save: 'Lưu',
+  cancel: 'Huỷ',
+  fieldLabel: 'Mức mặc định',
+  fieldPlaceholder: 'Chưa đặt (để trống)',
+  fieldSearchPlaceholder: 'Gõ để tìm mức...',
+  saveFailed: 'Không lưu được mức mặc định. Vui lòng thử lại.',
+};

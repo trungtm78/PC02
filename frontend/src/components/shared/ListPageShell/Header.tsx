@@ -2,6 +2,7 @@
  * <ListPageShell.Header> — header subcomponent.
  *
  * Slots: icon (lucide) + title (h1) + subtitle + actions (right-aligned).
+ * The title keeps its own room: actions that do not fit beside it take their own lines below, nothing is cut (QR-31).
  * Title id matches Context titleId → section aria-labelledby relationship.
  */
 import { type ReactNode } from 'react';
@@ -22,9 +23,9 @@ export function Header({ title, subtitle, icon: Icon, actions }: HeaderProps) {
   return (
     <header
       data-testid="list-page-shell-header"
-      className={`${PAGE_HEADER} flex items-start justify-between gap-4`}
+      className={`${PAGE_HEADER} flex flex-wrap items-start justify-between gap-4`}
     >
-      <div className="flex items-start gap-3 min-w-0">
+      <div className="flex flex-[1_1_24rem] items-start gap-3 min-w-0">
         {Icon && (
           <div
             data-testid="list-page-shell-header-icon"
@@ -34,7 +35,7 @@ export function Header({ title, subtitle, icon: Icon, actions }: HeaderProps) {
           </div>
         )}
         <div className="min-w-0">
-          <h1 id={titleId} className={`${PAGE_TITLE} truncate`}>
+          <h1 id={titleId} className={`${PAGE_TITLE} break-words`}>
             {title}
           </h1>
           {subtitle && (
@@ -48,7 +49,13 @@ export function Header({ title, subtitle, icon: Icon, actions }: HeaderProps) {
         </div>
       </div>
       {actions && (
-        <div className="flex items-center gap-2 flex-shrink-0">{actions}</div>
+        // Pages hand their buttons in one row of their own: that row wraps too.
+        <div
+          data-testid="list-page-shell-header-actions"
+          className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 [&>div]:flex-wrap [&>div]:justify-end"
+        >
+          {actions}
+        </div>
       )}
     </header>
   );

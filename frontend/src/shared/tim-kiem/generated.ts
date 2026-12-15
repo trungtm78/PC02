@@ -76,6 +76,8 @@ export const TIM_KIEM_VU_VIEC = [
   { key: 'ngayVietDon', nhan: 'Ngày viết đơn', kieu: 'ngay' },
   { key: 'ngayPhieuChuyen', nhan: 'Ngày phiếu chuyển', kieu: 'ngay' },
   { key: 'ngayCapCCCD', nhan: 'Ngày cấp CCCD', kieu: 'ngay' },
+  { key: 'ngayXayRa', nhan: 'Ngày tội phạm xảy ra', kieu: 'ngay' },
+  { key: 'capDoToiPham', nhan: 'Phân loại tội phạm', kieu: 'chon' },
   { key: 'toiDanhChinh', nhan: 'Tội danh chính', kieu: 'quan-he' },
   { key: 'tenVuViec', nhan: 'Tên vụ việc', kieu: 'chu' },
 ] as const;
@@ -225,4 +227,40 @@ export const TIM_KIEM_HO_SO_PHAN_CONG = [
   { key: 'phanCong', nhan: 'Phân công', kieu: 'chon' },
   { key: 'ngayTrinh', nhan: 'Ngày trình', kieu: 'ngay' },
   { key: 'hanBaoKetQua', nhan: 'Hạn báo kết quả', kieu: 'ngay' },
+] as const;
+
+export const TIM_KIEM_SO_TAM_DINH_CHI = [
+  { key: 'ma', nhan: 'Mã', kieu: 'ma' },
+  { key: 'dieuLuat', nhan: 'Điều luật', kieu: 'quan-he' },
+  { key: 'toiDanh', nhan: 'Tội danh', kieu: 'chu' },
+  { key: 'noiDung', nhan: 'Nội dung', kieu: 'chu' },
+  { key: 'ngayTiepNhan', nhan: 'Ngày tiếp nhận', kieu: 'ngay' },
+  { key: 'ngayXayRa', nhan: 'Ngày xảy ra', kieu: 'ngay' },
+  { key: 'phanLoai', nhan: 'Phân loại', kieu: 'chon' },
+  { key: 'soQDPhanCong', nhan: 'Số QĐ phân công', kieu: 'chu' },
+  { key: 'ngayQDPhanCong', nhan: 'Ngày QĐ phân công', kieu: 'ngay' },
+  { key: 'soQDKhoiTo', nhan: 'Số QĐ khởi tố vụ án', kieu: 'chu' },
+  { key: 'ngayQDKhoiTo', nhan: 'Ngày QĐ khởi tố vụ án', kieu: 'ngay' },
+  { key: 'soQuyetDinh', nhan: 'Số QĐ TĐC/ĐC', kieu: 'chu' },
+  { key: 'ngayQuyetDinh', nhan: 'Ngày QĐ TĐC/ĐC', kieu: 'ngay' },
+  { key: 'canCuDieuLuat', nhan: 'Căn cứ (điểm, khoản, điều)', kieu: 'chu' },
+  { key: 'canCuNoiDung', nhan: 'Căn cứ (nội dung)', kieu: 'chu' },
+  { key: 'thoiHieu', nhan: 'Ngày hết thời hiệu', kieu: 'ngay' },
+  { key: 'tinhTrangHoSo', nhan: 'Tình trạng hồ sơ', kieu: 'quan-he' },
+  { key: 'ketQuaGiaiQuyet', nhan: 'Kết quả giải quyết', kieu: 'quan-he' },
+  { key: 'donViLuuGiu', nhan: 'Đơn vị lưu giữ', kieu: 'quan-he' },
+  { key: 'canBoQuanLy', nhan: 'Cán bộ quản lý', kieu: 'nguoi' },
+  { key: 'canBoGhiTay', nhan: 'Cán bộ quản lý (chưa có tài khoản)', kieu: 'chu' },
+  { key: 'biCan', nhan: 'Bị can', kieu: 'quan-he' },
+  { key: 'trangThai', nhan: 'Trạng thái', kieu: 'chon' },
+  { key: 'ghiChu', nhan: 'Ghi chú', kieu: 'chu' },
+] as const;
+
+export const TIM_KIEM_BI_CAN_SO_TAM_DINH_CHI = [
+  { key: 'hoTen', nhan: 'Họ tên', kieu: 'chu' },
+] as const;
+
+export const TIM_KIEM_TO_CONG_TAC = [
+  { key: 'ma', nhan: 'Mã', kieu: 'ma-thuong' },
+  { key: 'ten', nhan: 'Tên tổ', kieu: 'chu' },
 ] as const;

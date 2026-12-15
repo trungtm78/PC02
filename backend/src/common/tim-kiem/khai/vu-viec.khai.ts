@@ -1,4 +1,4 @@
-import { IncidentStatus } from '@prisma/client';
+import { CapDoToiPham, IncidentStatus } from '@prisma/client';
 import type { KhaiThucThe } from '../sinh/sinh-tim-kiem';
 import { INCIDENT_STATUS_LABEL } from '../../constants/status-labels.constants';
 
@@ -135,6 +135,24 @@ export const KHAI_TIM_KIEM_VU_VIEC: KhaiThucThe = {
       nhan: 'Ngày cấp CCCD',
       kieu: 'ngay',
       cot: 'ngayCapCccd',
+    },
+    /*
+      Gravity class of the crime and the day it happened (AC-26, BR-22): the base and the start of the
+      limitation period of the stay register. Real columns, no shadow column: the class is a closed set of four
+      codes, the date is a plain date.
+    */
+    {
+      key: 'ngayXayRa',
+      nhan: 'Ngày tội phạm xảy ra',
+      kieu: 'ngay',
+      cot: 'ngayXayRa',
+    },
+    {
+      key: 'capDoToiPham',
+      nhan: 'Phân loại tội phạm',
+      kieu: 'chon',
+      cot: 'capDoToiPham',
+      giaTriHopLe: Object.values(CapDoToiPham),
     },
     // Màn Vụ việc phường/xã hiện tội danh chính (prod 17/09: 1.009/1.165 vụ việc tổ phường). Cột bóng
     // đích do khai Tội danh sinh.

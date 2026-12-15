@@ -3,7 +3,7 @@ import {
   createRowActionRegistry,
   type RowAction,
 } from '@/features/_shared/row-actions/registry';
-import { commonResourceActions } from '@/features/_shared/row-actions/commonResourceActions';
+import { commonResourceActions, REFUSAL_LEADS_TO_REGISTER } from '@/features/_shared/row-actions/commonResourceActions';
 
 /**
  * v0.63 PR1b — Cases per-row actions registration.
@@ -96,7 +96,7 @@ cases.registerMany([
     basePath: '/cases',
     resourceType: 'cases',
     canDelete: (row) =>
-      row.status === TIEP_NHAN ? null : 'Chỉ xóa được khi trạng thái = Tiếp nhận',
+      row.status === TIEP_NHAN || REFUSAL_LEADS_TO_REGISTER.has(row.status) ? null : 'Chỉ xóa được khi trạng thái = Tiếp nhận',
   }),
   inChungTu,
   ...menuActions,

@@ -82,3 +82,16 @@ backend/reports/mutation/
 
 # Real scans used for local UAT: personal data, never committed
 qa/ocr/
+
+# sdlc-kit
+node_modules/
+.env
+.env.*
+spikes/
+# The active permission profile changes when the documents are locked or unlocked, so it
+# must not be tracked: a git restore or checkout would silently switch the profile.
+.claude/settings.json
+.claude/settings.local.json
+.claude/settings.backup-*.json
+.claude/sdlc/check-quick.pin
+.claude/sdlc/stop-state.json

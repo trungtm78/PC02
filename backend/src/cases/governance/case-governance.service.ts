@@ -9,6 +9,7 @@ import { Case, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { enforcement } from '../../authz/enforcement';
 import type { DataScope } from '../../auth/services/unit-scope.service';
+import { isSerializationConflict } from '../../stay-register/stay-entry-code';
 import {
   assertParentInScope,
   buildScopeFilter,
@@ -56,6 +57,16 @@ export interface ResolveHandoffInput extends ReceiptInput {
   expectedAggregateUpdatedAt: string;
   reason?: string;
 }
+/** A grant in force on a case that lets its holder read the case's restricted fields. */
+const sensitiveGrantOf = (actorId: string) =>
+  ({
+    granteeId: actorId,
+    revokedAt: null,
+    startsAt: { lte: new Date() },
+    OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+    capabilities: { array_contains: ['read_sensitive'] },
+  }) satisfies Prisma.CaseGovernanceGrantWhereInput;
+
 @Injectable()
 export class CaseGovernanceService {
   constructor(private readonly prisma: PrismaService) {}
@@ -366,15 +377,41 @@ export class CaseGovernanceService {
     if (await this.hasCapability(tx, actor.actorId, 'read_sensitive'))
       return true;
     return !!(await tx.caseGovernanceGrant.findFirst({
-      where: {
-        caseId,
-        granteeId: actor.actorId,
-        revokedAt: null,
-        startsAt: { lte: new Date() },
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        capabilities: { array_contains: ['read_sensitive'] },
-      },
+      where: { caseId, ...sensitiveGrantOf(actor.actorId) },
     }));
+  }
+
+  /** `hasSensitiveAccess` for many cases at once: those of `caseIds` whose restricted fields the person may read. */
+  async casesWithSensitiveAccess(
+    tx: Tx,
+    caseIds: readonly string[],
+    actor: ActorContext,
+  ): Promise<Set<string>> {
+    if (await this.hasCapability(tx, actor.actorId, 'read_sensitive'))
+      return new Set(caseIds);
+    const grants = await tx.caseGovernanceGrant.findMany({
+      where: {
+        caseId: { in: [...caseIds] },
+        ...sensitiveGrantOf(actor.actorId),
+      },
+      select: { caseId: true },
+    });
+    return new Set(grants.map((grant) => grant.caseId));
+  }
+
+  /**
+   * `hasSensitiveAccess` as a condition, for a question over every case that names none: `null` when the person may
+   * read the restricted fields of all of them, else the cases where a grant lets them.
+   */
+  async sensitiveCaseWhere(
+    tx: Tx,
+    actor: ActorContext,
+  ): Promise<Prisma.CaseWhereInput | null> {
+    if (await this.hasCapability(tx, actor.actorId, 'read_sensitive'))
+      return null;
+    return {
+      caseGovernanceGrant_case: { some: sensitiveGrantOf(actor.actorId) },
+    };
   }
   private async serializeGovernance<T>(
     tx: Tx,
@@ -544,6 +581,12 @@ export class CaseGovernanceService {
         ...permissions,
         actorId: user.id,
         enabled: flag?.enabled === true,
+        // Whether THIS case was taken over by the governed workflow: the three marks `PUT /cases/:id` reads. The
+        // switch alone does not say it; the screens choose between a legal action and a direct dialog by this.
+        governed:
+          !!record.governanceRuleVersionId ||
+          !!record.fieldDefinitionVersionId ||
+          record.governanceRevision > 0,
         pendingHandoff: record.intakeStage === 'CHO_NHAN',
         caseAccessMode: user.caseAccessMode ?? 'INTERNAL',
         caseAccessRevision: user.caseAccessRevision ?? 0,
@@ -1167,7 +1210,14 @@ export class CaseGovernanceService {
         'Case',
       );
     } catch (error) {
-      if (!(error instanceof ForbiddenException && options?.stepAssignee && (await options.stepAssignee()))) throw error;
+      if (
+        !(
+          error instanceof ForbiddenException &&
+          options?.stepAssignee &&
+          (await options.stepAssignee())
+        )
+      )
+        throw error;
     }
     await this.sensitive(tx, record, user);
     return record;
@@ -1474,10 +1524,13 @@ export class CaseGovernanceService {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       });
     } catch (error) {
+      // A serialization failure raised by a raw statement (the register's code counter) arrives as P2010 with the
+      // Postgres code under the driver adapter, not as P2034: it is the same race.
       if (
         ['P2002', 'P2025', 'P2034'].includes(
           (error as { code?: string }).code ?? '',
-        )
+        ) ||
+        isSerializationConflict(error)
       ) {
         const { record: current } = await authorize(this.prisma);
         const replay = await this.prisma.caseGovernanceOperation.findUnique({

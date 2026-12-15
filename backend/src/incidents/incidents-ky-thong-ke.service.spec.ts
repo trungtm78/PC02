@@ -1,7 +1,8 @@
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
+import { StayRegisterService } from '../stay-register/stay-register.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
+import { ordinarySourceFixture } from '../case-child-access/test-source-creation-fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { IncidentsService } from './incidents.service';
@@ -28,6 +29,10 @@ const mockPrisma = {
  * chính điều kiện `where` của hai lời gọi, không so hai con số — hai con số có thể tình cờ
  * bằng nhau trên dữ liệu mẫu.
  */
+/** The condition of the first query a mocked delegate was asked. */
+const firstWhere = (query: jest.Mock): Record<string, unknown> =>
+  (query.mock.calls[0] as [{ where: Record<string, unknown> }])[0].where;
+
 describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê và danh sách', () => {
   it('cùng một kỳ thì điều kiện ngày của getStats và getList trùng khít', async () => {
     const ky = {
@@ -36,10 +41,21 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
       tuNgay: '2026-08-01',
       denNgay: '2026-08-31',
     };
-    const settings = { getValue: jest.fn(), getKyThongKe: jest.fn().mockResolvedValue(ky) };
+    const settings = {
+      getValue: jest.fn(),
+      getKyThongKe: jest.fn().mockResolvedValue(ky),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: { log: jest.fn() } },
@@ -53,6 +69,7 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
           useValue: { commitWithTx: jest.fn(), draft: jest.fn() },
         },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: StayRegisterService, useValue: {} },
       ],
     }).compile();
     const svc = module.get<IncidentsService>(IncidentsService);
@@ -63,10 +80,10 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
     mockPrisma.incident.count.mockResolvedValue(0);
 
     await svc.getStats({});
-    const whereStats = mockPrisma.incident.groupBy.mock.calls[0][0].where;
+    const whereStats = firstWhere(mockPrisma.incident.groupBy);
 
     await svc.getList({});
-    const whereList = mockPrisma.incident.findMany.mock.calls[0][0].where;
+    const whereList = firstWhere(mockPrisma.incident.findMany);
 
     expect(whereStats.ngayDeXuat).toBeDefined();
     expect(whereList.ngayDeXuat).toEqual(whereStats.ngayDeXuat);
@@ -88,10 +105,21 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
       tuNgay: '2026-07-01',
       denNgay: '2026-09-30',
     };
-    const settings = { getValue: jest.fn(), getKyThongKe: jest.fn().mockResolvedValue(ky) };
+    const settings = {
+      getValue: jest.fn(),
+      getKyThongKe: jest.fn().mockResolvedValue(ky),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [{ provide: CaseChildAccessService, useValue: ordinaryChildFixture(mockPrisma) },{ provide: CaseSourceCreationService, useValue: ordinarySourceFixture(mockPrisma) },
+      providers: [
+        {
+          provide: CaseChildAccessService,
+          useValue: ordinaryChildFixture(mockPrisma) as unknown,
+        },
+        {
+          provide: CaseSourceCreationService,
+          useValue: ordinarySourceFixture(mockPrisma),
+        },
         IncidentsService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AuditService, useValue: { log: jest.fn() } },
@@ -105,6 +133,7 @@ describe('IncidentsService — kỳ thống kê áp giống nhau cho thống kê
           useValue: { commitWithTx: jest.fn(), draft: jest.fn() },
         },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: StayRegisterService, useValue: {} },
       ],
     }).compile();
     const svc = module.get<IncidentsService>(IncidentsService);

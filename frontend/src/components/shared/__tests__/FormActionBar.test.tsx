@@ -62,4 +62,11 @@ describe('FormActionBar', () => {
       'save-bottom',
     ]);
   });
+
+  it('has no cancel button for a screen with nothing to cancel', () => {
+    render(<FormActionBar title="Record" onBack={vi.fn()} saveAction={<button data-testid="save">Save</button>} />);
+
+    const actions = screen.getByTestId('form-action-bar-actions');
+    expect(Array.from(actions.children).map((node) => node.getAttribute('data-testid'))).toEqual(['save']);
+  });
 });

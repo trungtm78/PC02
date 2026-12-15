@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { stayRegister } from '@/locales/stayRegister.vi';
 import * as exportApi from '@/features/document-templates/export.api';
 
 // Stub các tab (child tự fetch) để tránh crash — KHÔNG stub modal.
@@ -102,5 +103,25 @@ describe('CaseFormPage — luồng "Lưu và xuất file" end-to-end (repro)', (
     await waitFor(() => expect(mList).toHaveBeenCalledWith('cases'));
     fireEvent.click(await screen.findByTestId('dyn-export-confirm'));
     await waitFor(() => expect(mExport).toHaveBeenCalled());
+  });
+});
+
+describe('CaseFormPage: a save the suspension register refuses is said in its words (BR-27, BR-34)', () => {
+  it('tells the sentence of the code instead of the general failure', async () => {
+    const told = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.mocked(api.put).mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: { success: false, code: 'STAY_DECISION_DATE_BEFORE_RECEIPT' },
+      },
+    });
+    await renderEdit();
+    fireEvent.click(await screen.findByTestId('btn-save-caret'));
+    fireEvent.click(screen.getByTestId('btn-save-item-export'));
+
+    await waitFor(() =>
+      expect(told).toHaveBeenCalledWith(stayRegister.errors.STAY_DECISION_DATE_BEFORE_RECEIPT),
+    );
+    told.mockRestore();
   });
 });

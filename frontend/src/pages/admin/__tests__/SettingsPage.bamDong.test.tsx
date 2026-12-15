@@ -18,9 +18,29 @@ const put = api.put as ReturnType<typeof vi.fn>;
 // Máy chủ trả sắp theo TÊN KHOÁ: BAM_DONG_* đứng trước THONG_KE_* và lẫn với khoá khác.
 const CAI_DAT = [
   { key: 'BAM_DONG_DON_THU', label: 'Bấm vào dòng — danh sách Đơn thư', value: 'KHONG', unit: null, legalBasis: null },
-  { key: 'BAM_DONG_DON_THU_PHUONG', label: 'Bấm vào dòng — Đơn thư phường/xã', value: 'KHONG', unit: null, legalBasis: null },
+  {
+    key: 'BAM_DONG_DON_THU_PHUONG',
+    label: 'Bấm vào dòng — Đơn thư phường/xã',
+    value: 'KHONG',
+    unit: null,
+    legalBasis: null,
+  },
   { key: 'BAM_DONG_DON_TRUNG', label: 'Bấm vào dòng — Đơn trùng', value: 'KHONG', unit: null, legalBasis: null },
-  { key: 'BAM_DONG_HO_SO_PHAN_CONG', label: 'Bấm vào dòng — Hồ sơ phân công phường/xã', value: 'KHONG', unit: null, legalBasis: null },
+  {
+    key: 'BAM_DONG_HO_SO_PHAN_CONG',
+    label: 'Bấm vào dòng — Hồ sơ phân công phường/xã',
+    value: 'KHONG',
+    unit: null,
+    legalBasis: null,
+  },
+  { key: 'BAM_DONG_SO_DINH_CHI', label: 'Bấm vào dòng — Sổ đình chỉ', value: 'XEM', unit: null, legalBasis: null },
+  {
+    key: 'BAM_DONG_SO_TAM_DINH_CHI',
+    label: 'Bấm vào dòng — Sổ tạm đình chỉ',
+    value: 'XEM',
+    unit: null,
+    legalBasis: null,
+  },
   { key: 'BAM_DONG_TONG_HOP', label: 'Bấm vào dòng — danh sách Tổng hợp', value: 'XEM', unit: null, legalBasis: null },
   { key: 'BAM_DONG_UY_THAC', label: 'Bấm vào dòng — Uỷ thác điều tra', value: 'XEM', unit: null, legalBasis: null },
   { key: 'BAM_DONG_VU_AN', label: 'Bấm vào dòng — danh sách Vụ án', value: 'XEM', unit: null, legalBasis: null },
@@ -47,13 +67,11 @@ beforeEach(() => {
 });
 
 describe('Cài đặt hệ thống — hành vi danh sách', () => {
-  it('có đúng MỘT tiêu đề nhóm, đứng ngay trên 8 dòng bấm-vào-dòng liền nhau', async () => {
+  it('có đúng MỘT tiêu đề nhóm, đứng ngay trên 10 dòng bấm-vào-dòng liền nhau', async () => {
     dung();
     await screen.findByTestId('setting-row-BAM_DONG_VU_AN');
     expect(screen.getAllByTestId('nhom-hanh-vi-danh-sach')).toHaveLength(1);
-    const hang = Array.from(document.querySelectorAll('tbody tr')).map(
-      (tr) => tr.getAttribute('data-testid') ?? '',
-    );
+    const hang = Array.from(document.querySelectorAll('tbody tr')).map((tr) => tr.getAttribute('data-testid') ?? '');
     const dau = hang.indexOf('nhom-hanh-vi-danh-sach');
     expect(hang.slice(dau + 1, dau + 1 + KHOA_BAM_DONG.length)).toEqual(KHOA_BAM_DONG.map((k) => `setting-row-${k}`));
   });
@@ -78,10 +96,19 @@ describe('Cài đặt hệ thống — hành vi danh sách', () => {
     fireEvent.click(await screen.findByTestId('btn-edit-BAM_DONG_DON_THU'));
     fireEvent.change(screen.getByTestId('edit-select-BAM_DONG_DON_THU'), { target: { value: 'SUA_HAI_CHAM' } });
     fireEvent.click(screen.getByTestId('btn-save-BAM_DONG_DON_THU'));
-    await waitFor(() =>
-      expect(put).toHaveBeenCalledWith('/settings/BAM_DONG_DON_THU', { value: 'SUA_HAI_CHAM' }),
-    );
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/settings/BAM_DONG_DON_THU', { value: 'SUA_HAI_CHAM' }));
     await waitFor(() => expect(get).toHaveBeenCalledWith('/settings/giao-dien'));
+  });
+
+  it('the two stay registers are set like the other lists, default open the detail (M-08)', async () => {
+    dung();
+    for (const key of ['BAM_DONG_SO_TAM_DINH_CHI', 'BAM_DONG_SO_DINH_CHI']) {
+      const row = await screen.findByTestId(`setting-row-${key}`);
+      expect(within(row).getByText(/Mở xem chi tiết — 1 cú bấm/)).toBeInTheDocument();
+      expect(screen.queryByTestId(`btn-reset-${key}`)).not.toBeInTheDocument();
+    }
+    expect(KHOA_BAM_DONG).toContain('BAM_DONG_SO_TAM_DINH_CHI');
+    expect(KHOA_BAM_DONG).toContain('BAM_DONG_SO_DINH_CHI');
   });
 
   it('"Về mặc định" chỉ hiện khi khác mặc định, và trả đúng giá trị mặc định của màn', async () => {
@@ -94,9 +121,7 @@ describe('Cài đặt hệ thống — hành vi danh sách', () => {
     fireEvent.click(screen.getByTestId('btn-save-BAM_DONG_DON_THU'));
     const nutVe = await screen.findByTestId('btn-reset-BAM_DONG_DON_THU');
     fireEvent.click(nutVe);
-    await waitFor(() =>
-      expect(put).toHaveBeenLastCalledWith('/settings/BAM_DONG_DON_THU', { value: 'KHONG' }),
-    );
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/settings/BAM_DONG_DON_THU', { value: 'KHONG' }));
   });
 
   it('khoá không thuộc nhóm (CANH_BAO_SAP_HAN) KHÔNG làm tải lại cấu hình giao diện', async () => {

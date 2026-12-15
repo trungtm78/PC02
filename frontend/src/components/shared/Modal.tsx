@@ -6,6 +6,7 @@ import {
   MODAL_HEADER,
   MODAL_BODY,
   MODAL_FOOTER,
+  MODAL_NOTICE,
   BTN_PRIMARY,
   BTN_SECONDARY,
 } from "@/constants/styles";
@@ -23,6 +24,8 @@ interface ModalProps {
   children: ReactNode;
   /** Optional footer. If not provided, no footer is rendered. */
   footer?: ReactNode;
+  /** What the person must see next to the footer's buttons (a refusal): kept above them, outside the scrolling body. */
+  notice?: ReactNode;
   /** Optional: max width class override (default: "max-w-2xl") */
   maxWidth?: string;
 }
@@ -57,9 +60,16 @@ export function Modal({
   title,
   children,
   footer,
+  notice,
   maxWidth = "max-w-2xl",
 }: ModalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Read through a ref: a caller's `onClose` made anew on each draw must not re-run the effect below, which would
+  // take the focus back to the first cell while the person is in another one.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
 
   // A11y: Escape to close, autofocus first focusable element, restore focus on close.
   useEffect(() => {
@@ -69,7 +79,7 @@ export function Modal({
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     document.addEventListener("keydown", handleKey);
@@ -86,7 +96,7 @@ export function Modal({
       document.removeEventListener("keydown", handleKey);
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -116,6 +126,8 @@ export function Modal({
 
         {/* Body */}
         <div className={MODAL_BODY}>{children}</div>
+
+        {notice ? <div className={MODAL_NOTICE}>{notice}</div> : null}
 
         {/* Footer */}
         {footer && <div className={MODAL_FOOTER}>{footer}</div>}

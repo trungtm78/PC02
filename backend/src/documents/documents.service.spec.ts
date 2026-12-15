@@ -56,8 +56,13 @@ describe('DocumentsService', () => {
     caseCustodyEvent: { findFirst: jest.fn().mockResolvedValue(null) },
     caseEvidenceHold: { findFirst: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn(),
-    $transaction: jest.fn(async (fn: any) => fn(mockPrismaService)),
+    $transaction: jest.fn(),
   };
+  // Set after the declaration: a transaction hands the same client to its work, and referring to the object inside its
+  // own initialiser would leave the whole mock untyped.
+  mockPrismaService.$transaction.mockImplementation(
+    (work: (tx: object) => unknown) => work(mockPrismaService),
+  );
 
   const mockAuditService = {
     log: jest.fn().mockResolvedValue(undefined),
@@ -98,13 +103,11 @@ describe('DocumentsService', () => {
               .fn()
               .mockResolvedValue({ caseAssetVersion_document: { none: {} } }),
             authorizeAsset: jest.fn(),
-            authorizeLegacyDocumentRead: jest
-              .fn()
-              .mockResolvedValue({
-                scope: null,
-                caseVisible: true,
-                fieldDefinitionVersionId: null,
-              }),
+            authorizeLegacyDocumentRead: jest.fn().mockResolvedValue({
+              scope: null,
+              caseVisible: true,
+              fieldDefinitionVersionId: null,
+            }),
             filterDocumentCase: jest.fn((record: unknown) =>
               Promise.resolve(record),
             ),
@@ -166,7 +169,9 @@ describe('DocumentsService', () => {
           skip: 0,
         }),
       );
-      expect(mockPrismaService.document.count).toHaveBeenCalledWith({ where: expect.objectContaining({ wardAssignmentId: null }) });
+      expect(mockPrismaService.document.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({ wardAssignmentId: null }) as unknown,
+      });
     });
 
     it('uses a stable ID tie-breaker when paging documents with the same timestamp', async () => {
@@ -277,7 +282,10 @@ describe('DocumentsService', () => {
       const nothing = { all: false, own: false, exactTeamIds: [], tree: null };
       const all = { ...nothing, all: true };
       const scope = {
-        userIds: [], teamIds: [], writableTeamIds: [], writableUserIds: [],
+        userIds: [],
+        teamIds: [],
+        writableTeamIds: [],
+        writableUserIds: [],
         precise: {
           userId: 'u1',
           subjects: {
@@ -285,18 +293,26 @@ describe('DocumentsService', () => {
             Incident: { read: nothing, write: nothing },
             Petition: { read: nothing, write: nothing },
             WardAssignment: { read: nothing, write: nothing },
+            SuspensionEntry: { read: nothing, write: nothing },
+            DiscontinuationEntry: { read: nothing, write: nothing },
           },
         },
       };
 
       await service.getList({}, scope);
 
-      const and = whereCua(mockPrismaService.document.findMany).AND as Array<Record<string, unknown>>;
-      const or = and.flatMap((c) => (c.OR ?? []) as Array<Record<string, unknown>>);
+      const and = whereCua(mockPrismaService.document.findMany).AND as Array<
+        Record<string, unknown>
+      >;
+      const or = and.flatMap(
+        (c) => (c.OR ?? []) as Array<Record<string, unknown>>,
+      );
       // Every document of a case is listed; the two subjects the person reaches nothing of stay impossible.
       expect(or).toContainEqual({ caseId: { not: null } });
       expect(or).toContainEqual({ incident: { id: '__no_access__' } });
-      expect(JSON.stringify(or.find((c) => 'petition' in c))).toContain('__no_access__');
+      expect(JSON.stringify(or.find((c) => 'petition' in c))).toContain(
+        '__no_access__',
+      );
     });
 
     it('with no limit on anything there is no scope condition at all, as before', async () => {

@@ -4,7 +4,10 @@ import { OcrBinder } from '../ocr-import/binding/ocr-binder';
 import { ProcessingOutboxService } from '../processing-flow/records/processing-outbox.service';
 import { RecordStepAccessService } from '../processing-flow/records/record-step-access.service';
 import { RecordListAlertService } from '../processing-flow/tracking/record-list-alert.service';
-import { STEP_ONLY_WITHHELD, withoutKeys } from '../processing-flow/records/step-projection';
+import {
+  STEP_ONLY_WITHHELD,
+  withoutKeys,
+} from '../processing-flow/records/step-projection';
 import { RecordDeadlineWriter } from '../processing-flow/records/record-deadline-writer.service';
 import {
   assertDeadlineNotManaged,
@@ -39,7 +42,27 @@ import { ProsecuteIncidentDto } from './dto/prosecute-incident.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 import { MergeIncidentDto } from './dto/merge-incident.dto';
 import { TransferIncidentDto } from './dto/transfer-incident.dto';
-import { Prisma, IncidentStatus, Incident } from '@prisma/client';
+import {
+  Prisma,
+  IncidentStatus,
+  Incident,
+  StayRecordKind,
+  StayEntryStatus,
+  StayRegisterKind,
+} from '@prisma/client';
+import {
+  previousRecordLimitation,
+  StayLimitationService,
+  writesSharedValue,
+} from '../stay-register/stay-limitation.service';
+import { StayRegisterService } from '../stay-register/stay-register.service';
+import { StayAlertDispatchService } from '../stay-register/stay-alerts/stay-alert.dispatch';
+import { assertNoActiveStayEntry } from '../stay-register/stay-record-delete-guard';
+import { recordRestoreBlock } from '../stay-register/stay-record-restore-block';
+import {
+  assertCustodyInReach,
+  unitChoosable,
+} from '../stay-register/stay-entry-command.service';
 import { DocumentNumbersService } from '../document-numbers/document-numbers.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
@@ -56,6 +79,12 @@ import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
 import { tinhThoiHan, tinhHanSauGiaHan } from './tinh-thoi-han';
 import { laNgayThat } from '../common/validators/is-ngay-that.validator';
 import {
+  assertOccurredNotAfterDetected,
+  assertOccurredNotFuture,
+  assertSanity,
+} from '../stay-register/stay-entry.rules';
+import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import {
   canProsecuteIncidentStatus,
   incidentSourceToCase,
   incidentSourceSnapshot,
@@ -65,6 +94,7 @@ import {
   VALID_TRANSITIONS,
   PHASE_STATUSES,
   BUSINESS_RESULT_STATUSES,
+  assignmentMovesToVerification,
 } from './incidents.constants';
 import { resolveGroup, countByGroup } from '../common/status-groups.util';
 import { SettingsService } from '../settings/settings.service';
@@ -127,6 +157,40 @@ type IncidentWithInvestigator = Prisma.IncidentGetPayload<{
     };
   };
 }>;
+
+/** The investigator a status change answers with. */
+const WITH_INVESTIGATOR = {
+  investigator: {
+    select: { id: true, firstName: true, lastName: true, username: true },
+  },
+} as const;
+
+/**
+ * The decision number and date a status change requires, by the legacy rules the baseline pins: the request's, else
+ * the ones stored on the record; refused when either is missing, blank, or not a real day.
+ */
+function legacyDecision(
+  dto: UpdateStatusDto,
+  storedNumber: string | null,
+  storedDate: Date | null,
+): { number: string; date: Date } {
+  const number = dto.decisionNumber ?? storedNumber;
+  const date =
+    dto.decisionDate !== undefined ? new Date(dto.decisionDate) : storedDate;
+  if (
+    !number?.trim() ||
+    !date ||
+    !Number.isFinite(date.getTime()) ||
+    (dto.decisionDate !== undefined &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(dto.decisionDate) ||
+        !laNgayThat(dto.decisionDate)))
+  ) {
+    throw new BadRequestException(
+      'Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này',
+    );
+  }
+  return { number: number.trim(), date };
+}
 
 /**
  * Tham số lọc chữ cũ của Vụ việc → khoá thẻ (đường dẫn cũ, GlobalSearchBar, ô chọn liên kết…).
@@ -223,12 +287,56 @@ const CHON_DONG_DANH_SACH_VU_VIEC = {
   ngayVietDonChu: true,
   ngayPhieuChuyen: true,
   ngayCapCccd: true,
+  // Gravity class and offence date (AC-26): hidden columns of the list, and what the gravity filter is read against.
+  capDoToiPham: true,
+  ngayXayRa: true,
 } satisfies Prisma.IncidentSelect;
 
 /** Một dòng danh sách Vụ việc như `getList` trả. */
 export type DongDanhSachVuViec = Prisma.IncidentGetPayload<{
   select: typeof CHON_DONG_DANH_SACH_VU_VIEC;
 }>;
+
+/**
+ * Whether a date the form sends differs from the stored one. `undefined` is not sent, so not changed; an empty cell is
+ * `null`. Two values on the same calendar day in Việt Nam are the same day (a stored time of day does not count).
+ */
+/**
+ * The custody the dialog S-10 chose for the entry, against the person's reach of changing an entry of the suspension
+ * register, by the rule of the register's own commands (AC-106): a unit other than the incident's must be reached by
+ * TEAM, and the entry as it will be must stay within reach. The defaults (the incident's team and investigator) are
+ * not a choice: they are checked by nobody, as for the legacy body.
+ */
+function assertSuspensionCustodyInReach(
+  existing: Incident,
+  dto: UpdateStatusDto,
+  dataScope: DataScope | null | undefined,
+): void {
+  const team = dto.assignedTeamId?.trim() || null;
+  const officer = dto.custodyOfficerId?.trim() || null;
+  const unitChosen = team !== null && team !== existing.assignedTeamId;
+  const officerChosen = officer !== null && officer !== existing.investigatorId;
+  if (!unitChosen && !officerChosen) return;
+  assertCustodyInReach(
+    {
+      assignedTeamId: team ?? existing.assignedTeamId,
+      custodyOfficerId: officer ?? existing.investigatorId,
+    },
+    dataScope,
+    StayRegisterKind.SUSPENSION,
+    unitChosen,
+    'custodyOfficerId',
+  );
+}
+
+function offenceDayChanged(
+  incoming: string | null | undefined,
+  stored: Date | null | undefined,
+): boolean {
+  if (incoming === undefined) return false;
+  if (!incoming) return Boolean(stored);
+  return !stored || ngayVN(new Date(incoming)) !== ngayVN(stored);
+}
 
 @Injectable()
 export class IncidentsService {
@@ -246,7 +354,20 @@ export class IncidentsService {
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
     @Optional() private readonly stepAccess?: RecordStepAccessService,
     @Optional() private readonly listAlerts?: RecordListAlertService,
+    // Not `@Optional()`: the container must provide the door (BR-26). Optional for TypeScript only, because it follows
+    // the optional collaborators; a service built by hand without it refuses Tạm đình chỉ (`door`).
+    private readonly stayRegister?: StayRegisterService,
+    @Optional() private readonly stayLimitation?: StayLimitationService,
+    @Optional() private readonly stayAlerts?: StayAlertDispatchService,
   ) {}
+
+  /**
+   * The limitation of the registers, which keeps an ACTIVE entry and its incident one value (BR-34). The module provides
+   * it; a service built by hand makes its own (it holds no state).
+   */
+  private get limitation(): StayLimitationService {
+    return this.stayLimitation ?? new StayLimitationService(this.audit);
+  }
 
   private boTimKiem?: BoTimKiem;
 
@@ -334,7 +455,12 @@ export class IncidentsService {
       });
     if (date)
       fuzzyOr.push({
-        OR: [{ ngayDeXuat: date }, { fromDate: date }, { toDate: date }],
+        OR: [
+          { ngayDeXuat: date },
+          { ngayXayRa: date },
+          { fromDate: date },
+          { toDate: date },
+        ],
       });
     if (exactOr.length === 0 && fuzzyOr.length === 0) return [];
 
@@ -359,6 +485,7 @@ export class IncidentsService {
       sdtNguoiToGiac: true,
       description: true,
       ngayDeXuat: true,
+      ngayXayRa: true,
       fromDate: true,
       toDate: true,
       diaChiXayRa: true,
@@ -440,9 +567,12 @@ export class IncidentsService {
         }
         if (
           date &&
-          [candidate.ngayDeXuat, candidate.fromDate, candidate.toDate].some(
-            (value) => value?.toISOString().slice(0, 10) === dateText,
-          )
+          [
+            candidate.ngayDeXuat,
+            candidate.ngayXayRa,
+            candidate.fromDate,
+            candidate.toDate,
+          ].some((value) => value?.toISOString().slice(0, 10) === dateText)
         ) {
           reasons.push('DATE_MATCH');
           score += 15;
@@ -499,6 +629,7 @@ export class IncidentsService {
       loaiDonVu,
       benVu,
       reporter,
+      capDoToiPham,
       tinhTrangHoSo,
       tinhTrangThoiHieu,
       canBoNhapId,
@@ -577,6 +708,7 @@ export class IncidentsService {
     if (unitId) where.unitId = unitId;
     if (loaiDonVu) where.loaiDonVu = loaiDonVu;
     if (benVu) where.benVu = benVu;
+    if (capDoToiPham) where.capDoToiPham = capDoToiPham;
     // Người tố giác: schema KHÔNG có cột TÊN, chỉ CCCD/SĐT → tra theo hai cột đó.
     if (reporter) {
       // AND lồng OR, KHÔNG gộp vào `where.OR` sẵn có: `search` cũng dùng OR, gộp chung sẽ
@@ -772,7 +904,11 @@ export class IncidentsService {
    * only, never by exports or prints.
    */
   private async checkRecordOrStepAccess(
-    record: { id: string; investigatorId?: string | null; assignedTeamId?: string | null },
+    record: {
+      id: string;
+      investigatorId?: string | null;
+      assignedTeamId?: string | null;
+    },
     dataScope: DataScope | null | undefined,
     stepReaderId?: string,
   ): Promise<boolean> {
@@ -780,7 +916,12 @@ export class IncidentsService {
       this.checkRecordInScope(record, dataScope);
       return false;
     } catch (error) {
-      if (error instanceof ForbiddenException && stepReaderId && (await this.stepAccess?.mayOpen('INCIDENT', record.id, stepReaderId))) return true;
+      if (
+        error instanceof ForbiddenException &&
+        stepReaderId &&
+        (await this.stepAccess?.mayOpen('INCIDENT', record.id, stepReaderId))
+      )
+        return true;
       throw error;
     }
   }
@@ -910,7 +1051,24 @@ export class IncidentsService {
     };
   }
 
-  async getById(id: string, dataScope?: DataScope | null, stepReaderId?: string) {
+  /** Why this incident offers no restoration (BR-32), asked before the cells of one are typed. */
+  async stayRestoreBlock(
+    id: string,
+    dataScope: DataScope | null | undefined,
+    actorId: string,
+  ) {
+    await this.getById(id, dataScope, actorId);
+    const restoreBlock = await recordRestoreBlock(this.prisma, actorId, {
+      incidentId: id,
+    });
+    return { success: true, data: { restoreBlock } };
+  }
+
+  async getById(
+    id: string,
+    dataScope?: DataScope | null,
+    stepReaderId?: string,
+  ) {
     const record = await this.prisma.incident.findFirst({
       where: { id, deletedAt: null },
       include: {
@@ -960,15 +1118,80 @@ export class IncidentsService {
       throw new NotFoundException(`Vụ việc không tồn tại (id: ${id})`);
     }
 
-    const viaStep = await this.checkRecordOrStepAccess(record, dataScope, stepReaderId);
+    const viaStep = await this.checkRecordOrStepAccess(
+      record,
+      dataScope,
+      stepReaderId,
+    );
     // Opened only because a step names the reader's unit: the record, without its petitions, history and links.
-    const shown = viaStep ? withoutKeys(record, STEP_ONLY_WITHHELD.INCIDENT) : record;
+    const shown = viaStep
+      ? withoutKeys(record, STEP_ONLY_WITHHELD.INCIDENT)
+      : record;
 
     return {
       success: true,
       // Giao diện ẩn nút ghi khi false — cùng luật với checkWriteScope (máy chủ vẫn chặn ghi như cũ).
       data: { ...shown, quyenGhi: this.coQuyenGhi(record, dataScope) },
     };
+  }
+
+  // ─────────────────────────────────────────────
+  // CREATE FROM A REGISTER ENTRY (BR-17)
+  // ─────────────────────────────────────────────
+  /**
+   * "Tạo hồ sơ mới" of the suspension register (BR-17): the incident an entry that has none is restored through, created
+   * in Tạm đình chỉ in the caller's transaction, with the next code of the incident counter and the entry's data
+   * filled in. The register attaches the entry and restores it before the transaction ends, so the incident is never
+   * left in the phase without its entry. It never passes through a request body.
+   */
+  async createForStayEntry(
+    tx: Prisma.TransactionClient,
+    seed: {
+      name: string;
+      description: string | null;
+      severity: Prisma.IncidentUncheckedCreateInput['capDoToiPham'];
+      occurredOn: Date | null;
+      receivedOn: Date | null;
+      crimeId: string | null;
+      assignedTeamId: string | null;
+      investigatorId: string | null;
+      decisionNumber: string | null;
+      decisionDate: Date | null;
+    },
+    actorId: string,
+  ): Promise<{ id: string; code: string }> {
+    const committed = await this.docNums.commitWithTx(
+      'INCIDENT',
+      { userId: actorId },
+      tx,
+    );
+    const created = await tx.incident.create({
+      data: {
+        code: committed.number,
+        name: seed.name,
+        description: seed.description,
+        status: IncidentStatus.TAM_DINH_CHI,
+        capDoToiPham: seed.severity,
+        ngayXayRa: seed.occurredOn,
+        ngayTiepNhanNguonTin: seed.receivedOn,
+        // The day the list and the reports of incidents read.
+        ngayDeXuat: seed.receivedOn,
+        crimeChinhId: seed.crimeId,
+        assignedTeamId: seed.assignedTeamId,
+        investigatorId: seed.investigatorId,
+        createdById: actorId,
+        canBoNhapId: actorId,
+        soQuyetDinhTamDinhChiVV: seed.decisionNumber,
+        ngayTamDinhChiVV: seed.decisionDate,
+      },
+      select: { id: true, code: true },
+    });
+    await tx.documentNumberLog.update({
+      where: { id: committed.logId },
+      data: { documentId: created.id },
+    });
+    await this.processingOutbox?.enqueue(tx, 'INCIDENT', created.id, 'CREATED');
+    return created;
   }
 
   // ─────────────────────────────────────────────
@@ -1037,7 +1260,7 @@ export class IncidentsService {
         idNumber: dto.cmndNguoiToGiac,
         phone: dto.sdtNguoiToGiac,
         content: dto.description,
-        date: dto.ngayDeXuat ?? dto.fromDate,
+        date: dto.ngayDeXuat ?? dto.fromDate ?? dto.ngayXayRa,
         location: dto.diaChiXayRa,
       },
       undefined,
@@ -1075,6 +1298,16 @@ export class IncidentsService {
         throw new BadRequestException('Từ ngày không được lớn hơn Đến ngày');
       }
     }
+
+    const occurredOn = dto.ngayXayRa ? new Date(dto.ngayXayRa) : null;
+    this.assertOffenceDateSane(
+      occurredOn,
+      dto.ngayTiepNhanNguonTin ? new Date(dto.ngayTiepNhanNguonTin) : null,
+    );
+    this.assertOccurredNotAfterDetected(
+      occurredOn,
+      dto.toDate ? new Date(dto.toDate) : null,
+    );
 
     if (dto.investigatorId) {
       const user = await this.prisma.user.findUnique({
@@ -1164,6 +1397,8 @@ export class IncidentsService {
               lyDoTamDinhChiVuViec: dto.lyDoTamDinhChiVuViec, // PR-8 multi
               lyDoTamDinhChiText: dto.lyDoTamDinhChiText ?? dto.lyDoTamDinhChi,
               diaChiXayRa: dto.diaChiXayRa,
+              capDoToiPham: dto.capDoToiPham,
+              ngayXayRa: dto.ngayXayRa ? new Date(dto.ngayXayRa) : undefined,
               sdtNguoiToGiac: dto.sdtNguoiToGiac,
               diaChiNguoiToGiac: dto.diaChiNguoiToGiac,
               cmndNguoiToGiac: dto.cmndNguoiToGiac,
@@ -1264,7 +1499,12 @@ export class IncidentsService {
             data: { documentId: rec.id },
           });
           // One outbox row in the same transaction: the flow is applied after the record is saved, never inside it.
-          await this.processingOutbox?.enqueue(tx, 'INCIDENT', rec.id, 'CREATED');
+          await this.processingOutbox?.enqueue(
+            tx,
+            'INCIDENT',
+            rec.id,
+            'CREATED',
+          );
           // Same transaction as the record: saved together with its link to the scans it was filled from, or not at all.
           await this.ocrBinder?.bindIfRequested(tx, dto, {
             entity: 'INCIDENT',
@@ -1371,14 +1611,52 @@ export class IncidentsService {
       dto.acknowledgedDuplicateIds,
     );
 
-    const fromDate = dto.fromDate ?? existing.fromDate?.toISOString();
-    const toDate = dto.toDate ?? existing.toDate?.toISOString();
-    if (fromDate && toDate) {
-      if (new Date(fromDate) > new Date(toDate)) {
-        throw new BadRequestException('Từ ngày không được lớn hơn Đến ngày');
+    // The form no longer sends `fromDate` (the offence date is `ngayXayRa`); a client that still does is judged as before.
+    if (dto.fromDate !== undefined) {
+      const fromDate = dto.fromDate ?? existing.fromDate?.toISOString();
+      const toDate = dto.toDate ?? existing.toDate?.toISOString();
+      if (fromDate && toDate) {
+        if (new Date(fromDate) > new Date(toDate)) {
+          throw new BadRequestException('Từ ngày không được lớn hơn Đến ngày');
+        }
       }
     }
 
+    // The offence date against the receipt date and the detection date is judged only when THIS save changes one of
+    // the dates. The form sends every date on every save, so "sent" is not "changed": a row saved with an old, already
+    // inconsistent pair is not refused for what the person did not touch.
+    const occurredChanged = offenceDayChanged(
+      dto.ngayXayRa,
+      existing.ngayXayRa,
+    );
+    const receiptChanged = offenceDayChanged(
+      dto.ngayTiepNhanNguonTin,
+      existing.ngayTiepNhanNguonTin,
+    );
+    const detectedChanged = offenceDayChanged(dto.toDate, existing.toDate);
+    const dayAfterSave = (
+      incoming: string | null | undefined,
+      stored: Date | null,
+    ) =>
+      incoming === undefined ? stored : incoming ? new Date(incoming) : null;
+    const occurredAfterSave = dayAfterSave(dto.ngayXayRa, existing.ngayXayRa);
+    if (occurredChanged || receiptChanged) {
+      this.assertOffenceDateSane(
+        occurredAfterSave,
+        dayAfterSave(dto.ngayTiepNhanNguonTin, existing.ngayTiepNhanNguonTin),
+      );
+    }
+    if (occurredChanged || detectedChanged) {
+      this.assertOccurredNotAfterDetected(
+        occurredAfterSave,
+        dayAfterSave(dto.toDate, existing.toDate),
+      );
+    }
+
+    // The columns the register writes (decision, reasons, basis, restoration, limitation, review: K-02, BR-21) are not
+    // on these lists: a body that still carries them is accepted and they are left as the register keeps them
+    // (AC-115, BR-40). The limitation date follows the ACTIVE entry through `syncFromParent` below when a shared value
+    // changes (BR-34); it is never taken from the form, with or without an entry (AC-R06: the cell is read-only).
     const updateData: Record<string, unknown> = {};
     const fields = [
       'name',
@@ -1403,27 +1681,20 @@ export class IncidentsService {
       'canCuKhoiToCode',
       'soQuyetDinh',
       'lyDoKhongKhoiTo',
-      'lyDoTamDinhChiText',
       'diaChiXayRa',
+      'capDoToiPham',
       'sdtNguoiToGiac',
       'diaChiNguoiToGiac',
       'cmndNguoiToGiac',
-      // ── TĐC VuViec fields ──────────────────────────────────────────────────
-      'lyDoTamDinhChiVuViec',
       'laCongNgheCaoVV',
-      'daRaSoatVV',
-      'ketQuaPhucHoiVuViec',
       // ── Field-parity hệ thống cũ (giai đoạn nguồn tin) ──
       'soQDPhanCongNguonTin',
       'canCuKhongKhoiTo',
-      'canCuTamDinhChi',
       'phanLoaiDanSuText',
       // ── Field-parity TĐC tracking + tiến độ khắc phục ──
       'tienDoKhacPhucTDC',
       'tdcKhacPhucLyDoBienPhap',
       'tdcKhacPhucBienBan',
-      'soQuyetDinhTamDinhChiVV',
-      'soQuyetDinhPhucHoiVV',
       // PR-6 — QĐ không khởi tố riêng + cờ tạm dừng
       'soQDKhongKhoiTo',
       'xacDinhVuViecTamDung',
@@ -1466,10 +1737,8 @@ export class IncidentsService {
       'ngayDeXuat',
       'ngayQuyetDinh',
       'ngayQDPhanCongNguonTin',
-      'ngayTamDinhChiVV',
-      'ngayPhucHoiVV',
-      'ngayHetThoiHieuVV',
       'ngayQDKhongKhoiTo',
+      'ngayXayRa',
       // Field-parity đầy đủ — mốc ngày intake hệ cũ
       'ngayTiepNhanNguonTin',
       'ngayVietDon',
@@ -1498,13 +1767,6 @@ export class IncidentsService {
       updateData.ngayVietDonChu = dto.ngayVietDonChu?.trim() || null;
     }
 
-    // Alias: form gửi `lyDoTamDinhChi` → cột `lyDoTamDinhChiText` (mirror create ~422).
-    // Trước đây update whitelist chỉ có lyDoTamDinhChiText → giá trị bị drop thầm khi EDIT.
-    const lyDoTDC = dto.lyDoTamDinhChiText ?? dto.lyDoTamDinhChi;
-    if (lyDoTDC !== undefined) {
-      updateData.lyDoTamDinhChiText = lyDoTDC;
-    }
-
     // MERGE metadata (dynamic legacy fields): giữ field cũ + ghi đè field sửa (an toàn data).
     if (dto.metadata !== undefined) {
       updateData.metadata = {
@@ -1527,44 +1789,48 @@ export class IncidentsService {
       delete updateData.deadline;
 
     // v0.30: INCIDENT_UPDATED via wrapUpdate — full before/after snapshot for inline diff.
+    // One transaction with the register: an ACTIVE entry shares the classification, the days and the limitation date
+    // with the incident, and follows this edit (BR-34).
     let record: IncidentWithInvestigator;
     try {
-      record = (await this.audit.wrapUpdate({
-        fetchFn: () =>
-          this.prisma.incident.findUnique({
-            where: { id },
-            include: {
-              investigator: {
-                select: {
-                  id: true,
-                  firstName: true,
-                  lastName: true,
-                  username: true,
-                },
-              },
+      record = await this.prisma.$transaction(async (tx) => {
+        const saved = (await this.audit.wrapUpdate({
+          fetchFn: () =>
+            tx.incident.findUnique({
+              where: { id },
+              include: WITH_INVESTIGATOR,
+            }),
+          updateFn: () =>
+            tx.incident.update({
+              where: this.guardedWrite(existing, dto.expectedUpdatedAt),
+              data: updateData,
+              include: WITH_INVESTIGATOR,
+            }),
+          action: 'INCIDENT_UPDATED',
+          subject: 'Incident',
+          subjectId: id,
+          userId: actorId,
+          meta: { ipAddress: meta?.ipAddress, userAgent: meta?.userAgent },
+          tx,
+        })) as IncidentWithInvestigator;
+        const limitationWritten =
+          writesSharedValue(StayRecordKind.INCIDENT, updateData, existing) &&
+          (await this.limitation.syncFromParent(
+            tx,
+            { kind: StayRecordKind.INCIDENT, id },
+            {
+              id: actorId,
+              ipAddress: meta?.ipAddress,
+              userAgent: meta?.userAgent,
             },
-          }),
-        updateFn: () =>
-          this.prisma.incident.update({
-            where: this.guardedWrite(existing, dto.expectedUpdatedAt),
-            data: updateData,
-            include: {
-              investigator: {
-                select: {
-                  id: true,
-                  firstName: true,
-                  lastName: true,
-                  username: true,
-                },
-              },
-            },
-          }),
-        action: 'INCIDENT_UPDATED',
-        subject: 'Incident',
-        subjectId: id,
-        userId: actorId,
-        meta: { ipAddress: meta?.ipAddress, userAgent: meta?.userAgent },
-      })) as IncidentWithInvestigator;
+          ));
+        return limitationWritten
+          ? ((await tx.incident.findUniqueOrThrow({
+              where: { id },
+              include: WITH_INVESTIGATOR,
+            })) as IncidentWithInvestigator)
+          : saved;
+      });
     } catch (e) {
       if ((e as { code?: string })?.code === 'P2025') {
         throw new ConflictException(
@@ -1573,6 +1839,8 @@ export class IncidentsService {
       }
       throw e;
     }
+    // The entry in force may have followed this edit: its bell rings at once (L9.1).
+    await this.stayAlerts?.runAfterRecordCommand({ incidentId: id });
 
     if (reviewedDuplicateIds.length > 0) {
       await this.audit.log({
@@ -1591,6 +1859,41 @@ export class IncidentsService {
       data: record,
       message: 'Cập nhật vụ việc thành công',
     };
+  }
+
+  /**
+   * The offence did not happen after the incident was received (AC-79: the register's own rule, one function for the
+   * same pair) and not after today. The rules compare days as "YYYY-MM-DD" text, which orders right only from year 1000
+   * (the text is not zero-padded): a legacy date older than that is left out, not misjudged.
+   */
+  private assertOffenceDateSane(
+    occurredOn: Date | null,
+    receivedOn: Date | null,
+  ): void {
+    if (!occurredOn || occurredOn.getUTCFullYear() < 1000) return;
+    const today = new Date();
+    const receipt =
+      receivedOn && receivedOn.getUTCFullYear() >= 1000 ? receivedOn : null;
+    assertSanity({ occurredOn, receivedOn: receipt }, { today });
+    assertOccurredNotFuture(occurredOn, today);
+  }
+
+  /**
+   * The offence date is not after the detection date ("Ngày phát hiện"): the check the form's "Từ ngày ≤ Đến ngày" was.
+   * Compared as calendar days in Việt Nam by the rule, and (as above) not for a legacy year under 1000.
+   */
+  private assertOccurredNotAfterDetected(
+    occurredOn: Date | null,
+    detectedOn: Date | null,
+  ): void {
+    if (
+      !occurredOn ||
+      !detectedOn ||
+      occurredOn.getUTCFullYear() < 1000 ||
+      detectedOn.getUTCFullYear() < 1000
+    )
+      return;
+    assertOccurredNotAfterDetected(occurredOn, detectedOn);
   }
 
   async updateResult(
@@ -1670,6 +1973,15 @@ export class IncidentsService {
     if (!existing) {
       throw new NotFoundException(`Vụ việc không tồn tại (id: ${id})`);
     }
+
+    // 1b. A record with an entry in force in a stay register is not deleted (BR-36, AC-103): the answer leads to the entry,
+    // where the status rule below would only say that the record has moved on.
+    await assertNoActiveStayEntry(
+      this.prisma,
+      StayRecordKind.INCIDENT,
+      id,
+      actorId,
+    );
 
     // 2. Status check — only TIEP_NHAN can be deleted
     if (existing.status !== IncidentStatus.TIEP_NHAN) {
@@ -1851,6 +2163,19 @@ export class IncidentsService {
     }
     const allowed = VALID_TRANSITIONS[existing.status] ?? [];
     if (!allowed.includes(dto.status)) {
+      // A suspension racing another one: the register's door names what happened (the incident changed since the
+      // person read it, or it already has its entry) before the transition table would refuse it generically (AC-25).
+      if (
+        dto.status === IncidentStatus.TAM_DINH_CHI &&
+        (await this.suspensionRaced(existing, dto))
+      )
+        return this.suspendThroughRegister(
+          existing,
+          dto,
+          actorId,
+          meta,
+          dataScope,
+        );
       throw new BadRequestException(
         `Không thể chuyển từ trạng thái ${existing.status} sang ${dto.status}`,
       );
@@ -1864,56 +2189,41 @@ export class IncidentsService {
       );
     }
 
-    const decisionSpecs = {
-      [IncidentStatus.DA_PHAN_CONG]: {
-        number: 'soQDPhanCongNguonTin',
-        date: 'ngayQDPhanCongNguonTin',
-      },
-      [IncidentStatus.KHONG_KHOI_TO]: {
-        number: 'soQDKhongKhoiTo',
-        date: 'ngayQDKhongKhoiTo',
-      },
-      [IncidentStatus.TAM_DINH_CHI]: {
-        number: 'soQuyetDinhTamDinhChiVV',
-        date: 'ngayTamDinhChiVV',
-      },
-      [IncidentStatus.PHUC_HOI_NGUON_TIN]: {
-        number: 'soQuyetDinhPhucHoiVV',
-        date: 'ngayPhucHoiVV',
-      },
-    } as const;
-    const spec = decisionSpecs[dto.status as keyof typeof decisionSpecs];
-    const decisionData: Prisma.IncidentUpdateInput = {};
-    if (spec) {
-      const number = dto.decisionNumber ?? existing[spec.number];
-      const date =
-        dto.decisionDate !== undefined
-          ? new Date(dto.decisionDate)
-          : existing[spec.date];
-      if (
-        !number?.trim() ||
-        !date ||
-        !Number.isFinite(date.getTime()) ||
-        (dto.decisionDate !== undefined &&
-          (!/^\d{4}-\d{2}-\d{2}$/.test(dto.decisionDate) ||
-            !laNgayThat(dto.decisionDate)))
-      ) {
-        throw new BadRequestException(
-          'Bắt buộc số và ngày quyết định có thật cho nghiệp vụ này',
-        );
-      }
-      decisionData[spec.number] = number.trim();
-      decisionData[spec.date] = date;
-    }
-    if (dto.status === IncidentStatus.TAM_DINH_CHI) {
-      const reasons = dto.lyDoTamDinhChiVuViec ?? existing.lyDoTamDinhChiVuViec;
-      if (!reasons?.length)
-        throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
-      decisionData.lyDoTamDinhChiVuViec = reasons;
-      decisionData.canCuTamDinhChi = dto.canCu ?? existing.canCuTamDinhChi;
-    }
-    if (dto.status === IncidentStatus.KHONG_KHOI_TO)
-      decisionData.canCuKhongKhoiTo = dto.canCu ?? existing.canCuKhongKhoiTo;
+    // Into and out of Tạm đình chỉ only through the register's one door (BR-03, BR-31), whatever its switch (BR-26).
+    if (dto.status === IncidentStatus.TAM_DINH_CHI)
+      return this.suspendThroughRegister(
+        existing,
+        dto,
+        actorId,
+        meta,
+        dataScope,
+      );
+    if (dto.status === IncidentStatus.PHUC_HOI_NGUON_TIN)
+      return this.restoreThroughRegister(existing, dto, actorId, meta);
+    // The two expiry statuses end the suspension entry EXPIRED in the same transaction (L6.3, BR-12).
+    if (
+      dto.status === IncidentStatus.TDC_HET_THOI_HIEU ||
+      dto.status === IncidentStatus.TDC_HTH_KHONG_KT
+    )
+      return this.expireThroughRegister(existing, dto, actorId, meta);
+
+    // The decision of an assignment or of "không khởi tố", written with the status.
+    const assignment =
+      dto.status === IncidentStatus.DA_PHAN_CONG
+        ? legacyDecision(
+            dto,
+            existing.soQDPhanCongNguonTin,
+            existing.ngayQDPhanCongNguonTin,
+          )
+        : null;
+    const notProsecuted =
+      dto.status === IncidentStatus.KHONG_KHOI_TO
+        ? legacyDecision(
+            dto,
+            existing.soQDKhongKhoiTo,
+            existing.ngayQDKhongKhoiTo,
+          )
+        : null;
     let record: IncidentWithInvestigator;
     try {
       record = await this.prisma.$transaction(async (tx) => {
@@ -1921,7 +2231,15 @@ export class IncidentsService {
           where: this.guardedWrite(existing, dto.expectedUpdatedAt),
           data: {
             status: dto.status,
-            ...decisionData,
+            ...(assignment && {
+              soQDPhanCongNguonTin: assignment.number,
+              ngayQDPhanCongNguonTin: assignment.date,
+            }),
+            ...(notProsecuted && {
+              soQDKhongKhoiTo: notProsecuted.number,
+              ngayQDKhongKhoiTo: notProsecuted.date,
+              canCuKhongKhoiTo: dto.canCu ?? existing.canCuKhongKhoiTo,
+            }),
             // Đóng mốc giải quyết ngay tại đây. Báo cáo "đã giải quyết" đọc cột này, không đọc
             // `updatedAt` — nếu không đóng mốc thì hồ sơ giải quyết xong vẫn không vào kỳ nào.
             ...machMocGiaiQuyet(
@@ -1934,16 +2252,7 @@ export class IncidentsService {
               lyDoKhongKhoiTo: [dto.lyDoKhongKhoiTo],
             }),
           },
-          include: {
-            investigator: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                username: true,
-              },
-            },
-          },
+          include: WITH_INVESTIGATOR,
         });
         await tx.incidentStatusHistory.create({
           data: {
@@ -1964,14 +2273,24 @@ export class IncidentsService {
               from: existing.status,
               to: dto.status,
               note: dto.note,
-              ...(spec && {
+              ...(assignment && {
                 decision: {
-                  number: decisionData[spec.number] as string,
-                  date: (decisionData[spec.date] as Date).toISOString(),
+                  number: assignment.number,
+                  date: assignment.date.toISOString(),
                 },
                 beforeDecision: {
-                  number: existing[spec.number],
-                  date: existing[spec.date]?.toISOString(),
+                  number: existing.soQDPhanCongNguonTin,
+                  date: existing.ngayQDPhanCongNguonTin?.toISOString(),
+                },
+              }),
+              ...(notProsecuted && {
+                decision: {
+                  number: notProsecuted.number,
+                  date: notProsecuted.date.toISOString(),
+                },
+                beforeDecision: {
+                  number: existing.soQDKhongKhoiTo,
+                  date: existing.ngayQDKhongKhoiTo?.toISOString(),
                 },
               }),
             },
@@ -1998,6 +2317,311 @@ export class IncidentsService {
     };
   }
 
+  /**
+   * What the dialog S-10 offers for the custody of the entry (L1 step 2): the units the person may choose (the team
+   * holding the incident, the default, and every working team the person reaches by team for changing an entry of the
+   * suspension register), and the officers of those units with the investigator. Whatever the register's switch
+   * (BR-26); the person must be able to write the incident.
+   */
+  async suspensionChoices(id: string, dataScope?: DataScope | null) {
+    const existing = await this.prisma.incident.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, assignedTeamId: true, investigatorId: true },
+    });
+    if (!existing)
+      throw new NotFoundException(`Vụ việc không tồn tại (id: ${id})`);
+    this.checkWriteScope(existing, dataScope);
+    const teams = await this.prisma.team.findMany({
+      where: {
+        OR: [
+          { status: 'ACTIVE', wardId: null },
+          ...(existing.assignedTeamId ? [{ id: existing.assignedTeamId }] : []),
+        ],
+      },
+      select: { id: true, name: true },
+      orderBy: [{ level: 'asc' }, { order: 'asc' }, { name: 'asc' }],
+    });
+    const units = teams.filter(
+      (team) =>
+        team.id === existing.assignedTeamId ||
+        unitChoosable(team.id, dataScope, StayRegisterKind.SUSPENSION),
+    );
+    const officers = await this.prisma.user.findMany({
+      where: {
+        OR: [
+          {
+            isActive: true,
+            userTeams: { some: { teamId: { in: units.map((u) => u.id) } } },
+          },
+          ...(existing.investigatorId ? [{ id: existing.investigatorId }] : []),
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, username: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { username: 'asc' }],
+    });
+    return { units, officers };
+  }
+
+  /**
+   * Whether a suspension refused by the transition table was raced by another one: the stamp the person read is no
+   * longer the incident's, or the incident already has its ACTIVE entry. The door then names it (record changed,
+   * already in the register).
+   */
+  private async suspensionRaced(
+    existing: Incident,
+    dto: UpdateStatusDto,
+  ): Promise<boolean> {
+    if (
+      dto.expectedUpdatedAt !== undefined &&
+      new Date(dto.expectedUpdatedAt).getTime() !== existing.updatedAt.getTime()
+    )
+      return true;
+    const active = await this.prisma.stayEntry.count({
+      where: {
+        incidentId: existing.id,
+        register: StayRegisterKind.SUSPENSION,
+        status: StayEntryStatus.ACTIVE,
+      },
+    });
+    return active > 0;
+  }
+
+  /** The register's one door; built by the container always (no `@Optional`), so that BR-26 cannot be skipped. */
+  private get door(): StayRegisterService {
+    if (!this.stayRegister) {
+      throw new Error(
+        'IncidentsService was built without StayRegisterService: Tạm đình chỉ cannot be written without the register (BR-03)',
+      );
+    }
+    return this.stayRegister;
+  }
+
+  /**
+   * `PATCH /incidents/:id/status` to Tạm đình chỉ (L1, AC-R03): the legacy body still checked as before (decision
+   * number and date, reasons; the basis optional, F5), then the register's door opens the entry and writes the incident
+   * in one transaction. The fallback to the decision stored on the record holds only where the door takes it too: a
+   * record never suspended; after a suspension those columns hold the EARLIER decision, which is never inherited.
+   */
+  private async suspendThroughRegister(
+    existing: Incident,
+    dto: UpdateStatusDto,
+    actorId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+    dataScope?: DataScope | null,
+  ) {
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    // Checked before anything is opened; the door checks again under its lock what it owns.
+    const earlierEntries = await this.prisma.stayEntry.count({
+      where: {
+        incidentId: existing.id,
+        register: StayRegisterKind.SUSPENSION,
+      },
+    });
+    const stored =
+      existing.soLanTamDinhChiVV === 0 && earlierEntries === 0
+        ? existing
+        : null;
+    legacyDecision(
+      dto,
+      stored?.soQuyetDinhTamDinhChiVV ?? null,
+      stored?.ngayTamDinhChiVV ?? null,
+    );
+    const reasons =
+      dto.lyDoTamDinhChiVuViec ?? stored?.lyDoTamDinhChiVuViec ?? [];
+    if (reasons.length === 0)
+      throw new BadRequestException('Bắt buộc lý do tạm đình chỉ');
+    // The cells of the dialog S-10. The offence day is judged as an edit of the incident judges it, when it changes.
+    if (offenceDayChanged(dto.ngayXayRa, existing.ngayXayRa)) {
+      const occurredOn = dto.ngayXayRa ? new Date(dto.ngayXayRa) : null;
+      this.assertOffenceDateSane(occurredOn, existing.ngayTiepNhanNguonTin);
+      this.assertOccurredNotAfterDetected(occurredOn, existing.toDate);
+    }
+
+    const { record, entry, previousManualLimitation, recordLimitationBefore } =
+      await this.prisma.$transaction(async (tx) => {
+        const opened = await this.door.suspendIncident(
+          tx,
+          {
+            incidentId: existing.id,
+            expectedUpdatedAt: dto.expectedUpdatedAt,
+            decisionNumber: dto.decisionNumber,
+            decisionDate:
+              dto.decisionDate !== undefined
+                ? new Date(dto.decisionDate)
+                : undefined,
+            reasonCodes: dto.lyDoTamDinhChiVuViec,
+            legalBasisClause: dto.legalBasisClause ?? dto.canCu,
+            legalBasisContent: dto.legalBasisContent,
+            assignedTeamId: dto.assignedTeamId,
+            custodyOfficerId: dto.custodyOfficerId,
+            fileStatusId: dto.fileStatusId,
+            // The custody chosen, judged on the incident read under the door's lock.
+            assertCustody: (locked) =>
+              assertSuspensionCustodyInReach(locked, dto, dataScope),
+            severity: dto.capDoToiPham,
+            occurredOn:
+              dto.ngayXayRa === undefined
+                ? undefined
+                : dto.ngayXayRa
+                  ? new Date(dto.ngayXayRa)
+                  : null,
+            note: dto.note,
+          },
+          actor,
+        );
+        return {
+          entry: opened.entry,
+          // The limitation of this entry is the rule's; a date set by hand the time before is only suggested (AC-123).
+          previousManualLimitation:
+            await this.limitation.previousManualLimitation(tx, opened.entry),
+          recordLimitationBefore: opened.recordLimitationBefore,
+          record: await tx.incident.findUniqueOrThrow({
+            where: { id: existing.id },
+            include: WITH_INVESTIGATOR,
+          }),
+        };
+      });
+    // A new entry whose limitation may already be near or past its end (L9.1).
+    await this.stayAlerts?.runAfterCommand([entry.id]);
+    return {
+      success: true,
+      data: record,
+      stayEntry: {
+        id: entry.id,
+        code: entry.code,
+        previousManualLimitation,
+        // The date typed on the incident before this opening replaced it (AC-30): suggested, never filled in.
+        previousRecordLimitation: previousRecordLimitation(
+          recordLimitationBefore,
+          entry,
+        ),
+      },
+      message: 'Cập nhật trạng thái thành công',
+    };
+  }
+
+  /**
+   * `PATCH /incidents/:id/status` to Phục hồi nguồn tin, taken as a restoration (BR-31, AC-R03, AC-101): the decision
+   * number and date checked as before: the request's, else the ones stored, but only on a record never restored before
+   * (after a restoration those columns hold the EARLIER decision, which is never inherited, as for a suspension). The
+   * door opens a legacy entry when the incident has none (after reading its rule and locking the incident), closes it
+   * and sends the incident back to its status before, through the marker. The basis may be left out (it stays empty).
+   * The status before unknown: the one chosen in the request, else the door's default for the legacy route.
+   */
+  private async restoreThroughRegister(
+    existing: Incident,
+    dto: UpdateStatusDto,
+    actorId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const earlierRestorations = await this.prisma.stayEntry.count({
+      where: {
+        incidentId: existing.id,
+        register: StayRegisterKind.SUSPENSION,
+        status: StayEntryStatus.RESTORED,
+      },
+    });
+    const stored =
+      existing.soLanTamDinhChiVV <= 1 && earlierRestorations === 0
+        ? existing
+        : null;
+    const decision = legacyDecision(
+      dto,
+      stored?.soQuyetDinhPhucHoiVV ?? null,
+      stored?.ngayPhucHoiVV ?? null,
+    );
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    const { record, entry } = await this.prisma.$transaction(async (tx) => {
+      const restored = await this.door.restoreIncident(
+        tx,
+        {
+          incidentId: existing.id,
+          expectedUpdatedAt: dto.expectedUpdatedAt,
+          restoreDecisionNumber: decision.number,
+          restoreDecisionDate: decision.date,
+          restoreBasis: dto.restoreBasis ?? dto.canCu,
+          restoreResult: dto.restoreResult,
+          chosenStatus: dto.restoreTargetStatus,
+          basisOptional: true,
+          openLegacyWhenMissing: true,
+          defaultTargetByInvestigator: true,
+          note: dto.note,
+        },
+        actor,
+      );
+      return {
+        entry: restored.entry,
+        record: await tx.incident.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: WITH_INVESTIGATOR,
+        }),
+      };
+    });
+    return {
+      success: true,
+      data: record,
+      stayEntry: { id: entry.id, code: entry.code },
+      message: 'Cập nhật trạng thái thành công',
+    };
+  }
+
+  /**
+   * `PATCH /incidents/:id/status` to `TDC_HET_THOI_HIEU` or `TDC_HTH_KHONG_KT`, taken as the recording of the expiry (L6.3,
+   * BR-12, AC-41): only once the limitation has run out, or cannot be computed and a reason is given (`canCu`, else
+   * `note`); the number and the date of the decision are required. The door opens a legacy entry when the incident has
+   * none, ends the entry EXPIRED and moves the incident, in one transaction.
+   */
+  private async expireThroughRegister(
+    existing: Incident,
+    dto: UpdateStatusDto,
+    actorId: string,
+    meta?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const decision = legacyDecision(dto, null, null);
+    const actor = {
+      id: actorId,
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+    };
+    const { record, entry } = await this.prisma.$transaction(async (tx) => {
+      const recorded = await this.door.recordExpiryForIncident(
+        tx,
+        {
+          incidentId: existing.id,
+          expectedUpdatedAt: dto.expectedUpdatedAt,
+          decisionNumber: decision.number,
+          decisionDate: decision.date,
+          result: dto.status,
+          reason: dto.canCu ?? dto.note,
+          openLegacyWhenMissing: true,
+          note: dto.note,
+        },
+        actor,
+      );
+      return {
+        entry: recorded.entry,
+        record: await tx.incident.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: WITH_INVESTIGATOR,
+        }),
+      };
+    });
+    return {
+      success: true,
+      data: record,
+      stayEntry: { id: entry.id, code: entry.code },
+      message: 'Cập nhật trạng thái thành công',
+    };
+  }
+
   // ─────────────────────────────────────────────
   // EXTEND DEADLINE (Điều 147 khoản 2-3 BLTTHS 2015)
   // ─────────────────────────────────────────────
@@ -2015,7 +2639,12 @@ export class IncidentsService {
     this.checkWriteScope(incident, dataScope);
     this.checkReceivedForBusiness(incident);
     // The extension of a record whose flow keeps the deadline happens on the step, not here.
-    await assertExtensionNotManaged(this.deadlineWriter, this.prisma, 'INCIDENT', id);
+    await assertExtensionNotManaged(
+      this.deadlineWriter,
+      this.prisma,
+      'INCIDENT',
+      id,
+    );
 
     // Max-extensions: use snapshot taken at incident creation (frozen). Falls
     // back to current active rule for incidents created before the migration
@@ -2457,6 +3086,10 @@ export class IncidentsService {
         dto.deadline ? new Date(dto.deadline) : undefined,
       )) === 'WRITE' && !!dto.deadline;
 
+    // A suspended incident keeps its status (AC-R12); the write is guarded on the status read, so a concurrent change
+    // of status is a conflict, never undone.
+    const toVerification =
+      !!dto.investigatorId && assignmentMovesToVerification(existing.status);
     let record: IncidentWithInvestigator;
     try {
       record = await this.prisma.incident.update({
@@ -2467,7 +3100,7 @@ export class IncidentsService {
             ? { investigatorId: dto.investigatorId }
             : {}),
           ...(writeDeadline ? { deadline: new Date(dto.deadline!) } : {}),
-          status: dto.investigatorId
+          status: toVerification
             ? IncidentStatus.DANG_XAC_MINH
             : existing.status,
           // Phân công cho điều tra viên là MỞ LẠI hồ sơ. Vụ việc đã kết thúc mà được phân
@@ -2476,7 +3109,7 @@ export class IncidentsService {
           ...machMocGiaiQuyet(
             'incident',
             existing.status,
-            dto.investigatorId ? IncidentStatus.DANG_XAC_MINH : existing.status,
+            toVerification ? IncidentStatus.DANG_XAC_MINH : existing.status,
             existing.ngayGiaiQuyet,
           ),
         },
@@ -2672,7 +3305,12 @@ export class IncidentsService {
             where: { id: caseCodeLogId },
             data: { documentId: caseRecord.id },
           });
-          await this.processingOutbox?.enqueue(tx, 'CASE', caseRecord.id, 'CONVERTED');
+          await this.processingOutbox?.enqueue(
+            tx,
+            'CASE',
+            caseRecord.id,
+            'CONVERTED',
+          );
 
           await tx.incident.update({
             where: {

@@ -6,6 +6,7 @@ import {
   preciseConditions,
   NOTHING,
   TEAM_BOUND_SUBJECTS,
+  TEAM_REQUIRED_SUBJECTS,
   teamBound,
   type PreciseScope,
   type RecordSubject,
@@ -43,11 +44,23 @@ export type ThaoTacPhamVi = 'read' | 'write' | 'assign';
  * one of them: a dispatcher of PC02 reads and assigns petitions, incidents and cases across units, but which ward
  * requests a person of PC02 sees is decided by the permissions for those requests alone.
  */
-const DISPATCH_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['Case', 'Incident', 'Petition']);
+const DISPATCH_SUBJECTS: ReadonlySet<RecordSubject> = new Set<RecordSubject>([
+  'Case',
+  'Incident',
+  'Petition',
+]);
 
 /** Điều phối viên được bỏ qua phạm vi ở thao tác này không (helpers of the old subjects pass no subject). */
-function dieuPhoiBoQua(scope: DataScope, op: ThaoTacPhamVi, subject?: RecordSubject): boolean {
-  return !!scope.canDispatch && op !== 'write' && (subject === undefined || DISPATCH_SUBJECTS.has(subject));
+function dieuPhoiBoQua(
+  scope: DataScope,
+  op: ThaoTacPhamVi,
+  subject?: RecordSubject,
+): boolean {
+  return (
+    !!scope.canDispatch &&
+    op !== 'write' &&
+    (subject === undefined || DISPATCH_SUBJECTS.has(subject))
+  );
 }
 
 /**
@@ -68,20 +81,29 @@ function phamViTheoThaoTac(
 }
 
 /** Reading uses the read scope; changing and assigning use the write scope. */
-const preciseOp = (op: ThaoTacPhamVi): 'read' | 'write' => (op === 'read' ? 'read' : 'write');
+const preciseOp = (op: ThaoTacPhamVi): 'read' | 'write' =>
+  op === 'read' ? 'read' : 'write';
 
 /**
  * The precise scopes to apply for a Case/Incident helper. Callers say which subject the records are; one that does
  * not is held to BOTH (a record must be within the Case scope and the Incident scope): never wider than either.
  */
-function preciseFor(scope: DataScope, op: ThaoTacPhamVi, subject: RecordSubject | undefined): PreciseScope[] {
+function preciseFor(
+  scope: DataScope,
+  op: ThaoTacPhamVi,
+  subject: RecordSubject | undefined,
+): PreciseScope[] {
   const subjects = scope.precise!.subjects;
   const which: RecordSubject[] = subject ? [subject] : ['Case', 'Incident'];
   return which.map((s) => subjects[s][preciseOp(op)]);
 }
 
 /** The where-clause of precise scopes: every one of them must allow the record. */
-function preciseFilter(scopes: PreciseScope[], userId: string, ownerField: string): Record<string, unknown> | null {
+function preciseFilter(
+  scopes: PreciseScope[],
+  userId: string,
+  ownerField: string,
+): Record<string, unknown> | null {
   const parts: Record<string, unknown>[] = [];
   for (const scope of scopes) {
     const conditions = preciseConditions(scope, userId, ownerField);
@@ -108,7 +130,12 @@ export function buildScopeFilter(
   // null scope = admin, no filtering
   if (scope === null || scope === undefined) return null;
   if (dieuPhoiBoQua(scope, op)) return null;
-  if (scope.precise) return preciseFilter(preciseFor(scope, op, subject), scope.precise.userId, 'investigatorId');
+  if (scope.precise)
+    return preciseFilter(
+      preciseFor(scope, op, subject),
+      scope.precise.userId,
+      'investigatorId',
+    );
 
   const conditions: Record<string, unknown>[] = [];
   const { teamIds, userIds } = phamViTheoThaoTac(scope, op);
@@ -146,7 +173,11 @@ export function buildPetitionScopeFilter(
   if (scope === null || scope === undefined) return null;
   if (dieuPhoiBoQua(scope, op)) return null;
   if (scope.precise) {
-    return preciseFilter([scope.precise.subjects.Petition[preciseOp(op)]], scope.precise.userId, 'enteredById');
+    return preciseFilter(
+      [scope.precise.subjects.Petition[preciseOp(op)]],
+      scope.precise.userId,
+      'enteredById',
+    );
   }
 
   const conditions: Record<string, unknown>[] = [];
@@ -210,8 +241,16 @@ export function assertParentInScope(
   }
   if (scope.precise) {
     const { userId } = scope.precise;
-    const record = { assignedTeamId: parent.assignedTeamId, ownerId: parent.investigatorId };
-    if (preciseFor(scope, operation, subject).every((p) => preciseAllows(p, userId, record))) return;
+    const record = {
+      assignedTeamId: parent.assignedTeamId,
+      ownerId: parent.investigatorId,
+    };
+    if (
+      preciseFor(scope, operation, subject).every((p) =>
+        preciseAllows(p, userId, record),
+      )
+    )
+      return;
     recordDenial('parent');
     throw new ForbiddenException(
       operation === 'write'
@@ -269,10 +308,14 @@ export function assertPetitionParentInScope(
     );
   }
   if (scope.precise) {
-    const allowed = preciseAllows(scope.precise.subjects.Petition[operation], scope.precise.userId, {
-      assignedTeamId: parent.assignedTeamId,
-      ownerId: parent.enteredById,
-    });
+    const allowed = preciseAllows(
+      scope.precise.subjects.Petition[operation],
+      scope.precise.userId,
+      {
+        assignedTeamId: parent.assignedTeamId,
+        ownerId: parent.enteredById,
+      },
+    );
     if (allowed) return;
     recordDenial('petition-parent');
     throw new ForbiddenException(
@@ -326,7 +369,14 @@ export function assertCreatorInScope(
   if (scope.precise) {
     // These records (exchanges, guidance, a delegation or proposal with no case) hang off case work: they are
     // reached as far as the person reaches cases.
-    if (preciseAllowsCreator(scope.precise.subjects.Case[operation], scope.precise.userId, createdById)) return;
+    if (
+      preciseAllowsCreator(
+        scope.precise.subjects.Case[operation],
+        scope.precise.userId,
+        createdById,
+      )
+    )
+      return;
     recordDenial('creator');
     throw new ForbiddenException(
       operation === 'write'
@@ -358,21 +408,53 @@ export function assertCreatorInScope(
  */
 export function assertSourceInScope(
   source:
-    | { kind: 'Incident'; assignedTeamId?: string | null; investigatorId?: string | null }
-    | { kind: 'Petition'; assignedTeamId?: string | null; assignedToId?: string | null; enteredById?: string | null },
+    | {
+        kind: 'Incident';
+        assignedTeamId?: string | null;
+        investigatorId?: string | null;
+      }
+    | {
+        kind: 'Petition';
+        assignedTeamId?: string | null;
+        assignedToId?: string | null;
+        enteredById?: string | null;
+      },
   scope: DataScope | null | undefined,
   operation: 'read' | 'write' = 'read',
 ): void {
   if (source.kind === 'Petition') {
     if (scope?.precise) {
-      assertPetitionParentInScope({ assignedTeamId: source.assignedTeamId, enteredById: source.enteredById }, scope, operation);
+      assertPetitionParentInScope(
+        {
+          assignedTeamId: source.assignedTeamId,
+          enteredById: source.enteredById,
+        },
+        scope,
+        operation,
+      );
       return;
     }
     // Legacy rule, unchanged: the lists decide, and they are the same for every subject.
-    assertParentInScope({ assignedTeamId: source.assignedTeamId, investigatorId: source.assignedToId }, scope, operation, 'Incident');
+    assertParentInScope(
+      {
+        assignedTeamId: source.assignedTeamId,
+        investigatorId: source.assignedToId,
+      },
+      scope,
+      operation,
+      'Incident',
+    );
     return;
   }
-  assertParentInScope({ assignedTeamId: source.assignedTeamId, investigatorId: source.investigatorId }, scope, operation, 'Incident');
+  assertParentInScope(
+    {
+      assignedTeamId: source.assignedTeamId,
+      investigatorId: source.investigatorId,
+    },
+    scope,
+    operation,
+    'Incident',
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -382,24 +464,66 @@ export function assertSourceInScope(
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The precise scope of `subject` for reading or changing, as the record helpers must apply it: a team-bound subject
- * (`TEAM_BOUND_SUBJECTS`) without its reach through people. Every helper below reads a subject's scope through here.
+ * A precise scope of `subject` as the record helpers must apply it: a team-bound subject (`TEAM_BOUND_SUBJECTS`)
+ * without its reach through people, a team-required subject (`TEAM_REQUIRED_SUBJECTS`) without the unassigned records.
  */
-function subjectScope(scope: DataScope, subject: RecordSubject, op: 'read' | 'write'): PreciseScope {
-  const raw = scope.precise!.subjects[subject][op];
-  return TEAM_BOUND_SUBJECTS.has(subject) ? teamBound(raw) : raw;
+function shaped(subject: RecordSubject, raw: PreciseScope): PreciseScope {
+  const bound = TEAM_BOUND_SUBJECTS.has(subject) ? teamBound(raw) : raw;
+  if (!TEAM_REQUIRED_SUBJECTS.has(subject) || !bound.tree) return bound;
+  return { ...bound, tree: { ...bound.tree, includeUnassigned: false } };
 }
 
+/** The precise scope of `subject` for reading or changing. Every helper below reads a subject's scope through here. */
+function subjectScope(
+  scope: DataScope,
+  subject: RecordSubject,
+  op: 'read' | 'write',
+): PreciseScope {
+  return shaped(subject, scope.precise!.subjects[subject][op]);
+}
+
+/**
+ * The conditions of a team-required subject keep only records that have a team: the person's own records (OWN) are
+ * theirs once the record has a team. Below ALL no condition reaches a record without one (ALL gives `null`).
+ */
+function withTeam(
+  subject: RecordSubject,
+  conditions: Record<string, unknown>[] | null,
+): Record<string, unknown>[] | null {
+  if (conditions === null || !TEAM_REQUIRED_SUBJECTS.has(subject))
+    return conditions;
+  return conditions.map((c) =>
+    'assignedTeamId' in c ? c : { ...c, assignedTeamId: { not: null } },
+  );
+}
+
+/** One record against a shaped precise scope: a record of a team-required subject without a team only for ALL. */
+function shapedAllows(
+  subject: RecordSubject,
+  scope: PreciseScope,
+  userId: string,
+  record: { assignedTeamId?: string | null; ownerId?: string | null },
+): boolean {
+  if (TEAM_REQUIRED_SUBJECTS.has(subject) && !record.assignedTeamId)
+    return scope.all;
+  return preciseAllows(scope, userId, record);
+}
+
+/** The column that says who owns a record. */
+type OwnerField = 'investigatorId' | 'enteredById' | 'custodyOfficerId';
+
 /** The field that says who owns a record of each subject. */
-const OWNER_FIELD: Record<RecordSubject, 'investigatorId' | 'enteredById'> = {
+const OWNER_FIELD: Record<RecordSubject, OwnerField> = {
   Case: 'investigatorId',
   Incident: 'investigatorId',
   Petition: 'enteredById',
   WardAssignment: 'enteredById',
+  SuspensionEntry: 'custodyOfficerId',
+  DiscontinuationEntry: 'custodyOfficerId',
 };
 
 /** The column that says who owns a record of `subject` (the permission catalogue must say the same: a gate checks). */
-export function ownerFieldOf(subject: RecordSubject): 'investigatorId' | 'enteredById' {
+export function ownerFieldOf(subject: RecordSubject): OwnerField {
   return OWNER_FIELD[subject];
 }
 
@@ -408,7 +532,7 @@ export function ownerFieldOf(subject: RecordSubject): 'investigatorId' | 'entere
  * `null` = no restriction (admin, or a dispatcher reading / assigning); `[]` = nothing at all.
  * The same rule as `buildScopeFilter` / `buildPetitionScopeFilter`, for callers that compose the conditions.
  */
-export function scopeConditions(
+function conditionsOfScope(
   scope: DataScope | null | undefined,
   op: ThaoTacPhamVi,
   subject: RecordSubject,
@@ -416,22 +540,52 @@ export function scopeConditions(
   if (!scope) return null;
   if (dieuPhoiBoQua(scope, op, subject)) return null;
   const ownerField = OWNER_FIELD[subject];
-  if (scope.precise) return preciseConditions(subjectScope(scope, subject, preciseOp(op)), scope.precise.userId, ownerField);
+  if (scope.precise) {
+    return withTeam(
+      subject,
+      preciseConditions(
+        subjectScope(scope, subject, preciseOp(op)),
+        scope.precise.userId,
+        ownerField,
+      ),
+    );
+  }
   return listsConditions(scope, op, subject);
 }
 
 /**
- * The conditions the lists of a scope that is not enforced allow (no dispatcher exception here). A team-bound subject
- * is not reached through the people of the lists.
+ * `null` = no restriction (admin, or a dispatcher reading / assigning); `[]` = nothing at all. A ward request always
+ * has a unit: its column takes no null, so the condition "without a unit" is never asked of it (the database refuses
+ * the whole query otherwise).
  */
-function listsConditions(scope: DataScope, op: ThaoTacPhamVi, subject: RecordSubject): Record<string, unknown>[] {
+export function scopeConditions(
+  scope: DataScope | null | undefined,
+  op: ThaoTacPhamVi,
+  subject: RecordSubject,
+): Record<string, unknown>[] | null {
+  const conditions = conditionsOfScope(scope, op, subject);
+  if (conditions === null || subject !== 'WardAssignment') return conditions;
+  return conditions.filter((c) => c.assignedTeamId !== null);
+}
+
+/**
+ * The conditions the lists of a scope that is not enforced allow (no dispatcher exception here). A team-bound subject
+ * is not reached through the people of the lists; a team-required subject never reaches a record without a team.
+ */
+function listsConditions(
+  scope: DataScope,
+  op: ThaoTacPhamVi,
+  subject: RecordSubject,
+): Record<string, unknown>[] {
   const { teamIds, userIds } = phamViTheoThaoTac(scope, op);
   const ownerField = OWNER_FIELD[subject];
   const conditions: Record<string, unknown>[] = [];
-  if (userIds.length > 0 && !TEAM_BOUND_SUBJECTS.has(subject)) conditions.push({ [ownerField]: { in: userIds } });
+  if (userIds.length > 0 && !TEAM_BOUND_SUBJECTS.has(subject))
+    conditions.push({ [ownerField]: { in: userIds } });
   if (teamIds.length > 0) {
     conditions.push({ assignedTeamId: { in: teamIds } });
-    if (!scope.isWardOfficer) conditions.push({ assignedTeamId: null });
+    if (!scope.isWardOfficer && !TEAM_REQUIRED_SUBJECTS.has(subject))
+      conditions.push({ assignedTeamId: null });
   }
   return conditions;
 }
@@ -447,12 +601,22 @@ export function recordInScope(
   subject: RecordSubject,
 ): boolean {
   if (!scope) return true;
-  if (scope.canDispatch && op === 'read' && DISPATCH_SUBJECTS.has(subject)) return true;
-  if (scope.precise) return preciseAllows(subjectScope(scope, subject, op), scope.precise.userId, record);
+  if (scope.canDispatch && op === 'read' && DISPATCH_SUBJECTS.has(subject))
+    return true;
+  if (scope.precise)
+    return shapedAllows(
+      subject,
+      subjectScope(scope, subject, op),
+      scope.precise.userId,
+      record,
+    );
   return listsAllow(record, scope, op, subject);
 }
 
-/** A record against the lists of a scope that is not enforced (no dispatcher exception here; team-bound: no people). */
+/**
+ * A record against the lists of a scope that is not enforced (no dispatcher exception here; team-bound: no people;
+ * team-required: no record without a team).
+ */
 function listsAllow(
   record: { assignedTeamId?: string | null; ownerId?: string | null },
   scope: DataScope,
@@ -460,15 +624,32 @@ function listsAllow(
   subject: RecordSubject,
 ): boolean {
   const { teamIds, userIds } = phamViTheoThaoTac(scope, op);
-  if (record.ownerId && userIds.includes(record.ownerId) && !TEAM_BOUND_SUBJECTS.has(subject)) return true;
-  if (record.assignedTeamId && teamIds.includes(record.assignedTeamId)) return true;
-  return !record.assignedTeamId && teamIds.length > 0 && scope.isWardOfficer !== true;
+  if (
+    record.ownerId &&
+    userIds.includes(record.ownerId) &&
+    !TEAM_BOUND_SUBJECTS.has(subject)
+  )
+    return true;
+  if (record.assignedTeamId && teamIds.includes(record.assignedTeamId))
+    return true;
+  return (
+    !record.assignedTeamId &&
+    teamIds.length > 0 &&
+    scope.isWardOfficer !== true &&
+    !TEAM_REQUIRED_SUBJECTS.has(subject)
+  );
 }
 
 /** The scope of a scoped action, or nothing at all when the scope does not carry it. */
-function actionScope(scope: DataScope, subject: RecordSubject, action: ScopedAction): PreciseScope {
-  const raw = scope.precise!.subjects[subject].actions?.[action] ?? NOTHING;
-  return TEAM_BOUND_SUBJECTS.has(subject) ? teamBound(raw) : raw;
+function actionScope(
+  scope: DataScope,
+  subject: RecordSubject,
+  action: ScopedAction,
+): PreciseScope {
+  return shaped(
+    subject,
+    scope.precise!.subjects[subject].actions?.[action] ?? NOTHING,
+  );
 }
 
 /**
@@ -486,7 +667,13 @@ export function recordInActionScope(
   action: ScopedAction,
 ): boolean {
   if (!scope) return true;
-  if (scope.precise) return preciseAllows(actionScope(scope, subject, action), scope.precise.userId, record);
+  if (scope.precise)
+    return shapedAllows(
+      subject,
+      actionScope(scope, subject, action),
+      scope.precise.userId,
+      record,
+    );
   return listsAllow(record, scope, 'write', subject);
 }
 
@@ -501,7 +688,16 @@ export function actionConditions(
   action: ScopedAction,
 ): Record<string, unknown>[] | null {
   if (!scope) return null;
-  if (scope.precise) return preciseConditions(actionScope(scope, subject, action), scope.precise.userId, OWNER_FIELD[subject]);
+  if (scope.precise) {
+    return withTeam(
+      subject,
+      preciseConditions(
+        actionScope(scope, subject, action),
+        scope.precise.userId,
+        OWNER_FIELD[subject],
+      ),
+    );
+  }
   return listsConditions(scope, 'write', subject);
 }
 
@@ -510,15 +706,25 @@ export function actionConditions(
  * petition, incident and case services), in one place so that whoever else must answer "may this person read this
  * record" (the record gateway of the processing flow) gives the same answer. The record is the row itself: who owns
  * it is read from the column of its kind (the investigator of a case or an incident, the person who entered a
- * petition).
+ * petition, the custody officer of a register entry).
  */
 export function recordReadable(
   subject: RecordSubject,
-  record: { assignedTeamId?: string | null; investigatorId?: string | null; enteredById?: string | null },
+  record: {
+    assignedTeamId?: string | null;
+    investigatorId?: string | null;
+    enteredById?: string | null;
+    custodyOfficerId?: string | null;
+  },
   scope: DataScope | null | undefined,
 ): boolean {
-  const ownerId = OWNER_FIELD[subject] === 'enteredById' ? record.enteredById : record.investigatorId;
-  return recordInScope({ assignedTeamId: record.assignedTeamId, ownerId }, scope, 'read', subject);
+  const ownerId = record[OWNER_FIELD[subject]];
+  return recordInScope(
+    { assignedTeamId: record.assignedTeamId, ownerId },
+    scope,
+    'read',
+    subject,
+  );
 }
 
 /**
@@ -533,13 +739,20 @@ export function scopeTeamIds(
   if (!scope) return null;
   if (scope.precise) {
     const p = scope.precise.subjects[subject][op];
-    return p.all ? null : [...new Set([...p.exactTeamIds, ...(p.tree?.teamIds ?? [])])];
+    return p.all
+      ? null
+      : [...new Set([...p.exactTeamIds, ...(p.tree?.teamIds ?? [])])];
   }
   return phamViTheoThaoTac(scope, op).teamIds;
 }
 
 /** Whether `teamId` is one of those teams (a destination team must be within reach to move a record there). */
-export function teamInScope(teamId: string, scope: DataScope | null | undefined, op: 'read' | 'write', subject: RecordSubject): boolean {
+export function teamInScope(
+  teamId: string,
+  scope: DataScope | null | undefined,
+  op: 'read' | 'write',
+  subject: RecordSubject,
+): boolean {
   const teams = scopeTeamIds(scope, op, subject);
   return teams === null || teams.includes(teamId);
 }
@@ -552,7 +765,12 @@ export function teamInScope(teamId: string, scope: DataScope | null | undefined,
  * "Exactly the team" says nothing about a person: a record of theirs in another team is not reached, so it does not
  * put anybody, not even the person asking, in reach here.
  */
-export function userInScope(userId: string, scope: DataScope | null | undefined, op: 'read' | 'write', subject: RecordSubject): boolean {
+export function userInScope(
+  userId: string,
+  scope: DataScope | null | undefined,
+  op: 'read' | 'write',
+  subject: RecordSubject,
+): boolean {
   if (!scope) return true;
   if (scope.precise) {
     const p = subjectScope(scope, subject, op);
@@ -561,7 +779,10 @@ export function userInScope(userId: string, scope: DataScope | null | undefined,
     return p.tree?.userIds.includes(userId) ?? false;
   }
   // A team-bound subject is never reached through a person by the lists.
-  return !TEAM_BOUND_SUBJECTS.has(subject) && phamViTheoThaoTac(scope, op).userIds.includes(userId);
+  return (
+    !TEAM_BOUND_SUBJECTS.has(subject) &&
+    phamViTheoThaoTac(scope, op).userIds.includes(userId)
+  );
 }
 
 /**
@@ -579,22 +800,45 @@ export function creatorFilter(
   options: { dispatcherSeesAll: boolean; whenTeamOnly: 'has-creator' | 'all' },
 ): Record<string, unknown> | null {
   if (!scope) return null;
-  if (options.dispatcherSeesAll && scope.canDispatch && op === 'read') return null;
+  if (options.dispatcherSeesAll && scope.canDispatch && op === 'read')
+    return null;
   if (scope.precise) {
     const p = scope.precise.subjects.Case[op];
     if (p.all) return null;
     const people = new Set(p.tree?.userIds ?? []);
-    if (p.own || p.exactTeamIds.length > 0 || p.tree) people.add(scope.precise.userId);
-    return people.size > 0 ? { createdById: { in: [...people] } } : { id: NO_ACCESS_SENTINEL };
+    if (p.own || p.exactTeamIds.length > 0 || p.tree)
+      people.add(scope.precise.userId);
+    return people.size > 0
+      ? { createdById: { in: [...people] } }
+      : { id: NO_ACCESS_SENTINEL };
   }
   const { teamIds, userIds } = phamViTheoThaoTac(scope, op);
-  if (userIds.length === 0 && teamIds.length === 0) return { id: NO_ACCESS_SENTINEL };
+  if (userIds.length === 0 && teamIds.length === 0)
+    return { id: NO_ACCESS_SENTINEL };
   if (userIds.length > 0) return { createdById: { in: userIds } };
-  return options.whenTeamOnly === 'has-creator' ? { createdById: { not: null } } : null;
+  return options.whenTeamOnly === 'has-creator'
+    ? { createdById: { not: null } }
+    : null;
+}
+
+/**
+ * ONE condition to AND from the conditions `scopeConditions` / `actionConditions` return: `null` = no restriction,
+ * `[]` = the "nothing at all" filter, otherwise their OR. Never hand `OR: []` to Prisma: nested in an AND it matches
+ * every row.
+ */
+export function conditionsFilter(
+  conditions: Record<string, unknown>[] | null,
+): Record<string, unknown> | null {
+  if (conditions === null) return null;
+  return conditions.length === 0
+    ? { id: NO_ACCESS_SENTINEL }
+    : { OR: conditions };
 }
 
 /** True for the filter the helpers return to say "nothing at all" (so callers need not know how it is spelled). */
-export function isNoAccessFilter(filter: Record<string, unknown> | null | undefined): boolean {
+export function isNoAccessFilter(
+  filter: Record<string, unknown> | null | undefined,
+): boolean {
   return !!filter && filter.id === NO_ACCESS_SENTINEL;
 }
 
@@ -603,9 +847,12 @@ export function scopeIsEmpty(scope: DataScope | null | undefined): boolean {
   if (!scope) return false;
   if (scope.precise) {
     return Object.values(scope.precise.subjects).every(
-      ({ read }) => !read.all && !read.own && read.exactTeamIds.length === 0 && read.tree === null,
+      ({ read }) =>
+        !read.all &&
+        !read.own &&
+        read.exactTeamIds.length === 0 &&
+        read.tree === null,
     );
   }
   return scope.userIds.length === 0 && scope.teamIds.length === 0;
 }
-

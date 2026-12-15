@@ -22,6 +22,8 @@ const SHARED_ROWS = {
    * flow. A suite that creates default flows or binds types takes the slot every other such suite would need.
    */
   'processing-flows': 7226007,
+  /** The ten `system_settings` rows of the stay registers (years, thresholds, review period, reminders): one set. */
+  'stay-settings': 7226008,
 } as const;
 
 /**
@@ -32,6 +34,9 @@ const SHARED_ROWS = {
  * suite calls this in `beforeAll` on its own `pg` client; the others wait their turn, and the lock goes away when the
  * suite ends its client in `afterAll` (also when the suite crashes). Under `--runInBand` (CI) nobody ever waits.
  */
-export async function takeTurnOnSharedRow(pg: Client, row: keyof typeof SHARED_ROWS): Promise<void> {
+export async function takeTurnOnSharedRow(
+  pg: Client,
+  row: keyof typeof SHARED_ROWS,
+): Promise<void> {
   await pg.query('SELECT pg_advisory_lock($1)', [SHARED_ROWS[row]]);
 }

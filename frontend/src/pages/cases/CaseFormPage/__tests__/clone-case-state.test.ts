@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_FORM_DATA } from "../types";
+import { CASE_REGISTER_OWNED_FIELDS } from "@/features/stay-register/registerOwnedFields";
 import {
   cloneCaseState,
   mapPersistedCaseChildren,
@@ -120,6 +121,36 @@ describe("clone a case or delegation", () => {
     expect(clone.evidences[0].id).toBe("evidence-0");
     expect(clone.metaState.extra).not.toBe(original.metaState.extra);
     expect(clone.formData.utdt_soQuyetDinhUyThac).toBe("UT-17");
+  });
+  it("starts the copy with none of the decisions the register wrote on the original (BR-21, AC-R06)", () => {
+    const original = {
+      formData: {
+        ...INITIAL_FORM_DATA,
+        caseTitle: "Original",
+        soQuyetDinhTamDinhChi: "12/QĐ-TĐC",
+        ngayTamDinhChi: "2026-03-10",
+        lyDoTamDinhChiVuAn: ["BAT_KHA_KHANG"],
+        canCuTamDinhChiVuAn: "Điều 229",
+        ngayHetThoiHieu: "2031-03-10",
+        soQuyetDinhPhucHoi: "5/QĐ-PH",
+        ngayPhucHoi: "2026-04-20",
+        canCuPhucHoiVuAn: "Điều 235",
+        soQDDinhChiVuAn: "33/QĐ-ĐC",
+        ngayDinhChiVuAn: "2026-05-05",
+        tdcKhacPhucBienBan: "Keep this report",
+      },
+      metaState: {},
+      parityState: {},
+      subjects: [],
+      evidences: [],
+    };
+    const { formData } = cloneCaseState(original, (kind, index) => `${kind}-${index}`);
+    for (const field of CASE_REGISTER_OWNED_FIELDS)
+      expect(formData[field as keyof typeof formData], field).toEqual(INITIAL_FORM_DATA[field as keyof typeof INITIAL_FORM_DATA]);
+    expect(formData.tdcKhacPhucBienBan).toBe("Keep this report");
+    expect(formData.caseTitle).toBe("Original");
+    // The copy does not alter the original.
+    expect(original.formData.soQuyetDinhTamDinhChi).toBe("12/QĐ-TĐC");
   });
   it("requires a new official decision number only for a cloned delegation", () => {
     expect(

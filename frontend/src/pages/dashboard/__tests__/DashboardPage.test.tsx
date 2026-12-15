@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import DashboardPage from '../DashboardPage';
 import { authStore } from '@/stores/auth.store';
+import { api } from '@/lib/api';
 
 // Mock auth store
 vi.mock('@/stores/auth.store', () => ({
@@ -74,6 +75,11 @@ describe('DashboardPage', () => {
     
     expect(screen.getByText('Tổng quan')).toBeInTheDocument();
     expect(screen.getByText('Chào mừng trở lại! Dưới đây là thống kê hồ sơ vụ án.')).toBeInTheDocument();
+  });
+
+  it('asks for the decisions that wait for the person, for the card of the first screen (QR-16)', async () => {
+    render(<DashboardPage />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/cases/governance/pending-reviews'));
   });
 
   it('should render stat card labels after loading', async () => {

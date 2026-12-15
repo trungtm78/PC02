@@ -6,6 +6,8 @@ export const casesMenu: FeatureMenuEntry[] = [
     id: 'cases',
     label: 'Quản lý vụ án',
     icon: 'Briefcase',
+    // Explicit: the stay registers (order 99) must sit directly below this group, above the groups of default order.
+    order: 98,
     children: [
       { section: 'business', id: 'cases-list', label: 'Danh sách vụ án', path: '/cases', quyen: ['read:Case'] },
       { section: 'business', id: 'cases-governance', label: 'Tiếp nhận và công việc vụ án', path: '/cases/governance', quyen: ['read:Case'] },

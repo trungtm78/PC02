@@ -6,7 +6,10 @@ import {
   DO_DAI_GIA_TRI_TOI_DA,
 } from '../../common/tim-kiem/dieu-kien';
 import { boDauTimKiem } from '../../common/tim-kiem/bo-dau';
-import type { TruongTimKiem } from '../../common/tim-kiem/sinh/sinh-tim-kiem';
+import type {
+  KhaiThucThe,
+  TruongTimKiem,
+} from '../../common/tim-kiem/sinh/sinh-tim-kiem';
 export const CASE_LEGACY_SEARCH_PARAMS = {
   search: '*',
   charges: 'toiDanh',
@@ -33,6 +36,48 @@ const blocked = (t: TruongTimKiem, forbidden: ReadonlySet<string>) =>
   forbidden.has(t.key) ||
   (!!t.cot && forbidden.has(t.cot)) ||
   (!!t.quanHe && forbidden.has(t.quanHe + 'Id'));
+/**
+ * The "all columns" tag taken apart: what one value matches column by column, leaving out the columns `blocked` for
+ * this person. The single shadow column of all the text cannot be asked then: it holds the blocked text too.
+ */
+export function allColumnTerms(
+  khai: KhaiThucThe,
+  value: string,
+  blockedField: (field: TruongTimKiem) => boolean,
+): Record<string, unknown>[] {
+  const terms: Record<string, unknown>[] = [];
+  for (const field of khai.truong) {
+    if (
+      blockedField(field) ||
+      field.vaoTatCa === false ||
+      (field.kieu === 'quan-he' &&
+        !(khai.tatCaGomQuanHe ?? []).includes(field.key)) ||
+      (field.kieu === 'doi-tuong' &&
+        !(khai.tatCaGomQuanHe ?? []).includes(field.key))
+    )
+      continue;
+    let values = [value];
+    if (field.kieu === 'chon') {
+      const text = boDauTimKiem(value),
+        codes = field.giaTriCot
+          ? Object.keys(field.giaTriCot)
+          : (field.giaTriHopLe ?? []);
+      values = codes.filter((code) =>
+        boDauTimKiem((field.nhanGiaTri?.[code] ?? code) + ' ' + code).includes(
+          text,
+        ),
+      );
+      if (!values.length) continue;
+    }
+    terms.push(
+      ...dungDieuKienTimKiem([{ key: field.key, giaTri: values }], khai, {
+        luiCotGoc: true,
+      }),
+    );
+  }
+  return terms;
+}
+
 export function compileCasePolicySearch(
   query: Record<string, unknown>,
   forbidden: ReadonlySet<string>,
@@ -50,35 +95,9 @@ export function compileCasePolicySearch(
     }
     const terms: Record<string, unknown>[] = [];
     for (const value of tag.giaTri) {
-      for (const field of khai.truong) {
-        if (
-          blocked(field, forbidden) ||
-          field.vaoTatCa === false ||
-          (field.kieu === 'quan-he' &&
-            !(khai.tatCaGomQuanHe ?? []).includes(field.key)) ||
-          (field.kieu === 'doi-tuong' &&
-            !(khai.tatCaGomQuanHe ?? []).includes(field.key))
-        )
-          continue;
-        let values = [value];
-        if (field.kieu === 'chon') {
-          const text = boDauTimKiem(value),
-            codes = field.giaTriCot
-              ? Object.keys(field.giaTriCot)
-              : (field.giaTriHopLe ?? []);
-          values = codes.filter((code) =>
-            boDauTimKiem(
-              (field.nhanGiaTri?.[code] ?? code) + ' ' + code,
-            ).includes(text),
-          );
-          if (!values.length) continue;
-        }
-        terms.push(
-          ...dungDieuKienTimKiem([{ key: field.key, giaTri: values }], khai, {
-            luiCotGoc: true,
-          }),
-        );
-      }
+      terms.push(
+        ...allColumnTerms(khai, value, (field) => blocked(field, forbidden)),
+      );
       for (const extra of khai.cotThemVaoTatCa ?? []) {
         const column = typeof extra === 'string' ? extra : extra.cot;
         if (!forbidden.has(column))

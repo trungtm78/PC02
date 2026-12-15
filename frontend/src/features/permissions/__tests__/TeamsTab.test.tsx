@@ -69,6 +69,8 @@ describe('TeamsTab', () => {
     vi.resetAllMocks();
     api.teams.mockResolvedValue(TEAMS);
     api.templates.mockResolvedValue(TEMPLATES);
+    // Every save asks what it takes away first; unless a test says otherwise, nothing.
+    api.preview.mockResolvedValue({ people: 40, impacts: [] });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
   afterEach(() => vi.restoreAllMocks());
@@ -226,9 +228,129 @@ describe('TeamsTab', () => {
     api.removeTeamConfig.mockResolvedValue(OK);
     renderTab(true, 'doi');
     fireEvent.click(await screen.findByTestId('team-remove-own'));
-    expect(window.confirm).toHaveBeenCalledWith(T.confirmRemove('Đội 2'));
+    // Asked once what the removal takes away is known (nothing here).
+    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith(T.confirmRemove('Đội 2')));
     await waitFor(() => expect(api.removeTeamConfig).toHaveBeenCalledWith('doi', 4)); // with the revision that was read
     expect(await screen.findByTestId('teams-notice')).toHaveTextContent(T.removed);
+  });
+
+  describe('saving what takes a permission away from a member', () => {
+    const LOSING = {
+      people: 40,
+      teamNames: {},
+      impacts: [
+        {
+          userId: 'u1',
+          name: 'Nguyễn Văn A',
+          gained: [{ permission: 'delete:Petition', before: null, after: REACH.TEAM_TREE }],
+          lost: [{ permission: 'read:Case', before: REACH.TEAM_TREE, after: null }],
+          changed: [],
+        },
+        { userId: 'u2', name: 'Trần Thị B', gained: [], lost: [{ permission: 'read:Case', before: REACH.TEAM, after: null }], changed: [] },
+        { userId: 'u3', name: 'Lê Văn C', gained: [{ permission: 'delete:Petition', before: null, after: REACH.OWN }], lost: [], changed: [] },
+      ],
+    };
+    const changeAndSave = async () => {
+      await screen.findByTestId('team-config-panel');
+      fireEvent.change(el('team-member-template'), { target: { value: 'tpl-lead' } });
+      fireEvent.click(screen.getByTestId('team-save'));
+    };
+
+    it('shows what is lost before anything is saved, and saves only on the explicit confirmation', async () => {
+      api.preview.mockResolvedValue(LOSING);
+      api.saveTeam.mockResolvedValue(OK);
+      renderTab(true, 'doi');
+      await changeAndSave();
+
+      const dialog = await screen.findByRole('dialog', { name: T.loss.title });
+      expect(dialog).toHaveTextContent(T.loss.people(2));
+      expect(screen.getByTestId('loss-permission-read:Case')).toHaveTextContent('Vụ án · Xem');
+      expect(screen.getByTestId('loss-permission-read:Case')).toHaveTextContent(T.loss.holders(2));
+      expect(dialog).toHaveTextContent('Trần Thị B');
+      // Only what is taken away: who merely gains, and the gains of the others, do not dilute the warning.
+      expect(dialog).not.toHaveTextContent('Lê Văn C');
+      expect(dialog).not.toHaveTextContent(L.preview.gained);
+      expect(api.saveTeam).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('loss-confirm'));
+      await waitFor(() => expect(api.saveTeam).toHaveBeenCalledTimes(1));
+      expect(api.saveTeam.mock.calls[0][1]).toMatchObject({ memberTemplateId: 'tpl-lead', expectedRevision: 4 });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('keeps the form and saves nothing when the confirmation is refused', async () => {
+      api.preview.mockResolvedValue(LOSING);
+      renderTab(true, 'doi');
+      await changeAndSave();
+      await screen.findByRole('dialog');
+      fireEvent.click(screen.getByTestId('loss-cancel'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(el('team-member-template').value).toBe('tpl-lead');
+      expect(api.saveTeam).not.toHaveBeenCalled();
+    });
+
+    it('counts a permission that stays but reaches less as lost', async () => {
+      api.preview.mockResolvedValue({
+        people: 40,
+        teamNames: {},
+        impacts: [
+          {
+            userId: 'u1',
+            name: 'Nguyễn Văn A',
+            gained: [],
+            lost: [],
+            changed: [{ permission: 'read:Case', before: REACH.TEAM_TREE, after: REACH.OWN, narrower: true }],
+          },
+        ],
+      });
+      renderTab(true, 'doi');
+      await changeAndSave();
+      expect(await screen.findByTestId('loss-permission-read:Case')).toHaveTextContent(L.preview.narrower);
+      expect(api.saveTeam).not.toHaveBeenCalled();
+    });
+
+    it('saves at once, without another step, when nothing is lost', async () => {
+      api.preview.mockResolvedValue({ people: 40, teamNames: {}, impacts: [LOSING.impacts[2]] });
+      api.saveTeam.mockResolvedValue(OK);
+      renderTab(true, 'doi');
+      await changeAndSave();
+      await waitFor(() => expect(api.saveTeam).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('saves nothing when what would be lost could not be worked out', async () => {
+      api.preview.mockRejectedValue(apiError(500, 'INTERNAL'));
+      renderTab(true, 'doi');
+      await changeAndSave();
+      expect(await screen.findByTestId('team-error')).toBeInTheDocument();
+      expect(api.saveTeam).not.toHaveBeenCalled();
+    });
+
+    it('asks the same when the team\'s own configuration is removed', async () => {
+      api.preview.mockResolvedValue(LOSING);
+      api.removeTeamConfig.mockResolvedValue(OK);
+      renderTab(true, 'doi');
+      fireEvent.click(await screen.findByTestId('team-remove-own'));
+      await screen.findByRole('dialog', { name: T.loss.title });
+      expect(api.preview).toHaveBeenCalledWith({ teams: [{ teamId: 'doi', config: null }] });
+      expect(api.removeTeamConfig).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('loss-confirm'));
+      await waitFor(() => expect(api.removeTeamConfig).toHaveBeenCalledWith('doi', 4));
+    });
+
+    it('asks the same before applying to many teams', async () => {
+      api.preview.mockResolvedValue(LOSING);
+      api.applyTeams.mockResolvedValue(OK);
+      renderTab(true, 'doi');
+      fireEvent.click(await screen.findByTestId('team-apply-many'));
+      fireEvent.click(screen.getByTestId('team-apply-preview-btn'));
+      await screen.findByTestId('team-apply-preview-count');
+      fireEvent.click(screen.getByTestId('team-apply-confirm'));
+      await screen.findByRole('dialog', { name: T.loss.title });
+      expect(api.applyTeams).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('loss-confirm'));
+      await waitFor(() => expect(api.applyTeams).toHaveBeenCalledTimes(1));
+    });
   });
 
   it('"Chép từ tổ…" fills the form from another team without saving', async () => {

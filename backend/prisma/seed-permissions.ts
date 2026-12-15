@@ -87,6 +87,29 @@ export const SEED_PERMISSIONS: readonly SeedPermission[] = [
   */
   { action: 'intake', subject: 'WardAssignment', description: 'Bàn nhập chung tại PC02: nhập cho mọi phường/xã, trình xong không còn thấy hồ sơ' },
 
+  // ── SuspensionEntry / DiscontinuationEntry (Sổ Tạm đình chỉ, Sổ Đình chỉ) ──
+  // Granted to ADMIN by the grant-all block of `seed-quyen.ts`, and to no role: other people get them through the
+  // permission templates of their team ("Sổ: cán bộ", "Sổ: tổ trưởng"), never through a role. The two registers carry
+  // the same nine pairs and are granted separately.
+  { action: 'read', subject: 'SuspensionEntry', description: 'Xem Sổ Tạm đình chỉ: danh sách, chi tiết, lịch sử' },
+  { action: 'write', subject: 'SuspensionEntry', description: 'Thêm bản ghi nhập tay vào Sổ Tạm đình chỉ' },
+  { action: 'edit', subject: 'SuspensionEntry', description: 'Sửa bản ghi Sổ Tạm đình chỉ; lưu trữ, khôi phục lưu trữ, gắn hồ sơ gốc, gộp' },
+  { action: 'delete', subject: 'SuspensionEntry', description: 'Xoá bản ghi Sổ Tạm đình chỉ chưa gắn hồ sơ' },
+  { action: 'import', subject: 'SuspensionEntry', description: 'Nhập Sổ Tạm đình chỉ từ tệp Excel; xem lịch sử nhập và tải tệp lỗi' },
+  { action: 'restore', subject: 'SuspensionEntry', description: 'Phục hồi hồ sơ từ Sổ Tạm đình chỉ, ghi nhận hết thời hiệu, huỷ phục hồi' },
+  { action: 'recordReview', subject: 'SuspensionEntry', description: 'Ghi nhận rà soát bản ghi Sổ Tạm đình chỉ' },
+  { action: 'adjustLimitation', subject: 'SuspensionEntry', description: 'Sửa tay thời hiệu, đánh dấu không áp dụng thời hiệu ở Sổ Tạm đình chỉ' },
+  { action: 'exportFull', subject: 'SuspensionEntry', description: 'Xuất Excel đầy đủ mọi cột của Sổ Tạm đình chỉ' },
+  { action: 'read', subject: 'DiscontinuationEntry', description: 'Xem Sổ Đình chỉ: danh sách, chi tiết, lịch sử' },
+  { action: 'write', subject: 'DiscontinuationEntry', description: 'Thêm bản ghi nhập tay vào Sổ Đình chỉ' },
+  { action: 'edit', subject: 'DiscontinuationEntry', description: 'Sửa bản ghi Sổ Đình chỉ; lưu trữ, khôi phục lưu trữ, gắn hồ sơ gốc, gộp' },
+  { action: 'delete', subject: 'DiscontinuationEntry', description: 'Xoá bản ghi Sổ Đình chỉ chưa gắn hồ sơ' },
+  { action: 'import', subject: 'DiscontinuationEntry', description: 'Nhập Sổ Đình chỉ từ tệp Excel; xem lịch sử nhập và tải tệp lỗi' },
+  { action: 'restore', subject: 'DiscontinuationEntry', description: 'Phục hồi hồ sơ từ Sổ Đình chỉ, ghi nhận hết thời hiệu, huỷ phục hồi' },
+  { action: 'recordReview', subject: 'DiscontinuationEntry', description: 'Ghi nhận rà soát bản ghi Sổ Đình chỉ' },
+  { action: 'adjustLimitation', subject: 'DiscontinuationEntry', description: 'Sửa tay thời hiệu, đánh dấu không áp dụng thời hiệu ở Sổ Đình chỉ' },
+  { action: 'exportFull', subject: 'DiscontinuationEntry', description: 'Xuất Excel đầy đủ mọi cột của Sổ Đình chỉ' },
+
   // ── Incident (Vụ việc) ─────────────────────────────────────────────────
   { action: 'read', subject: 'Incident' },
   { action: 'write', subject: 'Incident' },

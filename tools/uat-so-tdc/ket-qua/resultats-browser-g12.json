@@ -1,0 +1,565 @@
+{
+ "at": "2026-12-15T09:39:08.819Z",
+ "group": "g12",
+ "database": "pc02_uat_so_tdc_ag2",
+ "count": {
+  "PASS (adapter)": 4,
+  "PASS": 2
+ },
+ "results": [
+  {
+   "id": "SDC-12-01",
+   "title": "J-01 Cán bộ quản lý hồ sơ: từ chuông Đỏ tới rà soát, phục hồi và nhập dở một bản ghi giấy cũ",
+   "status": "PASS (adapter)",
+   "adapter": "the alert job of the morning was run as its cron runs it; the older bells of cb1 were marked read first",
+   "checks": [
+    {
+     "name": "step 1: the bell says 2",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: two notices, each with the code and \"Đỏ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the form of R-DO-1 opens in view mode",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the limitation says \"14/02/2027\", \"Đỏ · còn 2 tháng 3 ngày\", in the colour of red",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the bell is down to 1",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: \"Đã ghi nhận rà soát 1 bản ghi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the tab has a new line of 11/12/2026, period \"Tháng\", by cb1; the person is still on the form",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: the list holds red rows only and the address holds the filter",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: \"Rà soát gần nhất\" of R-DO-1 is 11/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-2 is on the red list",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: the form of R-DO-2 opens",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: back keeps the filter and the page",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the dialog says \"Hồ sơ <code> sẽ trở về trạng thái Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: \"Đã phục hồi, hồ sơ … trở về trạng thái Đã phân công\" with a link",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the form is read only, \"Đã phục hồi\", without \"Phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the incident is \"Đã phân công\" on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: two new history lines 1 ms apart, the restoration first",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the deadline is 10/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: not saved; the error is by the cell \"Số QĐ\" and in the summary",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: what was typed is still there",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the content, the severity and the offence day are kept",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the limitation on the form already says 02/04/2029",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: saved without a basis, \"Đã lưu bản ghi TDC-2019-…\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: the new row is highlighted",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: R-DO-2 is no longer on the default list",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: the entry of yesterday is found under \"Nhập tay\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: everything typed yesterday is there",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: the basis is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: the history has the creation of 11/12/2026 and the change of 12/12/2026, both by cb1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:20:06.906Z"
+  },
+  {
+   "id": "SDC-12-02",
+   "title": "J-02 Tổ trưởng nhập sổ cũ: tệp 300 dòng có lỗi và trùng, sửa, nhập, gắn hồ sơ gốc, xem lịch sử nhập",
+   "status": "PASS (adapter)",
+   "adapter": "each row of the run was opened by its entry (found by its decision number)",
+   "checks": [
+    {
+     "name": "step 2: 300 rows, red at 17, 58, 120, 233",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: each says the team name matches no team, and how to mend it",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: 6 orange rows naming the code of the entry they repeat",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the confirmation is disabled and says 4 blocking errors are left",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the original 300 rows plus a column \"Lỗi\" filled at those 4 rows only",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: no red row, 6 orange rows, confirmation still disabled",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: one press sets the 6 to \"Cập nhật\"; the button is enabled and names 300 rows",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: while writing the button is disabled and shows it is running",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: \"Đã thêm 294, cập nhật 6, bỏ qua 0\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: the list is filtered by the run just done",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: the card \"Đang hiệu lực\" rose by 294",
+     "status": "PASS"
+    },
+    {
+     "name": "the row of record 1 became an entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the row of record 2 became an entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the row of record 3 became an entry",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: attached straight away, the form links to the record and says \"Đang xác minh\" as previous status",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the two are compared cell by cell; after merging the imported one is \"Đã gộp\" and points to the entry of the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the entry of the record got the cells it lacked",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the card \"Chưa gắn hồ sơ gốc\" is down by 3",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: each of the three incidents has exactly one entry in force",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the run is listed: tt1, Vietnamese time of 11/12/2026, the file, 294 / 6 / 0",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: opening it lists the rows of that run",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:21:45.686Z"
+  },
+  {
+   "id": "SDC-12-03",
+   "title": "J-03 Tổ trưởng theo dõi: xử lý 12 bản ghi quá kỳ rà soát hàng loạt rồi xuất danh sách sắp hết thời hiệu",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "step 1: the card \"Quá kỳ rà soát\" says 12",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: exactly 12 rows, each flagged overdue",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the bulk bar says \"Đã chọn 12\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the dialog lists 12 rows to be written, none refused, on 11/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: \"Đã ghi nhận rà soát 12 bản ghi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: the card is 0 at once",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: the list under the card says nothing matches the filter, not an error",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: green, yellow and red rows only, the nearest limitation first, as many as the card says",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the file has as many data rows as the card says",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: its columns are the ones on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: days are written dd/mm/yyyy",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: \"Rà soát gần nhất\" of those just reviewed is 11/12/2026",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:22:12.358Z"
+  },
+  {
+   "id": "SDC-12-04",
+   "title": "J-04 Điều tra viên Vụ việc: tạm đình chỉ, hai tháng sau phục hồi, rồi tạm đình chỉ lần hai",
+   "status": "PASS (adapter)",
+   "adapter": "the register has no search over the code of the incident: the entry was searched by its own code",
+   "checks": [
+    {
+     "name": "step 1: \"Đang xác minh\" with the button \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the custody unit T1 and the officer cb1 are filled in",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the dialog already says 08/03/2028",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: \"Đã tạm đình chỉ, mã sổ TDC-2026-…\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the incident is \"Tạm đình chỉ\" in place, with the banner to the register",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: \"Đang hiệu lực\", from the incident, previous status \"Đang xác minh\", \"Lần thứ 1\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: \"Hồ sơ … sẽ trở về trạng thái Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: \"Đã phục hồi …\" with a link to the record",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: the incident is \"Đang xác minh\", new deadline 12/03/2027, the restoration cells are filled",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: a new register code",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: two rows: the old one \"Đã phục hồi\" with 145/QĐ-TĐC, the new one \"Đang hiệu lực\" with 201/QĐ-TĐC",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: \"Lần thứ\" 1 keeps its restoration 02/QĐ-PH; the new one is 2",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: 2 suspensions, the number and day of the second, limitation 08/03/2028 on both",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:23:48.095Z"
+  },
+  {
+   "id": "SDC-12-05",
+   "title": "J-05 ĐTV và người duyệt Vụ án: tạm đình chỉ có duyệt, đình chỉ khi đang tạm đình chỉ, phục hồi từ Sổ đình chỉ; vụ khác hết thời hiệu thì ghi nhận, đình chỉ và không còn phục hồi được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "step 1: the form of the action has the register cells, unit and officer filled in",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: cb1 submits the suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: the case is still \"Đang điều tra\" and says \"Đang chờ duyệt: …\"; no entry yet",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the first screen of tt1 shows work awaiting approval with a number",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: tt1 approves and executes",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: after executing there is a link to the new register entry",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: \"Đang hiệu lực\", from the case, previous status \"Đang điều tra\" and its phase, 2 accused, limitation 05/05/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the screen says 05/05/2030",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" has the number and day of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: the suspension entry stays \"Đang hiệu lực\" with \"Đang chờ duyệt: <the discontinuation>\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: tt1 approves and executes",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: \"Chuyển đình chỉ\" with a link to the discontinuation entry",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: \"Đang hiệu lực\", DC-2026-…, \"Sinh từ bản ghi TDC-…\", \"Còn thời hiệu tới 05/05/2030\" without colour, with \"Phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the case shows the discontinuation decision of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the legal action opens",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the number and day are filled in already",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: it is submitted",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the action waits for its review",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the discontinuation entry stays \"Đang hiệu lực\" with the waiting label",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: tt1 approves and executes",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the case is \"Đang điều tra\" in the restoration phase; DC \"Đã phục hồi\"; the old entry stays \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the entry is under \"Đã hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: \"Ghi nhận hết thời hiệu\" is offered; instead of \"Phục hồi\" the sentence about who may",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the legal action opens",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: tt1 approves and executes REVIEW_EXPIRY",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: still \"Đang hiệu lực\" with \"Đã xác nhận hết thời hiệu\"; the case \"Tạm đình chỉ\"; nothing discontinued yet",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: tt1 approves and executes DISCONTINUE_EXPIRED",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: the case \"Đình chỉ\", the suspension entry \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: the discontinuation entry says \"Đã hết thời hiệu\" and has no \"Phục hồi\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:45:07.055Z"
+  },
+  {
+   "id": "SDC-12-06",
+   "title": "J-06 Quản trị: đổi ngưỡng, thêm giá trị danh mục, gán mẫu quyền, tra cứu quyền, chạy thử công cụ nạp, xoá kèm dữ liệu",
+   "status": "PASS (adapter)",
+   "adapter": "the run database holds more suspended records than the sample set: the counts the dry run must report were read by SQL",
+   "checks": [
+    {
+     "name": "step 1: four year cells, three thresholds, review period, reminder days, undo period; no deadline after restoration",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: before saving the screen says how many entries change level",
+     "status": "PASS"
+    },
+    {
+     "name": "step 2: \"Đã lưu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: R-XANH is yellow at the first reading",
+     "status": "PASS"
+    },
+    {
+     "name": "step 3: the card agrees with the list it opens",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the three loaded values",
+     "status": "PASS"
+    },
+    {
+     "name": "step 4: the new value is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: typing \"muon\" offers \"Đang cho mượn\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: before saving, the screen names what the team loses, and the register rights are not among them",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: the screen says the template is given",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the lookup of kq says \"Xem: Cả tổ\" from the template of T10",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the dry run says how many entries of each kind it would make",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: it says what is missing, shows sample rows, and that no limitation exists until a classification is given",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: nothing was written",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the confirmation names the code and \"2 lần rà soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: a wrong code gives an error by the cell and the entry stays",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: with the right code it is deleted, back on the list",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: it is found under no status",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: kq sees the menu group with its two entries",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the register of T10 is empty and says \"chưa có bản ghi\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:39:07.794Z"
+  }
+ ]
+}

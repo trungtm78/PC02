@@ -1,0 +1,1125 @@
+{
+ "at": "2026-12-15T09:07:52.411Z",
+ "group": "g04",
+ "database": "pc02_uat_so_tdc_f1",
+ "count": {
+  "PASS (adapter)": 14,
+  "PASS": 10,
+  "NGHI SAI KỊCH BẢN": 2
+ },
+ "results": [
+  {
+   "id": "SDC-04-01",
+   "title": "Phục hồi bản ghi gắn Vụ việc: Vụ việc về Đang xác minh, lịch sử có hai dòng cách nhau 1 mili giây, bản ghi \"Đã phục hồi\"",
+   "status": "PASS (adapter)",
+   "adapter": "the incident has no screen of its status history: the two rows were read by SQL",
+   "checks": [
+    {
+     "name": "before confirming, the dialog says which incident goes back to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the notice says \"Đã phục hồi, hồ sơ … trở về trạng thái Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its link opens that very incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "two new status rows: \"Tạm đình chỉ\" to \"Phục hồi nguồn tin\", then to \"DANG_XAC_MINH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 1 millisecond apart, the restoration mark first",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" and read only",
+     "status": "PASS"
+    },
+    {
+     "name": "card \"Đang hiệu lực\" down 1, card \"Đã phục hồi\" up 1",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is no longer in the default list",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:50:55.466Z"
+  },
+  {
+   "id": "SDC-04-02",
+   "title": "Phục hồi Vụ việc có trạng thái trước là Đã phân công",
+   "status": "PASS (adapter)",
+   "adapter": "the incident has no screen of its status history: the two rows were read by SQL",
+   "checks": [
+    {
+     "name": "the dialog says it goes back to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Đã phân công\", its officer still cb1",
+     "status": "PASS"
+    },
+    {
+     "name": "two new status rows: \"Tạm đình chỉ\" to \"Phục hồi nguồn tin\", then to \"DA_PHAN_CONG\"",
+     "status": "PASS"
+    },
+    {
+     "name": "exactly 1 millisecond apart, the restoration mark first",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:51:05.343Z"
+  },
+  {
+   "id": "SDC-04-03",
+   "title": "Trạng thái trước là Quá hạn hoặc Phục hồi nguồn tin: về Đã phân công khi có ĐTV, Đang xác minh khi không",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "(a) the dialog says before confirming: back to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(a) the incident is \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) the dialog says before confirming: back to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) the incident is \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(c) the dialog says before confirming: back to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(c) the incident is \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(d) the dialog says before confirming: back to \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(d) the incident is \"Đang xác minh\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:51:29.832Z"
+  },
+  {
+   "id": "SDC-04-04",
+   "title": "Sau phục hồi, hạn giải quyết của Vụ việc = ngày QĐ phục hồi + 30 ngày theo quy tắc hạn `THOI_HAN_PHUC_HOI`, và các ô phục hồi được ghi",
+   "status": "NGHI SAI KỊCH BẢN",
+   "checks": [
+    {
+     "name": "X: the deadline is 15/12/2026 (restoration day + 30 days)",
+     "status": "PASS"
+    },
+    {
+     "name": "X: the incident form reads the deadline 15/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "X: the incident form reads the restoration decision \"18/QĐ-PH\" of 15/11/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "X: the incident holds the restoration result chosen",
+     "status": "PASS"
+    },
+    {
+     "name": "X: the incident form reads the restoration result",
+     "status": "SUSPECT",
+     "detail": "the incident form has no cell for it, neither has the legacy layout it follows, and AC-34 asks that it is written: checked above on the stored column and, by the dialog and the register entry, on screen"
+    },
+    {
+     "name": "Y: the deadline is 04/01/2027 (restoration day + 30 days)",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: the incident form reads the deadline 04/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: the incident form reads the restoration decision \"19/QĐ-PH\" of 05/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: the incident holds the restoration result chosen",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: the incident form reads the restoration result",
+     "status": "SUSPECT",
+     "detail": "the incident form has no cell for it, neither has the legacy layout it follows, and AC-34 asks that it is written: checked above on the stored column and, by the dialog and the register entry, on screen"
+    },
+    {
+     "name": "the report TĐC (incidents) shows the restoration decisions on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "the report TĐC shows the number and day of the restoration decision of X and Y",
+     "status": "SUSPECT",
+     "detail": "the screen /reports/tdac is a table of counts per category; it lists no record"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:51:58.006Z"
+  },
+  {
+   "id": "SDC-04-05",
+   "title": "Hạn sau phục hồi không phải cài đặt của sổ: S-12 không có ô đó, và Vụ việc do quy trình xử lý giữ hạn thì sổ không ghi hạn",
+   "status": "NGHI SAI KỊCH BẢN",
+   "adapter": "the flow was published and applied through the settings and record APIs, the suspension made by the command of the incident screen, and the stop of the clock dated back ten days by SQL (the server stands on 11/12/2026)",
+   "checks": [
+    {
+     "name": "the settings screen has the block of the registers",
+     "status": "PASS"
+    },
+    {
+     "name": "and that block has no cell for a deadline after a restoration",
+     "status": "PASS"
+    },
+    {
+     "name": "W (no processing flow): the deadline is 09/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "and its form reads 09/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "0405Z: precondition, the running step is due 20/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Z: precondition, the flow holds its deadline H (30/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-942H1T: restored from the register",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-942H1T: the register wrote no deadline of its own (still H, not 09/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-942H1T: the running step is due 30/12/2026, later by the ten days stopped",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-942H1T: and the processing screen of the incident reads 30/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Z: the deadline on the form is still H",
+     "status": "PASS"
+    },
+    {
+     "name": "0405Y: precondition, the running step is due 20/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: precondition, H is the date of the running step (20/12/2026)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-942H1U: restored from the register",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-942H1U: the register wrote no deadline of its own (still H, not 09/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-942H1U: the running step is due 30/12/2026, later by the ten days stopped",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-942H1U: and the processing screen of the incident reads 30/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: the deadline that moved was written by the flow, to the date of its step, never to 09/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "the deadline on the form is still H when the step that holds it is the running one",
+     "status": "SUSPECT",
+     "detail": "the flow keeps the deadline column equal to the date of that step (AC-R07, BR-30: the flow moves it), so after the clock starts again the form of Y reads 30/12/2026, not H; the text holds only when the step holding the deadline does not move, as for Z"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:55:50.683Z"
+  },
+  {
+   "id": "SDC-04-06",
+   "title": "Hộp thoại Phục hồi chặn dữ liệu thiếu và ngày vô lý ngay cạnh ô",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "round 1, no number: the error is by the cell, the dialog stays",
+     "status": "PASS"
+    },
+    {
+     "name": "round 1, no number: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no day: the error is by the cell, the dialog stays",
+     "status": "PASS"
+    },
+    {
+     "name": "round 2, no day: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3, no basis: the error is by the cell, the dialog stays",
+     "status": "PASS"
+    },
+    {
+     "name": "round 3, no basis: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4, 02/03/2026: the error is by the cell, the dialog stays",
+     "status": "PASS"
+    },
+    {
+     "name": "round 4, 02/03/2026: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5, tomorrow: the error is by the cell, the dialog stays",
+     "status": "PASS"
+    },
+    {
+     "name": "round 5, tomorrow: the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "after rounds 1 to 5 the entry is in force and the incident suspended",
+     "status": "PASS"
+    },
+    {
+     "name": "round 6, the day of the suspension decision, is taken",
+     "status": "PASS"
+    },
+    {
+     "name": "round 7, today, is taken",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:56:10.047Z"
+  },
+  {
+   "id": "SDC-04-07",
+   "title": "Hai người cùng phục hồi một bản ghi: một người thành công, người kia được báo bản ghi đã thay đổi",
+   "status": "PASS (adapter)",
+   "adapter": "the incident has no screen of its status history: the two rows were read by SQL",
+   "checks": [
+    {
+     "name": "cb1 succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 is told the entry has changed (409) and invited to reload",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry carries \"21/QĐ-PH\"",
+     "status": "PASS"
+    },
+    {
+     "name": "one pair of restoration rows only",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:56:22.766Z"
+  },
+  {
+   "id": "SDC-04-08",
+   "title": "Bản ghi không rõ trạng thái trước: hộp thoại bắt chọn; Vụ án không hỏi",
+   "status": "PASS (adapter)",
+   "adapter": "the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than \"the action opens\"",
+   "checks": [
+    {
+     "name": "no sentence \"sẽ trở về …\" fixed in advance, a required cell of the status instead",
+     "status": "PASS"
+    },
+    {
+     "name": "its two choices are \"Đang xác minh\" and \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "without a choice it is stopped with the error by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Đã phân công\" chosen: the incident goes to \"Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "an incident with no officer offers \"Đang xác minh\" only",
+     "status": "PASS"
+    },
+    {
+     "name": "the case: no cell of the status to go back to, straight on to the legal action of the restoration",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:56:45.976Z"
+  },
+  {
+   "id": "SDC-04-09",
+   "title": "Phục hồi bản ghi gắn Vụ án đã nhận quản trị: mở hành động pháp lý, bản ghi vẫn hiệu lực kèm nhãn chờ duyệt",
+   "status": "PASS (adapter)",
+   "adapter": "the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than \"the action opens\"",
+   "checks": [
+    {
+     "name": "the legal action of the restoration from suspension opens",
+     "status": "PASS"
+    },
+    {
+     "name": "the number \"07/QĐ-PH\" and the day 10/12/2026 are filled in already",
+     "status": "PASS"
+    },
+    {
+     "name": "the action is submitted",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry stays \"Đang hiệu lực\" with \"Đang chờ duyệt: <the action>\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is still \"Tạm đình chỉ\" and carries the same label",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 sees it in the list of work awaiting approval",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:57:18.599Z"
+  },
+  {
+   "id": "SDC-04-10",
+   "title": "Hành động phục hồi được thực thi: Vụ án về Đang điều tra giai đoạn phục hồi, bản ghi \"Đã phục hồi\"",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "tt1 approves and executes",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đang điều tra\", phase of restoration",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" and no label is left",
+     "status": "PASS"
+    },
+    {
+     "name": "it still shows the status and the phase before (\"Đang điều tra\", initial phase)",
+     "status": "PASS"
+    },
+    {
+     "name": "the case holds \"07/QĐ-PH\" of 10/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "and its form reads them",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:57:40.765Z"
+  },
+  {
+   "id": "SDC-04-11",
+   "title": "Phục hồi từ Đình chỉ: Vụ án về Đang điều tra giai đoạn phục hồi, bản ghi Sổ ĐC \"Đã phục hồi\"",
+   "status": "PASS (adapter)",
+   "adapter": "the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than \"the action opens\"",
+   "checks": [
+    {
+     "name": "it goes on to the legal action of the case",
+     "status": "PASS"
+    },
+    {
+     "name": "the action is the restoration from discontinuation, number and day filled in already",
+     "status": "PASS"
+    },
+    {
+     "name": "it is submitted",
+     "status": "PASS"
+    },
+    {
+     "name": "before the execution the entry is in force with the label, the case still \"Đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "executed: the case is \"Đang điều tra\", phase of restoration",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cards: \"Đang hiệu lực\" down 1, \"Đã phục hồi\" up 1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:58:16.640Z"
+  },
+  {
+   "id": "SDC-04-12",
+   "title": "Phục hồi bản ghi Vụ việc chưa gắn hồ sơ bằng \"Tạo hồ sơ mới\"",
+   "status": "PASS (adapter)",
+   "adapter": "the incident list shows the current month by default: the period was widened to find the new incident",
+   "checks": [
+    {
+     "name": "the dialog asks for one of \"Tạo hồ sơ mới từ bản ghi này\" and \"Gắn hồ sơ có sẵn\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with neither chosen it cannot be confirmed",
+     "status": "PASS"
+    },
+    {
+     "name": "the restoration with a new record succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" and linked to the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "a new incident with a code of the incident series, \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it carries the article, the content, \"Nghiêm trọng\", 10/10/2020 and team T1 of the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the link of the notice opens the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident has a band that leads back to the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry links to the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident list finds the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "no incident is left suspended by it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:58:39.455Z"
+  },
+  {
+   "id": "SDC-04-13",
+   "title": "Phục hồi bản ghi Vụ án chưa gắn bằng \"Tạo hồ sơ mới\" khi Vụ án mới thuộc diện nhận quản trị: Vụ án tạo ở TĐC, phục hồi chờ duyệt",
+   "status": "PASS (adapter)",
+   "adapter": "new cases of this environment are taken over only by the adoption step: the new case is read as it is made; the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than \"the action opens\"",
+   "checks": [
+    {
+     "name": "the restoration with a new record is accepted",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is linked to a new case and still \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the new case is \"Tạm đình chỉ\" with a code, taken over by governance",
+     "status": "PASS"
+    },
+    {
+     "name": "a legal action of restoration is opened for it, waiting for approval",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry shows \"Đang chờ duyệt: …\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the case page shows \"Đang chờ duyệt: …\" too",
+     "status": "PASS"
+    },
+    {
+     "name": "the case has not gone back to \"Đang điều tra\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:59:06.564Z"
+  },
+  {
+   "id": "SDC-04-14",
+   "title": "Người thiếu quyền tạo hồ sơ không thấy \"Tạo hồ sơ mới\"; \"Gắn hồ sơ có sẵn\" đi qua bước gắn rồi phục hồi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "precondition: ht may not create an incident",
+     "status": "PASS"
+    },
+    {
+     "name": "ht is offered \"Gắn hồ sơ có sẵn\" only, never \"Tạo hồ sơ mới từ bản ghi này\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is attached to the chosen incident",
+     "status": "PASS"
+    },
+    {
+     "name": "after attaching, the restoration dialog carries on by itself",
+     "status": "PASS"
+    },
+    {
+     "name": "it says \"sẽ trở về trạng thái Đang xác minh\" (from the history of the incident)",
+     "status": "PASS"
+    },
+    {
+     "name": "restored: the incident is \"Đang xác minh\", the entry \"Đã phục hồi\" and attached to it",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:59:23.545Z"
+  },
+  {
+   "id": "SDC-04-15",
+   "title": "Bản ghi \"Đã phục hồi\" chỉ còn sửa được Ghi chú và không còn nút Phục hồi, Rà soát",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "it is in the card \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "its \"Thời hiệu\" cell carries no warning colour",
+     "status": "PASS"
+    },
+    {
+     "name": "no \"Phục hồi\", no \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "no \"Ghi nhận rà soát\"",
+     "status": "PASS"
+    },
+    {
+     "name": "in \"Sửa\" every cell is locked but \"Ghi chú\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the new note is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "a second restoration sent straight to the server is refused in words",
+     "status": "PASS"
+    },
+    {
+     "name": "a review sent straight to the server is refused too",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry did not change and the review tab has no new line",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:59:51.803Z"
+  },
+  {
+   "id": "SDC-04-16",
+   "title": "Nút \"Ghi nhận hết thời hiệu\" chỉ hiện khi đã hết thời hiệu; gọi thẳng với bản ghi còn thời hiệu bị từ chối",
+   "status": "PASS (adapter)",
+   "adapter": "a route of the register answers a refusal with its code; the words are those the screens say for that code (read from the locale file)",
+   "checks": [
+    {
+     "name": "R-HET-1 has \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-1 does not have \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-KHONG-MAU does not have \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "R-KAD does not have \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "sent straight to the server for R-DO-1 it is refused with words about the limitation still running",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is still in force, the incident still suspended",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:00:06.672Z"
+  },
+  {
+   "id": "SDC-04-17",
+   "title": "Bản ghi chưa tính được thời hiệu: ghi nhận hết thời hiệu được nhưng bắt buộc lý do",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "R-CDL has \"Ghi nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the dialog marks \"Lý do\" as required",
+     "status": "PASS"
+    },
+    {
+     "name": "left empty: the error is by the cell, the other cells keep their values",
+     "status": "PASS"
+    },
+    {
+     "name": "with the reason it is recorded",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Hết thời hiệu\" and the incident \"TĐC hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the history holds the reason typed",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:00:18.160Z"
+  },
+  {
+   "id": "SDC-04-18",
+   "title": "Ghi nhận hết thời hiệu Vụ việc: Vụ việc sang đúng trạng thái đã chọn, bản ghi đóng \"Hết thời hiệu\"",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the result has exactly \"TĐC hết thời hiệu\" and \"TĐC hết thời hiệu, không khởi tố\"",
+     "status": "PASS"
+    },
+    {
+     "name": "without the number the error is by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "complete, it is recorded",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-HET-1 is \"TĐC hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-HET-2 is \"TĐC hết thời hiệu, không khởi tố\"",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00287 is \"Hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00288 is \"Hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "cards \"Đã hết thời hiệu\" and \"Đang hiệu lực\" each down 2",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:00:47.974Z"
+  },
+  {
+   "id": "SDC-04-19",
+   "title": "Ghi nhận hết thời hiệu Vụ án đã nhận quản trị: `REVIEW_EXPIRY` giữ bản ghi hiệu lực kèm nhãn, `DISCONTINUE_EXPIRED` mới đóng bản ghi TĐC và mở bản ghi Sổ ĐC nối qua lại",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the action opened is the recognition (REVIEW_EXPIRY), not a discontinuation",
+     "status": "PASS"
+    },
+    {
+     "name": "the number and day typed are filled in already",
+     "status": "PASS"
+    },
+    {
+     "name": "it is submitted",
+     "status": "PASS"
+    },
+    {
+     "name": "while it waits: entry in force with \"Đang chờ duyệt: <the action>\", case \"Tạm đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 approves and executes REVIEW_EXPIRY",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry stays \"Đang hiệu lực\" with \"Đã xác nhận hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the case stays \"Tạm đình chỉ\" and the discontinuation register has nothing of it",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation for expiry is submitted",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1 approves and executes it",
+     "status": "PASS"
+    },
+    {
+     "name": "the case is \"Đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the suspension entry is \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "a new entry of the discontinuation register with \"10/QĐ-ĐC\"",
+     "status": "PASS"
+    },
+    {
+     "name": "from the old entry to the new one",
+     "status": "PASS"
+    },
+    {
+     "name": "the discontinuation entry says \"Đã hết thời hiệu\" and has no \"Phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "and back to the suspension entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:01:44.167Z"
+  },
+  {
+   "id": "SDC-04-20",
+   "title": "Ghi nhận hết thời hiệu bản ghi chưa gắn hồ sơ: ghi nhận tại sổ, không hồ sơ nào bị đổi",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "TDC-1999-00004: recorded at once in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "TDC-2026-00290: recorded at once in the register",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident entry is \"Hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the case entry is \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with a link to a new entry of the discontinuation register",
+     "status": "PASS"
+    },
+    {
+     "name": "the new one is attached to no record and says \"Sinh từ bản ghi\" with the old code",
+     "status": "PASS"
+    },
+    {
+     "name": "it is in the card \"Chưa gắn hồ sơ gốc\" of the discontinuation register",
+     "status": "PASS"
+    },
+    {
+     "name": "no incident or case was created, no legal action opened",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:02:10.026Z"
+  },
+  {
+   "id": "SDC-04-21",
+   "title": "Bản ghi đã hết thời hiệu không phục hồi được ở cả hai sổ",
+   "status": "PASS (adapter)",
+   "adapter": "a route of the register answers a refusal with its code; the words are those the screens say for that code (read from the locale file)",
+   "checks": [
+    {
+     "name": "R-HET-1 has no \"Phục hồi\" and says why in its place",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-HET has no \"Phục hồi\" and says why in its place",
+     "status": "PASS"
+    },
+    {
+     "name": "R-HET-1: the restoration sent straight to the server is refused with words about the expiry",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DC-HET: the restoration sent straight to the server is refused with words about the expiry",
+     "status": "PASS"
+    },
+    {
+     "name": "the two entries and records are unchanged, no legal action opened",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:02:22.048Z"
+  },
+  {
+   "id": "SDC-04-22",
+   "title": "Sau khi người có quyền sửa thời hiệu kèm lý do, bản ghi phục hồi được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "\"Thời hiệu\" reads 29/11/2031, no \"Đã hết\"",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Ghi nhận hết thời hiệu\" is gone and \"Phục hồi\" appears, on the same screen",
+     "status": "PASS"
+    },
+    {
+     "name": "the restoration succeeds: the incident goes back to \"Đang xác minh\", the entry \"Đã phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has the line of the limitation (29/11/2026 → 29/11/2031, reason, tt1)",
+     "status": "PASS"
+    },
+    {
+     "name": "before the line of the restoration (the list is newest first, so it stands below it)",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:02:36.070Z"
+  },
+  {
+   "id": "SDC-04-23",
+   "title": "Huỷ phục hồi một Vụ việc trong 7 ngày: Vụ việc về Tạm đình chỉ, bản ghi về \"Đang hiệu lực\"",
+   "status": "PASS (adapter)",
+   "adapter": "the status history and the cells of the incident were read by SQL; the audit log was read by SQL, not on its screen",
+   "checks": [
+    {
+     "name": "R-PH-1 has \"Huỷ phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the box says the incident goes back to \"Tạm đình chỉ\" and the entry to \"Đang hiệu lực\"",
+     "status": "PASS"
+    },
+    {
+     "name": "without a reason it is stopped with the error by the cell",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Tạm đình chỉ\", the entry \"Đang hiệu lực\" with no restoration decision",
+     "status": "PASS"
+    },
+    {
+     "name": "the restoration cells and the deadline of the incident are as before",
+     "status": "PASS"
+    },
+    {
+     "name": "its status history has no line of the restoration left and none added",
+     "status": "PASS"
+    },
+    {
+     "name": "the history of the entry has the line of the cancellation with reason and person",
+     "status": "PASS"
+    },
+    {
+     "name": "\"Phục hồi\" is back",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit log has one cancellation line for this entry",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:02:50.707Z"
+  },
+  {
+   "id": "SDC-04-24",
+   "title": "Không huỷ phục hồi được sau 7 ngày, khi Vụ việc đã đổi trạng thái tiếp, hoặc với Vụ án đã nhận quản trị",
+   "status": "PASS (adapter)",
+   "adapter": "(a) to (c): restored through the product, then the day of the ending moved by SQL; (e): a fixture entry, not one restored by a legal action; a route of the register answers a refusal with its code; the words are those the screens say for that code (read from the locale file)",
+   "checks": [
+    {
+     "name": "(a) 40 days: no \"Huỷ phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(b) the 8th day: no \"Huỷ phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(c) the 7th day: has \"Huỷ phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(d) the record moved on: no \"Huỷ phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(e) a governed case: no \"Huỷ phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "(a): sent straight to the server it is refused in words that give the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "(b): sent straight to the server it is refused in words that give the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "(d): sent straight to the server it is refused in words that give the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "(e): sent straight to the server it is refused in words that give the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "nothing changed",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:03:11.183Z"
+  },
+  {
+   "id": "SDC-04-25",
+   "title": "Huỷ ghi nhận hết thời hiệu trong 7 ngày đưa bản ghi và Vụ việc về như trước",
+   "status": "PASS (adapter)",
+   "adapter": "the two recognitions were made by the command of the dialog (SDC-04-18 and 04-20 drive the dialog itself); the moved entry of the governed case is a fixture",
+   "checks": [
+    {
+     "name": "R-HET-1 has \"Huỷ ghi nhận\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it is \"Đang hiệu lực\" again, \"Đã hết thời hiệu\", with \"Ghi nhận hết thời hiệu\" back",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident is \"Tạm đình chỉ\" again and its history has no line of the recognition",
+     "status": "PASS"
+    },
+    {
+     "name": "R-1999 is \"Đang hiệu lực\" again",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has the line of the cancellation with the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "the history has the line of the cancellation with the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "an entry of a governed case moved on by a legal action has no \"Huỷ ghi nhận\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:03:40.125Z"
+  },
+  {
+   "id": "SDC-04-27",
+   "title": "Phục hồi rồi Huỷ phục hồi: lịch sử trạng thái không còn hai dòng của lần phục hồi và các báo cáo đếm như chưa từng phục hồi",
+   "status": "PASS (adapter)",
+   "adapter": "the report numbers were read from the report routes with the session of qt, the history lines and the audit log by SQL; the TĐC report screen shows no rows at all (see SDC-03-18)",
+   "checks": [
+    {
+     "name": "snapshot A: every report answered",
+     "status": "PASS"
+    },
+    {
+     "name": "after the restoration the history has N + 2 lines (N = 1)",
+     "status": "PASS"
+    },
+    {
+     "name": "control: while it is restored the same comparison sees a difference",
+     "status": "PASS"
+    },
+    {
+     "name": "after the undo the history is back to exactly N lines",
+     "status": "PASS"
+    },
+    {
+     "name": "every number of the TĐC report, Phụ lục 1 to 6 and the monthly package is as before",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident was not counted one more suspension",
+     "status": "PASS"
+    },
+    {
+     "name": "the history tab of the entry has the restoration and its cancellation with the reason",
+     "status": "PASS"
+    },
+    {
+     "name": "the audit log has both lines of cb1, with no content of the record",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T09:07:45.029Z"
+  }
+ ]
+}

@@ -34,6 +34,8 @@ vi.mock('@/stores/auth.store', () => ({
 }));
 
 import LoginPage from '../LoginPage';
+import { errors as errorWords } from '@/locales/vi';
+import { noteSessionEnded, takeReturnPath } from '@/lib/returnPath';
 import { authStore } from '@/stores/auth.store';
 
 function renderLogin() {
@@ -62,6 +64,7 @@ describe('LoginPage — điều hướng sau đăng nhập (nối dây thật, k
     loginMock.mockReset();
     vi.mocked(authStore.setTokens).mockClear();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('máy chủ đòi THIẾT LẬP 2 LỚP → sang /auth/2fa-setup (nhánh từng rơi vào im lặng)', async () => {
@@ -105,6 +108,17 @@ describe('LoginPage — điều hướng sau đăng nhập (nối dây thật, k
     expect(navigateSpy).toHaveBeenCalledWith('/dashboard');
   });
 
+  it('the session ended on a page → after signing in again, back to that page and not to the dashboard (AC-107)', async () => {
+    sessionStorage.setItem('pc02:return-to', '/so-tam-dinh-chi/e1/edit');
+    loginMock.mockResolvedValue({ data: { accessToken: 'at', refreshToken: 'rt', expiresIn: '15m' } });
+    renderLogin();
+    await submitLogin();
+
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith('/so-tam-dinh-chi/e1/edit'));
+    expect(navigateSpy).not.toHaveBeenCalledWith('/dashboard');
+    expect(sessionStorage.getItem('pc02:return-to')).toBeNull();
+  });
+
   // Chốt chặn CHÍNH của lớp lỗi: phản hồi lạ phải HIỆN LỖI, không được đứng im.
   it('phản hồi không nhận ra được → HIỆN LỖI, không im lặng, không điều hướng', async () => {
     loginMock.mockResolvedValue({ data: { pending: true, somethingNewToken: 'x' } });
@@ -115,5 +129,25 @@ describe('LoginPage — điều hướng sau đăng nhập (nối dây thật, k
     expect(err.textContent ?? '').toMatch(/không hỗ trợ|cập nhật/i);
     expect(navigateSpy).not.toHaveBeenCalled();
     expect(authStore.setTokens).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoginPage — the session that ended (AC-107, SDC-08-17)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    takeReturnPath();
+  });
+
+  it('says in words that the session has ended', () => {
+    sessionStorage.setItem('accessToken', 'expired');
+    noteSessionEnded();
+    renderLogin();
+    expect(screen.getByTestId('login-session-ended')).toHaveTextContent(errorWords.sessionExpired);
+  });
+
+  it('says nothing of it to somebody who just came to sign in', () => {
+    renderLogin();
+    expect(screen.queryByTestId('login-session-ended')).not.toBeInTheDocument();
   });
 });

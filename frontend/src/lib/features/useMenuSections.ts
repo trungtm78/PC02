@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { ComponentType } from 'react';
 import { FEATURE_MODULES } from './featureRegistry';
-import { useFeatureFlagsContext } from './FeatureFlagsContext';
+import { useFeatureFlagsContext } from './featureFlagsContextObject';
 import { iconFor } from './iconRegistry';
 import type { FeatureMenuEntry } from './moduleTypes';
 import { usePermission } from '@/hooks/usePermission';

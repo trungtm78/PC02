@@ -71,6 +71,29 @@ describe('CG-AU01 Case audit privacy', () => {
     await (f.service.distinctActions as any)('actor-1');
     expect(f.db.auditLog.findMany.mock.calls.at(-1)[0].where).toEqual(where);
   });
+  it('a list or an export reads the table of Case links once, not once per row', async () => {
+    const f = fixture();
+    const rows = Array.from({ length: 40 }, (_, index) => ({
+      id: `audit-${index}`,
+      subject: index % 2 === 0 ? 'Case' : 'Setting',
+      subjectId: index % 2 === 0 ? 'c1' : `s${index}`,
+      action: index % 2 === 0 ? 'CASE_UPDATED' : 'SETTING_UPDATED',
+      metadata: null,
+    }));
+    f.db.auditLog.findMany = jest.fn(async () => rows);
+    f.db.auditLog.count = jest.fn(async () => rows.length);
+    const linkQueries = () =>
+      f.db.$queryRaw.mock.calls.filter(([strings]: [TemplateStringsArray]) =>
+        strings.join('').includes('case_audit_links'),
+      ).length;
+    const list = await (f.service.findAll as any)(
+      { forExport: true, limit: 10000 },
+      'actor-1',
+    );
+    expect(list.data).toHaveLength(rows.length);
+    // One read for the predicate and one for the rows' sanitising; never one per row.
+    expect(linkQueries()).toBeLessThanOrEqual(2);
+  });
   it('Case audit without an actor cannot use scope-null administrator fallback', async () => {
     const f = fixture();
     await expect(f.service.findById('audit1')).rejects.toMatchObject({

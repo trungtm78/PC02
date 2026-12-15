@@ -1283,7 +1283,7 @@ export const TRUONG_FORM_VU_VIEC = [
     key: 'capDoToiPham',
     caption:
       'Phân loại tội phạm (Chỉ xác định sau khi có Quyết định khởi tố vụ án)',
-    source: 'metadata',
+    source: 'scalar',
     path: 'capDoToiPham',
   },
   {
@@ -1572,7 +1572,7 @@ export const TRUONG_FORM_VU_VIEC = [
   {
     key: 'ngayXayRa',
     caption: 'Ngày tội phạm xảy ra',
-    source: 'metadata',
+    source: 'scalar',
     path: 'ngayXayRa',
   },
   {

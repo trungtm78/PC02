@@ -1,3 +1,7 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
   AUDIT_ACTION_LABEL,
@@ -45,5 +49,28 @@ describe('getAuditActionLabel', () => {
 
   it('returns empty string for undefined', () => {
     expect(getAuditActionLabel(undefined)).toBe('');
+  });
+});
+
+/**
+ * GATE: every audit action of the stay registers has words in the activity log. The actions are read from the backend
+ * source, so an action added there without a label here turns this spec red.
+ */
+describe('labels of the stay register actions', () => {
+  const source = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../backend/src/stay-register/stay-register.codes.ts'),
+    'utf8',
+  );
+  const block = source.match(/export const STAY_AUDIT = \{([\s\S]*?)\} as const;/)?.[1] ?? '';
+  const actions = [...block.matchAll(/:\s*'(STAY_[A-Z_]+)'/g)].map((match) => match[1]);
+
+  it('has a label for each of them', () => {
+    expect(actions.length).toBeGreaterThan(20);
+    expect(actions.filter((action) => !AUDIT_ACTION_LABEL[action])).toEqual([]);
+  });
+
+  it('names an export and an import in Vietnamese', () => {
+    expect(getAuditActionLabel('STAY_ENTRIES_EXPORTED')).toBe('Xuất Excel sổ');
+    expect(getAuditActionLabel('STAY_IMPORT_CONFIRMED')).toBe('Nhập sổ từ Excel');
   });
 });

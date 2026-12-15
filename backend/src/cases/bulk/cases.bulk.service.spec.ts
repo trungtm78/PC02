@@ -9,10 +9,14 @@ import type { Response } from 'express';
 const snapshotDate = new Date('2026-10-06T00:00:00Z');
 function governanceFixture() {
   return {
-    featureFlag: { findUnique: async () => ({ enabled: false }) },
-    team: { findFirst: jest.fn().mockResolvedValue({ id: 'team-A', isActive: true }) },
+    featureFlag: { findUnique: () => Promise.resolve({ enabled: false }) },
+    team: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'team-A', isActive: true }),
+    },
     userTeam: {
-      findFirst: jest.fn().mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ userId: 'inv-1', teamId: 'team-A' }),
     },
     caseFieldDefinitionVersion: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -58,18 +62,20 @@ function governanceFixture() {
   };
 }
 function parentFixture() {
-  return jest.fn(async ({ where }: { where: { id: string } }) => ({
-    id: where.id,
-    status: 'TIEP_NHAN',
-    sensitivity: 'NORMAL',
-    metadata: null,
-    deletedAt: null,
-    intakeStage: null,
-    governanceRevision: 0,
-    assignedTeamId: null,
-    investigatorId: null,
-    updatedAt: snapshotDate,
-  }));
+  return jest.fn(({ where }: { where: { id: string } }) =>
+    Promise.resolve({
+      id: where.id,
+      status: 'TIEP_NHAN',
+      sensitivity: 'NORMAL',
+      metadata: null,
+      deletedAt: null,
+      intakeStage: null,
+      governanceRevision: 0,
+      assignedTeamId: null,
+      investigatorId: null,
+      updatedAt: snapshotDate,
+    }),
+  );
 }
 type MockTransaction = {
   case: { update: jest.Mock; findFirst?: jest.Mock };
@@ -93,6 +99,7 @@ type MockBulkPrisma = {
   $transaction: jest.Mock;
   team?: { findFirst: jest.Mock };
   userTeam?: { findFirst: jest.Mock };
+  stayEntry?: { findMany: jest.Mock; count: jest.Mock };
 };
 
 type MockExportResponse = {
@@ -227,10 +234,10 @@ describe('CasesBulkService.bulkAssign — v0.48 B3a', () => {
   });
   it('flag-on bulk assignment rejects cross-team transfer and omitted Case versions before update', async () => {
     const update = jest.fn();
-    mockPrisma.$transaction.mockImplementation((cb: any) =>
+    mockPrisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
       cb({
         ...governanceFixture(),
-        featureFlag: { findUnique: async () => ({ enabled: true }) },
+        featureFlag: { findUnique: () => Promise.resolve({ enabled: true }) },
         team: mockPrisma.team,
         userTeam: mockPrisma.userTeam,
         case: {
@@ -601,6 +608,11 @@ describe('CasesBulkService.bulkDelete — v0.49 PR2', () => {
         findMany: jest
           .fn()
           .mockResolvedValue([eligibleCase('case-1'), eligibleCase('case-2')]),
+      },
+      // No record of these is in a stay register (BR-36).
+      stayEntry: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn((cb: TransactionCallback) =>

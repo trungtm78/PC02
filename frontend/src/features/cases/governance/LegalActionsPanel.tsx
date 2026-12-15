@@ -1,7 +1,22 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
+import { FKSelect } from "@/components/FKSelect";
+import { useCatalog } from "@/hooks/useCatalog";
+import { CaseRegisterLink } from "@/features/stay-register/components/CaseRegisterLink";
+import { RegisterFieldGroup } from "@/features/stay-register/components/RegisterFieldGroup";
+import {
+  cleanRegisterGroup,
+  hasRegisterGroup,
+  type RegisterGroupValue,
+  MOVES_SUSPENSION_ENTRY,
+} from "@/features/stay-register/components/registerGroup";
+import { stayCodeMessage } from "@/features/stay-register/errors";
+import { STAY_PATHS } from "@/features/stay-register/menu";
+import { StayRegisterKind } from "@/shared/enums/generated";
+import { stayRegister } from "@/locales/stayRegister.vi";
+import { caseDeadline } from "@/locales/caseDeadline.vi";
 import { CASE_CANONICAL_FIELDS } from "../canonical-fields";
 import {
   Panel,
@@ -29,6 +44,13 @@ const additionalLabels: Record<string, string> = {
   LINK_SOURCE: "Liên kết nguồn hồ sơ",
   CLASSIFY_SENSITIVITY: "Thay đổi mức hạn chế hồ sơ",
 };
+// Each runs only under a published rule version that names it (BR-42, AC-113).
+const actionsAwaitingPublication = [
+  "RESTORE_DISCONTINUED",
+  "DISCONTINUE_SUSPENDED",
+];
+// The case is not in the state these actions start from.
+const sourceMismatches = ["SOURCE_STATUS_MISMATCH", "SOURCE_PHASE_MISMATCH"];
 const decisionLabels = {
   type: "Loại quyết định",
   number: "Số quyết định",
@@ -60,8 +82,15 @@ function cleanPayload(payload: Record<string, unknown>) {
     "utdtSourceSnapshot",
   ])
     delete result[key];
+  // The register group is sent as the register reads it: no blank cell, no accused without a person chosen.
+  if ("register" in result) result.register = cleanRegisterGroup(result.register);
   return result;
 }
+// The entry codes tell their register: DC-<year>-<number> is the discontinuation register's, TDC-… the suspension's.
+const registerOfEntryCode = (code: string) =>
+  code.startsWith("DC-")
+    ? StayRegisterKind.DISCONTINUATION
+    : StayRegisterKind.SUSPENSION;
 
 export function LegalActionsPanel({
   caseId,
@@ -73,6 +102,10 @@ export function LegalActionsPanel({
   refresh: () => Promise<void>;
 }) {
   const command = useCommand(refresh);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Opened from the register with an action to open (AC-24, AC-27): said on the form, taken off the address once used.
+  const [fromRegister, setFromRegister] = useState(false);
+  const addressUsed = useRef(false);
   const [code, setCode] = useState("");
   const [payload, setPayload] = useState<Record<string, unknown>>({
     decision: {},
@@ -133,6 +166,25 @@ export function LegalActionsPanel({
       : data.readiness
   ).find((action) => action.code === code);
   const selectedRules = ready?.ruleVersionIds ?? [];
+  const actionLabel = (value: string) =>
+    data.actions.find((action) => action.code === value)?.label ??
+    additionalLabels[value] ??
+    value;
+  const notForThisCase = new Set(
+    data.readiness
+      .filter((action) =>
+        action.reasons.some((reason) => sourceMismatches.includes(reason)),
+      )
+      .map((action) => action.code),
+  );
+  // A button of its own for the one that starts from the case's state: locked, with the reason, until published.
+  const awaiting = can(data, "operate")
+    ? data.readiness.filter(
+        (action) =>
+          actionsAwaitingPublication.includes(action.code) &&
+          !notForThisCase.has(action.code),
+      )
+    : [];
   const decision = (payload.decision as Record<string, unknown>) ?? {};
   const change = (key: string, value: unknown) =>
     setPayload((previous) => ({ ...previous, [key]: value }));
@@ -160,6 +212,43 @@ export function LegalActionsPanel({
       ),
     );
   };
+  const openAction = (value: string) => {
+    chooseRequest("");
+    setCode(value);
+  };
+  useEffect(() => {
+    if (addressUsed.current) return;
+    const requestParam = searchParams.get("action");
+    const newAction = searchParams.get("newAction");
+    const known =
+      (requestParam && data.requests.some((row) => row.id === requestParam)) ||
+      (!requestParam && newAction && data.actions.some((action) => action.code === newAction));
+    if (!known) return;
+    addressUsed.current = true;
+    if (requestParam) chooseRequest(requestParam);
+    else {
+      openAction(newAction!);
+      // What the register already knows of the decision is typed into the form.
+      const prefill = {
+        number: searchParams.get("decisionNumber"),
+        date: searchParams.get("decisionDate"),
+        legalBasis: searchParams.get("legalBasis"),
+      };
+      setPayload({
+        decision: Object.fromEntries(Object.entries(prefill).filter(([, value]) => value)),
+      });
+    }
+    setFromRegister(true);
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        for (const key of ["action", "newAction", "decisionNumber", "decisionDate", "legalBasis"]) next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the address is used once, when the data it names arrives
+  }, [searchParams, data.requests, data.actions]);
   const draft = async () => {
     if (!code || !data.snapshot) return;
     const body = request
@@ -187,17 +276,63 @@ export function LegalActionsPanel({
   return (
     <div className="space-y-5">
       <CommandFeedback command={command} />
+      {command.entryLink && (
+        <Link
+          data-testid="legal-existing-entry"
+          className="block text-sm font-medium text-blue-700 underline"
+          to={STAY_PATHS[registerOfEntryCode(command.entryLink.code)].view(command.entryLink.id)}
+        >
+          {stayRegister.caseLink.openExisting(command.entryLink.code)}
+        </Link>
+      )}
+      <CaseRegisterLink
+        caseId={caseId}
+        includeEnded={request?.status === "EXECUTED"}
+        requests={data.requests.map((row) => ({
+          id: String(row.id),
+          actionCode: String(row.actionCode),
+          status: String(row.status),
+        }))}
+      />
+      {fromRegister && (
+        <p data-testid="legal-from-register" role="status" className="text-sm text-blue-800">
+          {stayRegister.caseLink.openFromRegister}
+        </p>
+      )}
       <Panel title="Danh mục quyết định nghiệp vụ">
         <p className="text-sm text-slate-600">
           Ngày quyết định và ngày hiệu lực phải là ngày thực tế đầy đủ. Chưa xác
           minh giai đoạn được hiển thị rõ; dự thảo không tự làm thay đổi trạng
           thái.
         </p>
+        {awaiting.map((action) => {
+          const unpublished = action.reasons.includes(
+            "ACTION_NOT_IN_PUBLISHED_RULE",
+          );
+          return (
+            <div
+              key={action.code}
+              className="flex flex-wrap items-center gap-3"
+            >
+              <Button
+                disabled={unpublished}
+                onClick={() => openAction(action.code)}
+              >
+                {actionLabel(action.code)}
+              </Button>
+              {unpublished && (
+                <p className="text-sm text-amber-700">
+                  {stayCodeMessage("ACTION_NOT_IN_PUBLISHED_RULE")}
+                </p>
+              )}
+            </div>
+          );
+        })}
         <Lookup
           label="Dự thảo cần xử lý"
           rows={data.requests.map((row) => ({
             ...row,
-            name: `${data.actions.find((action) => action.code === row.actionCode)?.label ?? additionalLabels[String(row.actionCode)] ?? row.actionCode} · ${row.id} · phiên bản ${row.revision}`,
+            name: `${actionLabel(String(row.actionCode))} · ${row.id} · phiên bản ${row.revision}`,
           }))}
           required={false}
           value={requestId}
@@ -222,11 +357,16 @@ export function LegalActionsPanel({
               value={code}
               required
               disabled={!!request}
-              options={data.actions.map((action) => ({
-                value: action.code,
-                label:
-                  action.label ?? additionalLabels[action.code] ?? action.code,
-              }))}
+              // The one of the draft being read stays, whatever the case's state is by now.
+              options={data.actions
+                .filter(
+                  (action) =>
+                    action.code === code || !notForThisCase.has(action.code),
+                )
+                .map((action) => ({
+                  value: action.code,
+                  label: actionLabel(action.code),
+                }))}
               onChange={(value) => {
                 setCode(value);
                 setRuleId("");
@@ -253,7 +393,7 @@ export function LegalActionsPanel({
                   : "Chưa đủ điều kiện thực hiện"}
               </p>
               {ready.reasons.map((reason) => (
-                <p key={reason}>{reason}</p>
+                <p key={reason}>{stayCodeMessage(reason) ?? reason}</p>
               ))}
               {ready.requiredFields.length > 0 && (
                 <p>Hồ sơ cần bổ sung: {ready.requiredFields.join(", ")}</p>
@@ -287,6 +427,19 @@ export function LegalActionsPanel({
               onChange={(value) => changeDecision("sourceDocumentId", value)}
             />
           </div>
+          {code === "DISCONTINUE_SUSPENDED" && (
+            <DiscontinuationGround payload={payload} change={change} />
+          )}
+          {hasRegisterGroup(code) && (
+            <RegisterFieldGroup
+              caseId={caseId}
+              actionCode={code}
+              value={(payload.register as RegisterGroupValue | undefined) ?? {}}
+              onChange={(next) => change("register", next)}
+              disabled={!can(data, "operate") || request?.status === "EXECUTED"}
+              prefill={!request && !MOVES_SUSPENSION_ENTRY.has(code)}
+            />
+          )}
           {(code.includes("MERGE") || code === "LINK_RELATED") && (
             <Lookup
               label="Vụ án đích được phép truy cập"
@@ -563,6 +716,32 @@ function SourceSelector({
     </div>
   );
 }
+function DiscontinuationGround({
+  payload,
+  change,
+}: {
+  payload: Record<string, unknown>;
+  change: (key: string, value: unknown) => void;
+}) {
+  // The reasons not to prosecute (BLTTHS art. 157). The expiry stays offered: the server refuses it and says why.
+  const { options } = useCatalog("LY_DO_KHONG_KHOI_TO");
+  const register = (payload.register as Record<string, unknown>) ?? {};
+  return (
+    <FKSelect
+      label={stayRegister.legalActionGroundLabel}
+      required
+      testId="discontinue-ground"
+      value={(register.reasonCodes as string[] | undefined)?.[0] ?? ""}
+      options={options.map(({ code, label }) => ({ value: code, label }))}
+      onChange={(code) =>
+        change("register", {
+          ...register,
+          reasonCodes: code ? [code] : undefined,
+        })
+      }
+    />
+  );
+}
 function DeadlineFacts({
   payload,
   change,
@@ -575,17 +754,14 @@ function DeadlineFacts({
     change("deadlineFacts", { ...facts, [key]: value });
   return (
     <fieldset className="border rounded-lg p-4 space-y-3">
-      <legend className="text-sm font-semibold">Căn cứ thời hạn thực tế</legend>
+      <legend className="text-sm font-semibold">{caseDeadline.panel}</legend>
       <p className="text-xs text-slate-600">
         Máy chủ tính theo phiên bản quy tắc đã thẩm định. Chỉ nhập ngày thực tế;
         không suy từ ngày gửi bàn giao.
       </p>
       <div className="grid md:grid-cols-2 gap-4">
-        {[
-          ["restoration", "Ngày phục hồi thực tế"],
-          ["dossierReceipt", "Ngày nhận hồ sơ"],
-          ["requestReceipt", "Ngày nhận yêu cầu"],
-        ].map(([key, title]) => {
+        {(["restoration", "dossierReceipt", "requestReceipt"] as const).map((key) => {
+          const title = caseDeadline.inputs[key];
           const fact = (facts[key] as Record<string, unknown>) ?? {};
           return (
             <div key={key} className="space-y-2">
@@ -596,7 +772,7 @@ function DeadlineFacts({
                 onChange={(value) => write(key, { ...fact, date: value })}
               />
               <Field
-                label={`Chất lượng ${title.toLowerCase()}`}
+                label={caseDeadline.qualityOf(title)}
                 value={fact.quality}
                 options={[
                   { value: "VERIFIED", label: "Đã xác minh" },
@@ -608,18 +784,13 @@ function DeadlineFacts({
           );
         })}
         <Field
-          label="Mức độ nghiêm trọng"
+          label={caseDeadline.inputs.gravity}
           value={facts.gravity}
-          options={[
-            ["IT_NGHIEM_TRONG", "Ít nghiêm trọng"],
-            ["NGHIEM_TRONG", "Nghiêm trọng"],
-            ["RAT_NGHIEM_TRONG", "Rất nghiêm trọng"],
-            ["DAC_BIET_NGHIEM_TRONG", "Đặc biệt nghiêm trọng"],
-          ].map(([value, label]) => ({ value, label }))}
+          options={Object.entries(caseDeadline.gravities).map(([value, label]) => ({ value, label }))}
           onChange={(value) => write("gravity", value)}
         />
         <Field
-          label="Cơ quan yêu cầu"
+          label={caseDeadline.inputs.authority}
           value={facts.authority}
           options={[
             { value: "VKS", label: "Viện kiểm sát" },

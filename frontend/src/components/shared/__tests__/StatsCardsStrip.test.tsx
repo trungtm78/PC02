@@ -137,4 +137,16 @@ describe('<StatsCardsStrip> — drill-down', () => {
     rerender(<StatsCardsStrip cards={[{ ...CARDS[1], testId: 'card-open' }]} />);
     expect(screen.getByTestId('card-open').tagName).toBe('DIV');
   });
+
+  /** A failed read is not a number: the cards say "—" (no skeleton waiting for ever) and a click would filter by nothing. */
+  it('failed: shows a dash instead of a number or a skeleton, and a click does nothing', () => {
+    const onCardSelect = vi.fn();
+    const unread = DRILL.map((card) => ({ ...card, value: null }));
+    const { container } = render(<StatsCardsStrip cards={unread} failed onCardSelect={onCardSelect} />);
+    expect(container.querySelector('.animate-pulse')).not.toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(unread.length);
+    fireEvent.click(screen.getByText('Mở'));
+    expect(onCardSelect).not.toHaveBeenCalled();
+    expect(screen.getByText('Mở').closest('button')).toHaveAttribute('aria-disabled', 'true');
+  });
 });

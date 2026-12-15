@@ -13,6 +13,20 @@ export type InvestigationDeadlinePhase =
   | 'RESTORED'
   | 'SUPPLEMENTARY'
   | 'REINVESTIGATION';
+/**
+ * The investigation phase each action brings a case back into. A rule that names one of these actions must calculate
+ * its deadline for that phase (a reviewed `CALCULATE` effect): the deadline the case had no longer applies. The
+ * restoration from Đình chỉ moves the deadline as the restoration from Tạm đình chỉ does (AC-36).
+ */
+export const PHASE_ENTERED_BY_ACTION: Readonly<
+  Record<string, InvestigationDeadlinePhase>
+> = {
+  RESTORE_SUSPENDED: 'RESTORED',
+  RESTORE_DISCONTINUED: 'RESTORED',
+  SUPPLEMENT_AFTER_CONCLUSION: 'SUPPLEMENTARY',
+  REINVESTIGATE_AFTER_CONCLUSION: 'REINVESTIGATION',
+  REINVESTIGATE_AFTER_SUPPLEMENT: 'REINVESTIGATION',
+};
 export interface DeadlineDuration {
   gravity: string;
   authority?: 'VKS' | 'TOA';
@@ -66,6 +80,16 @@ const rolesForPhase: Record<InvestigationDeadlinePhase, string[]> = {
 };
 function invalid(message = 'Invalid deadline effect'): never {
   throw new BadRequestException(message);
+}
+/** An input of the calculation that was not given: typed on the action form (payload) or kept on the case record. */
+type MissingInput = { input: string; source: 'PAYLOAD' | 'CASE' };
+const missing = (input: string, at: string): MissingInput => ({
+  input,
+  source: at.startsWith('payload.') ? 'PAYLOAD' : 'CASE',
+});
+/** The words stay; the code and the details let the screen say what to type, or that the rule lacks the period. */
+function notReady(code: string, details: object[]): never {
+  throw new BadRequestException({ message: NOT_READY, code, details });
 }
 function own(value: unknown, key: string): unknown {
   if (!value || (typeof value !== 'object' && typeof value !== 'function'))
@@ -390,7 +414,8 @@ export function evaluateDeadlineEffect(
   const today = new Date(now.getTime() + LOCAL_OFFSET_MS)
     .toISOString()
     .slice(0, 10);
-  const anchors = rolesForPhase[effect.phase].map((role) => {
+  const lacking: MissingInput[] = [];
+  const anchors = rolesForPhase[effect.phase].flatMap((role) => {
     const anchorPath = effect.anchors[role] as string;
     const raw = factAt(caseRecord, payload, anchorPath);
     try {
@@ -401,28 +426,36 @@ export function evaluateDeadlineEffect(
         invalid();
       const date = civilDate(anchor.date);
       if (date > today) invalid();
-      return {
-        role,
-        path: anchorPath,
-        date,
-        quality: anchor.quality,
-        sourceReferenceIds:
-          anchor.sourceReferenceIds === undefined
-            ? []
-            : references(anchor.sourceReferenceIds, false),
-      };
+      return [
+        {
+          role,
+          path: anchorPath,
+          date,
+          quality: anchor.quality,
+          sourceReferenceIds:
+            anchor.sourceReferenceIds === undefined
+              ? []
+              : references(anchor.sourceReferenceIds, false),
+        },
+      ];
     } catch {
-      return invalid(NOT_READY);
+      lacking.push(missing(role, anchorPath));
+      return [];
     }
   });
   const gravity = factAt(caseRecord, payload, effect.gravityPath);
   const authority = effect.authorityPath
     ? factAt(caseRecord, payload, effect.authorityPath)
     : undefined;
+  if (!gravity) lacking.push(missing('gravity', effect.gravityPath));
+  if (effect.authorityPath && !authority)
+    lacking.push(missing('authority', effect.authorityPath));
+  if (lacking.length) notReady('DEADLINE_INPUTS_NOT_READY', lacking);
   const duration = effect.durations.find(
     (d) => d.gravity === gravity && d.authority === authority,
   );
-  if (!duration) invalid(NOT_READY);
+  if (!duration)
+    notReady('DEADLINE_DURATION_NOT_CONFIGURED', [{ gravity, authority }]);
   const anchorDate = anchors
     .map((anchor) => anchor.date)
     .sort()

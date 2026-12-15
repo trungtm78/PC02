@@ -1,0 +1,1462 @@
+{
+  "feature": "so-tam-dinh-chi-dinh-chi/03-chuyen-tu-ho-so",
+  "title": "Chuyển từ Vụ việc và Vụ án",
+  "generated_at": "2026-12-11",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 30,
+  "test_cases": [
+    {
+      "tc_id": "SDC-03-01",
+      "title": "Tạm đình chỉ một Vụ việc đang xác minh: Vụ việc đổi trạng thái và sổ có đúng một bản ghi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1; M-01 → S-10 → S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-22",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-22; BR-03; BR-04; V-01",
+      "catches_bug": "Vụ việc đổi trạng thái nhưng sổ không có bản ghi, hoặc bản ghi không nhớ trạng thái trước.",
+      "coverage_ids": [
+        "AC-22"
+      ],
+      "ac": [
+        "AC-22"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-08",
+        "QR-03"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 đang ở Đang xác minh, chưa từng TĐC. Ghi lại số trên thẻ \"Đang hiệu lực\" của Sổ TĐC và thẻ \"Tạm đình chỉ\" của danh sách Vụ việc.",
+      "test_data": "Số QĐ \"145/QĐ-TĐC\", ngày QĐ 10/12/2026, một lý do trong danh mục, căn cứ (một điều luật + nội dung \"chưa xác định được đối tượng\"), phân loại Nghiêm trọng, ngày xảy ra 08/03/2018, tình trạng hồ sơ Kiểm diện.",
+      "steps": "1. Đăng nhập cb1, mở danh sách Vụ việc, ở dòng VV-XM-1 bấm \"Tạm đình chỉ\".\n2. Nhập các ô ở cột Dữ liệu, bấm Lưu.\n3. Đọc thông báo và dòng VV-XM-1.\n4. Mở Sổ tạm đình chỉ, tìm theo mã Vụ việc.\n5. Mở bản ghi, đọc tab Thông tin chung và tab Lịch sử.",
+      "expected": "- Thông báo \"Đã tạm đình chỉ, mã sổ TDC-2026-…\"; dòng VV-XM-1 đổi sang \"Tạm đình chỉ\" tại chỗ, không cần tải lại.\n- Sổ có đúng một bản ghi \"Đang hiệu lực\" gắn VV-XM-1, Nguồn \"Từ Vụ việc\", \"Trạng thái trước: Đang xác minh\", Lần thứ 1.\n- Bản ghi mang đúng số QĐ, ngày QĐ, lý do, căn cứ, phân loại, đơn vị T1, cán bộ cb1; ngày hết thời hiệu 08/03/2028.\n- Thẻ \"Đang hiệu lực\" của sổ và thẻ \"Tạm đình chỉ\" của danh sách Vụ việc mỗi thẻ tăng đúng 1.\n- Lịch sử trạng thái của Vụ việc có dòng Đang xác minh → Tạm đình chỉ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-08, QR-03.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L1; M-01 → S-10 → S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-02",
+      "title": "Nút Tạm đình chỉ chỉ có ở các trạng thái được phép và nhớ đúng trạng thái trước",
+      "type": "STATE",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-22",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-22; BR-04; L1 bước 1",
+      "catches_bug": "Trạng thái trước luôn được ghi là Đang xác minh bất kể Vụ việc đang ở đâu.",
+      "coverage_ids": [
+        "AC-22"
+      ],
+      "ac": [
+        "AC-22"
+      ],
+      "quality_rules": [
+        "QR-17",
+        "QR-20"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-PC-1 (Đã phân công), VV-QH-1 (Quá hạn), VV-GQ-1 (Đã giải quyết).",
+      "test_data": "QĐ hợp lệ cho mỗi Vụ việc: \"146/QĐ-TĐC\" và \"147/QĐ-TĐC\", ngày 10/12/2026, đủ lý do và căn cứ.",
+      "steps": "1. Đăng nhập cb1, mở VV-PC-1, bấm \"Tạm đình chỉ\", nhập QĐ, lưu.\n2. Làm tương tự với VV-QH-1.\n3. Mở VV-GQ-1 và dòng của nó ở danh sách, tìm nút \"Tạm đình chỉ\".\n4. Mở hai bản ghi sổ vừa sinh.",
+      "expected": "- VV-PC-1 và VV-QH-1 sang Tạm đình chỉ; mỗi Vụ việc có một bản ghi sổ đang hiệu lực.\n- Bản ghi của VV-PC-1 ghi \"Trạng thái trước: Đã phân công\"; của VV-QH-1 ghi \"Trạng thái trước: Quá hạn\".\n- VV-GQ-1 không có nút \"Tạm đình chỉ\" ở cả dòng danh sách lẫn form.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-17, QR-20.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L1",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "Đã phân công | Quá hạn | Đã giải quyết",
+        "to": "Tạm đình chỉ",
+        "allowed": true,
+        "note": "Đã phân công: có · Quá hạn: có · Đã giải quyết: không"
+      }
+    },
+    {
+      "tc_id": "SDC-03-03",
+      "title": "Lỗi ở bước tạo bản ghi sổ thì trạng thái Vụ việc không đổi",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1 bước 3",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-22",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-22; BR-03",
+      "catches_bug": "Đổi trạng thái và tạo bản ghi nằm ở hai giao dịch nên lỗi giữa chừng để lại Vụ việc TĐC không có bản ghi.",
+      "coverage_ids": [
+        "AC-22"
+      ],
+      "ac": [
+        "AC-22"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "mocked-error-injection",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 đang ở Đang xác minh. Máy chủ thử bật điểm gieo lỗi: bước tạo bản ghi sổ luôn thất bại.",
+      "test_data": "Thân yêu cầu TĐC hợp lệ như kịch bản SDC-03-01.",
+      "steps": "1. Bằng phiên cb1, gửi lệnh tạm đình chỉ VV-XM-1 với dữ liệu hợp lệ.\n2. Đọc trả lời.\n3. Mở VV-XM-1 và lịch sử trạng thái của nó; tìm bản ghi sổ theo mã Vụ việc.\n4. Tắt điểm gieo lỗi, gửi lại lệnh.",
+      "expected": "- Lệnh trả lỗi, người dùng nhận lời báo không lưu được.\n- VV-XM-1 vẫn ở Đang xác minh; lịch sử trạng thái không có dòng mới; các cột số, ngày QĐ TĐC của Vụ việc vẫn trống; số lần TĐC không tăng.\n- Sổ không có bản ghi nào của VV-XM-1; không có mã TDC nào bị bỏ dở gắn với nó.\n- Sau khi tắt gieo lỗi, lệnh thành công và sinh đúng một bản ghi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L1 bước 3",
+      "status": "chưa chạy",
+      "mock_reason": "Tiêu chí đòi \"ép lỗi ở bước tạo bản ghi\": phải có điểm gieo lỗi ở máy chủ thử làm bước tạo bản ghi sổ thất bại; không có đường nào từ giao diện tạo ra lỗi này",
+      "note": "Chỉ chạy được ở tầng tích hợp có điểm gieo lỗi; chưa có thì ghi KHÔNG CHẠY, không tính đạt."
+    },
+    {
+      "tc_id": "SDC-03-04",
+      "title": "Hộp thoại Tạm đình chỉ điền sẵn những gì Vụ việc đã có và đặt mặc định hợp lý",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-10",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-23",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-23; L1 bước 2",
+      "catches_bug": "Người dùng phải gõ lại phân loại và ngày xảy ra đã có trên Vụ việc.",
+      "coverage_ids": [
+        "AC-23"
+      ],
+      "ac": [
+        "AC-23"
+      ],
+      "quality_rules": [
+        "QR-09",
+        "QR-10",
+        "QR-21",
+        "QR-20"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 thuộc T1, ĐTV cb1, đã có điều luật, ngày tiếp nhận 02/02/2026, ngày xảy ra 20/01/2026, phân loại Nghiêm trọng (vừa nhập ở form Vụ việc).",
+      "test_data": "VV-XM-1.",
+      "steps": "1. Đăng nhập cb1, mở VV-XM-1, bấm \"Tạm đình chỉ\".\n2. Đọc các ô của hộp thoại trước khi gõ gì.\n3. Mở ô Đơn vị lưu giữ và ô Cán bộ quản lý, gõ một phần tên không dấu.",
+      "expected": "- Hộp thoại có các ô: số QĐ, ngày QĐ, lý do, căn cứ (điều luật + nội dung), phân loại tội phạm, ngày xảy ra, đơn vị lưu giữ, cán bộ quản lý, tình trạng hồ sơ.\n- Phân loại = Nghiêm trọng và Ngày xảy ra = 20/01/2026 được điền sẵn từ Vụ việc.\n- Đơn vị lưu giữ mặc định là T1; Cán bộ quản lý mặc định là cb1.\n- Ngày hết thời hiệu hiện sẵn 20/01/2036 kèm dòng giải thích, trước khi lưu.\n- Ô số QĐ và ngày QĐ trống, có dấu bắt buộc.\n- Các ô chọn là ô gõ-để-tìm; ô Đơn vị lưu giữ chỉ liệt kê tổ trong phạm vi ghi của cb1.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-09, QR-10, QR-21, QR-20.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-10",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-05",
+      "title": "Hộp thoại Tạm đình chỉ thiếu ô bắt buộc: lỗi cạnh ô, không ghi gì",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-10; L1 lỗi",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-22",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-22, AC-23; BR-27; L1 bước 2",
+      "catches_bug": "Hộp thoại mới không ép căn cứ hoặc một ô của quyết định, lưu được một lần tạm đình chỉ thiếu căn cứ.",
+      "coverage_ids": [
+        "AC-22",
+        "AC-23"
+      ],
+      "ac": [
+        "AC-22",
+        "AC-23"
+      ],
+      "quality_rules": [
+        "QR-18",
+        "QR-11",
+        "QR-19",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 đang ở Đang xác minh, ngày tiếp nhận 02/02/2026.",
+      "test_data": "Lượt 1: để trống số QĐ. Lượt 2: để trống ngày QĐ. Lượt 3: không chọn lý do. Lượt 4: để trống căn cứ. Lượt 5: ngày QĐ = ngày mai. Lượt 6: ngày QĐ 01/02/2026 (trước ngày tiếp nhận).",
+      "steps": "1. Đăng nhập cb1, mở hộp thoại Tạm đình chỉ của VV-XM-1.\n2. Lần lượt thử sáu lượt ở cột Dữ liệu, mỗi lượt bấm Lưu.\n3. Đóng hộp thoại, đọc trạng thái VV-XM-1 và tìm bản ghi sổ theo mã Vụ việc.",
+      "expected": "- Mỗi lượt: hộp thoại không đóng, lỗi bằng tiếng Việt hiện cạnh đúng ô sai, các ô khác giữ nguyên giá trị.\n- Lượt 5 báo ngày QĐ không được ở tương lai; lượt 6 báo ngày QĐ không được trước ngày tiếp nhận.\n- Sau sáu lượt, VV-XM-1 vẫn ở Đang xác minh và sổ không có bản ghi nào của nó.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-18, QR-11, QR-19, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-10; L1 lỗi",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-06",
+      "title": "Người có quyền xem sổ thấy liên kết tới bản ghi và dải trên form Vụ việc",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1 bước 4; M-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-24",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-24; BR-39",
+      "catches_bug": "Dải trên form trỏ tới danh sách sổ thay vì đúng bản ghi.",
+      "coverage_ids": [
+        "AC-24"
+      ],
+      "ac": [
+        "AC-24"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-14",
+        "QR-12"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "cb1 vừa tạm đình chỉ VV-PC-1 (kịch bản SDC-03-02) và có quyền xem Sổ TĐC; công tắc bật.",
+      "test_data": "VV-PC-1 và bản ghi sổ của nó.",
+      "steps": "1. Ngay sau khi lưu hộp thoại TĐC, đọc thông báo.\n2. Bấm liên kết trong thông báo.\n3. Quay lại, mở form VV-PC-1.\n4. Bấm dải \"Đang tạm đình chỉ, bản ghi sổ TDC-…\".",
+      "expected": "- Thông báo có mã sổ và một liên kết mở bản ghi.\n- Liên kết mở đúng bản ghi của VV-PC-1.\n- Form Vụ việc có dải \"Đang tạm đình chỉ, bản ghi sổ TDC-…\" với đúng mã đó; bấm dải mở đúng bản ghi.\n- Từ bản ghi có dải liên kết ngược về VV-PC-1.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-14, QR-12.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L1 bước 4; M-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-07",
+      "title": "Người không có quyền xem sổ vẫn tạm đình chỉ được nhưng không thấy liên kết và dải",
+      "type": "RED",
+      "platform": "web",
+      "persona": "khong-co-quyen-so (kq, Tổ 10)",
+      "journey_ref": "L1 bước 4",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-24",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-24; BR-39; L1 bước 1",
+      "catches_bug": "Thiếu quyền xem sổ làm việc tạm đình chỉ thất bại, hoặc liên kết hiện ra rồi dẫn tới trang từ chối.",
+      "coverage_ids": [
+        "AC-24"
+      ],
+      "ac": [
+        "AC-24"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "kq",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "kq sửa được Vụ việc của T10 và không có quyền nào của sổ. Có một Vụ việc Đang xác minh của T10.",
+      "test_data": "QĐ \"12/QĐ-TĐC\" ngày 10/12/2026, đủ lý do, căn cứ.",
+      "steps": "1. Đăng nhập kq, mở Vụ việc của T10, bấm \"Tạm đình chỉ\", nhập, lưu.\n2. Đọc thông báo; mở form Vụ việc.\n3. Đăng nhập qt, mở Sổ tạm đình chỉ, tìm theo mã Vụ việc đó.",
+      "expected": "- kq mở được hộp thoại và lưu được (hộp thoại không phụ thuộc quyền của sổ).\n- Thông báo có mã sổ nhưng không có liên kết; form Vụ việc không có dải dẫn tới sổ.\n- qt thấy bản ghi đang hiệu lực của Vụ việc đó trong sổ, đơn vị lưu giữ T10.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L1 bước 4",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-08",
+      "title": "Tạm đình chỉ Vụ việc đã có bản ghi đang hiệu lực bị từ chối và dẫn tới bản ghi đó",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1 lỗi",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-25",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-25; BR-02",
+      "catches_bug": "Một Vụ việc có hai bản ghi đang hiệu lực trong cùng sổ.",
+      "coverage_ids": [
+        "AC-25"
+      ],
+      "ac": [
+        "AC-25"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-14"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-DO-1 đang Tạm đình chỉ và có bản ghi R-DO-1 đang hiệu lực.",
+      "test_data": "Thân yêu cầu TĐC hợp lệ với số QĐ khác: \"999/QĐ-TĐC\", ngày 10/12/2026.",
+      "steps": "1. Đăng nhập cb1, mở VV-DO-1 trên giao diện, tìm nút \"Tạm đình chỉ\".\n2. Bằng phiên cb1, gọi `PATCH /incidents/:id/status` cho VV-DO-1 với đích Tạm đình chỉ và thân ở cột Dữ liệu.\n3. Mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VV-DO-1, mọi trạng thái.",
+      "expected": "- Giao diện không có nút \"Tạm đình chỉ\" cho Vụ việc đang TĐC.\n- Lệnh gọi thẳng bị từ chối; lời báo nêu Vụ việc đã có bản ghi đang hiệu lực kèm mã của R-DO-1.\n- Sổ vẫn chỉ có một bản ghi đang hiệu lực của VV-DO-1 là R-DO-1, số QĐ không đổi; cột số lần TĐC của Vụ việc không tăng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-14.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L1 lỗi",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-09",
+      "title": "Vụ việc vừa bị người khác đổi thì hộp thoại báo \"Hồ sơ đã thay đổi\" và không ghi gì",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-10; L1 lỗi",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-25",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-25",
+      "catches_bug": "Hộp thoại ghi đè lên thay đổi của người khác hoặc tạo bản ghi dựa trên dữ liệu cũ.",
+      "coverage_ids": [
+        "AC-25"
+      ],
+      "ac": [
+        "AC-25"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 đang ở Đang xác minh. Hai trình duyệt: cb1 và tt1.",
+      "test_data": "cb1 nhập QĐ \"150/QĐ-TĐC\" ngày 10/12/2026; tt1 sửa Ghi chú của Vụ việc.",
+      "steps": "1. cb1 mở hộp thoại Tạm đình chỉ của VV-XM-1 và nhập đủ, chưa lưu.\n2. tt1 mở VV-XM-1, sửa một ô và lưu.\n3. cb1 bấm Lưu ở hộp thoại.\n4. cb1 tải lại, mở lại hộp thoại, nhập và lưu.",
+      "expected": "- cb1 nhận lời \"Hồ sơ đã thay đổi, tải lại\"; Vụ việc vẫn ở Đang xác minh, sổ chưa có bản ghi.\n- Thay đổi của tt1 còn nguyên.\n- Sau khi tải lại, cb1 tạm đình chỉ được và sổ có đúng một bản ghi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-10; L1 lỗi",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-10",
+      "title": "Vụ việc có ô Phân loại tội phạm: lưu, hiện lại và lọc danh sách theo phân loại",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "M-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-26",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-26; BR-22; C2",
+      "catches_bug": "Ô phân loại hiện trên form nhưng không được lưu, hoặc bộ lọc danh sách không tác dụng.",
+      "coverage_ids": [
+        "AC-26"
+      ],
+      "ac": [
+        "AC-26"
+      ],
+      "quality_rules": [
+        "QR-20",
+        "QR-23",
+        "QR-07",
+        "QR-02"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 chưa có phân loại.",
+      "test_data": "Bốn mức: Ít nghiêm trọng, Nghiêm trọng, Rất nghiêm trọng, Đặc biệt nghiêm trọng.",
+      "steps": "1. Đăng nhập cb1, mở form VV-XM-1, tìm ô \"Phân loại tội phạm\".\n2. Mở ô, gõ \"dac biet\".\n3. Chọn \"Đặc biệt nghiêm trọng\", lưu, mở lại form.\n4. Ở danh sách Vụ việc, đặt bộ lọc Phân loại tội phạm = Đặc biệt nghiêm trọng.\n5. Xoá giá trị ô Phân loại, lưu, mở lại.",
+      "expected": "- Ô Phân loại là ô gõ-để-tìm có đúng bốn mức; gõ không dấu ra lựa chọn.\n- Mở lại form thấy đúng \"Đặc biệt nghiêm trọng\".\n- Danh sách lọc theo phân loại có VV-XM-1; mọi dòng đang hiện có đúng phân loại đó; dòng tổng khớp.\n- Ô cho phép để trống; lưu trống rồi mở lại vẫn trống.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-23, QR-07, QR-02.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-11",
+      "title": "Vụ án đã nhận quản trị: hành động Tạm đình chỉ mới trình thì sổ chưa có bản ghi, Vụ án chưa đổi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2 bước 2, 7; M-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27; BR-06; V-15",
+      "catches_bug": "Bản ghi sổ được mở ngay lúc trình, trước khi có người duyệt.",
+      "coverage_ids": [
+        "AC-27"
+      ],
+      "ac": [
+        "AC-27"
+      ],
+      "quality_rules": [
+        "QR-16",
+        "QR-08",
+        "QR-09"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VA-DT-1 đã nhận quản trị (như mọi Vụ án trên production), đang điều tra, giai đoạn ban đầu, có 2 đối tượng.",
+      "test_data": "QĐ TĐC \"08/QĐ-TĐC\" ngày 09/12/2026, lý do, căn cứ; nhóm ô của sổ: phân loại Nghiêm trọng, ngày xảy ra 05/05/2020, đơn vị T1, cán bộ cb1, tình trạng hồ sơ Kiểm diện, 2 bị can chọn từ đối tượng của Vụ án.",
+      "steps": "1. Đăng nhập cb1, mở VA-DT-1, chọn \"Tạm đình chỉ\".\n2. Đọc form hành động pháp lý.\n3. Nhập dữ liệu, bấm trình.\n4. Đọc form Vụ án; mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VA-DT-1.\n5. Đăng nhập tt1, mở màn hình đầu tiên có việc chờ duyệt.",
+      "expected": "- Form hành động có nhóm ô của sổ: phân loại tội phạm, ngày xảy ra, đơn vị lưu giữ, cán bộ quản lý, tình trạng hồ sơ, danh sách bị can TĐC; ngày hết thời hiệu hiện 05/05/2030 khi đủ dữ liệu.\n- Sau khi trình: Vụ án vẫn \"Đang điều tra\" và hiện nhãn \"Đang chờ duyệt: <tên hành động tạm đình chỉ>\".\n- Sổ không có bản ghi nào của VA-DT-1.\n- tt1 thấy hành động này trong danh sách chờ duyệt của mình.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-16, QR-08, QR-09.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 bước 2, 7; M-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-12",
+      "title": "Hành động Tạm đình chỉ được duyệt và thực thi: sổ có bản ghi kèm trạng thái, giai đoạn trước và bị can",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "L2 bước 3, 5",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27, AC-98; BR-04; BR-06",
+      "catches_bug": "Bản ghi được tạo mà thiếu giai đoạn trước hoặc thiếu bị can đã nhập ở form hành động.",
+      "coverage_ids": [
+        "AC-27",
+        "AC-98"
+      ],
+      "ac": [
+        "AC-27",
+        "AC-98"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-08",
+        "QR-14"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Tiếp theo SDC-03-11: hành động TĐC của VA-DT-1 đang chờ duyệt.",
+      "test_data": "Hành động đang chờ của VA-DT-1.",
+      "steps": "1. Đăng nhập tt1, duyệt hành động, rồi thực thi.\n2. Đọc thông báo sau khi thực thi; bấm liên kết.\n3. Đọc bản ghi sổ: tab Thông tin chung, tab Bị can.\n4. Mở VA-DT-1.\n5. Đăng nhập cb1 (người trình), mở danh sách hành động của VA-DT-1.",
+      "expected": "- Người thực thi thấy liên kết tới bản ghi sổ mới; liên kết mở đúng bản ghi.\n- Bản ghi: \"Đang hiệu lực\", Nguồn \"Từ Vụ án\", \"Trạng thái trước: Đang điều tra\", giai đoạn trước là giai đoạn ban đầu; số QĐ \"08/QĐ-TĐC\", ngày 09/12/2026.\n- Tab Bị can có đúng 2 bị can đã chọn.\n- VA-DT-1 ở \"Tạm đình chỉ\", nhãn \"Đang chờ duyệt\" đã mất, có dải dẫn tới bản ghi sổ.\n- cb1 thấy trạng thái hành động là đã thực thi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-08, QR-14.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 bước 3, 5",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-13",
+      "title": "Hành động Tạm đình chỉ bị từ chối duyệt: không có bản ghi sổ, nhãn chờ duyệt mất",
+      "type": "RED",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "L2 lỗi",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27; BR-06",
+      "catches_bug": "Bản ghi nháp được tạo lúc trình và còn sót lại sau khi bị từ chối.",
+      "coverage_ids": [
+        "AC-27"
+      ],
+      "ac": [
+        "AC-27"
+      ],
+      "quality_rules": [
+        "QR-08",
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VA-DT-2 đang điều tra; cb1 đã trình hành động Tạm đình chỉ với đủ nhóm ô của sổ.",
+      "test_data": "Lý do từ chối: \"chưa đủ căn cứ\".",
+      "steps": "1. Đăng nhập tt1, mở hành động chờ duyệt của VA-DT-2, từ chối với lý do.\n2. Mở VA-DT-2.\n3. Mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VA-DT-2, mọi trạng thái.",
+      "expected": "- VA-DT-2 vẫn \"Đang điều tra\"; nhãn \"Đang chờ duyệt: …\" không còn.\n- Sổ không có bản ghi nào của VA-DT-2 ở bất kỳ trạng thái nào.\n- Các cột TĐC của Vụ án (số, ngày QĐ, số lần) không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08, QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 lỗi",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-14",
+      "title": "Vụ án đang có hành động Tạm đình chỉ chờ duyệt: người khác không trình thêm được",
+      "type": "RED",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "L2",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27; E-10",
+      "catches_bug": "Hai hành động TĐC cùng được thực thi sinh hai bản ghi cho một vụ án.",
+      "coverage_ids": [
+        "AC-27"
+      ],
+      "ac": [
+        "AC-27"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VA-DT-2 đang có hành động Tạm đình chỉ do cb1 trình, chưa duyệt.",
+      "test_data": "Hành động TĐC thứ hai với QĐ \"09/QĐ-TĐC\".",
+      "steps": "1. Đăng nhập tt1, mở VA-DT-2, chọn \"Tạm đình chỉ\", nhập và trình.\n2. Mở danh sách hành động của VA-DT-2.",
+      "expected": "- Lần trình thứ hai bị từ chối bằng lời nói rõ đang có hành động chờ duyệt.\n- Danh sách hành động vẫn chỉ có một hành động TĐC đang chờ; sổ không có bản ghi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-15",
+      "title": "Đình chỉ một Vụ án đang điều tra bằng hành động pháp lý: Sổ đình chỉ có bản ghi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2; S-03",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27, AC-30; BR-01; BR-06; BR-21",
+      "catches_bug": "Hành động đình chỉ chỉ đổi trạng thái Vụ án, không mở bản ghi Sổ ĐC hoặc mở nhầm sang Sổ TĐC.",
+      "coverage_ids": [
+        "AC-27",
+        "AC-30"
+      ],
+      "ac": [
+        "AC-27",
+        "AC-30"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VA-DT-2 đã nhận quản trị, đang điều tra, không có hành động nào đang chờ.",
+      "test_data": "QĐ đình chỉ \"03/QĐ-ĐC\" ngày 08/12/2026, căn cứ; nhóm ô của sổ: phân loại Ít nghiêm trọng, ngày xảy ra 10/10/2022, đơn vị T1, cán bộ cb1.",
+      "steps": "1. Đăng nhập cb1, mở VA-DT-2, chọn \"Đình chỉ\", nhập, trình.\n2. Mở Sổ đình chỉ, lọc theo hồ sơ gốc VA-DT-2.\n3. Đăng nhập tt1, duyệt và thực thi.\n4. Mở Sổ đình chỉ, lọc theo hồ sơ gốc VA-DT-2; mở bản ghi.\n5. Mở VA-DT-2, đọc các ô đình chỉ của Vụ án.",
+      "expected": "- Trước khi thực thi: Sổ ĐC không có bản ghi của VA-DT-2.\n- Sau khi thực thi: Sổ ĐC có đúng một bản ghi \"Đang hiệu lực\" mã DC-2026-…, Nguồn \"Từ Vụ án\", trạng thái trước Đang điều tra.\n- Bản ghi hiện \"Còn thời hiệu tới 10/10/2027\", không màu.\n- VA-DT-2 ở \"Đình chỉ\"; số và ngày QĐ đình chỉ trên Vụ án bằng \"03/QĐ-ĐC\", 08/12/2026.\n- Sổ TĐC không có bản ghi nào của VA-DT-2.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2; S-03",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-16",
+      "title": "Vụ án chưa nhận quản trị: tạm đình chỉ và đình chỉ qua hộp thoại, lưu là có bản ghi ngay",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2 bước 4",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-28",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-28; BR-06; E-15",
+      "catches_bug": "Đường hộp thoại của Vụ án chưa nhận quản trị đổi trạng thái mà bỏ qua sổ.",
+      "coverage_ids": [
+        "AC-28"
+      ],
+      "ac": [
+        "AC-28"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Dữ liệu thử gieo riêng hai Vụ án CHƯA nhận quản trị, đang điều tra, của T1 (ĐTV cb1), gọi là VA-A và VA-B; các Vụ án khác của bộ mẫu đã nhận quản trị. Không đổi công tắc nào của môi trường.",
+      "test_data": "VA-A: QĐ TĐC \"21/QĐ-TĐC\" ngày 09/12/2026, lý do, căn cứ. VA-B: QĐ đình chỉ \"05/QĐ-ĐC\" ngày 09/12/2026.",
+      "steps": "1. Đăng nhập cb1, mở VA-A, chọn \"Tạm đình chỉ\".\n2. Nhập, bấm Lưu.\n3. Mở VA-B, chọn \"Đình chỉ\", nhập, lưu.\n4. Mở hai sổ, lọc theo hai Vụ án.\n5. Dữ liệu thử đưa VA-A sang diện đã nhận quản trị; mở bản ghi của VA-A, bấm \"Phục hồi\".",
+      "expected": "- Hiện hộp thoại có các ô như hộp thoại của Vụ việc (không phải form hành động có trình duyệt).\n- Lưu xong Vụ án đổi trạng thái ngay, có thông báo kèm mã sổ.\n- Sổ TĐC có bản ghi đang hiệu lực của VA-A; Sổ ĐC có bản ghi đang hiệu lực của VA-B; cả hai ghi trạng thái trước Đang điều tra.\n- Sau khi VA-A được nhận quản trị: bản ghi đã có giữ nguyên; bấm Phục hồi nay mở hành động pháp lý có duyệt (thao tác tiếp theo đi đường của Vụ án lúc đó).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 bước 4",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-17",
+      "title": "Từ Sổ: \"Thêm từ Vụ việc\" và \"Thêm từ Vụ án\" chỉ liệt kê hồ sơ được phép và mở đúng nơi",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-01 → S-10 / M-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-29",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-29; BR-23; L2 bước 1",
+      "catches_bug": "Ô chọn liệt kê hồ sơ không thể TĐC khiến người dùng chọn rồi mới bị từ chối.",
+      "coverage_ids": [
+        "AC-29"
+      ],
+      "ac": [
+        "AC-29"
+      ],
+      "quality_rules": [
+        "QR-20",
+        "QR-23",
+        "QR-14",
+        "QR-12"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 (Đang xác minh, T1), VV-GQ-1 (Đã giải quyết), VV-DO-1 (đang TĐC), một Vụ việc Đang xác minh của T2; VA-DT-1 (Đang điều tra, T1).",
+      "test_data": "Các hồ sơ ở cột Điều kiện đầu.",
+      "steps": "1. Đăng nhập cb1, mở Sổ tạm đình chỉ, bấm \"Thêm từ Vụ việc\".\n2. Gõ lần lượt một phần mã không dấu của VV-XM-1, VV-GQ-1, VV-DO-1, Vụ việc của T2.\n3. Chọn VV-XM-1.\n4. Đóng, bấm \"Thêm từ Vụ án\", gõ mã VA-DT-1, chọn.\n5. Sang Sổ đình chỉ, tìm nút \"Thêm từ Vụ việc\".",
+      "expected": "- Ô chọn là ô gõ-để-tìm; chỉ VV-XM-1 xuất hiện. VV-GQ-1 (không được phép TĐC), VV-DO-1 (đã TĐC) và Vụ việc của T2 (ngoài phạm vi sửa) không xuất hiện.\n- Chọn VV-XM-1 mở hộp thoại Tạm đình chỉ của chính VV-XM-1 với dữ liệu điền sẵn.\n- Chọn VA-DT-1 mở hành động pháp lý Tạm đình chỉ của VA-DT-1 (Vụ án đã nhận quản trị).\n- Sổ đình chỉ chỉ có \"Thêm từ Vụ án\", không có \"Thêm từ Vụ việc\".\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-23, QR-14, QR-12.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01 → S-10 / M-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-18",
+      "title": "Các ô TĐC cũ của Vụ việc khớp bản ghi sổ sau khi tạm đình chỉ",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "M-01; /reports/tdac",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-30",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-30; BR-21",
+      "catches_bug": "Sổ có dữ liệu nhưng cột cũ của Vụ việc trống, làm Báo cáo TĐC thiếu dòng.",
+      "coverage_ids": [
+        "AC-30"
+      ],
+      "ac": [
+        "AC-30"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "cb1 vừa tạm đình chỉ VV-XM-1 như SDC-03-01 (QĐ \"145/QĐ-TĐC\", 10/12/2026, phân loại Nghiêm trọng, ngày xảy ra 08/03/2018).",
+      "test_data": "VV-XM-1 và bản ghi sổ của nó.",
+      "steps": "1. Mở form VV-XM-1, đọc các ô TĐC: số QĐ, ngày QĐ, lý do, căn cứ, số lần TĐC, ngày hết thời hiệu.\n2. Mở bản ghi sổ, đọc các ô tương ứng.\n3. Mở Báo cáo TĐC vụ việc (`/reports/tdac`), tìm dòng của VV-XM-1.",
+      "expected": "- Trên Vụ việc: số QĐ \"145/QĐ-TĐC\", ngày 10/12/2026, lý do và căn cứ đúng như đã nhập, số lần TĐC = 1, ngày hết thời hiệu 08/03/2028.\n- Sáu giá trị đó bằng đúng giá trị trên bản ghi sổ.\n- Báo cáo TĐC hiện VV-XM-1 với cùng số, ngày QĐ và ngày hết thời hiệu.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-01; /reports/tdac",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-19",
+      "title": "Các ô TĐC cũ của Vụ án khớp bản ghi sổ sau khi hành động pháp lý được thực thi",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "M-02; /reports/tdac",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-30",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-30; BR-21; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Hành động pháp lý vẫn không ghi các cột mà báo cáo đọc.",
+      "coverage_ids": [
+        "AC-30"
+      ],
+      "ac": [
+        "AC-30"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Tiếp theo SDC-03-12: VA-DT-1 đã TĐC bằng hành động pháp lý (QĐ \"08/QĐ-TĐC\", 09/12/2026).",
+      "test_data": "VA-DT-1 và bản ghi sổ của nó.",
+      "steps": "1. Đăng nhập cb1, mở form VA-DT-1, tab \"Vụ án TĐC\".\n2. Đọc số QĐ, ngày QĐ, lý do, số lần TĐC, ngày hết thời hiệu.\n3. Mở Báo cáo TĐC vụ án (`/reports/tdac`), tìm dòng của VA-DT-1.",
+      "expected": "- Tab \"Vụ án TĐC\": số QĐ \"08/QĐ-TĐC\", ngày 09/12/2026, lý do đúng như đã nhập, số lần TĐC = 1, ngày hết thời hiệu 05/05/2030.\n- Các giá trị bằng đúng giá trị trên bản ghi sổ.\n- Báo cáo TĐC vụ án có VA-DT-1 với cùng số liệu.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-02; /reports/tdac",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-20",
+      "title": "Tạm đình chỉ lần hai một Vụ việc đã phục hồi: bản ghi mới \"Lần thứ 2\", bản ghi cũ còn nguyên",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1; S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-31",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-31; BR-07; V-03",
+      "catches_bug": "Lần TĐC thứ hai ghi đè lên bản ghi cũ làm mất lịch sử lần một.",
+      "coverage_ids": [
+        "AC-31"
+      ],
+      "ac": [
+        "AC-31"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-XM-1 đã TĐC (SDC-03-01) rồi được phục hồi về Đang xác minh với QĐ phục hồi \"02/QĐ-PH\"; bản ghi thứ nhất ở \"Đã phục hồi\".",
+      "test_data": "QĐ TĐC lần hai: \"201/QĐ-TĐC\", ngày 11/12/2026.",
+      "steps": "1. Đăng nhập cb1, chép lại mọi ô của bản ghi thứ nhất.\n2. Mở VV-XM-1, bấm \"Tạm đình chỉ\", nhập QĐ lần hai, lưu.\n3. Mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VV-XM-1, mọi trạng thái.\n4. Mở form VV-XM-1, đọc số lần TĐC.",
+      "expected": "- Sổ có hai bản ghi của VV-XM-1: bản ghi cũ \"Đã phục hồi\" Lần thứ 1; bản ghi mới \"Đang hiệu lực\" Lần thứ 2 với mã khác.\n- Mọi ô của bản ghi cũ (số QĐ, ngày, QĐ phục hồi, trạng thái) đúng như bản đã chép.\n- Cột số lần TĐC của Vụ việc = 2; số và ngày QĐ TĐC trên Vụ việc là của lần hai.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L1; S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-21",
+      "title": "\"Lần thứ\" lấy số lớn hơn giữa cột số lần của hồ sơ và số bản ghi đã có, cộng 1",
+      "type": "BOUNDARY",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L1",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-31",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-31; BR-07",
+      "catches_bug": "\"Lần thứ\" chỉ đếm bản ghi sổ nên làm tụt số lần TĐC đã ghi nhận trước khi có sổ.",
+      "coverage_ids": [
+        "AC-31"
+      ],
+      "ac": [
+        "AC-31"
+      ],
+      "quality_rules": [
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-3-LAN đang ở Đang xác minh; cột số lần TĐC của nó là 3 (dữ liệu cũ); sổ chỉ có 1 bản ghi đã phục hồi của nó.",
+      "test_data": "QĐ \"77/QĐ-TĐC\" ngày 10/12/2026.",
+      "steps": "1. Đăng nhập cb1, tạm đình chỉ VV-3-LAN.\n2. Mở bản ghi mới, đọc \"Lần thứ\".\n3. Mở form VV-3-LAN, đọc số lần TĐC.",
+      "expected": "- Bản ghi mới ghi \"Lần thứ 4\" (số lớn hơn giữa 3 và 1, cộng 1), không phải 2.\n- Cột số lần TĐC của Vụ việc = 4, không giảm xuống 2.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L1",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-22",
+      "title": "Trình hành động Tạm đình chỉ cho Vụ án đã có bản ghi đang hiệu lực bị từ chối kèm liên kết",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2 lỗi",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-98",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-98; BR-02",
+      "catches_bug": "Hành động trùng được trình, tới lúc thực thi mới vỡ ở ràng buộc một bản ghi hiệu lực.",
+      "coverage_ids": [
+        "AC-98"
+      ],
+      "ac": [
+        "AC-98"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-14"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VA-2BC đang Tạm đình chỉ, có bản ghi R-VA-2BC đang hiệu lực.",
+      "test_data": "Hành động Tạm đình chỉ với QĐ \"55/QĐ-TĐC\".",
+      "steps": "1. Đăng nhập cb1, mở VA-2BC trên giao diện, xem các hành động chọn được.\n2. Bằng phiên cb1, gọi `POST /cases/:id/actions` tạo hành động Tạm đình chỉ cho VA-2BC rồi gửi trình.\n3. Lọc Sổ tạm đình chỉ theo hồ sơ gốc VA-2BC.",
+      "expected": "- Hành động không trình được; lời từ chối nêu Vụ án đã có bản ghi đang hiệu lực và kèm liên kết (mã) tới R-VA-2BC.\n- Không có hành động TĐC mới nào ở trạng thái chờ duyệt.\n- Sổ vẫn chỉ có R-VA-2BC cho Vụ án này.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-14.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L2 lỗi",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-23",
+      "title": "Vụ án đang tạm đình chỉ bị đình chỉ không do thời hiệu bằng `DISCONTINUE_SUSPENDED`: bản ghi TĐC đóng và Sổ ĐC có bản ghi nối",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "L2 bước 6; S-02 → S-04",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-92",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-92, AC-112; BR-33; V-17; K-06",
+      "catches_bug": "Vụ án sang Đình chỉ mà bản ghi TĐC vẫn \"Đang hiệu lực\", tiếp tục sinh cảnh báo thời hiệu.",
+      "coverage_ids": [
+        "AC-92",
+        "AC-112"
+      ],
+      "ac": [
+        "AC-92",
+        "AC-112"
+      ],
+      "quality_rules": [
+        "QR-08",
+        "QR-14",
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Phiên bản quy tắc chứa hai hành động mới đã được phát hành. VA-2BC đã nhận quản trị, đang TĐC; R-VA-2BC đang hiệu lực và còn thời hiệu (D 05/05/2030). cb1 đã trình hành động `DISCONTINUE_SUSPENDED` (đình chỉ khi đang tạm đình chỉ, căn cứ khác thời hiệu) với QĐ \"06/QĐ-ĐC\" ngày 10/12/2026, căn cứ \"hành vi không cấu thành tội phạm\".",
+      "test_data": "Hành động `DISCONTINUE_SUSPENDED` đang chờ duyệt của VA-2BC.",
+      "steps": "1. Đăng nhập cb1, mở R-VA-2BC khi hành động còn chờ duyệt.\n2. Đăng nhập tt1, mở danh sách việc chờ duyệt; duyệt rồi thực thi hành động.\n3. Mở R-VA-2BC.\n4. Bấm liên kết sang bản ghi Sổ ĐC; từ đó bấm liên kết \"Sinh từ bản ghi TDC-…\".\n5. Mở VA-2BC, đọc các ô đình chỉ.",
+      "expected": "- Khi chờ duyệt: R-VA-2BC vẫn \"Đang hiệu lực\" kèm nhãn \"Đang chờ duyệt: <tên hành động đình chỉ>\"; Sổ ĐC chưa có bản ghi của VA-2BC.\n- Hành động đi qua trình → duyệt → thực thi: tt1 không thực thi được trước khi duyệt.\n- Sau khi thực thi: R-VA-2BC ở trạng thái \"Chuyển đình chỉ\".\n- Sổ ĐC có một bản ghi mới \"Đang hiệu lực\" của VA-2BC, số QĐ \"06/QĐ-ĐC\", có dòng \"Sinh từ bản ghi\" mang mã của R-VA-2BC; hai liên kết qua lại mở đúng bản ghi.\n- VA-2BC ở \"Đình chỉ\"; số và ngày QĐ đình chỉ trên Vụ án bằng \"06/QĐ-ĐC\", 10/12/2026.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08, QR-14, QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 bước 6; S-02 → S-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-03-24",
+      "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa vào Tạm đình chỉ cũng mở bản ghi sổ",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2 bước 4",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-109",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-109; BR-03; BR-40; E-15; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Đường sửa thẳng của Vụ án chưa nhận quản trị đi vòng qua sổ nên hồ sơ TĐC không có bản ghi.",
+      "coverage_ids": [
+        "AC-109"
+      ],
+      "ac": [
+        "AC-109"
+      ],
+      "quality_rules": [
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Dữ liệu thử gieo riêng một Vụ án CHƯA nhận quản trị, đang điều tra, của T1, gọi là VA-C. Không đổi công tắc nào của môi trường.",
+      "test_data": "Thân yêu cầu như đường sửa thẳng đang dùng: trạng thái Tạm đình chỉ, lý do, ngày TĐC 09/12/2026.",
+      "steps": "1. Bằng phiên cb1, gọi `PUT /cases/:id` cho VA-C với thân ở cột Dữ liệu.\n2. Đăng nhập cb1 trên giao diện, mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VA-C.\n3. Mở VA-C, đọc số lần TĐC.",
+      "expected": "- Lệnh thành công, VA-C ở \"Tạm đình chỉ\".\n- Sổ TĐC có đúng một bản ghi \"Đang hiệu lực\" của VA-C, trạng thái trước Đang điều tra, mang cờ \"Thiếu thông tin\".\n- Số lần TĐC của Vụ án = 1.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L2 bước 4",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "Đang điều tra",
+        "to": "Tạm đình chỉ",
+        "allowed": true
+      }
+    },
+    {
+      "tc_id": "SDC-03-25",
+      "title": "Sửa thẳng Vụ án chưa nhận quản trị: đưa ra khỏi Tạm đình chỉ cũng đóng bản ghi sổ",
+      "type": "STATE",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2 bước 4; L5",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-109",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-109; BR-03; BR-05; BR-40",
+      "catches_bug": "Vụ án đã về điều tra mà bản ghi TĐC vẫn đang hiệu lực, thành bản ghi lệch.",
+      "coverage_ids": [
+        "AC-109"
+      ],
+      "ac": [
+        "AC-109"
+      ],
+      "quality_rules": [
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Tiếp theo SDC-03-24: VA-C đang TĐC, có một bản ghi đang hiệu lực. VA-C vẫn là Vụ án chưa nhận quản trị.",
+      "test_data": "Thân yêu cầu: trạng thái Đang điều tra, số QĐ phục hồi \"04/QĐ-PH\", ngày 10/12/2026.",
+      "steps": "1. Bằng phiên cb1, gọi `PUT /cases/:id` cho VA-C với thân ở cột Dữ liệu.\n2. Mở Sổ tạm đình chỉ, lọc theo hồ sơ gốc VA-C, mọi trạng thái.\n3. Gọi tiếp `PUT /cases/:id` đưa VA-C sang Đình chỉ; mở Sổ đình chỉ.",
+      "expected": "- VA-C về \"Đang điều tra\"; bản ghi sổ của nó thành \"Đã phục hồi\"; sổ không còn bản ghi đang hiệu lực nào của VA-C.\n- Sau lệnh đình chỉ: Sổ ĐC có đúng một bản ghi \"Đang hiệu lực\" của VA-C.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L2 bước 4; L5",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "Tạm đình chỉ",
+        "to": "Đang điều tra",
+        "allowed": true
+      }
+    },
+    {
+      "tc_id": "SDC-03-26",
+      "title": "Vụ án đã nhận quản trị: `PUT /cases/:id` đổi trạng thái vào hoặc ra Tạm đình chỉ, Đình chỉ bị từ chối dù công tắc quản trị ở trạng thái nào",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2; PUT /cases/:id",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-109",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-109; BR-40; BR-06; E-15",
+      "catches_bug": "Khoá đường sửa thẳng gắn vào công tắc, nên chỉ cần đổi công tắc là Vụ án đã nhận quản trị bị đưa vào hoặc ra Tạm đình chỉ không qua duyệt.",
+      "coverage_ids": [
+        "AC-109"
+      ],
+      "ac": [
+        "AC-109"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VA-DT-2 đã nhận quản trị, đang điều tra. VA-2BC đã nhận quản trị, đang Tạm đình chỉ với R-VA-2BC đang hiệu lực. Ghi lại trạng thái công tắc quản trị của môi trường thử.",
+      "test_data": "Ba thân yêu cầu đổi trạng thái: VA-DT-2 → Tạm đình chỉ (lý do, ngày TĐC 09/12/2026); VA-DT-2 → Đình chỉ; VA-2BC → Đang điều tra (số QĐ phục hồi \"04/QĐ-PH\", ngày 10/12/2026).",
+      "steps": "1. Bằng phiên cb1, gọi `PUT /cases/:id` với từng thân trong ba thân.\n2. Bằng phiên qt, đổi công tắc quản trị của môi trường sang trạng thái còn lại; bằng phiên cb1 gửi lại ba thân.\n3. Trả công tắc về trạng thái đã ghi.\n4. Mở hai sổ, lọc theo VA-DT-2 và VA-2BC, mọi trạng thái; mở hai Vụ án và lịch sử trạng thái của chúng.",
+      "expected": "- Ba lệnh bị từ chối kèm mã lỗi và lời nói việc đổi trạng thái của Vụ án này phải làm bằng hành động pháp lý; không lệnh nào trả lỗi máy chủ.\n- Sau khi đổi công tắc, ba lệnh vẫn bị từ chối y như lần đầu (khoá đi theo từng Vụ án đã nhận quản trị, không theo công tắc).\n- VA-DT-2 vẫn \"Đang điều tra\" và hai sổ không có bản ghi nào của nó; VA-2BC vẫn \"Tạm đình chỉ\" và R-VA-2BC vẫn \"Đang hiệu lực\".\n- Lịch sử trạng thái của hai Vụ án không có dòng mới.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L2; PUT /cases/:id",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "Đang điều tra | Tạm đình chỉ",
+        "to": "Tạm đình chỉ | Đình chỉ | Đang điều tra",
+        "allowed": false
+      }
+    },
+    {
+      "tc_id": "SDC-03-27",
+      "title": "Hành động `DISCONTINUE_SUSPENDED`: bắt buộc số QĐ, ngày QĐ và căn cứ khác thời hiệu; Vụ án không ở Tạm đình chỉ thì không trình được",
+      "type": "RED",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "L2 bước 6; M-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-112",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-112; BR-33; K-06; G-28",
+      "catches_bug": "Hành động mới trình được cho Vụ án đang điều tra, thành một đường đình chỉ thứ hai bỏ qua kiểm tra của giai đoạn điều tra.",
+      "coverage_ids": [
+        "AC-112"
+      ],
+      "ac": [
+        "AC-112"
+      ],
+      "quality_rules": [
+        "QR-18",
+        "QR-05",
+        "QR-11",
+        "QR-16"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Phiên bản quy tắc chứa hai hành động mới đã được phát hành. Ba Vụ án đã nhận quản trị của T1: VA-2BC đang Tạm đình chỉ (R-VA-2BC đang hiệu lực, còn thời hiệu), VA-DT-2 đang điều tra, VA-DC-1 đang Đình chỉ.",
+      "test_data": "Lượt 1: trống số QĐ. Lượt 2: trống ngày QĐ. Lượt 3: trống căn cứ. Lượt 4: căn cứ là mục hết thời hiệu truy cứu trách nhiệm hình sự của danh mục. Lượt 5 (đủ): QĐ \"12/QĐ-ĐC\" ngày 10/12/2026, căn cứ \"hành vi không cấu thành tội phạm\".",
+      "steps": "1. Đăng nhập cb1, mở VA-2BC, chọn hành động đình chỉ khi đang tạm đình chỉ; thử lượt 1 đến 4, mỗi lượt bấm trình.\n2. Thử lượt 5, bấm trình; mở danh sách hành động của VA-2BC và mở R-VA-2BC.\n3. Mở VA-DT-2 và VA-DC-1, tìm hành động này trong các hành động chọn được.\n4. Bằng phiên cb1, gọi `POST /cases/:id/actions` tạo hành động `DISCONTINUE_SUSPENDED` cho VA-DT-2 rồi cho VA-DC-1 với dữ liệu của lượt 5 và gửi trình.\n5. Đăng nhập tt1, mở danh sách việc chờ duyệt; tìm nút thực thi của hành động vừa trình.",
+      "expected": "- Lượt 1–3: không trình được; lỗi bằng tiếng Việt cạnh đúng ô thiếu; các ô khác giữ giá trị.\n- Lượt 4: không trình được; lời báo nói hành động này chỉ nhận căn cứ khác thời hiệu.\n- Lượt 5: trình được; hành động ở trạng thái chờ duyệt; R-VA-2BC vẫn \"Đang hiệu lực\" kèm nhãn \"Đang chờ duyệt: <tên hành động>\"; VA-2BC vẫn \"Tạm đình chỉ\".\n- VA-DT-2 (Đang điều tra) và VA-DC-1 (Đình chỉ) không có hành động này để chọn; hai lệnh gọi thẳng bị từ chối với lời nói Vụ án không ở Tạm đình chỉ; hai Vụ án đó không có hành động nào ở trạng thái chờ duyệt.\n- tt1 thấy đúng một hành động chờ duyệt, của VA-2BC; chưa duyệt thì không thực thi được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-18, QR-05, QR-11, QR-16.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 bước 6; M-02",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "Đang điều tra | Đình chỉ",
+        "to": "Đình chỉ (bằng DISCONTINUE_SUSPENDED)",
+        "allowed": false
+      },
+      "note": "SPEC không nêu cách hệ thống nhận biết \"căn cứ khác thời hiệu\"; lượt 4 chỉ chạy được khi danh mục căn cứ có mục hết thời hiệu, không có thì ghi KHÔNG CHẠY cho riêng lượt đó."
+    },
+    {
+      "tc_id": "SDC-03-28",
+      "title": "Trước khi phiên bản quy tắc chứa hai hành động mới được phát hành: nút vô hiệu kèm lý do, API trả mã lỗi riêng; soạn, người thứ hai duyệt, phát hành thì trình được",
+      "type": "STATE",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "L2 bước 8; M-02; S-04; màn quản lý phiên bản quy tắc",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-113",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-113; BR-42; NF-05; E-22; G-29",
+      "catches_bug": "Ngay sau khi triển khai người dùng bấm hành động mới và nhận lỗi trần của máy chủ, hoặc một người tự soạn rồi tự phát hành phiên bản quy tắc.",
+      "coverage_ids": [
+        "AC-113"
+      ],
+      "ac": [
+        "AC-113"
+      ],
+      "quality_rules": [
+        "QR-17",
+        "QR-05",
+        "QR-27",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Môi trường thử ở trạng thái ngay sau triển khai: phiên bản quy tắc đang phát hành CHƯA chứa `RESTORE_DISCONTINUED` và `DISCONTINUE_SUSPENDED` (kịch bản này không dùng mặc định \"đã phát hành\" của bộ mẫu). VA-2BC đã nhận quản trị, đang Tạm đình chỉ với R-VA-2BC; VA-DC-1 đã nhận quản trị, đang Đình chỉ với R-DC-1 còn thời hiệu. Người soạn: qt. Người duyệt thứ hai: một tài khoản quản trị khác có quyền duyệt phiên bản quy tắc (gọi là qt2).",
+      "test_data": "Đình chỉ VA-2BC: QĐ \"13/QĐ-ĐC\" ngày 10/12/2026, căn cứ \"hành vi không cấu thành tội phạm\". Phục hồi R-DC-1: QĐ \"11/QĐ-PH\" ngày 10/12/2026, căn cứ \"có căn cứ mới\".",
+      "steps": "1. Đăng nhập cb1, mở VA-2BC, tìm hành động đình chỉ khi đang tạm đình chỉ; mở R-DC-1 ở Sổ đình chỉ, tìm nút \"Phục hồi\".\n2. Bằng phiên cb1, gọi `POST /cases/:id/actions` tạo và trình `DISCONTINUE_SUSPENDED` cho VA-2BC, rồi `RESTORE_DISCONTINUED` cho VA-DC-1.\n3. Đăng nhập qt, soạn phiên bản quy tắc mới chứa hai mã hành động; tự duyệt phiên bản vừa soạn.\n4. Đăng nhập qt2, duyệt phiên bản; phát hành.\n5. Đăng nhập cb1, tải lại VA-2BC và R-DC-1; trình hành động đình chỉ cho VA-2BC và hành động phục hồi cho R-DC-1 với dữ liệu ở cột Dữ liệu.",
+      "expected": "- Trước khi phát hành: hai nút hiện nhưng bị vô hiệu, kèm lời \"Chưa dùng được: phiên bản quy tắc chứa hành động này chưa được phát hành\".\n- Hai lệnh gọi thẳng bị từ chối với một mã lỗi riêng cho trường hợp này (không phải lỗi máy chủ); không hành động nào được tạo; hai bản ghi sổ và hai Vụ án không đổi.\n- qt tự duyệt phiên bản mình soạn: bị từ chối bằng lời nói cần người thứ hai duyệt; phiên bản vẫn chưa phát hành.\n- Sau khi qt2 duyệt và phiên bản được phát hành: hai nút bấm được, không còn lời \"Chưa dùng được\".\n- Cả hai hành động trình được và ở trạng thái chờ duyệt; R-VA-2BC và R-DC-1 hiện nhãn \"Đang chờ duyệt: <tên hành động>\".\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-17, QR-05, QR-27, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2 bước 8; M-02; S-04; màn quản lý phiên bản quy tắc",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "phiên bản quy tắc chưa chứa hai mã hành động",
+        "to": "phiên bản mới chứa hai mã, đã phát hành",
+        "allowed": true
+      },
+      "db_assert": {
+        "query": "SELECT id FROM case_rule_versions WHERE status = 'PUBLISHED' AND position('RESTORE_DISCONTINUED' in definition::text) > 0 AND position('DISCONTINUE_SUSPENDED' in definition::text) > 0",
+        "expect": {
+          "min_rows": 1
+        }
+      }
+    },
+    {
+      "tc_id": "SDC-03-29",
+      "title": "`POST /cases` kèm trạng thái Tạm đình chỉ hoặc Đình chỉ bị từ chối, không Vụ án nào được tạo",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "POST /cases",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-114",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-114; BR-40; BR-17; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Tạo thẳng một Vụ án ở Tạm đình chỉ qua API làm xuất hiện hồ sơ TĐC không có bản ghi sổ.",
+      "coverage_ids": [
+        "AC-114"
+      ],
+      "ac": [
+        "AC-114"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "cb1 có quyền tạo Vụ án của T1. Ghi lại tổng số Vụ án và tổng số bản ghi của hai sổ.",
+      "test_data": "Thân tạo Vụ án hợp lệ (tổ T1, ĐTV cb1, ngày tiếp nhận 10/12/2026) gửi ba lần với ba tên khác nhau: \"ZXQ-TDC\" kèm trạng thái Tạm đình chỉ; \"ZXQ-DC\" kèm trạng thái Đình chỉ; \"ZXQ-THUONG\" không kèm trạng thái.",
+      "steps": "1. Bằng phiên cb1, gọi `POST /cases` với thân \"ZXQ-TDC\".\n2. Gọi với thân \"ZXQ-DC\".\n3. Gọi với thân \"ZXQ-THUONG\".\n4. Đếm tổng số Vụ án và tổng số bản ghi của hai sổ; tìm Vụ án theo ba tên.",
+      "expected": "- Hai lệnh kèm trạng thái Tạm đình chỉ, Đình chỉ bị từ chối kèm mã lỗi; không trả lỗi máy chủ.\n- Lệnh không kèm trạng thái tạo được Vụ án \"ZXQ-THUONG\" ở \"Tiếp nhận\".\n- Tổng số Vụ án tăng đúng 1; không có Vụ án nào tên \"ZXQ-TDC\" hay \"ZXQ-DC\".\n- Tổng số bản ghi của hai sổ không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "POST /cases",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "(chưa có Vụ án)",
+        "to": "Tạm đình chỉ | Đình chỉ",
+        "allowed": false
+      },
+      "note": "Nửa còn lại của AC-114 (\"Tạo hồ sơ mới\" từ bản ghi sổ vẫn tạo được Vụ án ở trạng thái đó kèm bản ghi đã gắn) kiểm ở SDC-04-13."
+    },
+    {
+      "tc_id": "SDC-03-30",
+      "title": "Tạm đình chỉ lần sau: thời hiệu tính lại theo quy tắc; lần trước có sửa tay thì hộp thoại chỉ hiện gợi ý, không tự điền",
+      "type": "EDGE",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-10; L1",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-123",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-123, AC-31; BR-34; BR-07; G-36",
+      "catches_bug": "Lần tạm đình chỉ sau âm thầm kế thừa ngày sửa tay của lần trước, hoặc ghi đè ngày của bản ghi lịch sử.",
+      "coverage_ids": [
+        "AC-123",
+        "AC-31"
+      ],
+      "ac": [
+        "AC-123",
+        "AC-31"
+      ],
+      "quality_rules": [
+        "QR-21",
+        "QR-09",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Vụ việc VV-ST của T1 (ĐTV cb1): Nghiêm trọng, xảy ra 08/03/2018. Ở lần TĐC thứ nhất, tt1 đã sửa tay ngày hết thời hiệu thành 08/03/2030 với lý do \"cộng thời gian đối tượng trốn theo văn bản VKS số 12\"; sau đó bản ghi được phục hồi. VV-ST đang ở Đang xác minh, bản ghi lần một ở \"Đã phục hồi\". VV-XM-1 chưa từng TĐC.",
+      "test_data": "QĐ TĐC lần hai \"202/QĐ-TĐC\" ngày 10/12/2026, lý do, căn cứ.",
+      "steps": "1. Đăng nhập cb1, mở VV-ST, bấm \"Tạm đình chỉ\"; đọc vùng thời hiệu của hộp thoại trước khi gõ.\n2. Nhập QĐ lần hai, lưu.\n3. Mở bản ghi mới và bản ghi lần một; mở form VV-ST.\n4. Mở hộp thoại Tạm đình chỉ của VV-XM-1, đọc vùng thời hiệu.",
+      "expected": "- Ô ngày hết thời hiệu của hộp thoại hiện 08/03/2028 (Nghiêm trọng, 08/03/2018 + 10 năm), không phải 08/03/2030.\n- Cạnh đó có gợi ý \"Lần trước đã sửa tay: 08/03/2030, lý do cộng thời gian đối tượng trốn theo văn bản VKS số 12\"; giá trị 08/03/2030 không được tự điền vào ô nào.\n- Bản ghi mới ghi \"Lần thứ 2\", ngày hết thời hiệu 08/03/2028, cách tính theo ngày xảy ra (không phải \"sửa tay\"); form VV-ST cũng 08/03/2028.\n- Bản ghi lần một vẫn \"Đã phục hồi\" với ngày hết thời hiệu 08/03/2030 và cách tính \"sửa tay\".\n- Hộp thoại của VV-XM-1 (chưa lần nào sửa tay) không có dòng gợi ý.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-21, QR-09, QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-10; L1",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7.3",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7.3; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo SDC-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

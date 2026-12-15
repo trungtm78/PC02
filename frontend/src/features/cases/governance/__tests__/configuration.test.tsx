@@ -69,6 +69,48 @@ it("creates typed published-field configuration through structured inputs", asyn
     ),
   );
 });
+it("saves a replacement of a published rule version with the actions it was copied from", async () => {
+  const published = {
+    id: "v1",
+    code: "default",
+    revision: 1,
+    status: "PUBLISHED",
+    effectiveFrom: "2026-01-01T00:00:00.000Z",
+    definition: {
+      actions: [{ code: "CONCLUDE_INITIAL", legalSources: [] }],
+    },
+  };
+  const answer = vi.mocked(api.get).getMockImplementation()!;
+  vi.mocked(api.get).mockImplementation(async (url) =>
+    url.endsWith("/governance/rules")
+      ? { data: { data: [published] } }
+      : answer(url),
+  );
+  render(
+    <MemoryRouter>
+      <CaseConfigurationPage />
+    </MemoryRouter>,
+  );
+  await screen.findByRole("option", { name: /default · v1/ });
+  fireEvent.change(screen.getByLabelText("Phiên bản cấu hình cần xem"), {
+    target: { value: "v1" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Tạo bản thay thế từ phiên bản này",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Lưu dự thảo cấu hình" }));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      "/cases/governance/rules",
+      expect.objectContaining({
+        code: "default",
+        definition: { actions: published.definition.actions },
+      }),
+    ),
+  );
+});
 it("creates a rule draft with explicit legal source and effective dates", async () => {
   render(
     <MemoryRouter>

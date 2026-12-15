@@ -176,6 +176,10 @@ export function dieuKienNgay(
       },
     ];
   }
+  if (truong.chiNgay) {
+    const ngayUtc = (d: Date) => new Date(`${chuoiNgayVN(d)}T00:00:00.000Z`);
+    return [{ [cot]: { gte: ngayUtc(khoang.gte), lt: ngayUtc(khoang.lt) } }];
+  }
   const theoNgayThat: DieuKien = { [cot]: khoang };
   const tienTo = tienToEdtf(giaTri);
   if (!truong.cotEdtf || !tienTo) return [theoNgayThat];
@@ -406,8 +410,7 @@ function nhanhNguoi(
   idNguoi?: IdNguoiTienGiai,
 ): DieuKien[] {
   if (quaQuanHe) return [dieuKienNguoi(truong, giaTri)];
-  if (!idNguoi || !idNguoi.has(giaTri))
-    return [dieuKienNguoi(truong, giaTri)];
+  if (!idNguoi || !idNguoi.has(giaTri)) return [dieuKienNguoi(truong, giaTri)];
   const id = idNguoi.get(giaTri);
   if (id === null) return [dieuKienNguoi(truong, giaTri)];
   // Rỗng = không cán bộ nào mang tên ấy. Bỏ hẳn nhánh; `{ in: [] }` là mệnh đề không bao giờ đúng.
@@ -440,7 +443,9 @@ function luaChonTatCa(
 ): DieuKien[] {
   const nguoi = khai.truong
     .filter((t) => t.kieu === 'nguoi')
-    .flatMap((t) => nhanhNguoi(t, giaTri, khai.tatCaGomNguoi === true, idNguoi));
+    .flatMap((t) =>
+      nhanhNguoi(t, giaTri, khai.tatCaGomNguoi === true, idNguoi),
+    );
   // `tatCaGomQuanHe`: thêm các trường quan hệ đang hiện trên bảng (tội danh chính, bị can…).
   for (const k of khai.tatCaGomQuanHe ?? []) {
     const t = timTruong(khai, k);
@@ -584,7 +589,8 @@ function dieuKienDoiTuong(truong: TruongTimKiem, v: string): DieuKien[] {
 }
 
 /**
- * Thẻ kiểu quan hệ MỘT-MỘT (vd Luật sư → Vụ án): `is` trên cột bóng của đích. Luôn giữ nhánh lùi về
+ * Thẻ kiểu quan hệ (vd Luật sư → Vụ án): `is` trên cột bóng của đích, `some` khi là quan hệ nhiều
+ * (`nhieu`). Luôn giữ nhánh lùi về
  * cột gốc của đích — bảng đích có thể chưa nạp, và bộ `luiCotGoc` chỉ hỏi bảng chính.
  * Trả MỘT khoá quan hệ nằm trong phần tử AND — không bao giờ gán đè khoá cùng tên ở tầng trên (vd
  * `where.case = phạm vi` của Đối tượng/Luật sư).
@@ -597,7 +603,7 @@ function dieuKienQuanHe(truong: TruongTimKiem, v: string): DieuKien {
   const cot = truong.cotDich as string;
   return {
     [truong.quanHe as string]: {
-      is:
+      [truong.nhieu ? 'some' : 'is']:
         mau === undefined
           ? nguon
           : { OR: [{ [cot]: { contains: mau } }, { [cot]: null, ...nguon }] },

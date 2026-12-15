@@ -53,7 +53,7 @@ function EffectiveBox({ resources, view }: { resources: readonly CatalogueResour
               <ul className="pl-4">
                 {section.lines.map((line) => (
                   <li key={line.permission} data-testid={`lookup-line-${line.permission}`} className={line.held ? 'text-slate-700' : 'text-slate-400'}>
-                    {section.label} · {line.label}: <span className="font-medium">{line.reach}</span> {T.because} {line.why}
+                    {section.label} · {line.label}: <span className="font-medium">{line.reach}</span> {line.because ?? T.because} {line.why}
                     {line.detail && (
                       <span className="block pl-4 text-xs text-slate-500">
                         {T.reachesLabel} {line.detail}

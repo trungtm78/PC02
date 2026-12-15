@@ -11,7 +11,7 @@ import {
 } from 'class-validator';
 import { BANDS } from '../../processing-flow/contract/processing-codes';
 import { Transform, Type } from 'class-transformer';
-import { IncidentStatus, LoaiNguonTin } from '@prisma/client';
+import { CapDoToiPham, IncidentStatus, LoaiNguonTin } from '@prisma/client';
 import { IsCatalogValue } from '../../common/validators/is-catalog-value.validator';
 import { TheTimKiem } from '../../common/tim-kiem/the-tim-kiem.decorator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
@@ -127,6 +127,11 @@ export class QueryIncidentsDto {
   @IsOptional()
   @IsString()
   benVu?: string;
+
+  /** Gravity of the crime (BLHS 2015 art. 9): one of the four levels of the register (AC-26). */
+  @IsOptional()
+  @IsCatalogValue('CAP_DO_TOI_PHAM')
+  capDoToiPham?: CapDoToiPham;
 
   /**
    * Bộ lọc "Người tố giác/báo tin" — tra theo CCCD hoặc SĐT.

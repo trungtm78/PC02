@@ -1,0 +1,412 @@
+{
+ "at": "2026-12-15T08:46:23.361Z",
+ "group": "g11",
+ "database": "pc02_uat_so_tdc_f3",
+ "count": {
+  "PASS (adapter)": 8,
+  "PASS": 3
+ },
+ "results": [
+  {
+   "id": "SDC-11-01",
+   "title": "Báo cáo TĐC, Phụ lục 1–6 và gói báo cáo tháng cho cùng số liệu trước và sau khi triển khai cộng nạp dữ liệu cũ",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "checks": [
+    {
+     "name": "every report opens without an error before and after the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "the same data give the same figures after the deployment and the load, outside the rows by reason",
+     "status": "PASS"
+    },
+    {
+     "name": "the load tool changes no figure of the reports",
+     "status": "PASS"
+    },
+    {
+     "name": "the load tool really wrote entries",
+     "status": "PASS"
+    },
+    {
+     "name": "the monthly package of 11/2026 can be built before and after the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "the monthly package of 11/2026 gives the same figures after the deployment and the load",
+     "status": "PASS"
+    },
+    {
+     "name": "the totals of the parts grouped by reason do not change",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:15:32.450Z"
+  },
+  {
+   "id": "SDC-11-02",
+   "title": "Báo cáo TĐC nhóm theo lý do: mỗi lý do một nhóm, hồ sơ có hai lý do được đếm ở cả hai nhóm",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the part grouped by reason has exactly two groups with a case",
+     "status": "PASS"
+    },
+    {
+     "name": "each of the two groups counts 2 (X and Z; Y and Z)",
+     "status": "PASS"
+    },
+    {
+     "name": "the groups are named in words, never by a code and never as a pair \"{A,B}\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the decisions of the period are 3",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:15:37.657Z"
+  },
+  {
+   "id": "SDC-11-07",
+   "title": "Hành động pháp lý Vụ án không thuộc nhóm TĐC/ĐC/phục hồi: trình, duyệt, thực thi, từ chối không đổi",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "checks": [
+    {
+     "name": "the action goes submitted, approved, executed on the first case and rejected on the second, as before",
+     "status": "PASS"
+    },
+    {
+     "name": "the two registers hold nothing of the two cases",
+     "status": "PASS"
+    },
+    {
+     "name": "a rejected action changes nothing of the second case",
+     "status": "PASS"
+    },
+    {
+     "name": "the form of this action has no group of cells of the register",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:26.598Z"
+  },
+  {
+   "id": "SDC-11-08",
+   "title": "Thẻ \"Tạm đình chỉ\" ở danh sách Vụ việc và thẻ \"Tạm đình chỉ\", \"Đình chỉ\" ở danh sách Vụ án không đổi số",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "checks": [
+    {
+     "name": "qt, before the deployment: each card says the total of its list",
+     "status": "PASS"
+    },
+    {
+     "name": "qt, after the deployment and the load: each card says the total of its list",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1, before the deployment: each card says the total of its list",
+     "status": "PASS"
+    },
+    {
+     "name": "tt1, after the deployment and the load: each card says the total of its list",
+     "status": "PASS"
+    },
+    {
+     "name": "the three cards, for qt and tt1, are those of before the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "the load tool changes none of the cards",
+     "status": "PASS"
+    }
+   ],
+   "notes": [
+    "the production figures 504 / 29 / 0 are not checked: no copy of production exists here"
+   ],
+   "at": "2026-12-15T08:16:26.619Z"
+  },
+  {
+   "id": "SDC-11-09",
+   "title": "Tab \"Vụ việc TĐC\" và \"Vụ án TĐC\" trong form Vụ án vẫn mở và hiện dữ liệu",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the tab \"Vụ việc TĐC\" opens and shows its cells",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" still shows \"70/QĐ-TĐC-c047a485\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" still shows \"04/04/2026\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" still shows \"Điều 229 khoản 1 điểm a (c047a485)\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" still shows \"05/05/2030\"",
+     "status": "PASS"
+    },
+    {
+     "name": "the tab \"Vụ án TĐC\" still shows \"Chưa xác định được bị can\"",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:34.744Z"
+  },
+  {
+   "id": "SDC-11-10",
+   "title": "Sau triển khai: các ô do sổ ghi trong hai tab TĐC của form Vụ án thành chỉ đọc kèm liên kết tới sổ",
+   "status": "PASS (adapter)",
+   "adapter": "the person who may edit but not view the register is kq, on a case of T10 carrying the same values",
+   "checks": [
+    {
+     "name": "\"soQuyetDinhTamDinhChi\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"ngayTamDinhChi\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"canCuTamDinhChiVuAn\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"lyDoTamDinhChiVuAn\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"ngayHetThoiHieu\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"soQuyetDinhPhucHoi\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"ngayPhucHoi\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"canCuPhucHoiVuAn\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "the cells show the values of the case",
+     "status": "PASS"
+    },
+    {
+     "name": "no cell for the number of suspensions, the review, the restoration or the limitation can be typed in on the tab",
+     "status": "PASS"
+    },
+    {
+     "name": "typing on the decision number changes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "the form saves with another cell changed",
+     "status": "PASS"
+    },
+    {
+     "name": "saving does not change the cells of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "there is a link to the entry of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "the link opens that entry",
+     "status": "PASS"
+    },
+    {
+     "name": "kq still sees the value of the cells, read only",
+     "status": "PASS"
+    },
+    {
+     "name": "kq sees no link to the register",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:59.872Z"
+  },
+  {
+   "id": "SDC-11-13",
+   "title": "Hồ sơ tạm đình chỉ không bị tính là đã kết thúc ở các màn đếm hồ sơ",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "checks": [
+    {
+     "name": "every card and figure changes by the suspension of W exactly as it did before the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "the card \"Tạm đình chỉ\" of the incident list goes up by 1",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:59.890Z"
+  },
+  {
+   "id": "SDC-11-14",
+   "title": "Chuyển Vụ việc → Vụ án, Đơn thư → Vụ án, Đơn thư → Vụ việc không đổi; gửi trùng không tạo hai hồ sơ",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "checks": [
+    {
+     "name": "prosecution and the two transfers of petitions give what they gave before",
+     "status": "PASS"
+    },
+    {
+     "name": "the two registers hold nothing of the new records",
+     "status": "PASS"
+    },
+    {
+     "name": "the claims of the scenario itself hold in the second run",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:59.907Z"
+  },
+  {
+   "id": "SDC-11-15",
+   "title": "Nhập Excel phường/xã phụ trách của Tổ không đổi",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "checks": [
+    {
+     "name": "the ward import answers the file with an error, the clean file and the repeated confirmation as before",
+     "status": "PASS"
+    },
+    {
+     "name": "the claims of the scenario itself hold in the second run",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:59.923Z"
+  },
+  {
+   "id": "SDC-11-16",
+   "title": "Phạm vi dữ liệu Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công của mọi tài khoản không đổi",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after; the base code answers HTTP 500 to \"Hồ sơ phân công\" for cb1, cb2, tt1, tt2, ld, kq, ht: a defect of main repaired here, so those figures have nothing to be compared with",
+   "checks": [
+    {
+     "name": "the mode production runs was reached before and after",
+     "status": "PASS"
+    },
+    {
+     "name": "where the base code answered 500, the list opens now",
+     "status": "PASS"
+    },
+    {
+     "name": "permission mode of a new database: the totals and the direct openings after the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "mode of production: the totals and the direct openings after the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "the register templates were given to T1 and T2",
+     "status": "PASS"
+    },
+    {
+     "name": "mode of production, after the register templates are given to T1 and T2 on the team screen: the totals and the direct openings",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:16:59.945Z"
+  },
+  {
+   "id": "SDC-11-19",
+   "title": "Sau triển khai: các ô TĐC, phục hồi, thời hiệu trong form Vụ việc vẫn hiện dữ liệu, thành chỉ đọc kèm liên kết tới sổ; ô khác lưu được",
+   "status": "PASS",
+   "checks": [
+    {
+     "name": "the cells show the values of the entry of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "\"soQuyetDinhTamDinhChiVV\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"ngayTamDinhChiVV\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"canCuTamDinhChi\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"lyDoTamDinhChiVuViec\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"ngayHetThoiHieuVV\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"soQuyetDinhPhucHoiVV\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "\"ngayPhucHoiVV\" is locked",
+     "status": "PASS"
+    },
+    {
+     "name": "no cell for the review, the restoration or the limitation can be typed in on the tab",
+     "status": "PASS"
+    },
+    {
+     "name": "typing on the decision number changes nothing",
+     "status": "PASS"
+    },
+    {
+     "name": "the new note is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "saving does not change the cells of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "there is a link to the entry of the register",
+     "status": "PASS"
+    },
+    {
+     "name": "the link opens that entry",
+     "status": "PASS"
+    },
+    {
+     "name": "kq sees the values, read only",
+     "status": "PASS"
+    },
+    {
+     "name": "kq sees no link to the register",
+     "status": "PASS"
+    }
+   ],
+   "notes": [],
+   "at": "2026-12-15T08:17:24.156Z"
+  }
+ ]
+}

@@ -5,9 +5,14 @@ import {
   type ReactNode,
 } from 'react';
 import { Trash2, AlertTriangle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
 import { extractApiError } from '@/lib/api-errors';
+import { explainStayError } from '@/features/stay-register/errors';
+import { STAY_PATHS } from '@/features/stay-register/menu';
+import { stayRegister as stayTexts } from '@/locales/stayRegister.vi';
+import { StayRegisterKind } from '@/shared/enums/generated';
 import { DeleteResourceContext, type DeleteResourceArgs, type DeleteResourceType, type DeleteResourceModalApi } from './DeleteResourceModalContext';
 import {
   BTN_DANGER,
@@ -41,10 +46,21 @@ const CAN_LY_DO: ReadonlySet<DeleteResourceType> = new Set(['cases', 'incidents'
 const LY_DO_TOI_THIEU = 10;
 const LY_DO_TOI_DA = 500;
 
+/** The entry in force a refused delete leads to, when the server named it: only to a person who may read it (BR-18). */
+function entryOfRefusal(details: Record<string, unknown>[]): { entryId: string; code: string } | null {
+  const { entryId, code } = details[0] ?? {};
+  return typeof entryId === 'string' && typeof code === 'string' ? { entryId, code } : null;
+}
+
+/** The code of an entry says its register (BR-25): "DC-" is the discontinuation one. */
+const pathOfEntry = ({ entryId, code }: { entryId: string; code: string }): string =>
+  STAY_PATHS[code.startsWith('DC-') ? StayRegisterKind.DISCONTINUATION : StayRegisterKind.SUSPENSION].view(entryId);
+
 export function DeleteResourceModalProvider({ children }: { children: ReactNode }) {
   const [args, setArgs] = useState<DeleteResourceArgs | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [entry, setEntry] = useState<{ entryId: string; code: string } | null>(null);
   const [lyDo, setLyDo] = useState('');
   // Ô lý do xoá đã gõ thì app không tự lên bản mới (tải lại sẽ cuốn mất chữ).
   useDauHieuDangSua(args !== null && lyDo.trim() !== '');
@@ -56,12 +72,14 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
   const open = useCallback((next: DeleteResourceArgs) => {
     setArgs(next);
     setError(null);
+    setEntry(null);
     setLyDo('');
   }, []);
 
   const close = useCallback(() => {
     setArgs(null);
     setError(null);
+    setEntry(null);
     setLyDo('');
   }, []);
 
@@ -70,6 +88,7 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
     const duong = `/${args.resourceType}/${args.recordId}`;
     setLoading(true);
     setError(null);
+    setEntry(null);
     try {
       if (CAN_LY_DO.has(args.resourceType)) {
         await api.delete(duong, { data: { reason: lyDo.trim() } });
@@ -79,6 +98,12 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
       args.onSuccess?.();
       close();
     } catch (e) {
+      const refusal = explainStayError(e);
+      if (refusal.code === 'STAY_RECORD_HAS_ACTIVE_ENTRY') {
+        setError(refusal.message);
+        setEntry(entryOfRefusal(refusal.details));
+        return;
+      }
       // Máy chủ trả lỗi dạng `{ error: { message } }`; đọc `data.message` là luôn rơi về câu chung chung
       // và giấu mất lý do thật (vd "chỉ xóa được hồ sơ đang Tiếp nhận").
       setError(extractApiError(e, 'Xóa thất bại').messages.join(', '));
@@ -142,6 +167,11 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
                     className="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-700"
                   >
                     {error}
+                    {entry && (
+                      <Link to={pathOfEntry(entry)} onClick={close} className={`mt-1 block font-medium underline ${A11Y_FOCUS_RING}`}>
+                        {stayTexts.openEntryOfRecord(entry.code)}
+                      </Link>
+                    )}
                   </p>
                 )}
               </div>

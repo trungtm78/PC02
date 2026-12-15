@@ -70,21 +70,35 @@ function thanHam(ten: string): string {
 function coTheKetThuc(khoi: string): boolean {
   // `status: dto.status` / `status: existing.status` — giá trị chạy mới biết, phải canh.
   if (/status:\s*[a-z_$][\w$]*\./.test(khoi)) return true;
-  return [...MOI_TRANG_THAI_KET_THUC].some((t) => khoi.includes(t));
+  // Whole names only: `TAM_DINH_CHI` (suspended) is not `DINH_CHI` (discontinued).
+  return [...MOI_TRANG_THAI_KET_THUC].some((t) =>
+    new RegExp(`\\b${t}\\b`).test(khoi),
+  );
 }
 
 function tepService(): string[] {
-  const ra = execFileSync('git', ['ls-files', 'src/cases', 'src/incidents', 'src/petitions'], {
-    cwd: GOC,
-    encoding: 'utf8',
-  });
-  return ra
-    .split(NL)
-    .map((d) => d.trim())
-    // KHÔNG lọc theo `.service.ts`: đường TẠO đơn thư dựng payload ở `petition-data.builder.ts`,
-    // và cổng chỉ quét service thì tha đúng chỗ ấy. Lỗ thứ TƯ của cổng này. Quét mọi tệp mã
-    // trong ba thư mục, chỉ trừ ca kiểm.
-    .filter((d) => d.endsWith('.ts') && !d.includes('.spec.') && !d.includes('__tests__'));
+  const ra = execFileSync(
+    'git',
+    ['ls-files', 'src/cases', 'src/incidents', 'src/petitions'],
+    {
+      cwd: GOC,
+      encoding: 'utf8',
+    },
+  );
+  return (
+    ra
+      .split(NL)
+      .map((d) => d.trim())
+      // KHÔNG lọc theo `.service.ts`: đường TẠO đơn thư dựng payload ở `petition-data.builder.ts`,
+      // và cổng chỉ quét service thì tha đúng chỗ ấy. Lỗ thứ TƯ của cổng này. Quét mọi tệp mã
+      // trong ba thư mục, chỉ trừ ca kiểm.
+      .filter(
+        (d) =>
+          d.endsWith('.ts') &&
+          !d.includes('.spec.') &&
+          !d.includes('__tests__'),
+      )
+  );
 }
 
 /**

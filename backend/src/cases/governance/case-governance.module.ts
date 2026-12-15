@@ -4,6 +4,7 @@ import { CaseGovernanceFoundationModule } from './case-governance-foundation.mod
 import { CaseEvidenceGovernanceModule } from '../evidence-governance/evidence-governance.module';
 import { DocumentNumbersModule } from '../../document-numbers/document-numbers.module';
 import { ProcessingFlowModule } from '../../processing-flow/processing-flow.module';
+import { StayRegisterModule } from '../../stay-register/stay-register.module';
 import { LegalWorkflowService } from './legal-workflow.service';
 import { CaseConfigurationService } from './case-configuration.service';
 import { CaseFieldPolicyModule } from './case-field-policy.module';
@@ -25,6 +26,8 @@ import { CaseGlobalCapabilitiesController } from './case-global-capabilities.con
     CaseGovernanceFoundationModule,
     CaseEvidenceGovernanceModule,
     CaseFieldPolicyModule,
+    // The register's door: executing a suspension, discontinuation or restoration opens or closes the entry (K-03).
+    StayRegisterModule,
   ],
   providers: [
     CasePrincipalAccessService,

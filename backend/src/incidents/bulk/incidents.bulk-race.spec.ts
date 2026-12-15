@@ -1,4 +1,3 @@
-import { CaseChildAccessService } from '../../case-child-access/case-child-access.service';
 import { ordinaryChildFixture } from '../../case-child-access/test-child-access-fixture';
 import { IncidentsBulkService } from './incidents.bulk.service';
 
@@ -44,6 +43,11 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
       return Promise.resolve(checked);
     });
     const db = {
+      // No record of these is in a stay register (BR-36).
+      stayEntry: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
       incident: { findMany: jest.fn().mockResolvedValue([checked]) },
       $transaction: jest.fn((fn: (tx: unknown) => unknown) => {
         documentAdded = true;
@@ -57,7 +61,8 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
     };
     const result = await new IncidentsBulkService(
       db as never,
-      audit as never, ordinaryChildFixture(db as never) as never
+      audit as never,
+      ordinaryChildFixture(db as never) as never,
     ).bulkDelete({
       ids: ['i1'],
       actorId: 'actor',
@@ -106,6 +111,10 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
             .fn()
             .mockResolvedValue({ id: 'inv', status: 'active' }),
         },
+        stayEntry: {
+          findMany: jest.fn().mockResolvedValue([]),
+          count: jest.fn().mockResolvedValue(0),
+        },
         incident: { findMany: jest.fn().mockResolvedValue([checked]) },
         $transaction: jest.fn((fn: (tx: unknown) => unknown) => {
           current = received;
@@ -117,7 +126,11 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
         logBulkItem: jest.fn(),
         completeBulk: jest.fn(),
       };
-      const service = new IncidentsBulkService(db as never, audit as never, ordinaryChildFixture(db as never) as never);
+      const service = new IncidentsBulkService(
+        db as never,
+        audit as never,
+        ordinaryChildFixture(db as never) as never,
+      );
       const base = {
         ids: ['i1'],
         actorId: 'actor',
@@ -187,7 +200,8 @@ describe('PR01: completed handoff/status change after bulk preflight', () => {
     };
     const result = await new IncidentsBulkService(
       db as never,
-      audit as never, ordinaryChildFixture(db as never) as never
+      audit as never,
+      ordinaryChildFixture(db as never) as never,
     ).bulkAssign({
       ids: ['i1'],
       actorId: 'actor',

@@ -3,6 +3,12 @@ import { CaseInformationTabs } from '@/features/cases/CaseInformationTabs';
 import { readCanonicalCaseField } from '@/features/cases/canonical-fields';
 import { useCaseFieldSchema } from '@/features/cases/useCaseFieldSchema';
 import { useCaseCapabilities } from '@/features/cases/useCaseCapabilities';
+import { CaseRegisterLink } from '@/features/stay-register/components/CaseRegisterLink';
+import { StayCaseDialog } from '@/features/stay-register/components/StayCaseDialog';
+import { CaseRestoreBlockedReason, CaseRestoreButton } from '@/features/stay-register/components/CaseRestoreOffer';
+import { caseStayMove, opensDirectStayDialog } from '@/features/stay-register/caseStayMove';
+import { stayRegister as stayL } from '@/locales/stayRegister.vi';
+import { caseDetailReads as readL } from '@/locales/caseDetailReads.vi';
 import { omitDeniedNativeFields } from '@/features/cases/native-field-policy';
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -142,8 +148,34 @@ interface ConclusionApi {
   status: ConclusionStatus;
 }
 
+/** A person as the case record lists them: what every reader of the case is given. */
+interface CaseRecordPerson {
+  id: string;
+  fullName: string;
+  dateOfBirth?: string | null;
+  type?: string;
+}
+
+/** What became of reading a list of the case: not read yet, read, refused to this reader, or failed. */
+type ListRead = "unread" | "ready" | "refused" | "failed";
+
+/** Why the case itself could not be read: gone, not for this reader, or the read failed (no answer included). */
+type CaseLoadFailure = "notFound" | "forbidden" | "failed";
+
+function caseLoadFailureOf(error: unknown): CaseLoadFailure {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 404) return "notFound";
+  if (status === 403) return "forbidden";
+  return "failed";
+}
+
+function readFailure(error: unknown): ListRead {
+  return (error as { response?: { status?: number } } | null)?.response?.status === 403 ? "refused" : "failed";
+}
+
 interface CaseDetailRecord {
   quyenGhi?: boolean;
+  subjects?: CaseRecordPerson[];
   caseCode?: string | null;
   stt?: string;
   name?: string;
@@ -157,7 +189,6 @@ interface CaseDetailRecord {
   unit?: string | null;
   crime?: string | null;
   crimeChinh?: { name: string } | null;
-  subjectsCount?: number | null;
   tinhTrang?: string | null;
   metadata?: Record<string, unknown> | null;
   petitions?: Array<{ id: string; stt: string; petitionType?: string; status: string; senderName: string; receivedDate: string }>;
@@ -823,11 +854,17 @@ export default function CaseDetailPage() {
   // tổ khác) → ẩn mọi nút ghi, không để cán bộ bấm rồi nhận 403. Thiếu trường (bản máy chủ cũ) → hiện như trước.
   const chiXem = caseData?.quyenGhi === false || governanceAccess.capabilities.canEdit === false;
   const [loadingCase, setLoadingCase] = useState(true);
+  // Why the case itself could not be read, and a counter that reads it again; the page says so instead of drawing an empty record.
+  const [caseLoadFailure, setCaseLoadFailure] = useState<CaseLoadFailure | null>(null);
+  const [caseReloadKey, setCaseReloadKey] = useState(0);
 
   // Defendants state
   const [defendants, setDefendants] = useState<Defendant[]>([]);
   const [victims, setVictims] = useState<Defendant[]>([]); // bị hại (type=VICTIM)
   const [loadingDefendants, setLoadingDefendants] = useState(false);
+  const [accusedRead, setAccusedRead] = useState<ListRead>("unread");
+  const [accusedTotal, setAccusedTotal] = useState(0);
+  const [victimsFailed, setVictimsFailed] = useState(false);
   const [showDefendantModal, setShowDefendantModal] = useState(false);
   const [editingDefendant, setEditingDefendant] = useState<Defendant | null>(null);
   const [defendantError, setDefendantError] = useState<string>("");
@@ -839,6 +876,7 @@ export default function CaseDetailPage() {
   // Lawyers state
   const [lawyers, setLawyers] = useState<Lawyer[]>([]);
   const [loadingLawyers, setLoadingLawyers] = useState(false);
+  const [lawyersRead, setLawyersRead] = useState<ListRead>("unread");
   const [showLawyerModal, setShowLawyerModal] = useState(false);
   const [editingLawyer, setEditingLawyer] = useState<Lawyer | null>(null);
 
@@ -883,11 +921,28 @@ export default function CaseDetailPage() {
   const [progressDeadline, setProgressDeadline] = useState("");
   const [progressSaving, setProgressSaving] = useState(false);
   const [progressError, setProgressError] = useState("");
+  // AC-28: a case the governed workflow has not taken over enters and leaves Tạm đình chỉ / Đình chỉ through the
+  // register dialog, decided by this case's own capabilities (not the switch alone).
+  const directStay = opensDirectStayDialog(governanceAccess.capabilities);
+  const [stayTarget, setStayTarget] = useState<{ status: string; extra?: Record<string, unknown> } | null>(null);
+  const progressMove = caseStayMove(caseData?.status, progressStatus);
 
   const overdue = caseData?.deadline ? isOverdue(caseData.deadline) : false;
   const caseDeadline = caseData?.deadline
     ? formatVNDate(caseData.deadline)
     : "";
+
+  // The accused of the case as its own record lists them. The list of the tab wins once it was read; neither known is
+  // said as unknown, never as zero.
+  const recordPeople = caseData?.subjects;
+  const recordAccused = recordPeople?.filter((person) => person.type === "SUSPECT");
+  const recordVictims = recordPeople?.filter((person) => person.type === "VICTIM");
+  const accusedCount = accusedRead === "ready" ? accusedTotal : recordAccused?.length;
+  const accusedCountText = accusedCount === undefined ? readL.unknownCount : `${accusedCount} người`;
+
+  /** A write answers without the people of the case: the ones already read stay. */
+  const applyWrittenCase = (next: CaseDetailRecord) =>
+    setCaseData((prev) => ({ ...next, subjects: next.subjects ?? prev?.subjects }));
 
   // ─── API fetchers ──────────────────────────────────────────────────────────
 
@@ -895,11 +950,17 @@ export default function CaseDetailPage() {
   useEffect(() => {
     if (!id) return;
     setLoadingCase(true);
+    setCaseLoadFailure(null);
+    setAccusedRead("unread");
+    setLawyersRead("unread");
     api.get<{ data: CaseDetailRecord }>(`/cases/${id}`)
       .then((res) => setCaseData(res.data.data))
-      .catch(() => setCaseData(null))
+      .catch((error) => {
+        setCaseData(null);
+        setCaseLoadFailure(caseLoadFailureOf(error));
+      })
       .finally(() => setLoadingCase(false));
-  }, [id]);
+  }, [id, caseReloadKey]);
 
   // Fetch defendants (subjects type=SUSPECT)
   const fetchDefendants = useCallback(async () => {
@@ -912,11 +973,16 @@ export default function CaseDetailPage() {
         api.get(`/subjects?caseId=${id}&type=SUSPECT&limit=100`),
         api.get(`/subjects?caseId=${id}&type=VICTIM&limit=100`),
       ]);
-      setDefendants(susR.status === "fulfilled" ? (susR.value.data.data ?? []).map(subjectToDefendant) : []);
+      const accused = susR.status === "fulfilled" ? (susR.value.data.data ?? []).map(subjectToDefendant) : [];
+      setDefendants(accused);
+      setAccusedTotal(susR.status === "fulfilled" ? (susR.value.data.total ?? accused.length) : 0);
+      setAccusedRead(susR.status === "fulfilled" ? "ready" : readFailure(susR.reason));
       setVictims(vicR.status === "fulfilled" ? (vicR.value.data.data ?? []).map(subjectToDefendant) : []);
-    } catch {
+      setVictimsFailed(vicR.status === "rejected");
+    } catch (error) {
       setDefendants([]);
       setVictims([]);
+      setAccusedRead(readFailure(error));
     } finally {
       setLoadingDefendants(false);
     }
@@ -944,8 +1010,10 @@ export default function CaseDetailPage() {
     try {
       const res = await api.get(`/lawyers?caseId=${id}&limit=100`);
       setLawyers((res.data.data ?? []).map(lawyerApiToLocal));
-    } catch {
+      setLawyersRead("ready");
+    } catch (error) {
       setLawyers([]);
+      setLawyersRead(readFailure(error));
     } finally {
       setLoadingLawyers(false);
     }
@@ -1118,13 +1186,25 @@ export default function CaseDetailPage() {
   const handleSaveProgress = async () => {
     if (governanceAccess.capabilities.enabled === true) { navigate(`/cases/${id}/governance?tab=legal`); return; }
     if (!progressStatus) { setProgressError("Vui lòng chọn trạng thái"); return; }
+    if (progressMove) {
+      // The decision of the move is typed in the register dialog, said in the modal before it is handed over.
+      if (directStay) {
+        // As the modal sends it: a deadline typed, and only when it differs from the one the case holds.
+        const deadlineChanged = !!progressDeadline && progressDeadline !== toDateInput(caseData?.deadline);
+        setShowProgressModal(false);
+        setStayTarget({ status: progressStatus, ...(deadlineChanged && { extra: { deadline: progressDeadline } }) });
+        return;
+      }
+      // Not known whether this case was taken over: neither path is assumed.
+      if (governanceAccess.capabilities.governed !== true) { setProgressError(stayL.stayCase.progressUnverified); return; }
+    }
     setProgressSaving(true);
     setProgressError("");
     try {
       const payload: Record<string, unknown> = { status: progressStatus };
       if (progressDeadline) payload.deadline = progressDeadline;
       const res = await api.put(`/cases/${id}`, payload);
-      setCaseData(res.data.data);
+      applyWrittenCase(res.data.data);
       setShowProgressModal(false);
       if (activeTab === "timeline") fetchTimeline();
     } catch (e: unknown) {
@@ -1250,12 +1330,12 @@ export default function CaseDetailPage() {
               {[
                 { label: "Tội danh", value: caseData?.crimeChinh?.name ?? caseData?.crime ?? "—" },
                 { label: "Trạng thái", value: caseData?.status ?? "—" },
-                { label: "Số bị can", value: `${caseData?.subjectsCount ?? defendants.length} người` },
-              ].map((row) => (
+                { label: "Số bị can", value: accusedCountText, testId: "legal-accused-count" },
+              ].map((row: { label: string; value: string; testId?: string }) => (
                 <div key={row.label} className="flex items-start gap-3">
                   <Scale className="w-4 h-4 text-slate-400 mt-0.5 flex-shrink-0" />
                   <span className="text-slate-500 w-32 flex-shrink-0">{row.label}:</span>
-                  <span className="font-medium text-slate-800">{row.value}</span>
+                  <span className="font-medium text-slate-800" data-testid={row.testId}>{row.value}</span>
                 </div>
               ))}
             </div>
@@ -1438,9 +1518,46 @@ export default function CaseDetailPage() {
     );
   };
 
+  const renderRecordPeople = (heading: string, people: CaseRecordPerson[] | undefined) =>
+    !!people?.length && (
+      <div>
+        <h3 className="font-semibold text-slate-800 mb-2">{heading} ({people.length})</h3>
+        <ul className="space-y-2">
+          {people.map((person) => (
+            <li key={person.id} className="bg-white border border-slate-200 rounded-lg px-4 py-3 text-sm">
+              <span className="font-semibold text-slate-800">{person.fullName}</span>
+              {person.dateOfBirth && <span className="text-slate-500"> · {readL.born(formatVNDate(person.dateOfBirth))}</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+
   const renderDefendantsTab = () => {
-    if (loadingDefendants) {
+    if (loadingDefendants || accusedRead === "unread") {
       return <div className="flex items-center justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" /></div>;
+    }
+    if (accusedRead === "refused") {
+      return (
+        <div className="space-y-4" data-testid="tab-content-defendants">
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="accused-refused">
+            <p>{readL.accused.refused}</p>
+            {!!(recordAccused?.length || recordVictims?.length) && <p>{readL.accused.refusedNames}</p>}
+          </div>
+          {renderRecordPeople(readL.accused.accusedHeading, recordAccused)}
+          {renderRecordPeople(readL.accused.victimHeading, recordVictims)}
+        </div>
+      );
+    }
+    if (accusedRead === "failed") {
+      return (
+        <div className="space-y-4" data-testid="tab-content-defendants">
+          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" data-testid="accused-failed">
+            <p>{readL.accused.failed}</p>
+            <button onClick={() => void fetchDefendants()} className="mt-2 font-medium underline" data-testid="accused-retry">{readL.retry}</button>
+          </div>
+        </div>
+      );
     }
     return (
     <div className="space-y-4" data-testid="tab-content-defendants">
@@ -1540,6 +1657,8 @@ export default function CaseDetailPage() {
         </div>
       )}
 
+      {victimsFailed && <p className="text-sm text-red-700" role="alert">{readL.accused.victimsFailed}</p>}
+
       {/* Bị hại (VICTIM) — dữ liệu cũ có bị hại nhưng trước đây không hiển thị ở đâu. */}
       {victims.length > 0 && (
         <div className="pt-2">
@@ -1584,8 +1703,18 @@ export default function CaseDetailPage() {
   };
 
   const renderLawyersTab = () => {
-    if (loadingLawyers) {
+    if (loadingLawyers || lawyersRead === "unread") {
       return <div className="flex items-center justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500" /></div>;
+    }
+    if (lawyersRead === "refused" || lawyersRead === "failed") {
+      return (
+        <div className="space-y-4" data-testid="tab-content-lawyers">
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">
+            <p>{readL.lawyers[lawyersRead]}</p>
+            {lawyersRead === "failed" && <button onClick={() => void fetchLawyers()} className="mt-2 font-medium underline">{readL.retry}</button>}
+          </div>
+        </div>
+      );
     }
     return (
     <div className="space-y-4" data-testid="tab-content-lawyers">
@@ -1811,6 +1940,40 @@ export default function CaseDetailPage() {
 
   // ─── Render ────────────────────────────────────────────────────────────────
 
+  // A case that could not be read is not drawn as an empty record with actions on it.
+  if (caseLoadFailure) {
+    return (
+      <div className="p-6 space-y-6" data-testid="case-detail-page">
+        <button
+          onClick={() => navigate("/cases")}
+          className="flex items-center gap-2 text-slate-600 hover:text-slate-800 transition-colors"
+          data-testid="btn-back-to-list"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span className="text-sm font-medium">Quay lại danh sách</span>
+        </button>
+        <div
+          role="alert"
+          data-testid="case-load-failure"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-600" aria-hidden="true" />
+          <p className="flex-1">{readL.load[caseLoadFailure]}</p>
+          {caseLoadFailure === "failed" && (
+            <button
+              type="button"
+              data-testid="case-load-retry"
+              onClick={() => setCaseReloadKey((key) => key + 1)}
+              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 rounded-lg hover:bg-slate-50 text-sm font-medium"
+            >
+              {readL.retry}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6" data-testid="case-detail-page">
       {/* Back */}
@@ -1822,6 +1985,9 @@ export default function CaseDetailPage() {
         <ArrowLeft className="w-4 h-4" />
         <span className="text-sm font-medium">Quay lại danh sách</span>
       </button>
+
+      {/* The register of stays this case is in, and the action of it that waits (AC-35, AC-98). */}
+      {id && <CaseRegisterLink caseId={id} />}
 
       {/* Header card */}
       <div className="bg-white rounded-xl border border-slate-200 p-6">
@@ -1876,6 +2042,35 @@ export default function CaseDetailPage() {
               Chỉnh sửa
             </button>
             )}
+            {!chiXem && directStay && caseData?.status && (
+              <>
+                {id && (caseData.status === "TAM_DINH_CHI" || caseData.status === "DINH_CHI") && (
+                  <CaseRestoreButton
+                    caseId={id}
+                    label={stayL.stayCase.actions.restore}
+                    onRestore={() => setStayTarget({ status: "DANG_DIEU_TRA" })}
+                  />
+                )}
+                {caseData.status !== "TAM_DINH_CHI" && caseData.status !== "DINH_CHI" && (
+                  <button
+                    onClick={() => setStayTarget({ status: "TAM_DINH_CHI" })}
+                    className="px-4 py-2 border border-amber-300 text-amber-700 bg-amber-50 rounded-lg hover:bg-amber-100 transition-colors text-sm font-medium"
+                    data-testid="btn-case-suspend"
+                  >
+                    {stayL.stayCase.actions.suspend}
+                  </button>
+                )}
+                {caseData.status !== "DINH_CHI" && (
+                  <button
+                    onClick={() => setStayTarget({ status: "DINH_CHI" })}
+                    className="px-4 py-2 border border-red-300 text-red-700 bg-red-50 rounded-lg hover:bg-red-100 transition-colors text-sm font-medium"
+                    data-testid="btn-case-discontinue"
+                  >
+                    {stayL.stayCase.actions.discontinue}
+                  </button>
+                )}
+              </>
+            )}
             {!chiXem && (
           <button
               onClick={handleOpenProgress}
@@ -1887,6 +2082,13 @@ export default function CaseDetailPage() {
           )}
           </div>
         </div>
+
+        {/* In place of "Phục hồi" when the restoration would be refused (BR-32). */}
+        {id && !chiXem && directStay && (caseData?.status === "TAM_DINH_CHI" || caseData?.status === "DINH_CHI") && (
+          <div className="mt-4">
+            <CaseRestoreBlockedReason caseId={id} />
+          </div>
+        )}
 
         {/* Quick stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5 pt-5 border-t border-slate-100">
@@ -1914,7 +2116,8 @@ export default function CaseDetailPage() {
             {
               icon: <Users className="w-4 h-4 text-purple-500" />,
               label: "Bị can",
-              value: `${caseData?.subjectsCount ?? defendants.length} người`,
+              value: accusedCountText,
+              testId: "header-accused-count",
               danger: false,
             },
           ].map((s) => (
@@ -1922,7 +2125,7 @@ export default function CaseDetailPage() {
               <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${s.danger ? "bg-red-100" : "bg-slate-100"}`}>{s.icon}</div>
               <div>
                 <p className="text-xs text-slate-500">{s.label}</p>
-                <p className={`font-semibold text-sm ${s.danger ? "text-red-600" : "text-slate-800"}`}>{s.value}</p>
+                <p className={`font-semibold text-sm ${s.danger ? "text-red-600" : "text-slate-800"}`} data-testid={s.testId}>{s.value}</p>
               </div>
             </div>
           ))}
@@ -1948,8 +2151,8 @@ export default function CaseDetailPage() {
               >
                 {tab.icon}
                 {tab.label}
-                {tab.id === "defendants" && defendants.length > 0 && (
-                  <span className="ml-1.5 px-1.5 py-0.5 text-xs bg-red-100 text-red-700 rounded-full">{defendants.length}</span>
+                {tab.id === "defendants" && !!accusedCount && (
+                  <span className="ml-1.5 px-1.5 py-0.5 text-xs bg-red-100 text-red-700 rounded-full">{accusedCount}</span>
                 )}
                 {tab.id === "lawyers" && lawyers.length > 0 && (
                   <span className="ml-1.5 px-1.5 py-0.5 text-xs bg-purple-100 text-purple-700 rounded-full">{lawyers.length}</span>
@@ -2023,8 +2226,9 @@ export default function CaseDetailPage() {
                   Trạng thái <span className="text-red-500">*</span>
                 </label>
                 <select
+                  data-testid="select-progress-status"
                   value={progressStatus}
-                  onChange={(e) => setProgressStatus(e.target.value)}
+                  onChange={(e) => { setProgressStatus(e.target.value); setProgressError(""); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
                 >
                   <option value="">-- Chọn trạng thái --</option>
@@ -2046,8 +2250,13 @@ export default function CaseDetailPage() {
                 />
               </div>
 
+              {progressMove && directStay && (
+                <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900" data-testid="progress-needs-decision">
+                  {stayL.stayCase.progressNeedsDecision}
+                </p>
+              )}
               {progressError && (
-                <p className="text-sm text-red-600">{progressError}</p>
+                <p className="text-sm text-red-600" data-testid="progress-error">{progressError}</p>
               )}
             </div>
 
@@ -2062,13 +2271,29 @@ export default function CaseDetailPage() {
                 onClick={handleSaveProgress}
                 disabled={progressSaving}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium disabled:opacity-60"
+                data-testid="btn-progress-save"
               >
                 <Save className="w-4 h-4" />
-                {progressSaving ? "Đang lưu..." : "Lưu"}
+                {progressSaving ? "Đang lưu..." : progressMove && directStay ? stayL.stayCase.progressContinue : "Lưu"}
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {stayTarget && id && (
+        <StayCaseDialog
+          caseId={id}
+          targetStatus={stayTarget.status}
+          expectedUpdatedAt={caseRecord?.updatedAt ?? null}
+          extra={stayTarget.extra}
+          onClose={() => setStayTarget(null)}
+          onSaved={(response) => {
+            applyWrittenCase(response.data as unknown as CaseDetailRecord);
+            if (activeTab === "timeline") void fetchTimeline();
+          }}
+          onReload={(newer) => setCaseData((prev) => (prev ? { ...prev, ...(newer as unknown as Partial<CaseDetailRecord>) } : prev))}
+        />
       )}
 
       {/* Modal Điều tra bổ sung */}

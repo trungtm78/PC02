@@ -7,6 +7,7 @@
  * Tach khoi than trang de kiem duoc ma khong phai dung ca trang.
  */
 import type { IncidentFormData } from './incident-form.types';
+import { incidentOffence } from '@/locales/incidentOffence.vi';
 
 export function computeIncidentErrors(formData: IncidentFormData): {
   msgs: string[];
@@ -19,7 +20,8 @@ export function computeIncidentErrors(formData: IncidentFormData): {
   const noiDung = formData.description.trim() || formData.name.trim();
   if (noiDung.length < 5)
     items.push({ msg: "Tóm tắt nội dung phải có ít nhất 5 ký tự", testid: "field-description" });
-  if (formData.fromDate && formData.toDate && new Date(formData.fromDate) > new Date(formData.toDate))
-    items.push({ msg: "Từ ngày không được lớn hơn Đến ngày (EC-05)", testid: "field-fromDate" });
+  // EC-05: trước đây "Từ ngày ≤ Đến ngày" (`fromDate`, nhãn "Ngày xảy ra" ≤ "Ngày phát hiện"); nay cùng phép so ấy trên `ngayXayRa`.
+  if (formData.ngayXayRa && formData.toDate && new Date(formData.ngayXayRa) > new Date(formData.toDate))
+    items.push({ msg: incidentOffence.dateAfterDetected, testid: "field-ngayXayRa" });
   return { msgs: items.map((i) => i.msg), fields: items.map((i) => i.testid) };
 }

@@ -1,5 +1,11 @@
 import { CaseStatus, IncidentStatus, PetitionStatus } from '@prisma/client';
-import { TRANG_THAI_KET_THUC, laKetThuc, mocGiaiQuyetMoi } from './trang-thai-ket-thuc';
+import {
+  TRANG_THAI_KET_THUC,
+  TRANG_THAI_TAM_DINH_CHI,
+  laKetThuc,
+  laTamDinhChi,
+  mocGiaiQuyetMoi,
+} from './trang-thai-ket-thuc';
 
 const LUC = new Date(2026, 7, 30, 10, 0);
 
@@ -46,10 +52,14 @@ describe('Trạng thái kết thúc — ranh giới nghiệp vụ', () => {
       CaseStatus.DA_NHAP_VU_KHAC,
       CaseStatus.CHUYEN_XPHC,
     ]);
-    expect([...TRANG_THAI_KET_THUC.incident]).toContain(IncidentStatus.DA_CHUYEN_VU_AN);
+    expect([...TRANG_THAI_KET_THUC.incident]).toContain(
+      IncidentStatus.DA_CHUYEN_VU_AN,
+    );
     // `DA_LUU_DON` là phần THÊM có chủ đích: lưu đơn là một kết quả xử lý, danh sách cũ bỏ sót
     // nên đơn đã lưu vẫn bị bộ lọc quá hạn đếm là còn tồn.
-    expect([...TRANG_THAI_KET_THUC.petition]).toContain(PetitionStatus.DA_LUU_DON);
+    expect([...TRANG_THAI_KET_THUC.petition]).toContain(
+      PetitionStatus.DA_LUU_DON,
+    );
   });
 
   it('trạng thái đang làm việc thì chưa xong', () => {
@@ -69,10 +79,35 @@ describe('Trạng thái kết thúc — ranh giới nghiệp vụ', () => {
   });
 });
 
+describe('the paused group', () => {
+  it('a suspended record is paused and not finished, for every kind, and the two groups never overlap', () => {
+    for (const kind of ['case', 'incident', 'petition'] as const) {
+      expect(laTamDinhChi(kind, 'TAM_DINH_CHI')).toBe(true);
+      expect(laKetThuc(kind, 'TAM_DINH_CHI')).toBe(false);
+      expect(
+        TRANG_THAI_TAM_DINH_CHI[kind].filter((status) =>
+          (TRANG_THAI_KET_THUC[kind] as string[]).includes(status),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it('a working status and an unknown one are not paused', () => {
+    expect(laTamDinhChi('case', CaseStatus.DA_KET_LUAN)).toBe(false);
+    expect(laTamDinhChi('incident', 'NO_SUCH_STATUS')).toBe(false);
+  });
+});
+
 describe('mocGiaiQuyetMoi — quyết theo CHUYỂN TIẾP, không theo trạng thái đích', () => {
   it('đang làm → đã xong: đặt mốc', () => {
     expect(
-      mocGiaiQuyetMoi('case', CaseStatus.DANG_DIEU_TRA, CaseStatus.DA_KET_LUAN, null, LUC),
+      mocGiaiQuyetMoi(
+        'case',
+        CaseStatus.DANG_DIEU_TRA,
+        CaseStatus.DA_KET_LUAN,
+        null,
+        LUC,
+      ),
     ).toEqual(LUC);
   });
 
@@ -85,17 +120,35 @@ describe('mocGiaiQuyetMoi — quyết theo CHUYỂN TIẾP, không theo trạng 
    */
   it('ĐÃ xong từ trước, sửa ô khác mà giữ nguyên trạng thái → KHÔNG bịa mốc hôm nay', () => {
     expect(
-      mocGiaiQuyetMoi('case', CaseStatus.DA_KET_LUAN, CaseStatus.DA_KET_LUAN, null, LUC),
+      mocGiaiQuyetMoi(
+        'case',
+        CaseStatus.DA_KET_LUAN,
+        CaseStatus.DA_KET_LUAN,
+        null,
+        LUC,
+      ),
     ).toBeUndefined();
   });
 
   it('đổi giữa hai trạng thái kết thúc → không dời mốc, cũng không tạo mốc', () => {
     const cu = new Date(2025, 2, 1);
     expect(
-      mocGiaiQuyetMoi('case', CaseStatus.DA_KET_LUAN, CaseStatus.DA_LUU_TRU, cu, LUC),
+      mocGiaiQuyetMoi(
+        'case',
+        CaseStatus.DA_KET_LUAN,
+        CaseStatus.DA_LUU_TRU,
+        cu,
+        LUC,
+      ),
     ).toBeUndefined();
     expect(
-      mocGiaiQuyetMoi('case', CaseStatus.DA_KET_LUAN, CaseStatus.DA_LUU_TRU, null, LUC),
+      mocGiaiQuyetMoi(
+        'case',
+        CaseStatus.DA_KET_LUAN,
+        CaseStatus.DA_LUU_TRU,
+        null,
+        LUC,
+      ),
     ).toBeUndefined();
   });
 
@@ -123,8 +176,12 @@ describe('mocGiaiQuyetMoi — quyết theo CHUYỂN TIẾP, không theo trạng 
   });
 
   it('phân biệt "không đụng" với "xoá" — undefined khác null', () => {
-    expect(mocGiaiQuyetMoi('petition', 'MOI_TIEP_NHAN', 'MOI_TIEP_NHAN', null, LUC)).toBeUndefined();
-    expect(mocGiaiQuyetMoi('petition', 'DA_GIAI_QUYET', 'MOI_TIEP_NHAN', LUC, LUC)).toBeNull();
+    expect(
+      mocGiaiQuyetMoi('petition', 'MOI_TIEP_NHAN', 'MOI_TIEP_NHAN', null, LUC),
+    ).toBeUndefined();
+    expect(
+      mocGiaiQuyetMoi('petition', 'DA_GIAI_QUYET', 'MOI_TIEP_NHAN', LUC, LUC),
+    ).toBeNull();
   });
 });
 

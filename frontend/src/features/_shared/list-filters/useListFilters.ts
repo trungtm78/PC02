@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { ListFilterRegistry } from './registry';
+import type { FilterInput, ListFilterRegistry } from './registry';
 
 /**
  * v0.62 PR1a — Filter state hook with URL round-trip.
@@ -19,6 +19,8 @@ import type { ListFilterRegistry } from './registry';
  * không còn hồ sơ nào. Ô tìm kiếm và chip trạng thái đã về trang 1 từ trước; đây là
  * chỗ duy nhất còn lệch.
  *
+ * A `multiFkSelect` field holds several values: one key per value in the address (`x_don_vi=a&x_don_vi=b`).
+ *
  * URL prefix isolates multiple filters on same route (e.g. Comprehensive).
  * Uses stable `searchParams` reference from react-router to avoid
  * useEffect infinite loops (early v0.62 bug).
@@ -32,11 +34,14 @@ interface UseListFiltersArgs<TValue extends object> {
 export interface UseListFiltersResult<TValue> {
   draft: TValue;
   applied: TValue;
-  setField: <K extends keyof TValue & string>(key: K, value: string) => void;
+  setField: <K extends keyof TValue & string>(key: K, value: FilterInput) => void;
   apply: () => void;
   reset: () => void;
   hasUnappliedChanges: boolean;
 }
+
+/** A value as the list of its address keys; absent, empty and an empty list are all none. */
+const valuesOf = (value: FilterInput | undefined): string[] => (value ? ([] as string[]).concat(value) : []);
 
 export function useListFilters<TValue extends object>({
   prefix,
@@ -45,10 +50,10 @@ export function useListFilters<TValue extends object>({
   const [searchParams, setSearchParams] = useSearchParams();
 
   const applied = useMemo(() => {
-    const value = {} as Record<string, string>;
+    const value = {} as Record<string, FilterInput>;
     for (const field of registry.all()) {
-      const raw = searchParams.get(`${prefix}_${field.urlKey}`);
-      if (raw != null && raw !== '') value[field.key] = raw;
+      const raw = searchParams.getAll(`${prefix}_${field.urlKey}`).filter((v) => v !== '');
+      if (raw.length) value[field.key] = field.type === 'multiFkSelect' ? raw : raw[0];
     }
     return value as TValue;
   }, [searchParams, registry, prefix]);
@@ -60,7 +65,7 @@ export function useListFilters<TValue extends object>({
   }, [applied]);
 
   const setField = useCallback(
-    <K extends keyof TValue & string>(key: K, value: string) => {
+    <K extends keyof TValue & string>(key: K, value: FilterInput) => {
       setDraft((prev) => ({ ...prev, [key]: value }) as TValue);
     },
     [],
@@ -71,10 +76,11 @@ export function useListFilters<TValue extends object>({
       (prev) => {
         const next = new URLSearchParams(prev);
         for (const field of registry.all()) {
-          const value = (draft as Record<string, string | undefined>)[field.key];
           const k = `${prefix}_${field.urlKey}`;
-          if (value && value !== '') next.set(k, value);
-          else next.delete(k);
+          next.delete(k);
+          for (const value of valuesOf((draft as Record<string, FilterInput | undefined>)[field.key])) {
+            next.append(k, value);
+          }
         }
         next.delete(`${prefix}_page`);
         return next;
@@ -100,9 +106,9 @@ export function useListFilters<TValue extends object>({
 
   const hasUnappliedChanges = useMemo(() => {
     for (const field of registry.all()) {
-      const a = (applied as Record<string, string | undefined>)[field.key];
-      const d = (draft as Record<string, string | undefined>)[field.key];
-      if ((a ?? '') !== (d ?? '')) return true;
+      const a = (applied as Record<string, FilterInput | undefined>)[field.key];
+      const d = (draft as Record<string, FilterInput | undefined>)[field.key];
+      if (JSON.stringify(valuesOf(a)) !== JSON.stringify(valuesOf(d))) return true;
     }
     return false;
   }, [registry, applied, draft]);

@@ -34,6 +34,16 @@ describe('visibleCrimes', () => {
     expect(r.map((c) => c.id)).toEqual(['d']);
   });
 
+  it('finds an article by the initials of its words (AC-80, BR-23)', () => {
+    expect(visibleCrimes(all, { search: 'tcts', showAll: false }).map((c) => c.id)).toEqual(['b']);
+    expect(visibleCrimes(all, { search: 'mbtp', showAll: false }).map((c) => c.id)).toEqual(['c']);
+  });
+
+  it('finds an article by "Điều N", the way the box names it', () => {
+    expect(visibleCrimes(all, { search: 'dieu 173', showAll: false }).map((c) => c.id)).toEqual(['b']);
+    expect(visibleCrimes(all, { search: 'Điều 251', showAll: false }).map((c) => c.id)).toEqual(['c']);
+  });
+
   it('search rỗng + showAll=false bỏ qua tội ngoài PC02', () => {
     const r = visibleCrimes(all, { search: '   ', showAll: false });
     expect(r.every((c) => c.pc02Relevant)).toBe(true);

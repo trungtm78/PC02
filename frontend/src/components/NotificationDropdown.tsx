@@ -30,10 +30,15 @@ import {
   FileSpreadsheet,
   Unlock,
   Lock,
+  BellRing,
+  ListChecks,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { authStore } from '@/stores/auth.store';
 import { formatVNDate } from '../lib/dates';
+import { useCanOpenRegister } from '@/features/stay-register/useRegisterLink';
+import { stayRegister as stayText } from '@/locales/stayRegister.vi';
+import { StayRegisterKind } from '@/shared/enums/generated';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -62,7 +67,13 @@ type NotificationType =
   | 'WARD_ASSIGNMENT_RETURNED'
   | 'WARD_ASSIGNMENT_APPROVED'
   | 'WARD_ASSIGNMENT_DEADLINE_NEAR'
-  | 'WARD_ASSIGNMENT_OVERDUE';
+  | 'WARD_ASSIGNMENT_OVERDUE'
+  // Suspension register (Sổ Tạm đình chỉ): one entry's bell, and the summary of many at once
+  | 'STAY_ALERT_LEVEL'
+  | 'STAY_ALERT_DIGEST';
+
+/** The bells that point into the suspension register: opened only by who may still read it. */
+const STAY_ALERT_TYPES: readonly NotificationType[] = ['STAY_ALERT_LEVEL', 'STAY_ALERT_DIGEST'];
 
 interface Notification {
   id: string;
@@ -203,6 +214,16 @@ const TYPE_CONFIG: Record<
     bg: 'bg-red-100',
     text: 'text-red-600',
   },
+  STAY_ALERT_LEVEL: {
+    icon: <BellRing className="w-4 h-4" data-icon="stay-alert-level" />,
+    bg: 'bg-red-100',
+    text: 'text-red-600',
+  },
+  STAY_ALERT_DIGEST: {
+    icon: <ListChecks className="w-4 h-4" data-icon="stay-alert-digest" />,
+    bg: 'bg-amber-100',
+    text: 'text-amber-600',
+  },
 };
 
 function timeAgo(dateStr: string): string {
@@ -228,6 +249,9 @@ export function NotificationDropdown() {
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [isDeletingRead, setIsDeletingRead] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const canOpenRegister = useCanOpenRegister(StayRegisterKind.SUSPENSION);
+  // The bell whose register the person can no longer open: said in the dropdown, never an error page.
+  const [refusedId, setRefusedId] = useState<string | null>(null);
 
   // ── Fetch notifications ─────────────────────────────────────────────────────
   const fetchNotifications = useCallback(async () => {
@@ -292,6 +316,7 @@ export function NotificationDropdown() {
   // ── Open / close dropdown ────────────────────────────────────────────────────
   const handleBellClick = () => {
     if (!open) {
+      setRefusedId(null);
       void fetchNotifications();
     }
     setOpen((v) => !v);
@@ -318,6 +343,10 @@ export function NotificationDropdown() {
       if (!n.isRead) setUnreadCount((c) => Math.max(0, c - 1));
     } catch {
       // fail silently
+    }
+    if (STAY_ALERT_TYPES.includes(n.type) && !canOpenRegister) {
+      setRefusedId(n.id);
+      return;
     }
     setOpen(false);
     if (n.link) navigate(n.link);
@@ -474,6 +503,11 @@ export function NotificationDropdown() {
 
                     {/* Content */}
                     <div className="flex-1 min-w-0">
+                      {STAY_ALERT_TYPES.includes(n.type) && (
+                        <p className="text-xs font-medium text-slate-500 mb-0.5">
+                          {stayText.alerts.typeLabels[n.type as 'STAY_ALERT_LEVEL' | 'STAY_ALERT_DIGEST']}
+                        </p>
+                      )}
                       <div className="flex items-start justify-between gap-2">
                         <p
                           className={`text-sm leading-snug ${
@@ -488,6 +522,11 @@ export function NotificationDropdown() {
                         )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{n.message}</p>
+                      {refusedId === n.id && (
+                        <p role="status" className="text-xs text-red-700 mt-1">
+                          {stayText.alerts.noAccess}
+                        </p>
+                      )}
                       <p className="text-xs text-slate-400 mt-1">{timeAgo(n.createdAt)}</p>
                     </div>
 

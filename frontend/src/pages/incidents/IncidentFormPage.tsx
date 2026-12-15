@@ -7,10 +7,13 @@ import {
   type RecordDuplicateReviewHandle,
 } from "@/components/inputs/RecordDuplicateReview";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { IncidentHandoffPanel } from "@/features/incidents/IncidentHandoffPanel";
 import { canProsecuteIncident } from "@/features/incidents/incident-business-readiness";
+import { canSuspendIncident } from "@/features/incidents/row-actions";
 import { api } from "@/lib/api";
 import { extractApiError, loiXungDot } from "@/lib/api-errors";
+import { stayCodeMessage } from "@/features/stay-register/errors";
 import {
   AlertCircle,
   Calendar,
@@ -53,7 +56,14 @@ import { useQuickCreateDirectoryModalSafe } from "@/features/_shared/modals/useQ
 import { useFormShortcuts } from "@/hooks/useFormShortcuts";
 import { useFormErrorNavigation } from "@/hooks/useFormErrorNavigation";
 import { useDeleteResourceModalSafe } from "@/features/_shared/modals/DeleteResourceModalContext";
-import { IncidentStatus } from "@/shared/enums/generated";
+import { IncidentStatus, StayRecordKind } from "@/shared/enums/generated";
+import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
+import { RegisterLinkBanner } from "@/features/stay-register/components/RegisterLinkBanner";
+import { RegisterOwnedNotice } from "@/features/stay-register/components/RegisterOwnedNotice";
+import { RegisterOwnedCell } from "@/features/stay-register/components/RegisterOwnedCell";
+import { registerOwnedOverrides } from "@/features/stay-register/components/registerOwnedOverrides";
+import { INCIDENT_REGISTER_OWNED_FIELDS, registerOwnedItems } from "@/features/stay-register/registerOwnedFields";
+import { stayRegister as stayRegisterTexts } from "@/locales/stayRegister.vi";
 import { EntityDocumentsTab } from "@/components/documents/EntityDocumentsTab";
 import {
   PetitionCreateDocumentsStage,
@@ -92,6 +102,19 @@ import {
   optionsGiuGiaTriLa,
 } from "@/shared/legacy/tinhTrangOptions";
 import { incidentForm as incidentFormLabels } from "@/locales/vi";
+import { incidentOffence } from "@/locales/incidentOffence.vi";
+import { incidentStatus } from "@/locales/incidentStatus.vi";
+import {
+  changedOnBothSides,
+  keepTyped,
+  sameValues,
+  useUnsavedChanges,
+} from "./useUnsavedChanges";
+import { RECORD_QUERY_KEYS } from "@/features/processing-flow/record-tabs/queryKeys";
+import {
+  IncidentOffenceFields,
+  O_CUA_SO_TDC,
+} from "./IncidentOffenceFields";
 import { PERMISSION_RESOURCE } from "@/shared/enums/permissions";
 import { useAssignModalSafe } from "@/features/_shared/modals/AssignModalContext";
 
@@ -153,11 +176,35 @@ const INCIDENT_CAPTION_BY_FIELD: ReadonlyMap<string, string> = new Map(
   ),
 );
 
+/** The form with no "Nguồn phát tin" that its "Loại nguồn tin" does not offer. */
+function withAllowedSource(form: IncidentFormData): IncidentFormData {
+  if (!form.loaiDonVu || !form.nguonPhatTin) return form;
+  const allowed = NGUON_PHAT_TIN_BY_LOAI[form.loaiDonVu as LoaiNguonTin] ?? [];
+  if (allowed.includes(form.nguonPhatTin as NguonPhatTin)) return form;
+  return { ...form, nguonPhatTin: "" };
+}
+
+/** The cells of the form a re-read may not split, and the one that holds cells of its own. */
+const FORM_CELLS = {
+  together: [
+    // One date, held three ways: its day, its partial day and the words on paper.
+    ["ngayVietDon", "ngayVietDonEdtf", "ngayVietDonChu"],
+    // The source belongs to its type.
+    ["loaiDonVu", "nguonPhatTin"],
+  ],
+  // The old-layout cells with no column of their own.
+  nested: ["legacyExtra"],
+} as const;
+
+const NOTICE_BUTTON =
+  "rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50";
+
 export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { canCreate, canEdit, canDispatch } = usePermission();
   const assignModal = useAssignModalSafe();
+  const queryClient = useQueryClient();
   const quickCreateDirectory = useQuickCreateDirectoryModalSafe();
   const { id } = useParams<{ id: string }>();
   const isEditMode = !!id;
@@ -181,6 +228,8 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   );
   const [recordCode, setRecordCode] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
+  // Server refusal of the offence date, in words, shown next to the cell (the code is translated by `incidentOffence`).
+  const [offenceDateServerError, setOffenceDateServerError] = useState<string | undefined>();
   const [tabDangMo, setTabDangMo] = useState<LegacyTabId>("info");
   // Hai tab "Phân công xử lý" / "Kết quả xử lý" nằm NGOÀI bộ 10 tab của hệ cũ: trạng thái riêng, không đụng tabDangMo.
   // A link may ask for one of them (`?tab=phan-cong-xu-ly`, e.g. from "Theo dõi xử lý"): read ONCE, when the form mounts.
@@ -272,6 +321,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     */
     ngayVietDon: (label) => (
       <PartialDateInput
+        key={readAgain}
         label={label}
         chuTuDo
         value={formData.ngayVietDonEdtf || null}
@@ -332,6 +382,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       </div>
     ),
   };
+  // The cells the registers write (BR-21, AC-R06): read-only on the tab that has them, never sent.
+  const registerOwnedOnTab = registerOwnedItems(INCIDENT_LEGACY_SPEC.layout[tabDangMo], INCIDENT_REGISTER_OWNED_FIELDS);
+  const registerOwnedCells = registerOwnedOverrides(
+    registerOwnedOnTab,
+    (field) => INCIDENT_LEGACY_SPEC.read(formData, field as IncidentFieldPath),
+    (item) => (item.field === "lyDoTamDinhChiVuViec" ? "LY_DO_TAM_DINH_CHI_VU_VIEC" : undefined),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Trạng thái bản ghi (edit) — để gate phím tắt Xóa (F3) theo rule danh sách (chỉ TIEP_NHAN).
   const [recordStatus, setRecordStatus] = useState("");
@@ -339,7 +396,29 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     null,
   );
   const [handoffReload, setHandoffReload] = useState(0);
+  // S-10 (L1): the suspension dialog, and whether the record changed under it (suspended, or changed by another
+  // person): the form is read again once it closes.
+  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [rereadOnClose, setRereadOnClose] = useState(false);
+  // "Tạm đình chỉ" was pressed over unsaved changes: the form says to save first (BH-1).
+  const [saveFirstAsked, setSaveFirstAsked] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(false);
+  // How often the record has been read again, and what that read found about the cells still being typed.
+  const [readAgain, setReadAgain] = useState(0);
+  const [rereadNotice, setRereadNotice] = useState<"changedByOther" | "viewOnly" | null>(null);
+  // While the record is read again, or after that failed, the stamp on screen is old: nothing is saved.
+  const [reread, setReread] = useState<"running" | "failed" | null>(null);
+  const readRecordAgain = () => {
+    setReread("running");
+    setHandoffReload((value) => value + 1);
+  };
+  const {
+    dirty,
+    accept: recordHolds,
+    rebase: rebaseRecord,
+    held: heldRecord,
+    latest: latestForm,
+  } = useUnsavedChanges({ formData, metaState, parityState });
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
   // Thiếu trường (máy chủ cũ) → như trước.
   const [quyenGhi, setQuyenGhi] = useState<boolean | undefined>(undefined);
@@ -409,13 +488,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   // nếu giá trị đang chọn không thuộc group mới. UX để user không submit value
   // mismatch (defense-in-depth — BE validator vẫn reject nếu UI bị bypass).
   useEffect(() => {
-    setFormData((prev) => {
-      if (!prev.loaiDonVu || !prev.nguonPhatTin) return prev;
-      const allowed =
-        NGUON_PHAT_TIN_BY_LOAI[prev.loaiDonVu as LoaiNguonTin] ?? [];
-      if (allowed.includes(prev.nguonPhatTin as NguonPhatTin)) return prev;
-      return { ...prev, nguonPhatTin: "" };
-    });
+    setFormData(withAllowedSource);
   }, [formData.loaiDonVu]);
 
   // Apply defaults on create mode (today, current user, primary team).
@@ -482,12 +555,15 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   // Fetch existing data in edit mode
   useEffect(() => {
     if (!isEditMode || !id) return;
-    setIsLoadingData(true);
+    let active = true;
+    // The spinner replaces the page body, and whatever is typed anywhere in it: for the first read only.
+    if (heldRecord() === null) setIsLoadingData(true);
     api
       .get<{ success: boolean; data: Record<string, unknown> }>(
         `/incidents/${id}`,
       )
       .then((res) => {
+        if (!active) return;
         const d = res.data.data;
         if (d) {
           setRecordCode(typeof d.code === "string" ? d.code : "");
@@ -496,33 +572,74 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           // Tach doi metadata: khoa nao bo cuc he cu da co o trong tab thi thuoc `legacyExtra`,
           // con lai de panel dong. Cung giu mot khoa o hai vung thi luc gop lai vung ghi sau de
           // vung kia - can bo sua o panel dong, bam Luu, khong doi gi.
-          setMetaState(
-            Object.fromEntries(
-              Object.entries(
-                (d.metadata as Record<string, unknown>) ?? {},
-              ).filter(([k]) => !KHOA_NHANH_PHU.has(k)),
-            ),
+          const meta = Object.fromEntries(
+            Object.entries(
+              (d.metadata as Record<string, unknown>) ?? {},
+            ).filter(([k]) => !KHOA_NHANH_PHU.has(k)),
           );
           const ps: Record<string, unknown> = {};
           for (const f of LEGACY_PARITY_FIELDS.incident)
             if (d[f.col] != null) ps[f.col] = d[f.col];
-          setParityState(ps);
-          setFormData(mergeIncidentApiToFormData(d));
+          const answer = {
+            formData: withAllowedSource(mergeIncidentApiToFormData(d)),
+            metaState: meta,
+            parityState: ps,
+          };
+          const held = heldRecord();
+          if (held) {
+            // Read again: what the person typed stays, the other cells follow the record.
+            const typed = latestForm();
+            const viewOnly = d.quyenGhi === false || d.intakeStage === "CHO_NHAN";
+            const bothChanged =
+              changedOnBothSides(answer.formData, held.formData, typed.formData, FORM_CELLS) ||
+              changedOnBothSides(answer.metaState, held.metaState, typed.metaState) ||
+              changedOnBothSides(answer.parityState, held.parityState, typed.parityState);
+            setRereadNotice((said) => {
+              if (sameValues(typed, held)) return null;
+              if (viewOnly) return "viewOnly";
+              // Said once, it holds until the save: the record's change is still under what was typed.
+              return bothChanged || said === "changedByOther" ? "changedByOther" : null;
+            });
+            setFormData((current) =>
+              withAllowedSource(keepTyped(answer.formData, held.formData, current, FORM_CELLS)),
+            );
+            setMetaState((current) => keepTyped(answer.metaState, held.metaState, current));
+            setParityState((current) => keepTyped(answer.parityState, held.parityState, current));
+            setReadAgain((count) => count + 1);
+            // The processing tabs stay mounted: their steps are asked for again.
+            void queryClient.invalidateQueries({ queryKey: RECORD_QUERY_KEYS.flow("INCIDENT", id) });
+            void queryClient.invalidateQueries({ queryKey: RECORD_QUERY_KEYS.allResults("INCIDENT", id) });
+          } else {
+            setFormData(answer.formData);
+            setMetaState(answer.metaState);
+            setParityState(answer.parityState);
+          }
+          recordHolds(answer);
+          setReread(null);
           setRecordUpdatedAt((d.updatedAt as string) ?? null);
           setRecordStatus((d.status as string) ?? "");
           setRecordIntakeStage((d.intakeStage as string | null) ?? null);
           // Auto-expand sections based on phase (fix: dùng status của record vừa tải, không phải biến ngoài rỗng)
           const phase = getPhaseForStatus((d.status as string) ?? "");
-          setSection2Open(true); // always expand in edit mode
-          setSection3Open(phase === "ket-qua");
-          setSection4Open(phase === "tam-dinh-chi");
-        }
+          if (!held) setSection2Open(true); // always expand in edit mode
+          // Never closed again by a later read: the person may have the section open.
+          if (phase === "ket-qua") setSection3Open(true);
+          if (phase === "tam-dinh-chi") setSection4Open(true);
+        } else if (heldRecord()) setReread("failed");
       })
       .catch(() => {
-        setErrors(["Không thể tải dữ liệu vụ việc"]);
+        if (!active) return;
+        // A first read that failed has nothing to keep; a later one is offered again, over what is typed.
+        if (heldRecord()) setReread("failed");
+        else setErrors(["Không thể tải dữ liệu vụ việc"]);
       })
-      .finally(() => setIsLoadingData(false));
-  }, [id, isEditMode, handoffReload]);
+      .finally(() => {
+        if (active) setIsLoadingData(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, isEditMode, handoffReload, recordHolds, heldRecord, latestForm, queryClient]);
 
   // Lỗi kèm testid theo THỨ TỰ hiển thị → dùng chung cho msgs + điều hướng ô lỗi.
   const buildErrors = () => computeIncidentErrors(formData);
@@ -546,16 +663,21 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     ok: boolean;
     id: string | null;
     uploadFailed?: number;
+    /** What the save sent, when it went through. */
+    sent?: unknown;
   }> => {
     if (savingRef.current) return { ok: false, id: null }; // chống lưu chồng lấn
     if (chiXem) return { ok: false, id: null }; // chỉ xem: máy chủ sẽ 403 — không gửi
+    if (reread !== null) return { ok: false, id: null }; // the old stamp would be refused as another person's change
     if (!validateForm()) {
       if (!focusFirstError()) window.scrollTo({ top: 0, behavior: "smooth" });
       return { ok: false, id: null };
     }
     savingRef.current = true;
     setIsSubmitting(true);
+    const sent = { formData, metaState, parityState };
     try {
+      setOffenceDateServerError(undefined);
       const duplicateReview = await duplicateReviewRef.current?.verify();
       if (duplicateReview && !duplicateReview.ok)
         return { ok: false, id: null };
@@ -605,11 +727,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       }
       // Refresh optimistic-lock baseline từ response → lưu lần 2 không gửi recordUpdatedAt cũ gây 409.
       if (savedUpdatedAt) setRecordUpdatedAt(savedUpdatedAt);
+      recordHolds(sent);
+      setRereadNotice(null);
       const uploadFailed =
         savedId && documentStageRef.current?.hasStaged()
           ? (await documentStageRef.current.uploadAll(savedId)).failed.length
           : 0;
-      return { ok: true, id: savedId, uploadFailed };
+      return { ok: true, id: savedId, uploadFailed, sent };
     } catch (err: unknown) {
       const response = (
         err as { response?: { status?: number; data?: { code?: string } } }
@@ -632,7 +756,20 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
         ]);
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
-        setErrors(extractApiError(err).messages);
+        const refused = extractApiError(err);
+        const dateReason = refused.code
+          ? incidentOffence.dateErrors[refused.code]
+          : undefined;
+        if (dateReason) {
+          // A refused offence date is said next to its cell, and at the top as the other refusals are.
+          setOffenceDateServerError(dateReason);
+          setErrors([dateReason]);
+          document.getElementById("field-ngayXayRa")?.focus();
+        } else {
+          // The edit also reaches the linked entry of the registers, which may refuse it: said in its words.
+          const ofRegisters = refused.code ? stayCodeMessage(refused.code) : undefined;
+          setErrors(ofRegisters ? [ofRegisters] : refused.messages);
+        }
       }
       return { ok: false, id: null };
     } finally {
@@ -673,6 +810,16 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       setExportNavigateOnClose(true);
       setExportForId(r.id);
     } else navigate("/vu-viec"); // không lấy được id → về danh sách (degrade an toàn)
+  };
+
+  // Saves without leaving the screen, then opens the suspension dialog on the saved record.
+  const saveThenSuspend = async () => {
+    const r = await doSave();
+    if (!r.ok) return;
+    // Typed while the save was on its way: the form holds unsaved changes again, and the notice stays.
+    if (!sameValues(latestForm(), r.sent)) return;
+    setSaveFirstAsked(false);
+    setSuspendOpen(true);
   };
 
   // Form submit (phím Enter) → lưu thường.
@@ -737,6 +884,17 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     "w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500";
   const labelClass = "block text-sm font-medium text-slate-700 mb-2";
 
+  // The rule of the list's row action: received, writable (unsaid = as before), a status that may be suspended.
+  const maySuspend =
+    isEditMode &&
+    Boolean(id) &&
+    canSuspendIncident({
+      status: recordStatus,
+      intakeStage: recordIntakeStage,
+      quyenGhi,
+    }) &&
+    canEdit(PERMISSION_RESOURCE.INCIDENTS);
+
   if (isLoadingData) {
     return (
       <div className="p-6 flex items-center justify-center min-h-[400px]">
@@ -766,7 +924,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           incidentId={id}
           updatedAt={recordUpdatedAt}
           intakeStage={recordIntakeStage}
-          onChanged={() => setHandoffReload((value) => value + 1)}
+          onChanged={readRecordAgain}
         />
       )}
       {readOnly &&
@@ -850,6 +1008,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               onSave={onSave}
               onSaveAndExport={onSaveAndExport}
               isSubmitting={isSubmitting}
+              disabled={reread !== null}
               label={isEditMode ? "Cập nhật" : "Lưu vụ việc"}
               idPrefix="btn-save-top"
               mainTestId="btn-save-top"
@@ -869,7 +1028,89 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             {INCIDENT_STATUS_LABEL[recordStatus as IncidentStatus] ??
               recordStatus}
           </span>
+          {maySuspend && (
+            <button
+              type="button"
+              data-testid="btn-suspend-incident"
+              className="ml-2 rounded-lg border border-amber-300 bg-white px-3 py-1 font-medium text-amber-800 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={reread !== null}
+              onClick={() => (dirty ? setSaveFirstAsked(true) : setSuspendOpen(true))}
+            >
+              {stayRegisterTexts.suspendIncident.action}
+            </button>
+          )}
         </div>
+      ) : null}
+      {reread ? (
+        <div
+          role={reread === "failed" ? "alert" : "status"}
+          data-testid="reread-state"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <p>{incidentStatus.reread[reread]}</p>
+          {reread === "failed" && (
+            <button type="button" data-testid="btn-reread-retry" className={NOTICE_BUTTON} onClick={readRecordAgain}>
+              {incidentStatus.reread.retry}
+            </button>
+          )}
+        </div>
+      ) : null}
+      {rereadNotice && dirty ? (
+        <div
+          role="alert"
+          data-testid="reread-notice"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          {incidentStatus.reread[rereadNotice]}
+        </div>
+      ) : null}
+      {saveFirstAsked && dirty && maySuspend ? (
+        <div
+          role="alert"
+          data-testid="suspend-save-first"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <p>{chiXem ? incidentStatus.unsaved.saveFirstOnView : incidentStatus.unsaved.saveFirst}</p>
+          {chiXem ? (
+            // The view screen saves nothing: the edit screen still holds what was typed.
+            <button
+              type="button"
+              data-testid="btn-open-to-save"
+              className={NOTICE_BUTTON}
+              onClick={() => navigate(`/vu-viec/${id}/edit`)}
+            >
+              {incidentStatus.unsaved.openToSave}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="btn-save-then-suspend"
+              className={NOTICE_BUTTON}
+              onClick={() => void saveThenSuspend()}
+              disabled={isSubmitting || reread !== null}
+            >
+              {incidentStatus.unsaved.saveThenSuspend}
+            </button>
+          )}
+        </div>
+      ) : null}
+      {/* Not only while suspended: after a restoration the band still leads back to the entry (AC-39). */}
+      {isEditMode && id ? <RegisterLinkBanner incidentId={id} /> : null}
+      {suspendOpen && id ? (
+        <SuspendIncidentDialog
+          incidentId={id}
+          expectedUpdatedAt={recordUpdatedAt}
+          onSuspended={() => setRereadOnClose(true)}
+          onReload={() => setRereadOnClose(true)}
+          onClose={() => {
+            setSuspendOpen(false);
+            // Read the incident again once the dialog is closed, so the form does not change under its notice.
+            if (rereadOnClose) {
+              setRereadOnClose(false);
+              readRecordAgain();
+            }
+          }}
+        />
       ) : null}
 
       {errors.length > 0 && (
@@ -895,7 +1136,8 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
         </div>
       )}
 
-      {chiXem && <BangChiXem loai="Vụ việc" />}
+      {/* The view page is read-only by itself: "outside your write scope" only when the server says so (BH-5). */}
+      {chiXem && quyenGhi === false && <BangChiXem loai="Vụ việc" />}
 
       <form
         onSubmit={(e) => void handleSubmit(e)}
@@ -935,7 +1177,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             idNumber={formData.cmndNguoiToGiac}
             phone={formData.sdtNguoiToGiac}
             content={formData.description}
-            date={formData.ngayDeXuat || formData.fromDate}
+            date={formData.ngayDeXuat || formData.ngayXayRa}
             location={formData.diaChiXayRa}
             excludeId={effectiveId ?? undefined}
           />
@@ -997,7 +1239,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             tabId={tabDangMo}
             formData={formData}
             setFormData={setFormData}
-            renderOverride={oRieng}
+            renderOverride={{ ...oRieng, ...registerOwnedCells }}
+            pinnedTop={
+              registerOwnedOnTab.length > 0 ? (
+                <RegisterOwnedNotice kind={StayRecordKind.INCIDENT} recordId={isEditMode ? id : undefined} />
+              ) : undefined
+            }
+            oAn={O_CUA_SO_TDC}
             nhom={NHOM_O_VU_VIEC}
             oDangLoi={oDangLoi}
             sauO={ocr.notes}
@@ -1014,6 +1262,26 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
             formData={formData}
             setFormData={setFormData}
             renderOverride={oRieng}
+            pinnedTop={
+              <IncidentOffenceFields
+                capDoToiPham={formData.capDoToiPham}
+                ngayXayRa={formData.ngayXayRa}
+                onCapDoToiPham={(value) => update("capDoToiPham", value)}
+                onNgayXayRa={(value) => {
+                  setOffenceDateServerError(undefined);
+                  update("ngayXayRa", value);
+                }}
+                dateError={
+                  offenceDateServerError ??
+                  (errors.length > 0 &&
+                  buildErrors().fields.includes("field-ngayXayRa")
+                    ? incidentOffence.dateAfterDetected
+                    : undefined)
+                }
+                dateNote={ocr.notes.ngayXayRa}
+                disabled={chiXem}
+              />
+            }
             nhom={NHOM_O_VU_VIEC}
             oDangLoi={oDangLoi}
             sauO={ocr.notes}
@@ -1123,19 +1391,6 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className={labelClass}>Ngày xảy ra</label>
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                    <input
-                      type="date"
-                      value={formData.fromDate}
-                      onChange={(e) => update("fromDate", e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      data-testid="field-fromDate"
-                    />
-                  </div>
-                </div>
-                <div>
                   <label className={labelClass}>Ngày phát hiện</label>
                   <div className="relative">
                     <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -1183,7 +1438,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                             envelope?.data ??
                             (response as Record<string, unknown> | null);
                           if (!record || typeof record !== "object") return;
-                          setFormData((current) => ({
+                          const assigned = (current: IncidentFormData) => ({
                             ...current,
                             assignedTeamId:
                               typeof record.assignedTeamId === "string"
@@ -1193,7 +1448,10 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                               typeof record.investigatorId === "string"
                                 ? record.investigatorId
                                 : "",
-                          }));
+                          });
+                          setFormData(assigned);
+                          // Already saved by the dispatch window: not an unsaved change of this form.
+                          rebaseRecord((saved) => ({ ...saved, formData: assigned(saved.formData) }));
                           if (typeof record.updatedAt === "string")
                             setRecordUpdatedAt(record.updatedAt);
                           if (typeof record.status === "string")
@@ -1411,19 +1669,13 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               testId="section-tam-dinh-chi"
               disabled={chiXem}
             >
-              <div>
-                <label className={labelClass}>
-                  Lý do tạm đình chỉ (ghi chú thêm)
-                </label>
-                <textarea
-                  value={formData.lyDoTamDinhChi}
-                  onChange={(e) => update("lyDoTamDinhChi", e.target.value)}
-                  rows={3}
-                  className={inputClass}
-                  placeholder="Ghi chú thêm về lý do tạm đình chỉ"
-                  data-testid="field-lyDoTamDinhChi"
-                />
-              </div>
+              {/* A column the registers write: shown, not typed, since a save does not send it (BR-21, AC-R06). */}
+              <RegisterOwnedCell
+                field="lyDoTamDinhChi"
+                label="Lý do tạm đình chỉ (ghi chú thêm)"
+                kind="text"
+                value={formData.lyDoTamDinhChi}
+              />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className={labelClass}>Tình trạng thời hiệu</label>
@@ -1542,6 +1794,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                 onSave={onSave}
                 onSaveAndExport={onSaveAndExport}
                 isSubmitting={isSubmitting}
+                disabled={reread !== null}
                 label={isEditMode ? "Cập nhật" : "Lưu vụ việc"}
                 idPrefix="btn-save"
                 mainTestId="btn-save"

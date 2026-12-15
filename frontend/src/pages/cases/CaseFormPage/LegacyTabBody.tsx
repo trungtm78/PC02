@@ -11,14 +11,18 @@
 import { type ReactNode } from "react";
 import { LegacyTabBody as LegacyTabBodyChung } from "@/components/legacy-form/LegacyTabBody";
 import type { NhomOKhai } from "@/components/legacy-form/NhomOGap";
-import { CASE_LEGACY_SPEC, type LegacyTabId } from "@/features/cases/legacy-form-layout.def";
+import { CASE_LEGACY_SPEC, type CaseFieldPath, type LegacyTabId } from "@/features/cases/legacy-form-layout.def";
 import type { CaseFormData, TabProps } from "./types";
 import { giaTriONgay } from '@/features/legacy-form/gia-tri-o-ngay';
 import { CASE_NULLABLE_BOOLEAN_FIELDS, readCasePath, unchangedCaseFallback, confirmCaseFallback } from '@/features/cases/canonical-fields';
 import { CaseNullableBooleanField } from '@/features/cases/CaseNullableBooleanField';
 import { nativeFieldAllowed, useNativeFieldPolicies } from '@/features/cases/native-field-policy';
+import { RegisterOwnedNotice } from '@/features/stay-register/components/RegisterOwnedNotice';
+import { registerOwnedOverrides } from '@/features/stay-register/components/registerOwnedOverrides';
+import { CASE_REGISTER_OWNED_FIELDS, registerOwnedItems } from '@/features/stay-register/registerOwnedFields';
+import { StayRecordKind } from '@/shared/enums/generated';
 
-interface Props extends Pick<TabProps, "formData" | "setFormData" | "errors" | "setErrors" | "ocrNotes"> {
+interface Props extends Pick<TabProps, "formData" | "setFormData" | "errors" | "setErrors" | "ocrNotes" | "caseId"> {
   tabId: LegacyTabId;
   /** Khối luôn hiện, đặt trên bố cục hệ cũ. Dùng cho ô bắt buộc của hệ mới. */
   pinnedTop?: ReactNode;
@@ -62,6 +66,7 @@ export function LegacyTabBody({
   renderOverride,
   nhom,
   ocrNotes,
+  caseId,
   children,
 }: Props) {
   const policies = useNativeFieldPolicies();
@@ -78,7 +83,10 @@ export function LegacyTabBody({
     .map(item => ({ key: item.field, value: CASE_LEGACY_SPEC.read(formData, item.field) }))
     .filter(item => item.value !== '' && !giaTriONgay(item.value))
     .map(item => [item.key, <p key={item.key} data-testid={`legacy-date-source-${item.key}`} className="text-sm text-amber-700">Ngày gốc chưa xác minh: {String(item.value)}</p>]));
-  const sourceAnnotations = Object.fromEntries(CASE_LEGACY_SPEC.layout[tabId].map(item => {
+  // The cells the registers write (BR-21, AC-R06): shown read-only, never sent.
+  const registerOwned = registerOwnedItems(CASE_LEGACY_SPEC.layout[tabId], CASE_REGISTER_OWNED_FIELDS);
+  const registerOwnedCells = registerOwnedOverrides(registerOwned, (field) => CASE_LEGACY_SPEC.read(formData, field as CaseFieldPath));
+  const sourceAnnotations = Object.fromEntries(CASE_LEGACY_SPEC.layout[tabId].filter(item => !CASE_REGISTER_OWNED_FIELDS.has(item.field)).map(item => {
     const fallback = unchangedCaseFallback(formData, item.field);
     if (!fallback) return [item.field, dateSources[item.field]];
     const canConfirm = item.kind !== 'date' || Boolean(giaTriONgay(fallback.value));
@@ -98,9 +106,9 @@ export function LegacyTabBody({
       onFieldTouched={(field) => {
         if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
       }}
-      pinnedTop={pinnedTop}
+      pinnedTop={registerOwned.length > 0 ? <>{pinnedTop}<RegisterOwnedNotice kind={StayRecordKind.CASE} recordId={caseId} /></> : pinnedTop}
       afterLegacy={afterLegacy}
-      renderOverride={{ ...nullableOverrides, ...renderOverride, ...readonlyOverrides }}
+      renderOverride={{ ...nullableOverrides, ...renderOverride, ...readonlyOverrides, ...registerOwnedCells }}
       oAn={hiddenFields}
       sauO={withOcrNotes(sourceAnnotations, ocrNotes)}
       nhom={nhom}

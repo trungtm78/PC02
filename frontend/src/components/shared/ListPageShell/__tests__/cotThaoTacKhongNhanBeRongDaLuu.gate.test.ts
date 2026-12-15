@@ -95,8 +95,8 @@ describe('Mọi cột Thao tác đều khai khongDoiBeRong', () => {
     .map((d) => ({ d, than: readFileSync(d, 'utf8') }))
     .filter((x) => x.than.includes('width: BE_RONG_COT_THAO_TAC'));
 
-  it('quét được ít nhất 4 màn — cổng quét 0 màn mà xanh là cổng rỗng', () => {
-    expect(dung.length).toBeGreaterThanOrEqual(4);
+  it('quét được ít nhất 7 nguồn — cổng quét 0 màn mà xanh là cổng rỗng', () => {
+    expect(dung.length).toBeGreaterThanOrEqual(7);
   });
 
   it('không màn nào thiếu khai', () => {
@@ -109,7 +109,7 @@ describe('Mọi cột Thao tác đều khai khongDoiBeRong', () => {
         const het = con.indexOf('\n      },');
         return !con.slice(0, het === -1 ? 400 : het).includes('khongDoiBeRong: true');
       })
-      .map((x) => x.d.split(/[\/]/).pop());
+      .map((x) => x.d.split(/[/]/).pop());
     expect(thieu).toEqual([]);
   });
 });

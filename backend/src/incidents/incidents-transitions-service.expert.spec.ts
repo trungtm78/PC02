@@ -1,7 +1,5 @@
-import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { ordinaryChildFixture } from '../case-child-access/test-child-access-fixture';
-import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
-import { ordinarySourceFixture, setSourceFixtureScope } from '../case-child-access/test-source-creation-fixture';
+import { ordinarySourceFixture } from '../case-child-access/test-source-creation-fixture';
 import { BadRequestException } from '@nestjs/common';
 import { IncidentStatus } from '@prisma/client';
 import { IncidentsService } from './incidents.service';
@@ -27,7 +25,7 @@ const COMMAND_ONLY = new Set<IncidentStatus>([
   IncidentStatus.DA_CHUYEN_DON_VI,
 ]);
 
-function dungService(trangThaiHienTai: IncidentStatus) {
+function dungService(trangThaiHienTai: IncidentStatus, withDoor = true) {
   const ban = {
     id: 'i1',
     code: 'VV-1',
@@ -49,7 +47,27 @@ function dungService(trangThaiHienTai: IncidentStatus) {
       .fn<Promise<Record<string, never>>, [unknown]>()
       .mockResolvedValue({}),
   };
-  const transactionClient = { incident, incidentStatusHistory };
+  // Tạm đình chỉ and Phục hồi nguồn tin go through the register's door (Task 15): the door is a stand-in here, the
+  // database specs prove what it writes; what the matrix asks is only whether the edge is let through.
+  const stayEntry = {
+    count: jest.fn().mockResolvedValue(0),
+    findFirst: jest.fn().mockResolvedValue({ id: 'e1' }),
+  };
+  const transactionClient = {
+    incident: {
+      ...incident,
+      findUniqueOrThrow: jest.fn().mockResolvedValue(ban),
+    },
+    incidentStatusHistory,
+    stayEntry,
+  };
+  const door = {
+    suspendIncident: jest.fn().mockResolvedValue({ entry: { id: 'e1' } }),
+    restoreIncident: jest.fn().mockResolvedValue({ entry: { id: 'e1' } }),
+    recordExpiryForIncident: jest
+      .fn()
+      .mockResolvedValue({ entry: { id: 'e1' } }),
+  };
   const transaction = jest.fn<
     Promise<unknown>,
     [Promise<unknown>[] | ((tx: typeof transactionClient) => unknown)]
@@ -67,9 +85,23 @@ function dungService(trangThaiHienTai: IncidentStatus) {
       getActive: jest.fn().mockResolvedValue({ id: 'r1', value: 20 }),
     } as never,
     {} as never,
-    { emit: jest.fn() } as never, ordinarySourceFixture(prisma as never), ordinaryChildFixture(prisma as never) as never
+    { emit: jest.fn() } as never,
+    ordinarySourceFixture(prisma as never),
+    ordinaryChildFixture(prisma as never) as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (withDoor ? door : undefined) as never,
   );
-  return { svc, prisma };
+  /** How many writes the change made: the generic one, or one command of the register's door. */
+  const writes = () =>
+    incident.update.mock.calls.length +
+    door.suspendIncident.mock.calls.length +
+    door.restoreIncident.mock.calls.length +
+    door.recordExpiryForIncident.mock.calls.length;
+  return { svc, prisma, writes };
 }
 
 /** Vài trạng thái đòi thêm trường bắt buộc — cấp sẵn để không nhầm lỗi thiếu trường với lỗi cạnh. */
@@ -81,6 +113,9 @@ function dtoCho(den: IncidentStatus): Record<string, unknown> {
       IncidentStatus.KHONG_KHOI_TO,
       IncidentStatus.TAM_DINH_CHI,
       IncidentStatus.PHUC_HOI_NGUON_TIN,
+      // Recording an expiry asks for the number and date of its decision (L6.3, AC-41).
+      IncidentStatus.TDC_HET_THOI_HIEU,
+      IncidentStatus.TDC_HTH_KHONG_KT,
     ].includes(den as never)
   ) {
     d.decisionNumber = 'QD-MATRIX';
@@ -115,22 +150,22 @@ describe('EXPERT — service chặn ĐÚNG ma trận transition (vét cạn 15×
   });
 
   it.each(capHopLe)('cạnh HỢP LỆ %s → %s phải đi được', async (tu, den) => {
-    const { svc, prisma } = dungService(tu);
+    const { svc, writes } = dungService(tu);
     await expect(
       svc.updateStatus('i1', dtoCho(den) as never, 'u1', undefined as never),
     ).resolves.toBeDefined();
-    expect(prisma.incident.update).toHaveBeenCalled();
+    expect(writes()).toBe(1);
   });
 
   it.each(capTraiLuat)(
     'cạnh TRÁI LUẬT %s → %s phải bị chặn Ở SERVICE',
     async (tu, den) => {
-      const { svc, prisma } = dungService(tu);
+      const { svc, writes } = dungService(tu);
       await expect(
         svc.updateStatus('i1', dtoCho(den) as never, 'u1', undefined as never),
       ).rejects.toBeInstanceOf(BadRequestException);
       // Chặn nghĩa là KHÔNG ghi gì — từ chối rồi vẫn ghi là tệ hơn không chặn.
-      expect(prisma.incident.update).not.toHaveBeenCalled();
+      expect(writes()).toBe(0);
     },
   );
 
@@ -151,4 +186,17 @@ describe('EXPERT — service chặn ĐÚNG ma trận transition (vét cạn 15×
       }
     },
   );
+
+  it('a service built without the register door refuses Tạm đình chỉ instead of writing it around the register (BR-03)', async () => {
+    const { svc, writes } = dungService(IncidentStatus.DANG_XAC_MINH, false);
+    await expect(
+      svc.updateStatus(
+        'i1',
+        dtoCho(IncidentStatus.TAM_DINH_CHI) as never,
+        'u1',
+        undefined as never,
+      ),
+    ).rejects.toThrow('built without StayRegisterService');
+    expect(writes()).toBe(0);
+  });
 });

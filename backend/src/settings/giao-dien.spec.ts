@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 /**
  * Cấu hình giao diện "bấm vào dòng": giá trị hợp lệ, mặc định, danh sách trắng, và đồng bộ với migration gieo khoá.
  */
@@ -45,47 +44,77 @@ describe('cấu hình giao diện — bấm vào dòng', () => {
     mockPrisma.systemSetting.findUnique.mockResolvedValue(null);
   });
 
-  it('8 khoá, mỗi khoá có mặc định hợp lệ; ba màn Đơn thư và Hồ sơ phân công = KHONG, còn lại = XEM', () => {
-    expect(KHOA_GIAO_DIEN).toHaveLength(8);
+  it('10 keys, each with a valid default; the petition lists and the ward assignments = KHONG, the others = XEM', () => {
+    expect(KHOA_GIAO_DIEN).toHaveLength(10);
     expect(BAM_DONG_MAC_DINH.BAM_DONG_HO_SO_PHAN_CONG).toBe('KHONG');
-    for (const k of KHOA_GIAO_DIEN) expect(DANH_SACH_BAM_DONG_GIA_TRI).toContain(BAM_DONG_MAC_DINH[k]);
+    for (const k of KHOA_GIAO_DIEN)
+      expect(DANH_SACH_BAM_DONG_GIA_TRI).toContain(BAM_DONG_MAC_DINH[k]);
     expect(BAM_DONG_MAC_DINH.BAM_DONG_DON_THU).toBe('KHONG');
     expect(BAM_DONG_MAC_DINH.BAM_DONG_DON_THU_PHUONG).toBe('KHONG');
     expect(BAM_DONG_MAC_DINH.BAM_DONG_DON_TRUNG).toBe('KHONG');
-    for (const k of ['BAM_DONG_VU_VIEC', 'BAM_DONG_VU_AN', 'BAM_DONG_TONG_HOP', 'BAM_DONG_UY_THAC']) {
+    for (const k of [
+      'BAM_DONG_VU_VIEC',
+      'BAM_DONG_VU_AN',
+      'BAM_DONG_TONG_HOP',
+      'BAM_DONG_UY_THAC',
+      'BAM_DONG_SO_TAM_DINH_CHI',
+      'BAM_DONG_SO_DINH_CHI',
+    ]) {
       expect(BAM_DONG_MAC_DINH[k]).toBe('XEM');
     }
-    expect(Object.keys(SETTINGS_KEY).filter((k) => k.startsWith('BAM_DONG_')).sort()).toEqual(
-      [...KHOA_GIAO_DIEN].sort(),
-    );
+    expect(
+      Object.keys(SETTINGS_KEY)
+        .filter((k) => k.startsWith('BAM_DONG_'))
+        .sort(),
+    ).toEqual([...KHOA_GIAO_DIEN].sort());
   });
 
   describe('updateValue — danh mục giá trị', () => {
     it('giá trị lạ → 400 và KHÔNG ghi', async () => {
-      await expect(service.updateValue('BAM_DONG_DON_THU', 'NHAY_VAO_TRANG_KHAC')).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(
+        service.updateValue('BAM_DONG_DON_THU', 'NHAY_VAO_TRANG_KHAC'),
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(mockPrisma.systemSetting.update).not.toHaveBeenCalled();
     });
 
     it('rỗng hoặc sai kiểu chữ hoa/thường → 400', async () => {
-      await expect(service.updateValue('BAM_DONG_VU_AN', '')).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.updateValue('BAM_DONG_VU_AN', 'xem')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.updateValue('BAM_DONG_VU_AN', ''),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.updateValue('BAM_DONG_VU_AN', 'xem'),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it.each(Object.values(BAM_DONG_GIA_TRI))('giá trị hợp lệ %s được lưu', async (v) => {
-      mockPrisma.systemSetting.findUnique.mockResolvedValue({ key: 'BAM_DONG_VU_VIEC', value: 'XEM', unit: null });
-      mockPrisma.systemSetting.update.mockResolvedValue({ key: 'BAM_DONG_VU_VIEC', value: v });
-      const r = await service.updateValue('BAM_DONG_VU_VIEC', v, 'admin-1');
-      expect(r.success).toBe(true);
-      expect(mockPrisma.systemSetting.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: { value: v } }),
-      );
-      expect(mockAudit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'SETTING_UPDATED' }));
-    });
+    it.each(Object.values(BAM_DONG_GIA_TRI))(
+      'giá trị hợp lệ %s được lưu',
+      async (v) => {
+        mockPrisma.systemSetting.findUnique.mockResolvedValue({
+          key: 'BAM_DONG_VU_VIEC',
+          value: 'XEM',
+          unit: null,
+        });
+        mockPrisma.systemSetting.update.mockResolvedValue({
+          key: 'BAM_DONG_VU_VIEC',
+          value: v,
+        });
+        const r = await service.updateValue('BAM_DONG_VU_VIEC', v, 'admin-1');
+        expect(r.success).toBe(true);
+        expect(mockPrisma.systemSetting.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: { value: v } }),
+        );
+        expect(mockAudit.log).toHaveBeenCalledWith(
+          expect.objectContaining({ action: 'SETTING_UPDATED' }),
+        );
+      },
+    );
 
     it('khoá KHÔNG thuộc danh mục vẫn nhận mọi giá trị (không chặn nhầm khoá khác)', async () => {
-      mockPrisma.systemSetting.findUnique.mockResolvedValue({ key: 'TEN_TRUONG_PHONG', value: '', unit: null });
+      mockPrisma.systemSetting.findUnique.mockResolvedValue({
+        key: 'TEN_TRUONG_PHONG',
+        value: '',
+        unit: null,
+      });
       mockPrisma.systemSetting.update.mockResolvedValue({});
       const r = await service.updateValue('TEN_TRUONG_PHONG', 'bất kỳ chữ gì');
       expect(r.success).toBe(true);
@@ -99,14 +128,18 @@ describe('cấu hình giao diện — bấm vào dòng', () => {
     });
 
     it('lấy giá trị admin đã đặt', async () => {
-      mockPrisma.systemSetting.findMany.mockResolvedValue([{ key: 'BAM_DONG_DON_THU', value: 'SUA_HAI_CHAM' }]);
+      mockPrisma.systemSetting.findMany.mockResolvedValue([
+        { key: 'BAM_DONG_DON_THU', value: 'SUA_HAI_CHAM' },
+      ]);
       const r = await service.getGiaoDien();
       expect(r.data.BAM_DONG_DON_THU).toBe('SUA_HAI_CHAM');
       expect(r.data.BAM_DONG_VU_AN).toBe('XEM');
     });
 
     it('giá trị trong CSDL không còn hợp lệ → mặc định, không chuyển nguyên giá trị lạ cho giao diện', async () => {
-      mockPrisma.systemSetting.findMany.mockResolvedValue([{ key: 'BAM_DONG_VU_AN', value: 'RAC' }]);
+      mockPrisma.systemSetting.findMany.mockResolvedValue([
+        { key: 'BAM_DONG_VU_AN', value: 'RAC' },
+      ]);
       const r = await service.getGiaoDien();
       expect(r.data.BAM_DONG_VU_AN).toBe('XEM');
     });
@@ -123,31 +156,45 @@ describe('cấu hình giao diện — bấm vào dòng', () => {
     });
   });
 
-  it('seed() gieo đủ 8 khoá giao diện với mặc định trong mã', async () => {
+  it('seed() gieo đủ 10 khoá giao diện với mặc định trong mã', async () => {
     await service.seed();
-    const goi = mockPrisma.systemSetting.upsert.mock.calls.map((c: any[]) => c[0].create);
+    const goi = mockPrisma.systemSetting.upsert.mock.calls.map(
+      (c: [{ create: { key: string; value: string } }]) => c[0].create,
+    );
     for (const k of KHOA_GIAO_DIEN) {
-      expect(goi.find((d: any) => d.key === k)?.value).toBe(BAM_DONG_MAC_DINH[k]);
+      expect(goi.find((d) => d.key === k)?.value).toBe(BAM_DONG_MAC_DINH[k]);
     }
   });
 
   describe('đồng bộ với migration gieo khoá (R-C5)', () => {
-    // The keys were seeded by two migrations (seven screens, then the ward assignment list): read as one.
-    const sql = ['20261008090000_bam_dong_settings', '20261128010000_bam_dong_ho_so_phan_cong']
-      .map((m) => fs.readFileSync(path.join(__dirname, '../../prisma/migrations', m, 'migration.sql'), 'utf-8'))
+    // Seeded by three migrations (seven screens, the ward assignment list, the two stay registers): read as one.
+    const sql = [
+      '20261008090000_bam_dong_settings',
+      '20261128010000_bam_dong_ho_so_phan_cong',
+      '20261214090000_bam_dong_so_tam_dinh_chi',
+    ]
+      .map((m) =>
+        fs.readFileSync(
+          path.join(__dirname, '../../prisma/migrations', m, 'migration.sql'),
+          'utf-8',
+        ),
+      )
       .join('\n');
 
-    it.each([...KHOA_GIAO_DIEN])('migration gieo %s đúng giá trị mặc định', (k) => {
-      expect(sql).toContain(`'${k}', '${BAM_DONG_MAC_DINH[k]}'`);
-    });
+    it.each([...KHOA_GIAO_DIEN])(
+      'migration gieo %s đúng giá trị mặc định',
+      (k) => {
+        expect(sql).toContain(`'${k}', '${BAM_DONG_MAC_DINH[k]}'`);
+      },
+    );
 
     it('migration idempotent: ON CONFLICT DO NOTHING (không đè giá trị admin đã đặt)', () => {
-      // Every INSERT of the two files, not one of them.
-      expect(sql.match(/INSERT INTO "system_settings"/g)).toHaveLength(2);
-      expect(sql.match(/ON CONFLICT \("key"\) DO NOTHING/g)).toHaveLength(2);
+      // Every INSERT of the three files, not one of them.
+      expect(sql.match(/INSERT INTO "system_settings"/g)).toHaveLength(3);
+      expect(sql.match(/ON CONFLICT \("key"\) DO NOTHING/g)).toHaveLength(3);
     });
 
-    it('migration không chứa khoá giao diện nào ngoài 8 khoá', () => {
+    it('migration không chứa khoá giao diện nào ngoài 10 khoá', () => {
       const khoa = [...sql.matchAll(/'(BAM_DONG_[A-Z_]+)'/g)].map((m) => m[1]);
       expect(new Set(khoa)).toEqual(new Set(KHOA_GIAO_DIEN));
     });

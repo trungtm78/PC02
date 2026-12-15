@@ -18,12 +18,18 @@ export const LOAI_TAI_LIEU: { type: string; code: string; name: string; order: n
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import {
+  STAY_DIRECTORY_DATA,
+  STAY_DIRECTORY_TYPES,
+} from '../src/stay-register/stay-directory-types';
 
 interface DirectoryEntry {
   type: string;
   code: string;
   name: string;
   order: number;
+  /** Data of the type's own (see `Directory.metadata`); only the register's "Kết quả giải quyết" has some. */
+  metadata?: Record<string, unknown>;
 }
 
 export const DIRECTORY_DATA: DirectoryEntry[] = [
@@ -292,7 +298,41 @@ export const DIRECTORY_DATA: DirectoryEntry[] = [
 
   // Khác
   { type: 'CRIME', code: 'KHAC',   name: 'Tội danh khác', order: 99 },
+
+  // ── Sổ Tạm đình chỉ / Sổ Đình chỉ: "Tình trạng hồ sơ", "Kết quả giải quyết", "Kết luận rà soát" ──
+  // Created once and then the administrator's: see `seedStayDirectories`.
+  ...STAY_DIRECTORY_DATA,
 ];
+
+/**
+ * The three directory types of the register: each item is created when it is missing and NEVER updated.
+ *
+ * Unlike the rows of the other types, these are the administrator's to edit (SPEC 7.1: "nạp sẵn, quản trị sửa được"): a
+ * label they changed, an order they gave, an item they switched off stays so when the seed runs again. Idempotent: a
+ * second run finds every row and writes nothing.
+ */
+export async function seedStayDirectories(prismaClient: PrismaClient): Promise<number> {
+  let created = 0;
+  for (const entry of STAY_DIRECTORY_DATA) {
+    const where = { type_code: { type: entry.type, code: entry.code } };
+    const before = await prismaClient.directory.findUnique({ where, select: { id: true } });
+    await prismaClient.directory.upsert({
+      where,
+      update: {},
+      create: {
+        type: entry.type,
+        code: entry.code,
+        name: entry.name,
+        order: entry.order,
+        isActive: true,
+        ...(entry.metadata && { metadata: entry.metadata }),
+      },
+      select: { id: true },
+    });
+    if (!before) created++;
+  }
+  return created;
+}
 
 /**
  * Loại tài liệu (`DOCUMENT_TYPE`) — tách ra hằng RIÊNG, xuất khẩu.
@@ -312,7 +352,7 @@ export async function seedDirectoryTypes(prismaClient: PrismaClient): Promise<vo
   let created = 0;
   let existing = 0;
 
-  for (const entry of DIRECTORY_DATA) {
+  for (const entry of DIRECTORY_DATA.filter((d) => !STAY_DIRECTORY_TYPES.includes(d.type))) {
     const result = await prismaClient.directory.upsert({
       where: { type_code: { type: entry.type, code: entry.code } },
       update: { name: entry.name, order: entry.order, isActive: true },
@@ -331,6 +371,10 @@ export async function seedDirectoryTypes(prismaClient: PrismaClient): Promise<vo
       existing++;
     }
   }
+
+  const stayCreated = await seedStayDirectories(prismaClient);
+  created += stayCreated;
+  existing += STAY_DIRECTORY_DATA.length - stayCreated;
 
   // Mark DISTRICT entries as legacy (no longer used for new records — cải cách 2025)
   const districtUpdated = await prismaClient.directory.updateMany({

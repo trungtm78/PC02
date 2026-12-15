@@ -55,6 +55,11 @@ interface FKSelectProps {
    * (`CheDoXemProvider`). Ô bấm mở là `div role=combobox` nên `<fieldset disabled>` KHÔNG khoá được nó.
    */
   disabled?: boolean;
+  /**
+   * Nhãn hiện ở ô khi `value` KHÔNG nằm trong danh sách chọn — vd đơn vị của hồ sơ cũ đã ngừng: hiện tên mà không đưa nó
+   * vào danh sách để chọn lại.
+   */
+  valueLabel?: string;
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
@@ -77,6 +82,7 @@ export function FKSelect({
   masterClassType,
   groups,
   disabled,
+  valueLabel,
 }: FKSelectProps) {
   testId = testId ?? dataTestId;
   const chiXem = useCheDoXem();
@@ -155,7 +161,9 @@ export function FKSelect({
    * làm nhãn là đúng. Với danh sách truyền tay, `value` có thể là id nên không lùi về nó.
    */
   const nhanDaChon =
-    selectedOption?.label ?? (directoryType && value ? value : "");
+    selectedOption?.label ??
+    (value ? valueLabel : undefined) ??
+    (directoryType && value ? value : "");
 
   /**
    * Lọc tại máy CHỈ khi danh sách vốn đã đầy đủ ở đây (options truyền vào, danh mục nhỏ).
@@ -385,6 +393,7 @@ export function FKSelect({
         // Luôn tới được bằng Tab: người dùng bàn phím / trình đọc màn hình cần ĐỌC giá trị đã chọn. Khoá chỉ chặn việc MỞ.
         tabIndex={0}
         aria-disabled={khoa || undefined}
+        aria-invalid={error ? true : undefined}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-controls={`${maGoc}-ds`}

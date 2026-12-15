@@ -1,0 +1,2570 @@
+{
+  "feature": "so-tam-dinh-chi-dinh-chi/08-quyen-nhat-ky",
+  "title": "Quyền, nhật ký, dữ liệu sai",
+  "generated_at": "2026-12-11",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 22,
+  "test_cases": [
+    {
+      "tc_id": "SDC-08-01",
+      "title": "Ma trận quyền, cột Cán bộ quản lý hồ sơ (mẫu \"Sổ: cán bộ\"): ô Có làm được, ô Không bị từ chối",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "mục 2; S-01, S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-74",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-74; mục 2, cột Cán bộ quản lý hồ sơ; NF-06",
+      "catches_bug": "Một quyền chỉ được ẩn ở nút mà máy chủ không kiểm, hoặc quyền xoá của cán bộ áp cho cả tổ thay vì chỉ bản ghi của mình.",
+      "coverage_ids": [
+        "AC-74"
+      ],
+      "ac": [
+        "AC-74"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-17",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "cb1 thuộc T1 với mẫu \"Sổ: cán bộ\" và có quyền sửa, tạo Vụ việc của T1. Bộ dữ liệu mẫu. Một bản ghi nhập tay chưa gắn của T1 có cán bộ quản lý là người khác (gọi là R-NK).",
+      "test_data": "Ô Có: xem danh sách/chi tiết/lịch sử; thêm nhập tay; sửa; xoá bản ghi chưa gắn mà mình là cán bộ quản lý (R-TAY-1); lưu trữ ⇄ khôi phục; phục hồi, ghi nhận hết thời hiệu, huỷ; phục hồi bằng tạo hồ sơ mới; ghi nhận rà soát; gắn, gộp, bỏ gộp; đổi đơn vị lưu giữ trong phạm vi; xuất Danh sách và Theo mẫu sổ. Ô Không: nhập Excel; xem Lịch sử nhập, tải tệp lỗi; sửa tay thời hiệu, đánh dấu không áp dụng; xuất Đầy đủ; đóng do đối soát; xoá kèm dữ liệu; cài đặt và hai danh mục; xoá R-NK (không phải của mình).",
+      "steps": "1. Đăng nhập cb1. Với từng ô Có: tìm nút trên màn hình và làm thao tác trên một bản ghi mẫu phù hợp.\n2. Với từng ô Không: tìm nút trên màn hình tương ứng.\n3. Với từng ô Không: bằng phiên cb1, gọi thẳng máy chủ lệnh tương ứng với dữ liệu hợp lệ.\n4. Kiểm lại các bản ghi bị nhắm tới ở bước 3.",
+      "expected": "- Mỗi ô Có: nút hiện và thao tác thành công với thông báo bằng chữ.\n- Mỗi ô Không: không có nút, mục menu hay khối cài đặt tương ứng.\n- Mỗi lệnh gọi thẳng của ô Không bị từ chối (403 hoặc không tìm thấy), kèm lời giải thích; không có dữ liệu nào đổi.\n- Riêng Xoá: cb1 xoá được R-TAY-1 (mình là cán bộ quản lý), không có nút Xoá ở R-NK và lệnh xoá R-NK bị từ chối.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-17, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "mục 2; S-01, S-02",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tc_id": "SDC-08-02",
+      "title": "Ma trận quyền, cột Tổ trưởng (mẫu \"Sổ: tổ trưởng\")",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "mục 2",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-74",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-74; mục 2, cột Tổ trưởng",
+      "catches_bug": "Tổ trưởng đổi được ngưỡng cảnh báo của toàn hệ thống.",
+      "coverage_ids": [
+        "AC-74"
+      ],
+      "ac": [
+        "AC-74"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-17",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "tt1 thuộc T1 với mẫu \"Sổ: tổ trưởng\". Bộ dữ liệu mẫu, có R-LECH và một bản ghi chưa gắn đã kết thúc.",
+      "test_data": "Ô Có: mọi ô Có của cán bộ, thêm: nhập Excel; xem Lịch sử nhập và tải tệp lỗi; sửa tay thời hiệu và đánh dấu không áp dụng; xuất Đầy đủ; xoá bản ghi chưa gắn của người khác trong tổ (R-NK). Ô Không: đóng do đối soát bản ghi lệch hoặc gắn sai hồ sơ; xoá kèm dữ liệu; cài đặt thời hiệu, ngưỡng, kỳ rà soát và hai danh mục.",
+      "steps": "1. Đăng nhập tt1. Làm từng ô Có trên bản ghi mẫu phù hợp.\n2. Tìm nút của từng ô Không; gọi thẳng máy chủ lệnh tương ứng bằng phiên tt1.\n3. Kiểm lại dữ liệu bị nhắm tới.",
+      "expected": "- Mỗi ô Có: nút hiện, thao tác thành công.\n- tt1 không thấy \"Đóng do đối soát\", \"Xoá kèm dữ liệu\", khối cài đặt của sổ.\n- Ba nhóm lệnh gọi thẳng bị từ chối (403); R-LECH vẫn \"Đang hiệu lực\", bản ghi đã kết thúc còn nguyên, cài đặt không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-17, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "mục 2",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tc_id": "SDC-08-03",
+      "title": "Ma trận quyền, cột Lãnh đạo (mẫu xem toàn bộ): chỉ xem, rà soát và xuất",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "lanh-dao (ld)",
+      "journey_ref": "mục 2",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-74",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-74; mục 2, cột Lãnh đạo",
+      "catches_bug": "Vai chỉ-xem vẫn sửa được bản ghi qua lệnh gọi thẳng.",
+      "coverage_ids": [
+        "AC-74"
+      ],
+      "ac": [
+        "AC-74"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-17",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ld",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "ld có mẫu Lãnh đạo (xem Toàn bộ). Bộ dữ liệu mẫu.",
+      "test_data": "Ô Có: xem danh sách, chi tiết, lịch sử của mọi tổ; ghi nhận rà soát; xuất Danh sách, Theo mẫu sổ, Đầy đủ. Ô Không: thêm; sửa; xoá; lưu trữ ⇄ khôi phục; nhập Excel; Lịch sử nhập; phục hồi, ghi nhận hết thời hiệu, huỷ; sửa tay thời hiệu; gắn, gộp, bỏ gộp; đổi đơn vị hoặc cán bộ; đóng do đối soát; xoá kèm dữ liệu; cài đặt.",
+      "steps": "1. Đăng nhập ld, mở hai sổ; mở R-DO-1 (T1) và R-T2-1 (T2).\n2. Ghi nhận rà soát cho R-DO-1; xuất ba kiểu tệp.\n3. Tìm nút \"+ Tạo mới\", Sửa, Xoá, Lưu trữ, Nhập từ Excel, Phục hồi, Gắn hồ sơ gốc trên danh sách và form.\n4. Bằng phiên ld, gọi thẳng máy chủ từng lệnh của ô Không với dữ liệu hợp lệ.",
+      "expected": "- ld thấy bản ghi của cả T1 và T2; form mở ở chế độ Chi tiết, không có nút Sửa.\n- Rà soát được ghi với người ghi là ld; ba tệp xuất tải được.\n- Không nút nào của ô Không hiện ra; Alt+N và F3 không mở gì.\n- Mọi lệnh gọi thẳng của ô Không bị từ chối (403); không bản ghi nào đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-17, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "mục 2",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tc_id": "SDC-08-04",
+      "title": "Ma trận quyền, cột Quản trị: mọi thao tác làm được",
+      "type": "DECISION",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "mục 2; S-12; M-06",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-74",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-74; mục 2, cột Quản trị",
+      "catches_bug": "Danh mục của sổ viết cứng trong mã nên quản trị thêm giá trị mà form không thấy.",
+      "coverage_ids": [
+        "AC-74"
+      ],
+      "ac": [
+        "AC-74"
+      ],
+      "quality_rules": [
+        "QR-17",
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "qt là ADMIN. Bộ dữ liệu mẫu có R-LECH và một bản ghi chưa gắn đã kết thúc.",
+      "test_data": "Các thao tác chỉ quản trị có: đóng do đối soát bản ghi lệch; xoá kèm dữ liệu; cài đặt thời hiệu, ngưỡng, kỳ rà soát; sửa hai danh mục \"Tình trạng hồ sơ\" và \"Kết quả giải quyết\" của sổ. Cùng mọi thao tác của tổ trưởng.",
+      "steps": "1. Đăng nhập qt, làm lần lượt bốn thao tác chỉ quản trị có.\n2. Thêm một bản ghi nhập tay cho T2, sửa, sửa tay thời hiệu, xuất Đầy đủ, nhập một tệp Excel 2 dòng của T2.\n3. Mở danh mục \"Tình trạng hồ sơ\", đọc giá trị nạp sẵn; thêm giá trị \"Đang mượn\"; mở form bản ghi, mở ô Tình trạng hồ sơ.",
+      "expected": "- Bốn thao tác chỉ quản trị có đều thành công với thông báo bằng chữ.\n- Các thao tác của tổ trưởng làm được trên bản ghi của mọi tổ.\n- Danh mục \"Tình trạng hồ sơ\" nạp sẵn Kiểm diện, Chưa kiểm diện, Mất; \"Kết quả giải quyết\" nạp sẵn đúng bộ giá trị cho Vụ việc và cho Vụ án; \"Kết luận rà soát\" có Tiếp tục TĐC, Đề xuất phục hồi, Đề xuất đình chỉ, Khác.\n- Giá trị \"Đang mượn\" vừa thêm xuất hiện ngay trong ô chọn của form.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-17, QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "mục 2; S-12; M-06",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-05",
+      "title": "Ma trận quyền, cột Không có quyền: menu ẩn và mọi route của sổ từ chối",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "khong-co-quyen-so (kq, Tổ 10)",
+      "journey_ref": "mục 2",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-74",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-74; mục 2, cột Không có quyền; NF-06",
+      "catches_bug": "Route thẻ thống kê hoặc route xuất quên kiểm quyền.",
+      "coverage_ids": [
+        "AC-74"
+      ],
+      "ac": [
+        "AC-74"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-26"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "kq",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "kq không có quyền nào của hai sổ. Có sẵn địa chỉ của R-DO-1 và mã xem trước nhập hợp lệ do tt1 tạo.",
+      "test_data": "Mọi dòng của ma trận.",
+      "steps": "1. Đăng nhập kq, tìm menu của sổ.\n2. Dán địa chỉ danh sách hai sổ, địa chỉ form của R-DO-1, địa chỉ Lịch sử nhập.\n3. Bằng phiên kq, gọi thẳng máy chủ: lấy danh sách, lấy thẻ thống kê, lấy chi tiết R-DO-1, thêm, sửa, xoá, lưu trữ, nhập (xem trước và xác nhận), phục hồi, rà soát, sửa thời hiệu, gắn, xuất ba kiểu.\n4. Không đăng nhập (phiên trống), gọi lấy danh sách.",
+      "expected": "- Không có nhóm menu của sổ.\n- Mỗi địa chỉ cho lời giải thích không có quyền bằng tiếng Việt và đường về trang chính; không hiện dữ liệu.\n- Mọi lệnh gọi thẳng bị từ chối (403 hoặc không tìm thấy); thân trả lời không chứa mã bản ghi, nội dung vụ việc hay họ tên bị can.\n- Phiên trống bị từ chối vì chưa đăng nhập (401).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-26.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "mục 2",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries?register=SUSPENSION&recordKind=INCIDENT",
+        "method": "GET",
+        "allow": [
+          "cb1",
+          "cb2",
+          "ht",
+          "tt1",
+          "tt2",
+          "ld",
+          "qt"
+        ],
+        "spec_row": 1,
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "also": [
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/list-stats?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 1,
+            "method": "GET",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/history",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 2,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 3,
+            "method": "PATCH",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 4,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/archive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 5,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-HTH}/unarchive",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/preview",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 6,
+            "method": "POST",
+            "url": "/api/v1/stay-register/import/confirm",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/recognise-expiry",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 7,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-PH-CU}/undo-restore",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 8,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/restore-new-record",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 9,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/reviews",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/manual",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 10,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-DO-1}/limitation/not-applicable",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/attach",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/merge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 11,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-E}/unmerge",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 13,
+            "method": "GET",
+            "url": "/api/v1/stay-register/import/batches",
+            "allow": [
+              "tt1",
+              "tt2",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 14,
+            "method": "POST",
+            "url": "/api/v1/stay-register/entries/{entry:R-TAY-1}/reconcile",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/list?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 15,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/layout?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "cb1",
+              "cb2",
+              "ht",
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 16,
+            "method": "GET",
+            "url": "/api/v1/stay-register/export/full?register=SUSPENSION&recordKind=INCIDENT",
+            "allow": [
+              "tt1",
+              "tt2",
+              "ld",
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 17,
+            "method": "DELETE",
+            "url": "/api/v1/stay-register/entries/{entry:R-K}/with-data",
+            "allow": [
+              "qt"
+            ]
+          },
+          {
+            "spec_row": 18,
+            "method": "PUT",
+            "url": "/api/v1/stay-register/settings",
+            "allow": [
+              "qt"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tc_id": "SDC-08-06",
+      "title": "Cán bộ tổ này không thấy bản ghi của tổ khác ở bất kỳ đâu",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-01, S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-75",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-75; BR-18; V-11; NF-06",
+      "catches_bug": "Danh sách lọc đúng phạm vi nhưng thẻ đếm, tìm kiếm hoặc tệp xuất thì không.",
+      "coverage_ids": [
+        "AC-75"
+      ],
+      "ac": [
+        "AC-75"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-26",
+        "QR-07"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "cb1 (T1, mức Cả tổ). R-T2-1 của T2: QĐ \"88/QĐ-T2\", nội dung có cụm \"kho hàng Bình Tân\". Lấy địa chỉ form của R-T2-1 từ phiên cb2.",
+      "test_data": "R-T2-1.",
+      "steps": "1. Đăng nhập cb1, mở Sổ tạm đình chỉ, lọc mọi trạng thái; tìm \"88/QĐ-T2\" rồi \"kho hang binh tan\".\n2. Mở bộ lọc Đơn vị lưu giữ và Cán bộ quản lý, gõ \"so 2\" và tên của cb2.\n3. Xuất \"Danh sách\" không lọc, tìm \"88/QĐ-T2\" trong tệp.\n4. Mở hộp \"Gắn hồ sơ gốc\" của R-TAY-1, gõ mã Vụ việc gốc của R-T2-1.\n5. Dán địa chỉ form của R-T2-1.\n6. Đăng nhập ld, cộng số thẻ \"Đang hiệu lực\" theo từng tổ; so với thẻ của cb1.",
+      "expected": "- Hai lần tìm đều không ra R-T2-1.\n- Bộ lọc Đơn vị lưu giữ của cb1 không liệt kê T2; bộ lọc Cán bộ không liệt kê cb2.\n- Tệp xuất không có dòng nào của T2.\n- Ô chọn hồ sơ gốc không ra Vụ việc của T2.\n- Mở thẳng địa chỉ: lời \"không tìm thấy\" kèm nút về danh sách, không phải lời \"không có quyền\" và không lộ mã hay nội dung.\n- Thẻ \"Đang hiệu lực\" của cb1 bằng số bản ghi đang hiệu lực của T1 và tổ con T1N theo ld, không cộng T2.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-26, QR-07.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01, S-02",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-T2-1}",
+        "method": "GET",
+        "allow": [
+          "cb2",
+          "tt2",
+          "ht",
+          "ld",
+          "qt"
+        ],
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "expected_status_by_role": {
+          "cb1": 404,
+          "tt1": 404,
+          "kq": 403
+        },
+        "must_not_contain": [
+          "88/QĐ-T2",
+          "kho hàng Bình Tân",
+          "{code:R-T2-1}"
+        ],
+        "auth_role": "cb1"
+      }
+    },
+    {
+      "tc_id": "SDC-08-07",
+      "title": "Người thấy sổ nhưng không đọc được Vụ án gốc hạn chế thì không thấy bản ghi đó",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-01, S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-76",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-76, AC-111; BR-18; G-03",
+      "catches_bug": "Sổ trở thành cửa sau để đọc vụ án hạn chế.",
+      "coverage_ids": [
+        "AC-76",
+        "AC-111"
+      ],
+      "ac": [
+        "AC-76",
+        "AC-111"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-07"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "R-HC của T1 gắn Vụ án hạn chế VA-HC; cb1 không đọc được VA-HC, tt1 đọc được. Lấy địa chỉ form và mã của R-HC từ phiên tt1.",
+      "test_data": "R-HC.",
+      "steps": "1. Đăng nhập tt1, tìm R-HC, đọc thẻ loại Vụ án.\n2. Đăng nhập cb1, tìm mã và số QĐ của R-HC với lọc mọi trạng thái; đọc thẻ loại Vụ án.\n3. Xuất \"Danh sách\"; dán địa chỉ form của R-HC.\n4. Bằng phiên cb1, gọi thẳng máy chủ lệnh ghi nhận rà soát cho R-HC.",
+      "expected": "- tt1 thấy R-HC.\n- cb1 không tìm ra R-HC; số trên thẻ loại Vụ án của cb1 nhỏ hơn của tt1 đúng bằng số bản ghi gắn Vụ án hạn chế mà cb1 không đọc được.\n- Tệp xuất của cb1 không có R-HC; mở thẳng địa chỉ cho lời \"không tìm thấy\".\n- Lệnh rà soát bị từ chối, R-HC không có dòng rà soát mới.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-07.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01, S-02",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-HC}",
+        "method": "GET",
+        "allow": [
+          "tt1",
+          "ld",
+          "qt"
+        ],
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "expected_status_by_role": {
+          "cb1": 404
+        },
+        "must_not_contain": [
+          "{code:R-HC}"
+        ],
+        "auth_role": "cb1",
+        "also": [
+          {
+            "url": "/api/v1/stay-register/entries/{entry:R-HC}/reviews",
+            "method": "POST",
+            "allow": [
+              "tt1",
+              "ld",
+              "qt"
+            ]
+          }
+        ]
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entry_reviews WHERE \"entryId\" = '{entry:R-HC}' AND \"createdById\" = '{user:cb1}'",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
+    },
+    {
+      "tc_id": "SDC-08-08",
+      "title": "Ba mẫu quyền dựng sẵn có ở màn Phân quyền; gán cho tổ thì thành viên có đúng quyền; Tra cứu quyền giải thích được",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "M-04",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-77",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-77; mục 2 đoạn cuối; E1; T6; K-05",
+      "catches_bug": "Mẫu dựng sẵn cấp thừa quyền nhập Excel cho cán bộ.",
+      "coverage_ids": [
+        "AC-77"
+      ],
+      "ac": [
+        "AC-77"
+      ],
+      "quality_rules": [
+        "QR-08",
+        "QR-16",
+        "QR-29",
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "T10 chưa được gán mẫu nào của sổ; kq là thành viên T10 và chưa thấy menu sổ.",
+      "test_data": "Mẫu \"Sổ: cán bộ\" gán cho T10.",
+      "steps": "1. Đăng nhập qt, mở màn Phân quyền, tìm các mẫu của sổ.\n2. Mở mẫu Lãnh đạo, đọc các quyền của hai tài nguyên Sổ TĐC, Sổ ĐC.\n3. Gán mẫu \"Sổ: cán bộ\" cho T10.\n4. Mở Tra cứu quyền, chọn kq.\n5. Đăng nhập kq: xem menu; thêm một bản ghi nhập tay cho T10; tìm nút Nhập từ Excel.\n6. qt gỡ mẫu khỏi T10; kq tải lại trang.",
+      "expected": "- Màn Phân quyền có hai tài nguyên \"Sổ TĐC\", \"Sổ ĐC\" và ba mẫu: \"Sổ: cán bộ\", \"Sổ: tổ trưởng\", mẫu Lãnh đạo đã có thêm quyền xem hai sổ.\n- Tra cứu quyền của kq hiện dòng \"Sổ TĐC · Xem: Cả tổ ← mẫu Sổ: cán bộ của Tổ công tác Số 10\".\n- kq thấy menu hai sổ, thêm được bản ghi nhập tay, không có nút Nhập từ Excel (đúng cột cán bộ của ma trận).\n- Sau khi gỡ mẫu: kq mất menu, mở địa chỉ sổ bị từ chối bằng lời; bản ghi kq đã tạo vẫn còn (qt thấy).\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08, QR-16, QR-29, QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-09",
+      "title": "Bốn mức phạm vi xem: Chỉ của mình, Đúng tổ, Cả tổ, Toàn bộ",
+      "type": "DECISION",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "M-04; S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-96",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-96; BR-18; BR-28",
+      "catches_bug": "Mức \"Đúng tổ\" và \"Cả tổ\" cho cùng kết quả, hoặc bản ghi không có đơn vị lọt vào phạm vi của mọi tổ.",
+      "coverage_ids": [
+        "AC-96"
+      ],
+      "ac": [
+        "AC-96"
+      ],
+      "quality_rules": [
+        "QR-07",
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ mẫu ở T1 có: bản ghi mà ht là cán bộ quản lý (gọi là R-HT, 3 bản ghi), bản ghi của cán bộ khác trong T1, R-T1N (tổ con), R-T2-1 (tổ khác), R-KHONG-TO (chưa có đơn vị lưu giữ). ht tạm chỉ thuộc T1 (đã gỡ khỏi T2). qt đổi mức phạm vi xem Sổ TĐC của mẫu quyền đang gán cho T1 ở màn Phân quyền.",
+      "test_data": "Bốn mức: Chỉ của mình; Đúng tổ; Cả tổ; Toàn bộ.",
+      "steps": "1. Với từng mức: qt đặt mức phạm vi xem Sổ TĐC của mẫu gán cho T1 ở màn Phân quyền.\n2. ht đăng nhập, mở Sổ tạm đình chỉ lọc mọi trạng thái; tìm lần lượt R-HT, một bản ghi của cb1, R-T1N, R-T2-1, R-KHONG-TO; đọc dòng tổng và thẻ \"Chưa có đơn vị lưu giữ\" (bộ lọc).\n3. Mở Tra cứu quyền của ht ở mỗi mức.",
+      "expected": "- Chỉ của mình: chỉ thấy 3 bản ghi R-HT; không thấy bản ghi của cb1, R-T1N, R-T2-1, R-KHONG-TO.\n- Đúng tổ: thấy bản ghi có đơn vị lưu giữ là T1 (cả của cb1); không thấy R-T1N (tổ con), R-T2-1, R-KHONG-TO.\n- Cả tổ: thấy bản ghi của T1 và R-T1N; không thấy R-T2-1, R-KHONG-TO.\n- Toàn bộ: thấy tất cả, kể cả R-T2-1 và R-KHONG-TO.\n- Ở mỗi mức, dòng tổng bằng số bản ghi thuộc phạm vi đó và Tra cứu quyền ghi đúng mức đang áp.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-07, QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-04; S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-10",
+      "title": "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
+      "type": "DATA",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "màn Nhật ký kiểm toán",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-78",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-78; BR-24; NF-06",
+      "catches_bug": "Nhật ký chép nguyên thân yêu cầu nên lộ nội dung vụ việc và tên bị can.",
+      "coverage_ids": [
+        "AC-78"
+      ],
+      "ac": [
+        "AC-78"
+      ],
+      "quality_rules": [
+        "QR-30",
+        "QR-32"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Dùng một bản ghi Vụ án nhập tay mới của T1 với Nội dung \"ZXQ-NOIDUNG-KIEMTRA lừa đảo qua mạng\" và bị can \"ZXQ-BICAN Nguyễn Văn Kiểm\". Lần lượt làm đủ các thao tác: tạo; sửa; ghi nhận rà soát; sửa tay thời hiệu; gắn hồ sơ gốc; gộp; bỏ gộp; phục hồi; lưu trữ; khôi phục lưu trữ; ghi nhận hết thời hiệu (trên bản ghi khác); nhập Excel một lượt; xuất Đầy đủ; đổi một cài đặt; xoá một bản ghi nhập tay khác.",
+      "test_data": "Hai chuỗi đánh dấu: \"ZXQ-NOIDUNG-KIEMTRA\", \"ZXQ-BICAN\".",
+      "steps": "1. Làm đủ chuỗi thao tác ở cột Điều kiện đầu bằng cb1, tt1 và qt theo quyền.\n2. Đăng nhập qt, mở Nhật ký kiểm toán, lọc theo khoảng thời gian vừa làm.\n3. Đếm số dòng theo từng loại thao tác; đọc từng dòng.\n4. Tìm hai chuỗi đánh dấu trong nhật ký (ô tìm và tệp xuất của nhật ký nếu có).",
+      "expected": "- Mỗi thao tác trong chuỗi có đúng một dòng nhật ký với: người làm, ngày giờ Việt Nam, mã bản ghi (hoặc mã lượt nhập, tên cài đặt), loại thao tác bằng chữ.\n- Thao tác bị từ chối (ví dụ lệnh gọi thẳng của người thiếu quyền) không sinh dòng \"đã làm\".\n- Không dòng nào chứa \"ZXQ-NOIDUNG-KIEMTRA\" hay \"ZXQ-BICAN\".\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-30, QR-32.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "màn Nhật ký kiểm toán",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT count(*) FROM audit_logs WHERE left(action, 5) = 'STAY_' AND strpos(metadata::text, 'ZXQ-') > 0",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      },
+      "audit_assert": {
+        "entity": "SuspensionEntry",
+        "entity_id": "{entry:SDC-08-10}",
+        "action": "STAY_ENTRY_CREATED",
+        "query": "SELECT \"userId\", \"createdAt\", \"subjectId\", action FROM audit_logs WHERE subject = 'SuspensionEntry' AND \"subjectId\" = '{entry:SDC-08-10}' AND action = 'STAY_ENTRY_CREATED'",
+        "fields": [
+          "userId",
+          "createdAt",
+          "subjectId",
+          "action"
+        ],
+        "expect_rows": 1
+      }
+    },
+    {
+      "tc_id": "SDC-08-11",
+      "title": "Dữ liệu sai bị máy chủ từ chối và giao diện nói bằng lời cạnh đúng ô",
+      "type": "BOUNDARY",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-79",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-79; BR-27",
+      "catches_bug": "Kiểm tra chỉ có ở giao diện; lệnh gọi thẳng ghi được ngày quyết định ở tương lai.",
+      "coverage_ids": [
+        "AC-79"
+      ],
+      "ac": [
+        "AC-79"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-19",
+        "QR-18",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": "2026-12-11T09:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1; form Thêm mới loại Vụ án với bộ giá trị hợp lệ sẵn; ngày tiếp nhận 02/02/2026.",
+      "test_data": "Lượt 1: ngày QĐ 12/12/2026 (ngày mai). 1b: ngày QĐ 11/12/2026 (hôm nay). Lượt 2: ngày QĐ 01/02/2026 (trước ngày tiếp nhận). 2b: ngày QĐ 02/02/2026. Lượt 3: ngày xảy ra 03/02/2026 (sau ngày tiếp nhận). 3b: ngày xảy ra 02/02/2026. Lượt 4: năm sinh bị can 1899; 4b: 1900; 4c: 2026; 4d: 2027. Lượt 5: số QĐ 51 ký tự; 5b: 50 ký tự. Lượt 6: mã Tình trạng hồ sơ không tồn tại (chỉ gửi được bằng lệnh gọi thẳng).",
+      "steps": "1. Trên form, thử lượt 1 đến 5 (kể cả các biến thể b, c, d), mỗi lượt bấm F2.\n2. Bằng phiên cb1, gọi thẳng máy chủ lệnh thêm bản ghi cho các lượt 1, 2, 3, 4, 4d, 5 và 6 (bỏ qua kiểm tra của giao diện).",
+      "expected": "- Lượt 1, 2, 3, 4, 4d, 5: form không lưu; lỗi bằng tiếng Việt cạnh đúng ô, nói điều gì sai; không có mã lỗi trần hay tên trường kỹ thuật; các ô khác giữ nguyên.\n- Các biến thể biên hợp lệ 1b, 2b, 3b, 4b, 4c, 5b lưu được.\n- Mọi lệnh gọi thẳng với dữ liệu sai (kể cả lượt 6) bị máy chủ từ chối kèm mã lỗi; không bản ghi nào được tạo.\n- Khi lệnh gọi thẳng trả lỗi về giao diện, người dùng thấy lời tiếng Việt tương ứng với mã lỗi đó.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-19, QR-18, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-12",
+      "title": "Mọi ô chọn ở các màn và hộp thoại mới là ô gõ-để-tìm",
+      "type": "UX",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-01 tới S-12",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-80",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-80; BR-23; F1",
+      "catches_bug": "Một hộp thoại mới dùng danh sách thả thường cho ô cán bộ hơn hai trăm người.",
+      "coverage_ids": [
+        "AC-80"
+      ],
+      "ac": [
+        "AC-80"
+      ],
+      "quality_rules": [
+        "QR-20",
+        "QR-23"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu.",
+      "test_data": "12 màn và hộp thoại mới: S-01 đến S-12; cùng hộp thoại \"Thêm từ Vụ việc/Vụ án\".",
+      "steps": "1. Đăng nhập tt1 (và qt cho S-12). Lần lượt mở từng màn, từng hộp thoại.\n2. Ở mỗi nơi, bấm vào từng ô chọn một giá trị từ một tập (danh mục, tổ, cán bộ, điều luật, phân loại, hồ sơ gốc, sheet, kỳ, kết luận, bộ lọc).\n3. Ở mỗi ô gõ một phần tên không dấu và một chữ viết tắt.",
+      "expected": "- Mọi ô chọn mở ra danh sách có ô gõ; gõ không dấu và viết tắt đều thu hẹp được lựa chọn.\n- Không ô nào là danh sách thả thường của trình duyệt.\n- Danh sách dài (điều luật, cán bộ) không phải cuộn hết mới tìm được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-23.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01 tới S-12",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-13",
+      "title": "Cổng kiểm tự động đỏ khi thư mục tính năng có thẻ select thường",
+      "type": "RED",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "cổng kiểm của dự án",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-80",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-80; BR-23; F1",
+      "catches_bug": "Cổng kiểm tồn tại nhưng không quét đúng thư mục nên không bao giờ đỏ.",
+      "coverage_ids": [
+        "AC-80"
+      ],
+      "ac": [
+        "AC-80"
+      ],
+      "quality_rules": [
+        "QR-20"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Một bản sao làm việc tạm của kho mã ở đúng phiên bản đang nghiệm thu.",
+      "test_data": "Một tệp giao diện trong thư mục tính năng của sổ được thêm một thẻ `select` thường.",
+      "steps": "1. Chạy cổng kiểm trên bản sao chưa sửa.\n2. Thêm một thẻ `select` thường vào một tệp trong thư mục tính năng của sổ trên bản sao.\n3. Chạy lại cổng kiểm.\n4. Bỏ thay đổi, chạy lại.",
+      "expected": "- Lần 1: cổng xanh.\n- Lần 2: cổng đỏ, lời báo nêu tên tệp vừa sửa.\n- Lần 3: cổng xanh lại.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "cổng kiểm của dự án",
+      "status": "chưa chạy",
+      "note": "Chạy trên một bản sao làm việc tạm, không sửa kho mã chính."
+    },
+    {
+      "tc_id": "SDC-08-14",
+      "title": "Công tắc của sổ tắt: menu và route không dùng được, nhưng tạm đình chỉ Vụ việc vẫn tạo bản ghi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "M-03; L1",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-81",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-81; BR-26; L1 bước 1, 4",
+      "catches_bug": "Tắt công tắc làm việc tạm đình chỉ ngừng tạo bản ghi, khi bật lại sổ thiếu hồ sơ.",
+      "coverage_ids": [
+        "AC-81"
+      ],
+      "ac": [
+        "AC-81"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-26",
+        "QR-08"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Công tắc `stay-register` đang bật. VV-PC-1 đang ở Đã phân công. Lấy địa chỉ danh sách Sổ TĐC.",
+      "test_data": "QĐ \"160/QĐ-TĐC\" ngày 10/12/2026.",
+      "steps": "1. Đăng nhập qt, tắt công tắc `stay-register`.\n2. Đăng nhập cb1: xem menu; dán địa chỉ danh sách sổ; bằng phiên cb1 gọi thẳng lệnh lấy danh sách.\n3. cb1 mở VV-PC-1, bấm \"Tạm đình chỉ\", nhập, lưu; đọc thông báo và form Vụ việc.\n4. qt bật lại công tắc.\n5. cb1 mở Sổ tạm đình chỉ, tìm theo mã VV-PC-1; mở form VV-PC-1.",
+      "expected": "- Khi tắt: cb1 không thấy nhóm menu; địa chỉ sổ không dùng được và có lời báo bằng tiếng Việt kèm đường về trang chính, lệnh gọi thẳng bị từ chối.\n- Hộp thoại Tạm đình chỉ vẫn mở và lưu được; Vụ việc sang Tạm đình chỉ; thông báo có mã sổ nhưng không có liên kết; form không có dải dẫn tới sổ.\n- Sau khi bật lại: sổ có đúng một bản ghi đang hiệu lực của VV-PC-1 với QĐ \"160/QĐ-TĐC\", trạng thái trước Đã phân công; form Vụ việc nay có dải liên kết.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-26, QR-08.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "M-03; L1",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-15",
+      "title": "Máy chủ từ chối tạo bản ghi Sổ đình chỉ loại Vụ việc qua form, lệnh gọi thẳng và Excel",
+      "type": "DATA",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-04; S-05",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-94",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-94; BR-01; B6",
+      "catches_bug": "Ràng buộc chỉ ở form, lệnh gọi thẳng tạo được bản ghi đình chỉ Vụ việc.",
+      "coverage_ids": [
+        "AC-94"
+      ],
+      "ac": [
+        "AC-94"
+      ],
+      "quality_rules": [
+        "QR-20",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập tt1. Ghi lại tổng số bản ghi Sổ ĐC.",
+      "test_data": "Thân lệnh thêm bản ghi hợp lệ với sổ = Đình chỉ, loại hồ sơ = Vụ việc. Tệp Excel theo mẫu, sheet Vụ việc TĐC 2 dòng.",
+      "steps": "1. Ở Sổ đình chỉ bấm \"+ Tạo mới\", mở ô Loại hồ sơ.\n2. Bằng phiên tt1, gọi thẳng máy chủ lệnh thêm bản ghi ở cột Dữ liệu.\n3. Ở Sổ đình chỉ bấm \"Nhập từ Excel\", chọn tệp, mở ô chọn sheet; bằng phiên tt1 gọi thẳng lệnh xem trước cho Sổ ĐC với sheet Vụ việc TĐC.\n4. Đếm lại tổng số bản ghi Sổ ĐC; lọc Sổ ĐC theo loại Vụ việc nếu có bộ lọc đó.",
+      "expected": "- Form Sổ ĐC chỉ có loại Vụ án (không chọn được Vụ việc).\n- Lệnh gọi thẳng bị từ chối với lời nói Sổ đình chỉ chỉ nhận Vụ án.\n- Hộp nhập của Sổ ĐC chỉ cho chọn sheet Vụ án ĐC; lệnh xem trước với sheet Vụ việc bị từ chối bằng lời.\n- Tổng số bản ghi Sổ ĐC không đổi; không bản ghi Sổ ĐC nào có loại Vụ việc.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-04; S-05",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_entries WHERE register = 'DISCONTINUATION' AND \"recordKind\" = 'INCIDENT'",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
+    },
+    {
+      "tc_id": "SDC-08-16",
+      "title": "Rời form đang sửa dở có hỏi lại",
+      "type": "UX",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-107",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-107; AC-11",
+      "catches_bug": "Bấm nhầm menu làm mất toàn bộ dữ liệu đang nhập.",
+      "coverage_ids": [
+        "AC-107"
+      ],
+      "ac": [
+        "AC-107"
+      ],
+      "quality_rules": [
+        "QR-15",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1, mở R-TAY-1 ở chế độ Sửa.",
+      "test_data": "Ghi chú gõ dở: \"đang gõ dở\".",
+      "steps": "1. Gõ Ghi chú, chưa lưu; bấm mục menu Vụ việc.\n2. Ở hộp hỏi chọn ở lại; bấm nút quay lại của trình duyệt.\n3. Chọn ở lại; bấm F5 hoặc đóng thẻ.\n4. Chọn ở lại; bấm F2 lưu; rồi bấm mục menu Vụ việc.",
+      "expected": "- Ba cách rời (liên kết khác, nút quay lại, tải lại/đóng thẻ) đều có hỏi lại trước khi mất thay đổi.\n- Chọn ở lại thì Ghi chú đang gõ còn nguyên.\n- Sau khi lưu, rời form không còn bị hỏi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-15, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-17",
+      "title": "Hết phiên giữa chừng: sau khi đăng nhập lại người dùng về đúng bản ghi đang mở",
+      "type": "EDGE",
+      "platform": "web",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-107",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-107; QR-28",
+      "catches_bug": "Hết phiên đưa người dùng về trang chính, phải tìm lại bản ghi từ đầu.",
+      "coverage_ids": [
+        "AC-107"
+      ],
+      "ac": [
+        "AC-107"
+      ],
+      "quality_rules": [
+        "QR-28",
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "mocked-error-injection",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Đăng nhập cb1, đang mở R-DO-1 ở chế độ Chi tiết.",
+      "test_data": "R-DO-1.",
+      "steps": "1. Làm phiên đăng nhập hết hạn.\n2. Bấm sang tab Lịch sử của bản ghi (thao tác cần gọi máy chủ).\n3. Đăng nhập lại bằng cb1.",
+      "expected": "- Người dùng được báo bằng lời là phiên đã hết và được đưa tới màn đăng nhập; không thấy trang lỗi trắng.\n- Sau khi đăng nhập lại, màn hình mở đúng form của R-DO-1, không phải trang chính.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-28, QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-02",
+      "status": "chưa chạy",
+      "mock_reason": "Phải làm phiên đăng nhập hết hạn giữa chừng (xoá hoặc làm hỏng phiên trong trình duyệt); máy chủ vẫn là thật"
+    },
+    {
+      "tc_id": "SDC-08-18",
+      "title": "Tải lại trang ở bước xem trước nhập: phải chọn tệp lại và được báo rõ",
+      "type": "EDGE",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-05",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-107",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-107",
+      "catches_bug": "Tải lại trang để lại hộp thoại trống không lời giải thích, hoặc gửi lại lệnh nhập.",
+      "coverage_ids": [
+        "AC-107"
+      ],
+      "ac": [
+        "AC-107"
+      ],
+      "quality_rules": [
+        "QR-15",
+        "QR-26"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "tt1 đã chọn F-300 và đang ở bảng xem trước, chưa xác nhận. Ghi lại tổng số bản ghi.",
+      "test_data": "F-300.",
+      "steps": "1. Bấm F5.\n2. Đọc màn hình.\n3. Đếm tổng số bản ghi; mở Lịch sử nhập.",
+      "expected": "- Sau khi tải lại, bảng xem trước không còn; màn hình báo rõ bằng lời rằng bản xem trước đã mất và phải chọn tệp lại.\n- Không dòng nào được ghi; Lịch sử nhập không có lượt mới.\n- Chọn lại tệp thì xem trước và nhập được như thường.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-15, QR-26.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-05",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-19",
+      "title": "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "to-truong (tt1, Tổ 1)",
+      "journey_ref": "S-01, S-02, S-05, S-11; M-05",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-111",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-111, AC-76; BR-18; BR-11; G-03; F11",
+      "catches_bug": "Danh sách lọc đúng nhưng một đường đọc khác (thẻ đếm, tệp xuất đầy đủ, lượt nhập, lịch sử hoặc chuông) vẫn để lộ bản ghi của vụ án hạn chế.",
+      "coverage_ids": [
+        "AC-111",
+        "AC-76"
+      ],
+      "ac": [
+        "AC-111",
+        "AC-76"
+      ],
+      "quality_rules": [
+        "QR-27",
+        "QR-07",
+        "QR-26",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "tt1",
+        "clock_freeze": "2026-12-12T07:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "R-HC-2 là bản ghi Sổ TĐC đang hiệu lực của T1, QĐ \"70/QĐ-TĐC\" ngày 04/04/2026, gắn một Vụ án hạn chế (gọi là VA-HC-2) mà tt1 và cb1 KHÔNG đọc được, ld đọc được. R-HC-2 được nhập trong lượt Excel L-HC gồm 3 dòng (R-HC-2 và hai bản ghi thường của T1) rồi mới gắn hồ sơ; cán bộ quản lý ghi trên bản ghi là cb1; D = 12/03/2027 nên chạm mốc Đỏ ngày 12/12/2026. Lấy mã và địa chỉ form của R-HC-2 từ phiên ld. Ghi lại số chuông của tt1, cb1.",
+      "test_data": "Số QĐ \"70/QĐ-TĐC\"; mã của R-HC-2; mã của VA-HC-2. Tệp Excel sheet Vụ án TĐC có một dòng trùng số, ngày QĐ, đơn vị với R-HC-2.",
+      "steps": "1. Đăng nhập ld, mở Sổ tạm đình chỉ lọc mọi trạng thái: chép dòng tổng, số trên thẻ loại Vụ án và trên từng thẻ thống kê; tìm \"70/QĐ-TĐC\".\n2. Đăng nhập tt1, làm đúng các việc đó; tìm thêm theo mã của R-HC-2.\n3. tt1 xuất \"Danh sách\", \"Theo mẫu sổ\" và \"Đầy đủ\" không lọc; tìm \"70/QĐ-TĐC\" trong ba tệp.\n4. tt1 bấm \"Thêm từ Vụ án\", gõ mã của VA-HC-2; mở bộ lọc Lượt nhập; mở \"Lịch sử nhập\", bấm lượt L-HC.\n5. tt1 dán địa chỉ form của R-HC-2 kèm tab Lịch sử; bằng phiên tt1 gọi thẳng máy chủ lệnh lấy lịch sử của R-HC-2.\n6. tt1 nhập tệp Excel ở cột Dữ liệu, xem trước; đọc dòng trùng.\n7. Chạy bộ phát chuông (đồng hồ 12/12/2026 07:00); đọc chuông của tt1 và cb1.",
+      "expected": "- ld thấy R-HC-2 khi tìm \"70/QĐ-TĐC\".\n- tt1 không tìm ra R-HC-2 bằng số QĐ lẫn bằng mã; dòng tổng, thẻ loại Vụ án và mỗi thẻ thống kê có chứa R-HC-2 ở phía ld đều nhỏ hơn bên tt1 đúng bằng số bản ghi gắn Vụ án mà tt1 không đọc được.\n- Cả ba tệp xuất của tt1 không có dòng nào mang \"70/QĐ-TĐC\".\n- Ô chọn \"Thêm từ Vụ án\" không ra VA-HC-2; bấm lượt L-HC ra đúng hai bản ghi thường, không có R-HC-2.\n- Địa chỉ form và lệnh lấy lịch sử của R-HC-2 trả \"không tìm thấy\", không lộ mã hay nội dung.\n- Dòng trùng ở bước xem trước chỉ báo \"trùng với một bản ghi anh/chị không xem được\" và chỉ có \"Bỏ qua\".\n- Sau lượt phát chuông: tt1 và cb1 không nhận chuông nào về R-HC-2; mã và mức cảnh báo của nó không xuất hiện trong danh sách thông báo của hai người.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27, QR-07, QR-26, QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01, S-02, S-05, S-11; M-05",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/stay-register/entries/{entry:R-HC-2}",
+        "method": "GET",
+        "allow": [
+          "ld",
+          "qt"
+        ],
+        "deny_status": [
+          401,
+          403,
+          404
+        ],
+        "expected_status_by_role": {
+          "tt1": 404,
+          "cb1": 404
+        },
+        "must_not_contain": [
+          "70/QĐ-TĐC",
+          "{code:R-HC-2}"
+        ],
+        "auth_role": "tt1",
+        "also": [
+          {
+            "url": "/api/v1/stay-register/entries/{entry:R-HC-2}/history",
+            "method": "GET",
+            "allow": [
+              "ld",
+              "qt"
+            ]
+          }
+        ]
+      },
+      "db_assert": {
+        "query": "SELECT count(*) FROM stay_alert_sent WHERE \"entryId\" = '{entry:R-HC-2}' AND \"recipientId\" IN ('{user:tt1}', '{user:cb1}')",
+        "expect": {
+          "rows": 1,
+          "value": 0
+        }
+      }
+    },
+    {
+      "tc_id": "SDC-08-20",
+      "title": "`PUT /incidents/:id` gửi kèm các cột do sổ ghi: yêu cầu thành công, ô khác được lưu, các cột ấy giữ giá trị của sổ",
+      "type": "RED",
+      "platform": "api",
+      "persona": "can-bo-quan-ly-ho-so (cb1, Tổ 1)",
+      "journey_ref": "PUT /incidents/:id; M-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-115",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-115; BR-40; BR-21; mục 14 \"Sẽ đổi\"",
+      "catches_bug": "Form cũ hoặc ứng dụng khác gửi lại cả bản ghi Vụ việc làm ghi đè số quyết định và thời hiệu mà sổ đang giữ.",
+      "coverage_ids": [
+        "AC-115"
+      ],
+      "ac": [
+        "AC-115"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cb1",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "VV-DO-1 đang Tạm đình chỉ với R-DO-1 đang hiệu lực (ngày hết thời hiệu 14/02/2027): chép số QĐ TĐC, ngày QĐ, lý do, căn cứ, ngày hết thời hiệu, ô rà soát trên form VV-DO-1. Vụ việc gốc của R-PH-1 (đã phục hồi, gọi là VV-P): chép số QĐ phục hồi, ngày phục hồi, kết quả phục hồi.",
+      "test_data": "Thân cho VV-DO-1: Ghi chú mới \"bổ sung biên bản ngày 10/12\"; kèm số QĐ TĐC \"999/QĐ\", ngày QĐ TĐC 01/01/2020, một lý do khác, căn cứ \"sửa thử\", ngày hết thời hiệu 01/01/2040, đánh dấu đã rà soát. Thân cho VV-P: Ghi chú mới \"bổ sung lời khai\"; kèm số QĐ phục hồi \"999/QĐ-PH\", ngày phục hồi 01/01/2020, một kết quả phục hồi khác.",
+      "steps": "1. Bằng phiên cb1, gọi `PUT /incidents/:id` cho VV-DO-1 với thân ở cột Dữ liệu; đọc trả lời.\n2. Gọi `PUT /incidents/:id` cho VV-P với thân ở cột Dữ liệu; đọc trả lời.\n3. Đăng nhập cb1 trên giao diện, mở form hai Vụ việc.\n4. Mở R-DO-1 và R-PH-1, tab Thông tin chung và tab Lịch sử; đọc ô Thời hiệu của R-DO-1 ở danh sách sổ.",
+      "expected": "- Hai lệnh thành công, không báo lỗi về các cột gửi kèm.\n- Ghi chú mới của hai Vụ việc được lưu.\n- Trên VV-DO-1: số QĐ TĐC, ngày QĐ, lý do, căn cứ, ngày hết thời hiệu, ô rà soát đúng như bản chép; không ô nào mang \"999/QĐ\", 01/01/2020 hay 01/01/2040.\n- Trên VV-P: số QĐ phục hồi, ngày phục hồi, kết quả phục hồi đúng như bản chép.\n- R-DO-1 và R-PH-1 không đổi; ô Thời hiệu của R-DO-1 ở danh sách sổ vẫn 14/02/2027; tab Lịch sử của hai bản ghi không có dòng mới.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-06.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "PUT /incidents/:id; M-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "SDC-08-21",
+      "title": "Cổng kiểm chỗ ghi `status` của Vụ việc và Vụ án: đỏ khi có chỗ ghi ngoài danh sách cho phép hoặc số đếm lệch, không xanh khi tìm thấy 0 chỗ ghi",
+      "type": "RED",
+      "platform": "cli",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "cổng kiểm của dự án",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-116",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-116; BR-41; BR-40; F4",
+      "catches_bug": "Bộ dò của cổng đọc sai thư mục nên tìm thấy 0 chỗ ghi và báo xanh, để một đường ghi trạng thái mới lọt qua sổ.",
+      "coverage_ids": [
+        "AC-116"
+      ],
+      "ac": [
+        "AC-116"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Một bản sao làm việc tạm của kho mã ở đúng phiên bản đang nghiệm thu.",
+      "test_data": "Bốn lần gieo, mỗi lần trên bản sao sạch: (1) thêm vào một tệp dịch vụ ngoài danh sách cho phép một lệnh ghi `status` của Vụ việc; (2) thêm tương tự một lệnh ghi `status` của Vụ án; (3) thêm một lệnh ghi `status` nữa vào một tệp ĐÃ có trong danh sách cho phép (số đếm lệch); (4) trỏ cổng vào một thư mục rỗng để nó tìm thấy 0 chỗ ghi.",
+      "steps": "1. Chạy cổng kiểm trên bản sao chưa sửa; đọc danh sách chỗ ghi và số đếm nó in ra.\n2. Lần lượt làm từng lần gieo (1) đến (4), mỗi lần chạy lại cổng rồi bỏ thay đổi.\n3. Chạy ca gieo lỗi đi kèm cổng (ca kiểm của chính cổng).\n4. Bỏ mọi thay đổi, chạy lại cổng.",
+      "expected": "- Bản sao chưa sửa: cổng xanh và in ra số chỗ ghi `status` của Vụ việc và của Vụ án, mỗi số lớn hơn 0 và bằng số ghim trong danh sách cho phép.\n- Gieo (1) và (2): cổng đỏ, lời báo nêu tên tệp của chỗ ghi ngoài danh sách.\n- Gieo (3): cổng đỏ, lời báo nêu tệp có số đếm lệch, kèm số tìm thấy và số ghim.\n- Gieo (4): cổng đỏ (không xanh) với lời nói không tìm thấy chỗ ghi nào.\n- Ca gieo lỗi của cổng chạy và đạt; sau khi bỏ mọi thay đổi cổng xanh lại.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "cổng kiểm của dự án",
+      "status": "chưa chạy",
+      "note": "Chạy trên một bản sao làm việc tạm, không sửa kho mã chính."
+    },
+    {
+      "tc_id": "SDC-08-22",
+      "title": "Cơ sở dữ liệu tự từ chối bản ghi \"Đang hiệu lực\" thứ hai, loại hồ sơ không khớp khoá hồ sơ gốc, và lệnh tạo thứ hai mang cùng khoá yêu cầu",
+      "type": "DATA",
+      "platform": "api",
+      "persona": "quan-tri (qt)",
+      "journey_ref": "mục 7.1; L1; L3",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-120",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-120; BR-02; BR-01; F9",
+      "catches_bug": "Ràng buộc \"một bản ghi hiệu lực\" chỉ nằm trong mã dịch vụ, nên hai yêu cầu đồng thời hoặc một lệnh sửa dữ liệu tay tạo được bản ghi thứ hai.",
+      "coverage_ids": [
+        "AC-120"
+      ],
+      "ac": [
+        "AC-120"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-03"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "qt",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7.3"
+      ],
+      "preconditions": "Cơ sở dữ liệu thử đã nạp bộ mẫu. VV-DO-1 có R-DO-1 đang hiệu lực ở Sổ TĐC; VA-2BC có R-VA-2BC đang hiệu lực ở Sổ TĐC. Ghi lại tổng số bản ghi của hai sổ.",
+      "test_data": "Lượt 1: chèn thẳng một bản ghi \"Đang hiệu lực\" thứ hai ở Sổ TĐC gắn VV-DO-1. Lượt 2: tương tự gắn VA-2BC. Lượt 3: chèn bản ghi loại Vụ việc mà khoá hồ sơ gốc trỏ tới VA-2BC. Lượt 4: chèn bản ghi loại Vụ án mà khoá hồ sơ gốc trỏ tới VV-DO-1. Đối chứng: chèn thẳng một bản ghi \"Đã phục hồi\" gắn VV-DO-1 rồi xoá nó. Lượt 5: bằng phiên cb1 gửi hai lần lệnh thêm bản ghi nhập tay hợp lệ (QĐ \"411/QĐ\" ngày 09/12/2026, T1) với cùng một khoá yêu cầu; rồi chèn thẳng một dòng thứ hai mang cùng khoá yêu cầu đó.",
+      "steps": "1. Chạy lượt 1 và lượt 2; đọc lỗi cơ sở dữ liệu trả về.\n2. Chạy lượt 3 và lượt 4; đọc lỗi.\n3. Chạy lượt đối chứng.\n4. Chạy lượt 5; lọc Sổ tạm đình chỉ theo số QĐ \"411/QĐ\".\n5. Đếm tổng số bản ghi của hai sổ; lọc sổ theo hồ sơ gốc VV-DO-1 và VA-2BC.",
+      "expected": "- Lượt 1 và 2: cơ sở dữ liệu từ chối bằng lỗi vi phạm chỉ mục duy nhất; hai lượt bị chặn bởi hai chỉ mục khác nhau (một cho Vụ việc, một cho Vụ án).\n- Lượt 3 và 4: cơ sở dữ liệu từ chối bằng lỗi vi phạm ràng buộc loại hồ sơ khớp khoá hồ sơ gốc.\n- Lượt đối chứng chèn được (bản ghi đã kết thúc không bị chỉ mục chặn), chứng tỏ các lượt trên bị từ chối đúng vì ràng buộc đang kiểm.\n- Lượt 5: sổ chỉ có một bản ghi QĐ \"411/QĐ\" sau hai lần gửi; dòng chèn thẳng mang cùng khoá yêu cầu bị cơ sở dữ liệu từ chối.\n- Tổng số bản ghi tăng đúng 1 (bản ghi \"411/QĐ\"); VV-DO-1 và VA-2BC mỗi hồ sơ vẫn chỉ có một bản ghi đang hiệu lực.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-03.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "mục 7.1; L1; L3",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'stay_entries' AND indexname IN ('stay_entries_one_active_incident', 'stay_entries_one_active_case', 'stay_entries_requestKey_key')) + (SELECT count(*) FROM pg_constraint WHERE conname = 'stay_entries_record_kind_matches_key') + (SELECT count(*) FROM (SELECT 1 FROM stay_entries WHERE status = 'ACTIVE' AND \"incidentId\" IS NOT NULL GROUP BY register, \"incidentId\" HAVING count(*) > 1) d)",
+        "expect": {
+          "rows": 1,
+          "value": 4
+        },
+        "note": "4 = hai chỉ mục duy nhất của bản ghi đang hiệu lực (Vụ việc, Vụ án) + khoá yêu cầu duy nhất + ràng buộc loại hồ sơ khớp khoá hồ sơ gốc (AC-120); phép cộng thêm số hồ sơ có hai bản ghi đang hiệu lực, phải bằng 0."
+      },
+      "note": "Ca kiểm trên PostgreSQL thật: các lượt 1–4 và lượt đối chứng ghi thẳng vào cơ sở dữ liệu thử, bỏ qua lớp dịch vụ, để chứng minh chính cơ sở dữ liệu từ chối."
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7.3",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7.3; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo SDC-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

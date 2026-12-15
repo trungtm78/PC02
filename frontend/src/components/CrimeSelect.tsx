@@ -5,11 +5,7 @@ import { LABEL_BASE, FIELD_ERROR_TEXT } from '@/constants/styles';
 import { useCrimeOptions } from '@/hooks/useCrimeOptions';
 import { useListboxNav } from '@/hooks/useListboxNav';
 import { useCheDoXem } from '@/components/form/CheDoXem';
-import { visibleCrimes, type CrimeOption } from './crime-select-utils';
-
-function crimeLabel(c: CrimeOption): string {
-  return `Điều ${c.articleNo} · ${c.name}`;
-}
+import { crimeLabel, visibleCrimes, type CrimeOption } from './crime-select-utils';
 
 interface CrimeSelectProps {
   label: string;
@@ -17,9 +13,19 @@ interface CrimeSelectProps {
   error?: string;
   value: string; // crime id
   onChange: (value: string) => void;
+  /**
+   * Called with the whole chosen article (its default gravity and abbreviated name ride along, AC-14) right after
+   * `onChange`, or with `null` when the choice is cleared. `onChange` stays the id-only contract of the existing forms.
+   */
+  onChangeCrime?: (crime: CrimeOption | null) => void;
   placeholder?: string;
   disabled?: boolean;
   testId?: string;
+  /**
+   * What to show for `value` when it is not among the articles offered (made inactive since it was stored): the record
+   * names its own value, so a stored article never reads as empty.
+   */
+  currentLabel?: string;
 }
 
 // Select master Tội danh BLHS 2015: mặc định lọc PC02, toggle "Hiện tất cả 316", search bỏ lọc.
@@ -34,9 +40,11 @@ export function CrimeSelect({
   error,
   value,
   onChange,
+  onChangeCrime,
   placeholder = 'Chọn tội danh...',
   disabled: disabledProp = false,
   testId = 'crime-select',
+  currentLabel,
 }: CrimeSelectProps) {
   // Chế độ xem của form (`CheDoXemProvider`) khoá ô như `disabled`.
   const chiXem = useCheDoXem();
@@ -71,11 +79,12 @@ export function CrimeSelect({
   const select = useCallback(
     (id: string) => {
       onChange(id);
+      onChangeCrime?.(all.find((c) => c.id === id) ?? null);
       dong();
       // Ô tìm biến mất cùng hộp; không trả tiêu điểm thì nó rơi về <body> và người dùng bàn phím mất chỗ.
       triggerRef.current?.focus();
     },
-    [onChange, dong],
+    [onChange, onChangeCrime, all, dong],
   );
 
   // Khoá nhận dạng danh sách đang hiện: đổi khoá (gõ lọc, bật "hiện tất cả") thì bỏ tô.
@@ -157,8 +166,8 @@ export function CrimeSelect({
           } ${isOpen ? 'ring-2 ring-blue-500 border-blue-500' : ''}`}
           data-testid={`${testId}-trigger`}
         >
-          <span className={`text-sm ${selected ? 'text-slate-800' : 'text-slate-400'}`}>
-            {selected ? crimeLabel(selected) : placeholder}
+          <span className={`text-sm ${selected || (value && currentLabel) ? 'text-slate-800' : 'text-slate-400'}`}>
+            {selected ? crimeLabel(selected) : value && currentLabel ? currentLabel : placeholder}
           </span>
           <ChevronDown
             className={`absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
@@ -170,7 +179,10 @@ export function CrimeSelect({
           <button
             type="button"
             aria-label="Xoá lựa chọn"
-            onClick={() => onChange('')}
+            onClick={() => {
+              onChange('');
+              onChangeCrime?.(null);
+            }}
             className="absolute right-8 top-1/2 -translate-y-1/2 p-0.5 hover:bg-slate-100 rounded"
             data-testid={`${testId}-clear`}
           >

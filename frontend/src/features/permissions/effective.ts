@@ -15,6 +15,8 @@ export interface EffectiveLine {
   reach: string;
   /** Where it comes from, or why it is not there. */
   why: string;
+  /** The word that joins the line to `why`, when the resource says it in its own way; absent = the usual "← vì:". */
+  because?: string;
   /** For a record-scoped permission that does not reach everything: exactly what it reaches. */
   detail: string | null;
 }
@@ -40,6 +42,16 @@ export function grantWhy(grant: EffectiveGrant): string {
     default:
       return String(grant.source);
   }
+}
+
+/** The two registers say where a grant comes from as "mẫu <template> của <team>" (SPEC AC-77). */
+const REGISTER_RESOURCES: ReadonlySet<string> = new Set(['suspensionEntries', 'discontinuationEntries']);
+
+function registerGrantWhy(grant: EffectiveGrant): string {
+  if (grant.source !== GRANT_SOURCE.TEMPLATE) return grantWhy(grant);
+  const text = W.registerTemplate(grant.templateName ?? '', grant.teamName ?? '');
+  const elsewhere = grant.configTeamId && grant.configTeamId !== grant.teamId && grant.configTeamName;
+  return elsewhere ? `${text}, ${W.via(elsewhere)}` : text;
 }
 
 export function mutedWhy(muted: EffectivePermission['mutedBy'][number]): string {
@@ -79,13 +91,15 @@ export function effectiveSections(resources: readonly CatalogueResource[], view:
       const held = !!found?.reach;
       const muted = found?.mutedBy ?? [];
       if (!held && muted.length === 0 && !showAll) continue;
+      const ownWords = held && REGISTER_RESOURCES.has(resource.key);
       lines.push({
         permission,
         label: nameOf(resource, permission),
         held,
         reach: reachLabel(found?.reach ?? null, resource.recordScoped),
+        ...(ownWords ? { because: L.lookup.becauseRegister } : {}),
         why: held
-          ? [...new Set((found as EffectivePermission).grants.map(grantWhy))].join('; ')
+          ? [...new Set((found as EffectivePermission).grants.map(ownWords ? registerGrantWhy : grantWhy))].join('; ')
           : muted.length > 0
             ? [...new Set(muted.map(mutedWhy))].join('; ')
             : W.none,

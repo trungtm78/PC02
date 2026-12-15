@@ -172,3 +172,59 @@ Key routing rules:
 - Ship/deploy/PR → invoke /ship or /land-and-deploy
 - Save progress → invoke /context-save
 - Resume context → invoke /context-restore
+
+<!-- sdlc-kit: workflow block. Keep this block; the hooks and prompts rely on it. -->
+## Workflow commands
+- The owner drives the process with the /sdlc skill (.claude/skills/sdlc). Each step is a file under
+  .claude/skills/sdlc/steps/. After a context compaction in the middle of a step, re-read that step file
+  (its name is recorded in the run record, or follows from PROGRESS.md) before continuing.
+
+## Lệnh của quy trình (đã chạy thử 11/12/2026, trừ deploy)
+| Việc | Lệnh |
+| --- | --- |
+| Build backend | `cd backend && npm run build` |
+| Build frontend | `cd frontend && npm run build` |
+| Kiểm kiểu | `cd backend && npx tsc --noEmit -p tsconfig.json` (cần `NODE_OPTIONS=--max-old-space-size=8192`) · `cd frontend && npx tsc -b` |
+| Lint | `cd backend && npx eslint src/<thư mục>` · `cd frontend && npx eslint src/<thư mục>` |
+| Test backend | `cd backend && npx jest --no-coverage` (spec PostgreSQL: đặt `DYN_REPORTS_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/pc02_dynamic_reports_test`, thêm `--runInBand`) |
+| Test frontend | `cd frontend && npx vitest run --no-coverage` (chạy từ PowerShell, đường dẫn `C:\`) |
+| Kiểm tra nhanh | `npm run check:quick` ở thư mục gốc (lint + test của các tệp đã đổi so với nhãn git gần nhất) |
+| Chạy tại máy | `cd backend && npm run start:dev` (cổng 3000) · `cd frontend && npm run dev` (cổng 5173); CSDL PostgreSQL 18 tại `127.0.0.1:5433` |
+| Chạy UAT | `node tools/uat-<đợt>/workflow.cjs` (HTTP) và `node tools/uat-<đợt>/browser.cjs` (Chromium), trỏ vào máy chủ tại máy; không bao giờ trỏ production |
+| Deploy thử | Không có môi trường thử riêng: thử trên máy với CSDL `pc02_uat_*`. Production deploy khi merge vào `main` (không chạy trong quy trình) |
+
+## Workflow files
+- Specification: docs/spec/SPEC.md (business rules BR-xx, acceptance criteria AC-xx, examples, assumptions)
+- Large project split into modules: docs/spec/SYSTEM.md (system map, wins over module specs), docs/spec/SCREENS.md
+  (screen inventory), docs/spec/modules/<CODE>/SPEC.md (one spec per module), uat/approved/<CODE>/, docs/plans/.
+  The module in progress is on the "Module:" line under STATUS in PROGRESS.md.
+- Spec run records: next to the spec (intake.md, spec-run.md, research.md, review-summary.md)
+- Execution law: AUTONOMOUS_EXECUTION_PROTOCOL.md. Re-read it after every compaction and follow it during implementation.
+- UAT scenarios: uat/approved (written from the AC before coding, locked), uat/added (additions during coding), UAT-COVERAGE.md
+- Plan and state: PLAN.md, PROGRESS.md (first line is STATUS), docs/decisions.md
+- Test evidence: docs/evidence-report.md
+- Sensibility rules every screen must follow: docs/quality-rules.md (QR-xx). You may add rules under its
+  "Bài học" section, never delete or weaken one. Findings of the real-user trial: docs/user-trial-report.md (BH-n).
+
+## Decisions
+- Every decision follows docs/decision-rules.md.
+- Technical decisions and decisions that change user-visible behaviour go to docs/decisions.md.
+- Business assumptions and "decision instead of blocker" entries made during implementation go to PROGRESS.md,
+  because the owner reviews them at acceptance.
+
+## Document lock
+- The user switches the permission profile by typing KHOA TAI LIEU, MO KHOA TAI LIEU or TRANG THAI KHOA
+  (English: LOCK DOCS, UNLOCK DOCS, LOCK STATUS).
+  A hook answers such a message with a line starting with [sdlc-lock]. Only when the user has just typed one
+  of these three commands and no such line is in your context: say the hook did not run, and never claim the
+  profile changed. At any other time do not mention the hook; read the active profile from .claude/settings.json.
+- Never edit anything under .claude/, and never try to switch the profile yourself.
+- Work in the project root on the current branch. Never create or enter a git worktree: the lock rules and the
+  Stop hook only apply in the project root.
+- While the first line of PROGRESS.md is "STATUS: RUNNING" a Stop hook will not let you end the turn, and you must
+  not call a tool that asks the user a question.
+  Finished (protocol section 8a): write "STATUS: DONE". Hit an obstacle: do not stop. Decide by
+  docs/decision-rules.md, record it in PROGRESS.md under "Quyết định thay blocker", keep going and report it at
+  the end (protocol section 8b). Write "STATUS: BLOCKED" only for an irreversible or security-risky action (8c).
+- Files named .env* cannot be read, including .env.example. Keep the list of required variables in env.example
+  (no leading dot) or in the README.

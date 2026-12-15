@@ -9,7 +9,9 @@ describe('CG06/07 configuration publication', () => {
       caseFieldDefinitionVersion: model,
       auditLog: { create: jest.fn() },
     };
-    const db = { $transaction: jest.fn((f) => f(tx)) };
+    const db = {
+      $transaction: jest.fn((f: (t: typeof tx) => unknown) => f(tx)),
+    };
     const core = {
       accessProfile: jest
         .fn()
@@ -49,8 +51,11 @@ describe('CG06/07 configuration publication', () => {
     ).resolves.toMatchObject({ success: true });
     expect(model.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ revision: 1, status: 'REVIEWED' }),
-        data: expect.objectContaining({ status: 'PUBLISHED' }),
+        where: expect.objectContaining({
+          revision: 1,
+          status: 'REVIEWED',
+        }) as unknown,
+        data: expect.objectContaining({ status: 'PUBLISHED' }) as unknown,
       }),
     );
   });
@@ -70,6 +75,23 @@ describe('CG06/07 configuration publication', () => {
         { actorId: 'publisher' },
       ),
     ).rejects.toThrow();
+    expect(model.updateMany).not.toHaveBeenCalled();
+  });
+  it('the author cannot review their own validated revision: a second person does (AC-113)', async () => {
+    const { svc, model } = make({
+      ...row,
+      status: 'VALIDATED',
+      reviewedById: null,
+    });
+    await expect(
+      svc.transition(
+        'fields',
+        's',
+        'review',
+        { expectedUpdatedAt: '2026-10-01', expectedRevision: 1 },
+        { actorId: 'author' },
+      ),
+    ).rejects.toThrow('Independent reviewer and validated revision required');
     expect(model.updateMany).not.toHaveBeenCalled();
   });
   it('technical administrator needs explicit publication capability', async () => {

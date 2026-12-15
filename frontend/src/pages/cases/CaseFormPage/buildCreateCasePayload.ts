@@ -1,6 +1,7 @@
 import type { CaseFormData, Subject, Evidence } from './types';
 import { normalizeCanonicalCasePayload, preservePartialCaseDates, preserveUnchangedCaseFallbacks } from '@/features/cases/canonical-fields';
 import { parseVND, parsePhone } from '../../../shared/utils/formatters';
+import { isStatusAllowedOnCreate } from './createStatusOptions';
 
 // PR 1 v0.38.0.0 — Sub-entity inline DTOs (match backend CreateSubjectInlineDto/CreateEvidenceInlineDto)
 export interface SubjectPayload {
@@ -143,20 +144,11 @@ export interface CreateCasePayload {
   ngayTachVuAn?: string | null;
   soQDTachHanhVi?: string | null;
   ngayTachHanhVi?: string | null;
-  soQDDinhChiVuAn?: string | null;
-  ngayDinhChiVuAn?: string | null;
   chuyenVuAnChoCQK?: string | null;
   soBanAnCoHieuLuc?: string | null;
   ngayBanAnCoHieuLuc?: string | null;
-  canCuTamDinhChiVuAn?: string | null;
-  canCuPhucHoiVuAn?: string | null;
-  // PR-3 — tab "Vụ án TĐC"
-  soQuyetDinhTamDinhChi?: string | null;
-  ngayTamDinhChi?: string | null;
-  lyDoTamDinhChiVuAn?: string[];
-  ngayHetThoiHieu?: string | null;
-  soQuyetDinhPhucHoi?: string | null;
-  ngayPhucHoi?: string | null;
+  // The decision cells of the register (suspension, discontinuance, restoration, limitation) are not part of this
+  // payload: the register writes them (BR-21, AC-R06).
   tdcKhacPhucLyDoBienPhap?: string | null;
   tdcKhacPhucBienBan?: string | null;
 
@@ -226,6 +218,11 @@ export function buildCreateCasePayload(
     includeClearedArrays?: boolean;
     manualCaseCode?: boolean;
     /**
+     * The record is being created (not saved again). POST /cases refuses a case born suspended or discontinued, so
+     * those two statuses are not sent; the register records the decision afterwards.
+     */
+    createMode?: boolean;
+    /**
      * Gọi lại khi một mục trong danh sách đối tượng KHÔNG gửi lên được.
      *
      * Loại bỏ im lặng là cách chắc chắn nhất để dữ liệu biến mất mà không ai biết. Nơi gọi
@@ -239,7 +236,7 @@ export function buildCreateCasePayload(
     name: formData.caseTitle,
     crime: formData.criminalType || null,
     crimeChinhId: formData.crimeChinhId || null, // FK master Crime — tội danh chính
-    status: formData.status || undefined,
+    status: options?.createMode && !isStatusAllowedOnCreate(formData.status) ? undefined : formData.status || undefined,
     deadline: formData.investigationDeadline || null,
     // Ô "Đơn vị giải quyết" ghi vào `donViGiaiQuyet`, KHÔNG phải `unit` — `unit` là
     // ĐƠN VỊ TIẾP NHẬN, một khái niệm khác. Xem chú thích ở binding Đơn thư.
@@ -429,22 +426,11 @@ export function buildCreateCasePayload(
   payload.ngayTachVuAn =        oHeCu(formData.ngayTachVuAn);
   payload.soQDTachHanhVi =      oHeCu(formData.soQDTachHanhVi);
   payload.ngayTachHanhVi =      oHeCu(formData.ngayTachHanhVi);
-  payload.soQDDinhChiVuAn =     oHeCu(formData.soQDDinhChiVuAn);
-  payload.ngayDinhChiVuAn =     oHeCu(formData.ngayDinhChiVuAn);
   payload.chuyenVuAnChoCQK =    oHeCu(formData.chuyenVuAnChoCQK);
   payload.soBanAnCoHieuLuc =    oHeCu(formData.soBanAnCoHieuLuc);
   payload.ngayBanAnCoHieuLuc =  oHeCu(formData.ngayBanAnCoHieuLuc);
-  payload.canCuTamDinhChiVuAn = oHeCu(formData.canCuTamDinhChiVuAn);
-  payload.canCuPhucHoiVuAn =    oHeCu(formData.canCuPhucHoiVuAn);
-  // PR-3 — tab "Vụ án TĐC" (chỉ gửi khi có giá trị; tránh ghi đè workflow auto-set)
-  payload.soQuyetDinhTamDinhChi =   oHeCu(formData.soQuyetDinhTamDinhChi);
-  payload.ngayTamDinhChi =          oHeCu(formData.ngayTamDinhChi);
-  if (formData.lyDoTamDinhChiVuAn?.length || options?.includeClearedArrays) {
-    payload.lyDoTamDinhChiVuAn = formData.lyDoTamDinhChiVuAn ?? [];
-  }
-  payload.ngayHetThoiHieu =         oHeCu(formData.ngayHetThoiHieu);
-  payload.soQuyetDinhPhucHoi =      oHeCu(formData.soQuyetDinhPhucHoi);
-  payload.ngayPhucHoi =             oHeCu(formData.ngayPhucHoi);
+  // Tab "Vụ án TĐC": the cells of the register's decisions are shown read-only and not sent (BR-21, AC-R06); what the
+  // officer writes there himself is the remedy of the reason.
   payload.tdcKhacPhucLyDoBienPhap = oHeCu(formData.tdcKhacPhucLyDoBienPhap);
   payload.tdcKhacPhucBienBan =      oHeCu(formData.tdcKhacPhucBienBan);
   // PR-M2: ghi chú tự do + tội danh khác (multi)

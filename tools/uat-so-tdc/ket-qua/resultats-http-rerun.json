@@ -1,0 +1,188 @@
+{
+ "note": "Rerun with --only after two fixes of the runner (fixture of SDC-04-27, marker strings of SDC-08-10); these two replace their FAIL in resultats-http.json. Taken from the log of that run. Later reruns name their runner and time on their own entry (SDC-03-22 after the fix 76dcf9c7: workflow-m2.cjs --only, database pc02_uat_so_tdc_ag3).",
+ "database": "pc02_uat_so_tdc_run",
+ "results": [
+  {
+   "id": "SDC-04-27",
+   "http": "PASS (adapter)",
+   "checks": [
+    "ok   snapshot A of the reports was read",
+    "ok   after the restore the history has N + 2 rows (N = 1)",
+    "ok   control: while the entry is restored the same comparison sees a difference (it can go red)",
+    "ok   after the undo the history is back to exactly N rows",
+    "ok   snapshot B equals snapshot A in every number (nothing differs, no allowed difference either)",
+    "ok   the incident was not counted one more suspension",
+    "ok   the history of the entry has the restoration and its cancellation with the reason, cb1 and the time",
+    "ok   the audit log has one STAY_ENTRY_RESTORED row of cb1 without the content of the case",
+    "ok   the audit log has one STAY_ENTRY_RESTORE_UNDONE row of cb1 without the content of the case"
+   ]
+  },
+  {
+   "id": "SDC-08-10",
+   "http": "PASS (adapter)",
+   "checks": [
+    "ok   create: done",
+    "ok   edit: done",
+    "ok   record a review: done",
+    "ok   manual change of the limitation day: done",
+    "ok   attach to a case: done",
+    "ok   create the entry to be merged: done",
+    "ok   merge: done",
+    "ok   un-merge: done",
+    "ok   restore: done",
+    "ok   archive: done",
+    "ok   take back from the archive: done",
+    "ok   recognise the expiry of another entry: done",
+    "ok   import one Excel row: done",
+    "ok   export \"Đầy đủ\": done",
+    "ok   change one setting: done",
+    "ok   delete another hand entry: done",
+    "ok   a call of a person without the right is refused",
+    "ok   STAY_ENTRY_CREATED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_UPDATED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_REVIEWED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_LIMITATION_ADJUSTED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_ATTACHED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_RESTORED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_ARCHIVED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_UNARCHIVED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_MERGED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_UNMERGED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_EXPIRY_RECORDED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_IMPORT_CONFIRMED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRIES_EXPORTED: exactly one audit row with the person, the time and what it is about",
+    "ok   STAY_ENTRY_DELETED: exactly one audit row with the person, the time and what it is about",
+    "ok   the change of the setting: exactly one audit row with the person, the time and what it is about",
+    "ok   the refused call left no \"done\" row",
+    "ok   no audit row holds either marker string",
+    "ok   db_assert: 1 row(s)",
+    "ok   db_assert: value 0",
+    "ok   audit_assert: 1 audit row(s)",
+    "ok   audit_assert: field userId is present",
+    "ok   audit_assert: field createdAt is present",
+    "ok   audit_assert: field subjectId is present",
+    "ok   audit_assert: field action is present"
+   ]
+  },
+  {
+   "id": "SDC-03-22",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T09:09:30+07:00",
+   "runner": "workflow-m2.cjs --only SDC-03-22",
+   "checks": [
+    "ok   the suspension action of VA-2BC cannot be submitted: it has an entry in force: refused, the words match /đang hiệu lực|đang có hiệu lực|đã có bản ghi/i (STAY_RECORD_ALREADY_IN_REGISTER)",
+    "ok   the refusal carries the code of R-VA-2BC (TDC-2026-00148)",
+    "ok   no new suspension action waits for approval",
+    "ok   a case under investigation that already has an entry in force: the suspension action is refused at submission (AC-98)",
+    "ok   and that refusal carries the code of the entry in force (TDC-2026-00186) (AC-98)",
+    "ok   the register still holds R-VA-2BC only for this case"
+   ]
+  },
+  {
+   "id": "SDC-11-11",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T03:33:38.780Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   precondition: AG3-1111-A is \"Đang xác minh\" of T1, its step due 20/12/2026 -> 2026-12-20T16:59:59.999Z",
+    "ok   precondition: AG3-1111-B is \"Đang xác minh\" of T1, its step due 20/12/2026 -> 2026-12-20T16:59:59.999Z",
+    "ok   before the deployment: on 01/12 cb1 suspends AG3-1111-A by PATCH /incidents/:id/status -> HTTP 200 ",
+    "ok   before the deployment: on 05/12 the clock of the flow stands (since 01/12), the step is not overdue -> [\"2026-12-01T03:00:57.902Z\",\"2026-12-20T16:59:59.999Z\",\"OPEN\",\"NONE\",null]",
+    "ok   before the deployment: on 11/12 the incident comes back -> HTTP 200 ",
+    "ok   before the deployment: the step is due 30/12/2026, later by the ten days stopped -> 2026-12-30T15:59:58.614Z",
+    "ok   the deployment migrates the same data (6 new migrations) -> []",
+    "ok   after the deployment: on 01/12 cb1 suspends AG3-1111-A by PATCH /incidents/:id/status -> HTTP 200 ",
+    "ok   after the deployment: on 05/12 the clock of the flow stands (since 01/12), the step is not overdue -> [\"2026-12-01T03:00:59.366Z\",\"2026-12-20T16:59:59.999Z\",\"OPEN\",\"NONE\",null]",
+    "ok   after the deployment: on 11/12 the incident comes back -> HTTP 200 ",
+    "ok   after the deployment: the step is due 30/12/2026, later by the ten days stopped -> 2026-12-30T15:59:57.865Z",
+    "ok   the result is the same before and after the deployment -> [\"2026-12-30\",\"2026-12-30\"]",
+    "ok   after the deployment, restored from the dialog of the register: on 01/12 cb1 suspends AG3-1111-B by PATCH /incidents/:id/status -> HTTP 200 ",
+    "ok   after the deployment, restored from the dialog of the register: on 05/12 the clock of the flow stands (since 01/12), the step is not overdue -> [\"2026-12-01T03:00:57.933Z\",\"2026-12-20T16:59:59.999Z\",\"OPEN\",\"NONE\",null]",
+    "ok   after the deployment, restored from the dialog of the register: on 11/12 the incident comes back -> HTTP 200 ",
+    "ok   after the deployment, restored from the dialog of the register: the step is due 30/12/2026, later by the ten days stopped -> 2026-12-30T16:00:00.238Z"
+   ],
+   "notes": [
+    "permissions: the role of cb1 decides (team permission mode set to OFF on the copy); the data is the control database of the baseline run, which holds the permissions, switches and accounts of the previous version",
+    "the suspension was made at 10:00 and the restoration at 09:00: the flow moves a deadline by the exact time stopped (engine/pauses.ts), so a restoration later in the day than the suspension moves an end-of-day deadline into the next day (31/12 instead of 30/12); this is the same before and after the deployment"
+   ]
+  },
+  {
+   "id": "SDC-10-06",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T03:52:38.263Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   precondition: the register holds only entries made from the records (none typed, none imported, no review) -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   precondition: 2026-10196 is taken into verification by the new version -> HTTP 200 ",
+    "ok   precondition: the new version suspends the Vụ việc 2026-10196 -> HTTP 200 ",
+    "ok   precondition: the data is in the new tables and in the old columns -> [1,{\"status\":\"TAM_DINH_CHI\",\"number\":\"AG3-1006/QĐ-TĐC\",\"day\":\"2026-12-15\"}]",
+    "ok   the rollback script runs without an error -> exit 0; DO",
+    "ok   no table, column or switch of the registers is left -> {\"stayTables\":0,\"incidentColumns\":0,\"crimeColumn\":0,\"teamShadows\":0,\"flag\":0}",
+    "ok   the build of the previous version starts and answers \"ok\" -> {\"status\":\"ok\",\"timestamp\":\"2026-12-15T03:52:34.072Z\",\"version\":\"0.0.0.0\",\"buildId\":\"0.0.0.0\"}",
+    "ok   the lists of Vụ việc and Vụ án and the report TĐC open on the old build -> [\"HTTP 200 \",\"HTTP 200 \",\"HTTP 200 \"]",
+    "ok   the Vụ việc opens \"Tạm đình chỉ\" with the number and the day of the decision in the old cells -> [\"HTTP 200 \",\"TAM_DINH_CHI\",\"AG3-1006/QĐ-TĐC\",\"2026-12-15T00:00:00.000Z\"]",
+    "ok   the report TĐC of the old build has the line of that Vụ việc: rows 2 and 5 count one more than before -> [[0,0],[1,1],[1,1]]"
+   ],
+   "notes": [
+    "the migrated copy is pc02_uat_so_tdc_mig_a, a copy of the same snapshot brought to this version by the migrations of this tree",
+    "rows of reasons that differ between the two builds (2.1: old 0, new 1; 5.6.1: old 0, new 1): the previous version does not count this reason in its own row, which the branch changed on purpose (commit 5055c61b)"
+   ]
+  },
+  {
+   "id": "SDC-10-08",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T03:46:14.760Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   (b) precondition: the register holds only entries made from the records -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   (b) precondition: tt1 imports an Excel file of 2 rows -> HTTP 200 ",
+    "ok   (b) the register is in use: 2 imported rows -> {\"entries\":148,\"manual\":0,\"excel\":2,\"reviews\":0}",
+    "ok   (b) the rollback script refuses and says why in words -> exit 3; STAY_REGISTER_IN_USE: 2 register entries entered by hand or imported, 0 review rows, 0 incidents with a crime gravity or an offence day that `fromDate` does not hold, 0 entries of existing records worked on in the register\r",
+    "ok   (b) no table, column, entry or review row is gone -> {\"objects\":{\"stayTables\":9,\"incidentColumns\":2,\"crimeColumn\":1,\"teamShadows\":2,\"flag\":1},\"counts\":{\"entries\":148,\"manual\":0,\"excel\":2,\"reviews\":0}}",
+    "ok   (c) precondition: the register holds only entries made from the records -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   (c) precondition: cb1 records a review of TDC-2020-00001, an entry made from a Vụ việc -> HTTP 201 ",
+    "ok   (c) the register is in use: 1 review row -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":1}",
+    "ok   (c) the rollback script refuses and says why in words -> exit 3; STAY_REGISTER_IN_USE: 0 register entries entered by hand or imported, 1 review rows, 0 incidents with a crime gravity or an offence day that `fromDate` does not hold, 1 entries of existing records worked on in the register\r",
+    "ok   (c) no table, column, entry or review row is gone -> {\"objects\":{\"stayTables\":9,\"incidentColumns\":2,\"crimeColumn\":1,\"teamShadows\":2,\"flag\":1},\"counts\":{\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":1}}",
+    "ok   (a) precondition: the register holds only entries made from the records -> {\"entries\":146,\"manual\":0,\"excel\":0,\"reviews\":0}",
+    "ok   (a) precondition: tt1 adds the entry \"412/QĐ\" of 09/12/2026 by hand -> HTTP 201 ",
+    "ok   (a) the register is in use: 1 entry typed by hand -> {\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0}",
+    "ok   (a) the rollback script refuses and says why in words -> exit 3; STAY_REGISTER_IN_USE: 1 register entries entered by hand or imported, 0 review rows, 0 incidents with a crime gravity or an offence day that `fromDate` does not hold, 0 entries of existing records worked on in the register\r",
+    "ok   (a) no table, column, entry or review row is gone -> {\"objects\":{\"stayTables\":9,\"incidentColumns\":2,\"crimeColumn\":1,\"teamShadows\":2,\"flag\":1},\"counts\":{\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0}}",
+    "ok   qt downloads the \"Đầy đủ\" file of every part of the two registers that holds an entry -> [\"SUSPENSION/INCIDENT: 119 entries, HTTP 200\",\"SUSPENSION/CASE: 28 entries, HTTP 200\",\"DISCONTINUATION/CASE: 0 entries, HTTP 400\"]",
+    "ok   the file holds the entry \"412/QĐ\" with its number, day, content, day of the offence, team, legal basis, article and gravity -> 1 | cmxo5r67600002wm7uyehf1li | TDC-2026-00029 | Sổ tạm đình chỉ | Vụ việc | Nhập tay | Đang hiệu lực | 1 | Điều 173 · Tội trộm cắp tài sản | Nhập tay để thử đường lùi | 02/05/2020 | 01/05/2020 | Nghiêm trọng | 412/QĐ | 09/12/2026 | CHUA_CO_KET_QUA_GIAM_DINH | điểm a khoản 1 Điều 148 BLTTHS | 01/05/2030 | Tính từ ngày xảy ra | Cơ sở 1 | Không | Không | Có | Không | Không | Không | Phạm Quốc Tuấn | 15/12/2026 | 15/12/2026",
+    "ok   with the switch off the menu has no register",
+    "ok   the list of Vụ việc works",
+    "ok   the address of the register cannot be used: no register on the page -> http://127.0.0.1:5193/so-tam-dinh-chi HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? T tt1@ag3.local ag3-role-tt1 Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆ",
+    "ok   the report TĐC (/reports/tdac) works -> HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? T tt1@ag3.local ag3-role-tt1 Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sá",
+    "ok   no page error and no 5xx answer on the screens -> []",
+    "ok   switched on again, tt1 finds \"412/QĐ\" whole under its old code TDC-2026-00029 -> HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? T tt1@ag3.local ag3-role-tt1 Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆ",
+    "ok   the number of entries is the number recorded -> [{\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0},{\"entries\":147,\"manual\":1,\"excel\":0,\"reviews\":0}]"
+   ],
+   "notes": [
+    "the migrated copy is pc02_uat_so_tdc_mig_a, a copy of the same snapshot brought to this version by the migrations of this tree"
+   ]
+  },
+  {
+   "id": "SDC-10-05",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T04:01:17.064Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   precondition: the copy is at the previous version (no object of the registers) -> {\"stayTables\":0,\"incidentColumns\":0,\"crimeColumn\":0,\"teamShadows\":0,\"flag\":0}",
+    "ok   precondition: the figures of the control are not all empty -> {\"incidents\":4718,\"cases\":3381,\"petitions\":46741}",
+    "ok   `prisma migrate deploy` ends without an error -> exit 0 in 209 s on this machine;  | Prisma schema loaded from prisma\\schema.prisma.",
+    "ok   the 6 migration files of this epic drop no column and no table, truncate, delete and rename nothing ->  | 1 of 1 checks pass",
+    "ok   the server starts and GET /api/v1/health answers \"ok\" -> {\"status\":\"ok\",\"timestamp\":\"2026-12-15T04:00:44.020Z\",\"version\":\"0.74.0.0\",\"buildId\":\"0.74.0.0\"}",
+    "ok   the number of Vụ việc, Vụ án and Đơn thư is that before the migration -> [{\"incidents\":4718,\"cases\":3381,\"petitions\":46741},{\"incidents\":4718,\"cases\":3381,\"petitions\":46741}]",
+    "ok   the figures of the cards \"Tạm đình chỉ\" and \"Đình chỉ\" and the totals behind them are those before -> [{\"incidentsSuspended\":81,\"casesSuspended\":28,\"casesDiscontinued\":0},{\"incidents\":81,\"cases\":28,\"discontinued\":0},{\"incidentsSuspended\":81,\"casesSuspended\":28,\"casesDiscontinued\":0},{\"incidents\":81,\"cases\":28,\"discontinued\":0}]",
+    "ok   the reports TĐC (/reports/tdac, vụ án and vụ việc) answer the same as before, the rows grouped by reason aside (AC-R01) -> [\"b23b04feb2c7\",\"b23b04feb2c7\"]",
+    "ok   no column that existed before on cases or incidents changed its type or a value (search shadows left out) -> {\"cases\":3673,\"incidents\":4848}"
+   ],
+   "notes": [
+    "figures before: {\"rows\":{\"incidents\":4718,\"cases\":3381,\"petitions\":46741},\"cards\":{\"incidentsSuspended\":81,\"casesSuspended\":28,\"casesDiscontinued\":0},\"reports\":\"5387f8d69dc6\"}",
+    "besides tables, columns and enum values the files create indexes, functions and triggers, insert settings and catalogue rows and backfill the new column incidents.\"ngayXayRa\": 387 statements: |      152  CREATE INDEX |      136  ALTER TABLE ADD |       21  CREATE OR REPLACE FUNCTION |       20  DROP TRIGGER IF EXISTS |       20  CREATE TRIGGER |        9  DO |        9  CREATE TABLE |        6  UPDATE |        5  ALTER TABLE DROP CONSTRAINT IF EXISTS+ADD |        4  INSERT |        2  ALTER TYPE ADD VALUE |        2  BEGIN/COMMIT |        1  CREATE EXTENSION"
+   ]
+  }
+ ]
+}

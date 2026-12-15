@@ -124,3 +124,48 @@ describe('DirectoriesPage — ô tìm kiếm dạng thẻ', () => {
     expect(thamSoCuoi().tk).toBeUndefined();
   });
 });
+
+/**
+ * The type list carries a pseudo entry, "Điều luật: mức mặc định" (BR-22, AC-14): it opens the crime article panel
+ * where the default gravity of an article is set, changed and cleared. It is not a directory type, so the directory
+ * list is never asked for it.
+ */
+describe('DirectoriesPage — mức mặc định theo điều luật', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rong = false;
+    traDuLieu();
+  });
+
+  it('lists the crime article entry right after the Tội danh directory type and opens the panel without a directory fetch', async () => {
+    m.get.mockImplementation((url: string) => {
+      if (url === '/directories/types') return Promise.resolve({ data: ['CRIME', 'WARD'] });
+      if (url.startsWith('/crimes')) {
+        return Promise.resolve({
+          data: {
+            data: [
+              { id: 'a', code: 'D123', name: 'Tội giết người', articleNo: 123, pc02Relevant: true, defaultSeverity: null, abbreviation: 'Giết người' },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: [], total: 0 } });
+    });
+    dung();
+    const muc = await screen.findByRole('button', { name: /Điều luật: mức mặc định/ });
+    const nut = screen.getAllByRole('button').filter((b) => /Tội danh \(BLHS\)|Điều luật: mức mặc định|Phường\/Xã/.test(b.textContent ?? ''));
+    expect(nut.map((b) => (b.textContent ?? '').replace(/\d.*$/, '').trim())).toEqual([
+      'Phường/Xã',
+      'Tội danh (BLHS)',
+      'Điều luật: mức mặc định',
+    ]);
+
+    const truocKhiChon = m.get.mock.calls.filter((c) => (c as [string])[0] === '/directories').length;
+    fireEvent.click(muc);
+    expect(await screen.findByTestId('crime-default-row-D123')).toBeInTheDocument();
+    expect(screen.queryByTestId('btn-add-directory')).toBeNull();
+    const saukhiChon = m.get.mock.calls.filter((c) => (c as [string])[0] === '/directories');
+    expect(saukhiChon).toHaveLength(truocKhiChon);
+    expect(saukhiChon.every((c) => (c as [string, { params?: { type?: string } }])[1]?.params?.type !== 'CRIME_ARTICLE')).toBe(true);
+  });
+});

@@ -11,13 +11,17 @@ import { useUserShortcutMap } from './useUserShortcuts';
  *
  * @param getErrorFields Trả về danh sách `data-testid` các ô ĐANG lỗi theo THỨ TỰ
  *   hiển thị (trên → dưới). Tính lại mỗi lần gọi để luôn khớp trạng thái form.
+ * @param options.reveal Form nhiều tab: gọi với `data-testid` của ô sắp focus, TRƯỚC khi focus, để form mở
+ *   tab chứa ô ấy (ô ở tab đang ẩn không focus được). Focus trễ 60ms nên tab đã kịp hiện.
  */
-export function useFormErrorNavigation(getErrorFields: () => string[]) {
+export function useFormErrorNavigation(getErrorFields: () => string[], options: { reveal?: (testid: string) => void } = {}) {
+  const { reveal } = options;
   const map = useUserShortcutMap();
   const nextErrorBinding = map.get('nextError') ?? SHORTCUTS.nextError.defaultBinding;
 
   /** Focus 1 field theo data-testid (input/select/textarea hoặc trigger của FKSelect/CrimeSelect). */
   const focusField = useCallback((testid: string) => {
+    reveal?.(testid);
     const root = document.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
     let target: HTMLElement | null = null;
     if (root) {
@@ -31,7 +35,7 @@ export function useFormErrorNavigation(getErrorFields: () => string[]) {
     target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     if (target.tabIndex < 0 && !target.matches('input,select,textarea,button,a')) target.tabIndex = -1;
     window.setTimeout(() => target?.focus?.(), 60);
-  }, []);
+  }, [reveal]);
 
   /** Focus ô lỗi đầu tiên. Trả về true nếu có lỗi (đã focus), false nếu không. */
   const focusFirstError = useCallback((): boolean => {

@@ -1,0 +1,14 @@
+{
+  "ten": "so-tam-dinh-chi",
+  "moTa": "Sổ tạm đình chỉ và Sổ đình chỉ: hai danh sách, form thêm bản ghi, một bản ghi đang hiệu lực (xem và sửa), một bản ghi của Sổ đình chỉ. Chỉ bất biến chung: không pageerror/5xx/màn trắng/màn lỗi. Cần MONKEY_STAY_ID và MONKEY_DISCONTINUED_ID (mã bản ghi thật gieo ở máy local).",
+  "tuyen": [
+    "/so-tam-dinh-chi",
+    "/so-tam-dinh-chi/new",
+    "/so-tam-dinh-chi/{STAY_ID}",
+    "/so-tam-dinh-chi/{STAY_ID}/edit",
+    "/so-dinh-chi",
+    "/so-dinh-chi/new",
+    "/so-dinh-chi/{DISCONTINUED_ID}"
+  ],
+  "batBien": []
+}

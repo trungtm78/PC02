@@ -294,7 +294,22 @@ export class IncidentsController {
   @Get(':id')
   @RequirePermissions({ action: 'read', subject: 'Incident' })
   getById(@Param('id') id: string, @Req() req: ScopedRequest) {
-    return this.incidentsService.getById(id, req.dataScope, (req.user as AuthUser)?.id);
+    return this.incidentsService.getById(
+      id,
+      req.dataScope,
+      (req.user as AuthUser)?.id,
+    );
+  }
+
+  // GET /api/v1/incidents/:id/stay-restore-block — why the incident offers no restoration (BR-32)
+  @Get(':id/stay-restore-block')
+  @RequirePermissions({ action: 'read', subject: 'Incident' })
+  stayRestoreBlock(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: ScopedRequest,
+  ) {
+    return this.incidentsService.stayRestoreBlock(id, req.dataScope, user.id);
   }
 
   // POST /api/v1/incidents — Tạo vụ việc mới
@@ -406,6 +421,13 @@ export class IncidentsController {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
     });
+  }
+
+  /** GET /api/v1/incidents/:id/suspension-choices: the custody units and officers the dialog S-10 offers (L1). */
+  @Get(':id/suspension-choices')
+  @RequirePermissions({ action: 'edit', subject: 'Incident' })
+  suspensionChoices(@Param('id') id: string, @Req() req: ScopedRequest) {
+    return this.incidentsService.suspensionChoices(id, req.dataScope);
   }
 
   // PATCH /api/v1/incidents/:id/status — Đổi trạng thái

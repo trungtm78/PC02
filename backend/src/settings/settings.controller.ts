@@ -13,6 +13,7 @@ import { SettingsService } from './settings.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
 @Controller('settings')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -39,14 +40,14 @@ export class SettingsController {
   updateValue(
     @Param('key') key: string,
     @Body('value') value: string,
+    @CurrentUser() user: { id: string },
     @Req() req: Request,
   ) {
-    const userId = (req as any).user?.sub;
-    const ipAddress = req.ip;
-    const userAgent = req.headers['user-agent'];
-    return this.settingsService.updateValue(key, value, userId, {
-      ipAddress,
-      userAgent,
+    // The user JwtStrategy.validate puts on the request: `id` (it has no `sub`). Without it the change has no author,
+    // no audit line, and the entries a change of the years recomputes no history row.
+    return this.settingsService.updateValue(key, value, user.id, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
     });
   }
 

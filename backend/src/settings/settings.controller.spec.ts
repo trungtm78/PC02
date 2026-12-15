@@ -13,7 +13,11 @@ describe('SettingsController — delegation', () => {
   let controller: SettingsController;
 
   beforeEach(async () => {
-    const module = await buildControllerModule(SettingsController, SettingsService, mockService);
+    const module = await buildControllerModule(
+      SettingsController,
+      SettingsService,
+      mockService,
+    );
     controller = module.get(SettingsController);
     jest.clearAllMocks();
   });
@@ -30,15 +34,23 @@ describe('SettingsController — delegation', () => {
     expect(mockService.getDeadlines).toHaveBeenCalled();
   });
 
-  it('updateValue() delegates to service.updateValue with key, value, userId, meta', async () => {
+  it('updateValue() saves as the signed-in user: JwtStrategy.validate gives `id` (there is no `sub` on req.user)', async () => {
     mockService.updateValue.mockResolvedValue({ success: true });
-    const mockReq = { ip: '127.0.0.1', headers: { 'user-agent': 'jest' }, user: { sub: 'admin' } } as any;
-    await controller.updateValue('DEADLINE_DAYS', '30', mockReq);
+    const mockReq = {
+      ip: '127.0.0.1',
+      headers: { 'user-agent': 'jest' },
+    } as never;
+    await controller.updateValue(
+      'NAM_THOI_HIEU_IT_NGHIEM_TRONG',
+      '6',
+      { id: 'admin-1' },
+      mockReq,
+    );
     expect(mockService.updateValue).toHaveBeenCalledWith(
-      'DEADLINE_DAYS',
-      '30',
-      'admin',
-      expect.objectContaining({ ipAddress: '127.0.0.1', userAgent: 'jest' }),
+      'NAM_THOI_HIEU_IT_NGHIEM_TRONG',
+      '6',
+      'admin-1',
+      { ipAddress: '127.0.0.1', userAgent: 'jest' },
     );
   });
 

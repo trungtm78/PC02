@@ -1,14 +1,13 @@
-import { khopKhongDau as fuzzyMatch } from '@/lib/bo-dau';
+import { boDau, khopKhongDau as fuzzyMatch } from '@/lib/bo-dau';
 
-/** "ttd" finds "Tổ Thanh Đa": the initials of the words, from two letters typed. */
+/** "ttd" finds "Tổ Thanh Đa": the initials of the words, without accents, from two letters typed. */
 export function matchesAbbreviation(text: string, query: string): boolean {
   if (!query || query.length < 2) return false;
-  const initials = text
+  const initials = boDau(text)
     .split(/\s+/)
     .map((w) => w[0] ?? '')
-    .join('')
-    .toLowerCase();
-  return initials.includes(query.toLowerCase());
+    .join('');
+  return initials.includes(boDau(query));
 }
 
 /**

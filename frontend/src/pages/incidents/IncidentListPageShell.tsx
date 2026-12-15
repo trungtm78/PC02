@@ -57,11 +57,13 @@ import { BulkActionBar } from '@/features/_shared/bulk/BulkActionBar';
 import { buildIncidentsAdapter } from '@/features/_shared/bulk/adapters/incidents';
 import type { BulkAction, BulkResult } from '@/features/_shared/bulk/types';
 import {
+  CAP_DO_TOI_PHAM_LABEL,
+  CAP_DO_TOI_PHAM_OPTIONS,
   INCIDENT_STATUS_CHIPS,
   INCIDENT_STATUS_LABEL,
   INCIDENT_STATUS_BADGE,
 } from '@/shared/enums/status-labels';
-import { IncidentStatus } from '@/shared/enums/generated';
+import { IncidentStatus, type CapDoToiPham } from '@/shared/enums/generated';
 import {
   BTN_PRIMARY,
   A11Y_FOCUS_RING,
@@ -134,6 +136,8 @@ const GIA_TRI_CHON_VU_VIEC = {
     value: v,
     label: INCIDENT_STATUS_LABEL[v],
   })),
+  // Cột "Phân loại tội phạm" cũng tìm theo MÃ; nhãn lấy từ bảng nhãn mà ô chọn trên form dùng.
+  capDoToiPham: CAP_DO_TOI_PHAM_OPTIONS,
 };
 
 // Phase = grouping of statuses per BCA TT28/2020 4-stage workflow.
@@ -212,6 +216,9 @@ interface IncidentRow extends RowWithAlert {
   ngayVietDonChu?: string | null;
   ngayPhieuChuyen?: string | null;
   ngayCapCccd?: string | null;
+  /** Gravity class and offence date (AC-26): hidden columns of the list; the server returns both on every row. */
+  capDoToiPham?: string | null;
+  ngayXayRa?: string | null;
   quyenGhi?: boolean;
 }
 
@@ -482,6 +489,7 @@ export function IncidentListPageShell({
         ? timKiem.tkGui.length > 0 && { tk: timKiem.tkGui }
         : debouncedSearch && { search: debouncedSearch }),
       ...(appliedFilters.loaiDonVu && { loaiDonVu: appliedFilters.loaiDonVu }),
+      ...(appliedFilters.capDoToiPham && { capDoToiPham: appliedFilters.capDoToiPham }),
       ...(appliedFilters.reporter && { reporter: appliedFilters.reporter }),
       // Thiếu dòng này thì ô lọc chỉ ghi vào địa chỉ trang mà KHÔNG đi xuống API — người dùng
       // thấy ô lọc đổi còn danh sách đứng yên.
@@ -969,6 +977,26 @@ export function IncidentListPageShell({
         width: '7rem',
         optional: 'hide',
         render: (r) => <DateCell value={r.ngayCapCccd} />,
+      },
+      // AC-26: ẩn sẵn như các cột ngày trên; cán bộ bật khi cần nhìn phân loại của kết quả lọc.
+      {
+        key: 'ngayXayRa',
+        header: 'Ngày tội phạm xảy ra',
+        timKiem: 'ngayXayRa',
+        width: '7rem',
+        optional: 'hide',
+        render: (r) => <DateCell value={r.ngayXayRa} />,
+      },
+      {
+        key: 'capDoToiPham',
+        header: 'Phân loại tội phạm',
+        timKiem: 'capDoToiPham',
+        width: '9rem',
+        optional: 'hide',
+        render: (r) =>
+          r.capDoToiPham
+            ? (CAP_DO_TOI_PHAM_LABEL[r.capDoToiPham as CapDoToiPham] ?? r.capDoToiPham)
+            : '—',
       },
     ],
     [actionCtx, canEdit],

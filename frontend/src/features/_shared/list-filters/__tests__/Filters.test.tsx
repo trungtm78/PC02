@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Filters } from '../Filters';
 import { createListFilterRegistry } from '../registry';
 
@@ -48,6 +49,9 @@ function makeRegistry() {
   ]);
   return reg;
 }
+
+// FKSelect scrolls the highlighted option into view; jsdom has no such method.
+Element.prototype.scrollIntoView = vi.fn();
 
 describe('Filters', () => {
   it('renders one input per registry field with testid', () => {
@@ -276,5 +280,95 @@ describe('<Filters> hiddenKeys', () => {
   it('draws every field when nothing is hidden', () => {
     render(<Filters<CaseFilterValue> registry={makeRegistry()} {...props} hiddenKeys={[]} />);
     expect(screen.getByTestId('filter-source')).toBeInTheDocument();
+  });
+});
+
+describe('Filters — ô gõ-để-tìm (fkSelect)', () => {
+  const registry = () => {
+    const reg = createListFilterRegistry<{ cap?: string }>();
+    reg.register({
+      key: 'cap',
+      label: 'Phân loại tội phạm',
+      type: 'fkSelect',
+      urlKey: 'cap',
+      testid: 'filter-cap',
+      options: [
+        { value: 'NGHIEM_TRONG', label: 'Nghiêm trọng' },
+        { value: 'DAC_BIET_NGHIEM_TRONG', label: 'Đặc biệt nghiêm trọng' },
+      ],
+    });
+    return reg;
+  };
+  const renderFilters = (value: { cap?: string }, onChange = vi.fn()) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Filters
+          registry={registry()}
+          value={value}
+          onChange={onChange}
+          onApply={vi.fn()}
+          onReset={vi.fn()}
+          hasUnappliedChanges={false}
+        />
+      </QueryClientProvider>,
+    );
+
+  it('is a combobox, not a plain <select>', () => {
+    const { container } = renderFilters({});
+    expect(screen.getByRole('combobox', { name: 'Phân loại tội phạm' })).toBeInTheDocument();
+    expect(container.querySelector('select')).toBeNull();
+  });
+
+  it('finds an option by typing it without accents and picking it reports the code', () => {
+    const onChange = vi.fn();
+    renderFilters({}, onChange);
+    fireEvent.click(screen.getByTestId('filter-cap-trigger'));
+    fireEvent.change(screen.getByTestId('filter-cap-search'), { target: { value: 'dac biet' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Đặc biệt nghiêm trọng']);
+    fireEvent.click(screen.getByTestId('filter-cap-option-DAC_BIET_NGHIEM_TRONG'));
+    expect(onChange).toHaveBeenCalledWith('cap', 'DAC_BIET_NGHIEM_TRONG');
+  });
+
+  it('shows the chosen label and clearing it reports the empty value', () => {
+    const onChange = vi.fn();
+    renderFilters({ cap: 'NGHIEM_TRONG' }, onChange);
+    expect(screen.getByTestId('filter-cap-trigger')).toHaveTextContent('Nghiêm trọng');
+    fireEvent.click(screen.getByTestId('filter-cap-clear'));
+    expect(onChange).toHaveBeenCalledWith('cap', '');
+  });
+});
+
+describe('<Filters> a field of several values', () => {
+  interface Several {
+    units?: string[];
+  }
+  const registry = createListFilterRegistry<Several>();
+  registry.register({
+    key: 'units',
+    label: 'Đơn vị',
+    type: 'multiFkSelect',
+    urlKey: 'don_vi',
+    testid: 'filter-units',
+  });
+  const options = { units: [{ value: 'a', label: 'Tổ 1' }, { value: 'b', label: 'Tổ 2' }] };
+
+  it('is the type-to-find multi select: the chosen values as chips, a choice added to them', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <Filters<Several>
+        registry={registry}
+        value={{ units: ['a'] }}
+        onChange={onChange}
+        onApply={vi.fn()}
+        onReset={vi.fn()}
+        hasUnappliedChanges={false}
+        dynamicOptions={options}
+      />,
+    );
+    expect(screen.getByTestId('filter-units-chip-a')).toHaveTextContent('Tổ 1');
+    fireEvent.click(screen.getByTestId('filter-units-trigger'));
+    fireEvent.click(screen.getByTestId('filter-units-option-b'));
+    expect(onChange).toHaveBeenCalledWith('units', ['a', 'b']);
+    expect(container.querySelector('select')).toBeNull();
   });
 });
