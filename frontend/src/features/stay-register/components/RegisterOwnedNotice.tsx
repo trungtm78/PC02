@@ -1,10 +1,12 @@
 /**
  * The note over the tab of a case or incident form whose cells the register writes (AC-R06): the cells are read-only
  * here, and, for a reader of the register with the switch on (BR-39), a link to the entry of the record that holds them.
- * For anybody else nothing is asked of the server and no link is drawn. A record not saved yet has no entry to link.
+ * For anybody else nothing is asked of the server and no link is drawn: the note says what that person can do instead.
+ * A record not saved yet has no entry to link.
  */
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { usePermission } from '@/hooks/usePermission';
 import { stayRegisterOwned as L } from '@/locales/stayRegisterOwned.vi';
 import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '../api';
@@ -63,6 +65,9 @@ export function RegisterOwnedNotice({ kind, recordId }: Props) {
   const failed = asked.some((part) => part.entries.isError);
   const settled = asked.length > 0 && asked.every((part) => part.entries.isSuccess);
   const entry = entryToLink(asked.flatMap((part) => part.entries.data?.items ?? []));
+  // Before the profile is read nobody is told they may not: the link would contradict it a moment later.
+  const { permissions } = usePermission();
+  const mayOpen = suspension.allowed || (kind === StayRecordKind.CASE && discontinuation.allowed);
 
   return (
     <div
@@ -70,6 +75,7 @@ export function RegisterOwnedNotice({ kind, recordId }: Props) {
       className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700"
     >
       <p>{L.notice.text}</p>
+      {mayOpen ? <p>{L.notice.howToChange}</p> : permissions ? <p>{L.notice.noAccess[kind]}</p> : null}
       {entry ? (
         <Link
           to={STAY_PATHS[entry.register].view(entry.id)}

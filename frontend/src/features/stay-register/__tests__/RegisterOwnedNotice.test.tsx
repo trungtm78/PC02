@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { stayRegisterOwned as L } from '@/locales/stayRegisterOwned.vi';
 import { StayEntryStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
+import { authStore, type AuthUser } from '@/stores/auth.store';
 import { stayRegisterApi } from '../api';
 import { RegisterOwnedNotice } from '../components/RegisterOwnedNotice';
 
@@ -67,6 +68,27 @@ describe('RegisterOwnedNotice', () => {
     expect(stayRegisterApi.list).not.toHaveBeenCalled();
     expect(screen.queryByTestId('register-owned-link')).toBeNull();
     expect(screen.queryByTestId('register-owned-no-entry')).toBeNull();
+  });
+
+  it('tells a person who may open no register what they can do, and not to open an entry they cannot reach', () => {
+    allowed.suspension = false;
+    authStore.setProfile({ id: 'u-1', username: 'cb1', permissions: ['read:Incident'] } as unknown as AuthUser);
+    renderNotice(StayRecordKind.INCIDENT, 'inc-1');
+    const notice = screen.getByTestId('register-owned-notice');
+    expect(notice).toHaveTextContent(L.notice.noAccess[StayRecordKind.INCIDENT]);
+    expect(notice).not.toHaveTextContent(L.notice.howToChange);
+    authStore.clearTokens();
+  });
+
+  it('tells a reader of the register that the change is made on the entry', async () => {
+    authStore.setProfile({ id: 'u-1', username: 'cb1', permissions: ['read:SuspensionEntry'] } as unknown as AuthUser);
+    listed([entry()]);
+    renderNotice(StayRecordKind.INCIDENT, 'inc-1');
+    await screen.findByTestId('register-owned-link');
+    const notice = screen.getByTestId('register-owned-notice');
+    expect(notice).toHaveTextContent(L.notice.howToChange);
+    expect(notice).not.toHaveTextContent(L.notice.noAccess[StayRecordKind.INCIDENT]);
+    authStore.clearTokens();
   });
 
   it('links a case to the entry in force of the register the person may read', async () => {
