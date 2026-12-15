@@ -220,7 +220,12 @@ describe('IncidentFormPage: the band to the register on a suspended incident (AC
     expect(band).toHaveTextContent('Đang tạm đình chỉ, bản ghi sổ TDC-2026-00007');
     expect(band).toHaveAttribute('href', '/so-tam-dinh-chi/e-7');
     expect(registerCalls()[0][1]).toEqual({
-      params: { register: 'SUSPENSION', recordKind: 'INCIDENT', incidentId: 'inc-1' },
+      params: {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        incidentId: 'inc-1',
+        status: ['ACTIVE', 'RESTORED', 'EXPIRED', 'MOVED_TO_DISCONTINUATION'],
+      },
     });
     // An incident already suspended has no "Tạm đình chỉ" button (SDC-03-08).
     expect(screen.queryByTestId('btn-suspend-incident')).toBeNull();

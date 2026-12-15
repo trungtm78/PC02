@@ -1,8 +1,7 @@
 /**
- * The band on an incident that is suspended: "Đang tạm đình chỉ, bản ghi sổ TDC-…", a link to that very entry
- * (AC-24). Drawn only for a reader of the register with the switch on (BR-39); for anybody else nothing is asked of the
- * server and nothing is drawn. The entry is the incident's ACTIVE one in the suspension register, read under the
- * register's read policy.
+ * The band on an incident that is in the suspension register: "Đang tạm đình chỉ, bản ghi sổ TDC-…", a link to that very
+ * entry (AC-24); once no entry is in force, the last one that ended, with its state (AC-39). Drawn only for a reader of the register with the switch on (BR-39); for anybody else nothing is asked of the
+ * server and nothing is drawn. The entries are read under the register's read policy.
  */
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -20,6 +19,12 @@ export function RegisterLinkBanner({ incidentId }: { incidentId: string }) {
     register: StayRegisterKind.SUSPENSION,
     recordKind: StayRecordKind.INCIDENT,
     incidentId,
+    status: [
+      StayEntryStatus.ACTIVE,
+      StayEntryStatus.RESTORED,
+      StayEntryStatus.EXPIRED,
+      StayEntryStatus.MOVED_TO_DISCONTINUATION,
+    ],
   };
   const entries = useQuery({
     queryKey: STAY_QUERY_KEYS.list(query),
@@ -35,16 +40,18 @@ export function RegisterLinkBanner({ incidentId }: { incidentId: string }) {
       </p>
     );
   }
-  const active = entries.data?.items.find((entry) => entry.status === StayEntryStatus.ACTIVE);
-  if (!active) return null;
+  const items = entries.data?.items ?? [];
+  const active = items.find((entry) => entry.status === StayEntryStatus.ACTIVE);
+  const shown = active ?? [...items].sort((a, b) => b.sequenceNo - a.sequenceNo)[0];
+  if (!shown) return null;
   return (
     <Link
-      to={STAY_PATHS[StayRegisterKind.SUSPENSION].view(active.id)}
+      to={STAY_PATHS[StayRegisterKind.SUSPENSION].view(shown.id)}
       data-testid="register-link-banner"
       className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100"
     >
       <PauseCircle className="h-4 w-4 flex-shrink-0" />
-      {L.recordLink.suspended(active.code)}
+      {active ? L.recordLink.suspended(active.code) : L.recordLink.ended(shown.code, L.status[shown.status])}
     </Link>
   );
 }

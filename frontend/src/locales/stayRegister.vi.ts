@@ -1074,6 +1074,7 @@ export const stayRegister = {
   /** The link from a record to its entry (BR-39): shown only to a reader of the register, with the switch on. */
   recordLink: {
     suspended: (code: string) => `Đang tạm đình chỉ, bản ghi sổ ${code}`,
+    ended: (code: string, status: string) => `Bản ghi sổ tạm đình chỉ ${code}: ${status}`,
     loadFailed: 'Không tải được liên kết tới Sổ tạm đình chỉ. Dữ liệu Vụ việc không bị ảnh hưởng.',
   },
 
