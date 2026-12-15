@@ -1,12 +1,11 @@
 {
- "at": "2026-12-15T00:53:17.177Z",
+ "at": "2026-12-15T01:56:23.230Z",
  "group": "g04",
- "database": "pc02_uat_so_tdc_ui4",
+ "database": "pc02_uat_so_tdc_ag3",
  "count": {
   "PASS (adapter)": 15,
   "PASS": 9,
-  "NGHI SAI KỊCH BẢN": 1,
-  "NOT RUN": 1
+  "NGHI SAI KỊCH BẢN": 2
  },
  "results": [
   {
@@ -189,7 +188,8 @@
   {
    "id": "SDC-04-05",
    "title": "Hạn sau phục hồi không phải cài đặt của sổ: S-12 không có ô đó, và Vụ việc do quy trình xử lý giữ hạn thì sổ không ghi hạn",
-   "status": "NOT RUN",
+   "status": "NGHI SAI KỊCH BẢN",
+   "adapter": "the flow was published and applied through the settings and record APIs, the suspension made by the command of the incident screen, and the stop of the clock dated back ten days by SQL (the server stands on 11/12/2026)",
    "checks": [
     {
      "name": "the settings screen has the block of the registers",
@@ -208,12 +208,69 @@
      "status": "PASS"
     },
     {
-     "name": "the half about Z (a record whose deadline the processing flow holds) needs a published processing workflow with a running step, which this environment does not have; the hold is pinned by the backend specs only",
-     "status": "NOT RUN"
+     "name": "0405Z: precondition, the running step is due 20/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Z: precondition, the flow holds its deadline H (30/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-MZKC3: restored from the register",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-MZKC3: the register wrote no deadline of its own (still H, not 09/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-MZKC3: the running step is due 30/12/2026, later by the ten days stopped",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Z-MZKC3: and the processing screen of the incident reads 30/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Z: the deadline on the form is still H",
+     "status": "PASS"
+    },
+    {
+     "name": "0405Y: precondition, the running step is due 20/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: precondition, H is the date of the running step (20/12/2026)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-MZKC4: restored from the register",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-MZKC4: the register wrote no deadline of its own (still H, not 09/01/2027)",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-MZKC4: the running step is due 30/12/2026, later by the ten days stopped",
+     "status": "PASS"
+    },
+    {
+     "name": "VV-0405Y-MZKC4: and the processing screen of the incident reads 30/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "Y: the deadline that moved was written by the flow, to the date of its step, never to 09/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "the deadline on the form is still H when the step that holds it is the running one",
+     "status": "SUSPECT",
+     "detail": "the flow keeps the deadline column equal to the date of that step (AC-R07, BR-30: the flow moves it), so after the clock starts again the form of Y reads 30/12/2026, not H; the text holds only when the step holding the deadline does not move, as for Z"
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:43:27.089Z"
+   "at": "2026-12-15T01:56:21.566Z"
   },
   {
    "id": "SDC-04-06",

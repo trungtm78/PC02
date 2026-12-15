@@ -194,7 +194,7 @@ const SCENARIOS = {
       s.check('W (no processing flow): the deadline is 09/01/2027', stored.deadline === '2027-01-09', [stored, res.after]);
       await B.goIncident(ctx, page, w.id);
       s.check('and its form reads 09/01/2027', (await formWords(page)).includes('09/01/2027'));
-      s.notRun('the half about Z (a record whose deadline the processing flow holds) needs a published processing workflow with a running step, which this environment does not have; the hold is pinned by the backend specs only');
+      await heldByFlowHalf(s, ctx);
     },
   },
 
@@ -507,6 +507,143 @@ const SCENARIOS = {
     },
   },
 };
+
+// ── SDC-04-05, the record Z: its processing flow holds the deadline ─────────────────────────────────────────────────
+const FLOW_SWITCHES = ['processing_flow', 'processing_flow_records'];
+
+const must = (res, what) => {
+  if (res.status >= 300) throw new Error(`precondition: ${what} answered ${res.status} ${JSON.stringify(res.body).slice(0, 400)}`);
+  return res.body;
+};
+
+const flowStep = (name, days, setsRecordDeadline) => ({
+  name,
+  durationValue: days,
+  durationUnit: 'DAY',
+  anchor: 'PROPOSED',
+  rollToWorkingDay: false,
+  redDays: 1,
+  yellowDays: 3,
+  greenDays: 5,
+  setsRecordDeadline,
+  // A step that keeps the deadline of the record must name its source before it can be verified.
+  ...(setsRecordDeadline && { legalBasis: 'khoản 1 Điều 147 BLTTHS', legalDocNumber: '101/2015/QH13' }),
+  parties: [{ partyKind: 'RECORD_TEAM', role: 'MAIN' }],
+});
+
+/** A flow of incidents, published and its deadline step checked against the source text, through the settings API. */
+async function publishFlow(ctx, name, steps) {
+  const call = async (method, url, body, what) => must(await ctx.call('qt', method, url, body), what);
+  const made = await call('POST', '/processing-flows', { name, recordKind: 'INCIDENT' }, 'creating the flow');
+  const id = made.id ?? made.flow.id;
+  const read = () => call('GET', `/processing-flows/${id}`, undefined, 'reading the flow');
+  let { draft } = await read();
+  await call('PUT', `/processing-flows/${id}/versions/${draft.id}/steps`, { steps, expectedRevision: draft.revision }, 'saving the steps');
+  ({ draft } = await read());
+  await call('POST', `/processing-flows/${id}/versions/${draft.id}/publish`, { expectedRevision: draft.revision }, 'publishing');
+  const { published } = await read();
+  const keeper = published.steps.find((step) => step.setsRecordDeadline);
+  await call('POST', `/processing-flows/${id}/versions/${published.id}/steps/${keeper.stepKey}/verify-legal`, { expectedRevision: published.revision }, 'verifying the deadline step');
+  return id;
+}
+
+const flowOfRecord = async (ctx, id) => must(await ctx.call('qt', 'GET', `/processing/records/INCIDENT/${id}`), 'reading the flow of the incident');
+
+/** Waits for the worker of the clock (one look a minute) to bring the flow of a record to `want`. */
+async function awaitFlow(ctx, id, want, what) {
+  const until = Date.now() + 150_000;
+  while (Date.now() < until) {
+    const flow = await flowOfRecord(ctx, id);
+    if (want(flow)) return flow;
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  throw new Error(`the worker of the clock did not ${what} within 150 s`);
+}
+
+const stepNamed = (flow, name) => flow.steps.find((step) => step.name === name);
+/** The civil day in Viet Nam of an instant, written yyyy-mm-dd. */
+const civilDay = (instant) => new Date(instant).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+/**
+ * An incident proposed on 01/12/2026 under a flow that keeps its deadline, its running step due 20/12/2026, suspended
+ * through the product on that day: the clock of the flow stands still since then.
+ */
+async function suspendedUnderFlow(s, ctx, tag, flowId, runningStep, { completeFirst } = {}) {
+  const incident = await B.newIncident(ctx, tag, { severity: 'NGHIEM_TRONG', occurredOn: '2018-03-08', receivedOn: '2026-12-01' });
+  must(await ctx.call('qt', 'POST', `/processing/records/INCIDENT/${incident.id}/apply`, { flowId }), 'applying the flow');
+  if (completeFirst) {
+    const flow = await flowOfRecord(ctx, incident.id);
+    must(await ctx.call('qt', 'POST', `/processing/records/INCIDENT/${incident.id}/steps/${stepNamed(flow, completeFirst).stepKey}/complete`, { expectedRevision: flow.revision }), 'completing the first step');
+  }
+  const before = await flowOfRecord(ctx, incident.id);
+  const due = stepNamed(before, runningStep).regulatoryDueAt;
+  s.check(`${tag}: precondition, the running step is due 20/12/2026`, civilDay(due) === '2026-12-20', before.steps);
+  const entry = await B.suspendByApi(ctx, incident.id, { decisionNumber: `${tag}/QĐ-TĐC`, decisionDate: '2026-12-01' });
+  await awaitFlow(ctx, incident.id, (flow) => !!flow.pausedSince, 'stop the clock');
+  // The server stands on 11/12/2026, so the stop it recorded is of today: it is dated back to the day of the decision,
+  // an hour later in the day, so that the clock has stood for ten days and not a minute more.
+  await ctx.pg.query(
+    `UPDATE "proc_record_pauses" SET "from" = "from" - interval '10 days' + interval '1 hour'
+      WHERE "to" IS NULL AND "recordFlowId" = (SELECT "id" FROM "proc_record_flows" WHERE "recordKind" = 'INCIDENT' AND "recordId" = $1)`,
+    [incident.id],
+  );
+  const held = await R.incidentCells(ctx, incident.id);
+  return { ...incident, entry, H: held.deadline };
+}
+
+/** Restores the entry of Z on screen, reads the form at once and again when the flow has taken the record back. */
+async function restoreUnderFlow(s, ctx, page, z, number, runningStep) {
+  const { ui } = ctx;
+  await R.open(ctx, page, z.entry.id);
+  const res = await R.restoreOnScreen(ctx, page, { number });
+  s.check(`${z.code}: restored from the register`, !!res.done, res.after);
+  const atOnce = await R.incidentCells(ctx, z.id);
+  s.check(`${z.code}: the register wrote no deadline of its own (still H, not 09/01/2027)`, atOnce.deadline === z.H, [z.H, atOnce]);
+  const flow = await awaitFlow(ctx, z.id, (f) => !f.pausedSince, 'start the clock again');
+  const step = stepNamed(flow, runningStep);
+  s.check(`${z.code}: the running step is due 30/12/2026, later by the ten days stopped`, civilDay(step.regulatoryDueAt) === '2026-12-30', step);
+  await B.goIncident(ctx, page, z.id);
+  await ui.tid(page, 'tab-nut-phan-cong-xu-ly').click();
+  const cell = ui.tid(page, `step-${step.stepKey}-regulatory`);
+  await ui.shows(cell, 30000);
+  s.check(`${z.code}: and the processing screen of the incident reads 30/12/2026`, (await ui.textOf(cell)).includes('30/12/2026'), await ui.textOf(cell));
+  await B.goIncident(ctx, page, z.id);
+  return { stored: await R.incidentCells(ctx, z.id), words: await formWords(page) };
+}
+
+async function heldByFlowHalf(s, ctx) {
+  const keys = FLOW_SWITCHES;
+  const before = await ctx.q.many(`SELECT "key", "enabled" FROM "feature_flags" WHERE "key" = ANY($1)`, [keys]);
+  await ctx.pg.query(`UPDATE "feature_flags" SET "enabled" = true WHERE "key" = ANY($1)`, [keys]);
+  try {
+    // The writer of the deadline re-reads the switch every 10 seconds.
+    await new Promise((resolve) => setTimeout(resolve, 12_000));
+    const tag = Date.now().toString(36);
+    const page = await ctx.page('cb1');
+    s.adapter('the flow was published and applied through the settings and record APIs, the suspension made by the command of the incident screen, and the stop of the clock dated back ten days by SQL (the server stands on 11/12/2026)');
+
+    // Z as the scenario reads: the deadline the flow holds is that of a step already done, the running step is due 20/12.
+    const laterStep = await publishFlow(ctx, `UAT 04-05 hạn chung ở bước đầu ${tag}`, [flowStep('Giải quyết nguồn tin', 60, true), flowStep('Xác minh bổ sung', 19, false)]);
+    const z = await suspendedUnderFlow(s, ctx, '0405Z', laterStep, 'Xác minh bổ sung', { completeFirst: 'Giải quyết nguồn tin' });
+    s.check('Z: precondition, the flow holds its deadline H (30/01/2027)', z.H === '2027-01-30', z.H);
+    const after = await restoreUnderFlow(s, ctx, page, z, '20/QĐ-PH', 'Xác minh bổ sung');
+    s.check('Z: the deadline on the form is still H', after.stored.deadline === z.H && after.words.includes('30/01/2027'), [z.H, after.stored]);
+
+    // The other way a flow holds a deadline: the running step itself is the one that keeps it.
+    const running = await publishFlow(ctx, `UAT 04-05 hạn chung ở bước đang làm ${tag}`, [flowStep('Giải quyết nguồn tin', 19, true)]);
+    const y = await suspendedUnderFlow(s, ctx, '0405Y', running, 'Giải quyết nguồn tin');
+    s.check('Y: precondition, H is the date of the running step (20/12/2026)', y.H === '2026-12-20', y.H);
+    const moved = await restoreUnderFlow(s, ctx, page, y, '20b/QĐ-PH', 'Giải quyết nguồn tin');
+    const writes = await ctx.q.many(`SELECT "action", "toValue" FROM "proc_step_changes" WHERE "recordId" = $1 AND "action" = 'RECORD_DEADLINE_WRITTEN' ORDER BY "at"`, [y.id]);
+    s.check('Y: the deadline that moved was written by the flow, to the date of its step, never to 09/01/2027', moved.stored.deadline === '2026-12-30' && writes.length === 2, [moved.stored, writes]);
+    s.suspect(
+      'the deadline on the form is still H when the step that holds it is the running one',
+      'the flow keeps the deadline column equal to the date of that step (AC-R07, BR-30: the flow moves it), so after the clock starts again the form of Y reads 30/12/2026, not H; the text holds only when the step holding the deadline does not move, as for Z',
+    );
+  } finally {
+    for (const row of before) await ctx.pg.query(`UPDATE "feature_flags" SET "enabled" = $2 WHERE "key" = $1`, [row.key, row.enabled]);
+  }
+}
 
 const VIA_DIALOG = 'the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than "the action opens"';
 
