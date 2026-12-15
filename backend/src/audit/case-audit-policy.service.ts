@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Case } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { CaseFieldSchemaService } from '../cases/governance/case-field-schema.service';
@@ -110,9 +110,61 @@ export class CaseAuditPolicyService {
       metadata: unknown;
     },
   >(row: T, actorId?: string, purpose: 'read' | 'export' = 'read'): Promise<T> {
-    const links = (await this.links())
-      .filter((x) => x.auditId === row.id)
-      .map((x) => x.caseId);
+    return (await this.sanitizeAll([row], actorId, purpose))[0];
+  }
+
+  /**
+   * Sanitises a page of rows reading the table of Case links once for the page, not once per row: an export of 10,000
+   * rows ran 10,000 scans of the whole audit table before this.
+   */
+  async sanitizeAll<
+    T extends {
+      id: string;
+      subject: string | null;
+      subjectId: string | null;
+      metadata: unknown;
+    },
+  >(
+    rows: readonly T[],
+    actorId?: string,
+    purpose: 'read' | 'export' = 'read',
+  ): Promise<T[]> {
+    const linked = new Map<string, string[]>();
+    for (const link of await this.links()) {
+      const known = linked.get(link.auditId);
+      if (known) known.push(link.caseId);
+      else linked.set(link.auditId, [link.caseId]);
+    }
+    // A Case record is read once however many rows point at it.
+    const records = new Map<string, Promise<Case | null>>();
+    const result: T[] = [];
+    for (const row of rows)
+      result.push(
+        await this.sanitizeRow(
+          row,
+          [...(linked.get(row.id) ?? [])],
+          records,
+          actorId,
+          purpose,
+        ),
+      );
+    return result;
+  }
+
+  private async sanitizeRow<
+    T extends {
+      id: string;
+      subject: string | null;
+      subjectId: string | null;
+      metadata: unknown;
+    },
+  >(
+    row: T,
+    links: string[],
+    records: Map<string, Promise<Case | null>>,
+    actorId: string | undefined,
+    purpose: 'read' | 'export',
+  ): Promise<T> {
     if (row.subject === 'Case' && row.subjectId) links.push(row.subjectId);
     if (!links.length) {
       if (row.subject === 'Case')
@@ -125,14 +177,21 @@ export class CaseAuditPolicyService {
       throw new ForbiddenException('Authenticated Case audit actor required');
     let result = row;
     for (const caseId of [...new Set(links)]) {
-      const where = await this.core.readableCaseWhere(
-        this.prisma,
-        { actorId },
-        { includeDeleted: true, representationCapability: 'view' },
-      );
-      const record = await this.prisma.case.findFirst({
-        where: { AND: [where, { id: caseId }] },
-      });
+      let pending = records.get(caseId);
+      if (!pending) {
+        pending = (async () => {
+          const where = await this.core.readableCaseWhere(
+            this.prisma,
+            { actorId },
+            { includeDeleted: true, representationCapability: 'view' },
+          );
+          return await this.prisma.case.findFirst({
+            where: { AND: [where, { id: caseId }] },
+          });
+        })();
+        records.set(caseId, pending);
+      }
+      const record = await pending;
       if (!record)
         throw new ForbiddenException('Case audit parent is not accessible');
       const sanitized = await this.fields.filterCustomFields(

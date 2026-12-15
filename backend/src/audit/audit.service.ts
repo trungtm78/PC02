@@ -302,7 +302,7 @@ export class AuditService {
     noiVaoWhere(where as Record<string, unknown>, [
       await this.casePolicy.predicate(actorId),
     ]);
-    const [rawData, total] = await Promise.all([
+    const [fetched, total] = await Promise.all([
       this.prisma.auditLog.findMany({
         where,
         include: {
@@ -323,12 +323,11 @@ export class AuditService {
       this.prisma.auditLog.count({ where }),
     ]);
 
-    for (let index = 0; index < rawData.length; index++)
-      rawData[index] = await this.casePolicy.sanitize(
-        rawData[index],
-        actorId,
-        params.forExport ? 'export' : 'read',
-      );
+    const rawData = await this.casePolicy.sanitizeAll(
+      fetched,
+      actorId,
+      params.forExport ? 'export' : 'read',
+    );
     // v0.29: compute changedFields per row from metadata.before/after.
     // Strip raw before/after from list response to reduce payload (detail endpoint returns raw).
     const data = rawData.map((row) => {
