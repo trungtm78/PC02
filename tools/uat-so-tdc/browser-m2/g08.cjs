@@ -157,6 +157,7 @@ async function expireOnScreen(ctx, page, id) {
 
 async function reviewOnScreen(ctx, page, id, content) {
   await ctx.ui.goEntry(page, id);
+  await tabOf(page, 'limitation');
   await page.getByTestId('review-record').click();
   await page.getByTestId('review-content').fill(content);
   const conclusion = page.getByTestId('review-field-conclusionId').locator('[data-testid$="-trigger"]');
@@ -1157,6 +1158,8 @@ const SCENARIOS = {
           s.note(`${where}: no button ${button} on R-DO-1`);
           continue;
         }
+        // The reviews are on the tab of the limitation; the other two buttons are on the bar of the form.
+        if (button === 'review-record') await tabOf(page, 'limitation');
         await page.getByTestId(button).click();
         await page.settle(800);
         await native(where);
@@ -1378,6 +1381,7 @@ const SCENARIOS = {
         s.adapter('the tab "Lịch sử" sent no request (read with the form): the server was asked by recording a review');
         // Opening the box already asks the server for its choices: the ended session may take the page away here, with
         // nothing left to type into.
+        await tabOf(page, 'limitation').catch(() => {});
         await page.getByTestId('review-record').click().catch(() => {});
         await page.waitForTimeout(1500);
         if (!/login|dang-nhap/.test(page.url())) {
