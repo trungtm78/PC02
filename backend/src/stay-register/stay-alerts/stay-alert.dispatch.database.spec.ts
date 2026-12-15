@@ -51,7 +51,9 @@ const day = (offset: number) =>
 const dayDate = (offset: number) => new Date(`${day(offset)}T00:00:00.000Z`);
 
 describe('the words of a notice', () => {
-  const codes = new Map([['e1', 'TDC-2026-00001']]);
+  const codes = new Map([
+    ['e1', { code: 'TDC-2026-00001', recordKind: 'INCIDENT' as const }],
+  ]);
   const level = (repeatSequence: number) =>
     ({
       kind: 'LEVEL',
@@ -122,6 +124,40 @@ describe('the words of a notice', () => {
       levels: ['RED', 'EXPIRED'],
     });
   });
+
+  // The register opens on the tab "Vụ việc": a summary of cases alone would open on an empty list.
+  it.each<[string, ('CASE' | 'INCIDENT')[], string]>([
+    ['only cases', ['CASE', 'CASE'], 'stdc_loai=CASE&'],
+    ['only incidents', ['INCIDENT', 'INCIDENT'], ''],
+    ['both kinds', ['CASE', 'INCIDENT'], ''],
+  ])(
+    'a summary of %s opens a tab that has its entries (AC-104)',
+    (_what, kinds, tab) => {
+      const entries = new Map(
+        kinds.map((recordKind, k) => [
+          `s${k}`,
+          { code: `TDC-${k}`, recordKind },
+        ]),
+      );
+      const words = wordsOfNotice(
+        {
+          kind: 'DIGEST',
+          recipientId: 'u',
+          items: [...entries.keys()].map((entryId) => ({
+            entryId,
+            levelGeneration: 1,
+            level: 'RED' as const,
+            repeatSequence: 0,
+          })),
+        },
+        entries,
+        NOW,
+      );
+      expect(words.link).toBe(
+        `/so-tam-dinh-chi?${tab}stdc_dot_canh_bao=${encodeURIComponent(NOW.toISOString())}`,
+      );
+    },
+  );
 });
 
 run('the sender of the bells of the suspension register, on PostgreSQL', () => {
@@ -513,6 +549,24 @@ run('the sender of the bells of the suspension register, on PostgreSQL', () => {
       }),
     ).resolves.toBe(0);
     for (const entryId of ids) expect(await marksOf(entryId)).toHaveLength(1);
+  });
+
+  it('the summary of a run that told of cases only opens the tab of cases (AC-104)', async () => {
+    const ids: string[] = [];
+    for (let k = 0; k < 7; k += 1)
+      ids.push(
+        await entry({
+          recordKind: 'CASE',
+          assignedTeamId: id.B,
+          custodyOfficerId: null,
+        }),
+      );
+    // Its own instant: the summary of the case above was sent at NOW.
+    const later = new Date(NOW.getTime() + 60_000);
+    await service().run(later, { entryIds: ids });
+    expect((await noticesOf(id.bigLeader)).map((n) => n.link)).toContain(
+      `/so-tam-dinh-chi?stdc_loai=CASE&stdc_dot_canh_bao=${encodeURIComponent(later.toISOString())}`,
+    );
   });
 
   it('a generation nobody could be told of is told once somebody can be (AC-50, AC-105)', async () => {
