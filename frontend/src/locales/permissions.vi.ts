@@ -294,6 +294,18 @@ export const permissions = {
     applying: 'Đang áp dụng…',
     applyNeedsPreview: 'Hãy bấm "Xem trước thay đổi" trước khi áp dụng.',
     applied: (count: number) => `Đã áp thiết lập cho ${count} tổ. Xem tab Lịch sử để hoàn tác.`,
+    /** Asked before a save that takes anything away from anybody. */
+    loss: {
+      title: 'Lưu thiết lập này sẽ làm mất quyền',
+      people: (count: number) => `${count} người sẽ mất quyền hoặc bị thu hẹp phạm vi.`,
+      hint: 'Một tổ chỉ nhận một mẫu quyền cho mỗi vai trong tổ: mẫu mới thay toàn bộ mẫu cũ, không cộng thêm.',
+      permissions: 'Quyền bị mất',
+      holders: (count: number) => `${count} người`,
+      detail: 'Từng người',
+      confirm: 'Lưu và thu hồi quyền',
+      cancel: 'Không lưu',
+      checking: 'Đang kiểm tra quyền bị mất…',
+    },
   },
   overrides: {
     permission: 'Quyền',

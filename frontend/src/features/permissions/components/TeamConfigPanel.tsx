@@ -4,11 +4,19 @@ import { permissions as L } from '@/locales/permissions.vi';
 import { permissionsApi } from '../api';
 import { explainError, type ExplainedError } from '../errors';
 import type { CatalogueIndex } from '../labels';
+import { lossesOf } from '../losses';
 import { cleanOverrides, emptyTeamConfig, sameDoc } from '../overrides';
 import { TEAM_MODE, TEMPLATE_STATUS, type PreviewResult, type TeamConfig, type TeamMode, type TeamRow, type TemplateSummary } from '../types';
 import { ApplyToTeamsDialog } from './ApplyToTeamsDialog';
+import { LossConfirmDialog } from './LossConfirmDialog';
 import { OverridesTable } from './OverridesTable';
 import { BTN, BTN_DANGER, BTN_PRIMARY, CARD, ErrorBox, INPUT, PreviewBox } from './ui';
+
+/** A write waiting for its losses to be confirmed; no config = the team's own configuration is removed. */
+interface Pending {
+  config: TeamConfig | null;
+  result: PreviewResult;
+}
 
 interface Props {
   team: TeamRow;
@@ -37,6 +45,7 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
   const [error, setError] = useState<ExplainedError | null>(null);
   const [copied, setCopied] = useState('');
   const [applying, setApplying] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
 
   const config: TeamConfig = { ...form, overrides: cleanOverrides(form.overrides) };
   const dirty = !sameDoc(config, initial);
@@ -48,8 +57,8 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
   const fail = (err: unknown) => setError(explainError(err, index));
 
   const save = useMutation({
-    mutationFn: () =>
-      permissionsApi.saveTeam(team.teamId, { ...config, expectedRevision: team.revision, ...(reason.trim() ? { reason: reason.trim() } : {}) }),
+    mutationFn: (wanted: TeamConfig) =>
+      permissionsApi.saveTeam(team.teamId, { ...wanted, expectedRevision: team.revision, ...(reason.trim() ? { reason: reason.trim() } : {}) }),
     onSuccess: (result) => onDone(result.changed ? L.common.saved : L.common.savedNothing),
     onError: fail,
   });
@@ -66,6 +75,24 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
     onSuccess: () => onDone(T.removed),
     onError: fail,
   });
+
+  const write = (wanted: TeamConfig | null) => (wanted ? save.mutate(wanted) : removeOwn.mutate());
+  // Nothing is written before what it takes away is known: the same preview as the button, and it is shown when anybody
+  // loses anything. Nothing lost = no further step (removing keeps the question it always asked).
+  const check = useMutation({
+    mutationFn: (wanted: TeamConfig | null) => permissionsApi.preview({ teams: [{ teamId: team.teamId, config: wanted }] }),
+    onSuccess: (result, wanted) => {
+      if (lossesOf(result.impacts).length > 0) setPending({ config: wanted, result });
+      else if (wanted || window.confirm(T.confirmRemove(team.name))) write(wanted);
+    },
+    onError: fail,
+  });
+  const startWrite = (wanted: TeamConfig | null) => {
+    setError(null);
+    check.mutate(wanted);
+  };
+  /** The form is not changed while what it would take away is being worked out. */
+  const locked = !canWrite || check.isPending;
 
   /** Templates on offer: those in use, plus the one already chosen even if it has been archived since. */
   const templateOptions = (selected: string | null) =>
@@ -104,7 +131,7 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
         <legend className="mb-1 text-xs font-medium text-slate-600">{T.mode}</legend>
         {MODES.map(({ mode, label }) => (
           <label key={mode} className="inline-flex items-center gap-1">
-            <input type="radio" name="team-mode" data-testid={`team-mode-${mode}`} checked={form.mode === mode} disabled={!canWrite} onChange={() => patch({ mode })} />
+            <input type="radio" name="team-mode" data-testid={`team-mode-${mode}`} checked={form.mode === mode} disabled={locked} onChange={() => patch({ mode })} />
             {label}
           </label>
         ))}
@@ -123,7 +150,7 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
               data-testid="team-member-template"
               className={`${INPUT} mt-1 block w-full`}
               value={form.memberTemplateId ?? ''}
-              disabled={!canWrite}
+              disabled={locked}
               onChange={(e) => patch({ memberTemplateId: e.target.value || null })}
             >
               <option value="">{T.noTemplate}</option>
@@ -136,7 +163,7 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
               data-testid="team-leader-template"
               className={`${INPUT} mt-1 block w-full`}
               value={form.leaderTemplateId ?? ''}
-              disabled={!canWrite}
+              disabled={locked}
               onChange={(e) => patch({ leaderTemplateId: e.target.value || null })}
             >
               <option value="">{T.sameAsMember}</option>
@@ -149,7 +176,7 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
       {explicit && advanced && (
         <div data-testid="team-advanced">
           <h3 className="mb-1 text-xs font-semibold text-slate-600">{T.overridesTitle}</h3>
-          <OverridesTable rows={form.overrides} onChange={(overrides) => patch({ overrides })} index={index} withAudience readOnly={!canWrite} testId="team-override" />
+          <OverridesTable rows={form.overrides} onChange={(overrides) => patch({ overrides })} index={index} withAudience readOnly={locked} testId="team-override" />
         </div>
       )}
 
@@ -166,6 +193,11 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
         </p>
       )}
       <ErrorBox error={error} onReload={onReload} testId="team-error" />
+      {check.isPending && (
+        <p role="status" className="text-sm text-slate-600">
+          {T.loss.checking}
+        </p>
+      )}
       <PreviewBox result={preview} index={index} testId="team-preview" />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -179,11 +211,11 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
         </button>
         {canWrite && (
           <>
-            <button type="button" data-testid="team-save" className={BTN_PRIMARY} disabled={!dirty || save.isPending} onClick={() => { setError(null); save.mutate(); }}>
+            <button type="button" data-testid="team-save" className={BTN_PRIMARY} disabled={!dirty || save.isPending || check.isPending} onClick={() => startWrite(config)}>
               {save.isPending ? L.common.saving : L.common.save}
             </button>
             {sources.length > 0 && (
-              <select data-testid="team-copy-from" aria-label={T.copyFrom} className={INPUT} value="" onChange={(e) => copyFrom(e.target.value)}>
+              <select data-testid="team-copy-from" aria-label={T.copyFrom} className={INPUT} value="" disabled={check.isPending} onChange={(e) => copyFrom(e.target.value)}>
                 <option value="">{T.copyFrom}</option>
                 {sources.map((t) => (
                   <option key={t.teamId} value={t.teamId}>
@@ -200,10 +232,8 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
                 type="button"
                 data-testid="team-remove-own"
                 className={BTN_DANGER}
-                disabled={removeOwn.isPending}
-                onClick={() => {
-                  if (window.confirm(T.confirmRemove(team.name))) removeOwn.mutate();
-                }}
+                disabled={removeOwn.isPending || check.isPending}
+                onClick={() => startWrite(null)}
               >
                 {T.removeOwn}
               </button>
@@ -211,6 +241,19 @@ export function TeamConfigPanel({ team, teams, templates, index, canWrite, onDon
           </>
         )}
       </div>
+
+      {pending && (
+        <LossConfirmDialog
+          losses={lossesOf(pending.result.impacts)}
+          teamNames={pending.result.teamNames}
+          index={index}
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            setPending(null);
+            write(pending.config);
+          }}
+        />
+      )}
 
       {applying && (
         <ApplyToTeamsDialog

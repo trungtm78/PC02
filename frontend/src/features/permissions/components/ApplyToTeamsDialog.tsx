@@ -4,7 +4,9 @@ import { permissions as L } from '@/locales/permissions.vi';
 import { permissionsApi } from '../api';
 import { explainError, type ExplainedError } from '../errors';
 import type { CatalogueIndex } from '../labels';
+import { lossesOf } from '../losses';
 import type { PreviewResult, TeamConfig, TeamRow } from '../types';
+import { LossConfirmDialog } from './LossConfirmDialog';
 import { BTN, BTN_PRIMARY, ErrorBox, PreviewBox } from './ui';
 
 interface Props {
@@ -32,6 +34,8 @@ export function ApplyToTeamsDialog({ teams, sourceTeamId, config, reason, index,
   const [error, setError] = useState<ExplainedError | null>(null);
   const teamIds = teams.filter((t) => selected.has(t.teamId)).map((t) => t.teamId);
   const current = preview && preview.key === keyOf(selected) ? preview.result : null;
+  const losses = current ? lossesOf(current.impacts) : [];
+  const [confirming, setConfirming] = useState(false);
 
   const toggle = (teamId: string) => {
     const next = new Set(selected);
@@ -88,13 +92,31 @@ export function ApplyToTeamsDialog({ teams, sourceTeamId, config, reason, index,
         <button type="button" data-testid="team-apply-preview-btn" className={BTN} disabled={teamIds.length === 0 || runPreview.isPending} onClick={() => runPreview.mutate()}>
           {runPreview.isPending ? T.previewing : T.preview}
         </button>
-        <button type="button" data-testid="team-apply-confirm" className={BTN_PRIMARY} disabled={!current || teamIds.length === 0 || apply.isPending} onClick={() => { setError(null); apply.mutate(); }}>
+        <button type="button" data-testid="team-apply-confirm" className={BTN_PRIMARY} disabled={!current || teamIds.length === 0 || apply.isPending}
+          onClick={() => {
+            setError(null);
+            if (losses.length > 0) setConfirming(true);
+            else apply.mutate();
+          }}
+        >
           {apply.isPending ? T.applying : T.applyConfirm}
         </button>
         <button type="button" data-testid="team-apply-cancel" className={BTN} onClick={onClose}>
           {L.common.cancel}
         </button>
       </div>
+      {confirming && current && (
+        <LossConfirmDialog
+          losses={losses}
+          teamNames={current.teamNames}
+          index={index}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            apply.mutate();
+          }}
+        />
+      )}
     </div>
   );
 }

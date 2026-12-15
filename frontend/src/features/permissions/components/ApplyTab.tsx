@@ -8,6 +8,7 @@ import { authStore } from '@/stores/auth.store';
 import { authzKeys, permissionsApi } from '../api';
 import { explainError, type ExplainedError } from '../errors';
 import type { CatalogueIndex } from '../labels';
+import { loses } from '../losses';
 import {
   AUTHZ_MODE,
   AUTHZ_MODE_ERROR,
@@ -15,7 +16,6 @@ import {
   MODE_CHANGE_STATUS,
   type AuthzMode,
   type ModeChange,
-  type PersonImpact,
   type SwitchableMode,
 } from '../types';
 import { BTN, BTN_DANGER, BTN_PRIMARY, CARD, ErrorBox, ImpactList, INPUT, Notice } from './ui';
@@ -32,8 +32,6 @@ const BTN_DANGER_SOLID = 'px-4 py-2 text-sm font-semibold bg-red-600 text-white 
 
 const has = (table: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(table, key);
 const modeName = (mode: string) => (has(T.modeNames, mode) ? T.modeNames[mode] : mode);
-/** The same rule as the server's "losing" count: a permission gone, or one kept that reaches less somewhere. */
-const loses = (impact: PersonImpact) => impact.lost.length > 0 || impact.changed.some((d) => d.narrower === true);
 
 function statusText(change: ModeChange, now: number): string {
   if (change.status === MODE_CHANGE_STATUS.PENDING && change.expiresAt && new Date(change.expiresAt).getTime() <= now) return T.statusExpired;
