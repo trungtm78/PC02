@@ -55,6 +55,11 @@ describe('SegmentBuilder', () => {
     expect(newSegments[0].type).toBe('FORMULA');
   });
 
+  it('the preview prints the numbering year it is given (15/12/2026 opens 2027)', () => {
+    render(<SegmentBuilder segments={baseSegments} onChange={vi.fn()} separator="-" previewYear={2027} />);
+    expect(screen.getByTestId('segment-preview-bar')).toHaveTextContent('VV-2027-00001');
+  });
+
   it('shows preview bar with separator-joined values', () => {
     render(
       <SegmentBuilder segments={baseSegments} onChange={vi.fn()} separator="-" />,

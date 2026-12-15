@@ -32,9 +32,11 @@ export async function resolveSource(
   source: string,
   ctx: ResolutionContext,
   prisma: any,
+  /** The instant the number is given: the caller reads the clock once for the counter's period and for this. */
+  now: Date = new Date(),
 ): Promise<Date | string | number> {
   if (source === 'NOW') {
-    return new Date();
+    return now;
   }
 
   if (source.startsWith('ctx:Login.')) {
@@ -42,8 +44,8 @@ export async function resolveSource(
     if (!(field in CTX_FIELD_MAP)) {
       throw new Error(`Unknown ctx:Login field: ${field}`);
     }
-    const ctxKey = CTX_FIELD_MAP[field] as keyof ResolutionContext;
-    return (ctx[ctxKey] as string | undefined) ?? '';
+    const ctxKey = CTX_FIELD_MAP[field];
+    return ctx[ctxKey] ?? '';
   }
 
   if (source.startsWith('lookup:')) {
@@ -56,11 +58,13 @@ export async function resolveSource(
       throw new Error(`Unknown lookup table: ${tableName}`);
     }
     if (!LOOKUP_FIELD_ALLOWLIST[tableName]?.has(fieldName)) {
-      throw new Error(`Field "${fieldName}" is not allowed for lookup table "${tableName}"`);
+      throw new Error(
+        `Field "${fieldName}" is not allowed for lookup table "${tableName}"`,
+      );
     }
 
     const ctxKey = LOOKUP_TABLE_MAP[tableName];
-    const entityId = ctx[ctxKey] as string | undefined;
+    const entityId = ctx[ctxKey];
     if (!entityId) return '';
 
     const modelName = PRISMA_MODEL_MAP[tableName];

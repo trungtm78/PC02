@@ -1,4 +1,112 @@
-import { computePeriodKey } from './period-key.util';
+import {
+  computePeriodKey,
+  counterPeriodKey,
+  isValidYearStart,
+  numberingYear,
+} from './period-key.util';
+
+// The numbering year of the unit begins on 15 December (owner's order, 16/12/2026): a document made on
+// 15/12/2026 or later carries the number of 2027. Instants are written in UTC; Vietnam is UTC+7.
+describe('numberingYear', () => {
+  const FROM_15_DEC = { month: 12, day: 15 };
+
+  it('14/12/2026 23:59 in Vietnam is still the numbering year 2026', () => {
+    expect(numberingYear(new Date('2026-12-14T16:59:00Z'), FROM_15_DEC)).toBe(
+      2026,
+    );
+  });
+
+  it('15/12/2026 00:00 in Vietnam (14/12 17:00 UTC) is already the numbering year 2027', () => {
+    expect(numberingYear(new Date('2026-12-14T17:00:00Z'), FROM_15_DEC)).toBe(
+      2027,
+    );
+  });
+
+  it('16/12/2026, the day the switch was made, is 2027', () => {
+    expect(numberingYear(new Date('2026-12-16T02:00:00Z'), FROM_15_DEC)).toBe(
+      2027,
+    );
+  });
+
+  it('1 January 2027 does not start another year: still 2027', () => {
+    expect(numberingYear(new Date('2026-12-31T17:30:00Z'), FROM_15_DEC)).toBe(
+      2027,
+    );
+    expect(numberingYear(new Date('2027-06-01T03:00:00Z'), FROM_15_DEC)).toBe(
+      2027,
+    );
+  });
+
+  it('14/12/2027 is the last day of 2027 and 15/12/2027 opens 2028', () => {
+    expect(numberingYear(new Date('2027-12-14T16:59:00Z'), FROM_15_DEC)).toBe(
+      2027,
+    );
+    expect(numberingYear(new Date('2027-12-14T17:00:00Z'), FROM_15_DEC)).toBe(
+      2028,
+    );
+  });
+
+  it('without a start day the numbering year is the calendar year in Vietnam, as before', () => {
+    expect(numberingYear(new Date('2026-12-16T02:00:00Z'), undefined)).toBe(
+      2026,
+    );
+    // 1 January 2027 00:30 in Vietnam is 31 December 2026 17:30 UTC.
+    expect(numberingYear(new Date('2026-12-31T17:30:00Z'), undefined)).toBe(
+      2027,
+    );
+    expect(
+      numberingYear(new Date('2026-12-16T02:00:00Z'), { month: 1, day: 1 }),
+    ).toBe(2026);
+  });
+});
+
+describe('counterPeriodKey', () => {
+  it('a yearly counter with a start day takes the numbering year', () => {
+    expect(
+      counterPeriodKey(
+        { resetPeriod: 'YEARLY', yearStartsOn: { month: 12, day: 15 } },
+        new Date('2026-12-16T02:00:00Z'),
+      ),
+    ).toBe('2027');
+  });
+
+  it('a yearly counter without one keeps the calendar year', () => {
+    expect(
+      counterPeriodKey(
+        { resetPeriod: 'YEARLY' },
+        new Date('2026-12-16T02:00:00Z'),
+      ),
+    ).toBe('2026');
+  });
+
+  it('the start day means nothing to the other periods', () => {
+    const at = new Date('2026-12-16T02:00:00Z');
+    const yearStartsOn = { month: 12, day: 15 };
+    expect(counterPeriodKey({ resetPeriod: 'MONTHLY', yearStartsOn }, at)).toBe(
+      '2026-12',
+    );
+    expect(counterPeriodKey({ resetPeriod: 'NEVER', yearStartsOn }, at)).toBe(
+      'global',
+    );
+  });
+});
+
+describe('isValidYearStart', () => {
+  it('takes a day that exists in every year', () => {
+    expect(isValidYearStart({ month: 12, day: 15 })).toBe(true);
+    expect(isValidYearStart({ month: 1, day: 1 })).toBe(true);
+    expect(isValidYearStart({ month: 2, day: 28 })).toBe(true);
+  });
+
+  it('refuses a day that some year has not, or not at all', () => {
+    expect(isValidYearStart({ month: 2, day: 29 })).toBe(false);
+    expect(isValidYearStart({ month: 2, day: 30 })).toBe(false);
+    expect(isValidYearStart({ month: 4, day: 31 })).toBe(false);
+    expect(isValidYearStart({ month: 13, day: 1 })).toBe(false);
+    expect(isValidYearStart({ month: 12, day: 0 })).toBe(false);
+    expect(isValidYearStart({ month: 1.5, day: 1 })).toBe(false);
+  });
+});
 
 describe('computePeriodKey', () => {
   const thu = new Date('2026-01-01T10:00:00Z'); // Thursday — ISO W01

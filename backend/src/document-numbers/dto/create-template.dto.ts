@@ -19,6 +19,7 @@ import {
   ValidationArguments,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { isValidYearStart } from '../period-key.util';
 
 const VALID_DOCUMENT_TYPES = [
   'INCIDENT',
@@ -48,7 +49,8 @@ function MinLessThanMax(validationOptions?: ValidationOptions) {
       validator: {
         validate(_: any, args: ValidationArguments) {
           const obj = args.object as CounterConfigDto;
-          return typeof obj.minValue === 'number' && typeof obj.maxValue === 'number'
+          return typeof obj.minValue === 'number' &&
+            typeof obj.maxValue === 'number'
             ? obj.minValue < obj.maxValue
             : true;
         },
@@ -59,10 +61,48 @@ function MinLessThanMax(validationOptions?: ValidationOptions) {
     });
 }
 
+/** A day of the year that exists every year (29/02 is refused), checked by `isValidYearStart`. */
+function IsYearStart(validationOptions?: ValidationOptions) {
+  return (object: object, propertyName: string) =>
+    registerDecorator({
+      name: 'IsYearStart',
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: {
+        validate(_: unknown, args: ValidationArguments) {
+          const obj = args.object as YearStartDto;
+          return isValidYearStart({ month: obj.month, day: obj.day });
+        },
+        defaultMessage() {
+          return 'yearStartsOn must be a day that exists every year (month 1-12, 29/02 refused)';
+        },
+      },
+    });
+}
+
+export class YearStartDto {
+  @IsInt()
+  month: number;
+
+  @IsInt()
+  @IsYearStart()
+  day: number;
+}
+
 export class CounterConfigDto {
   @IsString()
   @IsIn(VALID_RESET_PERIODS)
   resetPeriod: string;
+
+  /**
+   * YEARLY only: the day the numbering year begins (absent = 1 January). Declared here because the validation pipe
+   * refuses unknown keys: without it, saving a template from the admin screen would fail once the key is set.
+   */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => YearStartDto)
+  yearStartsOn?: YearStartDto;
 
   @IsInt()
   @Min(1)
@@ -126,7 +166,9 @@ function HasAtMostOneCounter(validationOptions?: ValidationOptions) {
 export class CreateTemplateDto {
   @IsString()
   @IsNotEmpty()
-  @Matches(/\S/, { message: 'name must contain at least one non-whitespace character' })
+  @Matches(/\S/, {
+    message: 'name must contain at least one non-whitespace character',
+  })
   name: string;
 
   @IsString()
