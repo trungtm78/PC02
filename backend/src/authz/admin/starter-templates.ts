@@ -92,13 +92,13 @@ export const STARTER_TEMPLATES = [
     code: 'STARTER_STAY_OFFICER',
     name: 'Sổ: cán bộ',
     description:
-      'Cán bộ quản lý hồ sơ trong Sổ Tạm đình chỉ và Sổ Đình chỉ: xem, thêm, sửa, phục hồi, ghi nhận rà soát trong cả tổ; chỉ xoá bản ghi của mình. Không nhập Excel, không sửa tay thời hiệu, không xuất Excel đầy đủ.',
+      'Cán bộ quản lý hồ sơ trong Sổ Tạm đình chỉ và Sổ Đình chỉ: xem, thêm, sửa, phục hồi, ghi nhận rà soát trong cả tổ; chỉ xoá bản ghi của mình. Không nhập Excel, không sửa tay thời hiệu, không xuất Excel đầy đủ. Mẫu chỉ gồm quyền của hai sổ và thay mẫu tổ đang dùng: tổ còn làm Đơn thư, Vụ việc, Vụ án thì sao chép mẫu đang dùng rồi thêm quyền sổ vào bản sao.',
   },
   {
     code: 'STARTER_STAY_LEADER',
     name: 'Sổ: tổ trưởng',
     description:
-      'Tổ trưởng trong Sổ Tạm đình chỉ và Sổ Đình chỉ: mọi thao tác của hai sổ trong cả tổ, gồm nhập Excel, sửa tay thời hiệu và xuất Excel đầy đủ.',
+      'Tổ trưởng trong Sổ Tạm đình chỉ và Sổ Đình chỉ: mọi thao tác của hai sổ trong cả tổ, gồm nhập Excel, sửa tay thời hiệu và xuất Excel đầy đủ. Mẫu chỉ gồm quyền của hai sổ và thay mẫu tổ đang dùng: tổ còn làm Đơn thư, Vụ việc, Vụ án thì sao chép mẫu đang dùng rồi thêm quyền sổ vào bản sao.',
   },
 ] as const;
 
