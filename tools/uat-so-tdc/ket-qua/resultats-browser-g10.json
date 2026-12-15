@@ -1,7 +1,7 @@
 {
- "at": "2026-12-14T21:49:26.560Z",
+ "at": "2026-12-15T08:46:23.342Z",
  "group": "g10",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_f3",
  "count": {
   "PASS": 3
  },
@@ -16,7 +16,7 @@
      "status": "PASS"
     },
     {
-     "name": "the preview is complete within 20 seconds (took 12.7 s)",
+     "name": "the preview is complete within 20 seconds (took 10.1 s)",
      "status": "PASS"
     },
     {
@@ -28,7 +28,7 @@
      "status": "PASS"
     },
     {
-     "name": "the confirmation is complete within 30 seconds (took 14.7 s)",
+     "name": "the confirmation is complete within 30 seconds (took 18.0 s)",
      "status": "PASS"
     },
     {
@@ -45,7 +45,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T18:50:22.693Z"
+   "at": "2026-12-15T08:42:18.015Z"
   },
   {
    "id": "SDC-10-07",
@@ -109,7 +109,7 @@
      "status": "PASS"
     },
     {
-     "name": "15 pages are walked through without the browser hanging (15 pages, 19 s)",
+     "name": "15 pages are walked through without the browser hanging (15 pages, 29 s)",
      "status": "PASS"
     },
     {
@@ -140,7 +140,7 @@
    "notes": [
     "the full content is not in a tooltip of the row; the form shows it whole"
    ],
-   "at": "2026-12-14T21:49:26.253Z"
+   "at": "2026-12-15T08:15:29.856Z"
   },
   {
    "id": "SDC-10-09",
@@ -193,7 +193,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T18:49:41.139Z"
+   "at": "2026-12-15T08:15:32.379Z"
   }
  ]
 }

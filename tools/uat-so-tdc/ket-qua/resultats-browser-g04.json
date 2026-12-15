@@ -1,10 +1,10 @@
 {
- "at": "2026-12-15T01:56:23.230Z",
+ "at": "2026-12-15T09:07:52.411Z",
  "group": "g04",
- "database": "pc02_uat_so_tdc_ag3",
+ "database": "pc02_uat_so_tdc_f1",
  "count": {
-  "PASS (adapter)": 15,
-  "PASS": 9,
+  "PASS (adapter)": 14,
+  "PASS": 10,
   "NGHI SAI KỊCH BẢN": 2
  },
  "results": [
@@ -52,7 +52,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:12:01.760Z"
+   "at": "2026-12-15T08:50:55.466Z"
   },
   {
    "id": "SDC-04-02",
@@ -82,7 +82,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:12:24.410Z"
+   "at": "2026-12-15T08:51:05.343Z"
   },
   {
    "id": "SDC-04-03",
@@ -123,7 +123,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:12:59.853Z"
+   "at": "2026-12-15T08:51:29.832Z"
   },
   {
    "id": "SDC-04-04",
@@ -183,7 +183,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:49:12.621Z"
+   "at": "2026-12-15T08:51:58.006Z"
   },
   {
    "id": "SDC-04-05",
@@ -216,19 +216,19 @@
      "status": "PASS"
     },
     {
-     "name": "VV-0405Z-MZKC3: restored from the register",
+     "name": "VV-0405Z-942H1T: restored from the register",
      "status": "PASS"
     },
     {
-     "name": "VV-0405Z-MZKC3: the register wrote no deadline of its own (still H, not 09/01/2027)",
+     "name": "VV-0405Z-942H1T: the register wrote no deadline of its own (still H, not 09/01/2027)",
      "status": "PASS"
     },
     {
-     "name": "VV-0405Z-MZKC3: the running step is due 30/12/2026, later by the ten days stopped",
+     "name": "VV-0405Z-942H1T: the running step is due 30/12/2026, later by the ten days stopped",
      "status": "PASS"
     },
     {
-     "name": "VV-0405Z-MZKC3: and the processing screen of the incident reads 30/12/2026",
+     "name": "VV-0405Z-942H1T: and the processing screen of the incident reads 30/12/2026",
      "status": "PASS"
     },
     {
@@ -244,19 +244,19 @@
      "status": "PASS"
     },
     {
-     "name": "VV-0405Y-MZKC4: restored from the register",
+     "name": "VV-0405Y-942H1U: restored from the register",
      "status": "PASS"
     },
     {
-     "name": "VV-0405Y-MZKC4: the register wrote no deadline of its own (still H, not 09/01/2027)",
+     "name": "VV-0405Y-942H1U: the register wrote no deadline of its own (still H, not 09/01/2027)",
      "status": "PASS"
     },
     {
-     "name": "VV-0405Y-MZKC4: the running step is due 30/12/2026, later by the ten days stopped",
+     "name": "VV-0405Y-942H1U: the running step is due 30/12/2026, later by the ten days stopped",
      "status": "PASS"
     },
     {
-     "name": "VV-0405Y-MZKC4: and the processing screen of the incident reads 30/12/2026",
+     "name": "VV-0405Y-942H1U: and the processing screen of the incident reads 30/12/2026",
      "status": "PASS"
     },
     {
@@ -270,7 +270,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T01:56:21.566Z"
+   "at": "2026-12-15T08:55:50.683Z"
   },
   {
    "id": "SDC-04-06",
@@ -331,7 +331,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:15:16.431Z"
+   "at": "2026-12-15T08:56:10.047Z"
   },
   {
    "id": "SDC-04-07",
@@ -357,7 +357,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:15:31.143Z"
+   "at": "2026-12-15T08:56:22.766Z"
   },
   {
    "id": "SDC-04-08",
@@ -391,7 +391,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:33:53.221Z"
+   "at": "2026-12-15T08:56:45.976Z"
   },
   {
    "id": "SDC-04-09",
@@ -425,13 +425,12 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:34:55.965Z"
+   "at": "2026-12-15T08:57:18.599Z"
   },
   {
    "id": "SDC-04-10",
    "title": "Hành động phục hồi được thực thi: Vụ án về Đang điều tra giai đoạn phục hồi, bản ghi \"Đã phục hồi\"",
-   "status": "PASS (adapter)",
-   "adapter": "the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than \"the action opens\"",
+   "status": "PASS",
    "checks": [
     {
      "name": "tt1 approves and executes",
@@ -459,7 +458,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:50:15.691Z"
+   "at": "2026-12-15T08:57:40.765Z"
   },
   {
    "id": "SDC-04-11",
@@ -497,7 +496,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:35:47.482Z"
+   "at": "2026-12-15T08:58:16.640Z"
   },
   {
    "id": "SDC-04-12",
@@ -551,7 +550,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:52:48.684Z"
+   "at": "2026-12-15T08:58:39.455Z"
   },
   {
    "id": "SDC-04-13",
@@ -589,7 +588,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:53:16.121Z"
+   "at": "2026-12-15T08:59:06.564Z"
   },
   {
    "id": "SDC-04-14",
@@ -622,7 +621,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:12:31.343Z"
+   "at": "2026-12-15T08:59:23.545Z"
   },
   {
    "id": "SDC-04-15",
@@ -667,7 +666,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:13:02.170Z"
+   "at": "2026-12-15T08:59:51.803Z"
   },
   {
    "id": "SDC-04-16",
@@ -701,7 +700,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:51:38.187Z"
+   "at": "2026-12-15T09:00:06.672Z"
   },
   {
    "id": "SDC-04-17",
@@ -734,7 +733,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:13:12.420Z"
+   "at": "2026-12-15T09:00:18.160Z"
   },
   {
    "id": "SDC-04-18",
@@ -762,11 +761,11 @@
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00257 is \"Hết thời hiệu\"",
+     "name": "TDC-2026-00287 is \"Hết thời hiệu\"",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00258 is \"Hết thời hiệu\"",
+     "name": "TDC-2026-00288 is \"Hết thời hiệu\"",
      "status": "PASS"
     },
     {
@@ -775,7 +774,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:52:43.436Z"
+   "at": "2026-12-15T09:00:47.974Z"
   },
   {
    "id": "SDC-04-19",
@@ -844,7 +843,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:54:02.649Z"
+   "at": "2026-12-15T09:01:44.167Z"
   },
   {
    "id": "SDC-04-20",
@@ -852,11 +851,11 @@
    "status": "PASS",
    "checks": [
     {
-     "name": "TDC-1999-00005: recorded at once in the register",
+     "name": "TDC-1999-00004: recorded at once in the register",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00260: recorded at once in the register",
+     "name": "TDC-2026-00290: recorded at once in the register",
      "status": "PASS"
     },
     {
@@ -885,7 +884,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:54:22.713Z"
+   "at": "2026-12-15T09:02:10.026Z"
   },
   {
    "id": "SDC-04-21",
@@ -915,7 +914,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:13:22.374Z"
+   "at": "2026-12-15T09:02:22.048Z"
   },
   {
    "id": "SDC-04-22",
@@ -944,7 +943,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:44:34.968Z"
+   "at": "2026-12-15T09:02:36.070Z"
   },
   {
    "id": "SDC-04-23",
@@ -990,7 +989,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:54:51.080Z"
+   "at": "2026-12-15T09:02:50.707Z"
   },
   {
    "id": "SDC-04-24",
@@ -1040,7 +1039,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:13:38.325Z"
+   "at": "2026-12-15T09:03:11.183Z"
   },
   {
    "id": "SDC-04-25",
@@ -1078,7 +1077,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:56:52.821Z"
+   "at": "2026-12-15T09:03:40.125Z"
   },
   {
    "id": "SDC-04-27",
@@ -1120,7 +1119,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:46:23.299Z"
+   "at": "2026-12-15T09:07:45.029Z"
   }
  ]
 }

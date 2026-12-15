@@ -1,7 +1,7 @@
 {
- "at": "2026-12-14T22:55:28.602Z",
+ "at": "2026-12-15T08:46:23.331Z",
  "group": "g09",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_f3",
  "count": {
   "PASS (adapter)": 4,
   "PASS": 2
@@ -18,7 +18,7 @@
      "status": "PASS"
     },
     {
-     "name": "step 2: with \"Nguồn = Dữ liệu cũ\" the INCIDENT tab counts the 27 loaded entries",
+     "name": "step 2: with \"Nguồn = Dữ liệu cũ\" the INCIDENT tab counts the 33 loaded entries",
      "status": "PASS"
     },
     {
@@ -26,7 +26,7 @@
      "status": "PASS"
     },
     {
-     "name": "step 3: each of the 169 suspended records has exactly one entry in force",
+     "name": "step 3: each of the 171 suspended records has exactly one entry in force",
      "status": "PASS"
     },
     {
@@ -34,43 +34,43 @@
      "status": "PASS"
     },
     {
-     "name": "step 4: the entry of VV-N2-AD851-1 shows its code, unit, officer, decision number and day as on the record",
+     "name": "step 4: the entry of VV-N2-945DL-1 shows its code, unit, officer, decision number and day as on the record",
      "status": "PASS"
     },
     {
-     "name": "step 4: the code of VV-N2-AD851-1 takes the year 2025 of the decision day",
+     "name": "step 4: the code of VV-N2-945DL-1 takes the year 2025 of the decision day",
      "status": "PASS"
     },
     {
-     "name": "step 4: the entry of VV-N2-AD851-2 shows its code, unit, officer, decision number and day as on the record",
+     "name": "step 4: the entry of VV-N2-945DL-2 shows its code, unit, officer, decision number and day as on the record",
      "status": "PASS"
     },
     {
-     "name": "step 4: the code of VV-N2-AD851-2 takes the year 2025 of the decision day",
+     "name": "step 4: the code of VV-N2-945DL-2 takes the year 2025 of the decision day",
      "status": "PASS"
     },
     {
-     "name": "step 4: the entry of VV-N2-AD851-17 shows its code, unit, officer as on the record",
+     "name": "step 4: the entry of VV-N2-945DL-17 shows its code, unit, officer as on the record",
      "status": "PASS"
     },
     {
-     "name": "step 4: the code of VV-N2-AD851-17 takes the year 2026 of the creation of the entry",
+     "name": "step 4: the code of VV-N2-945DL-17 takes the year 2026 of the creation of the entry",
      "status": "PASS"
     },
     {
-     "name": "step 4: the entry of VA-N2-AD851-1 shows its code, unit, officer, decision number and day as on the record",
+     "name": "step 4: the entry of VA-N2-945DL-1 shows its code, unit, officer, decision number and day as on the record",
      "status": "PASS"
     },
     {
-     "name": "step 4: the code of VA-N2-AD851-1 takes the year 2025 of the decision day",
+     "name": "step 4: the code of VA-N2-945DL-1 takes the year 2025 of the decision day",
      "status": "PASS"
     },
     {
-     "name": "step 4: the entry of VA-N2-AD851-2 shows its code, unit, officer, decision number and day as on the record",
+     "name": "step 4: the entry of VA-N2-945DL-2 shows its code, unit, officer, decision number and day as on the record",
      "status": "PASS"
     },
     {
-     "name": "step 4: the code of VA-N2-AD851-2 takes the year 2025 of the decision day",
+     "name": "step 4: the code of VA-N2-945DL-2 takes the year 2025 of the decision day",
      "status": "PASS"
     },
     {
@@ -95,9 +95,9 @@
     }
    ],
    "notes": [
-    "the run wrote 41 entries (batch cmxicaem90000q0m7uipkmlhh)"
+    "the run wrote 34 entries (batch cmxicqmc80000k4m772ldrp5x)"
    ],
-   "at": "2026-12-14T22:55:12.645Z"
+   "at": "2026-12-15T08:39:40.313Z"
   },
   {
    "id": "SDC-09-04",
@@ -138,23 +138,23 @@
      "status": "PASS"
     },
     {
-     "name": "step 3: the entry TDC-2026-00901 outside the batch is still listed",
+     "name": "step 3: the entry TDC-2026-00811 outside the batch is still listed",
      "status": "PASS"
     },
     {
-     "name": "step 3: the entry TDC-2026-00902 outside the batch is still listed",
+     "name": "step 3: the entry TDC-2026-00812 outside the batch is still listed",
      "status": "PASS"
     },
     {
-     "name": "step 3: the entry TDC-2026-00903 outside the batch is still listed",
+     "name": "step 3: the entry TDC-2026-00813 outside the batch is still listed",
      "status": "PASS"
     },
     {
-     "name": "step 3: nothing of VV-N4-FVIK4-1 is left under \"Dữ liệu cũ\"",
+     "name": "step 3: nothing of VV-N4-945DM-1 is left under \"Dữ liệu cũ\"",
      "status": "PASS"
     },
     {
-     "name": "step 3: nothing of VV-N4-FVIK4-2 is left under \"Dữ liệu cũ\"",
+     "name": "step 3: nothing of VV-N4-945DM-2 is left under \"Dữ liệu cũ\"",
      "status": "PASS"
     },
     {
@@ -171,7 +171,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:06:27.121Z"
+   "at": "2026-12-15T08:40:22.139Z"
   },
   {
    "id": "SDC-09-05",
@@ -208,7 +208,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:00:25.687Z"
+   "at": "2026-12-15T08:12:44.819Z"
   },
   {
    "id": "SDC-09-06",
@@ -232,15 +232,15 @@
      "status": "PASS"
     },
     {
-     "name": "tt1 does not find TDC-2026-00894 by its code",
+     "name": "tt1 does not find TDC-2026-00192 by its code",
      "status": "PASS"
     },
     {
-     "name": "tt1 does not find TDC-2026-00895 by its code",
+     "name": "tt1 does not find TDC-2026-00193 by its code",
      "status": "PASS"
     },
     {
-     "name": "tt1 does not find TDC-2026-00896 by its code",
+     "name": "tt1 does not find TDC-2026-00194 by its code",
      "status": "PASS"
     },
     {
@@ -257,7 +257,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:01:05.044Z"
+   "at": "2026-12-15T08:13:49.756Z"
   },
   {
    "id": "SDC-09-07",
@@ -295,7 +295,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:07:07.456Z"
+   "at": "2026-12-15T08:40:56.898Z"
   },
   {
    "id": "SDC-09-08",
@@ -345,7 +345,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:07:35.252Z"
+   "at": "2026-12-15T08:41:40.072Z"
   }
  ]
 }
