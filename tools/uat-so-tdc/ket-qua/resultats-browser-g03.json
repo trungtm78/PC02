@@ -1,7 +1,7 @@
 {
- "at": "2026-12-15T00:41:44.207Z",
+ "at": "2026-12-15T09:34:56.611Z",
  "group": "g03",
- "database": "pc02_uat_so_tdc_ui4",
+ "database": "pc02_uat_so_tdc_ag2",
  "count": {
   "PASS (adapter)": 13,
   "PASS": 11,
@@ -79,7 +79,7 @@
     "the entry does not say where it came from: \"Nguồn\" can only be read through the list filter",
     "the incident list shows the current month by default: VV-XM-1 (received 02/02/2026) is not on screen until the period is widened"
    ],
-   "at": "2026-12-14T17:33:33.556Z"
+   "at": "2026-12-15T08:32:51.304Z"
   },
   {
    "id": "SDC-03-02",
@@ -124,7 +124,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T17:22:20.805Z"
+   "at": "2026-12-15T08:33:23.097Z"
   },
   {
    "id": "SDC-03-04",
@@ -173,7 +173,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T16:57:39.857Z"
+   "at": "2026-12-15T08:33:31.356Z"
   },
   {
    "id": "SDC-03-05",
@@ -259,7 +259,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T17:22:33.803Z"
+   "at": "2026-12-15T08:33:49.366Z"
   },
   {
    "id": "SDC-03-06",
@@ -275,7 +275,7 @@
      "status": "PASS"
     },
     {
-     "name": "the incident form has the band \"Đang tạm đình chỉ, bản ghi sổ TDC-2026-00187\"",
+     "name": "the incident form has the band \"Đang tạm đình chỉ, bản ghi sổ TDC-2026-00240\"",
      "status": "PASS"
     },
     {
@@ -292,7 +292,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T16:58:21.690Z"
+   "at": "2026-12-15T08:34:06.932Z"
   },
   {
    "id": "SDC-03-07",
@@ -322,7 +322,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T16:58:48.645Z"
+   "at": "2026-12-15T08:34:29.276Z"
   },
   {
    "id": "SDC-03-08",
@@ -344,7 +344,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:54:07.693Z"
+   "at": "2026-12-15T08:34:45.826Z"
   },
   {
    "id": "SDC-03-09",
@@ -377,7 +377,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T16:59:15.089Z"
+   "at": "2026-12-15T08:35:07.485Z"
   },
   {
    "id": "SDC-03-10",
@@ -422,7 +422,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T16:59:51.910Z"
+   "at": "2026-12-15T08:35:33.587Z"
   },
   {
    "id": "SDC-03-11",
@@ -470,7 +470,7 @@
    "notes": [
     "a case taken over by governance has no \"Tạm đình chỉ\" button on its page: the person has to open its legal actions tab and choose the action there"
    ],
-   "at": "2026-12-14T20:08:59.095Z"
+   "at": "2026-12-15T08:36:04.231Z"
   },
   {
    "id": "SDC-03-12",
@@ -531,7 +531,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:03:24.678Z"
+   "at": "2026-12-15T08:37:03.910Z"
   },
   {
    "id": "SDC-03-13",
@@ -557,7 +557,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T17:37:37.525Z"
+   "at": "2026-12-15T08:37:28.063Z"
   },
   {
    "id": "SDC-03-14",
@@ -578,7 +578,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:34:46.485Z"
+   "at": "2026-12-15T08:37:55.736Z"
   },
   {
    "id": "SDC-03-15",
@@ -632,7 +632,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T18:03:07.018Z"
+   "at": "2026-12-15T08:38:48.146Z"
   },
   {
    "id": "SDC-03-16",
@@ -661,7 +661,7 @@
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00185: \"Trạng thái trước: Đang điều tra\"",
+     "name": "TDC-2026-00184: \"Trạng thái trước: Đang điều tra\"",
      "status": "PASS"
     },
     {
@@ -686,7 +686,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:05:01.203Z"
+   "at": "2026-12-15T09:27:40.944Z"
   },
   {
    "id": "SDC-03-17",
@@ -731,7 +731,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T17:22:59.162Z"
+   "at": "2026-12-15T08:43:08.901Z"
   },
   {
    "id": "SDC-03-18",
@@ -777,7 +777,7 @@
    "notes": [
     "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
    ],
-   "at": "2026-12-14T23:58:54.101Z"
+   "at": "2026-12-15T08:43:27.009Z"
   },
   {
    "id": "SDC-03-19",
@@ -822,7 +822,7 @@
    "notes": [
     "no tab of the case form says how many times the case was suspended; only the register entry says \"Lần thứ N\""
    ],
-   "at": "2026-12-14T19:11:49.694Z"
+   "at": "2026-12-15T08:44:20.199Z"
   },
   {
    "id": "SDC-03-20",
@@ -867,7 +867,7 @@
    "notes": [
     "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
    ],
-   "at": "2026-12-14T17:23:26.432Z"
+   "at": "2026-12-15T08:44:43.675Z"
   },
   {
    "id": "SDC-03-21",
@@ -895,7 +895,7 @@
    "notes": [
     "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
    ],
-   "at": "2026-12-14T17:23:39.140Z"
+   "at": "2026-12-15T08:44:59.941Z"
   },
   {
    "id": "SDC-03-22",
@@ -913,7 +913,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:37:10.165Z"
+   "at": "2026-12-15T08:45:07.624Z"
   },
   {
    "id": "SDC-03-23",
@@ -966,7 +966,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T19:21:50.254Z"
+   "at": "2026-12-15T09:06:35.797Z"
   },
   {
    "id": "SDC-03-24",
@@ -1006,7 +1006,7 @@
    "notes": [
     "the page of the entry does not say it is missing information: only the filter of the list shows the flag"
    ],
-   "at": "2026-12-14T20:06:05.708Z"
+   "at": "2026-12-15T08:45:50.941Z"
   },
   {
    "id": "SDC-03-25",
@@ -1049,7 +1049,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T18:10:44.561Z"
+   "at": "2026-12-15T08:46:11.401Z"
   },
   {
    "id": "SDC-03-26",
@@ -1099,7 +1099,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:06:18.099Z"
+   "at": "2026-12-15T08:46:21.185Z"
   },
   {
    "id": "SDC-03-27",
@@ -1173,7 +1173,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T19:48:46.695Z"
+   "at": "2026-12-15T09:07:14.262Z"
   },
   {
    "id": "SDC-03-28",
@@ -1279,7 +1279,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:07:12.999Z"
+   "at": "2026-12-15T09:34:55.682Z"
   },
   {
    "id": "SDC-03-29",
@@ -1304,7 +1304,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T19:19:34.164Z"
+   "at": "2026-12-15T08:47:47.604Z"
   },
   {
    "id": "SDC-03-30",
@@ -1345,7 +1345,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T17:02:43.565Z"
+   "at": "2026-12-15T08:50:30.559Z"
   }
  ]
 }

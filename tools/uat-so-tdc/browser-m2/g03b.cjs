@@ -124,6 +124,9 @@ async function stayDialog(ctx, page, caseId, button, { number, date, suspension 
   if (suspension) {
     await B.pickFirstReason(ctx, page, 'stay-case-reasons');
     await ui.tid(page, 'stay-case-basis').fill('điểm a khoản 1 Điều 229 BLTTHS');
+  } else {
+    // The discontinuation dialog asks its own required ground ("Căn cứ đình chỉ"), in the same cell as the suspension basis.
+    await ui.tid(page, 'stay-case-basis').fill('khoản 1 Điều 230 BLTTHS');
   }
   await ui.tid(page, 'btn-stay-case-save').click();
   await ui.shows(ui.tid(page, 'stay-case-done'));

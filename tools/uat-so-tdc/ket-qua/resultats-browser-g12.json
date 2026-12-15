@@ -1,5 +1,5 @@
 {
- "at": "2026-12-15T00:55:12.104Z",
+ "at": "2026-12-15T09:39:08.819Z",
  "group": "g12",
  "database": "pc02_uat_so_tdc_ag2",
  "count": {
@@ -131,7 +131,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:52:59.578Z"
+   "at": "2026-12-15T08:20:06.906Z"
   },
   {
    "id": "SDC-12-02",
@@ -225,7 +225,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:53:33.560Z"
+   "at": "2026-12-15T08:21:45.686Z"
   },
   {
    "id": "SDC-12-03",
@@ -282,7 +282,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:48:29.494Z"
+   "at": "2026-12-15T08:22:12.358Z"
   },
   {
    "id": "SDC-12-04",
@@ -344,7 +344,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:50:02.653Z"
+   "at": "2026-12-15T08:23:48.095Z"
   },
   {
    "id": "SDC-12-05",
@@ -469,7 +469,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:55:10.443Z"
+   "at": "2026-12-15T08:45:07.055Z"
   },
   {
    "id": "SDC-12-06",
@@ -507,6 +507,10 @@
     },
     {
      "name": "step 5: typing \"muon\" offers \"Đang cho mượn\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: before saving, the screen names what the team loses, and the register rights are not among them",
      "status": "PASS"
     },
     {
@@ -548,12 +552,14 @@
     {
      "name": "step 10: kq sees the menu group with its two entries",
      "status": "PASS"
+    },
+    {
+     "name": "step 10: the register of T10 is empty and says \"chưa có bản ghi\"",
+     "status": "PASS"
     }
    ],
-   "notes": [
-    "T10 already holds 3 entries of earlier scenarios in this run database: the empty state was not looked at"
-   ],
-   "at": "2026-12-14T21:59:57.625Z"
+   "notes": [],
+   "at": "2026-12-15T09:39:07.794Z"
   }
  ]
 }

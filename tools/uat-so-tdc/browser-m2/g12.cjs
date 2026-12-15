@@ -779,8 +779,12 @@ const SCENARIOS = {
         await ui.goList(qt, 'tdc');
         const soon = digits(await ui.textOf(qt.getByTestId('stay-card-expiringSoon')));
         await qt.getByTestId('stay-card-expiringSoon').click();
+        // The list is read only after the card is the chosen filter and the list drawn for it is not busy.
+        await qt.waitForFunction(() => document.querySelector('[data-testid="stay-card-expiringSoon"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 30000 });
+        await qt.waitForTimeout(250);
         await ui.listReady(qt);
-        s.check('step 3: the card agrees with the list it opens', (await ui.total(qt)) === soon, [soon, await ui.total(qt)]);
+        const opened = await ui.total(qt);
+        s.check('step 3: the card agrees with the list it opens', opened === soon, [soon, opened]);
 
         await qt.goto(`${ui.WEB}/danh-muc`);
         await qt.getByTestId('directories-page').waitFor({ timeout: 90000 });
@@ -815,6 +819,14 @@ const SCENARIOS = {
         await qt.getByTestId('team-member-template').selectOption({ label: 'Sổ: cán bộ' });
         await qt.getByTestId('team-reason').fill('UAT hành trình sáu: gán mẫu cho tổ 10');
         await qt.getByTestId('team-save').click();
+        // A team takes one template per role and the new one replaces the old (decision QĐ-16), so the screen first says what the
+        // team loses and nothing is written until it is confirmed. The administrator of this journey confirms knowingly: the
+        // lines the confirmation shows are read and checked, the register rights are not among what is lost, then it is confirmed.
+        const lossConfirm = qt.getByTestId('loss-confirm');
+        await ui.shows(lossConfirm, 60000);
+        const lossLines = (await qt.locator('[data-testid^="loss-permission-"]').allInnerTexts()).map(ui.clean);
+        s.check('step 6: before saving, the screen names what the team loses, and the register rights are not among them', lossLines.length > 0 && !lossLines.some((l) => /Sổ|đình chỉ/i.test(l)), lossLines);
+        await lossConfirm.click();
         await qt.settle(1500);
         const saved = await ui.bodyText(qt);
         s.check('step 6: the screen says the template is given', (await configOf())?.mode === 'EXPLICIT' && /Đã (lưu|gán|cập nhật|áp dụng)/.test(saved), saved.slice(-500));
