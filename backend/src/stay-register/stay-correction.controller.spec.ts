@@ -48,7 +48,7 @@ describe('StayCorrectionController: "Huỷ ghi nhận hết thời hiệu"', () 
 
       const answered = await controller.undoExpiry(
         'e-1',
-        { expectedUpdatedAt: new Date(), reason: 'recorded by mistake' },
+        { expectedUpdatedAt: new Date().toISOString(), reason: 'recorded by mistake' },
         { id: 'u-1' },
         { dataScope: null, headers: {} } as unknown as ScopedRequest,
       );
