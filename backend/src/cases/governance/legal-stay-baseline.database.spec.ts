@@ -3136,7 +3136,9 @@ run(
           return (await pendingActionsOf(scratch.db, [entry])).get(entry.id);
         };
 
-        it('is a REVIEW_EXPIRY drafted by its author under the published rule, with the decision typed; filed and executed it records the expiry on the entry', async () => {
+        it('is a REVIEW_EXPIRY drafted by its author under the rule published last, with the decision typed; filed and executed it records the expiry on the entry', async () => {
+          // Older published versions stay in force beside it: the draft takes the one published last, not any of them.
+          const latest = await publishRule(`${tag}-latest`, [...USED]);
           const { caseId, documentId } = await fixture(
             'DANG_DIEU_TRA',
             'INITIAL',
@@ -3173,7 +3175,7 @@ run(
             actionCode: 'REVIEW_EXPIRY',
             status: 'DRAFT',
             authorId: id.author,
-            ruleVersionId: ruleId,
+            ruleVersionId: latest,
           });
           expect(await waitingOf(caseId)).toBeUndefined();
           await submit(caseId, drafted.id);

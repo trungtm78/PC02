@@ -175,7 +175,12 @@ export class LegalWorkflowService {
           effectiveFrom: { lte: date },
           OR: [{ effectiveTo: null }, { effectiveTo: { gt: date } }],
         },
-        orderBy: { revision: 'desc' },
+        // The one published last comes first: it is what a draft made for a person takes. `revision` counts the edits of
+        // one version and says nothing about which of two versions is newer.
+        orderBy: [
+          { publishedAt: { sort: 'desc', nulls: 'last' } },
+          { id: 'desc' },
+        ],
       }),
     ]);
     let writable = true;
