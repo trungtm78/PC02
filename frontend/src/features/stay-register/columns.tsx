@@ -16,6 +16,7 @@ import { CAP_DO_TOI_PHAM_LABEL } from '@/shared/enums/status-labels';
 import { AccusedCountCell } from './components/AccusedCountCell';
 import { LimitationCell } from './components/LimitationCell';
 import { STAY_PATHS } from './menu';
+import { pendingActionLabel } from './pendingActionLabel';
 import type { StayListItem } from './types';
 import { unitName } from './unitName';
 
@@ -202,6 +203,11 @@ function stayColumns(register: StayRegisterKind, recordKind: StayRecordKind): Co
     column('status', '9rem', { sortKey: 'status', timKiem: 'trangThai' }, (r) => (
       <div className="flex flex-col items-start gap-1">
         <span>{L.status[r.status]}</span>
+        {r.pendingAction && (
+          <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+            {pendingActionLabel(r.pendingAction)}
+          </span>
+        )}
         {r.divergesFromRecord && (
           <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
             {stayRegisterLifecycle.banner.flag}

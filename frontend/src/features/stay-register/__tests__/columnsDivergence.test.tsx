@@ -29,6 +29,26 @@ describe('the status cell of the registers', () => {
   });
 });
 
+// AC-35: until the legal action is executed the entry stays in force "kèm nhãn" that says what it waits for, on the list too.
+describe('the status cell of an entry whose legal action waits', () => {
+  const waiting = { actionCode: 'RESTORE_SUSPENDED', status: 'SUBMITTED' as const, requestId: 'req-1' };
+
+  it.each([
+    ['Sổ tạm đình chỉ, Vụ việc', suspensionColumns(StayRecordKind.INCIDENT)],
+    ['Sổ tạm đình chỉ, Vụ án', suspensionColumns(StayRecordKind.CASE)],
+    ['Sổ đình chỉ', discontinuationColumns()],
+  ])('says "Đang chờ duyệt" with the name of the action under the status (%s)', (_name, columns) => {
+    statusCell(columns, row({ pendingAction: waiting }));
+    expect(screen.getByText('Đang hiệu lực')).toBeInTheDocument();
+    expect(screen.getByText('Đang chờ duyệt: Phục hồi vụ án từ vụ án tạm đình chỉ')).toBeInTheDocument();
+  });
+
+  it('says nothing of an entry with no action waiting', () => {
+    statusCell(suspensionColumns(StayRecordKind.CASE), row({ pendingAction: null }));
+    expect(screen.queryByText(/Đang chờ duyệt/)).not.toBeInTheDocument();
+  });
+});
+
 // AC-54: the list itself says which entry is overdue for its review, beside "Rà soát gần nhất".
 describe('the latest review cell of the registers', () => {
   const reviewCell = (entry: StayListItem) =>

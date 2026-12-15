@@ -9,6 +9,7 @@ import { Hourglass } from 'lucide-react';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayEntryStatus, StayRegisterKind } from '@/shared/enums/generated';
 import type { StayEntry, StayPendingAction } from '../types';
+import { pendingActionLabel } from '../pendingActionLabel';
 import { legalActionAddress } from './legalActionAddress';
 
 const T = L.pending;
@@ -16,11 +17,10 @@ const BOX = 'flex flex-wrap items-center gap-3 rounded-lg border border-amber-20
 
 /** "Đang chờ duyệt: <action name>", with the way to the request. `caseId` is `null` where the page cannot link to it. */
 export function PendingActionNotice({ pending, caseId }: { pending: StayPendingAction; caseId: string | null }) {
-  const name = T.actionNames[pending.actionCode] ?? pending.actionCode;
   return (
     <div data-testid="pending-action" role="status" className={BOX}>
       <Hourglass className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-      <p className="flex-1 font-medium">{T.label(name)}</p>
+      <p className="flex-1 font-medium">{pendingActionLabel(pending)}</p>
       {caseId && (
         <Link data-testid="pending-action-open" className="font-medium text-blue-700 hover:underline" to={legalActionAddress(caseId, pending.requestId)}>
           {T.openAction}
