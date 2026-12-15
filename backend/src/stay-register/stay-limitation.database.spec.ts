@@ -1937,17 +1937,21 @@ run(
           limitationAdjustReason: REASON,
         });
         expect(await bothEnds(entry.id)).toEqual({ entry: null, record: null });
+        // The three rows are written in one transaction and share `changedAt`, so the database returns them in any
+        // order (seen red on CI 16/12/2026): the oracle is the set of rows, compared sorted by cell.
+        const byField = (a: unknown[], b: unknown[]) =>
+          String(a[0]).localeCompare(String(b[0]));
         expect(
-          (await limitationRows(entry.id)).map((r) => [
-            r.field,
-            r.oldValue,
-            r.newValue,
-          ]),
-        ).toEqual([
-          ['limitationEndsOn', computed, null],
-          ['limitationMode', 'BY_OCCURRENCE', 'NOT_APPLICABLE'],
-          ['limitationAdjustReason', null, REASON],
-        ]);
+          (await limitationRows(entry.id))
+            .map((r) => [r.field, r.oldValue, r.newValue])
+            .sort(byField),
+        ).toEqual(
+          [
+            ['limitationEndsOn', computed, null],
+            ['limitationMode', 'BY_OCCURRENCE', 'NOT_APPLICABLE'],
+            ['limitationAdjustReason', null, REASON],
+          ].sort(byField),
+        );
 
         await editIncident(incidentId, {
           capDoToiPham: CapDoToiPham.IT_NGHIEM_TRONG,
