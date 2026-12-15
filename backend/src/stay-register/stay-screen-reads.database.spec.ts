@@ -425,10 +425,12 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
       await get('officer', `${CHOICES}?register=OTHER`).expect(400);
     });
 
-    it('is not there while the registers are switched off, as their other routes', async () => {
+    // The form of a legal action on a case offers these lists, and a record is suspended whether or not the register is
+    // switched on (BR-26): unlike the routes of the register's screens, this one does not go away (AC-81).
+    it('is still there while the registers are switched off', async () => {
       switchedOn = false;
       try {
-        await get('officer', `${CHOICES}?register=SUSPENSION`).expect(404);
+        await get('officer', `${CHOICES}?register=SUSPENSION`).expect(200);
       } finally {
         switchedOn = true;
       }

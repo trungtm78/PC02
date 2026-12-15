@@ -5,14 +5,22 @@ import {
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
-import { BadRequestException, RequestMethod } from '@nestjs/common';
+import {
+  BadRequestException,
+  RequestMethod,
+  type ExecutionContext,
+  type INestApplication,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types';
 import { ANY_PERMISSIONS_KEY } from '../auth/decorators/permissions.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { FEATURE_FLAG_KEY } from '../feature-flags/decorators/feature-flag.decorator';
-import { FeatureFlagGuard } from '../feature-flags/guards/feature-flag.guard';
-import type { PrismaService } from '../prisma/prisma.service';
-import type { StayLimitationService } from './stay-limitation.service';
+import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { StayLimitationService } from './stay-limitation.service';
 import {
   previousManualLimitationFor,
   recordOfQuery,
@@ -34,16 +42,17 @@ const handler = Object.getOwnPropertyDescriptor(
 )!.value as object;
 
 describe('StayLimitationPreviewController: what the route declares', () => {
-  it('sits at stay-register/limitation, behind sign-in, the feature switch and the permission guard', () => {
+  // The dialog that suspends an incident asks both routes and does not depend on the switch (SPEC L1, AC-81).
+  it('sits at stay-register/limitation, behind sign-in and the permission guard, not behind the switch', () => {
     expect(
       Reflect.getMetadata(PATH_METADATA, StayLimitationPreviewController),
     ).toBe('stay-register/limitation');
     expect(
       Reflect.getMetadata(GUARDS_METADATA, StayLimitationPreviewController),
-    ).toEqual([JwtAuthGuard, FeatureFlagGuard, PermissionsGuard]);
+    ).toEqual([JwtAuthGuard, PermissionsGuard]);
     expect(
       Reflect.getMetadata(FEATURE_FLAG_KEY, StayLimitationPreviewController),
-    ).toBe('stay-register');
+    ).toBeUndefined();
   });
 
   it('is POST preview, answers 200, and asks one of the rights that lead to a screen showing the date', () => {
@@ -163,5 +172,68 @@ describe('StayLimitationPreviewController: the limitation set by hand the time b
     expect(() => recordOfQuery({ incidentId: 'a', caseId: 'b' })).toThrow(
       BadRequestException,
     );
+  });
+});
+
+describe('StayLimitationPreviewController over HTTP, the switch of the register OFF (AC-81, SPEC L1)', () => {
+  let app: INestApplication;
+  const signedIn = {
+    canActivate: (context: ExecutionContext) => {
+      context.switchToHttp().getRequest<{ user: unknown }>().user = {
+        id: 'u1',
+      };
+      return true;
+    },
+  };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [StayLimitationPreviewController],
+      providers: [
+        {
+          provide: StayLimitationService,
+          useValue: {
+            previewLimitation: () => Promise.resolve({ status: 'COMPUTED' }),
+          },
+        },
+        { provide: PrismaService, useValue: {} },
+        {
+          provide: FeatureFlagsService,
+          useValue: { isEnabled: () => Promise.resolve(false) },
+        },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(signedIn)
+      .overrideGuard(PermissionsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = module.createNestApplication();
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it('answers the preview of the date', async () => {
+    const res = await request(app.getHttpServer() as App)
+      .post('/stay-register/limitation/preview')
+      .send({});
+    expect([res.status, res.body as unknown]).toEqual([
+      200,
+      { status: 'COMPUTED' },
+    ]);
+  });
+
+  it('answers the hint of the limitation set by hand before', async () => {
+    jest.mocked(previousManualLimitationFor).mockResolvedValueOnce(null);
+    const res = await request(app.getHttpServer() as App).get(
+      '/stay-register/limitation/previous-manual?register=SUSPENSION&incidentId=i1',
+    );
+    expect([res.status, res.body as unknown]).toEqual([
+      200,
+      { previousManualLimitation: null },
+    ]);
   });
 });

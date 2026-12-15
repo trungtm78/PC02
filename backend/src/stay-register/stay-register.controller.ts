@@ -619,11 +619,11 @@ export class StayRegisterController {
 /**
  * The units and officers the pickers of a register offer (the form of an entry and the filter panel of the list), at
  * `stay-register/choices`: a controller of its own, the entries' routes all sitting under `stay-register/entries`.
- * Behind the same switch, under the `read` of the register named.
+ * NOT behind the switch of the register: the form of a legal action on a case offers the same units and officers, and a
+ * record is suspended whether or not the register is switched on (BR-26, AC-81). Under the `read` of the register named.
  */
 @Controller('stay-register/choices')
-@UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
-@FeatureFlag('stay-register')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class StayChoicesController {
   private readonly governance: CaseGovernanceService;
 
@@ -712,11 +712,11 @@ export class StaySettingsController {
  * `stay-register/limitation`: a controller of its own, the routes of the entries all sitting under
  * `stay-register/entries`. It computes and writes nothing, with the same rule the save uses (`computeLimitation`), so
  * the screen holds no second copy of it. Open to whoever reaches a screen that shows the date: a reader of either
- * register, or a person who edits the incident or the case the dialog is opened from.
+ * register, or a person who edits the incident or the case the dialog is opened from. NOT behind the switch of the
+ * register: the dialog that suspends a record does not depend on it (SPEC L1, AC-81).
  */
 @Controller('stay-register/limitation')
-@UseGuards(JwtAuthGuard, FeatureFlagGuard, PermissionsGuard)
-@FeatureFlag('stay-register')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class StayLimitationPreviewController {
   constructor(
     private readonly limitation: StayLimitationService,
