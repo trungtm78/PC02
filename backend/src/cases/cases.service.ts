@@ -3121,6 +3121,16 @@ export class CasesService {
         caseCode: committed.number,
         name: seed.name,
         status: suspended ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI,
+        // A discontinued case was resolved on the day of that decision; with no day stated none is made up.
+        ...(seed.decisionDate
+          ? machMocGiaiQuyet(
+              'case',
+              CaseStatus.TIEP_NHAN,
+              suspended ? CaseStatus.TAM_DINH_CHI : CaseStatus.DINH_CHI,
+              null,
+              seed.decisionDate,
+            )
+          : {}),
         caseProvenance: CaseProvenance.OTHER_LEGAL_SOURCE,
         createdById: actorId,
         moTaChiTiet: seed.description,
