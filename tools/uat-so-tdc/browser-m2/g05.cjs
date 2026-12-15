@@ -151,6 +151,16 @@ const SCENARIOS = {
       const sorter = (await header.locator('button').count()) ? header.locator('button').first() : header;
       await sorter.click();
       await ui.listReady(page);
+      // The header takes the new order a moment after the click: read at once on a loaded machine it still says "none",
+      // and a second click would then turn the first order into descending.
+      await header.evaluate(
+        (th) =>
+          new Promise((done) => {
+            const until = Date.now() + 8000;
+            const look = () => (th.getAttribute('aria-sort') === 'ascending' || Date.now() > until ? done(null) : setTimeout(look, 100));
+            look();
+          }),
+      );
       if ((await header.getAttribute('aria-sort')) !== 'ascending') {
         await sorter.click();
         await ui.listReady(page);

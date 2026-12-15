@@ -45,6 +45,8 @@ function layoutEntryOf(row, teamNames, officerNames) {
     crime: row.article ? { articleNo: row.article } : null,
     crimeAbbreviation: null,
     content: row.content,
+    // The two-date cell of the layout reads both days of the entry (`receivedOn` is in `LAYOUT_ENTRY_SELECT`).
+    receivedOn: day(row.receivedOn),
     occurredOn: day(row.occurredOn),
     severity: row.severity ?? null,
     assignmentDecisionNumber: null,

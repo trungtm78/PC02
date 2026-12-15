@@ -289,6 +289,9 @@ async function defaultOrder(s, ctx) {
   const page = await ctx.page('tt1');
   await openMenuGroup(ctx, page);
   await menuEntry(page, TITLES.tdc).first().click();
+  // The route is drawn a moment after the click: before it is, no loading marker exists for `listReady` to wait on.
+  await ui.shows(ui.tid(page, 'stay-search'), 90000);
+  await ui.shows(ui.rows(page).first(), 30000);
   await ui.listReady(page);
   const first = (await ui.table(page)).rows;
   const all = await ui.allRows(page);
