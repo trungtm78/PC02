@@ -36,15 +36,6 @@ import {
   type ListSortOrder,
 } from '../common/utils/list-sort.util';
 import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
-  /**
-   * The legal basis of the discontinuation this edit states (L2). No column of the case holds it: the entry of the
-   * discontinuation register this edit opens does. The stay dialog (`decisionTypedNow`) must state it.
-   */
-  @IsOptional()
-  @IsString()
-  @MaxLength(5000)
-  canCuDinhChiVuAn?: string;
-
 import { AuditService } from '../audit/audit.service';
 import {
   validateIncidentProsecution,
@@ -333,7 +324,7 @@ const DISCONTINUATION_BASIS_REQUIRED = 'Discontinuation basis required';
 /** A cell of the decision is missing: the register's code and the cell, for the screens to name it. */
 function missingDecisionCell(
   message: string,
-  field: 'decisionDate' | 'reasonCodes',
+  field: 'decisionDate' | 'reasonCodes' | 'legalBasisClause',
 ): BadRequestException {
   return new BadRequestException({
     message,
@@ -4707,6 +4698,10 @@ export class CasesService {
   /**
    * MỌI đối tượng chưa xoá của vụ án — CHỈ ĐỌC, cho form sửa hiện "đã có". KHÔNG giới hạn số dòng như GET /subjects
    * (tối đa 100): danh sách "đã có" mà thiếu người thì cán bộ nhập lại, sinh bản trùng (rà mã 19/09/2026).
+   *
+   * Whoever reads the case gets what the case detail already gives (name, type, birth date). Everything that identifies
+   * or locates a person is the subject record and needs `read:Subject`, as GET /subjects does; a caller without it is
+   * told so (`detailsWithheld`), so that no screen shows the missing cells as empty ones.
    */
   async getSubjectsDaCo(
     id: string,
@@ -4714,6 +4709,15 @@ export class CasesService {
     actorId?: string,
   ) {
     await this.kiemXemVuAn(id, dataScope, actorId);
+    const detailsWithheld = !(
+      actorId &&
+      (await this.governance.hasEntityPermission(
+        this.prisma,
+        actorId,
+        'Subject',
+        'read',
+      ))
+    );
     const data = await this.prisma.subject.findMany({
       where: { caseId: id, deletedAt: null },
       orderBy: { createdAt: 'asc' },
@@ -4734,7 +4738,7 @@ export class CasesService {
         }),
       },
     });
-    return { success: true, data };
+    return { success: true, data, detailsWithheld };
   }
 
   /**
@@ -4742,10 +4746,6 @@ export class CasesService {
    * thấy vật chứng đã có và không nhập lại (trước 19/09/2026 không nơi nào đọc được bảng `evidences`).
    */
   async getEvidences(
-   *
-   * Whoever reads the case gets what the case detail already gives (name, type, birth date). Everything that identifies
-   * or locates a person is the subject record and needs `read:Subject`, as GET /subjects does; a caller without it is
-   * told so (`detailsWithheld`), so that no screen shows the missing cells as empty ones.
     id: string,
     dataScope?: DataScope | null,
     actorId?: string,
@@ -4753,15 +4753,6 @@ export class CasesService {
     await this.kiemXemVuAn(id, dataScope, actorId);
     const data = await this.prisma.evidence.findMany({
       where: { caseId: id, deletedAt: null },
-    const detailsWithheld = !(
-      actorId &&
-      (await this.governance.hasEntityPermission(
-        this.prisma,
-        actorId,
-        'Subject',
-        'read',
-      ))
-    );
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
@@ -4778,7 +4769,7 @@ export class CasesService {
         warehouseReceipt: true,
       },
     });
-    return { success: true, data, detailsWithheld };
+    return { success: true, data };
   }
 
   // ─────────────────────────────────────────────

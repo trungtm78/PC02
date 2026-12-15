@@ -789,20 +789,6 @@ function filteredCells(query: StayListQuery): string[] {
 }
 
 /**
- * The order of the list, by the one rule of the list and of its export: the sorted column, nearest limitation date first
- * by default, empty values last, then by code. Entries that hide the sorted cell take no place in the order (their place
- * would tell the value): `behind` says there are such entries, `ahead` is the condition of the others; the others
- * follow, by code.
- */
-function listOrdering(
-  query: Pick<StayListQuery, 'sortBy' | 'sortOrder'>,
-  filter: StayCaseFilter,
-  where: Prisma.StayEntryWhereInput,
-) {
-  const orderBy = buildListOrderBy({
-    sortBy: query.sortBy,
-    sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
-/**
  * "All columns" also finds an entry by the code of the record it comes from: officers look a record up by its code. It
  * only widens the search, which is ANDed to the read policy, so an entry of a record the person may not read stays
  * hidden; a case code the field policy hides from the person matches nothing.
@@ -825,6 +811,20 @@ function bySourceCode(
   });
 }
 
+/**
+ * The order of the list, by the one rule of the list and of its export: the sorted column, nearest limitation date first
+ * by default, empty values last, then by code. Entries that hide the sorted cell take no place in the order (their place
+ * would tell the value): `behind` says there are such entries, `ahead` is the condition of the others; the others
+ * follow, by code.
+ */
+function listOrdering(
+  query: Pick<StayListQuery, 'sortBy' | 'sortOrder'>,
+  filter: StayCaseFilter,
+  where: Prisma.StayEntryWhereInput,
+) {
+  const orderBy = buildListOrderBy({
+    sortBy: query.sortBy,
+    sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
     allowed: STAY_SORT_FIELDS,
     defaultField: 'limitationEndsOn',
     nullableFields: NULLABLE_SORT_FIELDS,
@@ -1058,6 +1058,7 @@ export class StayEntryQueryService {
               AND: [entries, terms.length ? { OR: terms } : { id: { in: [] } }],
             };
           }),
+          ...bySourceCode(giaTri, filter),
         ],
       });
     }
@@ -1072,7 +1073,6 @@ export class StayEntryQueryService {
     readable: Prisma.StayEntryWhereInput,
     filter: StayCaseFilter,
     search: readonly Record<string, unknown>[],
-          ...bySourceCode(giaTri, filter),
     query: StayListQuery,
     now: Date,
     settings: () => Promise<StaySettings>,
