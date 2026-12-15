@@ -610,18 +610,24 @@ const TAGS_DECIDING_STATUS: ReadonlySet<string> = new Set(
 );
 
 /**
+ * Whether `query` names its entries instead of asking for a view of the register: rows by their ids (the rows ticked on
+ * the list, for an export) or the run of an import (AC-65). Those are listed with whatever status they have now, archived
+ * or not; the default view does not narrow them, only the read policy and what else is chosen.
+ */
+const namesItsEntries = (query: StayListQuery): boolean =>
+  !!(query.ids?.length || query.importBatchId?.length);
+
+/**
  * The default status of the list (AC-03): ACTIVE, unless a status is chosen, the tab is "Đã lưu trữ" (its entries are
- * all ended), or a search tag decides the status itself (`TAGS_DECIDING_STATUS`; ANDing ACTIVE to "Trạng thái: Đã phục
- * hồi" would always give nothing).
+ * all ended), the query names its entries (`namesItsEntries`), or a search tag decides the status itself
+ * (`TAGS_DECIDING_STATUS`; ANDing ACTIVE to "Trạng thái: Đã phục hồi" would always give nothing).
  */
 function statusOf(
   query: StayListQuery,
 ): Prisma.StayEntryWhereInput['status'] | undefined {
   const chosen = oneOf(query.status);
   if (chosen) return chosen;
-  // Rows named by their ids (the rows ticked on the list, for an export) are the person's own choice of rows: they keep
-  // whatever status and archive they have, and only the read policy limits them.
-  if (query.archived || query.ids?.length) return undefined;
+  if (query.archived || namesItsEntries(query)) return undefined;
   const tags = docThe(query.tk, KHAI_TIM_KIEM_SO_TAM_DINH_CHI);
   if (tags.some((tag) => TAGS_DECIDING_STATUS.has(tag.key))) return undefined;
   return StayEntryStatus.ACTIVE;
@@ -666,7 +672,7 @@ async function filterConditions(
     recordKind: query.recordKind,
     archivedAt: query.archived
       ? { not: null }
-      : query.ids?.length
+      : namesItsEntries(query)
         ? undefined
         : null,
     status: statusOf(query),

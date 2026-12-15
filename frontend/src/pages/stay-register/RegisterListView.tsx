@@ -54,7 +54,13 @@ import { StayExportButtons } from '@/features/stay-register/components/StayExpor
 import { explainStayError } from '@/features/stay-register/errors';
 import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
 import { recordKindOfSheet, type ImportResult } from '@/features/stay-register/import.api';
-import { reversedRanges, stayFilterQuery, type StayFilterValue } from '@/features/stay-register/list-filters';
+import {
+  cardBoxesOf,
+  panelUnder,
+  reversedRanges,
+  stayFilterQuery,
+  type StayFilterValue,
+} from '@/features/stay-register/list-filters';
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import { stayRowActions } from '@/features/stay-register/row-actions';
 import { useRowLifecycle } from '@/features/stay-register/useRowLifecycle';
@@ -107,9 +113,6 @@ export interface RegisterListScreen {
 /** What "Xóa lọc" keeps of this screen's keys: the tab is a place, not a filter. */
 const KEPT_ON_CLEAR = ['loai'] as const;
 
-/** The boxes of a panel that a card replaces: choosing a card takes them off the address. */
-const CARD_DIMENSIONS = ['status', 'alertLevel', 'limitationState', 'linked'] as const;
-
 /** The modals of the record lists (assign, delete with a reason, print documents) are not this screen's. */
 const NO_MODAL = { open: () => undefined };
 
@@ -133,9 +136,6 @@ function useRegisterPage(query: StayListQuery, enabled = true) {
     retry: false,
   });
 }
-
-/** Whether a box of the panel holds a choice (a list of values, or a yes/no word). */
-const holds = (value: unknown) => (Array.isArray(value) ? value.length > 0 : !!value);
 
 export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   const { register, subject, kinds } = screen;
@@ -167,7 +167,9 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   // The card chosen (AC-04). A card is the filter of the list it stands for, as the server says it in its answer about the
   // cards; a box of the panel for the same dimensions wins over the card, and a card this screen does not know is none.
   const cardOnAddress = url.getParam('the');
-  const panelHoldsCardDimensions = CARD_DIMENSIONS.some((key) => holds(applied[key as keyof StayFilterValue]));
+  // The panel's boxes a card replaces.
+  const cardBoxes = cardBoxesOf(screen.filters);
+  const panelHoldsCardDimensions = cardBoxes.some((box) => !!applied[box.key as keyof StayFilterValue]?.length);
   const cardAsked = screen.cards.find((c) => c.key === cardOnAddress)?.key ?? null;
   const card = cardAsked && !panelHoldsCardDimensions ? cardAsked : null;
   // The numbers of the cards are asked under the panel and the tags, not under the card, the page or the order.
@@ -188,13 +190,6 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   /** The criteria that narrow the list now: what a tag in red or a refused value asks is not one of them. */
   const activeFilterCount = Object.keys(filterQuery).length + search.theHopLe.length;
   const criteriaCount = activeFilterCount + (activeCard ? 1 : 0);
-
-  // The address keys of the panel's boxes a card replaces: choosing a card takes them off the address, so what the panel
-  // shows is what the list is under.
-  const cardPanelUrlKeys = screen.filters
-    .all()
-    .filter((field) => (CARD_DIMENSIONS as readonly string[]).includes(field.key))
-    .map((field) => field.urlKey);
 
   // The entry whose restore or delete dialog is open. The dialogs are drawn by the view, not inside the row: a click in
   // them must not reach the row.
@@ -360,10 +355,10 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   }, [listFilters, url]);
 
   // A card chosen is a step of the history (Back returns to the list before it) and starts at the first page; it takes
-  // off the address the panel's boxes it replaces.
+  // off the address the panel's boxes it replaces, so what the panel shows is what the list is under.
   const selectCard = (value: string | null) =>
     setParams(
-      { the: value, page: null, ...(value ? Object.fromEntries(cardPanelUrlKeys.map((key) => [key, null])) : {}) },
+      { the: value, page: null, ...(value ? Object.fromEntries(cardBoxes.map((box) => [box.urlKey, null])) : {}) },
       { history: 'push' },
     );
   // A card with no filter yet is shown with its number but is not a button: nothing to list under it.
@@ -560,7 +555,7 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
             }
           >
             <Filters<StayFilterValue>
-              registry={screen.filters}
+              registry={panelUnder(screen.filters, listFilters.draft)}
               value={listFilters.draft}
               onChange={listFilters.setField}
               onApply={listFilters.apply}

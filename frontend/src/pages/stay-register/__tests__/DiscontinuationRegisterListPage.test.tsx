@@ -553,6 +553,13 @@ describe('the filter panel of this register (AC-06)', () => {
     expect(container.querySelector('select, datalist')).toBeNull();
   });
 
+  it('under the run of an import the empty status box means every status, as the list then shows (AC-65)', async () => {
+    open('/so-dinh-chi?sdc_luot_nhap=batch-000123');
+    await row('d1');
+    expect(screen.getByTestId('filter-status-trigger')).toHaveTextContent('mọi trạng thái');
+    expect(screen.getByTestId('filter-status-trigger')).not.toHaveTextContent('Đang hiệu lực');
+  });
+
   it('applying the limitation writes the address with this screen\'s prefix, asks the server and counts the criterion', async () => {
     open();
     await row('d1');

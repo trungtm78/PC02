@@ -165,6 +165,7 @@ export const stayRegister = {
       },
       /** An empty status box is not "all": the server then lists the entries in effect (AC-03). */
       statusDefault: '— Mặc định: Đang hiệu lực —',
+      statusOfRun: '— Theo lượt nhập: mọi trạng thái —',
       yes: 'Có',
       no: 'Không',
       linkedYes: 'Đã gắn hồ sơ gốc',

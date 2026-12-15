@@ -1808,6 +1808,37 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       });
     });
 
+    it('the run of an import lists its entries whatever their status since, archived or not (AC-65)', async () => {
+      const ended = ['restored', 'expired-status', 'archived'];
+      await db.stayImportBatchRow.createMany({
+        data: ended.map((name) => ({
+          batchId: made.batch!,
+          entryId: id[`flt-${name}`],
+          action: 'ADDED' as const,
+        })),
+      });
+      try {
+        const importBatchId = [made.batch!];
+        expect(sorted(await listed({ importBatchId }))).toEqual(
+          sorted([...ended, 'missing-info', 'sev-crime']),
+        );
+        // What is chosen with the run still narrows it.
+        expect(
+          sorted(await listed({ importBatchId, status: ['RESTORED'] })),
+        ).toEqual(['archived', 'restored']);
+        expect(await listed({ importBatchId, archived: true })).toEqual([
+          'archived',
+        ]);
+      } finally {
+        await db.stayImportBatchRow.deleteMany({
+          where: {
+            batchId: made.batch!,
+            entryId: { in: ended.map((name) => id[`flt-${name}`]) },
+          },
+        });
+      }
+    });
+
     it.each([
       ['severity', { severity: ['RAT_NGHIEM_TRONG'] }, ['sev-crime']],
       [

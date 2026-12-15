@@ -9,12 +9,16 @@
  * The server answers 400 to a value it does not know, so `stayFilterQuery` sends only what it takes: a hand-edited or
  * old address narrows less, it never turns the list into a failure.
  */
-import { createListFilterRegistry, type FilterField } from '@/features/_shared/list-filters/registry';
+import {
+  createListFilterRegistry,
+  type FilterField,
+  type ListFilterRegistry,
+} from '@/features/_shared/list-filters/registry';
 import { stayDiscontinuation as D } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { StayAlertLevel, StayEntryStatus, StayReviewPeriod, StaySource } from '@/shared/enums/generated';
 import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
-import { STAY_LIMITATION_STATES, type StayListFilters } from './types';
+import { STAY_CARD_DIMENSIONS, STAY_LIMITATION_STATES, type StayListFilters } from './types';
 
 const SEVERAL = [
   'status',
@@ -128,6 +132,21 @@ export const DISCONTINUATION_LIST_FILTERS = createListFilterRegistry<StayFilterV
     return box.key === 'reviewOverdue' || box.key === 'alertRun' ? [] : [box];
   }),
 );
+
+/** The boxes of a panel that a card replaces (`STAY_CARD_DIMENSIONS`). */
+export const cardBoxesOf = (registry: ListFilterRegistry<StayFilterValue>) =>
+  registry.all().filter((box) => (STAY_CARD_DIMENSIONS as readonly string[]).includes(box.key));
+
+/**
+ * The panel as it reads under `value`: the run of an import is listed whole, whatever status its entries have now
+ * (AC-65), so an empty status box then means every status.
+ */
+export function panelUnder(registry: ListFilterRegistry<StayFilterValue>, value: StayFilterValue) {
+  if (!value.importBatchId?.length) return registry;
+  return createListFilterRegistry<StayFilterValue>().registerMany(
+    registry.all().map((box) => (box.key === 'status' ? { ...box, placeholder: F.statusOfRun } : box)),
+  );
+}
 
 /** A day of the calendar written `YYYY-MM-DD` (31/02 is not one). */
 function isDay(value: string | undefined): value is string {

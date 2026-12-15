@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { datLaiCauHinhGiaoDienChoCaKiem } from '@/hooks/useCauHinhGiaoDien';
 import { stayRegisterIo as T } from '@/locales/stayRegisterIo.vi';
 import { StayRecordKind } from '@/shared/enums/generated';
+import DiscontinuationRegisterListPage from '../DiscontinuationRegisterListPage';
 import SuspensionRegisterListPage from '../SuspensionRegisterListPage';
 
 /**
@@ -40,6 +41,7 @@ function open(address = '/so-tam-dinh-chi?stdc_nguon=MANUAL&stdc_the=active') {
       <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/so-tam-dinh-chi" element={<SuspensionRegisterListPage />} />
+          <Route path="/so-dinh-chi" element={<DiscontinuationRegisterListPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -144,6 +146,42 @@ describe('import from Excel on the list', () => {
       expect(shown.length).toBeGreaterThan(0);
       expect(shown.every((q) => q.source === undefined)).toBe(true);
     });
+    expect(screen.queryByTestId('stay-import-dialog')).toBeNull();
+  });
+
+  it('opens the discontinuation register on the batch when its sheet was imported from here', async () => {
+    held.value = ['read:SuspensionEntry', 'import:SuspensionEntry', 'read:DiscontinuationEntry', 'import:DiscontinuationEntry'];
+    open();
+    fireEvent.click(await screen.findByTestId('stay-import'));
+    post.mockResolvedValueOnce({
+      data: {
+        previewId: 'pv-3',
+        expiresAt: '2026-12-14T10:30:00.000Z',
+        fileName: 'so.xlsx',
+        sheet: 'Vụ án ĐC',
+        register: 'DISCONTINUATION',
+        recordKind: 'CASE',
+        sheets: [],
+        columns: [],
+        rows: [],
+        totals: { rows: 0, blockedRows: 0, errors: 0, warnings: 0, duplicates: 0 },
+        canConfirm: true,
+      },
+    });
+    fireEvent.change(screen.getByTestId('stay-import-file'), { target: { files: [new File([new Uint8Array(10)], 'so.xlsx')] } });
+    fireEvent.click(screen.getByTestId('stay-import-preview'));
+    await screen.findByTestId('stay-import-step-preview');
+    post.mockResolvedValueOnce({
+      data: { batchId: 'b-8', register: 'DISCONTINUATION', recordKind: 'CASE', added: 1, updated: 0, skipped: 0 },
+    });
+    fireEvent.click(screen.getByTestId('stay-import-confirm'));
+    fireEvent.click(await screen.findByTestId('stay-import-show-batch'));
+
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith(
+        expect.objectContaining({ register: 'DISCONTINUATION', recordKind: StayRecordKind.CASE, importBatchId: ['b-8'] }),
+      ),
+    );
     expect(screen.queryByTestId('stay-import-dialog')).toBeNull();
   });
 

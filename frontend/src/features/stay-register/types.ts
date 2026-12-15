@@ -362,8 +362,12 @@ export type StayCardKey = (typeof STAY_CARD_KEYS)[number];
 export const STAY_DISCONTINUATION_CARD_KEYS = ['active', 'running', 'expired', 'unlinked', 'restored', 'archived'] as const;
 export type StayDiscontinuationCardKey = (typeof STAY_DISCONTINUATION_CARD_KEYS)[number];
 
-/** The dimensions a card replaces in the list: choosing one drops the panel's own choice of them. */
-export type StayCardFilter = Pick<StayListQuery, 'archived' | 'status' | 'alertLevel' | 'linked' | 'limitationState'>;
+/**
+ * The dimensions a card replaces in the list: choosing one drops the panel's own choice of them. The server leaves the
+ * same ones out when it counts a card (`STAY_CARD_DIMENSIONS` of the query service), and a gate there compares the two.
+ */
+export const STAY_CARD_DIMENSIONS = ['archived', 'status', 'alertLevel', 'limitationState', 'linked', 'reviewOverdue'] as const;
+export type StayCardFilter = Pick<StayListQuery, (typeof STAY_CARD_DIMENSIONS)[number]>;
 
 /** `GET /stay-register/entries/list-stats`: the cards with their numbers and filters (`filter` is `null` for a card with none yet). */
 export interface StayListStats {

@@ -64,9 +64,11 @@ import { ListRestoreDialog } from '@/features/stay-register/components/ListResto
 import { ReviewDialog } from '@/features/stay-register/components/ReviewDialog';
 import { StayExportButtons } from '@/features/stay-register/components/StayExportButtons';
 import { explainStayError } from '@/features/stay-register/errors';
-import { STAY_SAVED_ROW_CLASS, handoffOf, stayListSearchKey } from '@/features/stay-register/formModel';
+import { STAY_SAVED_ROW_CLASS, handoffOf, stayListPrefixOf, stayListSearchKey } from '@/features/stay-register/formModel';
 import {
   STAY_LIST_FILTERS,
+  cardBoxesOf,
+  panelUnder,
   reversedRanges,
   stayFilterQuery,
   type StayFilterValue,
@@ -112,12 +114,10 @@ const CARD_STYLE: Record<StayCardKey, Pick<StatCard, 'icon' | 'iconBgClass' | 'i
 };
 
 /**
- * The address keys of the panel's boxes a card replaces (the status, the alert level and the link to a source record):
- * choosing a card takes them off the address, so what the panel shows is what the list is under.
+ * The panel's boxes a card replaces: choosing a card takes them off the address, so what the panel shows is what the list
+ * is under, and the number on the card is the number of rows.
  */
-const CARD_PANEL_URL_KEYS = STAY_LIST_FILTERS.all()
-  .filter((field) => field.key === 'status' || field.key === 'alertLevel' || field.key === 'linked')
-  .map((field) => field.urlKey);
+const CARD_BOXES = cardBoxesOf(STAY_LIST_FILTERS);
 
 /** The modals of the record lists (assign, delete with a reason, print documents) are not this screen's. */
 const NO_MODAL = { open: () => undefined };
@@ -171,7 +171,7 @@ export default function SuspensionRegisterListPage() {
   // The card chosen (AC-04). A card is the filter of the list it stands for, as the server says it in its answer about the
   // cards; a box of the panel for the same dimensions wins over the card, and a card this screen does not know is none.
   const cardOnAddress = url.getParam('the');
-  const panelHoldsCardDimensions = !!(applied.status?.length || applied.alertLevel?.length || applied.linked);
+  const panelHoldsCardDimensions = CARD_BOXES.some((box) => !!applied[box.key as keyof StayFilterValue]?.length);
   const cardAsked = STAY_CARD_KEYS.find((key) => key === cardOnAddress) ?? null;
   const card = cardAsked && !panelHoldsCardDimensions ? cardAsked : null;
   // The numbers of the cards are asked under the panel and the tags, not under the card, the page or the order.
@@ -320,7 +320,7 @@ export default function SuspensionRegisterListPage() {
   const mayImport = permissions === null ? !denied : permissions.includes('import:SuspensionEntry');
   const [importing, setImporting] = useState(false);
   // After an import the list opens on that batch alone: the other panel boxes, the tags and the card are taken off the
-  // address, the tab is the one of the sheet. A batch of the other register is not on this screen.
+  // address, the tab is the one of the sheet.
   const showBatch = (batchId: string, batchKind: StayRecordKind | null) =>
     setParams(
       {
@@ -333,8 +333,13 @@ export default function SuspensionRegisterListPage() {
       },
       { history: 'push' },
     );
+  // The dialog of this screen takes either sheet: a batch of the other register is opened on that register's list.
   const showImportBatch = (done: ImportResult) => {
     if (done.register === REGISTER) showBatch(done.batchId, done.recordKind);
+    else {
+      const search = new URLSearchParams({ [`${stayListPrefixOf(done.register)}_luot_nhap`]: done.batchId });
+      navigate(`${STAY_PATHS[done.register].list}?${search}`);
+    }
   };
   const [viewingHistory, setViewingHistory] = useState(false);
   // "Ghi nhận rà soát" of the rows ticked (AC-53): the rows as they were ticked, with the stamps the list read them with.
@@ -358,7 +363,7 @@ export default function SuspensionRegisterListPage() {
   // off the address the panel's boxes it replaces.
   const selectCard = (value: string | null) =>
     setParams(
-      { the: value, page: null, ...(value ? Object.fromEntries(CARD_PANEL_URL_KEYS.map((key) => [key, null])) : {}) },
+      { the: value, page: null, ...(value ? Object.fromEntries(CARD_BOXES.map((box) => [box.urlKey, null])) : {}) },
       { history: 'push' },
     );
   // A card with no filter yet is shown with its number but is not a button: nothing to list under it.
@@ -566,7 +571,7 @@ export default function SuspensionRegisterListPage() {
             }
           >
             <Filters<StayFilterValue>
-              registry={STAY_LIST_FILTERS}
+              registry={panelUnder(STAY_LIST_FILTERS, listFilters.draft)}
               value={listFilters.draft}
               onChange={listFilters.setField}
               onApply={listFilters.apply}

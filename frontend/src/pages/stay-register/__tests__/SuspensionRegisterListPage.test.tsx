@@ -143,8 +143,9 @@ let rows: Record<StayRecordKind, StayListItem[]>;
 /** The entries the mock holds as archived (the row carries no flag of it). */
 let archivedIds: Set<string>;
 
-/** The four dimensions a card stands for, applied to a row as the server applies them. */
+/** The dimensions a card stands for, applied to a row as the server applies them. */
 function underCard(row: StayListItem, q: Partial<StayCardFilter>) {
+  if (q.reviewOverdue !== undefined && !!row.reviewOverdue !== q.reviewOverdue) return false;
   if ((q.archived ?? false) !== archivedIds.has(row.id)) return false;
   if (q.status && !q.status.includes(row.status)) return false;
   if (q.alertLevel && !(row.alert && q.alertLevel.includes(row.alert.level))) return false;
@@ -611,6 +612,30 @@ describe('the cards of the register (AC-04)', () => {
     expect(lastIncidentList()).not.toHaveProperty('linked');
   });
 
+  it('a card replaces the "quá kỳ rà soát" box too, so it lists as many rows as it says (AC-04)', async () => {
+    rows.INCIDENT = [
+      item({ id: 'due', code: 'TDC-2026-00031', alert: expired, reviewOverdue: true }),
+      item({ id: 'fresh', code: 'TDC-2026-00032', alert: expired, reviewOverdue: false }),
+    ];
+    open('/so-tam-dinh-chi?stdc_qua_ky_ra_soat=true');
+    await row('due');
+    await waitFor(() => expect(number('expired')).toBe('2'));
+    fireEvent.click(card('expired'));
+    await row('fresh');
+    expect(within(screen.getByTestId('stay-list-table')).getAllByTestId(/^stay-row-/)).toHaveLength(2);
+    expect(where()).toContain('stdc_the=expired');
+    expect(where()).not.toContain('stdc_qua_ky_ra_soat');
+    expect(lastIncidentList()).not.toHaveProperty('reviewOverdue');
+  });
+
+  it('the "quá kỳ rà soát" box chosen later wins over the card', async () => {
+    open('/so-tam-dinh-chi?stdc_the=expired&stdc_qua_ky_ra_soat=false');
+    await row('a1');
+    await waitFor(() => expect(where()).not.toContain('stdc_the'));
+    expect(lastIncidentList()).toMatchObject({ reviewOverdue: false });
+    expect(lastIncidentList()).not.toHaveProperty('alertLevel');
+  });
+
   it('a box of the panel chosen later wins over the card: the card goes off the address', async () => {
     open('/so-tam-dinh-chi?stdc_the=expired&stdc_status=RESTORED');
     await row('r1');
@@ -945,6 +970,13 @@ describe('the filter panel (AC-06)', () => {
     expect(screen.getByTestId('filter-status-trigger')).toHaveTextContent('Mặc định: Đang hiệu lực');
     expect(screen.getByTestId('filter-status-trigger')).not.toHaveTextContent('Tất cả');
     expect(screen.getByTestId('filter-canh-bao-trigger')).toHaveTextContent('— Tất cả —');
+  });
+
+  it('under the run of an import the empty status box means every status, as the list then shows (AC-65)', async () => {
+    open('/so-tam-dinh-chi?stdc_luot_nhap=batch-000123');
+    await row('e1');
+    expect(screen.getByTestId('filter-status-trigger')).toHaveTextContent('mọi trạng thái');
+    expect(screen.getByTestId('filter-status-trigger')).not.toHaveTextContent('Đang hiệu lực');
   });
 
   it('names the choices as their routes give them', async () => {
