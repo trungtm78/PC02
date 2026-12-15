@@ -68,6 +68,7 @@ import { PreSaveSummaryModal } from "./PreSaveSummaryModal"; // PR 3 v0.38.2.0
 import { mergeCaseApiToFormData } from "./mergeCaseApiToFormData";
 import { loadCaseMediaDocuments, prepareMediaFile, uploadPendingMedia } from './media-upload';
 import { taiMucConDaCo } from "./taiMucConDaCo";
+import { caseDetailReads } from "@/locales/caseDetailReads.vi";
 import type { MucDaCo } from "./tabs";
 import {
   TabInfo,
@@ -661,11 +662,14 @@ function CaseFormPage() {
     setIsCloning(true);
     try {
       const [subjectResponse, evidenceResponse] = await Promise.all([
-        api.get<{ data: PersistedSubject[] }>(`/cases/${id}/subjects`),
+        api.get<{ data: PersistedSubject[]; detailsWithheld?: boolean }>(`/cases/${id}/subjects`),
         api.get<{ data: PersistedEvidence[] }>(`/cases/${id}/evidences`),
       ]);
+      // A copy made without the identity details would look like people who have none: said first (read:Subject).
+      const copied = subjectResponse.data.data ?? [];
+      if (subjectResponse.data.detailsWithheld && copied.length > 0 && !window.confirm(caseDetailReads.cloneWithoutDetails(copied.length))) return;
       const persisted = mapPersistedCaseChildren(
-        subjectResponse.data.data ?? [],
+        copied,
         evidenceResponse.data.data ?? [],
       );
       const cloned = { ...cloneCaseState({
