@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useModalLifecycle } from '../useModalLifecycle';
+import { stayRegister } from '@/locales/stayRegister.vi';
 
 interface SampleArgs {
   recordId: string;
@@ -129,5 +130,26 @@ describe('useModalLifecycle', () => {
     act(() => result.current.open({ recordId: 'R7' }));
     act(() => result.current.open({ recordId: 'R8' }));
     expect(result.current.args).toEqual({ recordId: 'R8' });
+  });
+
+  // The server answers a refusal as `{ error: { code, message } }`: its words, or ours for a code of the registers,
+  // never the library's "Request failed with status code 400".
+  it.each([
+    ['STAY_RESTORE_DATE_BEFORE_DECISION', stayRegister.errors.STAY_RESTORE_DATE_BEFORE_DECISION],
+    ['SOME_OTHER_CODE', 'lời của máy chủ'],
+  ])('says the refusal of a %s answer in words of the screen', async (code, said) => {
+    const { result } = renderHook(() =>
+      useModalLifecycle<SampleArgs, SampleResult>({
+        submitFn: vi.fn().mockRejectedValue({
+          response: { data: { error: { code, message: 'lời của máy chủ' } } },
+          message: 'Request failed with status code 400',
+        }),
+      }),
+    );
+    act(() => result.current.open({ recordId: 'R9' }));
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(result.current.error).toBe(said);
   });
 });
