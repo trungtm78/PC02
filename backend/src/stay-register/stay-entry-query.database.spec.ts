@@ -648,6 +648,104 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
     });
   });
 
+  describe('"all columns" finds an entry by the code of the record it comes from', () => {
+    const code = (name: string) => `${tag}-VA-${name}`;
+    const incidentCode = (name: string) => `${tag}-inc-${name}`;
+    let definitionId: string;
+    const found = async (
+      who: string,
+      value: string,
+      recordKind: 'CASE' | 'INCIDENT' = 'CASE',
+    ) =>
+      (
+        await service.list(reader(who), {
+          register: 'SUSPENSION',
+          recordKind,
+          tk: `*~${value}`,
+        })
+      ).items
+        .map((row) => row.code.slice(`${tag}-SUSPENSION-`.length))
+        .sort();
+
+    beforeAll(async () => {
+      for (const [key, name] of [
+        ['normalCase', 'NORMAL'],
+        ['restrictedCase', 'RESTRICTED'],
+      ] as const)
+        await db.case.update({
+          where: { id: id[key] },
+          data: { caseCode: code(name) },
+        });
+    });
+    afterAll(async () => {
+      await db.case.updateMany({
+        where: { id: { in: [id.normalCase, id.restrictedCase] } },
+        data: { caseCode: null, fieldDefinitionVersionId: null },
+      });
+      if (definitionId)
+        await db.caseFieldDefinitionVersion.delete({
+          where: { id: definitionId },
+        });
+    });
+
+    it('a case by its code, whole or in part, whatever the letter case', async () => {
+      expect(await found('caseReader', code('NORMAL'))).toEqual([
+        'normal-case',
+      ]);
+      expect(
+        await found('caseReader', code('NORMAL').toLowerCase().slice(1)),
+      ).toEqual(['normal-case']);
+    });
+
+    it('an incident by its code, within the reach over incidents', async () => {
+      expect(await found('caseReader', incidentCode('A'), 'INCIDENT')).toEqual([
+        'incident-in-A',
+      ]);
+      expect(await found('caseReader', incidentCode('B'), 'INCIDENT')).toEqual(
+        [],
+      );
+      expect(
+        await found('incidentsAll', incidentCode('B'), 'INCIDENT'),
+      ).toEqual(['incident-in-B']);
+    });
+
+    it('never a record the person may not read', async () => {
+      expect(await found('caseReader', code('RESTRICTED'))).toEqual([]);
+      expect(await found('sensitiveReader', code('RESTRICTED'))).toEqual([
+        'restricted-case',
+      ]);
+      // No right to read cases at all.
+      expect(await found('suspensionOnly', code('NORMAL'))).toEqual([]);
+    });
+
+    it('nor by a code the field policy of the case hides from the person', async () => {
+      definitionId = (
+        await db.caseFieldDefinitionVersion.create({
+          data: {
+            code: `${tag}-code-hidden`,
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            authorId: id.mate,
+            contentHash: `${tag}-code-hidden`,
+            definition: {
+              fields: [],
+              fieldPolicies: [{ key: 'caseCode', sensitivity: 'RESTRICTED' }],
+            },
+          },
+        })
+      ).id;
+      await db.case.update({
+        where: { id: id.normalCase },
+        data: { fieldDefinitionVersionId: definitionId },
+      });
+
+      expect(await found('caseReader', code('NORMAL'))).toEqual([]);
+      expect(await found('sensitiveReader', code('NORMAL'))).toEqual([
+        'normal-case',
+      ]);
+    });
+  });
+
   describe('the list', () => {
     const pager = () => reader('pager');
 

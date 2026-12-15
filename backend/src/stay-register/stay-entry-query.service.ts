@@ -14,6 +14,7 @@ import {
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { allColumnTerms } from '../cases/governance/case-policy-search';
+import { thoatLike } from '../common/tim-kiem/bo-dau';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
 import { docThe, KHOA_TAT_CA, noiVaoWhere } from '../common/tim-kiem/dieu-kien';
 import type { TruongTimKiem } from '../common/tim-kiem/sinh/sinh-tim-kiem';
@@ -787,6 +788,29 @@ function listOrdering(
   const orderBy = buildListOrderBy({
     sortBy: query.sortBy,
     sortOrder: query.sortOrder === 'desc' ? 'desc' : 'asc',
+/**
+ * "All columns" also finds an entry by the code of the record it comes from: officers look a record up by its code. It
+ * only widens the search, which is ANDed to the read policy, so an entry of a record the person may not read stays
+ * hidden; a case code the field policy hides from the person matches nothing.
+ */
+function bySourceCode(
+  values: readonly string[],
+  filter: StayCaseFilter,
+): Prisma.StayEntryWhereInput[] {
+  return values.flatMap((value) => {
+    const like = { contains: thoatLike(value), mode: 'insensitive' as const };
+    return [
+      { incident: { is: { code: like } } },
+      {
+        AND: [
+          { case: { is: { caseCode: like } } },
+          filter.visible(['sourceCode']),
+        ],
+      },
+    ];
+  });
+}
+
     allowed: STAY_SORT_FIELDS,
     defaultField: 'limitationEndsOn',
     nullableFields: NULLABLE_SORT_FIELDS,
@@ -979,8 +1003,9 @@ export class StayEntryQueryService {
   }
 
   /**
-   * The search tags of `query` as conditions. Where the reader may not see a cell of a case's entries, a tag on that
-   * cell does not match them, and "all columns" matches them column by column, by what the reader may see.
+   * The search tags of `query` as conditions. "All columns" also matches the code of the source record (`bySourceCode`).
+   * Where the reader may not see a cell of a case's entries, a tag on that cell does not match them, and "all columns"
+   * matches them column by column, by what the reader may see.
    */
   private async searchConditions(
     query: StayListQuery,
@@ -988,13 +1013,12 @@ export class StayEntryQueryService {
   ): Promise<Record<string, unknown>[]> {
     // Read first either way: an unknown key or an unreadable value is a 400.
     const plain = await this.search.dieuKien(query);
-    if (!filter.hidesAny(SEARCHED_CELLS)) return plain;
+    const tags = docThe(query.tk, KHAI_TIM_KIEM_SO_TAM_DINH_CHI);
+    const hides = filter.hidesAny(SEARCHED_CELLS);
+    if (!hides && !tags.some((tag) => tag.key === KHOA_TAT_CA)) return plain;
 
     const conditions: Record<string, unknown>[] = [];
-    for (const { key, giaTri } of docThe(
-      query.tk,
-      KHAI_TIM_KIEM_SO_TAM_DINH_CHI,
-    )) {
+    for (const { key, giaTri } of tags) {
       const own = await this.search.dieuKien({
         tk: giaTri.map((value) => `${key}~${value}`),
       });
@@ -1002,12 +1026,14 @@ export class StayEntryQueryService {
         const field = KHAI_TIM_KIEM_SO_TAM_DINH_CHI.truong.find(
           (truong) => truong.key === key,
         )!;
-        conditions.push({ AND: [...own, filter.visible([cellOf(field)])] });
+        conditions.push({
+          AND: hides ? [...own, filter.visible([cellOf(field)])] : own,
+        });
         continue;
       }
       conditions.push({
         OR: [
-          { AND: [...own, filter.visible(SEARCHED_CELLS)] },
+          { AND: hides ? [...own, filter.visible(SEARCHED_CELLS)] : own },
           ...filter.groupsHiding(SEARCHED_CELLS).map(({ entries, hidden }) => {
             const terms = giaTri.flatMap((value) =>
               allColumnTerms(KHAI_TIM_KIEM_SO_TAM_DINH_CHI, value, (field) =>
@@ -1032,6 +1058,7 @@ export class StayEntryQueryService {
     readable: Prisma.StayEntryWhereInput,
     filter: StayCaseFilter,
     search: readonly Record<string, unknown>[],
+          ...bySourceCode(giaTri, filter),
     query: StayListQuery,
     now: Date,
     settings: () => Promise<StaySettings>,
