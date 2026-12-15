@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { RestoreDialog, type RestoreDialogProps } from '../components/RestoreDialog';
 import { restoreTargetOf } from '../restoreTarget';
+import { legalActionAddress } from '../components/legalActionAddress';
 
 /**
  * S-06 (L5): "Phục hồi" of an entry linked to an incident. AC-37: the sentence "Hồ sơ … sẽ trở về trạng thái …" before
@@ -628,6 +629,21 @@ describe('RestoreDialog: an entry that has no record (BR-17, AC-39, V-10)', () =
     renderUnattached({ entry: { recordKind: 'CASE' } });
     await fillAndConfirm();
     expect(screen.getByTestId('restore-done-new')).toHaveTextContent(L.restoreUnattached.doneNewDrafted('VA-77'));
+  });
+
+  it('links the drafted action of the new case, not only its page, when the restoration waits for it', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: {
+        ...MADE,
+        outcome: 'ACTION_DRAFTED',
+        record: { kind: 'CASE', id: 'case-new', code: 'VA-77' },
+        status: null,
+        action: { id: 'req-9' },
+      },
+    });
+    renderUnattached({ entry: { recordKind: 'CASE' } });
+    await fillAndConfirm();
+    expect(screen.getByTestId('restore-record-link')).toHaveAttribute('href', legalActionAddress('case-new', 'req-9'));
   });
 
   it('a refusal of a cell is shown next to it and nothing is reported as made', async () => {

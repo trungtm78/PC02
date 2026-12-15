@@ -451,12 +451,17 @@ export function RestoreDialog({
                       ? U.doneNewDrafted(doneNew.record.code)
                       : U.doneNewCase(doneNew.record.code)}
                 </p>
+                {/* As for a case already on file: a drafted action is opened itself, the person submits it there. */}
                 <Link
-                  to={`${PAGE_OF_RECORD[doneNew.record.kind]}/${encodeURIComponent(doneNew.record.id)}`}
+                  to={
+                    doneNew.outcome === 'ACTION_DRAFTED'
+                      ? legalActionAddress(doneNew.record.id, doneNew.action?.id)
+                      : `${PAGE_OF_RECORD[doneNew.record.kind]}/${encodeURIComponent(doneNew.record.id)}`
+                  }
                   data-testid="restore-record-link"
                   className="font-medium text-blue-700 hover:underline"
                 >
-                  {T.openRecord(doneNew.record.code)}
+                  {doneNew.outcome === 'ACTION_DRAFTED' ? D.restoreCase.openAction : T.openRecord(doneNew.record.code)}
                 </Link>
               </div>
             </div>

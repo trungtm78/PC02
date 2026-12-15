@@ -597,6 +597,8 @@ export interface StayRestoreNewRecordResult {
   record: { kind: StayRecordKind; id: string; code: string };
   /** The status the incident came back to; `null` for a case. */
   status: string | null;
+  /** The drafted legal action of a new case under legal actions; absent or `null` otherwise. */
+  action?: StayRestoreCaseResult['action'];
 }
 
 export interface StayEligibleRecordsQuery {
