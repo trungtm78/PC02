@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Prisma } from '@prisma/client';
+import {
+  KetQuaPhucHoiVuAn,
+  KetQuaPhucHoiVuViec,
+  LyDoTamDinhChiVuAn,
+  LyDoTamDinhChiVuViec,
+  Prisma,
+} from '@prisma/client';
 import { chonCotXuat } from '../common/xuat-danh-sach/xuat-danh-sach';
 import {
   exportColumnsOf,
@@ -280,6 +286,108 @@ describe('the "Đầy đủ" columns of the stay registers', () => {
     expect(
       cell('crime', { ...full, crime: null, maskedCells: ['crime'] }),
     ).toBe(STAY_EXPORT_RESTRICTED);
+  });
+
+  it('words every stored code with the shared labels, never the code itself', () => {
+    const entry = (over: Partial<Record<string, unknown>>) =>
+      ({
+        ...row(),
+        previousStatus: null,
+        reasonCodes: [],
+        restoreResult: null,
+        expiryResult: null,
+        ...over,
+      }) as unknown as StayFullRow;
+    const cell = (key: string, over: Partial<Record<string, unknown>>) =>
+      KHAI_COT_XUAT_SO_DAY_DU.find((c) => c.key === key)!.doc(entry(over));
+
+    expect(
+      cell('previousStatus', {
+        recordKind: 'CASE',
+        previousStatus: 'TAM_DINH_CHI',
+      }),
+    ).toBe('Tạm đình chỉ');
+    expect(
+      cell('previousStatus', {
+        recordKind: 'INCIDENT',
+        previousStatus: 'DANG_XAC_MINH',
+      }),
+    ).toBe('Đang xác minh');
+    expect(
+      cell('reasonCodes', {
+        recordKind: 'CASE',
+        reasonCodes: ['BAT_KHA_KHANG', 'CHUA_XAC_DINH_BI_CAN'],
+      }),
+    ).toBe(
+      'Bất khả kháng: thiên tai, dịch bệnh (Đ.229.1.e), Chưa xác định được bị can (Đ.229.1.a)',
+    );
+    expect(
+      cell('reasonCodes', {
+        recordKind: 'INCIDENT',
+        reasonCodes: ['BAT_KHA_KHANG'],
+      }),
+    ).toBe('Lý do bất khả kháng');
+    expect(
+      cell('restoreResult', {
+        recordKind: 'CASE',
+        restoreResult: 'DINH_CHI_DIEU_TRA',
+      }),
+    ).toBe('Đình chỉ điều tra');
+    expect(
+      cell('restoreResult', {
+        recordKind: 'INCIDENT',
+        restoreResult: 'QUYET_DINH_KHOI_TO',
+      }),
+    ).toBe('Quyết định khởi tố vụ án hình sự');
+    expect(
+      cell('expiryResult', {
+        recordKind: 'INCIDENT',
+        expiryResult: 'TDC_HTH_KHONG_KT',
+      }),
+    ).toBe('TĐC không khởi tố');
+    expect(
+      cell('expiryResult', {
+        recordKind: 'CASE',
+        expiryResult: 'EXPIRED_VERIFIED',
+      }),
+    ).toBe('Đã xác nhận hết thời hiệu');
+    // What a person typed (a case entry with no record) stays as typed, escaped like any text.
+    expect(cell('expiryResult', { expiryResult: '=đã đình chỉ' })).toBe(
+      "'=đã đình chỉ",
+    );
+    expect(
+      cell('previousStatus', {
+        previousStatus: 'TAM_DINH_CHI',
+        maskedCells: ['previousStatus'],
+      }),
+    ).toBe(STAY_EXPORT_RESTRICTED);
+  });
+
+  it('has words for every code a restoration or a suspension reason can store', () => {
+    const words = (
+      key: string,
+      column: string,
+      recordKind: string,
+      code: string,
+    ) =>
+      expect([
+        key,
+        code,
+        KHAI_COT_XUAT_SO_DAY_DU.find((c) => c.key === column)!.doc({
+          ...row(),
+          recordKind,
+          reasonCodes: [code],
+          restoreResult: code,
+        } as unknown as StayFullRow) === code,
+      ]).toEqual([key, code, false]);
+    for (const code of Object.values(LyDoTamDinhChiVuAn))
+      words('case reason', 'reasonCodes', 'CASE', code);
+    for (const code of Object.values(LyDoTamDinhChiVuViec))
+      words('incident reason', 'reasonCodes', 'INCIDENT', code);
+    for (const code of Object.values(KetQuaPhucHoiVuAn))
+      words('case result', 'restoreResult', 'CASE', code);
+    for (const code of Object.values(KetQuaPhucHoiVuViec))
+      words('incident result', 'restoreResult', 'INCIDENT', code);
   });
 
   it('shows an accused person with the decision cells the reader may not see worded as hidden', () => {

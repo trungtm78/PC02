@@ -3,6 +3,7 @@ import {
   CaseStatus,
   HuongXuLyDon,
   IncidentStatus,
+  KetQuaPhucHoiVuViec,
   PetitionStatus,
   ProposalStatus,
   StayEntryStatus,
@@ -99,4 +100,20 @@ export const STAY_ENTRY_STATUS_LABEL: Record<StayEntryStatus, string> = {
   [StayEntryStatus.MOVED_TO_DISCONTINUATION]: 'Chuyển đình chỉ',
   [StayEntryStatus.MERGED]: 'Đã gộp',
   [StayEntryStatus.RECONCILED]: 'Đóng do đối soát',
+};
+
+/**
+ * "Kết quả phục hồi" of an incident. Mirror of `restore.results` in `frontend/src/locales/stayRegister.vi.ts`: keep the
+ * two in step. The result of a case is in the catalogue (`KET_QUA_PHUC_HOI_VU_AN`).
+ */
+export const KET_QUA_PHUC_HOI_VU_VIEC_LABEL: Record<
+  KetQuaPhucHoiVuViec,
+  string
+> = {
+  [KetQuaPhucHoiVuViec.QUYET_DINH_KHOI_TO]: 'Quyết định khởi tố vụ án hình sự',
+  [KetQuaPhucHoiVuViec.QUYET_DINH_KHONG_KHOI_TO]:
+    'Quyết định không khởi tố vụ án hình sự',
+  [KetQuaPhucHoiVuViec.TAM_DINH_CHI_LAI]: 'Tạm đình chỉ lại',
+  [KetQuaPhucHoiVuViec.DANG_XAC_MINH]: 'Đang xác minh',
+  [KetQuaPhucHoiVuViec.CHUYEN_CO_QUAN_KHAC]: 'Chuyển cơ quan khác',
 };

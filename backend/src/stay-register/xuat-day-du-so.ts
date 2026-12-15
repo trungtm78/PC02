@@ -1,5 +1,11 @@
 import { Prisma } from '@prisma/client';
-import { CAP_DO_TOI_PHAM_LABEL } from '../common/constants/status-labels.constants';
+import { getCatalogEntry } from '../catalog/catalog.registry';
+import {
+  CAP_DO_TOI_PHAM_LABEL,
+  CASE_STATUS_LABEL,
+  INCIDENT_STATUS_LABEL,
+  KET_QUA_PHUC_HOI_VU_VIEC_LABEL,
+} from '../common/constants/status-labels.constants';
 import { escapeXlsxCell } from '../common/utils/xlsx-formula-escape.util';
 import { hoTenCanBo } from '../common/xuat-danh-sach/dinh-dang';
 import type { KhaiCotXuat } from '../common/xuat-danh-sach/xuat-danh-sach';
@@ -168,6 +174,61 @@ const PERIOD_LABEL = {
   YEAR: 'Năm',
 } as const;
 
+/** The words of the catalogue of legal values `key`, by code. */
+const catalogWords = (key: string): Record<string, string> => {
+  const entry = getCatalogEntry(key);
+  return Object.fromEntries(
+    entry.kind === 'legal'
+      ? entry.values.map(({ code, label }) => [code, label])
+      : [],
+  );
+};
+
+/**
+ * The words of the codes the entry stores, by the kind of record it is about (a status, a reason or a result of a case
+ * reads otherwise than of an incident).
+ */
+const CODE_WORDS = {
+  CASE: {
+    status: CASE_STATUS_LABEL as Record<string, string>,
+    reason: catalogWords('LY_DO_TAM_DINH_CHI_VU_AN'),
+    restoreResult: catalogWords('KET_QUA_PHUC_HOI_VU_AN'),
+    // `expirationEvaluation` of the legal action `REVIEW_EXPIRY`; a case entry with no record holds what was typed.
+    expiryResult: {
+      EXPIRED_VERIFIED: 'Đã xác nhận hết thời hiệu',
+    } as Record<string, string>,
+  },
+  INCIDENT: {
+    status: INCIDENT_STATUS_LABEL as Record<string, string>,
+    reason: catalogWords('LY_DO_TAM_DINH_CHI_VU_VIEC'),
+    restoreResult: KET_QUA_PHUC_HOI_VU_VIEC_LABEL as Record<string, string>,
+    // The expiry of an incident is recorded as the status the incident takes.
+    expiryResult: INCIDENT_STATUS_LABEL as Record<string, string>,
+  },
+} as const;
+
+/** The word of a stored code; a value with no word (typed by a person) stays as it is, escaped. */
+const worded = (
+  words: Readonly<Record<string, string>>,
+  value: string | null,
+): string =>
+  value === null || value === undefined
+    ? ''
+    : (words[value] ?? escapeXlsxCell(value));
+
+/** A column of the table that holds a code, printed by its word. */
+const coded = (
+  key: 'previousStatus' | 'restoreResult' | 'expiryResult',
+  words: keyof (typeof CODE_WORDS)['CASE'],
+  title: string,
+  width = 24,
+): FullColumn => ({
+  key,
+  title,
+  width,
+  read: (row) => worded(CODE_WORDS[row.recordKind][words], row[key]),
+});
+
 /** One column of the file: the key of the table column (or a name of its own for a shown link), what hides it. */
 interface FullColumn {
   key: string;
@@ -214,7 +275,7 @@ const FULL_COLUMNS: readonly FullColumn[] = [
   labelled('source', 'Nguồn', SOURCE_LABEL),
   labelled('status', 'Trạng thái', STATUS_LABEL_OF_EXPORT),
   plain('sequenceNo', 'Lần thứ', 8),
-  plain('previousStatus', 'Trạng thái trước', 20),
+  coded('previousStatus', 'status', 'Trạng thái trước', 20),
   {
     key: 'crime',
     title: 'Điều luật',
@@ -244,7 +305,10 @@ const FULL_COLUMNS: readonly FullColumn[] = [
     key: 'reasonCodes',
     title: 'Lý do',
     width: 30,
-    read: (row) => row.reasonCodes.join(', '),
+    read: (row) =>
+      row.reasonCodes
+        .map((code) => worded(CODE_WORDS[row.recordKind].reason, code))
+        .join(', '),
   },
   plain('legalBasisClause', 'Căn cứ (điểm, khoản, điều)', 30),
   plain('legalBasisContent', 'Căn cứ (nội dung)', 40),
@@ -291,10 +355,10 @@ const FULL_COLUMNS: readonly FullColumn[] = [
   plain('restoreDecisionNumber', 'Số QĐ phục hồi'),
   plain('restoreDecisionDate', 'Ngày QĐ phục hồi', 14),
   plain('restoreBasis', 'Căn cứ phục hồi', 30),
-  plain('restoreResult', 'Kết quả phục hồi', 24),
+  coded('restoreResult', 'restoreResult', 'Kết quả phục hồi'),
   plain('expiryDecisionNumber', 'Số QĐ hết thời hiệu'),
   plain('expiryDecisionDate', 'Ngày QĐ hết thời hiệu', 14),
-  plain('expiryResult', 'Kết quả hết thời hiệu', 24),
+  coded('expiryResult', 'expiryResult', 'Kết quả hết thời hiệu'),
   plain('expiryReason', 'Lý do hết thời hiệu', 30),
   plain('endedAt', 'Kết thúc lúc', 16),
   plain('archivedAt', 'Lưu trữ lúc', 16),
