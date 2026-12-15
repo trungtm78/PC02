@@ -1,5 +1,5 @@
 {
- "note": "Rerun with --only after two fixes of the runner (fixture of SDC-04-27, marker strings of SDC-08-10); these two replace their FAIL in resultats-http.json. Taken from the log of that run.",
+ "note": "Rerun with --only after two fixes of the runner (fixture of SDC-04-27, marker strings of SDC-08-10); these two replace their FAIL in resultats-http.json. Taken from the log of that run. Later reruns name their runner and time on their own entry (SDC-03-22 after the fix 76dcf9c7: workflow-m2.cjs --only, database pc02_uat_so_tdc_ag3).",
  "database": "pc02_uat_so_tdc_run",
  "results": [
   {
@@ -62,6 +62,20 @@
     "ok   audit_assert: field createdAt is present",
     "ok   audit_assert: field subjectId is present",
     "ok   audit_assert: field action is present"
+   ]
+  },
+  {
+   "id": "SDC-03-22",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T09:09:30+07:00",
+   "runner": "workflow-m2.cjs --only SDC-03-22",
+   "checks": [
+    "ok   the suspension action of VA-2BC cannot be submitted: it has an entry in force: refused, the words match /đang hiệu lực|đang có hiệu lực|đã có bản ghi/i (STAY_RECORD_ALREADY_IN_REGISTER)",
+    "ok   the refusal carries the code of R-VA-2BC (TDC-2026-00148)",
+    "ok   no new suspension action waits for approval",
+    "ok   a case under investigation that already has an entry in force: the suspension action is refused at submission (AC-98)",
+    "ok   and that refusal carries the code of the entry in force (TDC-2026-00186) (AC-98)",
+    "ok   the register still holds R-VA-2BC only for this case"
    ]
   }
  ]
