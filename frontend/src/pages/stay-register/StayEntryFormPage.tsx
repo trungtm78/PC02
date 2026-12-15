@@ -271,9 +271,12 @@ interface FormProps {
   reload: () => void;
   /** "Gắn hồ sơ có sẵn" was chosen in the Restore box: held above the form, which starts again once attached. */
   resumeRestore: RefObject<boolean>;
+  /** The tab on screen: held above the form, so a re-read of the entry leaves the person where they were. */
+  tab: StayTab;
+  onTabChange: (tab: StayTab) => void;
 }
 
-function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore }: FormProps) {
+function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, tab, onTabChange: setTab }: FormProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const paths = STAY_PATHS[register];
@@ -399,14 +402,12 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore }:
       message,
     })),
   );
-  // The tab on screen. All the tabs stay drawn (only the one on screen is shown), so what is typed on a tab the person
-  // left is kept and a cell of any tab can be found by the error navigation.
-  const [tab, setTab] = useState<StayTab>('general');
-  // An error on a cell of another tab opens that tab first; the focus follows once it is on screen.
+  // All the tabs stay drawn (only the one on screen is shown), so what is typed on a tab the person left is kept and a
+  // cell of any tab can be found by the error navigation: an error on another tab opens it first, the focus follows.
   const reveal = useCallback((testId: string) => {
     const target = tabOfTestId(testId);
     if (target) setTab(target);
-  }, []);
+  }, [setTab]);
   const { focusField, handleFormKeyDown } = useFormErrorNavigation(
     () => [...errorFields.map((field) => `stay-${field}`), ...accusedErrorList.map((error) => error.testId)],
     { reveal },
@@ -1017,6 +1018,26 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore }:
               onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
             />
           </section>
+          {detail && (
+            // A review is a command of its own, not a cell of the entry: written while the entry is being read too.
+            <CheDoXemProvider xem={false}>
+              <section
+                aria-labelledby="stay-section-reviews"
+                data-testid="stay-section-reviews"
+                className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <h2 id="stay-section-reviews" className="text-base font-semibold text-slate-800">
+                  {stayRegisterReview.list.title}
+                </h2>
+                <ReviewSection
+                  register={register}
+                  entry={{ id: detail.id, code: detail.code, status: detail.status, updatedAt: detail.updatedAt }}
+                  onReload={reload}
+                  onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
+                />
+              </section>
+            </CheDoXemProvider>
+          )}
         </div>
 
         {detail && (
@@ -1030,24 +1051,6 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore }:
           </div>
         )}
       </CheDoXemProvider>
-
-      {detail && (
-        <section
-          aria-labelledby="stay-section-reviews"
-          data-testid="stay-section-reviews"
-          className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
-        >
-          <h2 id="stay-section-reviews" className="text-base font-semibold text-slate-800">
-            {stayRegisterReview.list.title}
-          </h2>
-          <ReviewSection
-            register={register}
-            entry={{ id: detail.id, code: detail.code, status: detail.status, updatedAt: detail.updatedAt }}
-            onReload={reload}
-            onChanged={() => void qc.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all })}
-          />
-        </section>
-      )}
 
       {(editing || canEdit || canDelete || canRestore || canRecogniseExpiry || lifecycle.any) && (
         <FormActionBar
@@ -1218,6 +1221,10 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
   // Stable: a dialog that takes it re-arms its focus handling whenever it changes.
   const reload = useCallback(() => void refetch(), [refetch]);
   const resumeRestore = useRef(false);
+  // The tab chosen, with the entry it was chosen on: another entry opens on its first tab.
+  const [chosen, setChosen] = useState<{ entry?: string; tab: StayTab }>({ tab: 'general' });
+  const tab = chosen.entry === id ? chosen.tab : 'general';
+  const setTab = useCallback((next: StayTab) => setChosen({ entry: id, tab: next }), [id]);
 
   // Without the right to add to this register there is no form to fill (the server would refuse the save).
   if (mode === 'create' && permissions !== null && !permissions.includes(`write:${stayResourceOf(register)}`)) {
@@ -1271,6 +1278,8 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
       detail={detail}
       reload={reload}
       resumeRestore={resumeRestore}
+      tab={tab}
+      onTabChange={setTab}
     />
   );
 }

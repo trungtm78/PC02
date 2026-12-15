@@ -34,7 +34,7 @@ vi.mock('@/features/stay-register/api', async (orig) => {
     },
   };
 });
-vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 const held = vi.hoisted(() => ({ permissions: null as string[] | null }));
 vi.mock('@/hooks/usePermission', () => ({ usePermission: () => ({ permissions: held.permissions }) }));
 vi.mock('@/stores/auth.store', () => ({
@@ -2163,6 +2163,16 @@ describe('another entry of the same decision', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e2');
   });
 
+  it('opens the other entry on its first tab, whatever tab the person left', async () => {
+    stay.get.mockImplementation(async (id: string) => (id === 'e2' ? detail({ id: 'e2' }) : detail({ duplicates: others })));
+    renderAt('/so-tam-dinh-chi/e1');
+    const warning = await screen.findByTestId('stay-duplicates');
+    fireEvent.click(screen.getByTestId('tab-decision'));
+    fireEvent.click(within(warning).getByRole('button', { name: L.form.openEntry('TDC-2026-00008') }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/so-tam-dinh-chi/e2'));
+    await waitFor(() => expect(screen.getByTestId('stay-panel-general')).toHaveAttribute('data-active', 'true'));
+  });
+
   it('is silent when the server names none', async () => {
     stay.get.mockResolvedValue(detail());
     renderAt('/so-tam-dinh-chi/e1');
@@ -2373,6 +2383,41 @@ describe('the reviews of the entry on its form (S-07, AC-52, AC-54)', () => {
     expect(screen.queryByTestId('review-record')).not.toBeInTheDocument();
     expect(screen.queryByTestId('review-correct')).not.toBeInTheDocument();
     expect(screen.queryByTestId('review-overdue-flag')).not.toBeInTheDocument();
+  });
+
+  it('is on the tab "Thời hiệu và rà soát" with the limitation, and under no other tab (AC-12)', async () => {
+    held.permissions = reviewer;
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    const section = await screen.findByTestId('stay-section-reviews');
+    expect(section.closest('[role="tabpanel"]')).toBe(screen.getByTestId('stay-panel-limitation'));
+  });
+
+  it('takes a new review on an entry being read: the box is not in the read-only mode of the form', async () => {
+    held.permissions = reviewer;
+    stay.get.mockResolvedValue(detail());
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('tab-limitation'));
+    fireEvent.click(screen.getByTestId('review-record'));
+    expect(await screen.findByTestId('review-conclusion-trigger')).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('review-period-trigger')).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('review-content')).not.toHaveAttribute('readonly');
+  });
+
+  it('keeps the person on that tab once a written review made the entry read again (AC-52)', async () => {
+    held.permissions = reviewer;
+    stay.get
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValue(detail({ updatedAt: '2026-03-04T01:00:00.000Z', note: 'đọc lại' }));
+    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    renderAt('/so-tam-dinh-chi/e1');
+    fireEvent.click(await screen.findByTestId('tab-limitation'));
+    fireEvent.click(screen.getByTestId('review-record'));
+    await choose('review-conclusion', 'fs1');
+    fireEvent.click(screen.getByTestId('review-dialog-confirm'));
+    fireEvent.click(await screen.findByTestId('review-dialog-close'));
+    await waitFor(() => expect(screen.getByTestId('stay-note')).toHaveValue('đọc lại'));
+    expect(screen.getByTestId('stay-panel-limitation')).toHaveAttribute('data-active', 'true');
   });
 
   it('a failed read of the reviews is said and can be tried again, never shown as "no review yet"', async () => {
