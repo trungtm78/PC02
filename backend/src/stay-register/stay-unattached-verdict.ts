@@ -5,11 +5,16 @@ import {
   recordInActionScope,
   recordInScope,
 } from '../common/utils/scope-filter.util';
+import { todayInVietnam } from './alert-level';
 import { registerSubjectOf } from './stay-entry-query.service';
-import type { StayRowReader } from './stay-list-rows';
+import {
+  datesRestoreBlock,
+  type StayRestoreDates,
+  type StayRowReader,
+} from './stay-list-rows';
 
 /** The cells of an entry the verdict is judged from. */
-export interface UnattachedEntryCells {
+export interface UnattachedEntryCells extends StayRestoreDates {
   register: StayRegisterKind;
   recordKind: StayRecordKind;
   status: StayEntryStatus;
@@ -49,13 +54,15 @@ export function mayWriteRecordOf(
 }
 
 /**
- * Judged by what `restoreWithNewRecord` asks: `restore` of the register within the reach of the entry, and `write` of
- * the kind of record to create it. The route checks all of it again.
+ * Judged by what `restoreWithNewRecord` asks: `restore` of the register within the reach of the entry, `write` of
+ * the kind of record to create it, and the dates the restore door refuses (BR-32, AC-91; why is said by the row's
+ * `restoreBlock`). The route checks all of it again.
  */
 export async function unattachedVerdict(
   entry: UnattachedEntryCells,
   scope: DataScope | null,
   reader: StayRowReader,
+  now: Date = new Date(),
 ): Promise<UnattachedVerdict> {
   const none = { canRestoreUnattached: false, canCreateRecord: false };
   if (
@@ -77,10 +84,13 @@ export async function unattachedVerdict(
     assignedTeamId: entry.assignedTeamId,
     ownerId: entry.custodyOfficerId,
   };
-  const mayRestore =
-    restores && recordInActionScope(reach, scope, subject, 'restore');
+  if (!restores || !recordInActionScope(reach, scope, subject, 'restore'))
+    return none;
+  const { limitationYears } = await reader.settings();
+  if (datesRestoreBlock(entry, todayInVietnam(now), limitationYears))
+    return none;
   return {
-    canRestoreUnattached: mayRestore,
-    canCreateRecord: mayRestore && creates && mayWriteRecordOf(entry, scope),
+    canRestoreUnattached: true,
+    canCreateRecord: creates && mayWriteRecordOf(entry, scope),
   };
 }

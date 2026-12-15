@@ -292,12 +292,23 @@ function limitationStateOf(
     : 'RUNNING';
 }
 
+/** The cells the restore door judges an entry by, whatever record it is about. */
+export type StayRestoreDates = Pick<
+  StayJudgedRow,
+  | 'limitationMode'
+  | 'limitationEndsOn'
+  | 'severity'
+  | 'occurredOn'
+  | 'receivedOn'
+  | 'decisionDate'
+>;
+
 /**
  * Whether the limitation of an entry has run out, as the restore door judges it (BR-32, AC-91): its date, else the
  * date of the rule from its own values; never for "Không áp dụng thời hiệu".
  */
 function runOut(
-  row: StayJudgedRow,
+  row: StayRestoreDates,
   today: Date,
   years: StaySettings['limitationYears'],
 ): boolean {
@@ -314,6 +325,22 @@ function runOut(
     endsOn !== null &&
     alertLevelOf(endsOn, today).level === StayAlertLevel.EXPIRED
   );
+}
+
+/**
+ * Why the restore door refuses an entry on its own dates, `null` where it does not: the limitation has run out, or the
+ * decision that suspended is dated after today (a restoration is dated neither after today nor before that decision).
+ * The one rule for an entry with a record and for one without.
+ */
+export function datesRestoreBlock(
+  row: StayRestoreDates,
+  today: Date,
+  years: StaySettings['limitationYears'],
+): StayRestoreBlock | null {
+  if (runOut(row, today, years)) return { reason: 'LIMITATION_EXPIRED' };
+  if (row.decisionDate !== null && row.decisionDate > today)
+    return { reason: 'DECISION_DATE_IN_FUTURE' };
+  return null;
 }
 
 /**
@@ -399,12 +426,7 @@ async function restoreVerdicts(
         reason: 'RECORD_NOT_SUSPENDED',
         recordStatus: incident.status,
       });
-    else if (runOut(row, today, years))
-      verdicts.set(row.id, { reason: 'LIMITATION_EXPIRED' });
-    // A restoration is dated neither after today nor before the decision that suspended.
-    else if (row.decisionDate !== null && row.decisionDate > today)
-      verdicts.set(row.id, { reason: 'DECISION_DATE_IN_FUTURE' });
-    else verdicts.set(row.id, null);
+    else verdicts.set(row.id, datesRestoreBlock(row, today, years));
   }
   return verdicts;
 }
@@ -451,11 +473,7 @@ async function caseRestoreVerdicts(
       )
     )
       continue;
-    if (runOut(row, today, years))
-      verdicts.set(row.id, { reason: 'LIMITATION_EXPIRED' });
-    else if (row.decisionDate !== null && row.decisionDate > today)
-      verdicts.set(row.id, { reason: 'DECISION_DATE_IN_FUTURE' });
-    else verdicts.set(row.id, null);
+    verdicts.set(row.id, datesRestoreBlock(row, today, years));
   }
   return verdicts;
 }
@@ -655,6 +673,17 @@ export async function describeStayRows<Row extends StayJudgedRow>(
       mask?.hides(row.caseId, 'limitationEndsOn') !== true &&
       recordInActionScope(reachOf(row), scope, subject, 'restore'),
   );
+  // An entry with no record is restored from the box of its own screen (BR-17), never from its row: the row carries
+  // only why that box is not there.
+  const unattachedAsked = rows.filter(
+    (row) =>
+      restores &&
+      row.incidentId === null &&
+      row.caseId === null &&
+      row.status === StayEntryStatus.ACTIVE &&
+      row.archivedAt === null &&
+      recordInActionScope(reachOf(row), scope, subject, 'restore'),
+  );
   // Only a suspension entry in force is reviewed; a row read without its reviews says nothing of them.
   const reviewJudged = (row: Row) =>
     row.register === StayRegisterKind.SUSPENSION &&
@@ -666,9 +695,16 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     rows.some(alerted) ||
     restoreAsked.length > 0 ||
     caseRestoreAsked.length > 0 ||
+    unattachedAsked.length > 0 ||
     expiryAsked.length > 0
       ? await reader.settings()
       : undefined;
+  const unattachedBlockOf = new Map(
+    unattachedAsked.map((row) => [
+      row.id,
+      datesRestoreBlock(row, today, settings!.limitationYears),
+    ]),
+  );
   const expiryOf = new Map(
     expiryAsked.map((row) => [
       row.id,
@@ -793,7 +829,10 @@ export async function describeStayRows<Row extends StayJudgedRow>(
     },
     restoreBlock: unreadable.has(row.id)
       ? { reason: 'LIMITATION_UNREADABLE' as const }
-      : (restoreOf.get(row.id) ?? caseRestoreOf.get(row.id) ?? null),
+      : (restoreOf.get(row.id) ??
+        caseRestoreOf.get(row.id) ??
+        unattachedBlockOf.get(row.id) ??
+        null),
     canRecogniseExpiry: (expiryOf.get(row.id) ?? null) !== null,
     expiryNeedsReason: expiryOf.get(row.id) === 'UNCOMPUTABLE',
   }));

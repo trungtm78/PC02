@@ -163,6 +163,7 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
     for (const key of [
       ...register,
       'read:DiscontinuationEntry',
+      'restore:DiscontinuationEntry',
       'read:Incident',
       'edit:Incident',
       'read:Case',
@@ -231,9 +232,15 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
         ],
         teams: ['A'],
       },
-      // Works the register on cases as well as the officer does on incidents.
+      // Works the register on cases as well as the officer does on incidents, and restores in both registers.
       caseOfficer: {
-        keys: [...register, 'read:Case', 'edit:Case'],
+        keys: [
+          ...register,
+          'read:DiscontinuationEntry',
+          'restore:DiscontinuationEntry',
+          'read:Case',
+          'edit:Case',
+        ],
         teams: ['A'],
       },
       outsider: { keys: ['read:Incident'], teams: ['A'] },
@@ -517,6 +524,30 @@ run('What the screen of a stay entry reads, on PostgreSQL', () => {
         sourceRecord: { id: record.id },
       });
     });
+
+    // AC-91, both registers: the restore box of an entry with no record is replaced by why it is not there. The
+    // discontinuation entry is what recording an expiry leaves (AC-90).
+    it.each(['SUSPENSION', 'DISCONTINUATION'] as const)(
+      'offers no restoration of an expired entry with no record, and says why (%s)',
+      async (register) => {
+        const over = { register, recordKind: 'CASE' as const };
+        const running = await entry(over);
+        expect(await view('caseOfficer', running.id)).toMatchObject({
+          canRestoreUnattached: true,
+          restoreBlock: null,
+        });
+        const expired = await entry({
+          ...over,
+          limitationEndsOn: new Date('2020-01-01T00:00:00.000Z'),
+        });
+        expect(await view('caseOfficer', expired.id)).toMatchObject({
+          canRestore: false,
+          canRestoreUnattached: false,
+          canCreateRecord: false,
+          restoreBlock: { reason: 'LIMITATION_EXPIRED' },
+        });
+      },
+    );
 
     it('does not offer to delete an entry the command refuses (ever linked, or loaded from legacy data)', async () => {
       for (const over of [

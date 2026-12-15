@@ -1200,3 +1200,54 @@ describe('describeStayRows: what a person may take back (AC-68, AC-102)', () => 
     expect(NO_UNDO_OFFERS.restore.size).toBe(0);
   });
 });
+
+// An entry with no record is restored from the box of its own screen (BR-17): the row says why the box is not there.
+describe('describeStayRows: why an entry with no record offers no restoration (AC-91)', () => {
+  const restorers = ['restore:SuspensionEntry', 'restore:DiscontinuationEntry'];
+  const noRecord = (over: Partial<StayListItem> = {}, held = restorers) =>
+    describeOne({ caseId: null, ...over }, held);
+
+  it.each([StayRegisterKind.SUSPENSION, StayRegisterKind.DISCONTINUATION])(
+    'says that the limitation has run out, in the register %s',
+    async (register) => {
+      const described = await noRecord({
+        register,
+        limitationEndsOn: day('2026-12-10'),
+      });
+      expect(described.restoreBlock).toEqual({ reason: 'LIMITATION_EXPIRED' });
+      expect(described.can.restore).toBe(false);
+    },
+  );
+
+  it('says that the decision is dated after today', async () => {
+    expect(
+      (
+        await noRecord({
+          decisionDate: day('2026-12-12'),
+        } as Partial<StayListItem>)
+      ).restoreBlock,
+    ).toEqual({ reason: 'DECISION_DATE_IN_FUTURE' });
+  });
+
+  it.each<[string, Partial<StayListItem>, string[]]>([
+    ['an entry still within its limitation', {}, restorers],
+    [
+      'a person who may not restore',
+      { limitationEndsOn: day('2026-12-10') },
+      ['edit:SuspensionEntry'],
+    ],
+    [
+      'an entry that has ended',
+      {
+        limitationEndsOn: day('2026-12-10'),
+        status: StayEntryStatus.EXPIRED,
+      },
+      restorers,
+    ],
+  ])('says nothing for %s', async (_, over, held) => {
+    const described = await noRecord(over, held);
+    expect(described.restoreBlock).toBeNull();
+    // The list itself offers no "Phục hồi" for an entry with no record.
+    expect(described.can.restore).toBe(false);
+  });
+});

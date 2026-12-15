@@ -99,7 +99,7 @@ export async function describeStayEntry(
       limitationState,
     },
   ] = await describeStayRows([entry], entry.register, scope, reader, now, mask);
-  const unattached = await unattachedVerdict(entry, scope, reader);
+  const unattached = await unattachedVerdict(entry, scope, reader, now);
   const columns: Partial<StayEntryDetail> = { ...entry };
   delete columns.incident;
   delete columns.case;

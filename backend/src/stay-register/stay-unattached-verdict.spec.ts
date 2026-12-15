@@ -1,5 +1,6 @@
 import {
   StayEntryStatus,
+  StayLimitationMode,
   StayRecordKind,
   StayRegisterKind,
 } from '@prisma/client';
@@ -28,13 +29,32 @@ const entry = (
   caseId: null,
   assignedTeamId: 't1',
   custodyOfficerId: null,
+  limitationMode: StayLimitationMode.BY_OCCURRENCE,
+  limitationEndsOn: new Date('2027-02-14T00:00:00.000Z'),
+  severity: null,
+  occurredOn: null,
+  receivedOn: null,
+  decisionDate: null,
   ...over,
 });
+
+/** 11/12/2026 09:00 in Vietnam. */
+const NOW = new Date('2026-12-11T02:00:00.000Z');
 
 const reader = (held: string[]) =>
   ({
     holds: jest.fn((subject: string, action: string) =>
       Promise.resolve(held.includes(`${action}:${subject}`)),
+    ),
+    settings: jest.fn(() =>
+      Promise.resolve({
+        limitationYears: {
+          IT_NGHIEM_TRONG: 5,
+          NGHIEM_TRONG: 10,
+          RAT_NGHIEM_TRONG: 15,
+          DAC_BIET_NGHIEM_TRONG: 20,
+        },
+      }),
     ),
   }) as unknown as StayRowReader;
 
@@ -92,6 +112,49 @@ describe('unattachedVerdict: what the restore box of an entry with no record off
         reader(['restore:SuspensionEntry', 'write:Incident']),
       ),
     ).toEqual({ canRestoreUnattached: false, canCreateRecord: false });
+  });
+
+  // What the restore door refuses whatever record is made or attached (BR-32, AC-91): the box is not offered.
+  it.each<[string, Partial<UnattachedEntryCells>]>([
+    [
+      'an entry whose limitation has run out',
+      { limitationEndsOn: new Date('2026-12-10T00:00:00.000Z') },
+    ],
+    [
+      'an entry holding no date whose date by the rule has run out',
+      {
+        limitationEndsOn: null,
+        severity: 'IT_NGHIEM_TRONG',
+        occurredOn: new Date('2000-01-01T00:00:00.000Z'),
+      },
+    ],
+    [
+      'an entry whose decision is dated after today',
+      { decisionDate: new Date('2026-12-12T00:00:00.000Z') },
+    ],
+  ])('offers nothing for %s', async (_, over) => {
+    expect(
+      await unattachedVerdict(
+        entry(over),
+        null,
+        reader(['restore:SuspensionEntry', 'write:Incident']),
+        NOW,
+      ),
+    ).toEqual({ canRestoreUnattached: false, canCreateRecord: false });
+  });
+
+  it('offers the box for an entry to which no limitation applies, whatever date it once held', async () => {
+    expect(
+      await unattachedVerdict(
+        entry({
+          limitationMode: StayLimitationMode.NOT_APPLICABLE,
+          limitationEndsOn: new Date('2020-01-01T00:00:00.000Z'),
+        }),
+        null,
+        reader(['restore:SuspensionEntry', 'write:Incident']),
+        NOW,
+      ),
+    ).toEqual({ canRestoreUnattached: true, canCreateRecord: true });
   });
 
   it('offers nothing outside the reach of the person', async () => {
