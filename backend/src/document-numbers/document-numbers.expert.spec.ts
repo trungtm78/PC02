@@ -114,7 +114,7 @@ describe('EXPERT property — formatValue (DN-FV-01..07)', () => {
     );
   });
 
-  it('DN-FV-02: Date + pattern ngày chuẩn (UTC)', () => {
+  it('DN-FV-02: Date + pattern ngày chuẩn (lịch Việt Nam; nửa đêm UTC vẫn là cùng ngày)', () => {
     const d = new Date('2025-06-09T00:00:00Z');
     expect(formatValue(d, 'YYYY')).toBe('2025');
     expect(formatValue(d, 'YY')).toBe('25');

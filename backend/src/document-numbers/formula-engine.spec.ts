@@ -29,6 +29,49 @@ describe('formatValue', () => {
     });
   });
 
+  // The counter decides its period on the Vietnam calendar; the date printed in the number must use the same
+  // calendar, or the first seven hours of a year print the previous year next to a counter that restarted at 1.
+  describe('date patterns read the Vietnam calendar, not UTC', () => {
+    // 1 January 2027 00:30 in Vietnam = 31 December 2026 17:30 UTC.
+    const newYearNight = new Date('2026-12-31T17:30:00Z');
+
+    it('prints 2027-01-01 for the first half hour of 2027 in Vietnam', () => {
+      expect(formatValue(newYearNight, 'YYYY')).toBe('2027');
+      expect(formatValue(newYearNight, 'YY')).toBe('27');
+      expect(formatValue(newYearNight, 'MM')).toBe('01');
+      expect(formatValue(newYearNight, 'DD')).toBe('01');
+      expect(formatValue(newYearNight, 'YYYYMMDD')).toBe('20270101');
+    });
+
+    it('a date-only value (midnight UTC) stays on its own day', () => {
+      expect(formatValue(new Date('2026-12-15T00:00:00Z'), 'YYYYMMDD')).toBe(
+        '20261215',
+      );
+    });
+  });
+
+  describe('the numbering year, when the template counts by one', () => {
+    it('YYYY and YY print the numbering year instead of the calendar year', () => {
+      const sixteenDecember = new Date('2026-12-16T02:00:00Z');
+      expect(
+        formatValue(sixteenDecember, 'YYYY', { numberingYear: 2027 }),
+      ).toBe('2027');
+      expect(formatValue(sixteenDecember, 'YY', { numberingYear: 2027 })).toBe(
+        '27',
+      );
+    });
+
+    it('the month and the day stay those of the calendar', () => {
+      const sixteenDecember = new Date('2026-12-16T02:00:00Z');
+      expect(formatValue(sixteenDecember, 'MM', { numberingYear: 2027 })).toBe(
+        '12',
+      );
+      expect(
+        formatValue(sixteenDecember, 'YYYYMMDD', { numberingYear: 2027 }),
+      ).toBe('20261216');
+    });
+  });
+
   describe('zero-pad pattern (N zeros)', () => {
     it('pads integer with leading zeros to length equal to pattern length', () => {
       expect(formatValue(42, '00000')).toBe('00042');

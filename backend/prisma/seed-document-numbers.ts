@@ -11,8 +11,15 @@
 
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { counterPeriodKey, type ResetPeriod, type YearStart } from '../src/document-numbers/period-key.util';
 
-const YEAR = new Date().getUTCFullYear();
+/**
+ * The day the unit's numbering year begins (owner's order, 16/12/2026): a document made on 15/12/2026 or later carries
+ * the number of 2027. Given to a template this seed CREATES; a template that exists keeps the `yearStartsOn` stored in
+ * the database (set by migration 20261216100000_numbering_year_starts_15_12, or taken away by its rollback script),
+ * because this seed runs on every deploy and would otherwise undo a rollback, or the migration, at the next deploy.
+ */
+export const NUMBERING_YEAR_STARTS_ON: YearStart = { month: 12, day: 15 };
 
 interface TemplateSpec {
   name: string;
@@ -224,12 +231,17 @@ function buildSegments(spec: TemplateSpec) {
   ];
 }
 
-function buildCounterConfig(spec: TemplateSpec) {
+/**
+ * `yearStartsOn`: what the template has (refresh of an existing one: kept as stored, absent stays absent), or the
+ * unit's start day for a template created now. Only a yearly counter has a numbering year.
+ */
+function buildCounterConfig(spec: TemplateSpec, yearStartsOn: YearStart | undefined) {
   return {
     resetPeriod: spec.resetPeriod,
     minValue: 1,
     maxValue: 99999,
     padding: spec.padding,
+    ...(spec.resetPeriod === 'YEARLY' && yearStartsOn ? { yearStartsOn } : {}),
   };
 }
 
@@ -325,10 +337,12 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
     // Skip if active template already exists for this documentType
     const existing = await (prisma as any).documentNumberTemplate.findFirst({
       where: { documentType: spec.documentType, isActive: true },
-      select: { id: true },
+      select: { id: true, counterConfig: true },
     });
 
     let templateId: string;
+    // The counter config the template has after this seed: decides which period the counter row below belongs to.
+    let counterConfig: ReturnType<typeof buildCounterConfig>;
 
     if (existing) {
       templateId = existing.id;
@@ -336,22 +350,26 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
       // that PR2's FORMULA-segment rewrite propagates to existing rows (skip
       // behavior would lock in the PR1 hardcoded "Đ1" suffix forever).
       // Legacy templates keep the skip-on-exists behavior to preserve admin edits.
+      const stored = (existing.counterConfig ?? {}) as { yearStartsOn?: YearStart };
       if (FORCE_REFRESH_TYPES.has(spec.documentType)) {
+        counterConfig = buildCounterConfig(spec, stored.yearStartsOn);
         await (prisma as any).documentNumberTemplate.update({
           where: { id: existing.id },
           data: {
             name: spec.name,
             segments: buildSegments(spec),
-            counterConfig: buildCounterConfig(spec),
+            counterConfig,
             separator: spec.separator,
             inputMode: spec.inputMode,
           },
         });
         console.log(`  ↻ Refreshed "${spec.name}" (${spec.documentType})`);
       } else {
+        counterConfig = { ...(existing.counterConfig as ReturnType<typeof buildCounterConfig>) };
         console.log(`  → Template "${spec.name}" (${spec.documentType}) already exists, skipping create`);
       }
     } else {
+      counterConfig = buildCounterConfig(spec, NUMBERING_YEAR_STARTS_ON);
       const tpl = await (prisma as any).documentNumberTemplate.create({
         data: {
           name: spec.name,
@@ -360,7 +378,7 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
           separator: spec.separator,
           inputMode: spec.inputMode,
           segments: buildSegments(spec),
-          counterConfig: buildCounterConfig(spec),
+          counterConfig,
           createdById: admin.id,
         },
         select: { id: true },
@@ -370,8 +388,13 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
       console.log(`  ✔ Created template "${spec.name}" (${spec.documentType})`);
     }
 
-    // Initialise counter for current year — only if no counter row exists yet
-    const periodKey = String(YEAR);
+    // Initialise the counter of the CURRENT period of the template (its numbering year) — only if none exists yet.
+    // Before 16/12/2026 this used the UTC calendar year, which would open the wrong year's row near New Year.
+    const periodKey = counterPeriodKey(
+      counterConfig as { resetPeriod: ResetPeriod; yearStartsOn?: YearStart },
+      new Date(),
+    );
+    const YEAR = Number(periodKey);
     const existingCounter = await (prisma as any).documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId, periodKey } },
       select: { id: true, currentValue: true },
@@ -404,6 +427,7 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
 // the static config shape without spinning up a DB.
 export const TEMPLATES_FOR_TEST = TEMPLATES;
 export const buildSegmentsForTest = buildSegments;
+export const buildCounterConfigForTest = buildCounterConfig;
 
 // Standalone CLI entry point
 if (require.main === module) {

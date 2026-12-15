@@ -1,4 +1,9 @@
-export type ResetPeriod = 'YEARLY' | 'MONTHLY' | 'WEEKLY' | 'NEVER' | 'MAX_NUMBER';
+export type ResetPeriod =
+  | 'YEARLY'
+  | 'MONTHLY'
+  | 'WEEKLY'
+  | 'NEVER'
+  | 'MAX_NUMBER';
 
 // v0.47 (Nghị định 30/2020): annual numbering resets at Jan 1 00:00 local time, not UTC.
 // Default tz = Asia/Ho_Chi_Minh so callers don't have to remember.
@@ -14,6 +19,11 @@ function tzParts(date: Date, tz: string): { y: number; m: number; d: number } {
   const get = (type: 'year' | 'month' | 'day') =>
     Number(parts.find((p) => p.type === type)!.value);
   return { y: get('year'), m: get('month'), d: get('day') };
+}
+
+/** Year, month and day of `date` on the Vietnam calendar (the calendar every number is printed in). */
+export function vnDateParts(date: Date): { y: number; m: number; d: number } {
+  return tzParts(date, DEFAULT_TZ);
 }
 
 // Module-load ICU probe. Node binaries built with --with-intl=small-icu silently
@@ -38,19 +48,79 @@ assertFullIcuVnTz();
 
 // Project date into tz, then compute ISO week. Returns { isoYear, isoWeek }.
 // isoYear may differ from civil year at year edges (e.g. Jan 1 in a W53 of previous year).
-function isoWeekParts(date: Date, tz: string): { isoYear: number; isoWeek: number } {
+function isoWeekParts(
+  date: Date,
+  tz: string,
+): { isoYear: number; isoWeek: number } {
   const { y, m, d } = tzParts(date, tz);
   const utcMidnight = new Date(Date.UTC(y, m - 1, d));
   const dayNum = utcMidnight.getUTCDay() || 7; // Mon=1 ... Sun=7
   utcMidnight.setUTCDate(utcMidnight.getUTCDate() + 4 - dayNum); // shift to Thursday
   const isoYear = utcMidnight.getUTCFullYear();
   const yearStart = new Date(Date.UTC(isoYear, 0, 1));
-  const isoWeek = Math.ceil(((utcMidnight.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  const isoWeek = Math.ceil(
+    ((utcMidnight.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7,
+  );
   return { isoYear, isoWeek };
 }
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+/**
+ * The day (month, day) on which the numbering year begins. The unit's numbering year begins on 15 December, so a
+ * document made on 15/12/2026 carries the number of 2027 (owner's order, 16/12/2026). Absent means 1 January.
+ */
+export interface YearStart {
+  month: number;
+  day: number;
+}
+
+/** Days of each month in a year that is NOT a leap year: a start day must exist every year, so 29/02 is refused. */
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+export function isValidYearStart(start: YearStart): boolean {
+  const { month, day } = start;
+  return (
+    Number.isInteger(month) &&
+    Number.isInteger(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= DAYS_IN_MONTH[month - 1]
+  );
+}
+
+/**
+ * The numbering year of `date` on the Vietnam calendar: the calendar year, plus one from `yearStartsOn` to 31
+ * December. Without `yearStartsOn` (or with 1 January) it is the calendar year, the behaviour before 16/12/2026.
+ */
+export function numberingYear(
+  date: Date,
+  yearStartsOn: YearStart | undefined,
+  tz: string = DEFAULT_TZ,
+): number {
+  const { y, m, d } = tzParts(date, tz);
+  if (!yearStartsOn || (yearStartsOn.month === 1 && yearStartsOn.day === 1))
+    return y;
+  const reached =
+    m > yearStartsOn.month ||
+    (m === yearStartsOn.month && d >= yearStartsOn.day);
+  return reached ? y + 1 : y;
+}
+
+/**
+ * The key of the counter a template counts in at `date`. THE one place the period of a counter is decided: a yearly
+ * counter counts in its numbering year (`yearStartsOn`), the other periods ignore the start day.
+ */
+export function counterPeriodKey(
+  config: { resetPeriod: ResetPeriod; yearStartsOn?: YearStart },
+  date: Date,
+): string {
+  if (config.resetPeriod === 'YEARLY')
+    return String(numberingYear(date, config.yearStartsOn));
+  return computePeriodKey(config.resetPeriod, date);
 }
 
 export function computePeriodKey(

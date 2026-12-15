@@ -1,10 +1,20 @@
 import { randomUUID } from 'crypto';
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolveSource } from './source-resolver';
 import { formatValue } from './formula-engine';
-import { computePeriodKey } from './period-key.util';
-import type { ResolutionContext, Segment, CounterConfig, CommitResult, DraftResult } from './types';
+import { counterPeriodKey } from './period-key.util';
+import type {
+  ResolutionContext,
+  Segment,
+  CounterConfig,
+  CommitResult,
+  DraftResult,
+} from './types';
 import type { CreateTemplateDto } from './dto/create-template.dto';
 import type { UpdateTemplateDto } from './dto/update-template.dto';
 
@@ -31,10 +41,14 @@ interface CommitOptions {
 export class DocumentNumbersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async draft(documentType: string, ctx: ResolutionContext): Promise<DraftResult> {
+  async draft(
+    documentType: string,
+    ctx: ResolutionContext,
+  ): Promise<DraftResult> {
     const template = await this.findActiveTemplate(documentType);
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = computePeriodKey(config.resetPeriod, new Date());
+    const now = new Date();
+    const periodKey = counterPeriodKey(config, now);
 
     const counter = await this.prisma.documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId: template.id, periodKey } },
@@ -47,6 +61,8 @@ export class DocumentNumbersService {
       ctx,
       nextValue,
       config.padding,
+      now,
+      yearPrinted(config, periodKey),
     );
     const previewNumber = resolvedSegments.join(template.separator);
 
@@ -82,7 +98,12 @@ export class DocumentNumbersService {
    * thử. Nay dùng CHUNG một hàm cho cả hai đường — hai bản sao là cách lỗi đó sống sót.
    */
   private async dbMaxTrongKy(
-    tx: { $queryRaw: <T>(strings: TemplateStringsArray, ...values: unknown[]) => Promise<T> },
+    tx: {
+      $queryRaw: <T>(
+        strings: TemplateStringsArray,
+        ...values: unknown[]
+      ) => Promise<T>;
+    },
     documentType: string,
     periodKey: string,
   ): Promise<number | null> {
@@ -127,12 +148,17 @@ export class DocumentNumbersService {
   ): Promise<CommitResult> {
     const template = await this.findActiveTemplate(documentType);
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = computePeriodKey(config.resetPeriod, new Date());
+    // ONE instant for the period of the counter and for the date printed in the number: two clock reads around
+    // midnight could count in one year and print the other.
+    const now = new Date();
+    const periodKey = counterPeriodKey(config, now);
 
     // Pre-resolve FORMULA segments outside transaction (reduces lock hold time)
     const formulaValues = await this.preResolveFormulas(
       template.segments as unknown as Segment[],
       ctx,
+      undefined,
+      now,
     );
 
     let logId = '';
@@ -159,7 +185,11 @@ export class DocumentNumbersService {
 
       // Cùng lưới chống lệch với `commitWithTx` — endpoint POST /document-numbers/commit đi
       // qua đây, và trước 25/08/2026 nó không có lớp bảo vệ nào.
-      const dbMax = await this.dbMaxTrongKy(tx, template.documentType, periodKey);
+      const dbMax = await this.dbMaxTrongKy(
+        tx,
+        template.documentType,
+        periodKey,
+      );
       if (dbMax != null && dbMax >= nextValue) {
         nextValue = dbMax + 1;
       }
@@ -180,6 +210,7 @@ export class DocumentNumbersService {
         formulaValues,
         nextValue,
         config.padding,
+        yearPrinted(config, periodKey),
       );
       const generatedNumber = renderedSegments.join(template.separator);
 
@@ -206,7 +237,8 @@ export class DocumentNumbersService {
     return {
       number,
       logId,
-      changed: options.draftPreview !== undefined && options.draftPreview !== number,
+      changed:
+        options.draftPreview !== undefined && options.draftPreview !== number,
     };
   }
 
@@ -218,12 +250,15 @@ export class DocumentNumbersService {
   ): Promise<CommitResult> {
     const template = await this.findActiveTemplate(documentType);
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = computePeriodKey(config.resetPeriod, new Date());
+    // ONE instant for the period and for the printed date (see `commit`).
+    const now = new Date();
+    const periodKey = counterPeriodKey(config, now);
 
     const formulaValues = await this.preResolveFormulas(
       template.segments as unknown as Segment[],
       ctx,
       tx,
+      now,
     );
 
     await tx.$executeRaw`
@@ -290,6 +325,7 @@ export class DocumentNumbersService {
       formulaValues,
       nextValue,
       config.padding,
+      yearPrinted(config, periodKey),
     );
     const number = suppliedNumber || renderedSegments.join(template.separator);
 
@@ -312,18 +348,24 @@ export class DocumentNumbersService {
     return {
       number,
       logId: log.id,
-      changed: options.draftPreview !== undefined && options.draftPreview !== number,
+      changed:
+        options.draftPreview !== undefined && options.draftPreview !== number,
     };
   }
 
-  async preview(templateId: string, ctx: ResolutionContext): Promise<{ previewNumber: string }> {
+  async preview(
+    templateId: string,
+    ctx: ResolutionContext,
+  ): Promise<{ previewNumber: string }> {
     const template = await this.prisma.documentNumberTemplate.findFirst({
       where: { id: templateId, isActive: true },
     });
-    if (!template) throw new NotFoundException(`Template not found: ${templateId}`);
+    if (!template)
+      throw new NotFoundException(`Template not found: ${templateId}`);
 
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = computePeriodKey(config.resetPeriod, new Date());
+    const now = new Date();
+    const periodKey = counterPeriodKey(config, now);
 
     const counter = await this.prisma.documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId: template.id, periodKey } },
@@ -336,6 +378,8 @@ export class DocumentNumbersService {
       ctx,
       nextValue,
       config.padding,
+      now,
+      yearPrinted(config, periodKey),
     );
 
     return { previewNumber: resolvedSegments.join(template.separator) };
@@ -372,10 +416,11 @@ export class DocumentNumbersService {
     const template = await this.prisma.documentNumberTemplate.findFirst({
       where: { id: templateId },
     });
-    if (!template) throw new NotFoundException(`Template not found: ${templateId}`);
+    if (!template)
+      throw new NotFoundException(`Template not found: ${templateId}`);
 
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = computePeriodKey(config.resetPeriod, new Date());
+    const periodKey = counterPeriodKey(config, new Date());
 
     await this.prisma.documentNumberCounter.update({
       where: { templateId_periodKey: { templateId, periodKey } },
@@ -393,10 +438,11 @@ export class DocumentNumbersService {
     const template = await this.prisma.documentNumberTemplate.findFirst({
       where: { id: templateId },
     });
-    if (!template) throw new NotFoundException(`Template not found: ${templateId}`);
+    if (!template)
+      throw new NotFoundException(`Template not found: ${templateId}`);
 
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = computePeriodKey(config.resetPeriod, new Date());
+    const periodKey = counterPeriodKey(config, new Date());
 
     const counter = await this.prisma.documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId, periodKey } },
@@ -430,14 +476,21 @@ export class DocumentNumbersService {
   }
 
   async updateTemplate(id: string, dto: UpdateTemplateDto) {
-    const existing = await this.prisma.documentNumberTemplate.findFirst({ where: { id } });
+    const existing = await this.prisma.documentNumberTemplate.findFirst({
+      where: { id },
+    });
     if (!existing) throw new NotFoundException(`Template not found: ${id}`);
     // Same Json column cast — see createTemplate comment above.
-    return this.prisma.documentNumberTemplate.update({ where: { id }, data: dto as any });
+    return this.prisma.documentNumberTemplate.update({
+      where: { id },
+      data: dto as any,
+    });
   }
 
   async deleteTemplate(id: string) {
-    const existing = await this.prisma.documentNumberTemplate.findFirst({ where: { id } });
+    const existing = await this.prisma.documentNumberTemplate.findFirst({
+      where: { id },
+    });
     if (!existing) throw new NotFoundException(`Template not found: ${id}`);
     return this.prisma.documentNumberTemplate.delete({ where: { id } });
   }
@@ -472,7 +525,9 @@ export class DocumentNumbersService {
       where: { documentType, isActive: true },
     });
     if (!template) {
-      throw new NotFoundException(`No active template for documentType: ${documentType}`);
+      throw new NotFoundException(
+        `No active template for documentType: ${documentType}`,
+      );
     }
     return template;
   }
@@ -480,14 +535,15 @@ export class DocumentNumbersService {
   private async preResolveFormulas(
     segments: Segment[],
     ctx: ResolutionContext,
-    prismaArg?: any,
+    prismaArg: any,
+    now: Date,
   ): Promise<Map<number, Date | string | number>> {
     const db = prismaArg ?? this.prisma;
     const resolved = new Map<number, Date | string | number>();
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
       if (seg.type === 'FORMULA' && seg.source) {
-        resolved.set(i, await resolveSource(seg.source, ctx, db));
+        resolved.set(i, await resolveSource(seg.source, ctx, db, now));
       }
     }
     return resolved;
@@ -498,14 +554,19 @@ export class DocumentNumbersService {
     formulaValues: Map<number, Date | string | number>,
     counterValue: number,
     padding: number,
+    numberingYear: number | undefined,
   ): string[] {
     return segments.map((seg, i) => {
       if (seg.type === 'LITERAL') return seg.value ?? '';
-      if (seg.type === 'COUNTER') return String(counterValue).padStart(padding, '0');
+      if (seg.type === 'COUNTER')
+        return String(counterValue).padStart(padding, '0');
       if (seg.type === 'FORMULA') {
         const raw = formulaValues.get(i);
         if (raw === undefined) return '';
-        return formatValue(raw as any, seg.pattern ?? '');
+        // Only the clock prints the numbering year; a date read from a record keeps its own calendar year.
+        return formatValue(raw as any, seg.pattern ?? '', {
+          numberingYear: seg.source === 'NOW' ? numberingYear : undefined,
+        });
       }
       return '';
     });
@@ -516,8 +577,32 @@ export class DocumentNumbersService {
     ctx: ResolutionContext,
     counterValue: number,
     padding: number,
+    now: Date,
+    numberingYear: number | undefined,
   ): Promise<string[]> {
-    const formulaValues = await this.preResolveFormulas(segments, ctx);
-    return this.renderSegments(segments, formulaValues, counterValue, padding);
+    const formulaValues = await this.preResolveFormulas(
+      segments,
+      ctx,
+      undefined,
+      now,
+    );
+    return this.renderSegments(
+      segments,
+      formulaValues,
+      counterValue,
+      padding,
+      numberingYear,
+    );
   }
+}
+
+/**
+ * The year a yearly counter prints for the clock (`NOW` with YYYY/YY): the year of its period, so the number and
+ * the counter never disagree (15/12/2026 counts in 2027 and prints 2027). Other periods print the calendar year.
+ */
+function yearPrinted(
+  config: CounterConfig,
+  periodKey: string,
+): number | undefined {
+  return config.resetPeriod === 'YEARLY' ? Number(periodKey) : undefined;
 }

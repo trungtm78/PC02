@@ -6,11 +6,19 @@ export interface TemplateSegment {
   pattern?: string;     // FORMULA
 }
 
+/** A day of the year (month 1-12, day of that month). */
+export interface YearStart {
+  month: number;
+  day: number;
+}
+
 export interface CounterConfig {
   resetPeriod: 'YEARLY' | 'MONTHLY' | 'WEEKLY' | 'NEVER' | 'MAX_NUMBER';
   minValue: number;
   maxValue: number;
   padding: number;
+  /** YEARLY only: the day the numbering year begins (absent = 1 January). The unit's begins on 15/12. */
+  yearStartsOn?: YearStart;
 }
 
 export interface DocumentNumberTemplate {

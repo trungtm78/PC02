@@ -27,14 +27,17 @@ interface Props {
   segments: TemplateSegment[];
   onChange: (segments: TemplateSegment[]) => void;
   separator?: string;
+  /** The numbering year a yearly template prints for `NOW YYYY` (absent: the calendar year). */
+  previewYear?: number;
 }
 
-function segmentPreview(seg: TemplateSegment): string {
+/** `previewYear`: the numbering year of a yearly template (15/12/2026 → 2027), as the server prints it. */
+function segmentPreview(seg: TemplateSegment, previewYear?: number): string {
   if (seg.type === 'LITERAL') return seg.value ?? '?';
   if (seg.type === 'COUNTER') return '00001';
   if (seg.type === 'FORMULA') {
     if (seg.source === 'NOW') {
-      if (seg.pattern === 'YYYY') return String(new Date().getFullYear());
+      if (seg.pattern === 'YYYY') return String(previewYear ?? new Date().getFullYear());
       if (seg.pattern === 'MM') return String(new Date().getMonth() + 1).padStart(2, '0');
       if (seg.pattern === 'DD') return String(new Date().getDate()).padStart(2, '0');
       return seg.pattern ?? seg.source ?? '?';
@@ -44,7 +47,7 @@ function segmentPreview(seg: TemplateSegment): string {
   return '?';
 }
 
-export function SegmentBuilder({ segments, onChange, separator = '-' }: Props) {
+export function SegmentBuilder({ segments, onChange, separator = '-', previewYear }: Props) {
   function addSegment(type: TemplateSegment['type']) {
     const defaults: Record<string, Partial<TemplateSegment>> = {
       LITERAL: { type: 'LITERAL', value: '' },
@@ -62,7 +65,7 @@ export function SegmentBuilder({ segments, onChange, separator = '-' }: Props) {
     onChange(segments.map((seg, i) => (i === index ? { ...seg, ...patch } : seg)));
   }
 
-  const preview = segments.map(segmentPreview).join(separator);
+  const preview = segments.map((seg) => segmentPreview(seg, previewYear)).join(separator);
 
   return (
     <div className="space-y-3">
