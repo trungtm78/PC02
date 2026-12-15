@@ -9,6 +9,7 @@ import { setEnforcement } from '../authz/enforcement';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
 import { installTriggerSection } from '../common/testing/install-trigger-section';
+import { thuMucMigrationTimKiemMoiNhat } from '../common/tim-kiem/sinh/tep-sinh';
 import {
   openScratchDatabase,
   type ScratchDatabase,
@@ -304,6 +305,14 @@ run(
         scratch.pg,
         '20261114100000_authz_foundation',
         'authz_bump',
+      );
+      // The search over every column reads shadow columns that these triggers fill: a scratch schema built by
+      // `prisma db push` (the CI gate's) has none until a spec installs them.
+      await installTriggerSection(
+        scratch.pg,
+        thuMucMigrationTimKiemMoiNhat() as string,
+        'pc02_dat_tim_kiem_stay_entries',
+        '',
       );
 
       const perm: Record<string, string> = {};
