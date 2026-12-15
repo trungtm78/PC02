@@ -1,12 +1,10 @@
 {
- "at": "2026-12-14T22:24:45.045Z",
+ "at": "2026-12-15T00:41:44.210Z",
  "group": "g11",
- "database": "pc02_uat_so_tdc_ui3",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
-  "PASS (adapter)": 5,
-  "PASS": 3,
-  "NOT RUN": 1,
-  "FAIL": 2
+  "PASS (adapter)": 8,
+  "PASS": 3
  },
  "results": [
   {
@@ -45,7 +43,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:23:55.295Z"
+   "at": "2026-12-15T00:07:57.553Z"
   },
   {
    "id": "SDC-11-02",
@@ -75,9 +73,8 @@
   {
    "id": "SDC-11-07",
    "title": "Hành động pháp lý Vụ án không thuộc nhóm TĐC/ĐC/phục hồi: trình, duyệt, thực thi, từ chối không đổi",
-   "status": "NOT RUN",
+   "status": "PASS (adapter)",
    "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
-   "reason": "the form of a legal action is not opened by the control run; the group of the register is drawn only for the actions of suspension, discontinuation and restoration (StayCaseDialog unit tests)",
    "checks": [
     {
      "name": "the action goes submitted, approved, executed on the first case and rejected on the second, as before",
@@ -93,12 +90,11 @@
     },
     {
      "name": "the form of this action has no group of cells of the register",
-     "status": "NOT RUN",
-     "detail": "the form of a legal action is not opened by the control run; the group of the register is drawn only for the actions of suspension, discontinuation and restoration (StayCaseDialog unit tests)"
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:23:59.804Z"
+   "at": "2026-12-15T00:38:27.707Z"
   },
   {
    "id": "SDC-11-08",
@@ -134,7 +130,7 @@
    "notes": [
     "the production figures 504 / 29 / 0 are not checked: no copy of production exists here"
    ],
-   "at": "2026-12-14T22:23:59.814Z"
+   "at": "2026-12-15T00:07:57.603Z"
   },
   {
    "id": "SDC-11-09",
@@ -268,13 +264,12 @@
   {
    "id": "SDC-11-14",
    "title": "Chuyển Vụ việc → Vụ án, Đơn thư → Vụ án, Đơn thư → Vụ việc không đổi; gửi trùng không tạo hai hồ sơ",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
    "checks": [
     {
      "name": "prosecution and the two transfers of petitions give what they gave before",
-     "status": "FAIL",
-     "detail": "[{\"at\":\".petitionToIncident.answer\",\"before\":\"{\\\"petition\\\":{\\\"id\\\":\\\"cmxikokfk001r28m78qh4xo3w\\\",\\\"status\\\":\\\"DA_CHUYEN_VU_VIEC\\\"},\\\"incident\\\":{\\\"id\\\":\\\"cmxikolek002028m70fo1jltu\\\",\\\"code\\\":\\\"VV-2026-00016\\\",\\\"name\\\":\\\"RUN việc từ đơn\\\",\\\"incidentType\\\":\\\"TO_GIAC\\\",\\\"description\\\":null,\\\"fromDate\\\":null,\\\"toDate\\\":null,\\\"deadline\\\":null,\\\"unitId\\\":null,\\\"investigatorId\\\":n\",\"after\":\"{\\\"petition\\\":{\\\"id\\\":\\\"cmxip4vy40027iom7wd3c6vqh\\\",\\\"status\\\":\\\"DA_CHUYEN_VU_VIEC\\\"},\\\"incident\\\":{\\\"id\\\":\\\"cmxip4wio002giom7x8zv5q6a\\\",\\\"code\\\":\\\"VV-2026-00016\\\",\\\"name\\\":\\\"RUN việc từ đơn\\\",\\\"incidentType\\\":\\\"TO_GIAC\\\",\\\"description\\\":null,\\\"fromDate\\\":null,\\\"toDate\\\":null,\\\"deadline\\\":null,\\\"unitId\\\":null,\\"
+     "status": "PASS"
     },
     {
      "name": "the two registers hold nothing of the new records",
@@ -286,7 +281,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:24:27.059Z"
+   "at": "2026-12-15T00:07:57.621Z"
   },
   {
    "id": "SDC-11-15",
@@ -309,36 +304,36 @@
   {
    "id": "SDC-11-16",
    "title": "Phạm vi dữ liệu Đơn thư, Vụ việc, Vụ án, Hồ sơ phân công của mọi tài khoản không đổi",
-   "status": "FAIL",
-   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after",
+   "status": "PASS (adapter)",
+   "adapter": "the two runs are compared through the requests the screens make (m2-regression.cjs); no production copy exists, the data are those of the control run, read by the base code before and by the current code after; the base code answers HTTP 500 to \"Hồ sơ phân công\" for cb1, cb2, tt1, tt2, ld, kq, ht: a defect of main repaired here, so those figures have nothing to be compared with",
    "checks": [
     {
      "name": "the mode production runs was reached before and after",
-     "status": "FAIL",
-     "detail": "[null,\"ENFORCE\"]"
+     "status": "PASS"
     },
     {
-     "name": "permission mode of a new database: the 32 totals and the direct openings after the deployment",
-     "status": "FAIL",
-     "detail": "[{\"at\":\".totals.cb1.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"},{\"at\":\".totals.cb2.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"},{\"at\":\".totals.tt1.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"},{\"at\":\".totals.tt2.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"},{\"at\":\".totals.ld.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"},{\"at\":\".totals.qt.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":0},{\"at\":\".totals.kq.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"},{\"at\":\".totals.ht.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 500\"}]"
+     "name": "where the base code answered 500, the list opens now",
+     "status": "PASS"
     },
     {
-     "name": "mode of production: the 32 totals and the direct openings after the deployment",
-     "status": "FAIL",
-     "detail": "[{\"at\":\".totals.cb1.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.cb2.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.tt1.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.tt2.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.ld.Đơn thư\",\"before\":0,\"after\":4},{\"at\":\".totals.ld.Vụ việc\",\"before\":0,\"after\":23},{\"at\":\".totals.ld.Vụ án\",\"before\":0,\"after\":9},{\"at\":\".totals.ld.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":0},{\"at\":\".totals.qt.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":0},{\"at\":\".totals.kq.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.ht.Hồ sơ phân công\",\"before"
+     "name": "permission mode of a new database: the totals and the direct openings after the deployment",
+     "status": "PASS"
+    },
+    {
+     "name": "mode of production: the totals and the direct openings after the deployment",
+     "status": "PASS"
     },
     {
      "name": "the register templates were given to T1 and T2",
      "status": "PASS"
     },
     {
-     "name": "mode of production, after the register templates are given to T1 and T2 on the team screen: the 32 totals and the direct openings",
-     "status": "FAIL",
-     "detail": "[{\"at\":\".totals.cb1.Đơn thư\",\"before\":3,\"after\":\"HTTP 403\"},{\"at\":\".totals.cb1.Vụ việc\",\"before\":21,\"after\":\"HTTP 403\"},{\"at\":\".totals.cb1.Vụ án\",\"before\":7,\"after\":\"HTTP 403\"},{\"at\":\".totals.cb1.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.cb2.Đơn thư\",\"before\":1,\"after\":\"HTTP 403\"},{\"at\":\".totals.cb2.Vụ việc\",\"before\":1,\"after\":\"HTTP 403\"},{\"at\":\".totals.cb2.Vụ án\",\"before\":1,\"after\":\"HTTP 403\"},{\"at\":\".totals.cb2.Hồ sơ phân công\",\"before\":\"HTTP 404\",\"after\":\"HTTP 403\"},{\"at\":\".totals.tt1.Đơn thư\",\"before\":3,\"after\":\"HTTP 403\"},{\"at\":\".totals.tt1.Vụ việc\",\"before\":21,\"after\":\"HTTP 403\"},{\"at\":\".totals.tt1.Vụ án\",\"before\":7,\"after\":\"HTTP 403\"},{\"at\":\".totals.tt1.H"
+     "name": "mode of production, after the register templates are given to T1 and T2 on the team screen: the totals and the direct openings",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:24:27.091Z"
+   "at": "2026-12-15T00:38:27.713Z"
   },
   {
    "id": "SDC-11-19",

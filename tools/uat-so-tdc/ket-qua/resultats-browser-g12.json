@@ -1,5 +1,5 @@
 {
- "at": "2026-12-14T23:48:42.695Z",
+ "at": "2026-12-15T00:41:44.211Z",
  "group": "g12",
  "database": "pc02_uat_so_tdc_ui4",
  "count": {
@@ -28,8 +28,7 @@
     },
     {
      "name": "step 3: the limitation says \"14/02/2027\", \"Đỏ · còn 2 tháng 3 ngày\", in the colour of red",
-     "status": "FAIL",
-     "detail": "Chi tiết bản ghi sổ tạm đình chỉ Mã bản ghi TDC-2026-00529 Sửa Phục hồi Đang xem, bấm Sửa để thay đổi Thông tin chung Quyết định và căn cứ Thời hiệu và rà soát Lịch sử Thời hiệu và rà soát Ngày hết thời hiệu 14/02/2027 Ngày xảy ra 14/02/2017 + 10 năm Các lần rà soát Rà soát gần nhất: Chưa rà soát Quá kỳ rà soát Ghi nhận rà soát Chưa có lần rà soát nào. Sửa Phục hồi"
+     "status": "PASS"
     },
     {
      "name": "step 3: the bell is down to 1",
@@ -50,7 +49,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:10:34.467Z"
+   "at": "2026-12-15T00:39:04.891Z"
   },
   {
    "id": "SDC-12-02",
@@ -272,8 +271,7 @@
    "checks": [
     {
      "name": "step 1: the form of the action has the register cells, unit and officer filled in",
-     "status": "FAIL",
-     "detail": "[[],\"Thông tin ghi vào sổ Các ô này đi cùng hành động và được ghi vào bản ghi của sổ khi hành động được thực hiện. Để trống thì sổ dùng mặc định theo hồ sơ. Phân loại tội phạm Chưa phân loại Ngày xảy ra Đơn vị lưu giữ Gõ để tìm… Cán bộ quản lý Gõ để tìm… Tình trạng hồ sơ Gõ để tìm… Ngày hết thời hiệu Chưa đủ dữ liệu để tính. Cần nhập: Phân loại. Lý do tạm đình chỉ Gõ để tìm, chọn được nhiều mục… Bị can\"]"
+     "status": "PASS"
     },
     {
      "name": "step 2: cb1 submits the suspension",
@@ -285,8 +283,7 @@
     },
     {
      "name": "step 3: the first screen of tt1 shows work awaiting approval with a number",
-     "status": "FAIL",
-     "detail": "HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? 15 T tt1@uat.local uat-role-leader Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆP VỤ CHÍNH Tổng hợp Quản lý vụ án Danh sách vụ án 10 Tiếp nhận và công việc vụ án Khởi tố vụ án mới Vụ án theo phường/xã Tạm đình chỉ – Đình chỉ Vụ việc 21 Đơn thư Ủy Thác Điều Tra QUY TRÌNH XỬ LÝ BÁO CÁO & THỐNG KÊ HỆ THỐNG QUẢN TRỊ PC02 - Quản lý vụ án Công an nhân dân · v0.74.0.0 Tổng quan "
+     "status": "PASS"
     },
     {
      "name": "step 3: tt1 approves and executes",
@@ -322,8 +319,7 @@
     },
     {
      "name": "step 6: \"Đang hiệu lực\", DC-2026-…, \"Sinh từ bản ghi TDC-…\", \"Còn thời hiệu tới 05/05/2030\" without colour, with \"Phục hồi\"",
-     "status": "FAIL",
-     "detail": "[\"DC-2026-00014\",\"Sinh từ bản ghi TDC-2026-00531\",\"Ngày hết thời hiệu 05/05/2030 Ngày xảy ra 05/05/2020 + 10 năm\",0]"
+     "status": "PASS"
     },
     {
      "name": "the case shows the discontinuation decision of the register",
@@ -342,9 +338,14 @@
      "status": "PASS"
     },
     {
+     "name": "step 7: the action waits for its review",
+     "status": "FAIL",
+     "detail": "[\"Deadline inputs are not ready\"]"
+    },
+    {
      "name": "step 7: the discontinuation entry stays \"Đang hiệu lực\" with the waiting label",
      "status": "FAIL",
-     "detail": "[\"Trạng thái: Đang hiệu lực Trạng thái trước: Tạm đình chỉ Lần thứ 1 Nguồn: Từ Vụ án Hồ sơ gốc (Vụ án): VA-1205DT-VYQC5 · Vụ án mẫu VA-1205DT-VYQC5\",\"\"]"
+     "detail": "[\"Trạng thái: Đang hiệu lực Trạng thái trước: Tạm đình chỉ Lần thứ 1 Nguồn: Từ Vụ án Hồ sơ gốc (Vụ án): VA-1205DT-XV0E9E · Vụ án mẫu VA-1205DT-XV0E9E\",\"\"]"
     },
     {
      "name": "the script ran to its end",
@@ -353,7 +354,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:12:25.364Z"
+   "at": "2026-12-15T00:41:43.597Z"
   },
   {
    "id": "SDC-12-06",

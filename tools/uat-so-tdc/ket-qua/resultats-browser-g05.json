@@ -1,11 +1,11 @@
 {
- "at": "2026-12-14T23:05:11.787Z",
+ "at": "2026-12-15T00:41:44.208Z",
  "group": "g05",
- "database": "pc02_uat_so_tdc_ui2b",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
-  "PASS": 18,
+  "PASS": 19,
   "PASS (adapter)": 8,
-  "FAIL": 2
+  "FAIL": 1
  },
  "results": [
   {
@@ -790,12 +790,11 @@
   {
    "id": "SDC-05-20",
    "title": "Ghi nhận rà soát hàng loạt: dòng hợp lệ được ghi, dòng không hợp lệ được nêu lý do và không chặn dòng khác",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "the dialog says 3 lines will be written and 2 will not, each with the reason",
-     "status": "FAIL",
-     "detail": "Ghi nhận rà soát 5 bản ghi Cùng một lần rà soát được ghi cho từng bản ghi đã chọn. Bản ghi nào không ghi được sẽ được liệt kê kèm lý do; các bản ghi còn lại vẫn được ghi. Ngày rà soát * Kỳ * Tháng Kết luận * Chọn kết luận… Nội dung Huỷ Ghi nhận"
+     "status": "PASS"
     },
     {
      "name": "the notice says \"Đã ghi nhận rà soát 3 bản ghi\"",
@@ -803,8 +802,7 @@
     },
     {
      "name": "the result names the two refused and why",
-     "status": "FAIL",
-     "detail": "Đã ghi nhận rà soát 3 bản ghi 3 bản ghi đã ghi nhận: TDC-2026-00657 TDC-2026-00658 TDC-2026-00659 2 bản ghi chưa ghi nhận được: TDC-2026-00661: Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được. TDC-2026-00660: Bản ghi đã kết thúc nên không ghi nhận hay đính chính rà soát được."
+     "status": "PASS"
     },
     {
      "name": "one line of 11/12/2026 on each of the three, none on the two",
@@ -832,7 +830,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:11:57.573Z"
+   "at": "2026-12-15T00:37:03.705Z"
   },
   {
    "id": "SDC-05-21",
@@ -1118,7 +1116,7 @@
     {
      "name": "round 1: the total of that list equals the 300 of the notice",
      "status": "FAIL",
-     "detail": "[317,\"http://127.0.0.1:5182/so-tam-dinh-chi?stdc_canh_bao=EXPIRED\"]"
+     "detail": "[302,\"http://127.0.0.1:5184/so-tam-dinh-chi?stdc_dot_canh_bao=2026-12-11T00%3A00%3A00.000Z\"]"
     },
     {
      "name": "round 2: 3 separate notices, one per entry",
@@ -1147,13 +1145,13 @@
     {
      "name": "round 4: the total of that list equals the 6 of the notice",
      "status": "FAIL",
-     "detail": "[21,\"http://127.0.0.1:5182/so-tam-dinh-chi?stdc_canh_bao=RED\"]"
+     "detail": "[316,\"http://127.0.0.1:5184/so-tam-dinh-chi?stdc_dot_canh_bao=2026-12-11T00%3A00%3A00.000Z\"]"
     }
    ],
    "notes": [
     "the summary opens the register filtered by the warning level, so its total holds every visible entry of that level, not only those the notice counted"
    ],
-   "at": "2026-12-14T21:45:19.359Z"
+   "at": "2026-12-15T00:40:35.341Z"
   },
   {
    "id": "SDC-05-27",

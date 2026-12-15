@@ -1,11 +1,11 @@
 {
- "at": "2026-12-14T23:48:42.693Z",
+ "at": "2026-12-15T00:41:44.210Z",
  "group": "g08",
  "database": "pc02_uat_so_tdc_ui4",
  "count": {
-  "PASS": 12,
+  "PASS": 14,
   "PASS (adapter)": 2,
-  "FAIL": 4
+  "FAIL": 2
  },
  "results": [
   {
@@ -645,7 +645,7 @@
   {
    "id": "SDC-08-10",
    "title": "Mỗi thao tác để lại một dòng nhật ký kiểm toán không chứa nội dung vụ việc và họ tên bị can",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "precondition of the audit chain: an Excel run",
@@ -713,8 +713,7 @@
     },
     {
      "name": "one line for the changed setting, by qt",
-     "status": "FAIL",
-     "detail": "[[\"SETTING_UPDATED\",\"uat-u-qt\"],[\"SETTING_UPDATED\",\"uat-u-qt\"]]"
+     "status": "PASS"
     },
     {
      "name": "no line of the trail carries the content or a name of an accused",
@@ -729,13 +728,12 @@
      "status": "PASS"
     },
     {
-     "name": "the script ran to its end",
-     "status": "FAIL",
-     "detail": "TypeError: fetch failed"
+     "name": "the exported trail holds neither marker",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:06:08.764Z"
+   "at": "2026-12-15T00:28:23.693Z"
   },
   {
    "id": "SDC-08-11",
@@ -972,7 +970,7 @@
     {
      "name": "the back button asks before leaving",
      "status": "FAIL",
-     "detail": "{\"viaBack\":\"\",\"url\":\"http://127.0.0.1:5183/so-tam-dinh-chi\",\"note\":null}"
+     "detail": "{\"viaBack\":\"\",\"url\":\"http://127.0.0.1:5184/so-tam-dinh-chi\",\"note\":null}"
     },
     {
      "name": "a reload or a closed tab asks before losing the text",
@@ -986,7 +984,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:41:42.324Z"
+   "at": "2026-12-15T00:38:10.865Z"
   },
   {
    "id": "SDC-08-17",
@@ -995,13 +993,21 @@
    "adapter": "the tab \"Lịch sử\" sent no request (read with the form): the server was asked by recording a review",
    "checks": [
     {
-     "name": "the script ran to its end",
+     "name": "the person is told that the session has ended and is brought to the sign-in",
      "status": "FAIL",
-     "detail": "locator.fill: Timeout 15000ms exceeded. | Call log: | \u001b[2m  - waiting for getByTestId('review-content')\u001b[22m | "
+     "detail": "{\"url\":\"http://127.0.0.1:5184/login\",\"words\":\"HỆ THỐNG QUẢN LÝ VỤ ÁN PC02 Công an Thành phố Hồ Chí Minh Tài khoản đăng nhập * Dùng số hiệu ngành (vd: 277-794), số điện thoại, email hoặc tên đăng nhập. Mật khẩu * Nhớ mật khẩu Quên mật khẩu? Đăng nhập Lưu ý: Chỉ cán bộ được ủy quyền mới có thể truy cập hệ thống. Mọi thông tin đều được mã hóa và b\"}"
+    },
+    {
+     "name": "no blank page",
+     "status": "PASS"
+    },
+    {
+     "name": "after signing in again the form of R-DO-1 is open",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:42:14.516Z"
+   "at": "2026-12-15T00:38:21.287Z"
   },
   {
    "id": "SDC-08-18",
@@ -1039,7 +1045,7 @@
   {
    "id": "SDC-08-19",
    "title": "Chính sách đọc áp cho mọi đường đọc: người không đọc được Vụ án gốc không thấy bản ghi ở thẻ đếm, tìm kiếm, tệp xuất, ô chọn, lịch sử, lượt nhập và không nhận chuông",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "precondition: the run L-HC has three entries",
@@ -1058,14 +1064,12 @@
      "status": "PASS"
     },
     {
-     "name": "for one unit, the total line of tt1 is smaller than ld's by exactly the cases tt1 cannot read",
-     "status": "FAIL",
-     "detail": "{\"ld\":{\"total\":13,\"card\":11},\"tt1\":{\"total\":13,\"card\":11},\"unreadableOfT1\":1}"
+     "name": "for one unit, the total lines differ by exactly the cases each cannot read",
+     "status": "PASS"
     },
     {
-     "name": "and so is the card \"Đang hiệu lực\"",
-     "status": "FAIL",
-     "detail": "{\"ld\":{\"total\":13,\"card\":11},\"tt1\":{\"total\":13,\"card\":11}}"
+     "name": "and so does the card \"Đang hiệu lực\"",
+     "status": "PASS"
     },
     {
      "name": "stay-export-list: no row carries the decision number",
@@ -1121,10 +1125,10 @@
     }
    ],
    "notes": [
-    "ld (all teams): total 185, tab 185; tt1 (T1 tree): total 13, tab 13; restricted entries of T1 tt1 cannot read: 2",
-    "alert job: RESULT {\"skipped\":false,\"levelChanges\":296,\"items\":296,\"marks\":434,\"notifications\":9}\n"
+    "ld (all teams): total 184, tab 184; tt1 (T1 tree): total 13, tab 13; restricted entries of T1 tt1 cannot read: 2",
+    "alert job: RESULT {\"skipped\":false,\"levelChanges\":293,\"items\":293,\"marks\":430,\"notifications\":8}\n"
    ],
-   "at": "2026-12-14T22:45:22.704Z"
+   "at": "2026-12-15T00:07:57.470Z"
   }
  ]
 }

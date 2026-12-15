@@ -488,8 +488,12 @@ const SCENARIOS = {
         s.check('the entry is linked to a new case and still "Đang hiệu lực"', !!after.caseId && after.status === 'ACTIVE', [after.caseId, after.status, await R.dialogWords(ctx, tt1)]);
         const va = await ctx.q.one(`SELECT "caseCode" AS code, "status"::text AS status, "governanceRevision" AS revision FROM "cases" WHERE "id" = $1`, [after.caseId]);
         s.check('the new case is "Tạm đình chỉ" with a code, taken over by governance', va?.status === 'TAM_DINH_CHI' && !!va.code && Number(va.revision) > 0, va);
-        const requests = await B.requestsOf(ctx, after.caseId);
-        s.check('a legal action of restoration is opened for it, waiting for approval', requests.length === 1 && requests[0].actionCode === 'RESTORE_SUSPENDED' && requests[0].status === 'SUBMITTED', requests);
+        // As on a case the governance holds (AC-35): the dialog drafts the action, the facts it lacks are filled and it is filed.
+        await followDraft(ctx, tt1);
+        await submitRestoreAction(ctx, tt1, after.caseId, { number: '24/QĐ-PH', date: '2026-12-10' });
+        s.adapter(VIA_DIALOG);
+        const requests = (await B.requestsOf(ctx, after.caseId)).filter((r) => r.status === 'SUBMITTED');
+        s.check('a legal action of restoration is opened for it, waiting for approval', requests.length === 1 && requests[0].actionCode === 'RESTORE_SUSPENDED', requests);
         await R.open(ctx, tt1, entry.id);
         s.check('the entry shows "Đang chờ duyệt: …"', /Đang chờ duyệt: \S/.test(await ui.textOf(ui.tid(tt1, 'pending-action'))), await ui.textOf(ui.tid(tt1, 'pending-action')));
         await tt1.goto(`${ui.WEB}/cases/${after.caseId}`);

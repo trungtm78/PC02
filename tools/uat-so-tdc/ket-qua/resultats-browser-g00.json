@@ -1,11 +1,10 @@
 {
- "at": "2026-12-14T23:48:42.697Z",
+ "at": "2026-12-15T00:41:44.211Z",
  "group": "g00",
  "database": "pc02_uat_so_tdc_ui4",
  "count": {
   "PASS (adapter)": 3,
-  "PASS": 15,
-  "FAIL": 1
+  "PASS": 16
  },
  "results": [
   {
@@ -424,16 +423,27 @@
   {
    "id": "V-18",
    "title": "Assign a new investigator to a suspended Vụ việc: only the investigator changes, it stays suspended, the entry stays in force (AC-R12)",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "the form of the suspended incident offers to assign again",
-     "status": "FAIL",
-     "detail": "HỆ THỐNG QUẢN LÝ VỤ ÁN Bộ Công An · Cộng hòa Xã hội Chủ nghĩa Việt Nam Phím tắt ? Q qt@uat.local ADMIN Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆP VỤ CHÍNH Tổng hợp Quản lý vụ án Danh sách vụ án Tiếp nhận và công việc vụ án Khởi tố vụ án mới Vụ án theo phường/xã Tạm đình chỉ – Đình chỉ Vụ việc 1 Đơn thư Ủy Thác Điều Tra Đối tượng liên quan Danh sách đối tượng Nghi phạm Bị hại Nhân chứng Luật sư QUY TRÌNH XỬ LÝ BÁO CÁO & THỐNG KÊ HỆ THỐNG QUẢN TRỊ PC"
+     "status": "PASS"
+    },
+    {
+     "name": "the investigator changed",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident stays \"Tạm đình chỉ\" with its decision",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry stays in force, unchanged",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:47:15.171Z"
+   "at": "2026-12-15T00:39:11.472Z"
   }
  ]
 }

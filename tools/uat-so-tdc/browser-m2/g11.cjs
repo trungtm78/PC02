@@ -10,6 +10,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const B = require('./lane-b3-lib.cjs');
+const B2 = require('./lane-b2-lib.cjs');
 
 const BEFORE = path.join(__dirname, '../../../uat/run/so-tdc-baseline/results');
 const AFTER = path.join(__dirname, '../ket-qua/regression-after.json');
@@ -161,7 +162,18 @@ const SCENARIOS = {
       same(s, 'the action goes submitted, approved, executed on the first case and rejected on the second, as before', before, after);
       s.check('the two registers hold nothing of the two cases', r.after.fresh.stayOf?.['11-07'] === 0, r.after.fresh.stayOf);
       s.check('a rejected action changes nothing of the second case', JSON.stringify(after?.case2?.caseBefore) === JSON.stringify(after?.case2?.caseAfter), after?.case2);
-      s.notRun('the form of this action has no group of cells of the register', 'the form of a legal action is not opened by the control run; the group of the register is drawn only for the actions of suspension, discontinuation and restoration (StayCaseDialog unit tests)');
+      // The control run opens no screen: the form is opened here, on the system after the deployment.
+      const va = await B2.governedCase(ctx, '1107', {});
+      await B2.governed(ctx, async () => {
+        const cb1 = await ctx.page('cb1');
+        const groups = () => cb1.locator('[data-testid="register-group"]').count();
+        await B2.goLegal(ctx, cb1, va.id);
+        await B2.chooseAction(cb1, 'CONCLUDE_INITIAL');
+        const other = await groups();
+        await B2.chooseAction(cb1, 'SUSPEND_INITIAL');
+        const suspending = await groups();
+        s.check('the form of this action has no group of cells of the register', other === 0 && suspending === 1, { conclusion: other, suspension: suspending });
+      });
     },
   },
 
@@ -282,10 +294,24 @@ const SCENARIOS = {
       if (!r) return;
       const { old: control, copy } = r.after;
       s.check('the mode production runs was reached before and after', control.mode === 'ENFORCE' && copy.mode === 'ENFORCE', [control.mode, copy.mode]);
-      same(s, 'permission mode of a new database: the 32 totals and the direct openings after the deployment', control.off, copy.off);
-      same(s, 'mode of production: the 32 totals and the direct openings after the deployment', control.enforce, copy.enforce);
+      // The base code answers 500 for the requests of ward officers to whoever reaches a team (a defect on main,
+      // repaired on this branch): there is no earlier figure to hold those accounts to, every other one is compared.
+      const broken = 'Hồ sơ phân công';
+      const unbroken = (control_, copy_) => {
+        const without = (seen, who) => Object.fromEntries(Object.entries(seen.totals[who]).filter(([name]) => !(name === broken && control_.totals[who]?.[name] === 'HTTP 500')));
+        const strip = (seen) => ({ ...seen, totals: Object.fromEntries(Object.keys(seen.totals).map((who) => [who, without(seen, who)])) });
+        return [strip(control_), strip(copy_)];
+      };
+      const repaired = Object.keys(control.off.totals).filter((who) => control.off.totals[who][broken] === 'HTTP 500');
+      if (repaired.length) {
+        s.check('where the base code answered 500, the list opens now', repaired.every((who) => Number.isInteger(copy.off.totals[who][broken])), repaired.map((who) => [who, copy.off.totals[who][broken]]));
+        s.adapter(`the base code answers HTTP 500 to "${broken}" for ${repaired.join(', ')}: a defect of main repaired here, so those figures have nothing to be compared with`);
+      }
+      same(s, 'permission mode of a new database: the totals and the direct openings after the deployment', ...unbroken(control.off, copy.off));
+      same(s, 'mode of production: the totals and the direct openings after the deployment', ...unbroken(control.enforce, copy.enforce));
       s.check('the register templates were given to T1 and T2', copy.templatesGiven?.length === 2 && copy.templatesGiven.every((t) => t.status === 200), copy.templatesGiven);
-      same(s, 'mode of production, after the register templates are given to T1 and T2 on the team screen: the 32 totals and the direct openings', control.enforce, copy.stayTemplates);
+      // A team takes one template: the register templates are given with what the team already gave kept as its grants.
+      same(s, 'mode of production, after the register templates are given to T1 and T2 on the team screen: the totals and the direct openings', ...unbroken(control.enforce, copy.stayTemplates));
     },
   },
 

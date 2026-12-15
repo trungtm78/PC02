@@ -1,11 +1,10 @@
 {
- "at": "2026-12-14T20:23:50.590Z",
+ "at": "2026-12-15T00:41:44.209Z",
  "group": "g07",
- "database": "pc02_uat_so_tdc_ui3b",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
   "PASS": 21,
-  "PASS (adapter)": 3,
-  "FAIL": 1
+  "PASS (adapter)": 4
  },
  "results": [
   {
@@ -921,7 +920,7 @@
   {
    "id": "SDC-07-24",
    "title": "\"Bỏ gộp\" bị từ chối khi bản ghi đích đã được sửa sau lúc gộp; lời báo nêu các ô đã đổi, hai bản ghi giữ nguyên",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "the edit of cb1 between the merge and the un-merge was made through the server",
    "checks": [
     {
@@ -930,8 +929,7 @@
     },
     {
      "name": "\"Bỏ gộp\" is refused: the target changed since the merge, naming the cells \"Ghi chú\" and \"Tình trạng hồ sơ\"",
-     "status": "FAIL",
-     "detail": "no \"Bỏ gộp\" is offered on the screen, so the person reads no refusal; the screen says: Chi tiết bản ghi sổ tạm đình chỉ Mã bản ghi TDC-2026-00215 Sửa Lưu trữ Đang xem, bấm Sửa để thay đổi Thông tin chung Quyết định và căn cứ Thời hiệu và rà soát Lịch sử Thông tin chung Trạng thái: Đã gộp Lần thứ 1 Nguồn: Nhập từ Excel Loại hồ sơ * Vụ việc Điều luật * Điều 173 · Tội trộm cắp tài sản Tộ"
+     "status": "PASS"
     },
     {
      "name": "the direct un-merge is refused for the same reason",
@@ -955,7 +953,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:19:19.642Z"
+   "at": "2026-12-15T00:37:16.639Z"
   },
   {
    "id": "SDC-07-25",

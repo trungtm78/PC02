@@ -1,5 +1,5 @@
 {
- "at": "2026-12-14T23:21:25.697Z",
+ "at": "2026-12-15T00:10:26.889Z",
  "control": "sdc-af09e3f9",
  "fresh": {
   "snapshot": {
@@ -3644,31 +3644,31 @@
      "Đơn thư": 3,
      "Vụ việc": 21,
      "Vụ án": 7,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     },
     "cb2": {
      "Đơn thư": 1,
      "Vụ việc": 1,
      "Vụ án": 1,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     },
     "tt1": {
      "Đơn thư": 3,
      "Vụ việc": 21,
      "Vụ án": 7,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     },
     "tt2": {
      "Đơn thư": 1,
      "Vụ việc": 1,
      "Vụ án": 1,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     },
     "ld": {
      "Đơn thư": 0,
      "Vụ việc": 0,
      "Vụ án": 0,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     },
     "qt": {
      "Đơn thư": 4,
@@ -3680,13 +3680,13 @@
      "Đơn thư": 0,
      "Vụ việc": 1,
      "Vụ án": 0,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     },
     "ht": {
      "Đơn thư": 4,
      "Vụ việc": 22,
      "Vụ án": 8,
-     "Hồ sơ phân công": "HTTP 500"
+     "Hồ sơ phân công": 0
     }
    },
    "direct": {
@@ -3947,7 +3947,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:32.982Z",
+       "generatedAt": "2026-12-11T02:00:50.609Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -4165,7 +4165,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.028Z"
+       "generatedAt": "2026-12-11T02:00:50.666Z"
       }
      },
      "phu-luc-1": {
@@ -4430,7 +4430,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.564Z",
+       "generatedAt": "2026-12-11T02:00:51.267Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -4648,7 +4648,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.618Z"
+       "generatedAt": "2026-12-11T02:00:51.307Z"
       }
      },
      "phu-luc-1": {
@@ -9884,38 +9884,40 @@
    {
     "team": "sdc-af09e3f9-t1",
     "status": 200,
-    "memberBefore": "Cán bộ: chỉ tổ mình"
+    "memberBefore": "Cán bộ: chỉ tổ mình",
+    "keptAsGrants": 18
    },
    {
     "team": "sdc-af09e3f9-t2",
     "status": 200,
-    "memberBefore": "Cán bộ: chỉ tổ mình"
+    "memberBefore": "Cán bộ: chỉ tổ mình",
+    "keptAsGrants": 18
    }
   ],
   "stayTemplates": {
    "totals": {
     "cb1": {
-     "Đơn thư": "HTTP 403",
-     "Vụ việc": "HTTP 403",
-     "Vụ án": "HTTP 403",
+     "Đơn thư": 3,
+     "Vụ việc": 21,
+     "Vụ án": 7,
      "Hồ sơ phân công": "HTTP 403"
     },
     "cb2": {
-     "Đơn thư": "HTTP 403",
-     "Vụ việc": "HTTP 403",
-     "Vụ án": "HTTP 403",
+     "Đơn thư": 1,
+     "Vụ việc": 1,
+     "Vụ án": 1,
      "Hồ sơ phân công": "HTTP 403"
     },
     "tt1": {
-     "Đơn thư": "HTTP 403",
-     "Vụ việc": "HTTP 403",
-     "Vụ án": "HTTP 403",
+     "Đơn thư": 3,
+     "Vụ việc": 21,
+     "Vụ án": 7,
      "Hồ sơ phân công": "HTTP 403"
     },
     "tt2": {
-     "Đơn thư": "HTTP 403",
-     "Vụ việc": "HTTP 403",
-     "Vụ án": "HTTP 403",
+     "Đơn thư": 1,
+     "Vụ việc": 1,
+     "Vụ án": 1,
      "Hồ sơ phân công": "HTTP 403"
     },
     "ld": {
@@ -9937,9 +9939,9 @@
      "Hồ sơ phân công": "HTTP 403"
     },
     "ht": {
-     "Đơn thư": "HTTP 403",
-     "Vụ việc": "HTTP 403",
-     "Vụ án": "HTTP 403",
+     "Đơn thư": 4,
+     "Vụ việc": 22,
+     "Vụ án": 8,
      "Hồ sơ phân công": "HTTP 403"
     }
    },
@@ -9980,9 +9982,9 @@
      "Đơn thư": 403
     },
     "ht": {
-     "Vụ việc": 403,
-     "Vụ án": 403,
-     "Đơn thư": 403
+     "Vụ việc": 200,
+     "Vụ án": 200,
+     "Đơn thư": 200
     }
    }
   },
@@ -10201,7 +10203,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:32.982Z",
+       "generatedAt": "2026-12-11T02:00:50.609Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -10419,7 +10421,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.028Z"
+       "generatedAt": "2026-12-11T02:00:50.666Z"
       }
      },
      "phu-luc-1": {
@@ -10684,7 +10686,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.564Z",
+       "generatedAt": "2026-12-11T02:00:51.267Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -10902,7 +10904,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.618Z"
+       "generatedAt": "2026-12-11T02:00:51.307Z"
       }
      },
      "phu-luc-1": {
@@ -16042,7 +16044,7 @@
   "load": {
    "code": 0,
    "asked": "10",
-   "out": "=== Nạp sổ Tạm đình chỉ / Đình chỉ từ hồ sơ ===\nBản ghi sẽ tạo: 10\n  Vụ việc Tạm đình chỉ (Sổ Tạm đình chỉ): 7\n  Vụ án Tạm đình chỉ (Sổ Tạm đình chỉ): 2\n  Vụ án Đình chỉ (Sổ Đình chỉ): 1\nHồ sơ còn thiếu (theo loại):\n  Vụ việc Tạm đình chỉ (Sổ Tạm đình chỉ): thiếu số QĐ 0, thiếu ngày QĐ 0, thiếu phân loại 7, không có tổ 0, không có trạng thái trước 0\n  Vụ án Tạm đình chỉ (Sổ Tạm đình chỉ): thiếu số QĐ 1, thiếu ngày QĐ 1, thiếu phân loại 2, không có tổ 0, không có trạng thái trước 2\n  Vụ án Đình chỉ (Sổ Đình chỉ): thiếu số QĐ 1, thiếu ngày QĐ 1, thiếu phân loại 1, không có tổ 0, không có trạng thái trước 1\n10/10 bản ghi nạp chưa có thời hiệu cho tới khi bổ sung phân loại.\n10 dòng mẫu:\n  [INCIDENT_SUSPENSION] 2026-2 | sdc-af09e3f9 N nhắc hạn | QĐ TDC-af09e3f9-N nhắc hạn / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [CASE_SUSPENSION] 2026-10 | sdc-c047a485 án có trường TĐC | QĐ 70/QĐ-TĐC-c047a485 / 2026-04-04 | trước: (trống) | có tổ\n  [CASE_DISCONTINUATION] 2026-3 | sdc-af09e3f9 R05 án ĐC | QĐ (trống) / (trống) | trước: (trống) | có tổ\n  [INCIDENT_SUSPENSION] 2026-6 | sdc-af09e3f9 R03 đủ | QĐ 170/QĐ-TĐC / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [CASE_SUSPENSION] 2026-2 | sdc-af09e3f9 R05 án TĐC | QĐ (trống) / (trống) | trước: (trống) | có tổ\n  [INCIDENT_SUSPENSION] 2026-10 | sdc-af09e3f9 R03 thiếu căn cứ | QĐ 170/QĐ-TĐC / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-12 | sdc-af09e3f9 R03 phục hồi 2 | QĐ TDC-af09e3f9-R03 phục hồi 2 / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-13 | sdc-af09e3f9 W | QĐ W-af09e3f9 / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-14 | sdc-af09e3f9 R05 việc TĐC | QĐ TDC-af09e3f9-R05 việc TĐC / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-21 | sdc-af09e3f9 mới 03-01 | QĐ 160/QĐ-TĐC-af09e3f9 / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\nLệch với hồ sơ gốc: 0 bản ghi đang hiệu lực mà hồ sơ không còn ở trạng thái của sổ (KHÔNG tự đóng).\nĐã tạo 10 bản ghi (lượt cmxic9dcs0000scm7nfl2peow): Vụ việc TĐC 7, Vụ án TĐC 2, Vụ án ĐC 1; bỏ qua 0.\n",
+   "out": "=== Nạp sổ Tạm đình chỉ / Đình chỉ từ hồ sơ ===\nBản ghi sẽ tạo: 10\n  Vụ việc Tạm đình chỉ (Sổ Tạm đình chỉ): 7\n  Vụ án Tạm đình chỉ (Sổ Tạm đình chỉ): 2\n  Vụ án Đình chỉ (Sổ Đình chỉ): 1\nHồ sơ còn thiếu (theo loại):\n  Vụ việc Tạm đình chỉ (Sổ Tạm đình chỉ): thiếu số QĐ 0, thiếu ngày QĐ 0, thiếu phân loại 7, không có tổ 0, không có trạng thái trước 0\n  Vụ án Tạm đình chỉ (Sổ Tạm đình chỉ): thiếu số QĐ 1, thiếu ngày QĐ 1, thiếu phân loại 2, không có tổ 0, không có trạng thái trước 2\n  Vụ án Đình chỉ (Sổ Đình chỉ): thiếu số QĐ 1, thiếu ngày QĐ 1, thiếu phân loại 1, không có tổ 0, không có trạng thái trước 1\n10/10 bản ghi nạp chưa có thời hiệu cho tới khi bổ sung phân loại.\n10 dòng mẫu:\n  [INCIDENT_SUSPENSION] 2026-2 | sdc-af09e3f9 N nhắc hạn | QĐ TDC-af09e3f9-N nhắc hạn / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [CASE_SUSPENSION] 2026-10 | sdc-c047a485 án có trường TĐC | QĐ 70/QĐ-TĐC-c047a485 / 2026-04-04 | trước: (trống) | có tổ\n  [CASE_DISCONTINUATION] 2026-3 | sdc-af09e3f9 R05 án ĐC | QĐ (trống) / (trống) | trước: (trống) | có tổ\n  [INCIDENT_SUSPENSION] 2026-6 | sdc-af09e3f9 R03 đủ | QĐ 170/QĐ-TĐC / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [CASE_SUSPENSION] 2026-2 | sdc-af09e3f9 R05 án TĐC | QĐ (trống) / (trống) | trước: (trống) | có tổ\n  [INCIDENT_SUSPENSION] 2026-10 | sdc-af09e3f9 R03 thiếu căn cứ | QĐ 170/QĐ-TĐC / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-12 | sdc-af09e3f9 R03 phục hồi 2 | QĐ TDC-af09e3f9-R03 phục hồi 2 / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-13 | sdc-af09e3f9 W | QĐ W-af09e3f9 / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-14 | sdc-af09e3f9 R05 việc TĐC | QĐ TDC-af09e3f9-R05 việc TĐC / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\n  [INCIDENT_SUSPENSION] 2026-21 | sdc-af09e3f9 mới 03-01 | QĐ 160/QĐ-TĐC-af09e3f9 / 2026-12-10 | trước: DANG_XAC_MINH | có tổ\nLệch với hồ sơ gốc: 0 bản ghi đang hiệu lực mà hồ sơ không còn ở trạng thái của sổ (KHÔNG tự đóng).\nĐã tạo 10 bản ghi (lượt cmxic97jx00008wm7usrhoziv): Vụ việc TĐC 7, Vụ án TĐC 2, Vụ án ĐC 1; bỏ qua 0.\n",
    "entries": 10
   },
   "after": {
@@ -16260,7 +16262,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:32.982Z",
+       "generatedAt": "2026-12-11T02:00:50.609Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -16478,7 +16480,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-11-30T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.028Z"
+       "generatedAt": "2026-12-11T02:00:50.666Z"
       }
      },
      "phu-luc-1": {
@@ -16743,7 +16745,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.564Z",
+       "generatedAt": "2026-12-11T02:00:51.267Z",
        "_caseGovernance": {
         "ids": [
          "cmxikmos2004mrsm7yju0k5tf",
@@ -16961,7 +16963,7 @@
        "fromDate": "2026-01-01T00:00:00.000Z",
        "toDate": "2026-12-31T00:00:00.000Z",
        "teamIds": [],
-       "generatedAt": "2026-12-11T02:00:33.618Z"
+       "generatedAt": "2026-12-11T02:00:51.307Z"
       }
      },
      "phu-luc-1": {

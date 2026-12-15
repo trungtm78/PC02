@@ -1,11 +1,10 @@
 {
- "at": "2026-12-14T23:01:58.348Z",
+ "at": "2026-12-15T00:41:44.207Z",
  "group": "g03",
- "database": "pc02_uat_so_tdc_ui2b",
+ "database": "pc02_uat_so_tdc_ui4",
  "count": {
   "PASS (adapter)": 13,
-  "PASS": 10,
-  "FAIL": 1,
+  "PASS": 11,
   "NGHI SAI KỊCH BẢN": 5
  },
  "results": [
@@ -563,17 +562,15 @@
   {
    "id": "SDC-03-14",
    "title": "Vụ án đang có hành động Tạm đình chỉ chờ duyệt: người khác không trình thêm được",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "the second submission is refused with words that say an action is already waiting for approval",
-     "status": "FAIL",
-     "detail": " || Chưa đủ điều kiện thực hiện EXACT_APPROVAL_REQUIRED Hồ sơ cần bổ sung: decision.number, decision.date, decision.issuer, decision.signatory, decision.legalBasis, decision.sourceDocumentId, expectedUpdatedAt, requestKey"
+     "status": "PASS"
     },
     {
      "name": "the list of actions holds one suspension waiting for approval only",
-     "status": "FAIL",
-     "detail": "[[\"SUSPEND_INITIAL\",\"SUBMITTED\"],[\"SUSPEND_INITIAL\",\"SUBMITTED\"]]"
+     "status": "PASS"
     },
     {
      "name": "the register holds no entry",
@@ -581,7 +578,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:04:04.379Z"
+   "at": "2026-12-15T00:34:46.485Z"
   },
   {
    "id": "SDC-03-15",
@@ -780,7 +777,7 @@
    "notes": [
     "no screen of the incident says how many times it was suspended; only the register entry says \"Lần thứ N\""
    ],
-   "at": "2026-12-14T20:05:24.545Z"
+   "at": "2026-12-14T23:58:54.101Z"
   },
   {
    "id": "SDC-03-19",

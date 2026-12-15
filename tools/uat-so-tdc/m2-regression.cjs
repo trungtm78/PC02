@@ -239,7 +239,9 @@ async function copyRun(runTag) {
     out.mode = await toEnforce();
     out.enforce = await scope();
     // (3) "quản trị đã gán ba mẫu quyền của sổ cho T1, T2 như bộ mẫu": on the team screen a team takes one template for
-    // its members and one for its leader
+    // its members and one for its leader. A configured team gives ONLY template + overrides, so as the sample set does
+    // (lib.cjs ensureAuthz) what the team already gave stays, as the team's own grants; a register template alone would
+    // take the everyday rights away.
     await call('qt', 'POST', '/authz/templates/starters');
     const templates = L.rowsOf((await call('qt', 'GET', '/authz/templates')).body);
     const officer = templates.find((t) => t.code === 'STARTER_STAY_OFFICER')?.id;
@@ -248,8 +250,11 @@ async function copyRun(runTag) {
     out.templatesGiven = [];
     for (const team of [id('t1'), id('t2')]) {
       const row = teams.find((t) => t.teamId === team);
-      const res = await call('qt', 'PUT', `/authz/teams/${team}`, { mode: 'EXPLICIT', memberTemplateId: officer, leaderTemplateId: leader, overrides: row?.config?.overrides ?? [], expectedRevision: row?.revision ?? 0, reason: 'UAT: gán mẫu quyền của sổ như bộ mẫu' });
-      out.templatesGiven.push({ team, status: res.status, memberBefore: templates.find((t) => t.id === row?.config?.memberTemplateId)?.name ?? null });
+      const reason = 'UAT: gán mẫu quyền của sổ như bộ mẫu';
+      const before = templates.find((t) => t.id === row?.config?.memberTemplateId);
+      const kept = Object.entries(before?.entries ?? {}).map(([permission, reach]) => ({ permission, effect: 'GRANT', reach, audience: 'ALL', reason }));
+      const res = await call('qt', 'PUT', `/authz/teams/${team}`, { mode: 'EXPLICIT', memberTemplateId: officer, leaderTemplateId: leader, overrides: [...(row?.config?.overrides ?? []), ...kept], expectedRevision: row?.revision ?? 0, reason });
+      out.templatesGiven.push({ team, status: res.status, memberBefore: before?.name ?? null, keptAsGrants: kept.length });
     }
     out.stayTemplates = await scope();
     // The register rights are kept, the earlier template put back, so that the figures below are read as before.
