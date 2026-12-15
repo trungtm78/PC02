@@ -1,7 +1,7 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-15T08:06+07:00 | Milestone: M13/13 (mốc 1 đã đóng, nhãn `milestone-1`; checkpoint mốc 2-13 CHƯA làm) | Task: 116/118 đã commit; còn 106 (UAT HTTP + trình duyệt, đang làm) và 107 (hồi quy, dùng thử, monkey)
+Cập nhật: 2026-12-15T09:31+07:00 | Milestone: M13/13 (mốc 1 đã đóng, nhãn `milestone-1`; checkpoint mốc 2-13 CHƯA làm) | Task: 116/118 đã commit; còn 106 (UAT HTTP + trình duyệt, đang làm) và 107 (hồi quy, dùng thử, monkey)
 Cụm PostgreSQL 18 có 328 CSDL thử nên khôi phục sau khi máy khởi động lại mất ~45 phút (14/12, đã xong ~06:03); chưa xoá CSDL nào, cần chủ dự án cho phép.
 Quyết định thay blocker chờ duyệt: 17 | Giả định nghiệp vụ chờ duyệt: 7
 
@@ -18,23 +18,32 @@ Lượt: Sổ Tạm đình chỉ / Sổ Đình chỉ. Nhánh `feat/suspension-re
 - [x] Duyệt (`/sdlc approve all`): 33 giả định thành "đã duyệt", giữ T1..T13
 
 ## Đang làm dở
-TẠM DỪNG 15/12 08:06 theo lệnh chủ dự án (tắt máy). Đã dừng mọi agent và tiến trình thử. Chưa push, chưa deploy.
-Máy mở lại: PostgreSQL 18 @5433 có hơn 328 CSDL thử, lần trước khởi động mất ~45 phút mới nhận kết nối (đã chạy CHECKPOINT trước khi tắt).
+TẠM DỪNG 15/12 09:31 theo lệnh chủ dự án (tắt máy). Đã dừng mọi agent và tiến trình thử, đã CHECKPOINT. Chưa push, chưa deploy.
+
+Xong từ 08:42: phiên bản quy tắc xếp theo ngày công bố (eadc5af5), SDC-05-26/08-16/08-17 (ebde400d, d8066d6c), SDC-04-05 (b6448a04), SDC-03-22 (797cf7bf); đối chiếu SPEC toàn bộ AC bằng 2 agent: 1 AC trượt, 12 đạt một phần, còn lại đạt.
 
 ### Thay đổi CHƯA COMMIT trên đĩa (không được `git checkout`/`reset`)
-| Nhóm tệp | Việc | Trạng thái | Cần làm |
+| AC / việc | Tệp đang sửa | Trạng thái lúc dừng | Agent (SendMessage được nếu cùng phiên) |
 | --- | --- | --- | --- |
-| `backend/src/cases/governance/legal-workflow.service.ts`, `legal-stay-baseline.database.spec.ts`, `backend/src/stay-register/stay-correction.controller.spec.ts` | Danh sách phiên bản quy tắc xếp theo `publishedAt` (trước xếp theo `revision` = số lần sửa dự thảo, nên bản ghi sổ có thể soạn theo phiên bản cũ) | Ca kiểm đỏ trước, sau sửa thư mục governance 466 đạt 44 bỏ qua | Chạy eslint + `tsc` backend rồi commit (`fix(cases)`) |
-| `frontend/src/lib/{api.ts,returnPath.ts,useLeaveGuard.ts,features/FeatureFlagsContext.tsx}` + test, `pages/auth/LoginPage.tsx` + test, `tools/uat-so-tdc/browser-m2/{g05b,g08}.cjs`, `ket-qua/resultats-browser-{g05,g08}.json` | SDC-05-26, 08-16, 08-17 (agent) | Agent báo cả 3 ca đạt trên CSDL mới; dừng khi đang chạy `/verify` | `tsc -b`, vitest quanh các tệp, eslint rồi commit; đọc diff để ghi nguyên nhân |
-| `tools/uat-so-tdc/browser-m2/g04.cjs`, `ket-qua/resultats-browser-g04.json` | SDC-04-05 nửa "Z" (hạn do quy trình xử lý giữ), agent viết dở | CHƯA xác nhận chạy đạt | Chạy lại `--only SDC-04-05`, đạt thì commit |
+| **AC-R06 (cao)**: ô "Lý do tạm đình chỉ (ghi chú thêm)" trên form Vụ việc vẫn gõ được nhưng lưu thì mất chữ | `frontend/src/pages/incidents/IncidentFormPage.tsx` + `IncidentFormPage.registerOwned.test.tsx` | Ca kiểm đỏ trước, đã sửa (ô chỉ đọc `RegisterOwnedCell`); CHƯA chạy lại | việc của phiên chính: chạy `vitest src/pages/incidents`, eslint, `tsc -b`, commit |
+| AC-04 (thẻ đếm bỏ qua lọc "Quá kỳ rà soát"), AC-62 (nhập sheet ĐC từ Sổ TĐC không mở được lượt nhập), AC-65 (lượt nhập ẩn bản ghi đã kết thúc), AC-104 (liên kết chuông không có thẻ loại hồ sơ) | `stay-entry-query.service.ts` + spec, `stay-alerts/stay-alert.dispatch.ts` + spec, `stay-card-dimensions.gate.spec.ts` (mới), 2 spec `SuspensionRegisterListPage*` | Ca kiểm đỏ đúng lý do, đang sửa backend | a21f56e0dd94e56c3 |
+| AC-28: hộp TĐC/ĐC của Vụ án chưa nhận quản trị thiếu phân loại, ngày xảy ra, đơn vị, cán bộ, tình trạng, bị can | `cases.service.ts`, `update-case.dto.ts`, `StayCaseDialog.test.tsx` | Ca kiểm đỏ, đang sửa backend | a3be461d379811b6d |
+| AC-12/52 (rà soát nằm ngoài tab), AC-35 (danh sách thiếu nhãn "Đang chờ duyệt"), AC-61 (nhập "Cập nhật" bỏ tên cán bộ không khớp) | `StayEntryFormPage.test.tsx`, `stay-import.confirm.database.spec.ts`, `stay-case-mask-writes.database.spec.ts` | Mới viết ca kiểm | a9d78cbb8c4774ff1 |
+| AC-91 (bản ghi hết thời hiệu chưa gắn vẫn mời "Phục hồi"), AC-72 (không xoá kèm dữ liệu được cặp bản ghi chưa gắn nối nhau), AC-81 (tắt công tắc thì hộp TĐC Vụ việc báo lỗi tải) | `stay-case-restore.http.database.spec.ts` | Mới viết ca kiểm | a1f2cd1b43329b10b |
+| SDC-10-05, 10-06, 10-08, 11-11 (NOT RUN nửa HTTP) | `tools/uat-so-tdc/m2-migration.cjs` (mới), `ket-qua/resultats-http-rerun.json` | 11-11 đang chạy dở (bản cũ + bản mới); 10-0x chờ bản sao migration (UPDATE cột tìm kiếm 47k đơn mất >34 phút) | a773caddc6409842f |
+
+### Bộ test backend đầy đủ (không CSDL, có coverage) lúc 09:25: 16.531 ca, 45 đỏ / 17 tệp, 3.823 bỏ qua
+- 15 tệp đỏ vì **quá hạn giờ** khi máy đang tải (worker thread + coverage): chạy lại riêng từng tệp, không coverage, để xác nhận.
+- 2 tệp đỏ **so sánh sai, cần sửa**: `src/common/validators/__tests__/is-ngay-that.spec.ts` (có ô ngày dùng `@IsDateString` trần) và `src/common/trang-thai/cong-dong-moc.spec.ts`.
+- Chưa chạy: Database Gate (tuần tự), bộ frontend, patch coverage.
 
 ### BƯỚC TIẾP THEO
-1. Ba dòng trong bảng trên.
-2. Phần còn lại của agent "ca chưa chạy": SDC-10-05, 10-06, 10-08, 11-11 (NOT RUN ở nửa HTTP), chạy lại SDC-03-22 (đã sửa 76dcf9c7).
-3. `node tools/uat-so-tdc/browser-m2.cjs --merge-coverage`, đếm lại kết quả toàn bộ dòng UAT. V-18 đã đạt.
-4. Task 107: bộ test đầy đủ backend rồi frontend (lần lượt, máy rảnh, kèm coverage → `tools/patch-line-coverage.mjs --base plan-approved`), `tsc` hai phía, Database Gate, thử runbook `so-tdc-phat-hanh-quy-tac.md`, dùng thử mù như người dùng thật (§9), `ui-runtime-audit`, monkey MỘT lần. (stub-check đã chạy 15/12: không có stub.)
-5. Một lượt checkpoint gộp mốc 2–13 (QĐ-17), `docs/evidence-report.md`, `STATUS: DONE` theo §8a, báo cáo kèm toàn bộ QĐ.
-Ghi thêm khi tổng kết: hộp "Chưa đủ điều kiện thực hiện" còn hiện mã thô (`COMPLETE_VERIFIED_FACTS_REQUIRED`, có sẵn trên main); liên kết menu chứa nút lồng trong (trợ năng); `/ward-assignments` 500 có sẵn trên main (sửa ở 18647761, có thể đang xảy ra trên production).
+1. Hoàn tất các dòng trong bảng trên (agent mới đọc mô tả dòng tương ứng nếu không tiếp tục được agent cũ).
+2. Sửa 2 tệp đỏ thật, chạy lại 15 tệp quá giờ.
+3. Codex review `--base 1c3dece1` (hạn mức mở lại 09:40 ngày 15/12).
+4. Ghi vào `docs/decisions.md` hành vi người dùng thấy chưa có trong SPEC: xuất Excel giới hạn 5 lần/phút; "Theo mẫu sổ" từ chối quá 5.000 dòng; ô danh mục không khớp khi nhập thì để trống kèm cảnh báo; dòng gộp khác ô lấy theo dòng đầu; xem trước quá lớn bị từ chối; lịch sử hiện 500 dòng; lịch sử nhập 200 lượt; tối đa 50 bị can; nhân bản Vụ án bỏ ô TĐC/phục hồi/thời hiệu.
+5. `browser-m2.cjs --merge-coverage`; Database Gate; bộ frontend; patch coverage; thử runbook phát hành quy tắc; dùng thử mù (§9) + `ui-runtime-audit`; monkey MỘT lần; một checkpoint gộp mốc 2–13 (QĐ-17); `STATUS: DONE`; báo cáo kèm toàn bộ QĐ.
+Ghi thêm khi tổng kết: hộp "Chưa đủ điều kiện thực hiện" còn hiện mã thô (có sẵn trên main); liên kết menu chứa nút lồng trong; `/ward-assignments` 500 có sẵn trên main (sửa ở 18647761, có thể đang xảy ra trên production).
 
 ## Hàng đợi task kế tiếp
 1. Task 1 → các task ghim hành vi còn lại của Milestone 1 theo thứ tự xuất hiện trong `PLAN.md` (Task 108 đứng trước Task 15).
