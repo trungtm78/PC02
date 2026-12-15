@@ -162,6 +162,27 @@
    "notes": [
     "the migrated copy is pc02_uat_so_tdc_mig_a, a copy of the same snapshot brought to this version by the migrations of this tree"
    ]
+  },
+  {
+   "id": "SDC-10-05",
+   "http": "PASS (adapter)",
+   "at": "2026-12-15T04:01:17.064Z",
+   "runner": "m2-migration.cjs",
+   "checks": [
+    "ok   precondition: the copy is at the previous version (no object of the registers) -> {\"stayTables\":0,\"incidentColumns\":0,\"crimeColumn\":0,\"teamShadows\":0,\"flag\":0}",
+    "ok   precondition: the figures of the control are not all empty -> {\"incidents\":4718,\"cases\":3381,\"petitions\":46741}",
+    "ok   `prisma migrate deploy` ends without an error -> exit 0 in 209 s on this machine;  | Prisma schema loaded from prisma\\schema.prisma.",
+    "ok   the 6 migration files of this epic drop no column and no table, truncate, delete and rename nothing ->  | 1 of 1 checks pass",
+    "ok   the server starts and GET /api/v1/health answers \"ok\" -> {\"status\":\"ok\",\"timestamp\":\"2026-12-15T04:00:44.020Z\",\"version\":\"0.74.0.0\",\"buildId\":\"0.74.0.0\"}",
+    "ok   the number of Vụ việc, Vụ án and Đơn thư is that before the migration -> [{\"incidents\":4718,\"cases\":3381,\"petitions\":46741},{\"incidents\":4718,\"cases\":3381,\"petitions\":46741}]",
+    "ok   the figures of the cards \"Tạm đình chỉ\" and \"Đình chỉ\" and the totals behind them are those before -> [{\"incidentsSuspended\":81,\"casesSuspended\":28,\"casesDiscontinued\":0},{\"incidents\":81,\"cases\":28,\"discontinued\":0},{\"incidentsSuspended\":81,\"casesSuspended\":28,\"casesDiscontinued\":0},{\"incidents\":81,\"cases\":28,\"discontinued\":0}]",
+    "ok   the reports TĐC (/reports/tdac, vụ án and vụ việc) answer the same as before, the rows grouped by reason aside (AC-R01) -> [\"b23b04feb2c7\",\"b23b04feb2c7\"]",
+    "ok   no column that existed before on cases or incidents changed its type or a value (search shadows left out) -> {\"cases\":3673,\"incidents\":4848}"
+   ],
+   "notes": [
+    "figures before: {\"rows\":{\"incidents\":4718,\"cases\":3381,\"petitions\":46741},\"cards\":{\"incidentsSuspended\":81,\"casesSuspended\":28,\"casesDiscontinued\":0},\"reports\":\"5387f8d69dc6\"}",
+    "besides tables, columns and enum values the files create indexes, functions and triggers, insert settings and catalogue rows and backfill the new column incidents.\"ngayXayRa\": 387 statements: |      152  CREATE INDEX |      136  ALTER TABLE ADD |       21  CREATE OR REPLACE FUNCTION |       20  DROP TRIGGER IF EXISTS |       20  CREATE TRIGGER |        9  DO |        9  CREATE TABLE |        6  UPDATE |        5  ALTER TABLE DROP CONSTRAINT IF EXISTS+ADD |        4  INSERT |        2  ALTER TYPE ADD VALUE |        2  BEGIN/COMMIT |        1  CREATE EXTENSION"
+   ]
   }
  ]
 }

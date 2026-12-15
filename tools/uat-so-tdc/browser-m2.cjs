@@ -115,7 +115,9 @@ async function writeCoverage(screenResults) {
   if (handle === null) throw new Error(`${lock} is held by another run; delete it if no run is writing`);
   try {
     const httpFile = path.join(OUT_DIR, 'resultats-http.json');
-    const http = new Map((fs.existsSync(httpFile) ? readJson(httpFile).results : []).map((r) => [r.id, r]));
+    // A case run again on its own replaces its entry of the full run: the partial runs are kept in their own file.
+    const rerunFile = path.join(OUT_DIR, 'resultats-http-rerun.json');
+    const http = new Map([httpFile, rerunFile].flatMap((source) => (fs.existsSync(source) ? readJson(source).results : [])).map((r) => [r.id, r]));
     const byId = new Map(screenResults.map((r) => [r.id, r]));
     const raw = fs.readFileSync(file, 'utf8');
     const eol = raw.includes('\r\n') ? '\r\n' : '\n';

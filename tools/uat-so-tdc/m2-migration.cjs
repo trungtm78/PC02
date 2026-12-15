@@ -329,7 +329,14 @@ async function sdc1005() {
   fs.writeFileSync(path.join(OUT, '10-05-after.json'), JSON.stringify(after, null, 1));
   check('the number of Vụ việc, Vụ án and Đơn thư is that before the migration', steady(after.rows) === steady(figures.rows), [figures.rows, after.rows]);
   check('the figures of the cards "Tạm đình chỉ" and "Đình chỉ" and the totals behind them are those before', steady([after.cards, after.lists]) === steady([figures.cards, figures.lists]), [figures.cards, figures.lists, after.cards, after.lists]);
-  check('the reports TĐC (/reports/tdac, vụ án and vụ việc) answer the same as before', steady(after.reports) === steady(figures.reports), [digest(figures.reports), digest(after.reports)]);
+  // AC-R01: the one difference allowed between the builds is in the rows grouped by reason (2.x and 5.6.x).
+  const byReason = (row) => /^(2|5\.6)\./.test(row.rowKey);
+  const kept = (reports) => Object.fromEntries(Object.entries(reports).map(([kind, report]) => [kind, report.rows.filter((row) => !byReason(row))]));
+  check('the reports TĐC (/reports/tdac, vụ án and vụ việc) answer the same as before, the rows grouped by reason aside (AC-R01)', steady(kept(after.reports)) === steady(kept(figures.reports)) && Object.values(figures.reports).every((r) => r.rows.length > 0), [digest(kept(figures.reports)), digest(kept(after.reports))]);
+  for (const [kind, report] of Object.entries(after.reports)) {
+    const apart = report.rows.filter((row) => byReason(row) && row.total !== figures.reports[kind].rows.find((r) => r.rowKey === row.rowKey)?.total).map((row) => `${row.rowKey}: ${figures.reports[kind].rows.find((r) => r.rowKey === row.rowKey)?.total} then ${row.total}`);
+    if (apart.length) note(`rows by reason of the report ${kind} that changed with the build (${apart.join('; ')}): the branch counts each reason in its own row (commit 5055c61b), as AC-R01 allows`);
+  }
   const printed = await fingerprint(DB.mig, print.columns);
   check('no column that existed before on cases or incidents changed its type or a value (search shadows left out)', printed.casesTypes && printed.incidentsTypes && printed.cases.h === print.cases.h && printed.incidents.h === print.incidents.h && printed.cases.n === print.cases.n && printed.incidents.n === print.incidents.n, { cases: printed.cases.n, incidents: printed.incidents.n });
 }
