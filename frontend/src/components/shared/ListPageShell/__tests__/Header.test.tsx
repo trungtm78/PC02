@@ -56,6 +56,27 @@ describe('<ListPageShell.Header>', () => {
     expect(screen.getByTestId('action-btn')).toBeInTheDocument();
   });
 
+  // jsdom draws nothing: what keeps a title whole next to many buttons is the wrapping, asked here by its classes.
+  it('keeps the title whole: buttons that do not fit beside it go onto their own lines (QR-31)', () => {
+    render(
+      <ListPageShell>
+        <Header
+          title="Sổ Tạm đình chỉ"
+          actions={
+            <div className="flex items-center gap-2">
+              <button data-testid="action-btn">Tạo mới</button>
+            </div>
+          }
+        />
+      </ListPageShell>,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('truncate');
+    expect(screen.getByTestId('list-page-shell-header')).toHaveClass('flex-wrap');
+    const actions = screen.getByTestId('list-page-shell-header-actions');
+    expect(actions).toHaveClass('flex-wrap', '[&>div]:flex-wrap');
+    expect(actions).not.toHaveClass('flex-shrink-0');
+  });
+
   it('container dùng PAGE_HEADER token class (bg-white border-b)', () => {
     render(
       <ListPageShell>
