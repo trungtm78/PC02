@@ -76,8 +76,11 @@ function serve(row: Record<string, unknown>) {
   vi.mocked(api.get).mockImplementation((url: string) => {
     if (url === '/incidents/inc-1') return Promise.resolve({ data: { success: true, data: served.row } });
     if (url === '/teams/options') return Promise.resolve({ data: [{ id: 'team-1', name: 'Tổ 1' }] });
-    if (url === '/stay-register/entries')
-      return Promise.resolve({ data: { items: [ENDED, ENTRY], total: 2, page: 1, pageSize: 20 } });
+    // An incident never suspended has no entry in the register.
+    if (url === '/stay-register/entries') {
+      const items = served.row.status === 'TAM_DINH_CHI' ? [ENDED, ENTRY] : [];
+      return Promise.resolve({ data: { items, total: items.length, page: 1, pageSize: 20 } });
+    }
     return Promise.resolve({ data: { success: true, data: [] } });
   });
 }
@@ -253,10 +256,18 @@ describe('IncidentFormPage: the band to the register on a suspended incident (AC
     expect(registerCalls()).toHaveLength(0);
   });
 
-  it('an incident that is not suspended asks the register nothing', async () => {
+  it('an incident restored from the register still leads back to its ended entry (AC-39)', async () => {
     serve(VERIFYING);
+    const usual = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string, ...rest: unknown[]) =>
+      url === '/stay-register/entries'
+        ? Promise.resolve({ data: { items: [{ id: 'e-7', code: 'TDC-2026-00007', status: 'RESTORED', sequenceNo: 1 }] } })
+        : usual(url, ...(rest as [])),
+    );
     await renderForm();
-    expect(registerCalls()).toHaveLength(0);
+    const band = await screen.findByTestId('register-link-banner');
+    expect(band).toHaveTextContent('TDC-2026-00007');
+    expect(band).toHaveAttribute('href', '/so-tam-dinh-chi/e-7');
   });
 
   it('a failed read of the register is said, not shown as "no entry"', async () => {

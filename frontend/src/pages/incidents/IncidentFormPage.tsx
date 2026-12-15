@@ -1093,9 +1093,8 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           )}
         </div>
       ) : null}
-      {isEditMode && id && recordStatus === IncidentStatus.TAM_DINH_CHI ? (
-        <RegisterLinkBanner incidentId={id} />
-      ) : null}
+      {/* Not only while suspended: after a restoration the band still leads back to the entry (AC-39). */}
+      {isEditMode && id ? <RegisterLinkBanner incidentId={id} /> : null}
       {suspendOpen && id ? (
         <SuspendIncidentDialog
           incidentId={id}
