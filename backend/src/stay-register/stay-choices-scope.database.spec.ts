@@ -100,7 +100,9 @@ run('The choices of the stay registers are bounded by the read reach', () => {
     const u = new URL(url!);
     if (
       u.hostname !== '127.0.0.1' ||
-      u.pathname !== '/pc02_dynamic_reports_test'
+      !['/pc02_dynamic_reports_test', '/pc02_goiy_scope_test'].includes(
+        u.pathname,
+      )
     ) {
       throw new Error(
         'Refused: DYN_REPORTS_DATABASE_URL must point at the local scratch database',
