@@ -25,6 +25,7 @@ import { TeamsService } from '../teams/teams.service';
 import { StayEntryCommandService } from './stay-entry-command.service';
 import {
   FIRST_DATA_ROW as LAYOUT_FIRST_ROW,
+  checkHeader,
   columnsOf,
   sheetLayoutNamed,
   type ColumnKey,
@@ -766,6 +767,51 @@ run('Excel exports of the stay registers on PostgreSQL', () => {
         limitationEndsOn: '01/01/2091',
         accusedStayDecision: `${tag}-TDC-secret`,
       });
+    });
+
+    it('titles the sheet "còn thời hiệu" only when every row in it is within its limitation', async () => {
+      const gone = await make('gone', { limitationEndsOn: day('2020-06-01') });
+      const ended = await make('ended', {
+        status: 'EXPIRED',
+        limitationEndsOn: null,
+      });
+      // Neither code is one the other tests ask for.
+      for (const [entry, code] of [
+        [gone, `${tag}X-gone`],
+        [ended, `${tag}X-ended`],
+      ] as const)
+        await scratch.db.stayEntry.update({
+          where: { id: entry.id },
+          data: { code },
+        });
+      const titleOf = async (who: string, ids: string[]) => {
+        const res = await file(who, 'layout', { ids });
+        expect(res.status).toBe(200);
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(res.body as never);
+        const worksheet = workbook.getWorksheet(SHEET)!;
+        // The importer reads the header rows, whatever the title says.
+        expect(checkHeader(worksheet, sheetLayoutNamed(SHEET)!)).toEqual([]);
+        return String(worksheet.getCell('G1').value);
+      };
+      const full =
+        'DANH SÁCH CÁC VỤ ÁN TẠM ĐÌNH CHỈ \nCÒN THỜI HIỆU TRUY CỨU TRÁCH NHIỆM HÌNH SỰ';
+      const bare = 'DANH SÁCH CÁC VỤ ÁN TẠM ĐÌNH CHỈ';
+      try {
+        // Within its limitation, and one with no date yet: neither is known to have run out.
+        expect(await titleOf('officer', [entries.a1.id, entries.a3.id])).toBe(
+          full,
+        );
+        expect(await titleOf('officer', [entries.a1.id, gone.id])).toBe(bare);
+        expect(await titleOf('officer', [ended.id])).toBe(bare);
+        // Hidden from this reader: the file cannot vouch for it. Who may read it sees that it still runs.
+        expect(await titleOf('officer', [entries.maskedAll.id])).toBe(bare);
+        expect(await titleOf('sensitive', [entries.maskedAll.id])).toBe(full);
+      } finally {
+        await scratch.db.stayEntry.deleteMany({
+          where: { id: { in: [gone.id, ended.id] } },
+        });
+      }
     });
 
     it('leaves one audit line naming the kind and the entries, with no value in it, before the file', async () => {

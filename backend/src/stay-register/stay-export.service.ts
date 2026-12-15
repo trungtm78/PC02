@@ -25,10 +25,14 @@ import {
   buildRegisterLayoutFile,
   LAYOUT_ENTRY_SELECT,
   layoutRowCount,
+  limitationRanOut,
   type LayoutEntry,
 } from './stay-import/register-layout-export';
 import { STAY_IMPORT_MAX_ROWS } from './stay-import/stay-import.codes';
-import { STAY_IMPORT_SHEETS } from './stay-import/sheet-layout';
+import {
+  STAY_IMPORT_SHEETS,
+  withoutLimitationClaim,
+} from './stay-import/sheet-layout';
 import { XLSX_CONTENT_TYPE } from './stay-import/template';
 import {
   alertLevelOf,
@@ -245,6 +249,9 @@ export class StayExportService {
     if (total > STAY_IMPORT_MAX_ROWS) throw tooMany();
     const ids = await plan.orderedIds(STAY_IMPORT_MAX_ROWS + 1);
     const entries: LayoutEntry[] = [];
+    // The title says "còn thời hiệu": only of a file whose every row the reader can see is within it.
+    let allWithinLimitation = true;
+    const today = todayInVietnam(now);
     for (let from = 0; from < ids.length; from += LAYOUT_LOT) {
       const lot = ids.slice(from, from + LAYOUT_LOT);
       const found = await this.prisma.stayEntry.findMany({
@@ -252,6 +259,11 @@ export class StayExportService {
         select: LAYOUT_ENTRY_SELECT,
       });
       const mask = await plan.maskOf(found.map((row) => row.caseId));
+      allWithinLimitation &&= found.every(
+        (row) =>
+          !mask.hides(row.caseId, 'limitationEndsOn') &&
+          !limitationRanOut(row, today),
+      );
       const byId = new Map(found.map((row) => [row.id, mask.apply(row)]));
       for (const id of lot) {
         const row = byId.get(id);
@@ -261,7 +273,10 @@ export class StayExportService {
     if (layoutRowCount(sheet, entries) > STAY_IMPORT_MAX_ROWS) throw tooMany();
     // BR-24: the line first, and only for a file that will leave.
     await this.record(actor, query, 'layout', entries.length);
-    const file = await buildRegisterLayoutFile(sheet, entries);
+    const file = await buildRegisterLayoutFile(
+      allWithinLimitation ? sheet : withoutLimitationClaim(sheet),
+      entries,
+    );
     res.setHeader('Content-Type', XLSX_CONTENT_TYPE);
     res.setHeader(
       'Content-Disposition',

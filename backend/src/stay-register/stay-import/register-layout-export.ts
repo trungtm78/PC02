@@ -1,6 +1,10 @@
 import * as ExcelJS from 'exceljs';
 import type { Prisma } from '@prisma/client';
-import { CapDoToiPham } from '@prisma/client';
+import {
+  CapDoToiPham,
+  StayEntryStatus,
+  StayLimitationMode,
+} from '@prisma/client';
 import {
   FIRST_DATA_ROW,
   SEVERITY_ABBREVIATION,
@@ -39,6 +43,9 @@ import { addTemplateSheet } from './template';
 export const LAYOUT_ENTRY_SELECT = {
   id: true,
   caseId: true,
+  status: true,
+  limitationMode: true,
+  expiryConfirmed: true,
   crime: { select: { articleNo: true } },
   crimeAbbreviation: true,
   content: true,
@@ -79,6 +86,26 @@ type LayoutAccused = LayoutEntry['accused'][number];
 
 type Cell = ExcelJS.CellValue;
 export type LayoutRowCells = Partial<Record<ColumnKey, Cell>>;
+
+/**
+ * Whether the limitation of an entry has run out on `today` (the Vietnamese day, at UTC midnight): recorded as such, or
+ * past the last day it runs. "Không áp dụng thời hiệu" and an entry with no date yet have not.
+ */
+export function limitationRanOut(
+  entry: Pick<
+    LayoutEntry,
+    'status' | 'limitationMode' | 'limitationEndsOn' | 'expiryConfirmed'
+  >,
+  today: Date,
+): boolean {
+  if (entry.status === StayEntryStatus.EXPIRED || entry.expiryConfirmed)
+    return true;
+  return (
+    entry.limitationMode !== StayLimitationMode.NOT_APPLICABLE &&
+    entry.limitationEndsOn !== null &&
+    entry.limitationEndsOn < today
+  );
+}
 
 /** A date-only value as `dd/mm/yyyy` (the columns hold the day, at UTC midnight). */
 export function dayText(date: Date | null | undefined): string {

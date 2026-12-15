@@ -518,6 +518,21 @@ const CASE_SUSPENSION: SheetLayout = {
   ],
 };
 
+/**
+ * The sheet without the second line of its title, "còn thời hiệu truy cứu trách nhiệm hình sự": for a file that holds
+ * a row the line would be false of. The reader never looks at the title (`checkHeader` reads rows 3 and 4).
+ */
+export function withoutLimitationClaim(sheet: SheetLayout): SheetLayout {
+  return {
+    ...sheet,
+    banners: sheet.banners.map((banner) =>
+      banner.text === undefined
+        ? banner
+        : { ...banner, text: banner.text.split('\n')[0].trimEnd() },
+    ),
+  };
+}
+
 /** G-11: "tạm đình chỉ" (and its abbreviation) becomes "đình chỉ". */
 function discontinuationText(text: string): string {
   return text
