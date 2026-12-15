@@ -14,7 +14,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsISO8601,
   IsIn,
   IsInt,
   IsOptional,
@@ -158,7 +157,7 @@ export class ListStayEntriesQueryDto {
   @ManyIds() importBatchId?: string[];
   /** "Đợt cảnh báo": the instants of the alert runs whose summary the reader opened (AC-104). */
   @ManyIds()
-  @IsISO8601({ strict: true }, { each: true })
+  @IsNgayThat({ each: true })
   alertRun?: string[];
   /** "Khoảng ngày QĐ". */
   @Day() decisionDateFrom?: string;
