@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { SegmentBuilder } from './SegmentBuilder';
 import type { DocumentNumberTemplate, TemplateSegment, CounterConfig, CreateTemplateInput } from '../types';
@@ -47,25 +47,17 @@ interface Props {
 export function TemplateFormModal({ template, onClose, onSave, isSaving }: Props) {
   const isEdit = !!template;
 
-  const [name, setName] = useState('');
-  const [documentType, setDocumentType] = useState('INCIDENT');
-  const [separator, setSeparator] = useState('-');
-  const [inputMode, setInputMode] = useState('AUTO');
-  const [isActive, setIsActive] = useState(true);
-  const [segments, setSegments] = useState<TemplateSegment[]>(DEFAULT_SEGMENTS);
-  const [counterConfig, setCounterConfig] = useState<CounterConfig>(DEFAULT_COUNTER_CONFIG);
-
-  useEffect(() => {
-    if (template) {
-      setName(template.name);
-      setDocumentType(template.documentType);
-      setSeparator(template.separator);
-      setInputMode(template.inputMode);
-      setIsActive(template.isActive);
-      setSegments(template.segments);
-      setCounterConfig(template.counterConfig);
-    }
-  }, [template]);
+  // The modal is mounted once per template it edits (the page gives it a `key`), so the form starts from the template
+  // instead of copying it in an effect after the first render.
+  const [name, setName] = useState(template?.name ?? '');
+  const [documentType, setDocumentType] = useState(template?.documentType ?? 'INCIDENT');
+  const [separator, setSeparator] = useState(template?.separator ?? '-');
+  const [inputMode, setInputMode] = useState<string>(template?.inputMode ?? 'AUTO');
+  const [isActive, setIsActive] = useState(template?.isActive ?? true);
+  const [segments, setSegments] = useState<TemplateSegment[]>(template?.segments ?? DEFAULT_SEGMENTS);
+  const [counterConfig, setCounterConfig] = useState<CounterConfig>(
+    template?.counterConfig ?? DEFAULT_COUNTER_CONFIG,
+  );
 
   const yearStart = counterConfig.yearStartsOn ?? CALENDAR_YEAR_START;
   const yearStartInvalid = counterConfig.resetPeriod === 'YEARLY' && !isValidYearStart(yearStart);

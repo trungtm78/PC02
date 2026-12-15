@@ -212,7 +212,7 @@ describe('computePeriodKey', () => {
 
   describe('unknown reset period', () => {
     it('throws on unrecognised reset period', () => {
-      expect(() => computePeriodKey('DAILY' as any, thu)).toThrow(
+      expect(() => computePeriodKey('DAILY' as never, thu)).toThrow(
         'Unknown resetPeriod: DAILY',
       );
     });
