@@ -1,7 +1,7 @@
 {
- "at": "2026-12-15T00:41:44.209Z",
+ "at": "2026-12-15T10:04:44.593Z",
  "group": "g07",
- "database": "pc02_uat_so_tdc_ui4",
+ "database": "pc02_uat_so_tdc_ag3",
  "count": {
   "PASS": 21,
   "PASS (adapter)": 4
@@ -50,7 +50,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:08:36.365Z"
+   "at": "2026-12-15T08:55:49.546Z"
   },
   {
    "id": "SDC-07-02",
@@ -112,9 +112,9 @@
     }
    ],
    "notes": [
-    "precondition: the register load added 6 entries for the other suspended records of the run database"
+    "precondition: the register load added 10 entries for the other suspended records of the run database"
    ],
-   "at": "2026-12-14T20:22:13.224Z"
+   "at": "2026-12-15T09:53:23.434Z"
   },
   {
    "id": "SDC-07-03",
@@ -151,7 +151,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:08:55.032Z"
+   "at": "2026-12-15T08:56:05.767Z"
   },
   {
    "id": "SDC-07-04",
@@ -208,7 +208,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:09:26.955Z"
+   "at": "2026-12-15T08:56:31.407Z"
   },
   {
    "id": "SDC-07-05",
@@ -233,7 +233,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:09:47.320Z"
+   "at": "2026-12-15T08:56:41.335Z"
   },
   {
    "id": "SDC-07-06",
@@ -290,7 +290,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:10:45.950Z"
+   "at": "2026-12-15T08:57:10.548Z"
   },
   {
    "id": "SDC-07-07",
@@ -330,7 +330,7 @@
     "direct attach to the suspended Vụ việc of T2: the server's words are \"Insufficient permissions\"",
     "direct attach to VV-XM-1 (not suspended): the server's words are \"STAY_LINK_RECORD_NOT_ATTACHABLE\""
    ],
-   "at": "2026-12-14T20:11:04.224Z"
+   "at": "2026-12-15T08:57:20.944Z"
   },
   {
    "id": "SDC-07-08",
@@ -367,7 +367,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:23:21.167Z"
+   "at": "2026-12-15T08:58:21.198Z"
   },
   {
    "id": "SDC-07-09",
@@ -406,7 +406,7 @@
    "notes": [
     "refusal of archiving an entry in force, as the server words it: STAY_ARCHIVE_NOT_ENDED STAY_ARCHIVE_NOT_ENDED"
    ],
-   "at": "2026-12-14T20:12:24.927Z"
+   "at": "2026-12-15T08:58:57.822Z"
   },
   {
    "id": "SDC-07-10",
@@ -441,7 +441,7 @@
    "notes": [
     "the box words the reviews as: 1 dòng rà soát"
    ],
-   "at": "2026-12-14T20:12:56.885Z"
+   "at": "2026-12-15T08:59:17.232Z"
   },
   {
    "id": "SDC-07-11",
@@ -480,7 +480,7 @@
    "notes": [
     "refusals of a direct delete: STAY_DELETE_EVER_LINKED / STAY_DELETE_NOT_ACTIVE"
    ],
-   "at": "2026-12-14T20:13:08.516Z"
+   "at": "2026-12-15T08:59:24.291Z"
   },
   {
    "id": "SDC-07-12",
@@ -522,7 +522,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:13:29.543Z"
+   "at": "2026-12-15T08:59:35.353Z"
   },
   {
    "id": "SDC-07-13",
@@ -551,7 +551,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:13:43.983Z"
+   "at": "2026-12-15T08:59:42.275Z"
   },
   {
    "id": "SDC-07-14",
@@ -592,7 +592,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:14:05.485Z"
+   "at": "2026-12-15T08:59:57.823Z"
   },
   {
    "id": "SDC-07-15",
@@ -617,7 +617,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:14:28.195Z"
+   "at": "2026-12-15T09:00:20.231Z"
   },
   {
    "id": "SDC-07-16",
@@ -654,7 +654,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:14:51.752Z"
+   "at": "2026-12-15T09:00:42.684Z"
   },
   {
    "id": "SDC-07-17",
@@ -718,20 +718,20 @@
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00226 is still \"Đang hiệu lực\"",
+     "name": "TDC-2026-00595 is still \"Đang hiệu lực\"",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00227 is still \"Đang hiệu lực\"",
+     "name": "TDC-2026-00596 is still \"Đang hiệu lực\"",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00228 is still \"Đang hiệu lực\"",
+     "name": "TDC-2026-00597 is still \"Đang hiệu lực\"",
      "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:23:50.358Z"
+   "at": "2026-12-15T09:00:58.944Z"
   },
   {
    "id": "SDC-07-18",
@@ -768,7 +768,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:16:56.364Z"
+   "at": "2026-12-15T09:01:16.019Z"
   },
   {
    "id": "SDC-07-19",
@@ -793,7 +793,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:17:09.063Z"
+   "at": "2026-12-15T09:01:26.042Z"
   },
   {
    "id": "SDC-07-20",
@@ -822,7 +822,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:17:29.696Z"
+   "at": "2026-12-15T09:01:40.823Z"
   },
   {
    "id": "SDC-07-21",
@@ -861,7 +861,7 @@
    "notes": [
     "preview of the team merge: Khi gộp sẽ: chuyển 6 vụ việc sang tổ nhận chuyển 7 stay_entries sang tổ nhận chuyển 1 thành viên sang tổ nhận Tổ cũ sẽ được lưu trữ. Có thể Hoàn tác sau khi gộp."
    ],
-   "at": "2026-12-14T20:18:04.194Z"
+   "at": "2026-12-15T09:02:09.587Z"
   },
   {
    "id": "SDC-07-22",
@@ -894,7 +894,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:18:20.486Z"
+   "at": "2026-12-15T09:02:23.347Z"
   },
   {
    "id": "SDC-07-23",
@@ -915,7 +915,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:18:35.424Z"
+   "at": "2026-12-15T09:02:35.369Z"
   },
   {
    "id": "SDC-07-24",
@@ -953,7 +953,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:37:16.639Z"
+   "at": "2026-12-15T10:00:27.533Z"
   },
   {
    "id": "SDC-07-25",
@@ -987,7 +987,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T20:19:49.307Z"
+   "at": "2026-12-15T09:03:05.876Z"
   }
  ]
 }

@@ -772,6 +772,14 @@ const SCENARIOS = {
         await qt.getByTestId('team-member-template').selectOption({ label: 'Sổ: cán bộ' });
         await qt.getByTestId('team-reason').fill('UAT gán mẫu Sổ: cán bộ cho tổ 10');
         await qt.getByTestId('team-save').click();
+        // A team takes one template per role and the new one replaces the old (decision QĐ-16), so the screen first says what the
+        // team loses and nothing is written until it is confirmed. The lines are read and checked: the register rights are not
+        // among what is lost; then the administrator confirms knowingly.
+        const lossConfirm = qt.getByTestId('loss-confirm');
+        await ui.shows(lossConfirm, 60000);
+        const lossLines = (await qt.locator('[data-testid^="loss-permission-"]').allInnerTexts()).map(ui.clean);
+        s.check('before saving, the screen names what the team loses, and the register rights are not among them', lossLines.length > 0 && !lossLines.some((l) => /Sổ|đình chỉ/i.test(l)), lossLines);
+        await lossConfirm.click();
         await qt.settle(1500);
         const saved = await teamConfig(ctx, t10);
         s.check('qt gives the template "Sổ: cán bộ" to T10 on the screen', saved?.mode === 'EXPLICIT', saved);
@@ -798,6 +806,13 @@ const SCENARIOS = {
         await qt.settle(500);
         if (await has(qt, 'team-reason')) await qt.getByTestId('team-reason').fill('UAT gỡ mẫu khỏi tổ 10').catch(() => {});
         if ((await has(qt, 'team-save')) && (await qt.getByTestId('team-save').isEnabled())) await qt.getByTestId('team-save').click();
+        // Taking the template away takes its rights away, so the screen says what is lost before it writes anything; here the
+        // register rights are exactly what the person means to take, so they must be among the lines, then it is confirmed.
+        const removalConfirm = qt.getByTestId('loss-confirm');
+        const asked = await ui.shows(removalConfirm, 60000);
+        const removalLines = asked ? (await qt.locator('[data-testid^="loss-permission-"]').allInnerTexts()).map(ui.clean) : [];
+        s.check('before taking the template away, the screen names what the team loses, the register rights among them', asked && removalLines.some((l) => /Sổ|đình chỉ/i.test(l)), removalLines);
+        if (asked) await removalConfirm.click();
         await qt.settle(1500);
         const removed = await teamConfig(ctx, t10);
         s.check('qt takes the template away from T10 on the screen', removed?.mode !== 'EXPLICIT', removed);

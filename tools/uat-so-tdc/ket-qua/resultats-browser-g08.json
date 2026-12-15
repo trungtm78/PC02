@@ -1,7 +1,7 @@
 {
- "at": "2026-12-15T04:32:05.331Z",
+ "at": "2026-12-15T10:12:50.363Z",
  "group": "g08",
- "database": "pc02_uat_so_tdc_ag4",
+ "database": "pc02_uat_so_tdc_ag3",
  "count": {
   "PASS": 15,
   "PASS (adapter)": 3
@@ -122,7 +122,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T04:05:41.825Z"
+   "at": "2026-12-15T09:14:13.830Z"
   },
   {
    "id": "SDC-08-02",
@@ -263,7 +263,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T04:24:28.159Z"
+   "at": "2026-12-15T09:29:40.069Z"
   },
   {
    "id": "SDC-08-03",
@@ -320,7 +320,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T04:26:22.845Z"
+   "at": "2026-12-15T09:30:10.655Z"
   },
   {
    "id": "SDC-08-04",
@@ -387,7 +387,7 @@
    "notes": [
     "\"Kết quả giải quyết của sổ\": [{\"name\":\"Khởi tố vụ án\",\"kinds\":[\"INCIDENT\"]},{\"name\":\"Không khởi tố\",\"kinds\":[\"INCIDENT\"]},{\"name\":\"Kết luận điều tra\",\"kinds\":[\"CASE\"]},{\"name\":\"Đình chỉ\",\"kinds\":[\"CASE\"]},{\"name\":\"Đang xác minh\",\"kinds\":[\"INCIDENT\",\"CASE\"]},{\"name\":\"Chuyển nội bộ PC02\",\"kinds\":[\"INCIDENT\",\"CASE\"]}]"
    ],
-   "at": "2026-12-14T21:20:21.948Z"
+   "at": "2026-12-15T09:32:46.927Z"
   },
   {
    "id": "SDC-08-05",
@@ -444,7 +444,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:26:58.800Z"
+   "at": "2026-12-15T09:34:40.243Z"
   },
   {
    "id": "SDC-08-06",
@@ -493,7 +493,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:58:22.355Z"
+   "at": "2026-12-15T09:35:27.386Z"
   },
   {
    "id": "SDC-08-07",
@@ -534,7 +534,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:24:07.830Z"
+   "at": "2026-12-15T09:35:59.354Z"
   },
   {
    "id": "SDC-08-08",
@@ -551,6 +551,10 @@
     },
     {
      "name": "the leadership template views both registers",
+     "status": "PASS"
+    },
+    {
+     "name": "before saving, the screen names what the team loses, and the register rights are not among them",
      "status": "PASS"
     },
     {
@@ -574,6 +578,10 @@
      "status": "PASS"
     },
     {
+     "name": "before taking the template away, the screen names what the team loses, the register rights among them",
+     "status": "PASS"
+    },
+    {
      "name": "qt takes the template away from T10 on the screen",
      "status": "PASS"
     },
@@ -589,7 +597,7 @@
    "notes": [
     "after the team gets \"Sổ: cán bộ\" as its member template, kq is refused the list of Vụ việc (HTTP 403): the register template replaces what the role gave, and a team holds one member template only"
    ],
-   "at": "2026-12-14T22:28:35.370Z"
+   "at": "2026-12-15T10:12:02.082Z"
   },
   {
    "id": "SDC-08-09",
@@ -639,7 +647,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:00:27.903Z"
+   "at": "2026-12-15T09:39:03.954Z"
   },
   {
    "id": "SDC-08-10",
@@ -732,7 +740,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:28:23.693Z"
+   "at": "2026-12-15T10:12:48.998Z"
   },
   {
    "id": "SDC-08-11",
@@ -865,7 +873,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:34:29.091Z"
+   "at": "2026-12-15T09:45:51.679Z"
   },
   {
    "id": "SDC-08-12",
@@ -880,7 +888,7 @@
    "notes": [
     "S-07: no button stay-recognise-expiry on R-DO-1"
    ],
-   "at": "2026-12-15T04:31:03.224Z"
+   "at": "2026-12-15T09:47:17.409Z"
   },
   {
    "id": "SDC-08-14",
@@ -926,7 +934,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:40:29.621Z"
+   "at": "2026-12-15T09:47:36.118Z"
   },
   {
    "id": "SDC-08-15",
@@ -955,7 +963,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:47:45.911Z"
+   "at": "2026-12-15T09:47:42.866Z"
   },
   {
    "id": "SDC-08-16",
@@ -980,7 +988,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T01:01:37.188Z"
+   "at": "2026-12-15T09:47:57.180Z"
   },
   {
    "id": "SDC-08-17",
@@ -1002,7 +1010,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T04:31:46.972Z"
+   "at": "2026-12-15T09:48:08.132Z"
   },
   {
    "id": "SDC-08-18",
@@ -1035,7 +1043,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:48:06.822Z"
+   "at": "2026-12-15T09:48:28.177Z"
   },
   {
    "id": "SDC-08-19",
@@ -1120,10 +1128,10 @@
     }
    ],
    "notes": [
-    "ld (all teams): total 184, tab 184; tt1 (T1 tree): total 13, tab 13; restricted entries of T1 tt1 cannot read: 2",
-    "alert job: RESULT {\"skipped\":false,\"levelChanges\":293,\"items\":293,\"marks\":430,\"notifications\":8}\n"
+    "ld (all teams): total 199, tab 199; tt1 (T1 tree): total 29, tab 29; restricted entries of T1 tt1 cannot read: 2",
+    "alert job: RESULT {\"skipped\":false,\"levelChanges\":12,\"items\":12,\"marks\":17,\"notifications\":3}\n"
    ],
-   "at": "2026-12-15T00:07:57.470Z"
+   "at": "2026-12-15T09:49:43.604Z"
   }
  ]
 }

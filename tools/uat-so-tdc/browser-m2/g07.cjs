@@ -126,8 +126,12 @@ async function lifecycle(ctx, page, action, reason) {
   if (await page.getByTestId('stay-lifecycle-reason').count()) await page.getByTestId('stay-lifecycle-reason').fill(reason ?? 'theo yêu cầu của kịch bản');
   await page.getByTestId('stay-lifecycle-confirm').click();
   await page.settle(800);
+  // A refusal is drawn in the strip above the buttons of the modal, outside the box that carries the test id of the
+  // action: the words of the dialog are those of the whole modal that holds that box.
+  const box = page.getByTestId(`stay-lifecycle-${action}`);
+  const modal = box.locator('xpath=ancestor::*[@data-testid="modal-container"]');
   return {
-    dialog: await ctx.ui.textOf(page.getByTestId(`stay-lifecycle-${action}`)),
+    dialog: await ctx.ui.textOf((await modal.count()) ? modal : box),
     notice: await ctx.ui.textOf(page.getByTestId('stay-lifecycle-notice')),
   };
 }

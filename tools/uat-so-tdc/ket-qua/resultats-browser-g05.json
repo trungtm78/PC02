@@ -1,7 +1,7 @@
 {
- "at": "2026-12-15T09:34:40.619Z",
+ "at": "2026-12-15T10:04:44.589Z",
  "group": "g05",
- "database": "pc02_uat_so_tdc_ag1",
+ "database": "pc02_uat_so_tdc_ag3",
  "count": {
   "PASS": 19,
   "PASS (adapter)": 9
@@ -109,24 +109,24 @@
      "status": "PASS"
     },
     {
-     "name": "the exported \"Danh sách\" says 10/10/2027 for TDC-2026-00645",
+     "name": "the exported \"Danh sách\" says 10/10/2027 for TDC-2026-00184",
      "status": "PASS"
     },
     {
-     "name": "the exported \"Danh sách\" says 08/03/2028 for TDC-2026-00646",
+     "name": "the exported \"Danh sách\" says 08/03/2028 for TDC-2026-00185",
      "status": "PASS"
     },
     {
-     "name": "the exported \"Danh sách\" says 15/06/2030 for TDC-2026-00647",
+     "name": "the exported \"Danh sách\" says 15/06/2030 for TDC-2026-00186",
      "status": "PASS"
     },
     {
-     "name": "the exported \"Danh sách\" says 20/12/2030 for TDC-2026-00648",
+     "name": "the exported \"Danh sách\" says 20/12/2030 for TDC-2026-00187",
      "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:59:39.712Z"
+   "at": "2026-12-15T08:13:55.965Z"
   },
   {
    "id": "SDC-05-02",
@@ -195,7 +195,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:16:00.276Z"
+   "at": "2026-12-15T08:14:52.064Z"
   },
   {
    "id": "SDC-05-03",
@@ -232,7 +232,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:00:06.709Z"
+   "at": "2026-12-15T08:19:26.164Z"
   },
   {
    "id": "SDC-05-04",
@@ -277,7 +277,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T09:30:07.244Z"
+   "at": "2026-12-15T09:59:46.568Z"
   },
   {
    "id": "SDC-05-05",
@@ -326,7 +326,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:22:48.300Z"
+   "at": "2026-12-15T08:27:40.592Z"
   },
   {
    "id": "SDC-05-06",
@@ -363,7 +363,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:20:25.601Z"
+   "at": "2026-12-15T08:27:54.440Z"
   },
   {
    "id": "SDC-05-07",
@@ -404,7 +404,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:10:03.951Z"
+   "at": "2026-12-15T08:29:44.161Z"
   },
   {
    "id": "SDC-05-08",
@@ -438,7 +438,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:05:10.507Z"
+   "at": "2026-12-15T08:31:46.203Z"
   },
   {
    "id": "SDC-05-09",
@@ -464,7 +464,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:59:18.215Z"
+   "at": "2026-12-15T08:33:26.725Z"
   },
   {
    "id": "SDC-05-10",
@@ -498,7 +498,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:00:43.662Z"
+   "at": "2026-12-15T08:35:43.178Z"
   },
   {
    "id": "SDC-05-11",
@@ -532,7 +532,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T23:01:56.397Z"
+   "at": "2026-12-15T08:37:05.334Z"
   },
   {
    "id": "SDC-05-12",
@@ -577,7 +577,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:21:09.863Z"
+   "at": "2026-12-15T09:50:39.296Z"
   },
   {
    "id": "SDC-05-13",
@@ -611,7 +611,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:24:43.600Z"
+   "at": "2026-12-15T08:38:45.666Z"
   },
   {
    "id": "SDC-05-15",
@@ -619,11 +619,11 @@
    "status": "PASS",
    "checks": [
     {
-     "name": "the notice of TDC-2026-00296 names the code and the level in words",
+     "name": "the notice of TDC-2026-00202 names the code and the level in words",
      "status": "PASS"
     },
     {
-     "name": "the notice of TDC-2026-00297 names the code and the level in words",
+     "name": "the notice of TDC-2026-00203 names the code and the level in words",
      "status": "PASS"
     },
     {
@@ -644,7 +644,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:25:34.154Z"
+   "at": "2026-12-15T08:39:16.803Z"
   },
   {
    "id": "SDC-05-16",
@@ -677,7 +677,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:10:53.980Z"
+   "at": "2026-12-15T08:39:56.448Z"
   },
   {
    "id": "SDC-05-17",
@@ -718,7 +718,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:11:20.710Z"
+   "at": "2026-12-15T08:40:22.190Z"
   },
   {
    "id": "SDC-05-18",
@@ -751,7 +751,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:27:54.768Z"
+   "at": "2026-12-15T08:40:36.852Z"
   },
   {
    "id": "SDC-05-19",
@@ -784,7 +784,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:11:33.711Z"
+   "at": "2026-12-15T08:40:48.669Z"
   },
   {
    "id": "SDC-05-20",
@@ -829,7 +829,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:37:03.705Z"
+   "at": "2026-12-15T08:41:12.608Z"
   },
   {
    "id": "SDC-05-21",
@@ -862,7 +862,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:13:20.107Z"
+   "at": "2026-12-15T08:42:30.682Z"
   },
   {
    "id": "SDC-05-22",
@@ -971,7 +971,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:14:12.057Z"
+   "at": "2026-12-15T08:43:09.090Z"
   },
   {
    "id": "SDC-05-23",
@@ -997,7 +997,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:27:26.612Z"
+   "at": "2026-12-15T09:51:12.220Z"
   },
   {
    "id": "SDC-05-24",
@@ -1046,7 +1046,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:19:17.723Z"
+   "at": "2026-12-15T08:46:48.318Z"
   },
   {
    "id": "SDC-05-25",
@@ -1055,23 +1055,23 @@
    "adapter": "the readings of 2030 were taken from a second server with its clock set (the screen of this run stays on 11/12/2026)",
    "checks": [
     {
-     "name": "TDC-2026-00692 (ended): no warning colour, no overdue flag",
+     "name": "TDC-2026-00222 (ended): no warning colour, no overdue flag",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00693 (ended): no warning colour, no overdue flag",
+     "name": "TDC-2026-00223 (ended): no warning colour, no overdue flag",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00694 (ended): no warning colour, no overdue flag",
+     "name": "TDC-2026-00224 (ended): no warning colour, no overdue flag",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00695 (ended): no warning colour, no overdue flag",
+     "name": "TDC-2026-00225 (ended): no warning colour, no overdue flag",
      "status": "PASS"
     },
     {
-     "name": "TDC-2026-00696 (ended): no warning colour, no overdue flag",
+     "name": "TDC-2026-00226 (ended): no warning colour, no overdue flag",
      "status": "PASS"
     },
     {
@@ -1096,7 +1096,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:33:45.390Z"
+   "at": "2026-12-15T08:49:58.154Z"
   },
   {
    "id": "SDC-05-26",
@@ -1146,7 +1146,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T01:05:42.972Z"
+   "at": "2026-12-15T09:52:49.572Z"
   },
   {
    "id": "SDC-05-27",
@@ -1184,7 +1184,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T21:37:46.748Z"
+   "at": "2026-12-15T08:50:34.648Z"
   },
   {
    "id": "SDC-05-28",
@@ -1213,7 +1213,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:19:43.350Z"
+   "at": "2026-12-15T08:51:15.576Z"
   },
   {
    "id": "SDC-05-30",
@@ -1245,24 +1245,24 @@
      "status": "PASS"
     },
     {
-     "name": "the bell of TDC-2026-00679 says its level",
+     "name": "the bell of TDC-2026-00233 says its level",
      "status": "PASS"
     },
     {
-     "name": "and opens TDC-2026-00679",
+     "name": "and opens TDC-2026-00233",
      "status": "PASS"
     },
     {
-     "name": "the bell of TDC-2026-00680 says its level",
+     "name": "the bell of TDC-2026-00234 says its level",
      "status": "PASS"
     },
     {
-     "name": "and opens TDC-2026-00680",
+     "name": "and opens TDC-2026-00234",
      "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-14T22:20:21.062Z"
+   "at": "2026-12-15T08:52:10.632Z"
   }
  ]
 }
