@@ -1090,6 +1090,84 @@ run('the confirmation of an Excel import on PostgreSQL', () => {
       expect(after.updatedAt).toEqual(old.updatedAt);
     });
 
+    // The preview warns that a name matching no account is stored as written (BR-37): an update stores it too.
+    it.each([
+      ['an entry with no officer', null],
+      ['an entry that has an account, which it keeps', 'importer'],
+    ])(
+      'takes an officer name that matches no account on %s',
+      async (_case, holder) => {
+        const name = `officer-${holder ?? 'none'}`;
+        const old = await seedEntry(name, {
+          decisionNumber: decisionOf(name),
+          decisionDate: day('2026-03-03'),
+          content: `${own} same`,
+          custodyOfficerId: holder === null ? null : id[holder],
+          officerUnassigned: holder === null,
+        });
+        const shown = await preview('Vụ việc TĐC', [
+          named({
+            decisionNumber: decisionOf(name),
+            content: `${own} same`,
+            custodyOfficer: 'Người Không Có Tài Khoản',
+          }),
+        ]);
+        expect(shown.rows[0].duplicate?.kind).toBe('ACTIVE');
+
+        const result = await confirm(shown.previewId, [
+          { rowNumber: FIRST_DATA_ROW, choice: STAY_IMPORT_CHOICE.UPDATE },
+        ]);
+
+        expect(result).toMatchObject({ added: 0, updated: 1, skipped: 0 });
+        const after = await scratch.db.stayEntry.findUniqueOrThrow({
+          where: { id: old.id },
+        });
+        expect(after.custodyOfficerName).toBe('Người Không Có Tài Khoản');
+        expect(after.custodyOfficerId).toBe(old.custodyOfficerId);
+        expect(after.officerUnassigned).toBe(holder === null);
+        expect(after.updatedAt.getTime()).toBeGreaterThan(
+          old.updatedAt.getTime(),
+        );
+        const changes = await scratch.db.stayEntryChange.findMany({
+          where: {
+            entryId: old.id,
+            kind: STAY_CHANGE_KIND.UPDATE,
+            field: 'custodyOfficerName',
+          },
+        });
+        expect(changes).toMatchObject([
+          { oldValue: null, newValue: 'Người Không Có Tài Khoản' },
+        ]);
+      },
+    );
+
+    it('counts an update whose officer name is the stored one as skipped', async () => {
+      const old = await seedEntry('officer-same', {
+        decisionNumber: decisionOf('officer-same'),
+        decisionDate: day('2026-03-03'),
+        content: `${own} same`,
+        custodyOfficerName: 'Người Không Có Tài Khoản',
+        officerUnassigned: true,
+      });
+      const shown = await preview('Vụ việc TĐC', [
+        named({
+          decisionNumber: decisionOf('officer-same'),
+          content: `${own} same`,
+          custodyOfficer: 'Người Không Có Tài Khoản',
+        }),
+      ]);
+
+      const result = await confirm(shown.previewId, [
+        { rowNumber: FIRST_DATA_ROW, choice: STAY_IMPORT_CHOICE.UPDATE },
+      ]);
+
+      expect(result).toMatchObject({ added: 0, updated: 0, skipped: 1 });
+      const after = await scratch.db.stayEntry.findUniqueOrThrow({
+        where: { id: old.id },
+      });
+      expect(after.updatedAt).toEqual(old.updatedAt);
+    });
+
     it('is refused for a person without the right to edit, and nothing is written', async () => {
       await seedEntry('upd-noedit', {
         decisionNumber: decisionOf('upd-noedit'),

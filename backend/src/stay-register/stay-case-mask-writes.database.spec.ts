@@ -376,6 +376,35 @@ run('Case field policy on the writes of the stay registers', () => {
     });
   });
 
+  // "Cập nhật" of an Excel import writes an officer name that matches no account: the officer cell, under its policy.
+  it('takes an officer name from who reads the officer, and from nobody else', async () => {
+    const commands = app.get(StayEntryCommandService);
+    const answers: { status: number; name: string | null }[] = [];
+    for (const who of ['officer', 'sensitive']) {
+      const row = await caseEntry({ custodyOfficerId: null });
+      const status = await commands
+        .update(
+          { id: id[who] },
+          null,
+          row.id,
+          { expectedUpdatedAt: row.updatedAt },
+          new Date(),
+          undefined,
+          { custodyOfficerName: 'Không Tài Khoản' },
+        )
+        .then(() => 200)
+        .catch((error: { getStatus(): number }) => error.getStatus());
+      answers.push({
+        status,
+        name: (await stored(row.id)).custodyOfficerName,
+      });
+    }
+    expect(answers).toEqual([
+      { status: 403, name: null },
+      { status: 200, name: 'Không Tài Khoản' },
+    ]);
+  });
+
   describe('a review', () => {
     it('dated between the two hidden decision days is answered alike', async () => {
       const review = async (who: string, hidden: Over) => {

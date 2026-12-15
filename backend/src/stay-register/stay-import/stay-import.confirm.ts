@@ -499,6 +499,7 @@ export class StayImportConfirmService {
       { ...cells, expectedUpdatedAt: stamp },
       now,
       tx,
+      { custodyOfficerName: textOf(row.entry.custodyOfficerName) },
     );
     let changed = updated.updatedAt.getTime() !== new Date(stamp).getTime();
 

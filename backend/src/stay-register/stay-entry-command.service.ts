@@ -155,6 +155,12 @@ export interface CreateOrigin {
   confirmEndedOnly?: boolean;
 }
 
+/** What an edit not typed by hand adds: "Cập nhật" of the Excel import. */
+export interface UpdateOrigin {
+  /** The officer the file names when the name matches no account (BR-37). Blank or left out: the stored name stays. */
+  custodyOfficerName?: string | null;
+}
+
 export interface UpdateStayEntryInput extends StayEntryFields {
   /** The `updatedAt` of the entry the person acted on (BR-20). */
   expectedUpdatedAt: string | Date;
@@ -853,6 +859,7 @@ export class StayEntryCommandService {
     input: UpdateStayEntryInput,
     now: Date = new Date(),
     within?: Tx,
+    origin: UpdateOrigin = {},
   ): Promise<StayEntry> {
     return this.inTransaction(within, async (tx) => {
       // The record first, then the entry: the order of the door, which an edit of a linked entry also writes (BR-34).
@@ -881,12 +888,25 @@ export class StayEntryCommandService {
       const changed = ENTRY_FIELDS.filter(
         (field) => field in given && !sameValue(given[field], entry[field]),
       );
+      // The name is part of the officer cell: its field policy, its lock and its history. It goes beside an account the
+      // entry has, which stays: an import removes nothing (AC-61).
+      const officerName = trimmed(origin.custodyOfficerName);
+      if (
+        officerName !== null &&
+        mask.hides(entry.caseId, 'custodyOfficerName')
+      )
+        throw new ForbiddenException(
+          'Protected native field write: custodyOfficerName',
+        );
+      const renamed =
+        officerName !== null && officerName !== entry.custodyOfficerName;
       // The list of accused (AC-19): planned against what is stored, before anything is written.
       const accusedPlan =
         input.accused === undefined
           ? null
           : await this.planAccusedSave(tx, entry, input.accused, mask, now);
-      if (changed.length === 0 && accusedPlan === null) return entry;
+      if (changed.length === 0 && !renamed && accusedPlan === null)
+        return entry;
       // What a restored entry, or a case under legal governance, keeps from this edit (BR-05, BR-20): the same
       // list the detail hands the form. Read under the lock of the case taken above: an adoption committed before it is seen.
       const linked =
@@ -907,10 +927,14 @@ export class StayEntryCommandService {
           linked,
           ENTRY_FIELDS,
         ),
-        [...changed, ...(accusedPlan === null ? [] : ['accused'])],
+        [
+          ...changed,
+          ...(renamed ? ['custodyOfficerId'] : []),
+          ...(accusedPlan === null ? [] : ['accused']),
+        ],
       );
       await assertUnitKeptWorking(tx, entry, changed);
-      if (changed.length === 0 && accusedPlan !== null)
+      if (changed.length === 0 && !renamed && accusedPlan !== null)
         return this.saveAccusedOnly(tx, actor, entry, accusedPlan, now);
       const after: EntryValues = {
         ...pick(entry, ENTRY_FIELDS),
@@ -973,6 +997,7 @@ export class StayEntryCommandService {
         data: {
           ...pick(after, changed),
           ...pick(limitation, limitationChanged),
+          ...(renamed && { custodyOfficerName: officerName }),
           ...(!onlyNote && {
             // An entry opened from an incident without a basis is incomplete too (the door's rule, AC-23).
             missingInfo:
@@ -997,6 +1022,15 @@ export class StayEntryCommandService {
             oldValue: historyValue(entry[field]),
             newValue: historyValue(limitation[field]),
           })),
+          ...(renamed
+            ? [
+                {
+                  field: 'custodyOfficerName',
+                  oldValue: historyValue(entry.custodyOfficerName),
+                  newValue: historyValue(officerName),
+                },
+              ]
+            : []),
         ].map((cell) => ({
           ...cell,
           entryId: entry.id,
@@ -1017,6 +1051,7 @@ export class StayEntryCommandService {
             fields: [
               ...changed,
               ...limitationChanged,
+              ...(renamed ? ['custodyOfficerName'] : []),
               ...(accusedPlan === null ? [] : ['accused']),
             ],
           },
