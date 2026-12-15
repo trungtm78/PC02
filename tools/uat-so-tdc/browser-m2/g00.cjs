@@ -477,12 +477,14 @@ const SCENARIOS = {
       await B2.goIncident(ctx, page, made.id, true);
       const opener = page.getByTestId('btn-assign-incident-form');
       // The button is in the section "Phân công & Xác minh" of the first tab, itself inside a folded block.
+      const section = page.getByTestId('section-phan-cong');
       if (!(await ui.shows(opener, 3000))) {
-        const section = page.getByTestId('section-phan-cong');
-        await page.locator('details').filter({ has: section }).locator(':scope > summary').click();
-        if (!(await ui.shows(opener, 2000))) await section.getByRole('button').first().click();
+        const folded = page.locator('details').filter({ has: section });
+        if (!(await folded.evaluate((el) => el.open))) await folded.locator(':scope > summary').click();
+        // The header of the section is a toggle: pressed only while the section is shut, or it would shut an open one.
+        if (!(await ui.shows(opener, 5000)) && !(await section.locator('fieldset').count())) await section.getByRole('button').first().click();
       }
-      if (!s.check('the form of the suspended incident offers to assign again', await opener.isVisible(), (await ui.bodyText(page)).slice(0, 500))) return;
+      if (!s.check('the form of the suspended incident offers to assign again', await ui.shows(opener, 5000), (await ui.textOf(section)).slice(0, 500) || (await ui.bodyText(page)).slice(-500))) return;
       await opener.click();
       const dialog = page.getByRole('dialog');
       await dialog.locator('select').nth(0).selectOption(ui.L.TEAMS.t1.id);
