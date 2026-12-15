@@ -4,7 +4,7 @@
  * QR-27). The server judges each row on its own and says why a row was
  * not done: this bar lists those rows and the others are done all the same.
  */
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ClipboardCheck, FileSpreadsheet, Loader2, Trash2, X } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { A11Y_FOCUS_RING, BTN_DANGER, BTN_OUTLINE_BLUE, BTN_SECONDARY } from '@/constants/styles';
@@ -58,6 +58,27 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   const count = selection.count;
+  // The bar is fixed to the bottom of the screen, so it lies over whatever is last on the page (the pager). A spacer of
+  // the bar's own height, kept in the flow right after the content, lets the page scroll until that content is clear.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  const shown = count > 0;
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!shown || !bar) {
+      setBarHeight(0);
+      return undefined;
+    }
+    const read = () => setBarHeight(bar.offsetHeight);
+    read();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', read);
+      return () => window.removeEventListener('resize', read);
+    }
+    const observer = new ResizeObserver(read);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [shown]);
   const chosen = rows.filter((row) => selection.isSelected(row.id));
   // What the delete box names as going is what is sent: the rows it says are left are not.
   const deletable = chosen.filter((row) => deleteRefusal(row) === null);
@@ -113,6 +134,7 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
     <>
       {count > 0 && (
         <div
+          ref={barRef}
           role="region"
           aria-label={T.barLabel}
           data-testid="stay-bulk-bar"
@@ -139,7 +161,7 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
                 </span>
               )}
             </div>
-            <div className="flex flex-shrink-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <button
                 type="button"
                 data-testid="stay-bulk-export"
@@ -193,6 +215,7 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
           </div>
         </div>
       )}
+      {shown && <div aria-hidden="true" data-testid="stay-bulk-bar-spacer" style={{ height: barHeight }} />}
 
       {confirming && (
         <Modal
