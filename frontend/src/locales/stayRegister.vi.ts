@@ -386,7 +386,11 @@ export const stayRegister = {
     delete: 'Xoá',
     cancelConfirm: 'Các thay đổi chưa lưu sẽ mất. Vẫn rời form?',
     resetConfirm: 'Làm trống mọi ô đã nhập?',
-    changed: { title: 'Bản ghi đã được người khác thay đổi', reload: 'Tải lại' },
+    changed: {
+      title: 'Bản ghi đã được người khác thay đổi',
+      reload: 'Tải lại',
+      reloadConfirm: 'Các thay đổi chưa lưu sẽ mất. Vẫn tải lại bản ghi?',
+    },
     /** The server answered a repeated save with the entry an earlier save created, for other data than on the form. */
     replayed: (code: string) =>
       `Một lần lưu trước đã tạo bản ghi ${code} (phản hồi bị mất), với dữ liệu khác dữ liệu đang có trên form. Dữ liệu đang có trên form CHƯA được lưu. Mở bản ghi ${code} để kiểm tra, hoặc bấm Lưu lần nữa để tạo bản ghi mới với dữ liệu này.`,

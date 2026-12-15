@@ -956,6 +956,8 @@ describe('editing an entry (AC-13, AC-20)', () => {
     expect(within(banner).getByText(/^Bản ghi đã thay đổi: có người khác/)).toBeInTheDocument();
     expect(screen.getByTestId('stay-note')).toHaveValue('của tt1');
     stay.get.mockResolvedValueOnce(detail({ note: 'ghi chú của cb1', updatedAt: '2026-03-05T00:00:00.000Z' }));
+    // Something is typed: the person agrees to lose it.
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(within(banner).getByRole('button', { name: L.form.changed.reload }));
     expect(await screen.findByDisplayValue('ghi chú của cb1')).toBeInTheDocument();
     expect(screen.queryByTestId('stay-conflict')).not.toBeInTheDocument();
@@ -966,6 +968,111 @@ describe('editing an entry (AC-13, AC-20)', () => {
     renderAt('/so-tam-dinh-chi/e1/edit');
     await screen.findByDisplayValue('ghi chú cũ');
     expect(screen.getByTestId('stay-recordKind-trigger')).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+describe('what is typed survives the entry being read again (AC-20, AC-52, BH-13)', () => {
+  const reviewed = '2026-03-04T01:00:00.000Z';
+
+  /** Edit the entry, type a note, then record a review from the tab of the reviews. */
+  async function typeThenReview() {
+    held.permissions = ['recordReview:SuspensionEntry', 'write:SuspensionEntry'];
+    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'đang gõ dở');
+    fireEvent.click(screen.getByTestId('tab-limitation'));
+    fireEvent.click(screen.getByTestId('review-record'));
+    await choose('review-conclusion', 'fs1');
+    fireEvent.click(screen.getByTestId('review-dialog-confirm'));
+    fireEvent.click(await screen.findByTestId('review-dialog-close'));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+  }
+
+  it('a review recorded on the form being edited keeps what was typed, and saves with the new stamp', async () => {
+    stay.get.mockResolvedValueOnce(detail()).mockResolvedValue(detail({ updatedAt: reviewed }));
+    stay.update.mockResolvedValue(detail());
+    await typeThenReview();
+    // The limitation commands wait for a save: the form still knows it holds something unsaved.
+    await waitFor(() => expect(screen.getByTestId('stay-note')).toHaveValue('đang gõ dở'));
+    press('F2');
+    await waitFor(() => expect(stay.update).toHaveBeenCalledWith('e1', { note: 'đang gõ dở' }, reviewed));
+  });
+
+  it('when the entry read again holds another change, what was typed is kept and the save keeps the old stamp (AC-20)', async () => {
+    stay.get
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValue(detail({ updatedAt: reviewed, content: 'người khác sửa' }));
+    stay.update.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    await typeThenReview();
+    await waitFor(() => expect(screen.getByTestId('stay-note')).toHaveValue('đang gõ dở'));
+    press('F2');
+    // The stamp the person read their values with: the server refuses, nothing of the other person is overwritten.
+    await waitFor(() =>
+      expect(stay.update).toHaveBeenCalledWith('e1', { note: 'đang gõ dở' }, '2026-03-03T01:00:00.000Z'),
+    );
+    expect(await screen.findByTestId('stay-conflict')).toBeInTheDocument();
+  });
+
+  it('an entry that may no longer be edited does not turn the typed form into a read one', async () => {
+    stay.get
+      .mockResolvedValueOnce(detail())
+      .mockResolvedValue(detail({ updatedAt: reviewed, status: 'RESTORED', canEdit: false }));
+    await typeThenReview();
+    await waitFor(() => expect(screen.getByTestId('stay-note')).toHaveValue('đang gõ dở'));
+    expect(screen.queryByTestId('stay-not-editable')).not.toBeInTheDocument();
+  });
+
+  it('a read that fails after the review leaves the typed form on screen', async () => {
+    stay.get.mockResolvedValueOnce(detail()).mockRejectedValue(new Error('network'));
+    await typeThenReview();
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+    expect(screen.getByTestId('stay-note')).toHaveValue('đang gõ dở');
+  });
+
+  /** Type a note, meet the conflict of another person's save, and press its reload. */
+  async function reloadAfterConflict(answer: boolean) {
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(answer);
+    stay.get.mockResolvedValueOnce(detail()).mockResolvedValue(detail({ note: 'của người khác', updatedAt: reviewed }));
+    stay.update.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'đang gõ dở');
+    press('F2');
+    const banner = await screen.findByTestId('stay-conflict');
+    fireEvent.click(within(banner).getByRole('button', { name: L.form.changed.reload }));
+    return asked;
+  }
+
+  it('"Tải lại" after a conflict asks before dropping what was typed; answered no, nothing changes', async () => {
+    const asked = await reloadAfterConflict(false);
+    expect(asked).toHaveBeenCalledWith(L.form.changed.reloadConfirm);
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+    expect(screen.getByTestId('stay-note')).toHaveValue('đang gõ dở');
+    expect(stay.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('answered yes, the entry is read again as stored', async () => {
+    await reloadAfterConflict(true);
+    await waitFor(() => expect(screen.getByTestId('stay-note')).toHaveValue('của người khác'));
+    expect(screen.queryByTestId('stay-conflict')).not.toBeInTheDocument();
+  });
+
+  it('the reload offered by a refused delete keeps what was typed', async () => {
+    stay.get.mockResolvedValueOnce(detail()).mockResolvedValue(detail({ updatedAt: reviewed }));
+    stay.deletionImpact.mockResolvedValue({ id: 'e1', code: 'TDC-2026-00007', accusedCount: 0, reviewCount: 0, updatedAt: 'x' });
+    stay.remove.mockRejectedValue(refusal(409, 'STAY_ENTRY_CHANGED'));
+    renderAt('/so-tam-dinh-chi/e1/edit');
+    await screen.findByDisplayValue('ghi chú cũ');
+    type('stay-note', 'đang gõ dở');
+    fireEvent.click(screen.getByTestId('stay-delete'));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText(L.form.remove.message('TDC-2026-00007', 0, 0));
+    fireEvent.click(within(dialog).getByRole('button', { name: L.form.remove.confirm }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: L.form.changed.reload }));
+    await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
+    await act(() => new Promise<void>((done) => setTimeout(done, 20)));
+    expect(screen.getByTestId('stay-note')).toHaveValue('đang gõ dở');
   });
 });
 

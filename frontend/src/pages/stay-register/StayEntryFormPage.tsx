@@ -82,6 +82,7 @@ import {
 import { STAY_PATHS } from '@/features/stay-register/menu';
 import type { StayEntryDetail } from '@/features/stay-register/types';
 import { isStoppedTeam, unitName } from '@/features/stay-register/unitName';
+import { readStampOf, type UnsavedForm } from '@/features/stay-register/unsavedForm';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '@/features/stay-register/useStayChoices';
 import { useAccusedSubjects } from '@/features/stay-register/useAccusedSubjects';
 import { useCatalog } from '@/hooks/useCatalog';
@@ -274,15 +275,32 @@ interface FormProps {
   /** The tab on screen: held above the form, so a re-read of the entry leaves the person where they were. */
   tab: StayTab;
   onTabChange: (tab: StayTab) => void;
+  /** What was typed before the entry was read again, held above the form; and how the form hands it up. */
+  unsaved: UnsavedForm | null;
+  onUnsaved: (unsaved: UnsavedForm | null) => void;
+  /** Read the entry again and start over: what is typed is dropped. */
+  onStartAgain: () => void;
 }
 
-function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, tab, onTabChange: setTab }: FormProps) {
+function StayEntryForm({
+  register,
+  mode: asked,
+  detail,
+  reload,
+  resumeRestore,
+  tab,
+  onTabChange: setTab,
+  unsaved,
+  onUnsaved,
+  onStartAgain,
+}: FormProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const paths = STAY_PATHS[register];
   const isNew = detail === null;
   // The edit address of an entry the person may not change opens it to read, and says so: no form that fails on save.
-  const refused = asked === 'edit' && !!detail && !detail.canEdit;
+  // Not under the person's typing: a form that holds something unsaved stays one, and its save is refused.
+  const refused = asked === 'edit' && !!detail && !detail.canEdit && !unsaved;
   const mode: StayFormMode = refused ? 'view' : asked;
   const editing = mode !== 'view';
   const masked: readonly string[] = detail?.maskedCells ?? [];
@@ -314,11 +332,12 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, t
   const ownTeam = writableUnits.find((t) => t.value === signedIn?.primaryTeam?.teamId)?.value;
   const ownOfficer = activeOfficers.find((o) => o.value === signedIn?.id)?.value;
   const blankForm = () => emptyStayForm(register, { assignedTeamId: ownTeam, custodyOfficerId: ownOfficer });
-  const [start, setStart] = useState<StayFormState>(() => (detail ? formFromEntry(detail) : blankForm()));
-  const [form, setForm] = useState<StayFormState>(start);
+  const [start, setStart] = useState<StayFormState>(() => unsaved?.start ?? (detail ? formFromEntry(detail) : blankForm()));
+  const [form, setForm] = useState<StayFormState>(() => unsaved?.form ?? start);
   // The accused (AC-19): a list of rows beside the cells, saved with them, whole.
-  const [accusedStart] = useState<AccusedRow[]>(() => accusedRowsFrom(detail?.accused ?? []));
-  const [accused, setAccused] = useState<AccusedRow[]>(accusedStart);
+  const [accusedStart] = useState<AccusedRow[]>(() => unsaved?.accusedStart ?? accusedRowsFrom(detail?.accused ?? []));
+  const [accused, setAccused] = useState<AccusedRow[]>(() => unsaved?.accused ?? accusedStart);
+  const [read] = useState(() => (detail ? readStampOf(detail, unsaved) : null));
   const [accusedErrors, setAccusedErrors] = useState<Record<string, AccusedRowErrors>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [banner, setBanner] = useState<Banner>(null);
@@ -365,6 +384,9 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, t
   const accusedChanged = withAccused && !sameAccused(accused, accusedStart);
   const dirty = editing && (JSON.stringify(form) !== JSON.stringify(start) || accusedChanged);
   const set = <K extends StayFormField>(key: K, value: StayFormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+  useEffect(() => {
+    onUnsaved(dirty && read ? { read, start, form, accusedStart, accused } : null);
+  }, [dirty, read, start, form, accusedStart, accused, onUnsaved]);
 
   useLateDefault('assignedTeamId', isNew ? ownTeam : undefined, setStart, setForm);
   useLateDefault('custodyOfficerId', isNew ? ownOfficer : undefined, setStart, setForm);
@@ -455,7 +477,7 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, t
       let saved: { id: string; code: string };
       if (detail) {
         const cells = changedFields(start, form, masked);
-        await stayRegisterApi.update(detail.id, accusedChanged ? { ...cells, accused: sentAccused } : cells, detail.updatedAt);
+        await stayRegisterApi.update(detail.id, accusedChanged ? { ...cells, accused: sentAccused } : cells, read!.stamp);
         saved = { id: detail.id, code: detail.code };
       } else {
         sentUnderKey.current.add(signature!);
@@ -507,6 +529,11 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, t
     }
   };
 
+  /** "Tải lại" after a refused save: the stored entry, in place of what is typed, so that is asked first. */
+  const reloadStored = () => {
+    if (dirty && !window.confirm(L.form.changed.reloadConfirm)) return;
+    onStartAgain();
+  };
   const onCancel = () => {
     if (dirty && !window.confirm(L.form.cancelConfirm)) return;
     toList();
@@ -798,7 +825,7 @@ function StayEntryForm({ register, mode: asked, detail, reload, resumeRestore, t
             <p className="font-semibold">{L.form.changed.title}</p>
             <p>{banner.text}</p>
           </div>
-          <button type="button" className={BTN_SECONDARY} onClick={reload}>
+          <button type="button" className={BTN_SECONDARY} onClick={reloadStored}>
             {L.form.changed.reload}
           </button>
         </div>
@@ -1225,6 +1252,19 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
   const [chosen, setChosen] = useState<{ entry?: string; tab: StayTab }>({ tab: 'general' });
   const tab = chosen.entry === id ? chosen.tab : 'general';
   const setTab = useCallback((next: StayTab) => setChosen({ entry: id, tab: next }), [id]);
+  // What is typed and not saved, with the address it was typed on: another address never starts with it.
+  const address = `${mode}:${id ?? ''}`;
+  const [held, setHeld] = useState<{ address: string; form: UnsavedForm } | null>(null);
+  if (held && held.address !== address) setHeld(null);
+  const unsaved = held?.address === address ? held.form : null;
+  const onUnsaved = useCallback((form: UnsavedForm | null) => setHeld(form && { address, form }), [address]);
+  // Asked for by the person: the entry read again, then a form of what is stored. A read that fails drops nothing.
+  const [generation, setGeneration] = useState(0);
+  const startAgain = useCallback(async () => {
+    if ((await refetch()).isError) return;
+    setHeld(null);
+    setGeneration((n) => n + 1);
+  }, [refetch]);
 
   // Without the right to add to this register there is no form to fill (the server would refuse the save).
   if (mode === 'create' && permissions !== null && !permissions.includes(`write:${stayResourceOf(register)}`)) {
@@ -1242,7 +1282,9 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
     );
   }
 
-  if (reading && (detailQ.isPending || detailQ.isError)) {
+  // A read that fails while something is typed (over an entry already read) does not take the form away.
+  const failed = detailQ.isError && !(unsaved && detailQ.data);
+  if (reading && (detailQ.isPending || failed)) {
     return (
       <div className="space-y-4 p-4 sm:p-6">
         <h1 className="text-2xl font-bold text-slate-800">{L.titles[register][mode]}</h1>
@@ -1271,8 +1313,9 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
   const detail = reading ? (detailQ.data ?? null) : null;
   return (
     <StayEntryForm
-      // A new stamp (a reload after a conflict) starts the form again from what is stored.
-      key={detail?.updatedAt ?? 'new'}
+      // A new stamp (a command taken from the form, a reload after a conflict) starts the form again from what is stored,
+      // with what was typed and not saved put back.
+      key={`${detail?.updatedAt ?? 'new'}:${generation}`}
       register={register}
       mode={mode}
       detail={detail}
@@ -1280,6 +1323,9 @@ export default function StayEntryFormPage({ register, mode }: { register: StayRe
       resumeRestore={resumeRestore}
       tab={tab}
       onTabChange={setTab}
+      unsaved={unsaved}
+      onUnsaved={onUnsaved}
+      onStartAgain={() => void startAgain()}
     />
   );
 }
