@@ -46,6 +46,7 @@ import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { StatsCardsStrip, type StatCard } from '@/components/shared/StatsCardsStrip';
 import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
+import { useRevealSavedRow } from '@/features/stay-register/useRevealSavedRow';
 import { useStaySelection } from '@/features/stay-register/useStaySelection';
 import { Filters } from '@/features/_shared/list-filters/Filters';
 import { formatVNDateTime } from '@/lib/dates';
@@ -291,6 +292,7 @@ export default function SuspensionRegisterListPage() {
       : null;
   const items = pinned ? [pinned, ...pageItems] : pageItems;
   const total = listQ.data?.total ?? 0;
+  useRevealSavedRow(handoff.stayEntrySaved?.id, items);
   // A page that no longer exists (an old address, rows removed meanwhile) is not an empty register.
   const pastTheEnd = !listQ.isPlaceholderData && page > 1 && items.length === 0 && total > 0;
   useEffect(() => {

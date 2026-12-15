@@ -768,6 +768,27 @@ describe('back from the form (AC-16, AC-70)', () => {
     expect(await row('e1')).not.toHaveClass(STAY_SAVED_ROW_CLASS);
   });
 
+  it('brings the highlighted row into view: a row low on the page is not left below the fold (AC-16)', async () => {
+    const scrolled = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      rows.INCIDENT = Array.from({ length: 12 }, (_, i) =>
+        item({ id: `r${i + 1}`, code: `TDC-2026-${String(i + 1).padStart(5, '0')}` }),
+      );
+      open({
+        pathname: '/so-tam-dinh-chi',
+        search: '?stdc_loai=INCIDENT',
+        state: { stayEntrySaved: { id: 'r11', code: 'TDC-2026-00011' } },
+      });
+      const saved = await row('r11');
+      await waitFor(() => expect(scrolled).toHaveBeenCalled());
+      expect(scrolled.mock.contexts).toEqual([saved]);
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it('says the entry was deleted', async () => {
     open({ pathname: '/so-tam-dinh-chi', state: { stayEntryDeleted: { code: 'TDC-2026-00009' } } });
     expect(await screen.findByTestId('stay-list-notice')).toHaveTextContent(L.list.deleted('TDC-2026-00009'));
