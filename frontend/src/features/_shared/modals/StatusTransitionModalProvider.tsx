@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -9,6 +9,9 @@ import { CatalogSelect } from "@/components/CatalogSelect";
 import { incidentStatus } from "@/locales/incidentStatus.vi";
 import { stayRegister } from "@/locales/stayRegister.vi";
 import { SuspendIncidentDialog } from "@/features/stay-register/components/SuspendIncidentDialog";
+import { RestoreBlockedNotice } from "@/features/stay-register/components/RestoreBlockedNotice";
+import type { StayRestoreBlock } from "@/features/stay-register/types";
+import { readRestoreBlock } from "@/features/stay-register/useRecordRestoreBlock";
 import {
   BTN_PRIMARY,
   BTN_OUTLINE_SLATE,
@@ -186,9 +189,29 @@ export function StatusTransitionModalProvider({
     });
   };
 
-  const validOptions = lifecycle.args
-    ? getValidTransitions(lifecycle.args.currentStatus)
-    : [];
+  // A restoration that would be refused on the dates of the register entry is not offered, and the reason is said
+  // before any cell is typed (BR-32). Where it cannot be read, the server judges what is sent.
+  const suspendedId =
+    lifecycle.isOpen && lifecycle.args?.currentStatus === IncidentStatus.TAM_DINH_CHI ? lifecycle.args.recordId : null;
+  const [restoreRead, setRestoreRead] = useState<{ id: string; block: StayRestoreBlock | null } | null>(null);
+  useEffect(() => {
+    if (!suspendedId) return;
+    let current = true;
+    readRestoreBlock("incidents", suspendedId)
+      .catch(() => null)
+      .then((block) => {
+        if (current) setRestoreRead({ id: suspendedId, block });
+      });
+    return () => {
+      current = false;
+      setRestoreRead(null);
+    };
+  }, [suspendedId]);
+  const restoreBlock = restoreRead && restoreRead.id === suspendedId ? restoreRead.block : null;
+
+  const validOptions = (
+    lifecycle.args ? getValidTransitions(lifecycle.args.currentStatus) : []
+  ).filter((status) => !(restoreBlock && status === IncidentStatus.PHUC_HOI_NGUON_TIN));
 
   return (
     <StatusTransitionContext.Provider value={apiObj}>
@@ -322,6 +345,11 @@ export function StatusTransitionModalProvider({
                     </option>
                   ))}
                 </select>
+                {restoreBlock && (
+                  <div className="mt-2">
+                    <RestoreBlockedNotice block={restoreBlock} />
+                  </div>
+                )}
                 {validOptions.length === 0 && (
                   <p className="mt-1 text-xs text-amber-600">
                     Trạng thái hiện tại không có phép chuyển tiếp.

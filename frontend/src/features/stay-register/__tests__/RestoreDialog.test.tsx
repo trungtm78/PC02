@@ -189,6 +189,18 @@ describe('RestoreDialog: before confirming (AC-37)', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  // The day that bounds a restoration of a discontinuation entry is the discontinuation's: it may never have been
+  // suspended.
+  it('names the discontinuation decision when the entry is one of the discontinuation register', async () => {
+    renderDialog({ register: 'DISCONTINUATION' });
+    await fillValid('2026-03-02');
+    await confirm();
+    expect(screen.getByTestId('restore-decision-date-error')).toHaveTextContent(
+      'Ngày quyết định phục hồi không được trước ngày quyết định đình chỉ 03/03/2026.',
+    );
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it('refuses a decision number longer than 50 characters', async () => {
     renderDialog();
     await fillValid();

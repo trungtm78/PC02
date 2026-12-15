@@ -44,6 +44,7 @@ import {
   KetQuaPhucHoiVuAn,
   KetQuaPhucHoiVuViec,
   StayRecordKind,
+  StayRegisterKind,
 } from '@/shared/enums/generated';
 import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { stayRegisterApi } from '../api';
@@ -130,7 +131,12 @@ function hasTyped(values: Values): boolean {
 }
 
 /** The refusals the dialog gives before sending (the server checks the same again). */
-function checkValues(values: Values, suspendedOn: string, choosing: boolean): CellErrors {
+function checkValues(
+  values: Values,
+  decidedOn: string,
+  register: StayRegisterKind | undefined,
+  choosing: boolean,
+): CellErrors {
   const found: CellErrors = {};
   const number = values.decisionNumber.trim();
   if (!number) found.decisionNumber = T.required;
@@ -138,8 +144,13 @@ function checkValues(values: Values, suspendedOn: string, choosing: boolean): Ce
     found.decisionNumber = L.errors.STAY_DECISION_NUMBER_TOO_LONG;
   if (!values.decisionDate) found.decisionDate = T.required;
   else if (values.decisionDate > today()) found.decisionDate = T.dateInFuture;
-  else if (suspendedOn && values.decisionDate < suspendedOn)
-    found.decisionDate = T.dateBeforeSuspension(formatVNDate(suspendedOn));
+  else if (decidedOn && values.decisionDate < decidedOn) {
+    // The words name the decision whose day it is: an entry of the discontinuation register may never have been
+    // suspended.
+    const tooEarly =
+      register === StayRegisterKind.DISCONTINUATION ? T.dateBeforeDiscontinuation : T.dateBeforeSuspension;
+    found.decisionDate = tooEarly(formatVNDate(decidedOn));
+  }
   if (!values.basis.trim()) found.basis = T.required;
   if (choosing && !values.target) found.target = T.requiredTarget;
   return found;
@@ -325,7 +336,7 @@ export function RestoreDialog({
       }
     } else if (!isCase && !incident) return;
     if (unpublished) return;
-    const found = checkValues(values, suspendedOn, choosing);
+    const found = checkValues(values, suspendedOn, current.register, choosing);
     setCellErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) {

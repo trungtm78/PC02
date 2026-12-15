@@ -5,10 +5,11 @@ import { useCaseFieldSchema } from '@/features/cases/useCaseFieldSchema';
 import { useCaseCapabilities } from '@/features/cases/useCaseCapabilities';
 import { CaseRegisterLink } from '@/features/stay-register/components/CaseRegisterLink';
 import { StayCaseDialog } from '@/features/stay-register/components/StayCaseDialog';
+import { CaseRestoreBlockedReason, CaseRestoreButton } from '@/features/stay-register/components/CaseRestoreOffer';
 import { caseStayMove, opensDirectStayDialog } from '@/features/stay-register/caseStayMove';
 import { stayRegister as stayL } from '@/locales/stayRegister.vi';
-import { omitDeniedNativeFields } from '@/features/cases/native-field-policy';
 import { caseDetailReads as readL } from '@/locales/caseDetailReads.vi';
+import { omitDeniedNativeFields } from '@/features/cases/native-field-policy';
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -147,7 +148,6 @@ interface ConclusionApi {
   status: ConclusionStatus;
 }
 
-interface CaseDetailRecord {
 /** A person as the case record lists them: what every reader of the case is given. */
 interface CaseRecordPerson {
   id: string;
@@ -163,9 +163,10 @@ function readFailure(error: unknown): ListRead {
   return (error as { response?: { status?: number } } | null)?.response?.status === 403 ? "refused" : "failed";
 }
 
+interface CaseDetailRecord {
   quyenGhi?: boolean;
-  caseCode?: string | null;
   subjects?: CaseRecordPerson[];
+  caseCode?: string | null;
   stt?: string;
   name?: string;
   status?: string;
@@ -848,10 +849,10 @@ export default function CaseDetailPage() {
   const [defendants, setDefendants] = useState<Defendant[]>([]);
   const [victims, setVictims] = useState<Defendant[]>([]); // bị hại (type=VICTIM)
   const [loadingDefendants, setLoadingDefendants] = useState(false);
-  const [showDefendantModal, setShowDefendantModal] = useState(false);
   const [accusedRead, setAccusedRead] = useState<ListRead>("unread");
   const [accusedTotal, setAccusedTotal] = useState(0);
   const [victimsFailed, setVictimsFailed] = useState(false);
+  const [showDefendantModal, setShowDefendantModal] = useState(false);
   const [editingDefendant, setEditingDefendant] = useState<Defendant | null>(null);
   const [defendantError, setDefendantError] = useState<string>("");
 
@@ -862,8 +863,8 @@ export default function CaseDetailPage() {
   // Lawyers state
   const [lawyers, setLawyers] = useState<Lawyer[]>([]);
   const [loadingLawyers, setLoadingLawyers] = useState(false);
-  const [showLawyerModal, setShowLawyerModal] = useState(false);
   const [lawyersRead, setLawyersRead] = useState<ListRead>("unread");
+  const [showLawyerModal, setShowLawyerModal] = useState(false);
   const [editingLawyer, setEditingLawyer] = useState<Lawyer | null>(null);
 
   // Timeline state (from audit logs)
@@ -918,7 +919,6 @@ export default function CaseDetailPage() {
     ? formatVNDate(caseData.deadline)
     : "";
 
-  // ─── API fetchers ──────────────────────────────────────────────────────────
   // The accused of the case as its own record lists them. The list of the tab wins once it was read; neither known is
   // said as unknown, never as zero.
   const recordPeople = caseData?.subjects;
@@ -931,14 +931,15 @@ export default function CaseDetailPage() {
   const applyWrittenCase = (next: CaseDetailRecord) =>
     setCaseData((prev) => ({ ...next, subjects: next.subjects ?? prev?.subjects }));
 
+  // ─── API fetchers ──────────────────────────────────────────────────────────
 
   // Fetch case info
   useEffect(() => {
     if (!id) return;
     setLoadingCase(true);
-    api.get<{ data: CaseDetailRecord }>(`/cases/${id}`)
     setAccusedRead("unread");
     setLawyersRead("unread");
+    api.get<{ data: CaseDetailRecord }>(`/cases/${id}`)
       .then((res) => setCaseData(res.data.data))
       .catch(() => setCaseData(null))
       .finally(() => setLoadingCase(false));
@@ -964,8 +965,8 @@ export default function CaseDetailPage() {
     } catch (error) {
       setDefendants([]);
       setVictims([]);
-    } finally {
       setAccusedRead(readFailure(error));
+    } finally {
       setLoadingDefendants(false);
     }
   }, [id]);
@@ -995,8 +996,8 @@ export default function CaseDetailPage() {
       setLawyersRead("ready");
     } catch (error) {
       setLawyers([]);
-    } finally {
       setLawyersRead(readFailure(error));
+    } finally {
       setLoadingLawyers(false);
     }
   }, [id]);
@@ -1500,7 +1501,6 @@ export default function CaseDetailPage() {
     );
   };
 
-  const renderDefendantsTab = () => {
   const renderRecordPeople = (heading: string, people: CaseRecordPerson[] | undefined) =>
     !!people?.length && (
       <div>
@@ -1516,10 +1516,10 @@ export default function CaseDetailPage() {
       </div>
     );
 
+  const renderDefendantsTab = () => {
     if (loadingDefendants || accusedRead === "unread") {
       return <div className="flex items-center justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" /></div>;
     }
-    return (
     if (accusedRead === "refused") {
       return (
         <div className="space-y-4" data-testid="tab-content-defendants">
@@ -1542,6 +1542,7 @@ export default function CaseDetailPage() {
         </div>
       );
     }
+    return (
     <div className="space-y-4" data-testid="tab-content-defendants">
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">Tổng cộng: <span className="font-semibold text-slate-800">{defendants.length}</span> bị can{victims.length > 0 && <> · <span className="font-semibold text-slate-800">{victims.length}</span> bị hại</>}</p>
@@ -1639,9 +1640,9 @@ export default function CaseDetailPage() {
         </div>
       )}
 
-      {/* Bị hại (VICTIM) — dữ liệu cũ có bị hại nhưng trước đây không hiển thị ở đâu. */}
       {victimsFailed && <p className="text-sm text-red-700" role="alert">{readL.accused.victimsFailed}</p>}
 
+      {/* Bị hại (VICTIM) — dữ liệu cũ có bị hại nhưng trước đây không hiển thị ở đâu. */}
       {victims.length > 0 && (
         <div className="pt-2">
           <h3 className="font-semibold text-slate-800 mb-3 flex items-center gap-2">
@@ -1688,7 +1689,6 @@ export default function CaseDetailPage() {
     if (loadingLawyers || lawyersRead === "unread") {
       return <div className="flex items-center justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500" /></div>;
     }
-    return (
     if (lawyersRead === "refused" || lawyersRead === "failed") {
       return (
         <div className="space-y-4" data-testid="tab-content-lawyers">
@@ -1699,6 +1699,7 @@ export default function CaseDetailPage() {
         </div>
       );
     }
+    return (
     <div className="space-y-4" data-testid="tab-content-lawyers">
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">Tổng cộng: <span className="font-semibold text-slate-800">{lawyers.length}</span> luật sư</p>
@@ -1992,14 +1993,12 @@ export default function CaseDetailPage() {
             )}
             {!chiXem && directStay && caseData?.status && (
               <>
-                {(caseData.status === "TAM_DINH_CHI" || caseData.status === "DINH_CHI") && (
-                  <button
-                    onClick={() => setStayTarget({ status: "DANG_DIEU_TRA" })}
-                    className="px-4 py-2 border border-green-300 text-green-700 bg-green-50 rounded-lg hover:bg-green-100 transition-colors text-sm font-medium"
-                    data-testid="btn-case-restore"
-                  >
-                    {stayL.stayCase.actions.restore}
-                  </button>
+                {id && (caseData.status === "TAM_DINH_CHI" || caseData.status === "DINH_CHI") && (
+                  <CaseRestoreButton
+                    caseId={id}
+                    label={stayL.stayCase.actions.restore}
+                    onRestore={() => setStayTarget({ status: "DANG_DIEU_TRA" })}
+                  />
                 )}
                 {caseData.status !== "TAM_DINH_CHI" && caseData.status !== "DINH_CHI" && (
                   <button
@@ -2032,6 +2031,13 @@ export default function CaseDetailPage() {
           )}
           </div>
         </div>
+
+        {/* In place of "Phục hồi" when the restoration would be refused (BR-32). */}
+        {id && !chiXem && directStay && (caseData?.status === "TAM_DINH_CHI" || caseData?.status === "DINH_CHI") && (
+          <div className="mt-4">
+            <CaseRestoreBlockedReason caseId={id} />
+          </div>
+        )}
 
         {/* Quick stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-5 pt-5 border-t border-slate-100">

@@ -44,8 +44,10 @@ import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
 import { caseStayMove, type CaseStayMove } from '../caseStayMove';
 import { useCanOpenRegister } from '../useRegisterLink';
+import { useRecordRestoreBlock } from '../useRecordRestoreBlock';
 import { useRevealRefusal } from '../useRevealRefusal';
 import { RegisterFieldGroup, type RegisterGroupErrors } from './RegisterFieldGroup';
+import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { cleanRegisterGroup, DIRECT_STAY_LAYOUTS, type RegisterGroupValue } from './registerGroup';
 
 const T = L.stayCase;
@@ -229,8 +231,13 @@ function checkValues(
       found.decisionDate = L.errors.STAY_DECISION_DATE_BEFORE_RECEIPT;
     if (move.opens === StayRegisterKind.SUSPENSION) {
       if (values.reasons.length === 0) found.reasons = T.requiredReason;
-      if (!values.basis.trim()) found.basis = T.required;
+    } else {
+      // A discontinuance that ends a suspension is not dated before it (the server refuses it too).
+      const suspendedOn = move.moves ? toDateInput(record.ngayTamDinhChi) : '';
+      if (!found.decisionDate && suspendedOn && values.decisionDate < suspendedOn)
+        found.decisionDate = T.discontinueDateBeforeSuspension(formatVNDate(suspendedOn));
     }
+    if (!values.basis.trim()) found.basis = T.required;
     // The day it happened, when changed, as an edit of the case judges it: against the receipt, else against today.
     const occurred = register.occurredOn;
     if (occurred && occurred !== toDateInput(record.ngayXayRa)) {
@@ -270,6 +277,7 @@ function stayCaseBody(
     ...(move.opens === StayRegisterKind.DISCONTINUATION && {
       soQDDinhChiVuAn: values.decisionNumber.trim(),
       ngayDinhChiVuAn: values.decisionDate,
+      canCuDinhChiVuAn: values.basis.trim(),
     }),
     ...(register && { register }),
     expectedUpdatedAt,
@@ -410,9 +418,12 @@ export function StayCaseDialog({
   }, [caseQ.data, filledFrom]);
   const move = filledFrom ? caseStayMove(filledFrom.status, targetStatus) : null;
   const ready = filledFrom !== null;
+  // A restoration that would be refused on the dates of the register entry is said before any cell is typed (BR-32).
+  const restoreBlock = useRecordRestoreBlock('cases', caseId, Boolean(move?.restores) && !done);
+  const cellsShown = ready && !restoreBlock.pending && !restoreBlock.block;
   useEffect(() => {
-    if (ready) firstRef.current?.focus();
-  }, [ready]);
+    if (cellsShown) firstRef.current?.focus();
+  }, [cellsShown]);
   const record = filledFrom;
   const code = record?.caseCode || record?.name || caseId;
   const canOpenRegister = useCanOpenRegister(move?.opens ?? StayRegisterKind.SUSPENSION);
@@ -591,11 +602,13 @@ export function StayCaseDialog({
                 {T.retry}
               </button>
             </div>
-          ) : !record ? (
+          ) : !record || restoreBlock.pending ? (
             <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               <Loader2 className="h-4 w-4 animate-spin" />
               {T.loading}
             </p>
+          ) : restoreBlock.block ? (
+            <RestoreBlockedNotice block={restoreBlock.block} />
           ) : (
             <div className="space-y-4">
               {move && (
@@ -698,33 +711,36 @@ export function StayCaseDialog({
                     </Field>
                   </div>
                   {move.opens === StayRegisterKind.SUSPENSION && (
-                    <>
-                      <MultiFKSelect
-                        label={T.fields.reasons}
-                        required
-                        values={values.reasons}
-                        onChange={(next) => set('reasons', next)}
-                        options={reasonOptions}
-                        error={cellErrors.reasons}
-                        disabled={saving}
-                        testId="stay-case-reasons"
-                      />
-                      <Field label={T.fields.basis} testId="stay-case-basis" error={cellErrors.basis} required>
-                        {(aria) => (
-                          <textarea
-                            {...aria}
-                            data-testid="stay-case-basis"
-                            className={TEXTAREA_BASE}
-                            rows={2}
-                            value={values.basis}
-                            onChange={(e) => set('basis', e.target.value)}
-                            maxLength={5000}
-                            disabled={saving}
-                          />
-                        )}
-                      </Field>
-                    </>
+                    <MultiFKSelect
+                      label={T.fields.reasons}
+                      required
+                      values={values.reasons}
+                      onChange={(next) => set('reasons', next)}
+                      options={reasonOptions}
+                      error={cellErrors.reasons}
+                      disabled={saving}
+                      testId="stay-case-reasons"
+                    />
                   )}
+                  <Field
+                    label={move.opens === StayRegisterKind.SUSPENSION ? T.fields.basis : T.fields.discontinueBasis}
+                    testId="stay-case-basis"
+                    error={cellErrors.basis}
+                    required
+                  >
+                    {(aria) => (
+                      <textarea
+                        {...aria}
+                        data-testid="stay-case-basis"
+                        className={TEXTAREA_BASE}
+                        rows={2}
+                        value={values.basis}
+                        onChange={(e) => set('basis', e.target.value)}
+                        maxLength={5000}
+                        disabled={saving}
+                      />
+                    )}
+                  </Field>
                 </fieldset>
               )}
 
@@ -795,7 +811,7 @@ export function StayCaseDialog({
               >
                 {T.cancel}
               </button>
-              {ready && move && (
+              {ready && move && !restoreBlock.pending && !restoreBlock.block && (
                 <button
                   type="button"
                   data-testid="btn-stay-case-save"

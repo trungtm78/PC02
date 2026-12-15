@@ -130,6 +130,7 @@ describe('a refusal is said outside the part of the dialog that scrolls', () => 
     show(caseDialog());
     await type('stay-case-decision-number', '1/QĐ');
     await type('stay-case-decision-date', '2026-12-10');
+    await type('stay-case-basis', 'Điều 230');
     await press('btn-stay-case-save');
     expectInView(await screen.findByTestId('stay-case-error'));
   });

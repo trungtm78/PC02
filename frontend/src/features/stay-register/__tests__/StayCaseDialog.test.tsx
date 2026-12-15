@@ -265,21 +265,23 @@ describe('StayCaseDialog: suspension', () => {
 });
 
 describe('StayCaseDialog: discontinuance', () => {
-  it('asks for the number and the date only, and sends only those', async () => {
+  it('asks for the number, the date and the basis, no reasons, and sends only those', async () => {
     answer({ ...CASE, status: 'DINH_CHI', stayEntry: { id: 'e-3', code: 'DC-2026-00003', register: 'DISCONTINUATION' } });
     renderDialog('DINH_CHI');
     await screen.findByTestId('stay-case-decision-number');
     expect(screen.queryByTestId('stay-case-reasons-trigger')).toBeNull();
-    expect(screen.queryByTestId('stay-case-basis')).toBeNull();
     expect((screen.getByTestId('stay-case-decision-number') as HTMLInputElement).value).toBe('');
+    expect((screen.getByTestId('stay-case-basis') as HTMLTextAreaElement).value).toBe('');
     type('stay-case-decision-number', '8/QĐ-ĐC');
     type('stay-case-decision-date', '2026-12-01');
+    type('stay-case-basis', ' Điều 230 BLTTHS ');
     await save();
     expect(api.put).toHaveBeenCalledWith('/cases/case-1', {
       status: 'DINH_CHI',
       decisionTypedNow: true,
       soQDDinhChiVuAn: '8/QĐ-ĐC',
       ngayDinhChiVuAn: '2026-12-01',
+      canCuDinhChiVuAn: 'Điều 230 BLTTHS',
       expectedUpdatedAt: '2026-12-10T01:00:00.000Z',
     });
     expect(await screen.findByTestId('stay-case-done')).toHaveTextContent('Đã đình chỉ, mã sổ DC-2026-00003.');
@@ -291,6 +293,48 @@ describe('StayCaseDialog: discontinuance', () => {
     renderDialog('DINH_CHI');
     expect(await screen.findByTestId('stay-case-sentence')).toHaveTextContent('Chuyển đình chỉ');
     expect(screen.queryByTestId('stay-case-restoration')).toBeNull();
+  });
+
+  it('refuses without the basis of the discontinuation, next to its cell', async () => {
+    renderDialog('DINH_CHI');
+    await screen.findByTestId('stay-case-decision-number');
+    type('stay-case-decision-number', '8/QĐ-ĐC');
+    type('stay-case-decision-date', '2026-12-01');
+    await save();
+    expect(screen.getByTestId('stay-case-basis-error')).toHaveTextContent('Bắt buộc nhập ô này.');
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('refuses a discontinuance dated before the suspension it ends, next to the day, naming that day', async () => {
+    serveCase(SUSPENDED_CASE);
+    renderDialog('DINH_CHI');
+    await screen.findByTestId('stay-case-decision-number');
+    type('stay-case-decision-number', '8/QĐ-ĐC');
+    type('stay-case-decision-date', '2026-11-01');
+    type('stay-case-basis', 'Điều 230 BLTTHS');
+    await save();
+    expect(screen.getByTestId('stay-case-decision-date-error')).toHaveTextContent(
+      'Ngày quyết định đình chỉ không được trước ngày quyết định tạm đình chỉ 02/11/2026.',
+    );
+    expect(api.put).not.toHaveBeenCalled();
+    type('stay-case-decision-date', '2026-11-02');
+    await save();
+    expect(api.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the refusal of the server about the order of the two decisions next to the day', async () => {
+    vi.mocked(api.put).mockRejectedValue(
+      refusal(400, 'STAY_DISCONTINUE_DATE_BEFORE_SUSPENSION', [{ field: 'decisionDate' }]),
+    );
+    renderDialog('DINH_CHI');
+    await screen.findByTestId('stay-case-decision-number');
+    type('stay-case-decision-number', '8/QĐ-ĐC');
+    type('stay-case-decision-date', '2026-12-01');
+    type('stay-case-basis', 'Điều 230 BLTTHS');
+    await save();
+    expect(screen.getByTestId('stay-case-decision-date-error')).toHaveTextContent(
+      'Ngày quyết định đình chỉ không được trước ngày quyết định tạm đình chỉ.',
+    );
   });
 });
 
@@ -596,6 +640,7 @@ describe('StayCaseDialog: the register cells, as the incident dialog has them (A
     await custodyFilled();
     type('stay-case-decision-number', '8/QĐ-ĐC');
     type('stay-case-decision-date', '2026-12-01');
+    type('stay-case-basis', 'Điều 230 BLTTHS');
     await save();
     expect(sentBody().register).toEqual({ assignedTeamId: 'team-1', custodyOfficerId: 'off-1' });
   });
@@ -606,6 +651,7 @@ describe('StayCaseDialog: the register cells, as the incident dialog has them (A
     await screen.findByTestId('register-group');
     type('stay-case-decision-number', '8/QĐ-ĐC');
     type('stay-case-decision-date', '2026-12-01');
+    type('stay-case-basis', 'Điều 230 BLTTHS');
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/choices', expect.anything()));
     await act(async () => {});
     await save();
