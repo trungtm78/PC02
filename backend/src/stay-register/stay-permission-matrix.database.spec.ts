@@ -512,7 +512,13 @@ run('permission matrix of SPEC section 2, through HTTP on PostgreSQL', () => {
 
   beforeAll(async () => {
     const u = new URL(url!);
-    if (u.hostname !== '127.0.0.1' || u.pathname !== '/pc02_lane_r_test') {
+    // Any of the local scratch databases, the one of the CI gate among them.
+    const scratch = [
+      '/pc02_dynamic_reports_test',
+      '/pc02_goiy_scope_test',
+      '/pc02_lane_r_test',
+    ];
+    if (u.hostname !== '127.0.0.1' || !scratch.includes(u.pathname)) {
       throw new Error(
         'Refused: DYN_REPORTS_DATABASE_URL must point at the scratch database of this suite',
       );
