@@ -272,6 +272,8 @@ export interface StayListQuery extends StayListFilters {
   register: StayRegisterKind;
   recordKind: StayRecordKind;
   page?: number;
+  /** Rows a page holds: 20 unless asked, at most 100 (`STAY_LIST_MAX_PAGE_SIZE`). */
+  pageSize?: number;
   /** The "Đã lưu trữ" tab. */
   archived?: boolean;
   /** Search tags `key~value`, `*` for every column; sent as repeated `tk=` keys. */

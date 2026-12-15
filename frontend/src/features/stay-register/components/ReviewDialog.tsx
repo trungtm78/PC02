@@ -240,22 +240,6 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
       ) : (
         <div ref={cellsRef} className="space-y-4 text-sm">
           {target.kind === 'many' && <p className="text-slate-600">{T.manyRule}</p>}
-          {target.kind === 'many' && rows.some((row) => row.status !== undefined) && (
-            <div data-testid="review-eligibility" className="space-y-2">
-              <p className="font-medium text-slate-700">
-                {T.willWrite(
-                  rows.filter((row) => endedRefusal(row.status) === null).length,
-                  rows.filter((row) => endedRefusal(row.status) !== null).length,
-                )}
-              </p>
-              <BulkEligibilityList
-                rows={rows}
-                refusal={(row) => endedRefusal(row.status)}
-                taken={T.written}
-                refused={T.notWritten}
-              />
-            </div>
-          )}
           <div data-testid="review-field-reviewedOn">
             <label className="block">
               <span className={LABEL_BASE}>
@@ -310,6 +294,23 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
             </label>
             {errors.content && <p className={FIELD_ERROR_TEXT}>{errors.content}</p>}
           </div>
+          {/* After the cells: with the rows of a whole page, or of every row that matches, the list would push them out of reach. */}
+          {target.kind === 'many' && rows.some((row) => row.status !== undefined) && (
+            <div data-testid="review-eligibility" className="space-y-2">
+              <p className="font-medium text-slate-700">
+                {T.willWrite(
+                  rows.filter((row) => endedRefusal(row.status) === null).length,
+                  rows.filter((row) => endedRefusal(row.status) !== null).length,
+                )}
+              </p>
+              <BulkEligibilityList
+                rows={rows}
+                refusal={(row) => endedRefusal(row.status)}
+                taken={T.written}
+                refused={T.notWritten}
+              />
+            </div>
+          )}
         </div>
       )}
     </Modal>

@@ -58,6 +58,12 @@ type Tx = Prisma.TransactionClient;
 export const STAY_PAGE_SIZE = 20;
 
 /**
+ * The most rows a page may be asked to hold: what "Chọn tất cả N dòng khớp bộ lọc" reads the matching rows in, as many
+ * as one bulk command takes (`STAY_BULK_MAX_ITEMS`).
+ */
+export const STAY_MAX_PAGE_SIZE = 100;
+
+/**
  * The person reading, by id only. Their scope is NOT taken from the caller: `stayReadWhere` reads it from the server
  * (`currentActorScope`), the same source the case branch uses, so a caller without a request (a job, a notice) cannot
  * forget it and read everything, and no caller can widen it.
@@ -220,6 +226,8 @@ export interface StayListQuery {
   recordKind: StayRecordKind;
   /** From 1; below 1, or not a number, is page 1; above `STAY_MAX_PAGE` is that page. */
   page?: number;
+  /** Rows a page holds: `STAY_PAGE_SIZE` unless asked, at most `STAY_MAX_PAGE_SIZE`. */
+  pageSize?: number;
   /** The "Đã lưu trữ" tab: archived entries only. Otherwise archived entries are left out (L11). */
   archived?: boolean;
   /** Search tags `key~value` of `KHAI_TIM_KIEM_SO_TAM_DINH_CHI`, `*` for every column; an unknown key is a 400. */
@@ -419,6 +427,12 @@ export const STAY_MAX_PAGE = 100_000;
 function pageOf(asked: number | undefined): number {
   if (asked === undefined || !Number.isFinite(asked)) return 1;
   return Math.min(STAY_MAX_PAGE, Math.max(1, Math.trunc(asked)));
+}
+
+/** The rows of a page: the usual 20, or the size asked for, from 1 to `STAY_MAX_PAGE_SIZE`. */
+function pageSizeOf(asked: number | undefined): number {
+  if (asked === undefined || !Number.isFinite(asked)) return STAY_PAGE_SIZE;
+  return Math.min(STAY_MAX_PAGE_SIZE, Math.max(1, Math.trunc(asked)));
 }
 
 const DAY_MS = 86_400_000;
@@ -1193,7 +1207,7 @@ export class StayEntryQueryService {
   }
 
   /**
-   * A page of 20 (AC-03). By default the nearest limitation date first, entries whose limitation is not computed last;
+   * A page of 20 (AC-03; up to 100 when asked). By default the nearest limitation date first, entries whose limitation is not computed last;
    * sorted by a column, its empty values last in either direction. Then by code, which is unique, so the order is the
    * same on every request and a row never moves between two pages.
    */
@@ -1203,6 +1217,7 @@ export class StayEntryQueryService {
     now: Date = new Date(),
   ): Promise<StayListPage & { mask: StayCaseMask }> {
     const page = pageOf(query.page);
+    const size = pageSizeOf(query.pageSize);
     const { policy, filter, where } = await this.listCondition(
       reader,
       query,
@@ -1217,26 +1232,26 @@ export class StayEntryQueryService {
       this.prisma.stayEntry.count({ where }),
       behind ? this.prisma.stayEntry.count({ where: ahead }) : 0,
     ]);
-    const skip = (page - 1) * STAY_PAGE_SIZE;
+    const skip = (page - 1) * size;
     const items = await this.prisma.stayEntry.findMany({
       where: ahead,
       select: LIST_ROW_SELECT,
       orderBy,
       skip,
-      take: STAY_PAGE_SIZE,
+      take: size,
     });
-    if (behind && items.length < STAY_PAGE_SIZE)
+    if (behind && items.length < size)
       items.push(
         ...(await this.prisma.stayEntry.findMany({
           where: { AND: [where, filter.hiding([sorted])] },
           select: LIST_ROW_SELECT,
           orderBy: { code: 'asc' },
           skip: Math.max(0, skip - aheadTotal),
-          take: STAY_PAGE_SIZE - items.length,
+          take: size - items.length,
         })),
       );
     const mask = await policy.maskOf(items.map((item) => item.caseId));
-    return { items, total, page, pageSize: STAY_PAGE_SIZE, mask };
+    return { items, total, page, pageSize: size, mask };
   }
 
   /**

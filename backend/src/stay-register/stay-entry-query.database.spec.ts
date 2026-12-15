@@ -782,6 +782,46 @@ run('reading the stay registers: one read policy, on PostgreSQL', () => {
       );
     });
 
+    // "Chọn tất cả N dòng khớp bộ lọc" reads the matching rows in as few requests as the bulk commands allow (100 each).
+    it('a page of the size asked for (up to 100) holds that many rows of the SAME order, and a size over 100 is 100', async () => {
+      const all = await service.list(pager(), {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        pageSize: 100,
+      });
+      const twenty = await service.list(pager(), {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+      });
+      expect(all.pageSize).toBe(100);
+      expect(all.total).toBe(21);
+      expect(all.items.map((r) => r.id)).toEqual([
+        ...twenty.items.map((r) => r.id),
+        ...(
+          await service.list(pager(), {
+            register: 'SUSPENSION',
+            recordKind: 'INCIDENT',
+            page: 2,
+          })
+        ).items.map((r) => r.id),
+      ]);
+      const tens = await service.list(pager(), {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        pageSize: 10,
+        page: 3,
+      });
+      expect(tens.items.map((r) => r.id)).toEqual(
+        all.items.slice(20, 30).map((r) => r.id),
+      );
+      const huge = await service.list(pager(), {
+        register: 'SUSPENSION',
+        recordKind: 'INCIDENT',
+        pageSize: 5000,
+      });
+      expect(huge.pageSize).toBe(100);
+    });
+
     it('keeps to the register and the kind of record asked for', async () => {
       const cases = await service.list(pager(), {
         register: 'SUSPENSION',

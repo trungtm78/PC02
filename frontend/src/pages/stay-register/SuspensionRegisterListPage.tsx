@@ -46,7 +46,7 @@ import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { StatsCardsStrip, type StatCard } from '@/components/shared/StatsCardsStrip';
 import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
-import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
+import { useStaySelection } from '@/features/stay-register/useStaySelection';
 import { Filters } from '@/features/_shared/list-filters/Filters';
 import { formatVNDateTime } from '@/lib/dates';
 import { useListFilters } from '@/features/_shared/list-filters/useListFilters';
@@ -56,6 +56,7 @@ import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { suspensionColumns } from '@/features/stay-register/columns';
 import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
 import { BulkBar } from '@/features/stay-register/components/BulkBar';
+import { SelectAllMatchingNotice } from '@/features/stay-register/components/SelectAllMatchingNotice';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { ImportDialog, LostPreviewNotice } from '@/features/stay-register/components/ImportDialog';
 import { ImportHistoryDialog } from '@/features/stay-register/components/ImportHistoryDialog';
@@ -299,11 +300,13 @@ export default function SuspensionRegisterListPage() {
   const waiting = listQ.isPending || pastTheEnd || (listQ.isPlaceholderData && items.length === 0);
 
   // The rows ticked for the bar of bulk commands; a new page, tab, filter or order starts a new selection.
-  const selection = useBulkSelection<StayListItem>({
-    rowKey: 'id',
-    pageRows: items,
+  const picked = useStaySelection({
+    rows: items,
     resetKey: JSON.stringify([kind, narrowed, order?.params, page]),
+    total,
+    query: { register: REGISTER, recordKind: kind, ...narrowed, ...order?.params },
   });
+  const selection = picked.selection;
 
   const tabs = KINDS.map((id) => {
     const q = id === kind ? listQ : otherQ;
@@ -651,6 +654,12 @@ export default function SuspensionRegisterListPage() {
               aria-busy={listQ.isPlaceholderData || undefined}
               className={listQ.isPlaceholderData ? 'opacity-60' : undefined}
             >
+              <SelectAllMatchingNotice
+                state={picked}
+                pageTicked={selection.pageState === 'all'}
+                rowsOnPage={items.length}
+                total={total}
+              />
               <ListPageShell.Table<StayListItem>
                 state={
                   waiting ? 'loading' : items.length > 0 ? 'ready' : criteriaCount > 0 ? 'empty-filtered' : 'empty'
@@ -706,13 +715,13 @@ export default function SuspensionRegisterListPage() {
         register={REGISTER}
         recordKind={kind}
         selection={selection}
-        rows={items}
+        rows={picked.chosen}
         columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
         canDelete={permissions === null || permissions.includes('delete:SuspensionEntry')}
         canArchive={mayEdit}
         onReview={
           permissions === null || permissions.includes('recordReview:SuspensionEntry')
-            ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
+            ? () => setReviewing(picked.chosen)
             : undefined
         }
         onChanged={refresh}

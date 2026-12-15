@@ -16,7 +16,7 @@ import { stayRegisterIo } from '@/locales/stayRegisterIo.vi';
 import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import type { StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
-import { STAY_BULK_MAX_ITEMS, stayBulkApi, type StayBulkDeleteResult } from '../bulk.api';
+import { STAY_BULK_MAX_ITEMS, STAY_EXPORT_MAX_IDS, stayBulkApi, type StayBulkDeleteResult } from '../bulk.api';
 import { deleteRefusal } from '../bulkEligibility';
 import { explainStayError, stayCodeMessage } from '../errors';
 import type { StayListItem } from '../types';
@@ -61,6 +61,8 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
   const chosen = rows.filter((row) => selection.isSelected(row.id));
   // What the delete box names as going is what is sent: the rows it says are left are not.
   const deletable = chosen.filter((row) => deleteRefusal(row) === null);
+  // The ids of an export travel in the address: a selection larger than the server takes is not exported, and says so.
+  const exportable = chosen.length <= STAY_EXPORT_MAX_IDS;
 
   const exportChosen = async () => {
     setExporting(true);
@@ -141,7 +143,8 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
               <button
                 type="button"
                 data-testid="stay-bulk-export"
-                disabled={exporting}
+                disabled={exporting || !exportable}
+                title={exportable ? undefined : T.exportTooMany(STAY_EXPORT_MAX_IDS)}
                 onClick={() => void exportChosen()}
                 className={`${BTN_OUTLINE_BLUE} ${A11Y_FOCUS_RING} inline-flex items-center gap-2`}
               >

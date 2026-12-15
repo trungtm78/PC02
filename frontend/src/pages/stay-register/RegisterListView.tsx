@@ -36,7 +36,7 @@ import { StatsCardsStrip, type StatCard } from '@/components/shared/StatsCardsSt
 import { TabBar } from '@/components/shared/TabBar';
 import { A11Y_FOCUS_RING, BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import type { ManBamDong } from '@/constants/giaoDienSettings';
-import { useBulkSelection } from '@/features/_shared/bulk/useBulkSelection';
+import { useStaySelection } from '@/features/stay-register/useStaySelection';
 import { Filters } from '@/features/_shared/list-filters/Filters';
 import type { ListFilterRegistry } from '@/features/_shared/list-filters/registry';
 import { useListFilters } from '@/features/_shared/list-filters/useListFilters';
@@ -45,6 +45,7 @@ import type { ActionContext } from '@/features/_shared/row-actions/registry';
 import { STAY_QUERY_KEYS, stayRegisterApi } from '@/features/stay-register/api';
 import { AddFromRecordDialog } from '@/features/stay-register/components/AddFromRecordDialog';
 import { BulkBar } from '@/features/stay-register/components/BulkBar';
+import { SelectAllMatchingNotice } from '@/features/stay-register/components/SelectAllMatchingNotice';
 import { DeleteEntryDialog } from '@/features/stay-register/components/DeleteEntryDialog';
 import { ImportDialog, LostPreviewNotice } from '@/features/stay-register/components/ImportDialog';
 import { ImportHistoryDialog } from '@/features/stay-register/components/ImportHistoryDialog';
@@ -299,11 +300,13 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
   const waiting = listQ.isPending || pastTheEnd || (listQ.isPlaceholderData && items.length === 0);
 
   // The rows ticked for the bar of bulk commands; a new page, tab, filter or order starts a new selection.
-  const selection = useBulkSelection<StayListItem>({
-    rowKey: 'id',
-    pageRows: items,
+  const picked = useStaySelection({
+    rows: items,
     resetKey: JSON.stringify([kind, narrowed, order?.params, page]),
+    total,
+    query: { register: register, recordKind: kind, ...narrowed, ...order?.params },
   });
+  const selection = picked.selection;
 
   const tabs = kinds.map((id) => {
     const q = id === kind ? listQ : otherQ;
@@ -634,6 +637,12 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
               aria-busy={listQ.isPlaceholderData || undefined}
               className={listQ.isPlaceholderData ? 'opacity-60' : undefined}
             >
+              <SelectAllMatchingNotice
+                state={picked}
+                pageTicked={selection.pageState === 'all'}
+                rowsOnPage={items.length}
+                total={total}
+              />
               <ListPageShell.Table<StayListItem>
                 state={
                   waiting ? 'loading' : items.length > 0 ? 'ready' : criteriaCount > 0 ? 'empty-filtered' : 'empty'
@@ -689,13 +698,13 @@ export function RegisterListView({ screen }: { screen: RegisterListScreen }) {
         register={register}
         recordKind={kind}
         selection={selection}
-        rows={items}
+        rows={picked.chosen}
         columns={layout.visibleColumns.map((c) => c.key).filter((key) => key !== 'actions')}
         canDelete={permissions === null || permissions.includes(`delete:${subject}`)}
         canArchive={mayEdit}
         onReview={
           permissions === null || permissions.includes(`recordReview:${subject}`)
-            ? () => setReviewing(items.filter((row) => selection.isSelected(row.id)))
+            ? () => setReviewing(picked.chosen)
             : undefined
         }
         onChanged={refresh}

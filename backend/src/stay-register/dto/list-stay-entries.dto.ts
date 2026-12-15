@@ -19,6 +19,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -29,6 +30,7 @@ import { TheTimKiem } from '../../common/tim-kiem/the-tim-kiem.decorator';
 import { IsNgayThat } from '../../common/validators/is-ngay-that.validator';
 import {
   STAY_LIMITATION_STATES,
+  STAY_MAX_PAGE_SIZE,
   STAY_SORT_FIELDS,
   type StayLimitationState,
 } from '../stay-entry-query.service';
@@ -123,6 +125,13 @@ export class ListStayEntriesQueryDto {
   @IsIn(Object.values(StayRegisterKind)) register!: StayRegisterKind;
   @IsIn(Object.values(StayRecordKind)) recordKind!: StayRecordKind;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  /** Rows a page holds (20 unless asked): the screen reads the rows of "Chọn tất cả" 100 at a time. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(STAY_MAX_PAGE_SIZE)
+  pageSize?: number;
   /** The "Đã lưu trữ" tab. */
   @IsOptional() @Transform(booleanOfQuery) @IsBoolean() archived?: boolean;
   /** Search tags `key~value`, `*` for every column (so-tam-dinh-chi.khai.ts). */
@@ -195,6 +204,7 @@ export class ListStayEntriesQueryDto {
  */
 export class ListStayStatsQueryDto extends OmitType(ListStayEntriesQueryDto, [
   'page',
+  'pageSize',
   'sortBy',
   'sortOrder',
 ] as const) {}
