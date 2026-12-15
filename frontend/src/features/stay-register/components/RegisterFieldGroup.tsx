@@ -1,6 +1,6 @@
 /**
  * The register's own cells on the form of a legal action that opens or moves an entry of the stay registers (AC-24,
- * AC-27, AC-98): classification, day it happened, custody unit and officer, file status, the reasons of a suspension and
+ * AC-27, AC-98), and on the stay dialog of a case not under legal actions (AC-28): classification, day it happened, custody unit and officer, file status, the reasons of a suspension and
  * the accused, each accused CHOSEN from the subjects of the case (never typed: a name typed by hand cannot be told from
  * a person). Every choice cell is a type-to-search box. The group is the `register` object of the action's payload; the
  * server reads only the keys it names and checks each against the case in the transaction of the execution.
@@ -22,7 +22,12 @@ import { CAP_DO_TOI_PHAM_OPTIONS } from '@/shared/enums/status-labels';
 import { STAY_FORM_DIRECTORY, useStayDirectory, useStayRegisterChoices } from '../useStayChoices';
 import { LimitationPreview } from './LimitationPreview';
 import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
-import { REGISTER_GROUP_LAYOUTS, type RegisterAccusedValue, type RegisterGroupValue } from './registerGroup';
+import {
+  REGISTER_GROUP_LAYOUTS,
+  type RegisterAccusedValue,
+  type RegisterGroupLayout,
+  type RegisterGroupValue,
+} from './registerGroup';
 
 const T = L.registerGroup;
 /** The catalogue of the reasons of a suspension of a case (the same the case dialog offers). */
@@ -55,7 +60,7 @@ function useCaseSubjects(caseId: string) {
  * What the case already holds of the group's cells: a cell left empty counts it, as the server does (BR-08 for the
  * limitation; the custody unit and officer of the entry default to the case's).
  */
-interface CaseFacts {
+export interface CaseFacts {
   assignedTeamId?: string | null;
   investigatorId?: string | null;
   capDoToiPham?: CapDoToiPham | null;
@@ -83,10 +88,22 @@ const yearOf = (value: string | null | undefined): number | null => {
   return Number.isFinite(year) ? year : null;
 };
 
+/** What a refusal says next to a cell of the group. */
+export type RegisterGroupErrors = Partial<
+  Record<'occurredOn' | 'assignedTeamId' | 'custodyOfficerId' | 'fileStatusId', string>
+>;
+
 export interface RegisterFieldGroupProps {
   caseId: string;
   /** The action the form is for: it decides which cells are shown. */
-  actionCode: string;
+  actionCode?: string;
+  /** The cells to show, for a form that is not an action's; stands in place of `actionCode`. */
+  layout?: RegisterGroupLayout;
+  /** The case as the caller already read it: not read again. */
+  facts?: CaseFacts;
+  /** What the form does with the cells, when it is not an action's execution. */
+  hint?: string;
+  errors?: RegisterGroupErrors;
   value: RegisterGroupValue;
   onChange: (next: RegisterGroupValue) => void;
   disabled?: boolean;
@@ -96,29 +113,34 @@ export interface RegisterFieldGroupProps {
 
 export function RegisterFieldGroup({
   caseId,
-  actionCode,
+  actionCode = '',
+  layout: ownLayout,
+  facts: givenFacts,
+  hint = T.hint,
+  errors = {},
   value,
   onChange,
   disabled = false,
   prefill = false,
 }: RegisterFieldGroupProps) {
-  const layout = REGISTER_GROUP_LAYOUTS[actionCode];
+  const layout = ownLayout ?? REGISTER_GROUP_LAYOUTS[actionCode];
   const choices = useStayRegisterChoices(layout?.register ?? StayRegisterKind.SUSPENSION);
   const fileStatuses = useStayDirectory(STAY_FORM_DIRECTORY.FILE_STATUS, StayRecordKind.CASE);
   const { options: reasonCatalog } = useCatalog(SUSPENSION_REASONS);
   const subjects = useCaseSubjects(caseId);
-  const caseFacts = useCaseFacts(caseId, !!layout && (layout.facts || prefill));
+  const caseFacts = useCaseFacts(caseId, !givenFacts && !!layout && (layout.facts || prefill));
+  const facts = givenFacts ?? caseFacts.data;
 
   // Only a cell nobody has touched (`undefined`; an emptied one is ''), and only with a value its picker offers.
   const offered = (options: readonly { value: string }[] | undefined, id: string | null | undefined) =>
     id && options?.some((option) => option.value === id) ? id : undefined;
   const unit =
     prefill && !disabled && value.assignedTeamId === undefined
-      ? offered(choices.data?.writableUnits, caseFacts.data?.assignedTeamId)
+      ? offered(choices.data?.writableUnits, facts?.assignedTeamId)
       : undefined;
   const officer =
     prefill && !disabled && value.custodyOfficerId === undefined
-      ? offered(choices.data?.activeOfficers, caseFacts.data?.investigatorId)
+      ? offered(choices.data?.activeOfficers, facts?.investigatorId)
       : undefined;
   useEffect(() => {
     if (!layout || (!unit && !officer)) return;
@@ -145,19 +167,24 @@ export function RegisterFieldGroup({
       .filter((row) => !accused.some((other, at) => at !== index && other.subjectId === row.id))
       .map((row) => ({ value: row.id, label: labelOf(row) }));
 
-  const field = (key: string, label: string, input: React.ReactNode) => (
+  const field = (key: string, label: string, input: React.ReactNode, error?: { testId: string; message?: string }) => (
     <div key={key}>
       <label className="block">
         <span className={LABEL_BASE}>{label}</span>
         {input}
       </label>
+      {error?.message && (
+        <p className={FIELD_ERROR_TEXT} data-testid={error.testId}>
+          {error.message}
+        </p>
+      )}
     </div>
   );
 
   return (
     <fieldset data-testid="register-group" className="space-y-4 rounded-lg border p-4" disabled={disabled}>
       <legend className="text-sm font-semibold">{T.title}</legend>
-      <p className="text-xs text-slate-600">{T.hint}</p>
+      <p className="text-xs text-slate-600">{hint}</p>
       {layout.register === StayRegisterKind.SUSPENSION && (
         <PreviousManualLimitationHint register={StayRegisterKind.SUSPENSION} caseId={caseId} />
       )}
@@ -186,9 +213,11 @@ export function RegisterFieldGroup({
               type="date"
               data-testid="register-occurred-on"
               className={`${INPUT_BASE} max-w-[12rem]`}
+              aria-invalid={errors.occurredOn ? true : undefined}
               value={value.occurredOn ?? ''}
               onChange={(e) => set('occurredOn', e.target.value)}
             />,
+            { testId: 'register-occurred-on-error', message: errors.occurredOn },
           )}
         <FKSelect
           label={T.fields.custodyTeam}
@@ -196,6 +225,7 @@ export function RegisterFieldGroup({
           onChange={(next) => set('assignedTeamId', next)}
           options={choices.data?.writableUnits ?? []}
           placeholder={T.pick}
+          error={errors.assignedTeamId}
           disabled={disabled}
           testId="register-team"
         />
@@ -205,6 +235,7 @@ export function RegisterFieldGroup({
           onChange={(next) => set('custodyOfficerId', next)}
           options={choices.data?.activeOfficers ?? []}
           placeholder={T.pick}
+          error={errors.custodyOfficerId}
           disabled={disabled}
           testId="register-officer"
         />
@@ -214,16 +245,17 @@ export function RegisterFieldGroup({
           onChange={(next) => set('fileStatusId', next)}
           options={fileStatuses.options}
           placeholder={T.pick}
+          error={errors.fileStatusId}
           disabled={disabled}
           testId="register-file-status"
         />
       </div>
       {/* The limitation day of these cells, shown and changed before anything is saved (AC-15). */}
-      {layout.facts && caseFacts.data && (
+      {layout.facts && facts && (
         <LimitationPreview
-          severity={(value.severity || caseFacts.data.capDoToiPham || '') as CapDoToiPham | ''}
-          occurredOn={value.occurredOn || toDateInput(caseFacts.data.ngayXayRa)}
-          receivedOn={toDateInput(caseFacts.data.receiveDate)}
+          severity={(value.severity || facts.capDoToiPham || '') as CapDoToiPham | ''}
+          occurredOn={value.occurredOn || toDateInput(facts.ngayXayRa)}
+          receivedOn={toDateInput(facts.receiveDate)}
         />
       )}
       {layout.facts && caseFacts.isError && (

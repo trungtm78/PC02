@@ -29,6 +29,7 @@ import { MetricsModule } from '../metrics/metrics.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { TeamsService } from '../teams/teams.service';
+import { STAY_DIRECTORY_TYPE } from './stay-directory-types';
 import { StayRegisterModule } from './stay-register.module';
 import { StayRegisterService } from './stay-register.service';
 
@@ -37,6 +38,9 @@ import { StayRegisterService } from './stay-register.service';
  * application's load order, the real guards, routes, services and PostgreSQL). Found by the sample-data loader of Task 103:
  * the route answered 500 `restoreCase needs StayCaseActionService` while every spec that built the service by hand was
  * green, because the dependency is `@Optional()` and a cycle of imports had left it out of the real application.
+ *
+ * Also here, because only the real validation pipe can show what survives the body: `PUT /cases/:id` with the register's
+ * own cells (`register`, AC-28), the group a legal action carries, taken and refused the same way.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -270,6 +274,8 @@ run('Restoring an entry of a case through HTTP, real module graph', () => {
       await db.caseStatusHistory.deleteMany({
         where: { caseId: { in: cases } },
       });
+      await db.subject.deleteMany({ where: { caseId: { in: cases } } });
+      await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
       await db.case.deleteMany({ where: { id: { in: cases } } });
       await db.userTeam.deleteMany({
         where: { user: { username: { startsWith: tag } } },
@@ -308,4 +314,137 @@ run('Restoring an entry of a case through HTTP, real module graph', () => {
       expect(moved.status).toBe('DANG_DIEU_TRA');
     },
   );
+
+  describe('PUT /cases/:id with the register cells of the stay dialog (AC-28)', () => {
+    /** A case under investigation, with one accused and a file status of the register to choose. */
+    const investigated = async () => {
+      n += 1;
+      const record = await scratch.db.case.create({
+        data: {
+          name: `${tag} case ${n}`,
+          assignedTeamId: id.A,
+          createdById: id.officer,
+          investigatorId: id.officer,
+          caseProvenance: 'DIRECT_DISCOVERY',
+          status: 'DANG_DIEU_TRA',
+          investigationPhase: 'INITIAL',
+          crimeChinhId: id.crime,
+          receiveDate: day('2019-01-10'),
+          ngayXayRa: day('2019-01-02'),
+          capDoToiPham: 'NGHIEM_TRONG',
+        },
+      });
+      const subject = await scratch.db.subject.create({
+        data: { fullName: `${tag} accused ${n}`, caseId: record.id },
+      });
+      const fileStatus = await scratch.db.directory.create({
+        data: {
+          type: STAY_DIRECTORY_TYPE.FILE_STATUS,
+          code: `${tag}-FS-${n}`,
+          name: `${tag} file status ${n}`,
+        },
+      });
+      return { record, subject, fileStatus };
+    };
+    const suspend = (caseId: string, extra: Record<string, unknown>) =>
+      request(app.getHttpServer() as App)
+        .put(`/cases/${caseId}`)
+        .set('x-user', id.officer)
+        .send({
+          status: 'TAM_DINH_CHI',
+          decisionTypedNow: true,
+          soQuyetDinhTamDinhChi: `${tag}/QĐ-TĐC`,
+          ngayTamDinhChi: '2019-12-01',
+          lyDoTamDinhChiVuAn: ['CHUA_XAC_DINH_BI_CAN'],
+          canCuTamDinhChiVuAn: 'Điều 229',
+          ...extra,
+        });
+    const entriesOf = (caseId: string) =>
+      scratch.db.stayEntry.findMany({
+        where: { caseId },
+        include: { accused: true },
+      });
+
+    it('writes them on the entry, and the classification and the day on the case', async () => {
+      const { record, subject, fileStatus } = await investigated();
+      const res = await suspend(record.id, {
+        register: {
+          severity: 'RAT_NGHIEM_TRONG',
+          occurredOn: '2019-01-05',
+          assignedTeamId: id.A,
+          custodyOfficerId: id.officer,
+          fileStatusId: fileStatus.id,
+          accused: [
+            {
+              fullName: subject.fullName,
+              birthYear: 1990,
+              stayDecisionNumber: '22/QĐ-TĐCBC',
+              stayDecisionDate: '2019-12-01',
+              subjectId: subject.id,
+            },
+          ],
+        },
+      });
+      expect({ status: res.status, body: res.body as unknown }).toMatchObject({
+        status: 200,
+      });
+      const [entry] = await entriesOf(record.id);
+      expect(entry).toMatchObject({
+        severity: 'RAT_NGHIEM_TRONG',
+        occurredOn: day('2019-01-05'),
+        assignedTeamId: id.A,
+        custodyOfficerId: id.officer,
+        fileStatusId: fileStatus.id,
+        accused: [
+          {
+            fullName: subject.fullName,
+            birthYear: 1990,
+            stayDecisionNumber: '22/QĐ-TĐCBC',
+            stayDecisionDate: day('2019-12-01'),
+            subjectId: subject.id,
+          },
+        ],
+      });
+      expect(
+        await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
+      ).toMatchObject({
+        status: 'TAM_DINH_CHI',
+        capDoToiPham: 'RAT_NGHIEM_TRONG',
+        ngayXayRa: day('2019-01-05'),
+      });
+    });
+
+    it.each([
+      ['a unit that does not exist', { assignedTeamId: 'no-such-team' }],
+      ['an unknown cell', { unit: 'x' }],
+      [
+        'the reasons, which the edit sends as its own column',
+        { reasonCodes: ['CHUA_XAC_DINH_BI_CAN'] },
+      ],
+      ['an unknown classification', { severity: 'MINOR' }],
+    ])('refuses %s and writes nothing', async (_, register) => {
+      const { record } = await investigated();
+      const res = await suspend(record.id, { register });
+      expect(res.status).toBe(400);
+      expect(await entriesOf(record.id)).toEqual([]);
+      expect(
+        await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
+      ).toMatchObject({ status: 'DANG_DIEU_TRA', updatedAt: record.updatedAt });
+    });
+
+    it('refuses the cells with an edit that opens no entry: nothing typed is dropped in silence', async () => {
+      const { record } = await investigated();
+      const res = await request(app.getHttpServer() as App)
+        .put(`/cases/${record.id}`)
+        .set('x-user', id.officer)
+        .send({ register: { severity: 'RAT_NGHIEM_TRONG' } });
+      expect(res.status).toBe(400);
+      expect(
+        await scratch.db.case.findUniqueOrThrow({ where: { id: record.id } }),
+      ).toMatchObject({
+        capDoToiPham: 'NGHIEM_TRONG',
+        updatedAt: record.updatedAt,
+      });
+    });
+  });
 });

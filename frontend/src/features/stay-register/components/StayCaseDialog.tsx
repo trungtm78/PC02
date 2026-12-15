@@ -4,9 +4,14 @@
  * opens or closes the register entry through the register's one door in the same transaction (BR-03), and says the
  * register code once saved.
  *
- * The decision of THIS time is typed every time: no cell is filled from the case, because the columns of the case may
- * hold the decision of an earlier stay (the server leaves such a cell off the entry, decisions 14/12/2026). Only what
- * the dialog asks is sent; every other column of the case stays as it is.
+ * The decision of THIS time is typed every time: none of its cells is filled from the case, because the columns of the
+ * case may hold the decision of an earlier stay (the server leaves such a cell off the entry, decisions 14/12/2026). Only
+ * what the dialog asks is sent; every other column of the case stays as it is.
+ *
+ * A move that opens an entry also carries the register's own cells, the group of a legal action's form (a dialog like
+ * L1's): classification, day it happened, custody, file status and accused. They are filled from what the case holds, as
+ * L1 fills them from the incident; a move from suspension to discontinuance leaves custody empty, so that the register
+ * keeps the suspension entry's.
  *
  * Nothing typed is thrown away unasked (Escape, the backdrop, the close button, "Huỷ"); a case changed meanwhile is read
  * again here on "Tải lại": what was typed stays and the newer stamp is the one sent.
@@ -29,14 +34,15 @@ import {
   TEXTAREA_BASE,
   getInputClass,
 } from '@/constants/styles';
-import { CaseStatus, StayRegisterKind } from '@/shared/enums/generated';
+import { CaseStatus, StayRegisterKind, type CapDoToiPham } from '@/shared/enums/generated';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { STAY_QUERY_KEYS } from '../api';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
 import { caseStayMove, type CaseStayMove } from '../caseStayMove';
 import { useCanOpenRegister } from '../useRegisterLink';
-import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
+import { RegisterFieldGroup, type RegisterGroupErrors } from './RegisterFieldGroup';
+import { cleanRegisterGroup, DIRECT_STAY_LAYOUTS, type RegisterGroupValue } from './registerGroup';
 
 const T = L.stayCase;
 /** The longest decision number the register keeps (`DECISION_NUMBER_MAX_LENGTH` of `stay-entry.rules.ts`). */
@@ -71,6 +77,10 @@ export interface CaseForStay {
   receiveDate?: string | null;
   ngayTamDinhChi?: string | null;
   ngayDinhChiVuAn?: string | null;
+  capDoToiPham?: CapDoToiPham | null;
+  ngayXayRa?: string | null;
+  assignedTeamId?: string | null;
+  investigatorId?: string | null;
 }
 
 /** What `PUT /cases/:id` answers for a status change that moved a register entry. */
@@ -88,7 +98,8 @@ type Cell =
   | 'basis'
   | 'restoreNumber'
   | 'restoreDate'
-  | 'restoreBasis';
+  | 'restoreBasis'
+  | keyof RegisterGroupErrors;
 type CellErrors = Partial<Record<Cell, string>>;
 
 /** The cells the server names in `details[].field`, as the cells of this dialog. */
@@ -100,6 +111,10 @@ const CELL_OF_SERVER_FIELD: Record<string, Cell> = {
   restoreDecisionNumber: 'restoreNumber',
   restoreDecisionDate: 'restoreDate',
   restoreBasis: 'restoreBasis',
+  occurredOn: 'occurredOn',
+  assignedTeamId: 'assignedTeamId',
+  custodyOfficerId: 'custodyOfficerId',
+  fileStatusId: 'fileStatusId',
 };
 
 interface Values {
@@ -134,10 +149,59 @@ function stayDayOf(record: CaseForStay): string {
   return '';
 }
 
+/** The cells of the register group the case holds, '' for none. */
+const registerCellsOf = (record: CaseForStay) => ({
+  severity: record.capDoToiPham ?? '',
+  occurredOn: toDateInput(record.ngayXayRa),
+  assignedTeamId: record.assignedTeamId ?? '',
+  custodyOfficerId: record.investigatorId ?? '',
+});
+type CellOfCase = keyof ReturnType<typeof registerCellsOf>;
+
+/** The group as the dialog opens: what is the case's own. Custody is filled by the group, from the choices it offers. */
+function filledRegister(record: CaseForStay): RegisterGroupValue {
+  const { severity, occurredOn } = registerCellsOf(record);
+  return { ...(severity && { severity }), ...(occurredOn && { occurredOn }) };
+}
+
+/** What was chosen, with the cells left as the old reading had them taken from the new one. */
+function registerOnNewerRecord(group: RegisterGroupValue, before: CaseForStay, after: CaseForStay): RegisterGroupValue {
+  const was = registerCellsOf(before);
+  const is = registerCellsOf(after);
+  const next = { ...group };
+  for (const key of ['severity', 'occurredOn'] as const) if ((group[key] ?? '') === was[key]) next[key] = is[key];
+  // Emptied of the old default: the group fills it again with the new one.
+  for (const key of ['assignedTeamId', 'custodyOfficerId'] as const) if (group[key] === was[key]) delete next[key];
+  return next;
+}
+
+/** Whether the person has put anything in the group that closing the dialog would lose. */
+function registerTyped(group: RegisterGroupValue, record: CaseForStay): boolean {
+  const own = registerCellsOf(record);
+  const changed = (Object.keys(own) as CellOfCase[]).some((key) => group[key] !== undefined && group[key] !== own[key]);
+  return changed || Boolean(group.fileStatusId) || (group.accused?.length ?? 0) > 0;
+}
+
+/**
+ * The `register` object of the body, `undefined` when nothing is left. The classification and the day are sent only when
+ * changed: sent as the case holds them, the register would judge them again and an old value would block the move.
+ */
+function registerToSend(group: RegisterGroupValue, record: CaseForStay): RegisterGroupValue | undefined {
+  const own = registerCellsOf(record);
+  const changed = { ...group };
+  for (const key of ['severity', 'occurredOn'] as const) if (changed[key] === own[key]) delete changed[key];
+  return cleanRegisterGroup(changed);
+}
+
 const tooLong = (text: string) => [...text].length > DECISION_NUMBER_MAX_LENGTH;
 
 /** The refusals the dialog gives before sending (the server checks the same again). */
-function checkValues(values: Values, record: CaseForStay, move: CaseStayMove): CellErrors {
+function checkValues(
+  values: Values,
+  register: RegisterGroupValue,
+  record: CaseForStay,
+  move: CaseStayMove,
+): CellErrors {
   const found: CellErrors = {};
   if (move.restores) {
     const number = values.restoreNumber.trim();
@@ -163,6 +227,12 @@ function checkValues(values: Values, record: CaseForStay, move: CaseStayMove): C
       if (values.reasons.length === 0) found.reasons = T.requiredReason;
       if (!values.basis.trim()) found.basis = T.required;
     }
+    // The day it happened, when changed, as an edit of the case judges it: against the receipt, else against today.
+    const occurred = register.occurredOn;
+    if (occurred && occurred !== toDateInput(record.ngayXayRa)) {
+      if (receivedOn && occurred > receivedOn) found.occurredOn = L.errors.STAY_OCCURRED_AFTER_RECEIPT;
+      else if (!receivedOn && occurred > today()) found.occurredOn = L.errors.STAY_OCCURRED_IN_FUTURE;
+    }
   }
   return found;
 }
@@ -174,6 +244,7 @@ function stayCaseBody(
   target: string,
   expectedUpdatedAt: string,
   extra: Record<string, unknown> = {},
+  register?: RegisterGroupValue,
 ): Record<string, unknown> {
   return {
     ...extra,
@@ -196,6 +267,7 @@ function stayCaseBody(
       soQDDinhChiVuAn: values.decisionNumber.trim(),
       ngayDinhChiVuAn: values.decisionDate,
     }),
+    ...(register && { register }),
     expectedUpdatedAt,
   };
 }
@@ -309,6 +381,7 @@ export function StayCaseDialog({
   const [filledFrom, setFilledFrom] = useState<CaseForStay | null>(null);
   const [reloaded, setReloaded] = useState(false);
   const [values, setValues] = useState<Values>(EMPTY);
+  const [register, setRegister] = useState<RegisterGroupValue>({});
   const [cellErrors, setCellErrors] = useState<CellErrors>({});
   const [failure, setFailure] = useState<StayExplainedError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -326,7 +399,10 @@ export function StayCaseDialog({
   }, []);
 
   useEffect(() => {
-    if (caseQ.data && filledFrom === null) setFilledFrom(caseQ.data);
+    if (caseQ.data && filledFrom === null) {
+      setFilledFrom(caseQ.data);
+      setRegister(filledRegister(caseQ.data));
+    }
   }, [caseQ.data, filledFrom]);
   const move = filledFrom ? caseStayMove(filledFrom.status, targetStatus) : null;
   const ready = filledFrom !== null;
@@ -342,9 +418,19 @@ export function StayCaseDialog({
     if (key in cellErrors) setCellErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
+  const changeRegister = (next: RegisterGroupValue) => {
+    setRegister(next);
+    setCellErrors((prev) => {
+      const kept = { ...prev };
+      for (const key of ['occurredOn', 'assignedTeamId', 'custodyOfficerId', 'fileStatusId'] as const)
+        if (next[key] !== register[key]) delete kept[key];
+      return kept;
+    });
+  };
+
   const save = async () => {
     if (!record || !move || sending.current) return;
-    const found = checkValues(values, record, move);
+    const found = checkValues(values, register, record, move);
     setCellErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) return;
@@ -354,7 +440,15 @@ export function StayCaseDialog({
       const stamp = reloaded ? record.updatedAt : (expectedUpdatedAt ?? record.updatedAt);
       const res = await api.put<StayCaseResponse>(
         `/cases/${encodeURIComponent(caseId)}`,
-        stayCaseBody(values, move, targetStatus, stamp, extra),
+        stayCaseBody(
+          values,
+          move,
+          targetStatus,
+          stamp,
+          extra,
+          // The cells of the group are shown, and sent, only with a move that opens an entry.
+          move.opens ? registerToSend(register, record) : undefined,
+        ),
       );
       setDone(res.data.data);
       void queryClient.invalidateQueries({ queryKey: STAY_QUERY_KEYS.all });
@@ -381,6 +475,7 @@ export function StayCaseDialog({
       setFailure((prev) => prev && { ...prev, message: T.reloadFailed });
       return;
     }
+    if (record) setRegister((prev) => registerOnNewerRecord(prev, record, read.data!));
     setFilledFrom(read.data);
     setReloaded(true);
     setCellErrors({});
@@ -391,7 +486,8 @@ export function StayCaseDialog({
   /** Every way out before saving: typed data is asked about first. */
   const leave = () => {
     if (saving) return;
-    if (!done && hasTyped(values) && !window.confirm(T.discardConfirm)) return;
+    const typed = hasTyped(values) || (record !== null && registerTyped(register, record));
+    if (!done && typed && !window.confirm(T.discardConfirm)) return;
     onClose();
   };
 
@@ -563,9 +659,6 @@ export function StayCaseDialog({
               {move?.opens && (
                 <fieldset className="space-y-4" data-testid="stay-case-decision">
                   <legend className="text-sm font-semibold text-slate-800">{T.sections.decision}</legend>
-                  {move.opens === StayRegisterKind.SUSPENSION && (
-                    <PreviousManualLimitationHint register={StayRegisterKind.SUSPENSION} caseId={caseId} />
-                  )}
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Field label={T.fields.decisionNumber} testId="stay-case-decision-number" error={cellErrors.decisionNumber} required>
                       {(aria) => (
@@ -624,6 +717,20 @@ export function StayCaseDialog({
                     </>
                   )}
                 </fieldset>
+              )}
+
+              {move?.opens && (
+                <RegisterFieldGroup
+                  caseId={caseId}
+                  layout={DIRECT_STAY_LAYOUTS[move.opens]}
+                  facts={record}
+                  value={register}
+                  onChange={changeRegister}
+                  disabled={saving}
+                  prefill={!move.moves}
+                  hint={move.moves ? T.registerHintMove : T.registerHint}
+                  errors={cellErrors}
+                />
               )}
 
               {failure && (

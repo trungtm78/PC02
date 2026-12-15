@@ -111,7 +111,11 @@ import {
 } from './cases.constants';
 import { normalizeCanonicalCaseWrite } from './case-canonical-fields';
 import { CaseFieldSchemaService } from './governance/case-field-schema.service';
-import { civilDate } from './governance/legal-workflow.validation';
+import {
+  civilDate,
+  registerGroup,
+  type RegisterGroup,
+} from './governance/legal-workflow.validation';
 import { CaseGovernanceService } from './governance/case-governance.service';
 import { legacyFormParityData } from './legacy-form-parity.mapper';
 import { CASE_MESSAGES } from './cases.messages';
@@ -1060,6 +1064,7 @@ export class CasesService {
     before: Case,
     data: Prisma.CaseUncheckedUpdateInput,
     actor: StayActor,
+    register: RegisterGroup | null = null,
   ): Promise<ExecutedStayEntry | undefined> {
     const door = this.stayRegister as StayRegisterService;
     // An entry about to end first takes what this edit changes of the values it shares with the case (BR-34).
@@ -1094,6 +1099,9 @@ export class CasesService {
         investigationPhase: before.investigationPhase,
       },
       decision: plan.open.decision,
+      // The door checks each against the case, as for a legal action; a cell left out takes its default.
+      registerFields: register?.fields ?? null,
+      accused: register?.accused ?? null,
     };
     const moved = plan.open.moves
       ? await door.moveToDiscontinuation(tx, opening, actor)
@@ -3169,6 +3177,10 @@ export class CasesService {
     }
 
     this.checkWriteScope(existing, dataScope);
+    const register = registerGroup(dto.register);
+    // The reasons have one way in here: the column of the case (`lyDoTamDinhChiVuAn`).
+    if (register?.reasonCodes)
+      throw new BadRequestException('Unsupported register field');
     if (
       dto.metadata &&
       Object.prototype.hasOwnProperty.call(dto.metadata, 'sensitivity') &&
@@ -3761,6 +3773,11 @@ export class CasesService {
               data: updateData,
               include: chonDieuTraVien,
             });
+            // Asked after the write, so that a case changed meanwhile still answers 409. Never dropped in silence.
+            if (register && !stayMove?.open)
+              throw new BadRequestException(
+                'Register cells are taken only with a status that opens a register entry',
+              );
             if (!stayMove) return updated;
             stayEntry = await this.applyStayMove(
               tx,
@@ -3772,6 +3789,7 @@ export class CasesService {
                 ipAddress: meta?.ipAddress,
                 userAgent: meta?.userAgent,
               },
+              register,
             );
             // Read again: the audit of this edit shows the columns the door wrote too.
             return tx.case.findUniqueOrThrow({

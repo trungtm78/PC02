@@ -784,6 +784,9 @@ export const stayRegister = {
       restoreResult: 'Kết quả phục hồi',
     },
     emptyHint: 'Nhập quyết định của lần này. Số, ngày và căn cứ của lần trước không được điền sẵn.',
+    registerHint: 'Các ô này được ghi vào bản ghi của sổ ngay khi lưu. Để trống thì sổ dùng mặc định theo hồ sơ.',
+    registerHintMove:
+      'Các ô này được ghi vào bản ghi của Sổ đình chỉ ngay khi lưu. Để trống đơn vị lưu giữ, cán bộ quản lý, tình trạng hồ sơ và bị can thì giữ theo bản ghi tạm đình chỉ.',
     pick: 'Gõ để tìm…',
     required: 'Bắt buộc nhập ô này.',
     requiredReason: 'Chọn ít nhất một lý do.',

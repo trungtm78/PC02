@@ -25,8 +25,24 @@ export interface RegisterGroupValue {
   accused?: RegisterAccusedValue[];
 }
 
+/** Which register the group writes, and which of its cells it shows. */
+export interface RegisterGroupLayout {
+  register: StayRegisterKind;
+  facts: boolean;
+  reasons: boolean;
+}
+
+/**
+ * The group on the stay dialog of a case the governed workflow has not taken over (AC-28): the cells of the action that
+ * opens the register, without the reasons, which the dialog asks in its own box.
+ */
+export const DIRECT_STAY_LAYOUTS: Record<StayRegisterKind, RegisterGroupLayout> = {
+  SUSPENSION: { register: StayRegisterKind.SUSPENSION, facts: true, reasons: false },
+  DISCONTINUATION: { register: StayRegisterKind.DISCONTINUATION, facts: true, reasons: false },
+};
+
 /** The legal actions that carry the group, and which of its cells each takes. */
-export const REGISTER_GROUP_LAYOUTS: Record<string, { register: StayRegisterKind; facts: boolean; reasons: boolean }> = {
+export const REGISTER_GROUP_LAYOUTS: Record<string, RegisterGroupLayout> = {
   SUSPEND_INITIAL: { register: StayRegisterKind.SUSPENSION, facts: true, reasons: true },
   SUSPEND_RESTORED: { register: StayRegisterKind.SUSPENSION, facts: true, reasons: true },
   SUSPEND_REINVESTIGATION: { register: StayRegisterKind.SUSPENSION, facts: true, reasons: true },

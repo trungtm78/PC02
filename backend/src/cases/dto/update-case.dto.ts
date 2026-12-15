@@ -3,6 +3,7 @@ import { CreateCaseDto } from './create-case.dto';
 import {
   IsArray,
   IsBoolean,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -25,6 +26,15 @@ export class UpdateCaseDto extends PartialType(CreateCaseDto, {
   @IsOptional()
   @IsBoolean()
   decisionTypedNow?: boolean;
+
+  /**
+   * The register's own cells of the entry this edit opens (AC-28): the group `payload.register` of a legal action,
+   * read by the same rule (`registerGroup`), without the reasons, which the edit sends as `lyDoTamDinhChiVuAn`.
+   * Refused with an edit that opens no entry.
+   */
+  @IsOptional()
+  @IsObject()
+  register?: Record<string, unknown>;
 
   // v0.37.2.6 — TAM_DINH_CHI fields (BLTTHS Điều 229).
   // Service code casts dto to Record to access these; declaring them properly

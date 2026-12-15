@@ -14,9 +14,11 @@ import { caseStayMove, opensDirectStayDialog } from '../caseStayMove';
  * AC-28: suspension, discontinuance and their restoration of a case the governed workflow has not taken over, through
  * `PUT /cases/:id`. The decision is typed every time (nothing of an earlier one is filled in), only the cells of the
  * move are sent, a refusal is said next to its cell or in the register's words, typed text survives a reload.
+ * The dialog is one like L1's: the register's own cells (those of the group of a legal action) are on it, filled from
+ * the case where the case holds them.
  */
 vi.mock('@/lib/api', () => ({
-  api: { get: vi.fn(), put: vi.fn() },
+  api: { get: vi.fn(), put: vi.fn(), post: vi.fn() },
 }));
 
 Element.prototype.scrollIntoView = vi.fn();
@@ -74,6 +76,19 @@ function serveCase(...readings: Record<string, unknown>[]) {
     }
     // The hint of the time before (AC-123): none, unless a test says the entry before was set by hand.
     if (url === '/stay-register/limitation/previous-manual') return Promise.resolve({ data: previousHint });
+    if (url === '/cases/case-1/subjects')
+      return Promise.resolve({ data: { data: [{ id: 'sub-1', fullName: 'Nguyen Van A', dateOfBirth: '1985-04-02T00:00:00.000Z', type: 'SUSPECT' }] } });
+    if (url === '/stay-register/choices')
+      return Promise.resolve({
+        data: {
+          units: [
+            { id: 'team-1', name: 'Team One', writable: true },
+            { id: 'team-2', name: 'Team Two', writable: true },
+          ],
+          officers: [{ id: 'off-1', firstName: 'One', lastName: 'Officer', isActive: true, teams: [] }],
+        },
+      });
+    if (url === '/directories') return Promise.resolve({ data: { data: [{ id: 'fs-1', name: 'File kept' }] } });
     return Promise.reject(new Error(`unexpected GET ${url}`));
   });
 }
@@ -481,5 +496,168 @@ describe('StayCaseDialog: the limitation set by hand the time before is only sug
     await screen.findByTestId('stay-case-decision-number');
     expect(api.get).not.toHaveBeenCalledWith('/stay-register/limitation/previous-manual', expect.anything());
     expect(screen.queryByTestId('previous-manual-limitation')).toBeNull();
+  });
+});
+
+/** A case that holds all four of the cells the register shares with it or defaults to. */
+const FILLED_CASE = {
+  ...CASE,
+  capDoToiPham: 'NGHIEM_TRONG',
+  ngayXayRa: '2026-01-20T00:00:00.000Z',
+  assignedTeamId: 'team-1',
+  investigatorId: 'off-1',
+};
+
+const pick = async (testId: string, value: string) => {
+  fireEvent.click(screen.getByTestId(`${testId}-trigger`));
+  fireEvent.click(await screen.findByTestId(`${testId}-option-${value}`));
+};
+
+/** The custody cells are filled once the register's choices are read. */
+const custodyFilled = () =>
+  waitFor(() => {
+    expect(screen.getByTestId('register-team-trigger')).toHaveTextContent('Team One');
+    expect(screen.getByTestId('register-officer-trigger')).toHaveTextContent('Officer One');
+  });
+
+const sentBody = () => vi.mocked(api.put).mock.calls[0][1] as Record<string, unknown>;
+
+describe('StayCaseDialog: the register cells, as the incident dialog has them (AC-28)', () => {
+  beforeEach(() => {
+    serveCase(FILLED_CASE);
+    vi.mocked(api.post).mockResolvedValue({ data: { status: 'INSUFFICIENT', missing: [] } });
+    answer({ ...FILLED_CASE, status: 'TAM_DINH_CHI', stayEntry: { id: 'e-9', code: 'TDC-2026-00009', register: 'SUSPENSION' } });
+  });
+
+  const occurredOn = () => screen.getByTestId('register-occurred-on') as HTMLInputElement;
+
+  it('shows classification, day, custody, file status and accused, filled from what the case holds', async () => {
+    renderDialog('TAM_DINH_CHI');
+    await screen.findByTestId('register-group');
+    await custodyFilled();
+    expect(screen.getByTestId('register-severity-trigger')).toHaveTextContent('Nghiêm trọng');
+    expect(occurredOn().value).toBe('2026-01-20');
+    expect(screen.getByTestId('register-file-status')).toBeInTheDocument();
+    expect(screen.getByTestId('register-accused-add')).toBeInTheDocument();
+    // The reasons stay the dialog's own cell: one box, not two.
+    expect(screen.queryByTestId('register-reasons')).toBeNull();
+    expect(screen.getByTestId('stay-case-reasons-trigger')).toBeInTheDocument();
+  });
+
+  it('sends the cells chosen with the edit, and leaves out the classification and day left as the case holds them', async () => {
+    renderDialog('TAM_DINH_CHI');
+    await fillSuspension();
+    await custodyFilled();
+    await pick('register-team', 'team-2');
+    await pick('register-file-status', 'fs-1');
+    fireEvent.click(screen.getByTestId('register-accused-add'));
+    await pick('register-accused-0-subject', 'sub-1');
+    type('register-accused-0-stay-number', '3/QĐ-TĐCBC');
+    await save();
+    expect(sentBody().register).toEqual({
+      assignedTeamId: 'team-2',
+      custodyOfficerId: 'off-1',
+      fileStatusId: 'fs-1',
+      accused: [{ subjectId: 'sub-1', fullName: 'Nguyen Van A', birthYear: 1985, stayDecisionNumber: '3/QĐ-TĐCBC' }],
+    });
+    expect(sentBody()).toMatchObject({ lyDoTamDinhChiVuAn: ['CHUA_CO_KET_QUA_GIAM_DINH'] });
+  });
+
+  it('sends a classification and a day that were changed', async () => {
+    renderDialog('TAM_DINH_CHI');
+    await fillSuspension();
+    await pick('register-severity', 'RAT_NGHIEM_TRONG');
+    type('register-occurred-on', '2026-01-15');
+    await save();
+    expect(sentBody().register).toMatchObject({ severity: 'RAT_NGHIEM_TRONG', occurredOn: '2026-01-15' });
+  });
+
+  it('refuses next to the cell a day of occurrence after the case was received, and sends nothing', async () => {
+    renderDialog('TAM_DINH_CHI');
+    await fillSuspension();
+    type('register-occurred-on', '2026-03-01');
+    await save();
+    expect(screen.getByTestId('register-occurred-on-error')).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('says a refusal of the server next to the register cell it names', async () => {
+    vi.mocked(api.put).mockRejectedValue(refusal(400, 'STAY_REQUIRED_FIELD_MISSING', [{ field: 'fileStatusId' }]));
+    renderDialog('TAM_DINH_CHI');
+    await fillSuspension();
+    await save();
+    expect(screen.getByTestId('register-file-status')).toHaveTextContent('Chưa nhập đủ các ô bắt buộc.');
+    expect(screen.queryByTestId('stay-case-error')).toBeNull();
+  });
+
+  it('a discontinuance carries the same cells', async () => {
+    renderDialog('DINH_CHI');
+    await screen.findByTestId('register-group');
+    await custodyFilled();
+    type('stay-case-decision-number', '8/QĐ-ĐC');
+    type('stay-case-decision-date', '2026-12-01');
+    await save();
+    expect(sentBody().register).toEqual({ assignedTeamId: 'team-1', custodyOfficerId: 'off-1' });
+  });
+
+  it('from suspension to discontinuance leaves custody empty, so that the register keeps that of the suspension entry', async () => {
+    serveCase({ ...FILLED_CASE, status: 'TAM_DINH_CHI', ngayTamDinhChi: '2026-11-02T00:00:00.000Z' });
+    renderDialog('DINH_CHI');
+    await screen.findByTestId('register-group');
+    type('stay-case-decision-number', '8/QĐ-ĐC');
+    type('stay-case-decision-date', '2026-12-01');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/stay-register/choices', expect.anything()));
+    await act(async () => {});
+    await save();
+    expect(sentBody()).not.toHaveProperty('register');
+  });
+
+  it('a restoration alone, which opens no entry, has none of them', async () => {
+    serveCase({ ...FILLED_CASE, status: 'TAM_DINH_CHI', ngayTamDinhChi: '2026-11-02T00:00:00.000Z' });
+    renderDialog('DANG_DIEU_TRA');
+    await screen.findByTestId('stay-case-restore-number');
+    expect(screen.queryByTestId('register-group')).toBeNull();
+  });
+
+  it('counts the cells filled from the case as nothing typed, and a chosen one as typed', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { onClose } = renderDialog('TAM_DINH_CHI');
+    await screen.findByTestId('register-group');
+    await custodyFilled();
+    fireEvent.click(screen.getByTestId('btn-stay-case-cancel'));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await pick('register-file-status', 'fs-1');
+    fireEvent.click(screen.getByTestId('btn-stay-case-cancel'));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
+
+  it('a case read again gives the cells left untouched its newer values and keeps the chosen ones', async () => {
+    const newer = {
+      ...FILLED_CASE,
+      updatedAt: '2026-12-11T01:30:00.000Z',
+      ngayXayRa: '2026-01-05T00:00:00.000Z',
+      assignedTeamId: 'team-2',
+    };
+    serveCase(FILLED_CASE, newer);
+    vi.mocked(api.put).mockRejectedValueOnce(
+      Object.assign(new Error('409'), {
+        isAxiosError: true,
+        response: { status: 409, data: { success: false, error: { code: 'CONFLICT', message: 'x', details: [] } } },
+      }),
+    );
+    renderDialog('TAM_DINH_CHI');
+    await fillSuspension();
+    await custodyFilled();
+    await pick('register-severity', 'RAT_NGHIEM_TRONG');
+    await save();
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('btn-stay-case-reload'));
+    });
+    await waitFor(() => expect(occurredOn().value).toBe('2026-01-05'));
+    await waitFor(() => expect(screen.getByTestId('register-team-trigger')).toHaveTextContent('Team Two'));
+    expect(screen.getByTestId('register-severity-trigger')).toHaveTextContent('Rất nghiêm trọng');
   });
 });
