@@ -230,8 +230,8 @@ const EXEMPT: Record<string, string> = {
     'The pass of the alert levels runs as the system over every entry in force of the suspension register and writes a level and a generation; it names nobody. WHO is told is decided later, per recipient, by `stayReadWhere` at send time (stay-alert.recipients.ts).',
   'stay-alerts/stay-alert.recipients.ts::readEntries':
     'Reads the entries a pass changed to find their candidate recipients; each candidate is then checked with `stayReadWhere` in the same transaction before any bell is addressed (the second query of `recipientsOf`).',
-  'stay-alerts/stay-alert.dispatch.ts::codesOf':
-    "Reads only the code of an entry whose bell has already been addressed to a recipient who passed `stayReadWhere` at send time; the code goes into that recipient's own notice.",
+  'stay-alerts/stay-alert.dispatch.ts::namedEntries':
+    "Reads only the code and the record kind of entries whose bells have already been addressed to a recipient who passed `stayReadWhere` at send time; the code goes into that recipient's own notice, the kind chooses the tab its link opens.",
   'stay-backfill.ts::*':
     "The operator's one-off load of the registers from the records (Task 114): a command-line tool run by whoever holds the database, with no reader and no route. It reports and writes; nothing it reads is sent to a person.",
   'stay-legacy-entry.ts::*':
