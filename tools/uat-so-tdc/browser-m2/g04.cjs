@@ -25,8 +25,8 @@ async function restorationRows(s, ctx, incidentId, target) {
   s.check('exactly 1 millisecond apart, the restoration mark first', rows.length === 2 && Number(rows[1].ms) - Number(rows[0].ms) === 1, rows);
 }
 
-/** The legal action form of a restoration with the facts its rule needs, then submitted to tt1. */
-async function submitRestoreAction(ctx, page, caseId, decision) {
+/** The legal action form of a restoration with the facts its rule needs, then submitted to its reviewer (tt1). */
+async function submitRestoreAction(ctx, page, caseId, decision, reviewer) {
   const { ui } = ctx;
   await page.waitForFunction(() => document.querySelector('[aria-label="Phiên bản quy tắc đã công bố"]')?.value, null, { timeout: 30000 }).catch(() => {});
   await page.settle();
@@ -47,7 +47,7 @@ async function submitRestoreAction(ctx, page, caseId, decision) {
   await B.byLabel(page, 'Mức độ nghiêm trọng').selectOption('IT_NGHIEM_TRONG');
   await page.settle();
   const requestId = await B.saveDraft(ctx, page, caseId);
-  if (requestId) await B.submitDraft(ctx, page, requestId);
+  if (requestId) await B.submitDraft(ctx, page, requestId, reviewer);
   const request = (await B.requestsOf(ctx, caseId)).find((r) => r.id === requestId);
   return { action, filled, requestId, request, alerts: await B.alerts(page) };
 }
@@ -490,10 +490,12 @@ const SCENARIOS = {
         s.check('the new case is "Tạm đình chỉ" with a code, taken over by governance', va?.status === 'TAM_DINH_CHI' && !!va.code && Number(va.revision) > 0, va);
         // As on a case the governance holds (AC-35): the dialog drafts the action, the facts it lacks are filled and it is filed.
         await followDraft(ctx, tt1);
-        await submitRestoreAction(ctx, tt1, after.caseId, { number: '24/QĐ-PH', date: '2026-12-10' });
+        // tt1 files it, so another person reviews it: nobody reviews their own request.
+        const sent = await submitRestoreAction(ctx, tt1, after.caseId, { number: '24/QĐ-PH', date: '2026-12-10' }, 'qt');
         s.adapter(VIA_DIALOG);
-        const requests = (await B.requestsOf(ctx, after.caseId)).filter((r) => r.status === 'SUBMITTED');
-        s.check('a legal action of restoration is opened for it, waiting for approval', requests.length === 1 && requests[0].actionCode === 'RESTORE_SUSPENDED', requests);
+        const requests = await B.requestsOf(ctx, after.caseId);
+        const waiting = requests.filter((r) => r.status === 'SUBMITTED');
+        s.check('a legal action of restoration is opened for it, waiting for approval', waiting.length === 1 && waiting[0].actionCode === 'RESTORE_SUSPENDED', { requests, alerts: sent.alerts });
         await R.open(ctx, tt1, entry.id);
         s.check('the entry shows "Đang chờ duyệt: …"', /Đang chờ duyệt: \S/.test(await ui.textOf(ui.tid(tt1, 'pending-action'))), await ui.textOf(ui.tid(tt1, 'pending-action')));
         await tt1.goto(`${ui.WEB}/cases/${after.caseId}`);

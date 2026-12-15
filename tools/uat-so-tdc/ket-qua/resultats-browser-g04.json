@@ -1,13 +1,12 @@
 {
- "at": "2026-12-15T00:41:44.208Z",
+ "at": "2026-12-15T00:53:17.177Z",
  "group": "g04",
  "database": "pc02_uat_so_tdc_ui4",
  "count": {
-  "PASS (adapter)": 13,
+  "PASS (adapter)": 15,
   "PASS": 9,
   "NGHI SAI KỊCH BẢN": 1,
-  "NOT RUN": 1,
-  "FAIL": 2
+  "NOT RUN": 1
  },
  "results": [
   {
@@ -214,7 +213,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:34:56.132Z"
+   "at": "2026-12-15T00:43:27.089Z"
   },
   {
    "id": "SDC-04-06",
@@ -446,21 +445,61 @@
   {
    "id": "SDC-04-12",
    "title": "Phục hồi bản ghi Vụ việc chưa gắn hồ sơ bằng \"Tạo hồ sơ mới\"",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
+   "adapter": "the incident list shows the current month by default: the period was widened to find the new incident",
    "checks": [
     {
-     "name": "the script ran to its end",
-     "status": "FAIL",
-     "detail": "locator.waitFor: Timeout 90000ms exceeded. | Call log: | \u001b[2m  - waiting for locator('table tbody tr').first() to be visible\u001b[22m | "
+     "name": "the dialog asks for one of \"Tạo hồ sơ mới từ bản ghi này\" and \"Gắn hồ sơ có sẵn\"",
+     "status": "PASS"
+    },
+    {
+     "name": "with neither chosen it cannot be confirmed",
+     "status": "PASS"
+    },
+    {
+     "name": "the restoration with a new record succeeds",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry is \"Đã phục hồi\" and linked to the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "a new incident with a code of the incident series, \"Đang xác minh\"",
+     "status": "PASS"
+    },
+    {
+     "name": "it carries the article, the content, \"Nghiêm trọng\", 10/10/2020 and team T1 of the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the link of the notice opens the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident has a band that leads back to the entry",
+     "status": "PASS"
+    },
+    {
+     "name": "the entry links to the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "the incident list finds the new incident",
+     "status": "PASS"
+    },
+    {
+     "name": "no incident is left suspended by it",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:36:27.625Z"
+   "at": "2026-12-15T00:52:48.684Z"
   },
   {
    "id": "SDC-04-13",
    "title": "Phục hồi bản ghi Vụ án chưa gắn bằng \"Tạo hồ sơ mới\" khi Vụ án mới thuộc diện nhận quản trị: Vụ án tạo ở TĐC, phục hồi chờ duyệt",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "new cases of this environment are taken over only by the adoption step: the new case is read as it is made; the dialog of the register drafts the legal action from what was typed and offers the link that opens it: one click more than \"the action opens\"",
    "checks": [
     {
@@ -477,18 +516,15 @@
     },
     {
      "name": "a legal action of restoration is opened for it, waiting for approval",
-     "status": "FAIL",
-     "detail": "[]"
+     "status": "PASS"
     },
     {
      "name": "the entry shows \"Đang chờ duyệt: …\"",
-     "status": "FAIL",
-     "detail": ""
+     "status": "PASS"
     },
     {
      "name": "the case page shows \"Đang chờ duyệt: …\" too",
-     "status": "FAIL",
-     "detail": "undefined"
+     "status": "PASS"
     },
     {
      "name": "the case has not gone back to \"Đang điều tra\"",
@@ -496,7 +532,7 @@
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:36:48.420Z"
+   "at": "2026-12-15T00:53:16.121Z"
   },
   {
    "id": "SDC-04-14",

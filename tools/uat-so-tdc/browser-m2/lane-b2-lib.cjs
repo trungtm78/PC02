@@ -102,7 +102,9 @@ async function goIncident(ctx, page, id, edit = false) {
 /** The incident list narrowed to one code (the tag box of the list, as a person types it). */
 async function goIncidentList(ctx, page, code) {
   await page.goto(`${ctx.ui.WEB}/vu-viec`);
-  await page.locator('table tbody tr').first().waitFor({ timeout: 90000 });
+  await page.locator('input[role="combobox"]').first().waitFor({ timeout: 90000 });
+  // The list opens on the current month, which may hold nothing: no row is not a failure to open it.
+  await page.locator('table tbody tr').first().waitFor({ timeout: 15000 }).catch(() => {});
   await page.settle();
   if (code) {
     const box = page.locator('input[role="combobox"]').first();
