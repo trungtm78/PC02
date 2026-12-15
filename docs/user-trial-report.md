@@ -124,3 +124,20 @@
 | BH-65 | Chi tiết Vụ việc sau phục hồi | Nhãn "Tạm đình chỉ" cạnh "Đã phân công" dễ đọc nhầm | QR-21 | thấp | mở |
 
 Ghi chú trạng thái: mục "đã sửa" được kiểm lại bằng ca kiểm tự động (mỗi ca thấy đỏ trước) và bằng lượt chạy UAT màn hình cuối; mục "mở" là điểm thấp hoặc điểm nằm ngoài phạm vi sổ.
+
+## Soát giao diện lúc chạy, bản cuối (15/12/2026)
+
+**Đo trên:** 43 màn (29 trang, 14 hộp thoại) × 3 khung (1366x768, 1366x657, 360x740) = 129 lượt, Chromium, máy chủ thử tại máy. Pha 1 (cuộn tới được), 3 (bấm tới được), 4 (nút có làm gì), 5 (trạng thái rỗng và lỗi): đo được. Pha 2 (ba ngôn ngữ): các màn này chỉ có tiếng Việt. Pha 6: bỏ qua theo yêu cầu.
+
+| Mã | Màn hình | Điều đo được | Quy tắc | Mức | Trạng thái |
+| --- | --- | --- | --- | --- | --- |
+| BH-66 | Thanh hàng loạt của Sổ tạm đình chỉ ở 360 px | Bốn nút trải x=16..855, hai nút (Lưu trữ, Xoá) ngoài khung và không cuộn tới được | QR-31 | vừa | đã sửa: nút xuống dòng, ở 360 `scrollWidth` = 360, năm nút trong x=16..321 |
+| BH-67 | Thanh hàng loạt ở cả 3 khung | Nút "Xoá các dòng đã chọn" đè lên nút "Sau" của phân trang | QR-25 | vừa | đã sửa: thanh chừa chỗ, "Sau" bấm được |
+| BH-68 | Trang Vụ án khi tải hỏng | Hiện hồ sơ rỗng "Mã vụ án: (chưa cấp)", nút Chỉnh sửa và Phân công vẫn bấm được (có sẵn trên `main`) | QR-26, QR-27 | vừa | đã sửa: nói riêng "không tìm thấy", "không có quyền", "không tải được" và không còn nút |
+| BH-69 | Hai danh sách sổ, bộ lọc đóng | 31 trong 40 lần Tab rơi vào ô lọc vô hình | QR-13 | thấp | đã sửa (cả khung danh sách dùng chung) |
+| BH-70 | Trang Vụ án, "Trạng thái" | Hiện mã `TAM_DINH_CHI`, `DANG_DIEU_TRA` (cùng BH-61) | QR-32 | vừa | mở, QĐ-18 |
+| BH-71 | Form sửa Vụ việc và Vụ án, nút "Hủy" khi chưa gõ gì | Không làm gì khi mở thẳng bằng địa chỉ (không có trang trước) | QR-17 | thấp | mở, QĐ-18 |
+| BH-72 | Phân quyền theo tổ, panel tổ có thiết lập riêng | Rộng 1451 px trong vùng 1106 px, nút "Bỏ thiết lập riêng" ngoài mép phải | QR-31 | thấp | mở, QĐ-18 (bố cục có sẵn) |
+| BH-73 | Danh sách sổ khi tải lỗi | Vừa "0 dòng khớp bộ lọc" vừa "Không tải được danh sách"; lỗi 500 và mất mạng chung một câu | QR-26 | thấp | mở |
+
+**Không đo được:** thẻ hành động chờ của trang chủ (không có hành động nào chờ trong dữ liệu mẫu); nút chính của các hộp thoại ghi dữ liệu thật; Lịch sử nhập ở trạng thái rỗng và lỗi.
