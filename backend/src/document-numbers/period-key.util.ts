@@ -77,6 +77,12 @@ export interface YearStart {
   day: number;
 }
 
+/**
+ * The day the unit's numbering year begins (owner's order, 16/12/2026). Document-number templates carry it in
+ * `counterConfig.yearStartsOn` (so it can be taken away per template); the register codes (`TDC-`/`DC-`) read it here.
+ */
+export const UNIT_NUMBERING_YEAR_STARTS_ON: YearStart = { month: 12, day: 15 };
+
 /** Days of each month in a year that is NOT a leap year: a start day must exist every year, so 29/02 is refused. */
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 

@@ -66,7 +66,9 @@ const CONSTRAINT_MARKER = '-- Rules Prisma cannot express';
 const TAG_PREFIX = 'stay-case-door-';
 const OWN_YEAR = 2087;
 /** The clock of every command: 10:00 on 31 Dec 2087 in Việt Nam. */
-const NOW = new Date('2087-12-31T03:00:00.000Z');
+// The clock sits on 14/12, the last day of the numbering year the suite owns: from 15/12 a code takes the next
+// year (the numbering year of the unit begins on 15 December, owner's order 16/12/2026).
+const NOW = new Date('2087-12-14T03:00:00.000Z');
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const isoDay = (value: Date | null) =>
   value?.toISOString().slice(0, 10) ?? null;

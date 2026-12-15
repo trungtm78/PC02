@@ -1,5 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import {
+  numberingYear,
+  UNIT_NUMBERING_YEAR_STARTS_ON,
+} from '../document-numbers/period-key.util';
+import {
   openScratchDatabase,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
@@ -39,6 +43,9 @@ const OWN_YEARS = [OLD_YEAR, FAR_YEAR];
 
 /** A date-only value as the `decisionDate` column hands it back: midnight UTC of the calendar date. */
 const dateOnly = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+/** The year a code would carry, without touching a counter this suite does not own. */
+const numberingYearOf = (day: Date) =>
+  numberingYear(day, UNIT_NUMBERING_YEAR_STARTS_ON);
 
 run('stay entry code on PostgreSQL', () => {
   jest.setTimeout(120_000);
@@ -103,13 +110,32 @@ run('stay entry code on PostgreSQL', () => {
       );
     });
 
-    it('takes the year of the calendar date on both edges of the year, whatever the server zone', async () => {
-      expect(await issue('SUSPENSION', dateOnly('1999-01-01'))).toBe(
+    // The numbering year of the unit begins on 15 December (owner's order, 16/12/2026): 15/12/1998 opens 1999 and
+    // 14/12/1999 is its last day, whatever the server zone.
+    it('takes the numbering year of the decision date on both of its edges, whatever the server zone', async () => {
+      expect(await issue('SUSPENSION', dateOnly('1998-12-15'))).toBe(
         'TDC-1999-00001',
       );
-      expect(await issue('SUSPENSION', dateOnly('1999-12-31'))).toBe(
+      expect(await issue('SUSPENSION', dateOnly('1999-01-01'))).toBe(
         'TDC-1999-00002',
       );
+      expect(await issue('SUSPENSION', dateOnly('1999-12-14'))).toBe(
+        'TDC-1999-00003',
+      );
+    });
+
+    it('a decision of 14/12/1998 still belongs to 1998, not to 1999', async () => {
+      expect(await issue('SUSPENSION', dateOnly('1999-06-15'))).toBe(
+        'TDC-1999-00001',
+      );
+      expect(await lastNumber('SUSPENSION', 1999)).toBe(1);
+      expect(numberingYearOf(dateOnly('1998-12-14'))).toBe(1998);
+    });
+
+    it('an entry created on 20/12/2097 without a decision date takes 2098', async () => {
+      expect(
+        await issue('SUSPENSION', null, new Date('2097-12-20T03:00:00.000Z')),
+      ).toBe('TDC-2098-00001');
     });
 
     it('takes the year of creation when the entry has no decision date (null and undefined)', async () => {

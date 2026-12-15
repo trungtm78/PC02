@@ -65,7 +65,9 @@ const OWN_YEAR = 2096;
 /** The year of the decision of an earlier suspension set up by hand: no code of that year may ever be issued. */
 const EARLIER_YEAR = 2091;
 /** The clock of every command: 10:00 on 31 Dec 2096 in Việt Nam. */
-const NOW = new Date('2096-12-31T03:00:00.000Z');
+// The clock sits on 14/12, the last day of the numbering year the suite owns: from 15/12 a code takes the next
+// year (the numbering year of the unit begins on 15 December, owner's order 16/12/2026).
+const NOW = new Date('2096-12-14T03:00:00.000Z');
 const DAY_ISO = '2096-03-10T00:00:00.000Z';
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const CODE_PATTERN = new RegExp(`^TDC-${OWN_YEAR}-\\d{5}$`);
@@ -1819,7 +1821,7 @@ run('StayRegisterService.suspendIncident on PostgreSQL', () => {
     it('the same day as the suspension decision, and today, are allowed', async () => {
       for (const restoreDecisionDate of [
         day('2096-03-10'),
-        day('2096-12-31'),
+        day('2096-12-14'),
       ]) {
         const { incidentId } = await suspendedByHand();
         const result = await restore({
