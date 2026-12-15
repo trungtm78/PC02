@@ -52,7 +52,7 @@ import {
   entryFlags,
   incidentRestoreTarget,
   isBlank,
-  isCaseUnderGovernance,
+  caseTakesLegalActions,
   nextSequenceNo,
   assertCaseSuspended,
   transitionTarget,
@@ -2322,7 +2322,8 @@ export class StayRegisterService {
   ): Promise<DiscontinueCaseByExpiryResult> {
     const record = await lockCase(tx, input.caseId);
     await input.assertReach?.(record);
-    if (isCaseUnderGovernance(record))
+    // Judged again under the lock: taken over, or the switch turned on, since the command looked.
+    if (await caseTakesLegalActions(tx, record))
       throw new StayRuleError(STAY_ERROR.CASE_UNDER_GOVERNANCE, {
         caseId: record.id,
       });

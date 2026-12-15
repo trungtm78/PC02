@@ -652,6 +652,34 @@ run('Recording the expiry of the limitation on PostgreSQL', () => {
   });
 
   describe('a case under legal actions: only the draft REVIEW_EXPIRY (AC-43)', () => {
+    // With the governance switch on no case status is changed from a screen, taken over or not (BR-12, BR-17).
+    it('a case with no legal revision yet is drafted the action while the governance switch is on', async () => {
+      const where = { key: 'CASE_GOVERNANCE_V1' };
+      await scratch.db.featureFlag.upsert({
+        where,
+        update: { enabled: true },
+        create: { ...where, label: 'Quản trị vụ án', enabled: true },
+      });
+      try {
+        const { record, entry } = await suspendedCase(RUN_OUT, {});
+        draft.mockResolvedValue({
+          id: 'request-sw',
+          actionCode: 'REVIEW_EXPIRY',
+        });
+
+        const result = await recognise(entry);
+
+        expect(result).toMatchObject({ outcome: 'ACTION_DRAFTED' });
+        expect(await caseOf(record.id)).toEqual(record);
+        expect(await entryOf(entry.id)).toEqual(entry);
+      } finally {
+        await scratch.db.featureFlag.update({
+          where,
+          data: { enabled: false },
+        });
+      }
+    });
+
     it('hands the person the draft action with the decision typed, and changes neither the entry nor the case', async () => {
       const { record, entry } = await suspendedCase(RUN_OUT, {
         governanceRevision: 1,

@@ -65,7 +65,6 @@ import {
   entryFlags,
   assertFieldsFilled,
   caseTakesLegalActions,
-  isCaseUnderGovernance,
   STAY_REQUIRED_FIELDS,
   transitionTarget,
   type StayRequiredField,
@@ -1452,7 +1451,7 @@ export class StayEntryCommandService {
       const record = await tx.case.findUniqueOrThrow({
         where: { id: entry.caseId },
       });
-      if (!isCaseUnderGovernance(record)) return null;
+      if (!(await caseTakesLegalActions(tx, record))) return null;
       assertSameStamp(entry, input.expectedUpdatedAt);
       transitionTarget(
         {
