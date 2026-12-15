@@ -1,17 +1,16 @@
 {
- "at": "2026-12-15T00:41:44.211Z",
+ "at": "2026-12-15T00:55:12.104Z",
  "group": "g12",
- "database": "pc02_uat_so_tdc_ui4",
+ "database": "pc02_uat_so_tdc_ag2",
  "count": {
-  "FAIL": 2,
-  "PASS (adapter)": 3,
-  "PASS": 1
+  "PASS (adapter)": 4,
+  "PASS": 2
  },
  "results": [
   {
    "id": "SDC-12-01",
    "title": "J-01 Cán bộ quản lý hồ sơ: từ chuông Đỏ tới rà soát, phục hồi và nhập dở một bản ghi giấy cũ",
-   "status": "FAIL",
+   "status": "PASS (adapter)",
    "adapter": "the alert job of the morning was run as its cron runs it; the older bells of cb1 were marked read first",
    "checks": [
     {
@@ -43,13 +42,96 @@
      "status": "PASS"
     },
     {
-     "name": "the script ran to its end",
-     "status": "FAIL",
-     "detail": "locator.click: Timeout 15000ms exceeded. | Call log: | \u001b[2m  - waiting for getByTestId('main-sidebar').getByRole('link', { name: /^Sổ tạm đình chỉ(\\s*\\d+\\+?)?$/ }).first()\u001b[22m | "
+     "name": "step 5: the list holds red rows only and the address holds the filter",
+     "status": "PASS"
+    },
+    {
+     "name": "step 5: \"Rà soát gần nhất\" of R-DO-1 is 11/12/2026",
+     "status": "PASS"
+    },
+    {
+     "name": "R-DO-2 is on the red list",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: the form of R-DO-2 opens",
+     "status": "PASS"
+    },
+    {
+     "name": "step 6: back keeps the filter and the page",
+     "status": "PASS"
+    },
+    {
+     "name": "step 7: the dialog says \"Hồ sơ <code> sẽ trở về trạng thái Đã phân công\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: \"Đã phục hồi, hồ sơ … trở về trạng thái Đã phân công\" with a link",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the form is read only, \"Đã phục hồi\", without \"Phục hồi\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the incident is \"Đã phân công\" on screen",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: two new history lines 1 ms apart, the restoration first",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the deadline is 10/01/2027",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: not saved; the error is by the cell \"Số QĐ\" and in the summary",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: what was typed is still there",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the content, the severity and the offence day are kept",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the limitation on the form already says 02/04/2029",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: saved without a basis, \"Đã lưu bản ghi TDC-2019-…\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: the new row is highlighted",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: R-DO-2 is no longer on the default list",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: the entry of yesterday is found under \"Nhập tay\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: everything typed yesterday is there",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: the basis is saved",
+     "status": "PASS"
+    },
+    {
+     "name": "step 13: the history has the creation of 11/12/2026 and the change of 12/12/2026, both by cb1",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:39:04.891Z"
+   "at": "2026-12-15T00:52:59.578Z"
   },
   {
    "id": "SDC-12-02",
@@ -267,7 +349,7 @@
   {
    "id": "SDC-12-05",
    "title": "J-05 ĐTV và người duyệt Vụ án: tạm đình chỉ có duyệt, đình chỉ khi đang tạm đình chỉ, phục hồi từ Sổ đình chỉ; vụ khác hết thời hiệu thì ghi nhận, đình chỉ và không còn phục hồi được",
-   "status": "FAIL",
+   "status": "PASS",
    "checks": [
     {
      "name": "step 1: the form of the action has the register cells, unit and officer filled in",
@@ -339,22 +421,55 @@
     },
     {
      "name": "step 7: the action waits for its review",
-     "status": "FAIL",
-     "detail": "[\"Deadline inputs are not ready\"]"
+     "status": "PASS"
     },
     {
      "name": "step 7: the discontinuation entry stays \"Đang hiệu lực\" with the waiting label",
-     "status": "FAIL",
-     "detail": "[\"Trạng thái: Đang hiệu lực Trạng thái trước: Tạm đình chỉ Lần thứ 1 Nguồn: Từ Vụ án Hồ sơ gốc (Vụ án): VA-1205DT-XV0E9E · Vụ án mẫu VA-1205DT-XV0E9E\",\"\"]"
+     "status": "PASS"
     },
     {
-     "name": "the script ran to its end",
-     "status": "FAIL",
-     "detail": "locator.click: Timeout 15000ms exceeded. | Call log: | \u001b[2m  - waiting for getByRole('button', { name: 'Phê duyệt quyết định', exact: true })\u001b[22m | \u001b[2m    - locator resolved to <button disabled type=\"button\" class=\"rounded-lg border border-blue-600 bg-blue-50 px-3 py-2 text-sm text-blue-800 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2\">Phê duyệt quyết định</button>\u001b[22m"
+     "name": "step 8: tt1 approves and executes",
+     "status": "PASS"
+    },
+    {
+     "name": "step 8: the case is \"Đang điều tra\" in the restoration phase; DC \"Đã phục hồi\"; the old entry stays \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: the entry is under \"Đã hết thời hiệu\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 9: \"Ghi nhận hết thời hiệu\" is offered; instead of \"Phục hồi\" the sentence about who may",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: the legal action opens",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: tt1 approves and executes REVIEW_EXPIRY",
+     "status": "PASS"
+    },
+    {
+     "name": "step 10: still \"Đang hiệu lực\" with \"Đã xác nhận hết thời hiệu\"; the case \"Tạm đình chỉ\"; nothing discontinued yet",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: tt1 approves and executes DISCONTINUE_EXPIRED",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: the case \"Đình chỉ\", the suspension entry \"Chuyển đình chỉ\"",
+     "status": "PASS"
+    },
+    {
+     "name": "step 11: the discontinuation entry says \"Đã hết thời hiệu\" and has no \"Phục hồi\"",
+     "status": "PASS"
     }
    ],
    "notes": [],
-   "at": "2026-12-15T00:41:43.597Z"
+   "at": "2026-12-15T00:55:10.443Z"
   },
   {
    "id": "SDC-12-06",

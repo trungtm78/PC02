@@ -859,7 +859,8 @@ const OLD_ACTIONS = ['SUSPEND_INITIAL', 'DISCONTINUE_INITIAL', 'REVIEW_EXPIRY', 
 const TEST_SOURCES = [{ id: 'synthetic-deadline-law', instrument: 'SYNTHETIC TEST ONLY - no statutory certification', provision: 'TEST-1', url: 'https://example.test/synthetic-provision', authority: 'Synthetic competent test authority', effectiveFrom: '2026-01-01', effectiveTo: '2030-01-01' }];
 const effectOf = (code) => (code !== 'RESTORE_SUSPENDED' && code !== 'RESTORE_DISCONTINUED' ? { mode: 'PRESERVE' } : {
   mode: 'CALCULATE', algorithm: 'CIVIL_PERIOD', version: 1, phase: 'RESTORED', anchors: { restoration: 'payload.deadlineFacts.restoration' }, gravityPath: 'payload.deadlineFacts.gravity',
-  durations: [{ gravity: 'IT_NGHIEM_TRONG', value: 1, unit: 'MONTHS' }],
+  // One period per gravity the scenarios restore a case with (SDC-12-05 restores a case "Nghiêm trọng").
+  durations: [{ gravity: 'IT_NGHIEM_TRONG', value: 1, unit: 'MONTHS' }, { gravity: 'NGHIEM_TRONG', value: 2, unit: 'MONTHS' }],
   calendar: { id: 'synthetic-calendar', version: '1', effectiveFrom: '2026-01-01', effectiveTo: '2030-01-01', weekendDays: [0, 6], nonworkingDates: [], workingOverrides: [], sourceReferenceIds: ['synthetic-deadline-law'] },
   sourceReferenceIds: ['synthetic-deadline-law'],
 });

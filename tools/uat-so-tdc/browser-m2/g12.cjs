@@ -54,8 +54,10 @@ async function clickRow(page, id) {
 }
 const menu = async (ctx, page, name) => {
   await B.registerMenu(ctx, page);
-  // The leaf may carry a count of work after its name.
-  await page.getByTestId('main-sidebar').getByRole('link', { name: new RegExp(`^${name}(\\s*\\d+\\+?)?$`) }).first().click();
+  // The leaf is found by the words a person reads on it: its accessible name also holds the label of the favourite
+  // star that sits inside the link, and a count of work may follow the words.
+  const items = page.getByTestId('main-sidebar').locator('[data-testid^="sidebar-item-"]');
+  await items.filter({ has: page.getByText(name, { exact: true }) }).first().click();
   await ctx.ui.listReady(page);
 };
 
