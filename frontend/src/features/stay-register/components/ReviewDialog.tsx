@@ -13,6 +13,7 @@ import { FKSelect, type FKOption } from '@/components/FKSelect';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE, LABEL_REQUIRED_MARKER, TEXTAREA_BASE } from '@/constants/styles';
 import { today } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterReview } from '@/locales/stayRegisterReview.vi';
 import { StayEntryStatus, StayReviewPeriod } from '@/shared/enums/generated';
@@ -23,6 +24,7 @@ import {
   type StayBulkReviewResult,
   type StayReviewInput,
 } from '../review.api';
+import { useRevealRefusal } from '../useRevealRefusal';
 import { STAY_FORM_DIRECTORY, useStayDirectory } from '../useStayChoices';
 import { BulkEligibilityList } from './BulkEligibilityList';
 
@@ -84,6 +86,10 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
   // A ref, not the `busy` state: two clicks of one frame both see the old state.
   const running = useRef(false);
   const conclusions = useStayDirectory(STAY_FORM_DIRECTORY.REVIEW_CONCLUSION, '');
+  const { container: cellsRef, reveal } = useRevealRefusal();
+  const typed =
+    !!conclusionId || !!content || reviewedOn !== today() || period !== StayReviewPeriod.MONTH;
+  useLeaveGuard(outcome === null && typed, L.suspendIncident.discardConfirm);
 
   const send = async () => {
     if (running.current) return;
@@ -93,7 +99,10 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
     if (!conclusionId) missing.conclusionId = T.required;
     setErrors(missing);
     setFailure(null);
-    if (Object.keys(missing).length > 0) return;
+    if (Object.keys(missing).length > 0) {
+      reveal();
+      return;
+    }
     running.current = true;
     setBusy(true);
     const body: StayReviewInput = { reviewedOn, period, conclusionId, content: content.trim() };
@@ -131,8 +140,10 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
       for (const detail of explained.details) {
         if (isCell(detail.field)) onCells[detail.field] = explained.message;
       }
-      if (Object.keys(onCells).length > 0) setErrors(onCells);
-      else setFailure({ text: explained.message, conflict: explained.conflict });
+      if (Object.keys(onCells).length > 0) {
+        setErrors(onCells);
+        reveal();
+      } else setFailure({ text: explained.message, conflict: explained.conflict });
     } finally {
       running.current = false;
       setBusy(false);
@@ -156,6 +167,19 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
       onClose={busy ? () => undefined : close}
       title={title}
       maxWidth="max-w-lg"
+      notice={
+        outcome === null &&
+        failure && (
+          <div data-testid="review-dialog-error" role="alert" className="flex items-center gap-3 text-sm text-red-700">
+            <p className="flex-1">{failure.text}</p>
+            {failure.conflict && onReload && (
+              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
+                {T.reload}
+              </button>
+            )}
+          </div>
+        )
+      }
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           {outcome !== null ? (
@@ -214,7 +238,7 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
           )}
         </div>
       ) : (
-        <div className="space-y-4 text-sm">
+        <div ref={cellsRef} className="space-y-4 text-sm">
           {target.kind === 'many' && <p className="text-slate-600">{T.manyRule}</p>}
           {target.kind === 'many' && rows.some((row) => row.status !== undefined) && (
             <div data-testid="review-eligibility" className="space-y-2">
@@ -286,16 +310,6 @@ export function ReviewDialog({ target, onClose, onReload, onDone }: ReviewDialog
             </label>
             {errors.content && <p className={FIELD_ERROR_TEXT}>{errors.content}</p>}
           </div>
-          {failure && (
-            <div data-testid="review-dialog-error" role="alert" className="flex items-center gap-3 text-red-700">
-              <p className="flex-1">{failure.text}</p>
-              {failure.conflict && onReload && (
-                <button type="button" className={BTN_SECONDARY} onClick={onReload}>
-                  {T.reload}
-                </button>
-              )}
-            </div>
-          )}
         </div>
       )}
     </Modal>

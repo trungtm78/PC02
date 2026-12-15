@@ -65,6 +65,18 @@ export function PurgeDialog({ id, onClose, onDone, onReload }: Props) {
       onClose={busy ? () => undefined : onClose}
       title={T.purge.title}
       maxWidth="max-w-lg"
+      notice={
+        error && (
+          <div role="alert" className="flex items-center gap-2 text-sm text-red-700">
+            <p className="flex-1">{error.text}</p>
+            {error.conflict && (
+              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
+                {T.dialog.reload}
+              </button>
+            )}
+          </div>
+        )
+      }
       footer={
         <div className="flex justify-end gap-2">
           <button type="button" className={BTN_SECONDARY} onClick={onClose} disabled={busy}>
@@ -132,16 +144,6 @@ export function PurgeDialog({ id, onClose, onDone, onReload }: Props) {
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             {T.purge.loading}
           </p>
-        )}
-        {error && (
-          <div role="alert" className="flex items-center gap-2 text-red-700">
-            <p className="flex-1">{error.text}</p>
-            {error.conflict && (
-              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
-                {T.dialog.reload}
-              </button>
-            )}
-          </div>
         )}
       </div>
     </Modal>

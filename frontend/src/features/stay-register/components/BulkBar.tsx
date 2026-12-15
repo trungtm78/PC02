@@ -197,6 +197,13 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
           onClose={deleting ? () => undefined : () => setConfirming(false)}
           title={T.deleteDialog.title(deletable.length)}
           maxWidth="max-w-md"
+          notice={
+            deleteError && (
+              <p role="alert" className="text-sm text-red-700">
+                {deleteError}
+              </p>
+            )
+          }
           footer={
             <div className="flex justify-end gap-2">
               <button type="button" className={BTN_SECONDARY} disabled={deleting} onClick={() => setConfirming(false)}>
@@ -223,11 +230,6 @@ export function BulkBar({ register, recordKind, selection, rows, columns, canDel
               taken={T.eligibility.deletable}
               refused={T.eligibility.notDeletable}
             />
-            {deleteError && (
-              <p role="alert" className="text-red-700">
-                {deleteError}
-              </p>
-            )}
           </div>
         </Modal>
       )}

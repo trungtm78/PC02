@@ -13,8 +13,9 @@
  * L1 fills them from the incident; a move from suspension to discontinuance leaves custody empty, so that the register
  * keeps the suspension entry's.
  *
- * Nothing typed is thrown away unasked (Escape, the backdrop, the close button, "Huỷ"); a case changed meanwhile is read
- * again here on "Tải lại": what was typed stays and the newer stamp is the one sent.
+ * Nothing typed is thrown away unasked (Escape, the backdrop, the close button, "Huỷ", "back", a reload). A refusal is
+ * said above the buttons; a case changed meanwhile is read again here on "Tải lại": what was typed stays and the newer
+ * stamp is the one sent.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -22,6 +23,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatVNDate, toDateInput, today } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { useCatalog } from '@/hooks/useCatalog';
 import { FKSelect } from '@/components/FKSelect';
 import { MultiFKSelect } from '@/components/MultiFKSelect';
@@ -31,6 +33,7 @@ import {
   BTN_PRIMARY,
   FIELD_ERROR_TEXT,
   LABEL_BASE,
+  MODAL_NOTICE,
   TEXTAREA_BASE,
   getInputClass,
 } from '@/constants/styles';
@@ -41,6 +44,7 @@ import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
 import { caseStayMove, type CaseStayMove } from '../caseStayMove';
 import { useCanOpenRegister } from '../useRegisterLink';
+import { useRevealRefusal } from '../useRevealRefusal';
 import { RegisterFieldGroup, type RegisterGroupErrors } from './RegisterFieldGroup';
 import { cleanRegisterGroup, DIRECT_STAY_LAYOUTS, type RegisterGroupValue } from './registerGroup';
 
@@ -413,6 +417,11 @@ export function StayCaseDialog({
   const code = record?.caseCode || record?.name || caseId;
   const canOpenRegister = useCanOpenRegister(move?.opens ?? StayRegisterKind.SUSPENSION);
 
+  const { container: cellsRef, reveal } = useRevealRefusal();
+  /** Something typed that is not saved: no way out takes it without asking. */
+  const unsaved = !done && (hasTyped(values) || (record !== null && registerTyped(register, record)));
+  useLeaveGuard(unsaved, T.discardConfirm);
+
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
     setValues((prev) => ({ ...prev, [key]: value }));
     if (key in cellErrors) setCellErrors((prev) => ({ ...prev, [key]: undefined }));
@@ -433,7 +442,10 @@ export function StayCaseDialog({
     const found = checkValues(values, register, record, move);
     setCellErrors(found);
     setFailure(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      reveal();
+      return;
+    }
     sending.current = true;
     setSaving(true);
     try {
@@ -460,8 +472,10 @@ export function StayCaseDialog({
         const cell = typeof detail.field === 'string' ? CELL_OF_SERVER_FIELD[detail.field] : undefined;
         if (cell) named[cell] = explained.message;
       }
-      if (Object.keys(named).length > 0) setCellErrors(named);
-      else setFailure(explained);
+      if (Object.keys(named).length > 0) {
+        setCellErrors(named);
+        reveal();
+      } else setFailure(explained);
     } finally {
       sending.current = false;
       setSaving(false);
@@ -486,8 +500,7 @@ export function StayCaseDialog({
   /** Every way out before saving: typed data is asked about first. */
   const leave = () => {
     if (saving) return;
-    const typed = hasTyped(values) || (record !== null && registerTyped(register, record));
-    if (!done && typed && !window.confirm(T.discardConfirm)) return;
+    if (unsaved && !window.confirm(T.discardConfirm)) return;
     onClose();
   };
 
@@ -544,7 +557,7 @@ export function StayCaseDialog({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-4">
+        <div ref={cellsRef} className="overflow-y-auto px-6 py-4">
           {done ? (
             <div
               role="status"
@@ -585,14 +598,10 @@ export function StayCaseDialog({
             </p>
           ) : (
             <div className="space-y-4">
-              {move ? (
+              {move && (
                 <p data-testid="stay-case-sentence" className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900">
                   {T.willBecome(code, statusLabel(targetStatus))}
                   {move.moves && <span className="mt-1 block font-normal">{T.movesToDiscontinuation}</span>}
-                </p>
-              ) : (
-                <p role="alert" data-testid="stay-case-no-longer" className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  {T.noLongerNeeded(statusLabel(record.status))}
                 </p>
               )}
               <p className="text-xs text-slate-500">{T.emptyHint}</p>
@@ -732,33 +741,38 @@ export function StayCaseDialog({
                   errors={cellErrors}
                 />
               )}
-
-              {failure && (
-                <div
-                  role="alert"
-                  data-testid="stay-case-error"
-                  className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <div className="space-y-1">
-                    <p>{failure.message}</p>
-                    {failure.conflict && (
-                      <button
-                        type="button"
-                        data-testid="btn-stay-case-reload"
-                        className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                        onClick={() => void reload()}
-                        disabled={caseQ.isFetching}
-                      >
-                        {T.reload}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
+
+        {!done && record && (failure || !move) && (
+          <div className={MODAL_NOTICE}>
+            {!move && (
+              <p role="alert" data-testid="stay-case-no-longer" className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {T.noLongerNeeded(statusLabel(record.status))}
+              </p>
+            )}
+            {failure && (
+              <div role="alert" data-testid="stay-case-error" className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <div className="space-y-1">
+                  <p>{failure.message}</p>
+                  {failure.conflict && (
+                    <button
+                      type="button"
+                      data-testid="btn-stay-case-reload"
+                      className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                      onClick={() => void reload()}
+                      disabled={caseQ.isFetching}
+                    >
+                      {T.reload}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
           {done ? (

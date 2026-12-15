@@ -8,11 +8,14 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, LABEL_BASE, LABEL_REQUIRED_MARKER, TEXTAREA_BASE } from '@/constants/styles';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
+import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterLifecycle as T } from '@/locales/stayRegisterLifecycle.vi';
 import { StayRegisterKind } from '@/shared/enums/generated';
 import { cellLabel } from '../cellLabel';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { stayLifecycleApi } from '../lifecycle.api';
+import { useRevealRefusal } from '../useRevealRefusal';
 
 export type ReasonAction = 'archive' | 'unarchive' | 'undoRestore' | 'undoExpiry' | 'unmerge' | 'reconcile';
 
@@ -87,10 +90,15 @@ export function ReasonDialog({ action, entry, onClose, onDone, onReload }: Props
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; conflict: boolean } | null>(null);
   const missing = operation.reason && reason.trim() === '';
+  const { container: cellsRef, reveal } = useRevealRefusal();
+  useLeaveGuard(reason.trim() !== '', L.suspendIncident.discardConfirm);
 
   const go = async () => {
     setTouched(true);
-    if (missing) return;
+    if (missing) {
+      reveal();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -113,6 +121,18 @@ export function ReasonDialog({ action, entry, onClose, onDone, onReload }: Props
       onClose={busy ? () => undefined : onClose}
       title={words.title}
       maxWidth="max-w-lg"
+      notice={
+        error && (
+          <div role="alert" className="flex items-center gap-2 text-sm text-red-700">
+            <p className="flex-1">{error.text}</p>
+            {error.conflict && (
+              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
+                {T.dialog.reload}
+              </button>
+            )}
+          </div>
+        )
+      }
       footer={
         <div className="flex justify-end gap-2">
           <button type="button" className={BTN_SECONDARY} onClick={onClose} disabled={busy}>
@@ -137,7 +157,7 @@ export function ReasonDialog({ action, entry, onClose, onDone, onReload }: Props
         </div>
       }
     >
-      <div className="space-y-3 text-sm" data-testid={`stay-lifecycle-${action}`}>
+      <div ref={cellsRef} className="space-y-3 text-sm" data-testid={`stay-lifecycle-${action}`}>
         <p className="font-medium text-slate-800">{T.dialog.codeLine(entry.code)}</p>
         <p className="text-slate-600">{words.explain}</p>
         {operation.reason && (
@@ -161,16 +181,6 @@ export function ReasonDialog({ action, entry, onClose, onDone, onReload }: Props
               <p role="alert" className="mt-1 text-xs text-red-600">
                 {T.dialog.reasonRequired}
               </p>
-            )}
-          </div>
-        )}
-        {error && (
-          <div role="alert" className="flex items-center gap-2 text-red-700">
-            <p className="flex-1">{error.text}</p>
-            {error.conflict && (
-              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
-                {T.dialog.reload}
-              </button>
             )}
           </div>
         )}

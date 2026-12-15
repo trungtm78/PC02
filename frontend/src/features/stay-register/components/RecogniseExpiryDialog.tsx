@@ -24,6 +24,7 @@ import {
   TEXTAREA_BASE,
 } from '@/constants/styles';
 import { formatVNDate, toDateInput, today } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { randomUUID } from '@/lib/uuid';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { IncidentStatus, StayRecordKind, StayRegisterKind } from '@/shared/enums/generated';
@@ -31,6 +32,7 @@ import { INCIDENT_STATUS_LABEL } from '@/shared/enums/status-labels';
 import { stayRegisterApi } from '../api';
 import { explainStayError } from '../errors';
 import { STAY_PATHS } from '../menu';
+import { useRevealRefusal } from '../useRevealRefusal';
 import type { StayEntryDetail, StayExpiryResult, StayRecogniseExpiryResult } from '../types';
 
 const T = L.recogniseExpiry;
@@ -85,6 +87,7 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
   // A ref, not the `busy` state: two clicks of one frame both see the old state.
   const running = useRef(false);
   const suspendedOn = toDateInput(entry.decisionDate);
+  const { container: cellsRef, reveal } = useRevealRefusal();
 
   const set = (key: Cell, value: string) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -111,7 +114,10 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
     const found = check();
     setErrors(found);
     setFailure(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      reveal();
+      return;
+    }
     running.current = true;
     setBusy(true);
     try {
@@ -131,8 +137,10 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
         const cell = typeof detail.field === 'string' ? CELL_OF_SERVER_FIELD[detail.field] : undefined;
         if (cell) onCells[cell] = explained.code === 'STAY_REQUIRED_FIELD_MISSING' ? T.required : explained.message;
       }
-      if (Object.keys(onCells).length > 0) setErrors(onCells);
-      else {
+      if (Object.keys(onCells).length > 0) {
+        setErrors(onCells);
+        reveal();
+      } else {
         const reached = explained.code === 'STAY_EXPIRY_NOT_REACHED' ? explained.details[0]?.limitationEndsOn : null;
         setFailure({
           text: typeof reached === 'string' ? T.notReached(formatVNDate(reached)) : explained.message,
@@ -147,6 +155,8 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
   };
 
   const typed = Object.values(values).some((value) => value !== '');
+  // "Back" and a reload ask too while something typed is not saved.
+  useLeaveGuard(!done && typed, T.discardConfirm);
   // Read through a ref: `close` must stay the same function while the person types, or the modal re-arms its focus
   // handling and pulls the focus back to the first cell.
   const latest = useRef({ done, busy, typed, onDone, onClose });
@@ -169,6 +179,18 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
       onClose={close}
       title={T.title}
       maxWidth="max-w-xl"
+      notice={
+        failure && (
+          <div data-testid="expiry-error" role="alert" className="flex items-center gap-3 text-sm text-red-700">
+            <p className="flex-1">{failure.text}</p>
+            {failure.conflict && (
+              <button type="button" data-testid="expiry-reload" className={BTN_SECONDARY} onClick={onReload}>
+                {T.reload}
+              </button>
+            )}
+          </div>
+        )
+      }
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           {done ? (
@@ -191,7 +213,7 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
       {done ? (
         <Outcome done={done} entry={entry} />
       ) : (
-        <div className="space-y-4 text-sm">
+        <div ref={cellsRef} className="space-y-4 text-sm">
           <p data-testid="expiry-intro" className="rounded-md bg-blue-50 px-3 py-2 font-medium text-blue-900">
             {needsReason ? T.introUncomputable(entry.code) : T.intro(entry.code)}
           </p>
@@ -265,16 +287,6 @@ export function RecogniseExpiryDialog({ entry, needsReason, onClose, onReload, o
             </label>
             {errors.reason && <p className={FIELD_ERROR_TEXT}>{errors.reason}</p>}
           </div>
-          {failure && (
-            <div data-testid="expiry-error" role="alert" className="flex items-center gap-3 text-red-700">
-              <p className="flex-1">{failure.text}</p>
-              {failure.conflict && (
-                <button type="button" data-testid="expiry-reload" className={BTN_SECONDARY} onClick={onReload}>
-                  {T.reload}
-                </button>
-              )}
-            </div>
-          )}
         </div>
       )}
     </Modal>

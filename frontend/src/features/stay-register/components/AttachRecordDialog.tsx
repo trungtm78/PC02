@@ -246,7 +246,6 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
             {T.attachSentence(entry.code, chosen.code)} {T.noEntry}
           </p>
         )}
-        {failureBox}
       </div>
     );
     footer = (
@@ -356,7 +355,14 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
   }
 
   return (
-    <Modal open onClose={saving ? () => undefined : onClose} title={T.title} maxWidth="max-w-3xl" footer={footer}>
+    <Modal
+      open
+      onClose={saving ? () => undefined : onClose}
+      title={T.title}
+      maxWidth="max-w-3xl"
+      footer={footer}
+      notice={done ? null : failureBox}
+    >
       {body}
     </Modal>
   );

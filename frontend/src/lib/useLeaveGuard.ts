@@ -8,14 +8,22 @@ export function releaseLeaveGuard(): void {
   released = true;
 }
 
-/** The screens that are asking about steps of history at this moment. */
-const stepGuards = new Set<(event: PopStateEvent) => void>();
+/** The screens that are asking about steps of history at this moment; one answers `true` when it kept the step. */
+const stepGuards = new Set<(event: PopStateEvent) => boolean>();
 
 // The one listener of "back" and "forward", added when this module is loaded, so before the router mounts and adds its
 // own. A browser calls the listeners of the window in the order they were added, whatever their phase: one added by a
 // screen would run after the router's, which by then has drawn the other page and taken the screen's listener away.
 if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', (event) => stepGuards.forEach((guard) => guard(event)), true);
+  window.addEventListener(
+    'popstate',
+    (event) => {
+      // The newest first (a dialog over a screen asks before the screen). Once one has kept the step, no other asks
+      // about it: a second question, or a second step back, would be about a page the person never left.
+      for (const guard of [...stepGuards].reverse()) if (guard(event)) break;
+    },
+    true,
+  );
 }
 
 /** The place of the current entry in the router's history; `undefined` outside it. */
@@ -42,6 +50,8 @@ export function useLeaveGuard(dirty: boolean, message: string): void {
         return;
       const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+      // Marked by the screen: what was typed cannot be saved any more, and this link is the way it offers.
+      if (link.hasAttribute('data-leaves-freely')) return;
       let to: URL;
       try {
         to = new URL(link.href, window.location.href);
@@ -64,13 +74,14 @@ export function useLeaveGuard(dirty: boolean, message: string): void {
       if (returning) {
         returning = false;
         event.stopImmediatePropagation();
-        return;
+        return true;
       }
-      if (window.location.pathname === path || window.confirm(message)) return;
+      if (window.location.pathname === path || window.confirm(message)) return false;
       event.stopImmediatePropagation();
       returning = true;
       const to = historyIndex(event.state);
       window.history.go(index !== undefined && to !== undefined ? index - to : 1);
+      return true;
     };
     window.addEventListener('beforeunload', onUnload);
     stepGuards.add(onPopState);

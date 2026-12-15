@@ -393,6 +393,7 @@ export function FKSelect({
         // Luôn tới được bằng Tab: người dùng bàn phím / trình đọc màn hình cần ĐỌC giá trị đã chọn. Khoá chỉ chặn việc MỞ.
         tabIndex={0}
         aria-disabled={khoa || undefined}
+        aria-invalid={error ? true : undefined}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-controls={`${maGoc}-ds`}

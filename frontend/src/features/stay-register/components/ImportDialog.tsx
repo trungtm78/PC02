@@ -365,8 +365,25 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
     </>
   );
 
+  // Why the file cannot be confirmed, and what the server refused: both belong next to the buttons.
+  const reason = !result && preview && why;
+  const notice = (reason || error) && (
+    <div className="space-y-1">
+      {reason && (
+        <p id="stay-import-why" role="alert" data-testid="stay-import-why" className="text-sm text-red-700">
+          {why}
+        </p>
+      )}
+      {error && (
+        <p role="alert" data-testid="stay-import-error" className="whitespace-pre-line text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+
   return (
-    <Modal open onClose={onClose} title={T.title} footer={footer} maxWidth="max-w-6xl">
+    <Modal open onClose={onClose} title={T.title} footer={footer} notice={notice || null} maxWidth="max-w-6xl">
       <div data-testid="stay-import-dialog" className="space-y-3">
         {result ? (
           <p role="status" data-testid="stay-import-done" className="flex items-center gap-2 text-sm text-green-800">
@@ -470,11 +487,6 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
               </table>
             </div>
 
-            {why && (
-              <p id="stay-import-why" role="alert" data-testid="stay-import-why" className="text-sm text-red-700">
-                {why}
-              </p>
-            )}
             {blocked.length > 0 && (
               <button
                 type="button"
@@ -487,12 +499,6 @@ export function ImportDialog({ register, onClose, onImported }: ImportDialogProp
               </button>
             )}
           </div>
-        )}
-
-        {error && (
-          <p role="alert" data-testid="stay-import-error" className="whitespace-pre-line text-sm text-red-700">
-            {error}
-          </p>
         )}
       </div>
     </Modal>

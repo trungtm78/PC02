@@ -83,6 +83,13 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
           onClose={busy ? () => undefined : () => setConfirming(false)}
           title={T.bulk.archiveTitle(archivable.length)}
           maxWidth="max-w-md"
+          notice={
+            error && (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            )
+          }
           footer={
             <div className="flex justify-end gap-2">
               <button type="button" className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirming(false)}>
@@ -115,11 +122,6 @@ export function BulkArchiveButton({ rows, onChanged }: Props) {
               taken={stayRegisterIo.bulk.eligibility.archivable}
               refused={stayRegisterIo.bulk.eligibility.notArchivable}
             />
-            {error && (
-              <p role="alert" className="text-red-700">
-                {error}
-              </p>
-            )}
           </div>
         </Modal>
       )}

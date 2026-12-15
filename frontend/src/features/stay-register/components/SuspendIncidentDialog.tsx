@@ -10,16 +10,18 @@
  * API does not require the basis (AC-23). An earlier decision stored on the incident is never offered: it belongs to
  * the earlier suspension. Only what the person changed is sent: the body of an untouched cell is the legacy body.
  *
- * Nothing typed is thrown away unasked (Escape, the backdrop, the close button, "Huỷ"), and "Hồ sơ đã thay đổi" offers
- * to read the incident again: what was typed stays, the untouched cells follow the newer record and its stamp is the one sent.
+ * Nothing typed is thrown away unasked (Escape, the backdrop, the close button, "Huỷ", "back", a reload), and the
+ * dialog goes with the page it was opened on. A refusal is said above the buttons. "Hồ sơ đã thay đổi" offers to read the
+ * incident again: what was typed stays, the untouched cells follow the newer record and its stamp is the one sent.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { canSuspendIncident } from '@/features/incidents/row-actions';
 import { toDateInput, today } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { hoTen, type NguoiDungCoTen } from '@/lib/hoTen';
 import { useCatalog } from '@/hooks/useCatalog';
 import { FKSelect, type FKOption } from '@/components/FKSelect';
@@ -30,6 +32,7 @@ import {
   BTN_PRIMARY,
   FIELD_ERROR_TEXT,
   LABEL_BASE,
+  MODAL_NOTICE,
   TEXTAREA_BASE,
   getInputClass,
 } from '@/constants/styles';
@@ -41,6 +44,7 @@ import { explainStayError, type StayExplainedError } from '../errors';
 import { STAY_PATHS } from '../menu';
 import { STAY_FORM_DIRECTORY, useStayDirectory } from '../useStayChoices';
 import { useCanOpenRegister } from '../useRegisterLink';
+import { useRevealRefusal } from '../useRevealRefusal';
 import { LimitationPreview } from './LimitationPreview';
 import { PreviousManualLimitationHint } from './PreviousManualLimitationHint';
 
@@ -358,6 +362,17 @@ export function SuspendIncidentDialog({
     if (ready) numberRef.current?.focus();
   }, [ready]);
 
+  const { container: cellsRef, reveal } = useRevealRefusal();
+  /** Something typed that is not saved: no way out takes it without asking. */
+  const unsaved = !done && filledFrom !== null && values !== null && hasTyped(values, filledFrom);
+  useLeaveGuard(unsaved, T.discardConfirm);
+  // Opened over a list by a provider that outlives the page: it goes when the page does.
+  const { pathname } = useLocation();
+  const openedOn = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== openedOn.current) onClose();
+  }, [pathname, onClose]);
+
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
     setValues((prev) => (prev ? { ...prev, [key]: value } : prev));
     if (key in cellErrors) setCellErrors((prev) => ({ ...prev, [key]: undefined }));
@@ -368,7 +383,10 @@ export function SuspendIncidentDialog({
     const found = checkValues(values, filledFrom);
     setCellErrors(found);
     setFailure(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      reveal();
+      return;
+    }
     sending.current = true;
     setSaving(true);
     try {
@@ -387,8 +405,10 @@ export function SuspendIncidentDialog({
         const cell = typeof detail.field === 'string' ? CELL_OF_SERVER_FIELD[detail.field] : undefined;
         if (cell) named[cell] = explained.message;
       }
-      if (Object.keys(named).length > 0) setCellErrors(named);
-      else setFailure(explained);
+      if (Object.keys(named).length > 0) {
+        setCellErrors(named);
+        reveal();
+      } else setFailure(explained);
     } finally {
       sending.current = false;
       setSaving(false);
@@ -415,7 +435,7 @@ export function SuspendIncidentDialog({
   /** Every way out before the suspension is saved: typed data is asked about first. */
   const leave = (way: () => void = onClose) => {
     if (saving) return;
-    if (!done && filledFrom && values && hasTyped(values, filledFrom) && !window.confirm(T.discardConfirm)) return;
+    if (unsaved && !window.confirm(T.discardConfirm)) return;
     way();
   };
 
@@ -479,7 +499,7 @@ export function SuspendIncidentDialog({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-4">
+        <div ref={cellsRef} className="overflow-y-auto px-6 py-4">
           {done ? (
             <div
               role="status"
@@ -679,43 +699,39 @@ export function SuspendIncidentDialog({
                   )}
                 </TextField>
               </div>
-
-              {failure && (
-                <div
-                  role="alert"
-                  data-testid="suspend-error"
-                  className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700 md:col-span-2"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <div className="space-y-1">
-                    <p>{failure.message}</p>
-                    <ExistingEntry failure={failure} canOpen={canOpenRegister} onOpen={onClose} />
-                    {failure.conflict && (
-                      <button
-                        type="button"
-                        data-testid="btn-suspend-reload"
-                        className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                        onClick={() => void reload()}
-                        disabled={incidentQ.isFetching}
-                      >
-                        {T.reload}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {noLongerSuspendable && (
-                <p
-                  role="alert"
-                  data-testid="suspend-no-longer"
-                  className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800 md:col-span-2"
-                >
-                  {whyNotNow(filledFrom)}
-                </p>
-              )}
             </div>
           )}
         </div>
+
+        {!done && (failure || noLongerSuspendable) && (
+          <div className={MODAL_NOTICE}>
+            {failure && (
+              <div role="alert" data-testid="suspend-error" className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <div className="space-y-1">
+                  <p>{failure.message}</p>
+                  <ExistingEntry failure={failure} canOpen={canOpenRegister} onOpen={onClose} />
+                  {failure.conflict && (
+                    <button
+                      type="button"
+                      data-testid="btn-suspend-reload"
+                      className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                      onClick={() => void reload()}
+                      disabled={incidentQ.isFetching}
+                    >
+                      {T.reload}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {noLongerSuspendable && filledFrom && (
+              <p role="alert" data-testid="suspend-no-longer" className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {whyNotNow(filledFrom)}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
           {done ? (
@@ -776,6 +792,8 @@ function ExistingEntry({
       <Link
         to={STAY_PATHS[StayRegisterKind.SUSPENSION].view(holder.entryId)}
         data-testid="suspend-existing-entry-link"
+        // The record is in the register already: what was typed cannot be saved, so this way out is not asked about.
+        data-leaves-freely
         onClick={onOpen}
         className="font-medium text-blue-700 hover:underline"
       >

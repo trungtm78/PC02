@@ -174,6 +174,9 @@ export const MODAL_BODY =
 export const MODAL_FOOTER =
   "border-t border-slate-200 px-4 sm:px-6 py-3 sm:py-4 flex justify-end gap-3 sticky bottom-0 bg-white";
 
+/** A refusal above a dialog's buttons: it does not scroll, so it is seen where the button was pressed. */
+export const MODAL_NOTICE = "flex-shrink-0 border-t border-slate-200 bg-white px-4 sm:px-6 py-3";
+
 // ─── Status Badge Styles ────────────────────────────────────────────────────
 
 export const STATUS_BADGE_BASE = "px-2 py-1 rounded text-xs font-medium";

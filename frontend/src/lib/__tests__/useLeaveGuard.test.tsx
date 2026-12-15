@@ -20,6 +20,9 @@ function Screen({ dirty }: { dirty: boolean }) {
       <a href="/dashboard" target="_blank" data-testid="blank">
         blank
       </a>
+      <a href="/dashboard" data-leaves-freely data-testid="free">
+        free
+      </a>
       <button type="button" data-testid="plain">
         plain
       </button>
@@ -86,6 +89,7 @@ describe('useLeaveGuard (AC-107, BH-13: the left menu and a reload ask when some
     ['a link to another site (the browser asks by itself)', 'outside'],
     ['a link that opens another tab', 'blank'],
     ['something that is not a link', 'plain'],
+    ['a link the screen marks as the answer to a refusal of what was typed', 'free'],
   ])('does not ask for %s', (_name, id) => {
     const { getByTestId } = render(<Screen dirty />);
     click(getByTestId(id));
@@ -141,6 +145,24 @@ describe('useLeaveGuard (AC-107, BH-13: the left menu and a reload ask when some
     back('/so', 2);
     expect(router).toHaveBeenCalledTimes(1);
     expect(go).not.toHaveBeenCalled();
+    go.mockRestore();
+  });
+
+  it('a dialog over a form, both unsaved: one "back" answered no is asked once and sends the browser back once', () => {
+    window.history.replaceState({ idx: 3 }, '', '/so/e-1/edit');
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    confirm.mockReturnValue(false);
+    render(
+      <>
+        <Screen dirty />
+        <Screen dirty />
+      </>,
+    );
+    back('/so', 2);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledTimes(1);
+    back('/so/e-1/edit', 3);
+    expect(confirm).toHaveBeenCalledTimes(1);
     go.mockRestore();
   });
 

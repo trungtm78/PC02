@@ -48,6 +48,18 @@ export function DeleteEntryDialog({ id, onClose, onDone, onReload }: Props) {
       onClose={onClose}
       title={D.title}
       maxWidth="max-w-md"
+      notice={
+        error && (
+          <div role="alert" className="flex items-center gap-2 text-sm text-red-700">
+            <p className="flex-1">{error.text}</p>
+            {error.conflict && (
+              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
+                {L.form.changed.reload}
+              </button>
+            )}
+          </div>
+        )
+      }
       footer={
         <div className="flex justify-end gap-2">
           <button type="button" className={BTN_SECONDARY} onClick={onClose}>
@@ -77,16 +89,6 @@ export function DeleteEntryDialog({ id, onClose, onDone, onReload }: Props) {
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             {D.counting}
           </p>
-        )}
-        {error && (
-          <div role="alert" className="flex items-center gap-2 text-red-700">
-            <p className="flex-1">{error.text}</p>
-            {error.conflict && (
-              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
-                {L.form.changed.reload}
-              </button>
-            )}
-          </div>
         )}
       </div>
     </Modal>

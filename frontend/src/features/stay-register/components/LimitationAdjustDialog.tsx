@@ -8,10 +8,12 @@ import { useCallback, useRef, useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE, LABEL_REQUIRED_MARKER, TEXTAREA_BASE } from '@/constants/styles';
 import { Modal } from '@/components/shared/Modal';
 import { toDateInput } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
 import { stayRegisterApi } from '../api';
 import { explainStayError } from '../errors';
 import type { StayEntryDetail, StayLimitationCommand } from '../types';
+import { useRevealRefusal } from '../useRevealRefusal';
 import { LimitationPreview } from './LimitationPreview';
 
 const T = L.limitation.adjust;
@@ -43,6 +45,9 @@ export function LimitationAdjustDialog({ command, entry, onClose, onReload, onDo
 
   const needsReason = command !== 'RECOMPUTE';
   const needsDay = command === 'MANUAL';
+  const { container: cellsRef, reveal } = useRevealRefusal();
+  const typed = reason !== '' || (needsDay && endsOn !== toDateInput(entry.limitationEndsOn));
+  useLeaveGuard(!saved && typed, L.suspendIncident.discardConfirm);
 
   const confirm = async () => {
     if (running.current) return;
@@ -51,7 +56,10 @@ export function LimitationAdjustDialog({ command, entry, onClose, onReload, onDo
     if (needsReason && !reason.trim()) missing.reason = T.required;
     setErrors(missing);
     setFailure(null);
-    if (Object.keys(missing).length > 0) return;
+    if (Object.keys(missing).length > 0) {
+      reveal();
+      return;
+    }
     running.current = true;
     setBusy(true);
     const stamp = entry.updatedAt;
@@ -71,8 +79,10 @@ export function LimitationAdjustDialog({ command, entry, onClose, onReload, onDo
       for (const detail of explained.details) {
         if (detail.field === 'endsOn' || detail.field === 'reason') onCells[detail.field] = T.required;
       }
-      if (Object.keys(onCells).length > 0) setErrors(onCells);
-      else setFailure({ text: explained.message, conflict: explained.conflict });
+      if (Object.keys(onCells).length > 0) {
+        setErrors(onCells);
+        reveal();
+      } else setFailure({ text: explained.message, conflict: explained.conflict });
     } finally {
       running.current = false;
       setBusy(false);
@@ -89,6 +99,19 @@ export function LimitationAdjustDialog({ command, entry, onClose, onReload, onDo
       onClose={close}
       title={T.titles[command]}
       maxWidth="max-w-lg"
+      notice={
+        !saved &&
+        failure && (
+          <div data-testid="limitation-adjust-error" role="alert" className="flex items-center gap-3 text-sm text-red-700">
+            <p className="flex-1">{failure.text}</p>
+            {failure.conflict && (
+              <button type="button" className={BTN_SECONDARY} onClick={onReload}>
+                {T.reload}
+              </button>
+            )}
+          </div>
+        )
+      }
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           {saved ? (
@@ -113,7 +136,7 @@ export function LimitationAdjustDialog({ command, entry, onClose, onReload, onDo
           {T.done[command]}
         </p>
       ) : (
-        <div className="space-y-4 text-sm">
+        <div ref={cellsRef} className="space-y-4 text-sm">
           {command === 'NOT_APPLICABLE' && <p className="text-slate-700">{T.notApplicableWarning}</p>}
           {command === 'RECOMPUTE' && (
             <>
@@ -163,16 +186,6 @@ export function LimitationAdjustDialog({ command, entry, onClose, onReload, onDo
                 />
               </label>
               {errors.reason && <p className={FIELD_ERROR_TEXT}>{errors.reason}</p>}
-            </div>
-          )}
-          {failure && (
-            <div data-testid="limitation-adjust-error" role="alert" className="flex items-center gap-3 text-red-700">
-              <p className="flex-1">{failure.text}</p>
-              {failure.conflict && (
-                <button type="button" className={BTN_SECONDARY} onClick={onReload}>
-                  {T.reload}
-                </button>
-              )}
             </div>
           )}
         </div>

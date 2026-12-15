@@ -15,7 +15,8 @@
  * Tạm đình chỉ and restores it in the same step) or "Gắn hồ sơ có sẵn" (the dialog of S-09 opens; once attached the
  * entry is restored as any other).
  *
- * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ"), with the words of the suspension dialog.
+ * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ", "back", a reload), with the words of the
+ * suspension dialog. A refusal is said above the buttons.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -28,11 +29,13 @@ import {
   BTN_PRIMARY,
   FIELD_ERROR_TEXT,
   LABEL_BASE,
+  MODAL_NOTICE,
   TEXTAREA_BASE,
   getInputClass,
 } from '@/constants/styles';
 import { api } from '@/lib/api';
 import { formatVNDate, toDateInput, today } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { randomUUID } from '@/lib/uuid';
 import { stayDiscontinuation as D } from '@/locales/stayDiscontinuation.vi';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
@@ -48,6 +51,7 @@ import { RestoreBlockedNotice } from './RestoreBlockedNotice';
 import { explainStayError, type StayExplainedError } from '../errors';
 import { restoreTargetOf, type RestoreTarget } from '../restoreTarget';
 import { useRestoreUnpublished } from '../useRestoreUnpublished';
+import { useRevealRefusal } from '../useRevealRefusal';
 import type {
   StayEntryDetail,
   StayRestoreCaseResult,
@@ -289,6 +293,11 @@ export function RestoreDialog({
   );
   const suspendedOn = toDateInput(current.decisionDate);
 
+  const { container: cellsRef, reveal } = useRevealRefusal();
+  /** Something typed that is not saved: no way out takes it without asking. */
+  const unsaved = !done && !doneNew && !doneCase && hasTyped(values);
+  useLeaveGuard(unsaved, L.suspendIncident.discardConfirm);
+
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
     setValues((prev) => ({ ...prev, [key]: value }));
     if (key in cellErrors) setCellErrors((prev) => ({ ...prev, [key]: undefined }));
@@ -299,6 +308,7 @@ export function RestoreDialog({
     if (asksChoice) {
       if (choice === '') {
         setChoiceError(U.requiredChoice);
+        reveal();
         return;
       }
       if (choice === 'ATTACH') {
@@ -310,7 +320,10 @@ export function RestoreDialog({
     const found = checkValues(values, suspendedOn, choosing);
     setCellErrors(found);
     setFailure(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      reveal();
+      return;
+    }
     sending.current = true;
     setSaving(true);
     try {
@@ -350,8 +363,10 @@ export function RestoreDialog({
         if (cell) named[cell] = explained.message;
       }
       if (explained.code && TARGET_CODES.has(explained.code)) named.target = explained.message;
-      if (Object.keys(named).length > 0) setCellErrors(named);
-      else setFailure(explained);
+      if (Object.keys(named).length > 0) {
+        setCellErrors(named);
+        reveal();
+      } else setFailure(explained);
     } finally {
       sending.current = false;
       setSaving(false);
@@ -361,7 +376,7 @@ export function RestoreDialog({
   /** Every way out before the restoration is saved: typed data is asked about first. */
   const leave = () => {
     if (saving) return;
-    if (!done && !doneNew && !doneCase && hasTyped(values) && !window.confirm(L.suspendIncident.discardConfirm)) return;
+    if (unsaved && !window.confirm(L.suspendIncident.discardConfirm)) return;
     onClose();
   };
 
@@ -435,7 +450,7 @@ export function RestoreDialog({
           </button>
         </div>
 
-        <div className="overflow-y-auto px-6 py-4">
+        <div ref={cellsRef} className="overflow-y-auto px-6 py-4">
           {doneNew ? (
             <div
               role="status"
@@ -545,6 +560,7 @@ export function RestoreDialog({
                         type="radio"
                         name="restore-choice"
                         data-testid="restore-choice-new"
+                        aria-invalid={choiceError ? true : undefined}
                         checked={choice === 'NEW'}
                         onChange={() => {
                           setChoice('NEW');
@@ -565,6 +581,7 @@ export function RestoreDialog({
                         type="radio"
                         name="restore-choice"
                         data-testid="restore-choice-attach"
+                        aria-invalid={choiceError ? true : undefined}
                         checked={choice === 'ATTACH'}
                         onChange={() => {
                           setChoice('ATTACH');
@@ -598,15 +615,6 @@ export function RestoreDialog({
                   className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
                 >
                   {D.restoreCase.sentence}
-                </p>
-              )}
-              {unpublished && (
-                <p
-                  role="alert"
-                  data-testid="restore-unpublished"
-                  className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800"
-                >
-                  {L.legalActionErrors.ACTION_NOT_IN_PUBLISHED_RULE}
                 </p>
               )}
               {choosing && (
@@ -685,42 +693,47 @@ export function RestoreDialog({
                   />
                 </>
               )}
-
-              {failure && (
-                <div
-                  role="alert"
-                  data-testid="restore-error"
-                  className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <div className="flex-1 space-y-2">
-                    <p>{divergedStatus ? T.recordNotSuspended(statusLabel(divergedStatus)) : failure.message}</p>
-                    {failure.conflict && (
-                      <button
-                        type="button"
-                        data-testid="btn-restore-reload"
-                        className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
-                        onClick={() => void reload()}
-                        disabled={reloading}
-                      >
-                        {T.reload}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-              {noLongerRestorable && (
-                <div role="alert" data-testid="restore-no-longer">
-                  {latest.restoreBlock ? (
-                    <RestoreBlockedNotice block={latest.restoreBlock} />
-                  ) : (
-                    <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">{T.noLongerRestorable}</p>
-                  )}
-                </div>
-              )}
             </div>
           )}
         </div>
+
+        {!done && !doneNew && !doneCase && (unpublished || failure || noLongerRestorable) && (
+          <div className={MODAL_NOTICE}>
+            {unpublished && (
+              <p role="alert" data-testid="restore-unpublished" className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                {L.legalActionErrors.ACTION_NOT_IN_PUBLISHED_RULE}
+              </p>
+            )}
+            {failure && (
+              <div role="alert" data-testid="restore-error" className="flex items-start gap-2 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <p>{divergedStatus ? T.recordNotSuspended(statusLabel(divergedStatus)) : failure.message}</p>
+                  {failure.conflict && (
+                    <button
+                      type="button"
+                      data-testid="btn-restore-reload"
+                      className={`${BTN_OUTLINE_SLATE} ${A11Y_FOCUS_RING}`}
+                      onClick={() => void reload()}
+                      disabled={reloading}
+                    >
+                      {T.reload}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {noLongerRestorable && (
+              <div role="alert" data-testid="restore-no-longer">
+                {latest.restoreBlock ? (
+                  <RestoreBlockedNotice block={latest.restoreBlock} />
+                ) : (
+                  <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">{T.noLongerRestorable}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
           {done || doneNew || doneCase ? (
