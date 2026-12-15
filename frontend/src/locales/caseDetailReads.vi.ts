@@ -6,6 +6,12 @@ export const caseDetailReads = {
   /** A count that is not known to this reader: never shown as zero. */
   unknownCount: '—',
   retry: 'Tải lại',
+  /** The case itself could not be read: gone, not for this reader, or the read failed. Three sentences, never one. */
+  load: {
+    notFound: 'Không tìm thấy vụ án này. Vụ án có thể đã bị xoá, hoặc địa chỉ không đúng.',
+    forbidden: 'Bạn không có quyền xem vụ án này. Nhờ quản trị hệ thống cấp quyền, hoặc quay về danh sách.',
+    failed: 'Không tải được vụ án. Dữ liệu không bị ảnh hưởng; bấm Tải lại để thử lần nữa.',
+  },
   born: (date: string) => `Ngày sinh: ${date}`,
   accused: {
     accusedHeading: 'Bị can',

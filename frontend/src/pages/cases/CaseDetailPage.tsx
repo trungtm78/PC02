@@ -159,6 +159,16 @@ interface CaseRecordPerson {
 /** What became of reading a list of the case: not read yet, read, refused to this reader, or failed. */
 type ListRead = "unread" | "ready" | "refused" | "failed";
 
+/** Why the case itself could not be read: gone, not for this reader, or the read failed (no answer included). */
+type CaseLoadFailure = "notFound" | "forbidden" | "failed";
+
+function caseLoadFailureOf(error: unknown): CaseLoadFailure {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 404) return "notFound";
+  if (status === 403) return "forbidden";
+  return "failed";
+}
+
 function readFailure(error: unknown): ListRead {
   return (error as { response?: { status?: number } } | null)?.response?.status === 403 ? "refused" : "failed";
 }
@@ -844,6 +854,9 @@ export default function CaseDetailPage() {
   // tổ khác) → ẩn mọi nút ghi, không để cán bộ bấm rồi nhận 403. Thiếu trường (bản máy chủ cũ) → hiện như trước.
   const chiXem = caseData?.quyenGhi === false || governanceAccess.capabilities.canEdit === false;
   const [loadingCase, setLoadingCase] = useState(true);
+  // Why the case itself could not be read, and a counter that reads it again; the page says so instead of drawing an empty record.
+  const [caseLoadFailure, setCaseLoadFailure] = useState<CaseLoadFailure | null>(null);
+  const [caseReloadKey, setCaseReloadKey] = useState(0);
 
   // Defendants state
   const [defendants, setDefendants] = useState<Defendant[]>([]);
@@ -937,13 +950,17 @@ export default function CaseDetailPage() {
   useEffect(() => {
     if (!id) return;
     setLoadingCase(true);
+    setCaseLoadFailure(null);
     setAccusedRead("unread");
     setLawyersRead("unread");
     api.get<{ data: CaseDetailRecord }>(`/cases/${id}`)
       .then((res) => setCaseData(res.data.data))
-      .catch(() => setCaseData(null))
+      .catch((error) => {
+        setCaseData(null);
+        setCaseLoadFailure(caseLoadFailureOf(error));
+      })
       .finally(() => setLoadingCase(false));
-  }, [id]);
+  }, [id, caseReloadKey]);
 
   // Fetch defendants (subjects type=SUSPECT)
   const fetchDefendants = useCallback(async () => {
@@ -1922,6 +1939,40 @@ export default function CaseDetailPage() {
   };
 
   // ─── Render ────────────────────────────────────────────────────────────────
+
+  // A case that could not be read is not drawn as an empty record with actions on it.
+  if (caseLoadFailure) {
+    return (
+      <div className="p-6 space-y-6" data-testid="case-detail-page">
+        <button
+          onClick={() => navigate("/cases")}
+          className="flex items-center gap-2 text-slate-600 hover:text-slate-800 transition-colors"
+          data-testid="btn-back-to-list"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span className="text-sm font-medium">Quay lại danh sách</span>
+        </button>
+        <div
+          role="alert"
+          data-testid="case-load-failure"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-600" aria-hidden="true" />
+          <p className="flex-1">{readL.load[caseLoadFailure]}</p>
+          {caseLoadFailure === "failed" && (
+            <button
+              type="button"
+              data-testid="case-load-retry"
+              onClick={() => setCaseReloadKey((key) => key + 1)}
+              className="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 rounded-lg hover:bg-slate-50 text-sm font-medium"
+            >
+              {readL.retry}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6" data-testid="case-detail-page">
