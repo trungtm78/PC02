@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type { AuthUser } from '@/stores/auth.store';
-import { rememberReturnPath } from './returnPath';
+import { noteSessionEnded } from './returnPath';
 import { releaseLeaveGuard } from './useLeaveGuard';
 
 export const api = axios.create({
@@ -51,8 +51,9 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${data.accessToken}`;
         return api(original);
       } catch {
-        // Refresh failed - remember the page, clear tokens and redirect to login (the sign-in comes back to the page)
-        rememberReturnPath();
+        // Refresh failed - note the ended session and its page, clear tokens and redirect to login (which says why,
+        // and whose sign-in comes back to the page)
+        noteSessionEnded();
         releaseLeaveGuard();
         sessionStorage.removeItem('accessToken');
         sessionStorage.removeItem('authProfile');

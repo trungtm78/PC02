@@ -8,6 +8,16 @@ export function releaseLeaveGuard(): void {
   released = true;
 }
 
+/** The screens that are asking about steps of history at this moment. */
+const stepGuards = new Set<(event: PopStateEvent) => void>();
+
+// The one listener of "back" and "forward", added when this module is loaded, so before the router mounts and adds its
+// own. A browser calls the listeners of the window in the order they were added, whatever their phase: one added by a
+// screen would run after the router's, which by then has drawn the other page and taken the screen's listener away.
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', (event) => stepGuards.forEach((guard) => guard(event)), true);
+}
+
 /** The place of the current entry in the router's history; `undefined` outside it. */
 const historyIndex = (state: unknown): number | undefined => (state as { idx?: number } | null)?.idx;
 
@@ -63,13 +73,12 @@ export function useLeaveGuard(dirty: boolean, message: string): void {
       window.history.go(index !== undefined && to !== undefined ? index - to : 1);
     };
     window.addEventListener('beforeunload', onUnload);
-    // Capture phase of the window: before the router's own listener, which was installed first.
-    window.addEventListener('popstate', onPopState, true);
+    stepGuards.add(onPopState);
     // Capture phase: before the router's own handler of the link, which would navigate.
     document.addEventListener('click', onClick, true);
     return () => {
       window.removeEventListener('beforeunload', onUnload);
-      window.removeEventListener('popstate', onPopState, true);
+      stepGuards.delete(onPopState);
       document.removeEventListener('click', onClick, true);
     };
   }, [dirty, message]);

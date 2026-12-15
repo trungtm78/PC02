@@ -1,9 +1,18 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { afterSignInPath, forgetReturnPath, rememberReturnPath, returnablePath, takeReturnPath } from '../returnPath';
+import {
+  afterSignInPath,
+  forgetReturnPath,
+  noteSessionEnded,
+  rememberReturnPath,
+  returnablePath,
+  sessionHasEnded,
+  takeReturnPath,
+} from '../returnPath';
 
 describe('returnPath (AC-107: after the session ended, sign-in comes back to the page)', () => {
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     takeReturnPath(); // lifts a sign-out of an earlier case
   });
 
@@ -55,6 +64,40 @@ describe('returnPath (AC-107: after the session ended, sign-in comes back to the
     // The sign-in lifted it: the page remembered afterwards is kept.
     rememberReturnPath('/so-tam-dinh-chi/e3');
     expect(takeReturnPath()).toBe('/so-tam-dinh-chi/e3');
+  });
+
+  it('a session that ended is noted with the page, until somebody signs in', () => {
+    window.history.pushState({}, '', '/so-tam-dinh-chi/e1');
+    sessionStorage.setItem('accessToken', 'old');
+    noteSessionEnded();
+    window.history.pushState({}, '', '/');
+    expect(sessionHasEnded()).toBe(true);
+    // Reading it does not use it up: the sign-in screen may be drawn or loaded again.
+    expect(sessionHasEnded()).toBe(true);
+    expect(takeReturnPath()).toBe('/so-tam-dinh-chi/e1');
+    expect(sessionHasEnded()).toBe(false);
+  });
+
+  it('nothing ended when there was no session', () => {
+    localStorage.clear();
+    noteSessionEnded();
+    expect(sessionHasEnded()).toBe(false);
+  });
+
+  it('a refresh token alone is a session that can end', () => {
+    localStorage.setItem('refreshToken', 'r');
+    noteSessionEnded();
+    expect(sessionHasEnded()).toBe(true);
+    localStorage.clear();
+  });
+
+  it('a sign-out is not an ended session, not even by an answer that arrives after it', () => {
+    sessionStorage.setItem('accessToken', 'old');
+    noteSessionEnded();
+    forgetReturnPath();
+    expect(sessionHasEnded()).toBe(false);
+    noteSessionEnded();
+    expect(sessionHasEnded()).toBe(false);
   });
 
   it('with no path given, the page of the browser is the one remembered', () => {

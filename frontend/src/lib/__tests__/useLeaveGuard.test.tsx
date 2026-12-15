@@ -106,10 +106,14 @@ describe('useLeaveGuard (AC-107, BH-13: the left menu and a reload ask when some
     window.history.replaceState({ idx }, '', path);
     window.dispatchEvent(new PopStateEvent('popstate', { state: { idx } }));
   };
-  /** A router: it listens to the history from the start of the app, before any screen. */
+  /**
+   * A router: it listens to the history from the start of the app, before any screen. A browser calls the listeners of
+   * the window in the order they were added, whatever their phase (jsdom puts the capturing ones first), so the router
+   * here captures too: only a guard that was listening before it can keep a step from it.
+   */
   const router = vi.fn();
-  beforeAll(() => window.addEventListener('popstate', router));
-  afterAll(() => window.removeEventListener('popstate', router));
+  beforeAll(() => window.addEventListener('popstate', router, true));
+  afterAll(() => window.removeEventListener('popstate', router, true));
 
   it('the back button asks; answered no, the router never hears of it and the page is returned to', () => {
     window.history.replaceState({ idx: 3 }, '', '/so/e-1/edit');

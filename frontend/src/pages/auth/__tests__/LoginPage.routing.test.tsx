@@ -34,6 +34,8 @@ vi.mock('@/stores/auth.store', () => ({
 }));
 
 import LoginPage from '../LoginPage';
+import { errors as errorWords } from '@/locales/vi';
+import { noteSessionEnded, takeReturnPath } from '@/lib/returnPath';
 import { authStore } from '@/stores/auth.store';
 
 function renderLogin() {
@@ -127,5 +129,25 @@ describe('LoginPage — điều hướng sau đăng nhập (nối dây thật, k
     expect(err.textContent ?? '').toMatch(/không hỗ trợ|cập nhật/i);
     expect(navigateSpy).not.toHaveBeenCalled();
     expect(authStore.setTokens).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoginPage — the session that ended (AC-107, SDC-08-17)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    takeReturnPath();
+  });
+
+  it('says in words that the session has ended', () => {
+    sessionStorage.setItem('accessToken', 'expired');
+    noteSessionEnded();
+    renderLogin();
+    expect(screen.getByTestId('login-session-ended')).toHaveTextContent(errorWords.sessionExpired);
+  });
+
+  it('says nothing of it to somebody who just came to sign in', () => {
+    renderLogin();
+    expect(screen.queryByTestId('login-session-ended')).not.toBeInTheDocument();
   });
 });
