@@ -1,5 +1,6 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { IncidentStatus } from "@/shared/enums/generated";
 import { INCIDENT_VALID_TRANSITIONS } from "@/shared/enums/incident-transitions.generated";
@@ -38,6 +39,13 @@ const T = incidentStatus.transition;
 /** The statuses that end a suspension because the limitation has run out (L6.3). */
 const EXPIRY_STATUSES: readonly string[] = [IncidentStatus.TDC_HET_THOI_HIEU, IncidentStatus.TDC_HTH_KHONG_KT];
 
+/** What the status route answers with: the incident as it is after the change. */
+interface RestoredIncident {
+  id: string;
+  code: string;
+  status: string;
+}
+
 function getValidTransitions(currentStatus: string): string[] {
   const commandOnly = new Set(["DA_CHUYEN_VU_AN", "DA_NHAP_VU_KHAC"]);
   return (
@@ -67,10 +75,12 @@ export function StatusTransitionModalProvider({
   } | null>(null);
 
   const missingId = useId();
+  /** The incident a restoration has just put back: said until dismissed or another dialog is opened (L5.5). */
+  const [restored, setRestored] = useState<RestoredIncident | null>(null);
 
   const lifecycle = useModalLifecycle<
     StatusTransitionArgs,
-    { success: boolean },
+    { success: boolean; data?: RestoredIncident },
     {
       status: string;
       note?: string;
@@ -93,7 +103,10 @@ export function StatusTransitionModalProvider({
             }
           : payload,
       );
-      return (response.data as { success: boolean }) ?? { success: true };
+      const result = (response.data as { success: boolean; data?: RestoredIncident }) ?? { success: true };
+      // The older way of restoring (BR-31) ends the register entry too; the server answers with the incident as it is now.
+      if (payload.status === IncidentStatus.PHUC_HOI_NGUON_TIN && result.data) setRestored(result.data);
+      return result;
     },
     onSuccess: (_, args) => {
       args.onSuccess?.();
@@ -108,6 +121,7 @@ export function StatusTransitionModalProvider({
     setDecisionDate("");
     setCanCu("");
     setTransferUnit("");
+    setRestored(null);
   }, []);
 
   const open = useCallback(
@@ -412,6 +426,35 @@ export function StatusTransitionModalProvider({
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {restored && (
+        <div
+          role="status"
+          data-testid="transition-restored"
+          className="fixed bottom-4 right-4 z-[9999] flex max-w-md items-start gap-2 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 shadow-lg"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <div className="space-y-1">
+            <p className="font-medium">
+              {stayRegister.restore.done(
+                restored.code,
+                INCIDENT_STATUS_LABEL[restored.status as keyof typeof INCIDENT_STATUS_LABEL] ?? restored.status,
+              )}
+            </p>
+            <Link to={`/vu-viec/${encodeURIComponent(restored.id)}`} className="font-medium text-blue-700 hover:underline">
+              {stayRegister.restore.openRecord(restored.code)}
+            </Link>
+          </div>
+          <button
+            type="button"
+            data-testid="btn-dismiss-restored"
+            onClick={() => setRestored(null)}
+            className={`p-1 rounded hover:bg-white/40 ${A11Y_FOCUS_RING}`}
+            aria-label={stayRegister.restore.close}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
       {suspending && (

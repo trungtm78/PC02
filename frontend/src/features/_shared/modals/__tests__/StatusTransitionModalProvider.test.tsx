@@ -13,6 +13,7 @@ import { StatusTransitionModalProvider } from "../StatusTransitionModalProvider"
 import { useStatusTransitionModal } from "../StatusTransitionModalContext";
 import { stayRegister } from "@/locales/stayRegister.vi";
 import { incidentStatus } from "@/locales/incidentStatus.vi";
+import { INCIDENT_STATUS_LABEL } from "@/shared/enums/status-labels";
 
 // CatalogSelect (dùng trong modal) gọi useQuery → cần QueryClient (như app thật ở root).
 function renderWithQC(ui: ReactElement) {
@@ -361,6 +362,45 @@ describe("StatusTransitionModalProvider", () => {
     expect(notice).toHaveTextContent("Sổ tạm đình chỉ");
     chooseTarget("TDC_HET_THOI_HIEU");
     expect(screen.queryByTestId("transition-restore-notice")).not.toBeInTheDocument();
+  });
+
+  // The older way of restoring ends the same entry as the register's own dialog, so it says the same words (L5.5).
+  it("after a restoration says which status the incident returned to, with a link to it", async () => {
+    patchMock.mockResolvedValue({
+      data: {
+        success: true,
+        data: { id: "I1", code: "VV-2026-00007", status: "DANG_XAC_MINH" },
+        stayEntry: { id: "E1", code: "TDC-2026-00001" },
+      },
+    });
+    openOn("TAM_DINH_CHI");
+    chooseTarget("PHUC_HOI_NGUON_TIN");
+    fireEvent.change(screen.getByTestId("transition-decision-number"), { target: { value: "1/QĐ" } });
+    fireEvent.change(screen.getByTestId("transition-decision-date"), { target: { value: "2026-01-02" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-confirm-transition"));
+    });
+    const done = screen.getByTestId("transition-restored");
+    expect(done).toHaveAttribute("role", "status");
+    expect(done).toHaveTextContent(
+      stayRegister.restore.done("VV-2026-00007", INCIDENT_STATUS_LABEL.DANG_XAC_MINH),
+    );
+    expect(screen.getByRole("link", { name: stayRegister.restore.openRecord("VV-2026-00007") })).toHaveAttribute(
+      "href",
+      "/vu-viec/I1",
+    );
+    fireEvent.click(screen.getByTestId("btn-dismiss-restored"));
+    expect(screen.queryByTestId("transition-restored")).not.toBeInTheDocument();
+  });
+
+  it("says nothing of a restoration after any other change of status", async () => {
+    openOn("PHUC_HOI_NGUON_TIN");
+    chooseTarget("DA_CHUYEN_DON_VI");
+    fireEvent.change(screen.getByTestId("transition-transfer-unit"), { target: { value: "Đơn vị khác" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("btn-confirm-transition"));
+    });
+    expect(screen.queryByTestId("transition-restored")).not.toBeInTheDocument();
   });
 
   // The register records the expiry with the decision (L6.3, BR-12): the server answers 400 without its number and date,
