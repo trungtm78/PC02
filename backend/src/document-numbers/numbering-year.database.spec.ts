@@ -317,5 +317,40 @@ run(
       const [year, number] = before.split('-').map(Number);
       expect(await next('PETITION')).toBe(`${year}-${number + 1}`);
     });
+
+    it('a fresh installation (no template yet) gets 15/12; an existing one keeps what it has', async () => {
+      const fresh = sqlOf(
+        'prisma/migrations/20261216400000_numbering_year_fresh_install_default/migration.sql',
+      );
+      const value = async (client: {
+        query: (q: string) => Promise<{ rows: unknown[] }>;
+      }) =>
+        (
+          (
+            await client.query(
+              `SELECT value FROM system_settings WHERE key = '${KEY}'`,
+            )
+          ).rows[0] as { value: string }
+        ).value;
+
+      // This database has templates (the ones of this suite): a 01/01 stays 01/01, a rolled-back installation.
+      await setting('01/01');
+      await scratch.pg.query(fresh);
+      expect(await value(scratch.pg)).toBe('01/01');
+
+      // Inside a transaction that is rolled back: the state of a database whose migrations just ran, no template yet.
+      await scratch.pg.query('BEGIN');
+      try {
+        await scratch.pg.query('DELETE FROM document_number_templates');
+        await scratch.pg.query(fresh);
+        expect(await value(scratch.pg)).toBe('15/12');
+        await scratch.pg.query(fresh); // idempotent
+        expect(await value(scratch.pg)).toBe('15/12');
+      } finally {
+        await scratch.pg.query('ROLLBACK');
+      }
+      expect(await value(scratch.pg)).toBe('01/01');
+      await setting('15/12');
+    });
   },
 );
