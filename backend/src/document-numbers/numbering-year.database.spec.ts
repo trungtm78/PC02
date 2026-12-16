@@ -288,5 +288,34 @@ run(
       await scratch.pg.query(migration);
       expect(await value()).toBe('01/01');
     });
+
+    it('the cleanup migration takes the old key off the templates and leaves the setting and the numbers alone', async () => {
+      at(SIXTEENTH);
+      await setting('15/12');
+      await scratch.pg.query(
+        sqlOf('scripts/rollback/numbering-year-15-12-up.sql'),
+      ); // templates carry the key again
+      const before = await next('PETITION');
+      await scratch.pg.query(
+        sqlOf(
+          'prisma/migrations/20261216300000_drop_template_year_starts_on/migration.sql',
+        ),
+      );
+      await scratch.pg.query(
+        sqlOf(
+          'prisma/migrations/20261216300000_drop_template_year_starts_on/migration.sql',
+        ),
+      ); // idempotent
+      const left = await scratch.pg.query(
+        `SELECT count(*)::int AS n FROM document_number_templates WHERE "counterConfig"::jsonb ? 'yearStartsOn'`,
+      );
+      expect((left.rows[0] as { n: number }).n).toBe(0);
+      expect(
+        (await scratch.db.systemSetting.findUnique({ where: { key: KEY } }))
+          ?.value,
+      ).toBe('15/12');
+      const [year, number] = before.split('-').map(Number);
+      expect(await next('PETITION')).toBe(`${year}-${number + 1}`);
+    });
   },
 );

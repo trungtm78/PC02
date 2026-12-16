@@ -21,7 +21,7 @@ Năm đánh số của **mọi mã số** (14 loại số chứng từ và mã S
 - Máy chủ đọc mục này **ở mỗi lần cấp số**, không qua bộ nhớ đệm, nên đổi là có hiệu lực ngay ở số kế tiếp.
 - Không có dòng cài đặt, hoặc giá trị không đọc được, thì số theo năm dương lịch. Màn hình từ chối lưu giá trị sai.
 
-Khoá `counterConfig.yearStartsOn` do hotfix ghi trên từng mẫu **không còn được đọc**. Khoá được giữ lại một lần deploy, để mã cũ còn chạy giữa lúc migration và lúc khởi động lại vẫn cấp số 2027. Lần deploy sau sẽ xoá.
+Khoá `counterConfig.yearStartsOn` do hotfix ghi trên từng mẫu không còn được đọc. Khoá đã được giữ lại một lần deploy (#715), rồi xoá ở migration `20261216300000_drop_template_year_starts_on`.
 
 ## Kiểm tra (chỉ đọc)
 
