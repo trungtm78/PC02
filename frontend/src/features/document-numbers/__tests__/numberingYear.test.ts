@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { isValidYearStart, numberingYear, UNIT_YEAR_START } from '../numberingYear';
+import { isValidYearStart, numberingYear, parseYearStart } from '../numberingYear';
+
+const UNIT_YEAR_START = { month: 12, day: 15 };
 
 // Same cases as the server (`period-key.util.spec.ts`): the preview of the admin screen must agree with the number.
 describe('numberingYear', () => {
@@ -26,5 +28,15 @@ describe('isValidYearStart', () => {
     expect(isValidYearStart({ month: 2, day: 29 })).toBe(false);
     expect(isValidYearStart({ month: 4, day: 31 })).toBe(false);
     expect(isValidYearStart({ month: 13, day: 1 })).toBe(false);
+  });
+});
+
+describe('parseYearStart (the shared setting NAM_DANH_SO_BAT_DAU)', () => {
+  it('reads DD/MM and refuses a day some year has not', () => {
+    expect(parseYearStart('15/12')).toEqual({ month: 12, day: 15 });
+    expect(parseYearStart('1/1')).toEqual({ month: 1, day: 1 });
+    expect(parseYearStart('29/02')).toBeNull();
+    expect(parseYearStart('15-12')).toBeNull();
+    expect(parseYearStart(null)).toBeNull();
   });
 });

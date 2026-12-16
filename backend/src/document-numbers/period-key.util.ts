@@ -78,8 +78,8 @@ export interface YearStart {
 }
 
 /**
- * The day the unit's numbering year begins (owner's order, 16/12/2026). Document-number templates carry it in
- * `counterConfig.yearStartsOn` (so it can be taken away per template); the register codes (`TDC-`/`DC-`) read it here.
+ * The default of the setting `NAM_DANH_SO_BAT_DAU` (owner's order, 16/12/2026): what a fresh installation gets. The
+ * running system reads the setting (`numbering-year-setting.ts`), never this constant.
  */
 export const UNIT_NUMBERING_YEAR_STARTS_ON: YearStart = { month: 12, day: 15 };
 
@@ -118,14 +118,17 @@ export function numberingYear(
 
 /**
  * The key of the counter a template counts in at `date`. THE one place the period of a counter is decided: a yearly
- * counter counts in its numbering year (`yearStartsOn`), the other periods ignore the start day.
+ * counter counts in its numbering year, which begins on `yearStartsOn` (the setting `NAM_DANH_SO_BAT_DAU`, shared by
+ * every series); the other periods ignore the start day. A `yearStartsOn` left in a template's `counterConfig` by the
+ * hotfix of 16/12/2026 is NOT read: the setting is the one place.
  */
 export function counterPeriodKey(
-  config: { resetPeriod: ResetPeriod; yearStartsOn?: YearStart },
+  config: { resetPeriod: ResetPeriod },
   date: Date,
+  yearStartsOn: YearStart | undefined,
 ): string {
   if (config.resetPeriod === 'YEARLY')
-    return String(numberingYear(date, config.yearStartsOn));
+    return String(numberingYear(date, yearStartsOn));
   return computePeriodKey(config.resetPeriod, date);
 }
 

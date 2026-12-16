@@ -35,6 +35,8 @@ describe('Lựa chọn cấu hình kỳ thống kê', () => {
   it('mặc định là THÁNG HIỆN TẠI theo NGÀY TIẾP NHẬN — anh chốt', () => {
     expect(MAC_DINH_THEO_KHOA.THONG_KE_KY).toBe('THANG_HIEN_TAI');
     expect(MAC_DINH_THEO_KHOA.THONG_KE_TRUONG_NGAY).toBe('NGAY_TIEP_NHAN');
+    // "Trả về mặc định" of the day the numbering year begins: the server's default (NUMBERING_YEAR_START_DEFAULT).
+    expect(MAC_DINH_THEO_KHOA.NAM_DANH_SO_BAT_DAU).toBe('15/12');
   });
 
   it('mọi giá trị mặc định đều nằm trong danh sách lựa chọn', () => {

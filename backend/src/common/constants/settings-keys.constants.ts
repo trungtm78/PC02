@@ -90,6 +90,11 @@ export const SETTINGS_KEY = {
   KY_RA_SOAT_THANG: 'KY_RA_SOAT_THANG',
   NHAC_LAI_HET_THOI_HIEU_NGAY: 'NHAC_LAI_HET_THOI_HIEU_NGAY',
   HAN_HUY_PHUC_HOI_NGAY: 'HAN_HUY_PHUC_HOI_NGAY',
+
+  // 16/12/2026 — the day the numbering year of EVERY number begins, `DD/MM` (default 15/12; 01/01 = calendar year).
+  // Read by `document-numbers/numbering-year-setting.ts` for the 14 document-number series and the register codes.
+  // Numbers only: the statistics periods stay on the calendar (owner's decision, 16/12/2026).
+  NAM_DANH_SO_BAT_DAU: 'NAM_DANH_SO_BAT_DAU',
 } as const;
 
 export type SettingsKey = (typeof SETTINGS_KEY)[keyof typeof SETTINGS_KEY];

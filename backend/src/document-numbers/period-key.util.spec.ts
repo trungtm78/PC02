@@ -61,31 +61,44 @@ describe('numberingYear', () => {
 });
 
 describe('counterPeriodKey', () => {
-  it('a yearly counter with a start day takes the numbering year', () => {
-    expect(
-      counterPeriodKey(
-        { resetPeriod: 'YEARLY', yearStartsOn: { month: 12, day: 15 } },
-        new Date('2026-12-16T02:00:00Z'),
-      ),
-    ).toBe('2027');
-  });
-
-  it('a yearly counter without one keeps the calendar year', () => {
+  // The start day comes from the ONE setting `NAM_DANH_SO_BAT_DAU`, passed in; the template's own key is not read.
+  it('a yearly counter takes the numbering year of the start day it is given', () => {
     expect(
       counterPeriodKey(
         { resetPeriod: 'YEARLY' },
         new Date('2026-12-16T02:00:00Z'),
+        { month: 12, day: 15 },
       ),
+    ).toBe('2027');
+  });
+
+  it('without a start day it keeps the calendar year', () => {
+    expect(
+      counterPeriodKey(
+        { resetPeriod: 'YEARLY' },
+        new Date('2026-12-16T02:00:00Z'),
+        undefined,
+      ),
+    ).toBe('2026');
+  });
+
+  it('a yearStartsOn left on the template is not read: the setting decides', () => {
+    const template = {
+      resetPeriod: 'YEARLY' as const,
+      yearStartsOn: { month: 12, day: 15 },
+    };
+    expect(
+      counterPeriodKey(template, new Date('2026-12-16T02:00:00Z'), undefined),
     ).toBe('2026');
   });
 
   it('the start day means nothing to the other periods', () => {
     const at = new Date('2026-12-16T02:00:00Z');
     const yearStartsOn = { month: 12, day: 15 };
-    expect(counterPeriodKey({ resetPeriod: 'MONTHLY', yearStartsOn }, at)).toBe(
+    expect(counterPeriodKey({ resetPeriod: 'MONTHLY' }, at, yearStartsOn)).toBe(
       '2026-12',
     );
-    expect(counterPeriodKey({ resetPeriod: 'NEVER', yearStartsOn }, at)).toBe(
+    expect(counterPeriodKey({ resetPeriod: 'NEVER' }, at, yearStartsOn)).toBe(
       'global',
     );
   });

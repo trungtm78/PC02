@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import {
   Injectable,
   NotFoundException,
@@ -8,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { resolveSource } from './source-resolver';
 import { formatValue } from './formula-engine';
 import { counterPeriodKey } from './period-key.util';
+import { readNumberingYearStart } from './numbering-year-setting';
 import type {
   ResolutionContext,
   Segment,
@@ -48,7 +50,11 @@ export class DocumentNumbersService {
     const template = await this.findActiveTemplate(documentType);
     const config = template.counterConfig as unknown as CounterConfig;
     const now = new Date();
-    const periodKey = counterPeriodKey(config, now);
+    const periodKey = counterPeriodKey(
+      config,
+      now,
+      await readNumberingYearStart(this.prisma),
+    );
 
     const counter = await this.prisma.documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId: template.id, periodKey } },
@@ -151,7 +157,11 @@ export class DocumentNumbersService {
     // ONE instant for the period of the counter and for the date printed in the number: two clock reads around
     // midnight could count in one year and print the other.
     const now = new Date();
-    const periodKey = counterPeriodKey(config, now);
+    const periodKey = counterPeriodKey(
+      config,
+      now,
+      await readNumberingYearStart(this.prisma),
+    );
 
     // Pre-resolve FORMULA segments outside transaction (reduces lock hold time)
     const formulaValues = await this.preResolveFormulas(
@@ -163,7 +173,7 @@ export class DocumentNumbersService {
 
     let logId = '';
 
-    const number = await this.prisma.$transaction(async (tx: any) => {
+    const number = await this.prisma.$transaction(async (tx) => {
       // Cold-start upsert — insert counter row if not exists
       await tx.$executeRaw`
         INSERT INTO "document_number_counters" (id, "templateId", "periodKey", "currentValue", "updatedAt")
@@ -245,14 +255,18 @@ export class DocumentNumbersService {
   async commitWithTx(
     documentType: string,
     ctx: ResolutionContext,
-    tx: any,
+    tx: Prisma.TransactionClient,
     options: CommitOptions = {},
   ): Promise<CommitResult> {
     const template = await this.findActiveTemplate(documentType);
     const config = template.counterConfig as unknown as CounterConfig;
     // ONE instant for the period and for the printed date (see `commit`).
     const now = new Date();
-    const periodKey = counterPeriodKey(config, now);
+    const periodKey = counterPeriodKey(
+      config,
+      now,
+      await readNumberingYearStart(tx),
+    );
 
     const formulaValues = await this.preResolveFormulas(
       template.segments as unknown as Segment[],
@@ -365,7 +379,11 @@ export class DocumentNumbersService {
 
     const config = template.counterConfig as unknown as CounterConfig;
     const now = new Date();
-    const periodKey = counterPeriodKey(config, now);
+    const periodKey = counterPeriodKey(
+      config,
+      now,
+      await readNumberingYearStart(this.prisma),
+    );
 
     const counter = await this.prisma.documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId: template.id, periodKey } },
@@ -420,7 +438,11 @@ export class DocumentNumbersService {
       throw new NotFoundException(`Template not found: ${templateId}`);
 
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = counterPeriodKey(config, new Date());
+    const periodKey = counterPeriodKey(
+      config,
+      new Date(),
+      await readNumberingYearStart(this.prisma),
+    );
 
     await this.prisma.documentNumberCounter.update({
       where: { templateId_periodKey: { templateId, periodKey } },
@@ -442,7 +464,11 @@ export class DocumentNumbersService {
       throw new NotFoundException(`Template not found: ${templateId}`);
 
     const config = template.counterConfig as unknown as CounterConfig;
-    const periodKey = counterPeriodKey(config, new Date());
+    const periodKey = counterPeriodKey(
+      config,
+      new Date(),
+      await readNumberingYearStart(this.prisma),
+    );
 
     const counter = await this.prisma.documentNumberCounter.findUnique({
       where: { templateId_periodKey: { templateId, periodKey } },
@@ -471,7 +497,12 @@ export class DocumentNumbersService {
     // Cast required: segments/counterConfig are typed DTO classes, but Prisma stores them as Json.
     // TypeScript can't reconcile the two types; Prisma runtime ignores any unexpected extra fields.
     return this.prisma.documentNumberTemplate.create({
-      data: { ...(dto as any), createdById: userId },
+      data: {
+        ...(withoutYearStart(
+          dto,
+        ) as unknown as Prisma.DocumentNumberTemplateUncheckedCreateInput),
+        createdById: userId,
+      },
     });
   }
 
@@ -483,7 +514,9 @@ export class DocumentNumbersService {
     // Same Json column cast — see createTemplate comment above.
     return this.prisma.documentNumberTemplate.update({
       where: { id },
-      data: dto as any,
+      data: withoutYearStart(
+        dto,
+      ) as unknown as Prisma.DocumentNumberTemplateUncheckedUpdateInput,
     });
   }
 
@@ -496,13 +529,14 @@ export class DocumentNumbersService {
   }
 
   async getLogs(filter: GetLogsFilter) {
-    const where: any = {};
+    const where: Prisma.DocumentNumberLogWhereInput = {};
     if (filter.templateId) where.templateId = filter.templateId;
     if (filter.userId) where.userId = filter.userId;
     if (filter.fromDate || filter.toDate) {
-      where.createdAt = {};
-      if (filter.fromDate) where.createdAt.gte = filter.fromDate;
-      if (filter.toDate) where.createdAt.lte = filter.toDate;
+      where.createdAt = {
+        ...(filter.fromDate ? { gte: filter.fromDate } : {}),
+        ...(filter.toDate ? { lte: filter.toDate } : {}),
+      };
     }
 
     const [items, total] = await Promise.all([
@@ -535,7 +569,7 @@ export class DocumentNumbersService {
   private async preResolveFormulas(
     segments: Segment[],
     ctx: ResolutionContext,
-    prismaArg: any,
+    prismaArg: Prisma.TransactionClient | undefined,
     now: Date,
   ): Promise<Map<number, Date | string | number>> {
     const db = prismaArg ?? this.prisma;
@@ -564,7 +598,7 @@ export class DocumentNumbersService {
         const raw = formulaValues.get(i);
         if (raw === undefined) return '';
         // Only the clock prints the numbering year; a date read from a record keeps its own calendar year.
-        return formatValue(raw as any, seg.pattern ?? '', {
+        return formatValue(raw, seg.pattern ?? '', {
           numberingYear: seg.source === 'NOW' ? numberingYear : undefined,
         });
       }
@@ -600,6 +634,18 @@ export class DocumentNumbersService {
  * The year a yearly counter prints for the clock (`NOW` with YYYY/YY): the year of its period, so the number and
  * the counter never disagree (15/12/2026 counts in 2027 and prints 2027). Other periods print the calendar year.
  */
+/**
+ * The numbering year begins on the ONE setting `NAM_DANH_SO_BAT_DAU` (16/12/2026). A `yearStartsOn` a template still
+ * carries (from the hotfix of that day, or sent by a screen still cached in a browser) is accepted by the DTO and not
+ * stored, so no second place can say something else.
+ */
+function withoutYearStart<T extends { counterConfig?: object }>(dto: T): T {
+  if (!dto.counterConfig || !('yearStartsOn' in dto.counterConfig)) return dto;
+  const rest = { ...(dto.counterConfig as Record<string, unknown>) };
+  delete rest.yearStartsOn;
+  return { ...dto, counterConfig: rest };
+}
+
 function yearPrinted(
   config: CounterConfig,
   periodKey: string,

@@ -30,6 +30,11 @@ import {
   STAY_SETTINGS_TRANSACTION,
   saveStaySettings,
 } from '../stay-register/stay-limitation.service';
+import {
+  NUMBERING_YEAR_START_DEFAULT,
+  formatYearStart,
+  parseYearStart,
+} from '../document-numbers/numbering-year-setting';
 
 /**
  * Hard-guard: the 12 deadline rule keys are managed by DeadlineRulesService
@@ -195,6 +200,17 @@ export class SettingsService {
     }
 
     let normalizedValue = value;
+    // The day the numbering year of every number begins: a day of every year, stored as DD/MM. A value the number
+    // engine could not read would put every series back on the calendar year without a word, so it is refused.
+    if (key === SETTINGS_KEY.NAM_DANH_SO_BAT_DAU) {
+      const start = parseYearStart(value);
+      if (!start) {
+        throw new BadRequestException(
+          `Ngày bắt đầu năm đánh số phải có dạng ngày/tháng và có trong mọi năm (vd 15/12; 01/01 là theo năm dương lịch; không dùng 29/02). Đã nhập: '${String(value)}'`,
+        );
+      }
+      normalizedValue = formatYearStart(start);
+    }
     if (existing.unit === 'ngày' || existing.unit === 'lần') {
       const num = parseInt(value, 10);
       if (isNaN(num) || num < 0 || num > 365) {
@@ -282,6 +298,14 @@ export class SettingsService {
    */
   async seed() {
     const defaults = [
+      {
+        key: SETTINGS_KEY.NAM_DANH_SO_BAT_DAU,
+        value: NUMBERING_YEAR_START_DEFAULT,
+        label:
+          'Ngày bắt đầu năm đánh số chứng từ (ngày/tháng; 01/01 = năm dương lịch; chỉ áp cho mã số, không áp cho kỳ báo cáo)',
+        unit: null,
+        legalBasis: null,
+      },
       {
         key: SETTINGS_KEY.TWO_FA_ENABLED,
         value: 'false',

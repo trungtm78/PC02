@@ -17,12 +17,13 @@ import {
   type ResetPeriod,
   type YearStart,
 } from '../src/document-numbers/period-key.util';
+import { readNumberingYearStart } from '../src/document-numbers/numbering-year-setting';
 
 /**
- * The day the unit's numbering year begins (owner's order, 16/12/2026): a document made on 15/12/2026 or later carries
- * the number of 2027. Given to a template this seed CREATES; a template that exists keeps the `yearStartsOn` stored in
- * the database (set by migration 20261216100000_numbering_year_starts_15_12, or taken away by its rollback script),
- * because this seed runs on every deploy and would otherwise undo a rollback, or the migration, at the next deploy.
+ * 15/12, the day the hotfix of 16/12/2026 wrote into each template (`counterConfig.yearStartsOn`). Since the setting
+ * `NAM_DANH_SO_BAT_DAU` the running code reads only the setting; the key stays on the templates for one deploy so that
+ * the code still running between the migration and the restart keeps numbering in 2027, and this seed keeps it as
+ * stored (it rewrites the counterConfig of 7 series on every deploy). A template this seed creates gets no key.
  */
 export const NUMBERING_YEAR_STARTS_ON: YearStart = UNIT_NUMBERING_YEAR_STARTS_ON;
 
@@ -374,7 +375,7 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
         console.log(`  → Template "${spec.name}" (${spec.documentType}) already exists, skipping create`);
       }
     } else {
-      counterConfig = buildCounterConfig(spec, NUMBERING_YEAR_STARTS_ON);
+      counterConfig = buildCounterConfig(spec, undefined);
       const tpl = await (prisma as any).documentNumberTemplate.create({
         data: {
           name: spec.name,
@@ -396,8 +397,9 @@ export async function seedDocumentNumbers(prisma: PrismaClient): Promise<number>
     // Initialise the counter of the CURRENT period of the template (its numbering year) — only if none exists yet.
     // Before 16/12/2026 this used the UTC calendar year, which would open the wrong year's row near New Year.
     const periodKey = counterPeriodKey(
-      counterConfig as { resetPeriod: ResetPeriod; yearStartsOn?: YearStart },
+      counterConfig as { resetPeriod: ResetPeriod },
       new Date(),
+      await readNumberingYearStart(prisma),
     );
     const YEAR = Number(periodKey);
     const existingCounter = await (prisma as any).documentNumberCounter.findUnique({
