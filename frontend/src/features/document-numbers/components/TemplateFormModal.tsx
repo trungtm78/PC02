@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { SegmentBuilder } from './SegmentBuilder';
 import type { DocumentNumberTemplate, TemplateSegment, CounterConfig, CreateTemplateInput } from '../types';
 import { DOCUMENT_TYPES } from '@/shared/enums/document-types';
-import { isValidYearStart, numberingYear, UNIT_YEAR_START } from '../numberingYear';
+import { numberingYear, useNumberingYearStart } from '../numberingYear';
 
 const RESET_PERIOD_OPTIONS = [
   { value: 'YEARLY', label: 'Hàng năm' },
@@ -30,12 +31,7 @@ const DEFAULT_COUNTER_CONFIG: CounterConfig = {
   minValue: 1,
   maxValue: 99999,
   padding: 5,
-  // A template created now begins its numbering year on the unit's day, as the ones in use (migration of 16/12/2026).
-  yearStartsOn: UNIT_YEAR_START,
 };
-
-/** Absent means 1 January: what an existing template without the key does (the calendar year). */
-const CALENDAR_YEAR_START = { month: 1, day: 1 };
 
 interface Props {
   template: DocumentNumberTemplate | null;
@@ -59,12 +55,12 @@ export function TemplateFormModal({ template, onClose, onSave, isSaving }: Props
     template?.counterConfig ?? DEFAULT_COUNTER_CONFIG,
   );
 
-  const yearStart = counterConfig.yearStartsOn ?? CALENDAR_YEAR_START;
-  const yearStartInvalid = counterConfig.resetPeriod === 'YEARLY' && !isValidYearStart(yearStart);
+  // The day the numbering year begins is ONE setting for every number ("Cấu hình hệ thống"), not a field of the
+  // template: a `yearStartsOn` a template still carries from the hotfix of 16/12/2026 is not sent back.
+  const yearStart = useNumberingYearStart();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (yearStartInvalid) return;
 
     const data: CreateTemplateInput = {
       name: name.trim(),
@@ -73,7 +69,12 @@ export function TemplateFormModal({ template, onClose, onSave, isSaving }: Props
       inputMode,
       isActive,
       segments,
-      counterConfig,
+      counterConfig: {
+        resetPeriod: counterConfig.resetPeriod,
+        minValue: counterConfig.minValue,
+        maxValue: counterConfig.maxValue,
+        padding: counterConfig.padding,
+      },
     };
 
     await onSave(data, template?.id);
@@ -191,7 +192,7 @@ export function TemplateFormModal({ template, onClose, onSave, isSaving }: Props
               separator={separator}
               previewYear={
                 counterConfig.resetPeriod === 'YEARLY'
-                  ? numberingYear(new Date(), counterConfig.yearStartsOn)
+                  ? numberingYear(new Date(), yearStart.start)
                   : undefined
               }
             />
@@ -214,46 +215,18 @@ export function TemplateFormModal({ template, onClose, onSave, isSaving }: Props
                 </select>
               </div>
               {counterConfig.resetPeriod === 'YEARLY' && (
-                <div data-testid="year-start-field">
-                  <label className="block text-xs text-gray-500 mb-1">Năm đánh số bắt đầu từ ngày</label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      min={1}
-                      max={31}
-                      aria-label="Ngày bắt đầu năm đánh số"
-                      data-testid="year-start-day"
-                      className="w-16 px-2 py-1.5 text-sm border rounded"
-                      value={yearStart.day}
-                      aria-invalid={yearStartInvalid || undefined}
-                      onChange={(e) =>
-                        updateCounter({ yearStartsOn: { ...yearStart, day: parseInt(e.target.value) || 0 } })
-                      }
-                    />
-                    <span className="text-sm text-gray-500">/</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={12}
-                      aria-label="Tháng bắt đầu năm đánh số"
-                      data-testid="year-start-month"
-                      className="w-16 px-2 py-1.5 text-sm border rounded"
-                      value={yearStart.month}
-                      aria-invalid={yearStartInvalid || undefined}
-                      onChange={(e) =>
-                        updateCounter({ yearStartsOn: { ...yearStart, month: parseInt(e.target.value) || 0 } })
-                      }
-                    />
-                  </div>
-                  {yearStartInvalid ? (
-                    <p className="mt-1 text-xs text-red-600" data-testid="year-start-error">
-                      Ngày không có trong mọi năm (không dùng 29/02).
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-xs text-gray-500">
-                      Từ ngày này số đếm lại từ 1 và mang năm sau. 1/1 là theo năm dương lịch.
-                    </p>
-                  )}
+                <div data-testid="year-start-info">
+                  <p className="block text-xs text-gray-500 mb-1">Năm đánh số bắt đầu từ ngày</p>
+                  <p className="text-sm text-gray-800">
+                    {yearStart.value ?? 'theo năm dương lịch'}{' '}
+                    <Link
+                      to="/admin/settings"
+                      className="text-xs text-blue-600 hover:underline"
+                      data-testid="year-start-settings-link"
+                    >
+                      — đổi ở Cấu hình hệ thống (áp cho mọi loại số)
+                    </Link>
+                  </p>
                 </div>
               )}
               <div>
@@ -305,7 +278,7 @@ export function TemplateFormModal({ template, onClose, onSave, isSaving }: Props
             type="submit"
             form="template-form"
             className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
-            disabled={isSaving || yearStartInvalid}
+            disabled={isSaving}
           >
             {isSaving ? 'Đang lưu…' : isEdit ? 'Lưu thay đổi' : 'Tạo template'}
           </button>

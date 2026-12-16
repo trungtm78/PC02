@@ -1,13 +1,15 @@
 import type { Prisma, StayRegisterKind } from '@prisma/client';
+import { readNumberingYearStart } from '../document-numbers/numbering-year-setting';
 import {
   numberingYear,
-  UNIT_NUMBERING_YEAR_STARTS_ON,
+  type YearStart,
 } from '../document-numbers/period-key.util';
 
 /**
  * The code of a register entry (SPEC BR-25, K-07): `TDC-<year>-<5 digits>` for the suspension register and
  * `DC-<year>-<5 digits>` for the discontinuation register. The year is the NUMBERING year of the unit, which begins on
- * 15 December like every other number (owner's order, 16/12/2026): a decision of 20/12/2026 gives `TDC-2027-…`.
+ * the day the setting `NAM_DANH_SO_BAT_DAU` says, like every other number (15/12 by the owner's order, 16/12/2026):
+ * a decision of 20/12/2026 gives `TDC-2027-…`; with 01/01 it is the calendar year.
  *
  * The number comes from the register's OWN counter (`stay_code_counters`, one row per register and year), never from
  * the document-number engine and never from the entries that exist: a number given is not given again when its entry is
@@ -53,14 +55,19 @@ export function isSerializationConflict(error: unknown): boolean {
 }
 
 /**
- * The year the code carries: the numbering year (from 15 December) of the decision date, or of the day of creation on
+ * The year the code carries: the numbering year (from the setting's start day) of the decision date, or of the day of
+ * creation on
  * the Vietnam calendar when there is none. The decision column is date-only (midnight UTC of the day, 07:00 in
  * Vietnam), so reading it on the Vietnam calendar keeps its day.
  */
-function codeYear(decisionDate: Date | null | undefined, now: Date): number {
+function codeYear(
+  decisionDate: Date | null | undefined,
+  now: Date,
+  yearStartsOn: YearStart | undefined,
+): number {
   const day = decisionDate ?? now;
   if (Number.isNaN(day.getTime())) throw new Error('STAY_CODE_DATE_INVALID');
-  return numberingYear(day, UNIT_NUMBERING_YEAR_STARTS_ON);
+  return numberingYear(day, yearStartsOn);
 }
 
 /**
@@ -113,7 +120,7 @@ export async function nextStayCode(
   decisionDate: Date | null | undefined,
   now: Date = new Date(),
 ): Promise<string> {
-  const year = codeYear(decisionDate, now);
+  const year = codeYear(decisionDate, now, await readNumberingYearStart(tx));
   return codeOf(register, year, await takeNumbers(tx, register, year, 1));
 }
 
@@ -129,7 +136,8 @@ export async function nextStayCodes(
   decisionDates: ReadonlyArray<Date | null | undefined>,
   now: Date = new Date(),
 ): Promise<string[]> {
-  const years = decisionDates.map((date) => codeYear(date, now));
+  const yearStartsOn = await readNumberingYearStart(tx);
+  const years = decisionDates.map((date) => codeYear(date, now, yearStartsOn));
   const wanted = new Map<number, number>();
   for (const year of years) wanted.set(year, (wanted.get(year) ?? 0) + 1);
   // Years in ascending order: two groups at the same moment meet the counter rows in the same order.

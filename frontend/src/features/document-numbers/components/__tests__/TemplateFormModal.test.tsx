@@ -1,9 +1,32 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { ReactElement } from 'react';
+import { api } from '@/lib/api';
 import type { DocumentNumberTemplate } from '../../types';
 import { TemplateFormModal } from '../TemplateFormModal';
 
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
+
 const noop = vi.fn().mockResolvedValue(undefined);
+
+/** The modal reads the shared setting through react-query and links to the settings screen. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const settingIs = (value: string | null) =>
+  vi.mocked(api.get).mockResolvedValue({
+    data: { data: value === null ? [] : [{ key: 'NAM_DANH_SO_BAT_DAU', value }] },
+  } as never);
+
+beforeEach(() => settingIs('15/12'));
 
 describe('TemplateFormModal', () => {
   it('does not offer a custom documentType option', () => {
@@ -38,8 +61,8 @@ describe('TemplateFormModal', () => {
 });
 
 
-// The numbering year of the unit begins on 15/12 (hotfix 16/12/2026). The field is the way to change it from the
-// screen, and setting 1/1 is the way back to the calendar year without a deploy.
+// The day the numbering year begins is ONE setting for every number (16/12/2026): the template form shows it, links to
+// "Cấu hình hệ thống", and never sends a start day of its own.
 const yearlyPetition = (counterConfig: DocumentNumberTemplate['counterConfig']): DocumentNumberTemplate => ({
   id: 't1',
   name: 'Số tiếp nhận đơn thư',
@@ -55,14 +78,21 @@ const yearlyPetition = (counterConfig: DocumentNumberTemplate['counterConfig']):
 });
 const BASE = { resetPeriod: 'YEARLY' as const, minValue: 1, maxValue: 99999, padding: 1 };
 
-describe('TemplateFormModal: the day the numbering year begins', () => {
-  it('a new yearly template starts on 15/12', () => {
+describe('TemplateFormModal: the day the numbering year begins is the shared setting', () => {
+  it('shows the setting and links to the settings screen; there is no field to type it', async () => {
     render(<TemplateFormModal template={null} onClose={noop} onSave={noop} isSaving={false} />);
-    expect(screen.getByTestId('year-start-day')).toHaveValue(15);
-    expect(screen.getByTestId('year-start-month')).toHaveValue(12);
+    expect(await screen.findByText(/15\/12/)).toBeInTheDocument();
+    expect(screen.getByTestId('year-start-settings-link')).toHaveAttribute('href', '/admin/settings');
+    expect(screen.queryByTestId('year-start-day')).toBeNull();
   });
 
-  it('a template that has the key shows it, and saving untouched sends it back as it was', async () => {
+  it('without the setting it says the calendar year', async () => {
+    settingIs(null);
+    render(<TemplateFormModal template={null} onClose={noop} onSave={noop} isSaving={false} />);
+    expect(await screen.findByText(/theo năm dương lịch/)).toBeInTheDocument();
+  });
+
+  it('a template that still carries yearStartsOn is saved without it', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(
       <TemplateFormModal
@@ -72,52 +102,14 @@ describe('TemplateFormModal: the day the numbering year begins', () => {
         isSaving={false}
       />,
     );
-    expect(screen.getByTestId('year-start-day')).toHaveValue(15);
     fireEvent.submit(document.getElementById('template-form')!);
     await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
-    expect(onSave.mock.calls[0][0].counterConfig.yearStartsOn).toEqual({ month: 12, day: 15 });
+    expect(onSave.mock.calls[0][0].counterConfig).toEqual(BASE);
   });
 
-  it('a template without the key shows 1/1 and saving untouched does not add one', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(<TemplateFormModal template={yearlyPetition(BASE)} onClose={noop} onSave={onSave} isSaving={false} />);
-    expect(screen.getByTestId('year-start-day')).toHaveValue(1);
-    expect(screen.getByTestId('year-start-month')).toHaveValue(1);
-    fireEvent.submit(document.getElementById('template-form')!);
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
-    expect(onSave.mock.calls[0][0].counterConfig.yearStartsOn).toBeUndefined();
-  });
-
-  it('setting 1/1 is saved (the way back to the calendar year)', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
-      <TemplateFormModal
-        template={yearlyPetition({ ...BASE, yearStartsOn: { month: 12, day: 15 } })}
-        onClose={noop}
-        onSave={onSave}
-        isSaving={false}
-      />,
-    );
-    fireEvent.change(screen.getByTestId('year-start-day'), { target: { value: '1' } });
-    fireEvent.change(screen.getByTestId('year-start-month'), { target: { value: '1' } });
-    fireEvent.submit(document.getElementById('template-form')!);
-    await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
-    expect(onSave.mock.calls[0][0].counterConfig.yearStartsOn).toEqual({ month: 1, day: 1 });
-  });
-
-  it('29/02 is refused before anything is sent', () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(<TemplateFormModal template={null} onClose={noop} onSave={onSave} isSaving={false} />);
-    fireEvent.change(screen.getByTestId('year-start-day'), { target: { value: '29' } });
-    fireEvent.change(screen.getByTestId('year-start-month'), { target: { value: '2' } });
-    expect(screen.getByTestId('year-start-error')).toBeInTheDocument();
-    fireEvent.submit(document.getElementById('template-form')!);
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  it('only a yearly counter has the field', () => {
+  it('only a yearly counter shows it', () => {
     render(<TemplateFormModal template={null} onClose={noop} onSave={noop} isSaving={false} />);
     fireEvent.change(screen.getByDisplayValue('Hàng năm'), { target: { value: 'MONTHLY' } });
-    expect(screen.queryByTestId('year-start-field')).toBeNull();
+    expect(screen.queryByTestId('year-start-info')).toBeNull();
   });
 });

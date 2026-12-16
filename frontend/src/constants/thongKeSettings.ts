@@ -51,6 +51,8 @@ export const MAC_DINH_THEO_KHOA: Record<string, string> = {
   THONG_KE_TU_NGAY: '',
   THONG_KE_DEN_NGAY: '',
   ...MAC_DINH_GIAO_DIEN,
+  // Ngày bắt đầu năm đánh số của MỌI mã số (16/12/2026); khớp `NUMBERING_YEAR_START_DEFAULT` ở máy chủ.
+  NAM_DANH_SO_BAT_DAU: '15/12',
 };
 
 /** Nhãn kỳ để hiện trên thanh thẻ số, vd "Tháng 8/2026". */
@@ -87,6 +89,8 @@ export const THU_TU_HIEN_THI: readonly string[] = [
   'THONG_KE_TRUONG_NGAY',
   // Nhóm "Hành vi danh sách": nằm sau kỳ thống kê, theo thứ tự màn trên thanh menu.
   ...KHOA_BAM_DONG,
+  // Mã số: ngày bắt đầu năm đánh số (chỉ áp cho mã số, không áp cho kỳ thống kê ở trên).
+  'NAM_DANH_SO_BAT_DAU',
 ] as const;
 
 /** Khoá nào dùng ô CHỌN NGÀY thay vì ô gõ chữ. */

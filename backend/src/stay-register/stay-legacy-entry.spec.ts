@@ -36,6 +36,8 @@ describe('openLegacySuspensionIfMissing when the insert fails', () => {
       },
       incidentStatusHistory: { findFirst: jest.fn().mockResolvedValue(null) },
       stayEntryChange: { create: jest.fn() },
+      // The start day of the numbering year (`NAM_DANH_SO_BAT_DAU`): no row, the calendar year.
+      systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       // The code counter's statement; then the savepoint commands of the opener.
       $queryRawUnsafe: jest.fn().mockResolvedValue([{ lastNumber: 1 }]),
       $queryRaw: jest.fn().mockResolvedValue([{ lastNumber: 1 }]),

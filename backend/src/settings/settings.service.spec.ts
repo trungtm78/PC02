@@ -194,6 +194,46 @@ describe('SettingsService', () => {
     });
   });
 
+  // The day the numbering year of every number begins (16/12/2026). A value the number engine cannot read would put
+  // every series back on the calendar year without a word, so it is refused at the save.
+  describe('updateValue (NAM_DANH_SO_BAT_DAU)', () => {
+    const existing = () => makeSetting('NAM_DANH_SO_BAT_DAU', '15/12', null);
+
+    it('stores a day of every year as DD/MM, and audits the change', async () => {
+      mockPrisma.systemSetting.findUnique.mockResolvedValue(existing());
+      mockPrisma.systemSetting.update.mockResolvedValue({
+        ...existing(),
+        value: '01/01',
+      });
+      const result = await service.updateValue(
+        'NAM_DANH_SO_BAT_DAU',
+        '1/1',
+        'admin-1',
+      );
+      expect(result.success).toBe(true);
+      expect(mockPrisma.systemSetting.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { value: '01/01' } }),
+      );
+      expect(mockAudit.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'SETTING_UPDATED',
+          subjectId: 'NAM_DANH_SO_BAT_DAU',
+        }),
+      );
+    });
+
+    it.each(['29/02', '31/04', '15-12', 'abc', ''])(
+      'refuses %s with a 400 and stores nothing',
+      async (value) => {
+        mockPrisma.systemSetting.findUnique.mockResolvedValue(existing());
+        await expect(
+          service.updateValue('NAM_DANH_SO_BAT_DAU', value),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(mockPrisma.systemSetting.update).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('updateValue (settings of the stay registers, AC-55)', () => {
     const YEARS = 'NAM_THOI_HIEU_IT_NGHIEM_TRONG';
     const GREEN = 'CANH_BAO_THOI_HIEU_XANH_THANG';

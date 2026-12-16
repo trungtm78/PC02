@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { DocumentNumbersService } from './document-numbers.service';
 import { PrismaService } from '../prisma/prisma.service';
+import type { Prisma } from '@prisma/client';
 import type { ResolutionContext } from './types';
+import type { CreateTemplateDto } from './dto/create-template.dto';
+import type { UpdateTemplateDto } from './dto/update-template.dto';
 
 const TEMPLATE_ID = 'tpl-001';
 const USER_ID = 'user-001';
@@ -35,6 +38,7 @@ const mockPrisma = {
     update: jest.fn(),
     delete: jest.fn(),
   },
+  systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
   documentNumberCounter: {
     findUnique: jest.fn(),
     update: jest.fn(),
@@ -52,7 +56,10 @@ const mockPrisma = {
   $queryRaw: jest.fn(),
   // v0.66.2 defensive drift check uses queryRawUnsafe.
   $queryRawUnsafe: jest.fn().mockResolvedValue([{ max_suffix: 0 }]),
-} as any;
+};
+
+/** A hand-made transaction double, given where the service takes the Prisma transaction type. */
+const asTx = (tx: object) => tx as unknown as Prisma.TransactionClient;
 
 const ctx: ResolutionContext = {
   userId: USER_ID,
@@ -76,7 +83,9 @@ describe('DocumentNumbersService', () => {
 
   describe('draft()', () => {
     it('returns preview number without acquiring lock', async () => {
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
         currentValue: 5,
       });
@@ -90,7 +99,9 @@ describe('DocumentNumbersService', () => {
     });
 
     it('returns next = 1 when no counter exists yet (cold start)', async () => {
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue(null);
       mockPrisma.documentNumberLog.create.mockResolvedValue({ id: 'log-001' });
 
@@ -108,10 +119,12 @@ describe('DocumentNumbersService', () => {
 
   describe('commit()', () => {
     it('runs inside a transaction with FOR UPDATE lock', async () => {
-      mockPrisma.$transaction.mockImplementation(async (fn: any) =>
-        fn(mockPrisma),
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma),
       );
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.$executeRaw.mockResolvedValue(1);
       mockPrisma.$queryRaw.mockResolvedValue([{ id: 'counter-001' }]);
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
@@ -134,10 +147,12 @@ describe('DocumentNumbersService', () => {
     });
 
     it('returns changed=true when final number differs from draft preview', async () => {
-      mockPrisma.$transaction.mockImplementation(async (fn: any) =>
-        fn(mockPrisma),
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma),
       );
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.$executeRaw.mockResolvedValue(1);
       mockPrisma.$queryRaw.mockResolvedValue([{ id: 'counter-001' }]);
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
@@ -148,7 +163,9 @@ describe('DocumentNumbersService', () => {
       });
       mockPrisma.documentNumberLog.create.mockResolvedValue({ id: 'log-002' });
 
-      const result = await service.commit('INCIDENT', ctx, { draftPreview: 'VV-2026-00005' });
+      const result = await service.commit('INCIDENT', ctx, {
+        draftPreview: 'VV-2026-00005',
+      });
       expect(result.changed).toBe(true);
     });
 
@@ -156,10 +173,12 @@ describe('DocumentNumbersService', () => {
       const year = new Date().getUTCFullYear();
       const expectedNumber = `VV-${year}-00006`;
 
-      mockPrisma.$transaction.mockImplementation(async (fn: any) =>
-        fn(mockPrisma),
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma),
       );
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.$executeRaw.mockResolvedValue(1);
       mockPrisma.$queryRaw.mockResolvedValue([{ id: 'counter-001' }]);
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
@@ -187,10 +206,12 @@ describe('DocumentNumbersService', () => {
         },
       };
 
-      mockPrisma.$transaction.mockImplementation(async (fn: any) =>
-        fn(mockPrisma),
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma),
       );
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(cappedTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        cappedTemplate,
+      );
       mockPrisma.$executeRaw.mockResolvedValue(1);
       mockPrisma.$queryRaw.mockResolvedValue([{ id: 'counter-001' }]);
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
@@ -205,20 +226,35 @@ describe('DocumentNumbersService', () => {
     it('wraps counter back to minValue when resetPeriod is MAX_NUMBER', async () => {
       const wrapTemplate = {
         ...mockTemplate,
-        counterConfig: { resetPeriod: 'MAX_NUMBER', minValue: 1, maxValue: 5, padding: 5 },
+        counterConfig: {
+          resetPeriod: 'MAX_NUMBER',
+          minValue: 1,
+          maxValue: 5,
+          padding: 5,
+        },
       };
-      mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(mockPrisma));
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(wrapTemplate);
+      mockPrisma.$transaction.mockImplementation(
+        (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma),
+      );
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        wrapTemplate,
+      );
       mockPrisma.$executeRaw.mockResolvedValue(1);
       mockPrisma.$queryRaw.mockResolvedValue([{ id: 'counter-001' }]);
-      mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({ currentValue: 5 });
-      mockPrisma.documentNumberCounter.update.mockResolvedValue({ currentValue: 1 });
+      mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
+        currentValue: 5,
+      });
+      mockPrisma.documentNumberCounter.update.mockResolvedValue({
+        currentValue: 1,
+      });
       mockPrisma.documentNumberLog.create.mockResolvedValue({ id: 'log-wrap' });
 
       const result = await service.commit('INCIDENT', ctx);
 
       expect(mockPrisma.documentNumberCounter.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ currentValue: 1 }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ currentValue: 1 }) as unknown,
+        }),
       );
       expect(result.number).toMatch(/^VV-\d{4}-00001$/);
     });
@@ -226,7 +262,9 @@ describe('DocumentNumbersService', () => {
 
   describe('preview()', () => {
     it('returns preview number without creating a log entry', async () => {
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.documentNumberCounter.findUnique.mockResolvedValue({
         currentValue: 10,
       });
@@ -256,6 +294,7 @@ describe('DocumentNumbersService', () => {
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'counter-001' }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 5 }),
           update: jest.fn().mockResolvedValue({ currentValue: 6 }),
@@ -264,9 +303,11 @@ describe('DocumentNumbersService', () => {
           create: jest.fn().mockResolvedValue({ id: 'log-tx-001' }),
         },
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
 
-      const result = await service.commitWithTx('INCIDENT', ctx, mockTx);
+      const result = await service.commitWithTx('INCIDENT', ctx, asTx(mockTx));
 
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
       expect(mockTx.$executeRaw).toHaveBeenCalledTimes(1);
@@ -280,6 +321,7 @@ describe('DocumentNumbersService', () => {
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'counter-001' }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 2 }),
           update: jest.fn().mockResolvedValue({ currentValue: 3 }),
@@ -288,13 +330,17 @@ describe('DocumentNumbersService', () => {
           create: jest.fn().mockResolvedValue({ id: 'log-tx-002' }),
         },
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
 
-      await service.commitWithTx('INCIDENT', ctx, mockTx, { documentId: 'doc-abc' });
+      await service.commitWithTx('INCIDENT', ctx, asTx(mockTx), {
+        documentId: 'doc-abc',
+      });
 
       expect(mockTx.documentNumberLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ documentId: 'doc-abc' }),
+          data: expect.objectContaining({ documentId: 'doc-abc' }) as unknown,
         }),
       );
     });
@@ -308,6 +354,7 @@ describe('DocumentNumbersService', () => {
           .fn()
           .mockResolvedValueOnce([{ id: 'counter-001' }])
           .mockResolvedValueOnce([{ max_suffix: 5 }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 5 }),
           update: jest.fn().mockResolvedValue({ currentValue: 42 }),
@@ -316,21 +363,25 @@ describe('DocumentNumbersService', () => {
           create: jest.fn().mockResolvedValue({ id: 'log-manual' }),
         },
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
 
-      const result = await service.commitWithTx('INCIDENT', ctx, mockTx, {
+      const result = await service.commitWithTx('INCIDENT', ctx, asTx(mockTx), {
         suppliedNumber,
       });
 
       expect(result.number).toBe(suppliedNumber);
       expect(mockTx.documentNumberCounter.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ currentValue: 42 }),
+          data: expect.objectContaining({ currentValue: 42 }) as unknown,
         }),
       );
       expect(mockTx.documentNumberLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ generatedNumber: suppliedNumber }),
+          data: expect.objectContaining({
+            generatedNumber: suppliedNumber,
+          }) as unknown,
         }),
       );
     });
@@ -339,6 +390,7 @@ describe('DocumentNumbersService', () => {
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'counter-001' }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 99 }),
           update: jest.fn().mockResolvedValue({ currentValue: 100 }),
@@ -347,9 +399,11 @@ describe('DocumentNumbersService', () => {
           create: jest.fn().mockResolvedValue({ id: 'log-tx-003' }),
         },
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
 
-      const result = await service.commitWithTx('INCIDENT', ctx, mockTx, {
+      const result = await service.commitWithTx('INCIDENT', ctx, asTx(mockTx), {
         draftPreview: 'VV-2026-00005',
       });
       expect(result.changed).toBe(true);
@@ -358,59 +412,86 @@ describe('DocumentNumbersService', () => {
     it('throws when counter exceeds maxValue and resetPeriod is not MAX_NUMBER', async () => {
       const cappedTemplate = {
         ...mockTemplate,
-        counterConfig: { resetPeriod: 'YEARLY', minValue: 1, maxValue: 5, padding: 5 },
+        counterConfig: {
+          resetPeriod: 'YEARLY',
+          minValue: 1,
+          maxValue: 5,
+          padding: 5,
+        },
       };
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'counter-001' }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 5 }),
           update: jest.fn(),
         },
         documentNumberLog: { create: jest.fn() },
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(cappedTemplate);
-
-      await expect(service.commitWithTx('INCIDENT', ctx, mockTx)).rejects.toThrow(
-        'Đã hết số trong kỳ này',
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        cappedTemplate,
       );
+
+      await expect(
+        service.commitWithTx('INCIDENT', ctx, asTx(mockTx)),
+      ).rejects.toThrow('Đã hết số trong kỳ này');
     });
 
     it('wraps counter back to minValue when resetPeriod is MAX_NUMBER', async () => {
       const wrapTemplate = {
         ...mockTemplate,
-        counterConfig: { resetPeriod: 'MAX_NUMBER', minValue: 1, maxValue: 5, padding: 5 },
+        counterConfig: {
+          resetPeriod: 'MAX_NUMBER',
+          minValue: 1,
+          maxValue: 5,
+          padding: 5,
+        },
       };
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest.fn().mockResolvedValue([{ id: 'counter-001' }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 5 }),
           update: jest.fn().mockResolvedValue({ currentValue: 1 }),
         },
-        documentNumberLog: { create: jest.fn().mockResolvedValue({ id: 'log-wrap-tx' }) },
+        documentNumberLog: {
+          create: jest.fn().mockResolvedValue({ id: 'log-wrap-tx' }),
+        },
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(wrapTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        wrapTemplate,
+      );
 
-      const result = await service.commitWithTx('INCIDENT', ctx, mockTx);
+      const result = await service.commitWithTx('INCIDENT', ctx, asTx(mockTx));
 
       expect(mockTx.documentNumberCounter.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ currentValue: 1 }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ currentValue: 1 }) as unknown,
+        }),
       );
       expect(result.number).toMatch(/^VV-\d{4}-00001$/);
     });
 
     it('throws NotFoundException when no active template found', async () => {
       mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(null);
-      const mockTx = { $executeRaw: jest.fn(), $queryRaw: jest.fn(), documentNumberCounter: {}, documentNumberLog: {} };
+      const mockTx = {
+        $executeRaw: jest.fn(),
+        $queryRaw: jest.fn(),
+        documentNumberCounter: {},
+        documentNumberLog: {},
+      };
 
-      await expect(service.commitWithTx('INCIDENT', ctx, mockTx)).rejects.toThrow(
-        'No active template for documentType: INCIDENT',
-      );
+      await expect(
+        service.commitWithTx('INCIDENT', ctx, asTx(mockTx)),
+      ).rejects.toThrow('No active template for documentType: INCIDENT');
     });
 
     it('v0.66.2 drift fix: bumps nextValue past DB max when counter is behind', async () => {
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest
@@ -419,6 +500,7 @@ describe('DocumentNumbersService', () => {
           .mockResolvedValueOnce([{ id: 'counter-001' }])
           // 2nd call: drift check returns 145 (DB ahead)
           .mockResolvedValueOnce([{ max_suffix: 145 }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 124 }),
           update: jest.fn().mockResolvedValue({ currentValue: 146 }),
@@ -428,11 +510,13 @@ describe('DocumentNumbersService', () => {
         },
       };
 
-      const result = await service.commitWithTx('INCIDENT', ctx, mockTx);
+      const result = await service.commitWithTx('INCIDENT', ctx, asTx(mockTx));
 
       // Counter should be bumped to 146 (DB max 145 + 1), not 125 (counter 124 + 1).
       expect(mockTx.documentNumberCounter.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ currentValue: 146 }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ currentValue: 146 }) as unknown,
+        }),
       );
       expect(result.number).toMatch(/^VV-\d{4}-00146$/);
     });
@@ -447,7 +531,9 @@ describe('DocumentNumbersService', () => {
           { type: 'COUNTER' },
         ],
       };
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(petitionTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        petitionTemplate,
+      );
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
         $queryRaw: jest
@@ -456,6 +542,7 @@ describe('DocumentNumbersService', () => {
           .mockResolvedValueOnce([{ id: 'counter-001' }])
           // 2nd call: petition drift check (stt FROM petitions) returns 199
           .mockResolvedValueOnce([{ max_suffix: 199 }]),
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         documentNumberCounter: {
           findUnique: jest.fn().mockResolvedValue({ currentValue: 0 }),
           update: jest.fn().mockResolvedValue({ currentValue: 200 }),
@@ -465,11 +552,13 @@ describe('DocumentNumbersService', () => {
         },
       };
 
-      const result = await service.commitWithTx('PETITION', ctx, mockTx);
+      const result = await service.commitWithTx('PETITION', ctx, asTx(mockTx));
 
       // Counter phải được bump tới 200 (DB max 199 + 1), không phải 1 (counter 0 + 1)
       expect(mockTx.documentNumberCounter.update).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ currentValue: 200 }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ currentValue: 200 }) as unknown,
+        }),
       );
       expect(result.number).toMatch(/^DT-\d{4}-00200$/);
     });
@@ -491,7 +580,9 @@ describe('DocumentNumbersService', () => {
       /** So khớp LIKE của SQL, đủ dùng cho `%`: đây là thứ Postgres sẽ làm với mẫu ấy. */
       function likeMatches(pattern: string, value: string): boolean {
         const rx = new RegExp(
-          '^' + pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$',
+          '^' +
+            pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') +
+            '$',
         );
         return rx.test(value);
       }
@@ -511,13 +602,16 @@ describe('DocumentNumbersService', () => {
         const mockTx = {
           $executeRaw: jest.fn().mockResolvedValue(1),
           $queryRaw: queryRaw,
+          systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
           documentNumberCounter: {
             findUnique: jest.fn().mockResolvedValue({ currentValue: 0 }),
             update: jest.fn().mockResolvedValue({ currentValue: 1 }),
           },
-          documentNumberLog: { create: jest.fn().mockResolvedValue({ id: 'log-1' }) },
+          documentNumberLog: {
+            create: jest.fn().mockResolvedValue({ id: 'log-1' }),
+          },
         };
-        await service.commitWithTx(documentType, ctx, mockTx);
+        await service.commitWithTx(documentType, ctx, asTx(mockTx));
         // Lần gọi thứ 2 là truy vấn dò lệch; bỏ phần tử đầu (mảng chuỗi của tagged template).
         const [, ...params] = queryRaw.mock.calls[1] as unknown[];
         return params.filter((p): p is string => typeof p === 'string');
@@ -531,9 +625,7 @@ describe('DocumentNumbersService', () => {
           const mauTim = await layMauTim(documentType);
           const maHienHanh = `${nam}-9895`;
           expect(mauTim.length).toBeGreaterThan(0);
-          expect(
-            mauTim.some((m) => likeMatches(m, maHienHanh)),
-          ).toBe(true);
+          expect(mauTim.some((m) => likeMatches(m, maHienHanh))).toBe(true);
         },
       );
 
@@ -549,14 +641,18 @@ describe('DocumentNumbersService', () => {
       it('KHÔNG khớp mã của kỳ khác — lưới không được lấy max của năm khác', async () => {
         const mauTim = await layMauTim('PETITION');
         const namKhac = (Number(nam) - 1).toString();
-        expect(mauTim.some((m) => likeMatches(m, `${namKhac}-9999`))).toBe(false);
+        expect(mauTim.some((m) => likeMatches(m, `${namKhac}-9999`))).toBe(
+          false,
+        );
       });
     });
   });
 
   describe('getTemplates()', () => {
     it('returns all templates ordered by creation date descending', async () => {
-      mockPrisma.documentNumberTemplate.findMany.mockResolvedValue([mockTemplate]);
+      mockPrisma.documentNumberTemplate.findMany.mockResolvedValue([
+        mockTemplate,
+      ]);
 
       const result = await service.getTemplates();
 
@@ -578,24 +674,31 @@ describe('DocumentNumbersService', () => {
       const created = { id: 'new-tpl', ...dto, createdById: USER_ID };
       mockPrisma.documentNumberTemplate.create.mockResolvedValue(created);
 
-      const result = await service.createTemplate(dto as any, USER_ID);
+      const result = await service.createTemplate(
+        dto as CreateTemplateDto,
+        USER_ID,
+      );
 
       expect(result.id).toBe('new-tpl');
       expect(mockPrisma.documentNumberTemplate.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({ createdById: USER_ID }),
+        data: expect.objectContaining({ createdById: USER_ID }) as unknown,
       });
     });
   });
 
   describe('updateTemplate()', () => {
     it('updates template fields by id', async () => {
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.documentNumberTemplate.update.mockResolvedValue({
         ...mockTemplate,
         name: 'Updated',
       });
 
-      const result = await service.updateTemplate(TEMPLATE_ID, { name: 'Updated' } as any);
+      const result = await service.updateTemplate(TEMPLATE_ID, {
+        name: 'Updated',
+      } as UpdateTemplateDto);
 
       expect(result.name).toBe('Updated');
       expect(mockPrisma.documentNumberTemplate.update).toHaveBeenCalledWith({
@@ -607,15 +710,17 @@ describe('DocumentNumbersService', () => {
     it('throws NotFoundException when template does not exist', async () => {
       mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(null);
 
-      await expect(service.updateTemplate('no-such-id', {} as any)).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        service.updateTemplate('no-such-id', {} as UpdateTemplateDto),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('deleteTemplate()', () => {
     it('deletes template by id', async () => {
-      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(mockTemplate);
+      mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(
+        mockTemplate,
+      );
       mockPrisma.documentNumberTemplate.delete.mockResolvedValue(mockTemplate);
 
       await service.deleteTemplate(TEMPLATE_ID);
@@ -628,7 +733,9 @@ describe('DocumentNumbersService', () => {
     it('throws NotFoundException when template does not exist', async () => {
       mockPrisma.documentNumberTemplate.findFirst.mockResolvedValue(null);
 
-      await expect(service.deleteTemplate('no-such-id')).rejects.toThrow(NotFoundException);
+      await expect(service.deleteTemplate('no-such-id')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -653,7 +760,9 @@ describe('DocumentNumbersService', () => {
 
       expect(mockPrisma.documentNumberLog.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ templateId: TEMPLATE_ID }),
+          where: expect.objectContaining({
+            templateId: TEMPLATE_ID,
+          }) as unknown,
         }),
       );
     });
@@ -664,13 +773,18 @@ describe('DocumentNumbersService', () => {
       mockPrisma.documentNumberLog.findMany.mockResolvedValue([]);
       mockPrisma.documentNumberLog.count.mockResolvedValue(0);
 
-      await service.getLogs({ fromDate: from, toDate: to, page: 1, pageSize: 20 });
+      await service.getLogs({
+        fromDate: from,
+        toDate: to,
+        page: 1,
+        pageSize: 20,
+      });
 
       expect(mockPrisma.documentNumberLog.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             createdAt: { gte: from, lte: to },
-          }),
+          }) as unknown,
         }),
       );
     });

@@ -24,6 +24,11 @@ const SHARED_ROWS = {
   'processing-flows': 7226007,
   /** The ten `system_settings` rows of the stay registers (years, thresholds, review period, reminders): one set. */
   'stay-settings': 7226008,
+  /**
+   * `system_settings.NAM_DANH_SO_BAT_DAU`: the day the numbering year of every number begins. A suite that sets it
+   * changes the year every other suite's numbers and register codes carry.
+   */
+  'numbering-year-start': 7226009,
 } as const;
 
 /**

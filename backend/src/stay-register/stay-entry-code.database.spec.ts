@@ -7,6 +7,7 @@ import {
   openScratchDatabase,
   type ScratchDatabase,
 } from '../common/testing/scratch-database';
+import { takeTurnOnSharedRow } from '../common/testing/shared-row-turn';
 import {
   nextStayCode,
   nextStayCodes,
@@ -26,6 +27,9 @@ import {
  *   the number sequences of the other document types are not touched (K-07).
  *
  * The suite owns the counter rows of the years 1999 and 2098 only and removes just those.
+ *
+ * The year is the NUMBERING year of the setting `NAM_DANH_SO_BAT_DAU` (16/12/2026): the suite takes its turn on that
+ * shared row, sets 15/12 (the unit's day) for the cases below, and puts back what it found.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -83,8 +87,23 @@ run('stay entry code on PostgreSQL', () => {
       [register, year, last],
     );
 
+  const SETTING = 'NAM_DANH_SO_BAT_DAU';
+  let found: { value: string; label: string } | null = null;
+  const setYearStart = (value: string) =>
+    scratch.db.systemSetting.upsert({
+      where: { key: SETTING },
+      update: { value },
+      create: { key: SETTING, value, label: 'stay-entry-code spec' },
+    });
+
   beforeAll(async () => {
     scratch = await openScratchDatabase(url as string);
+    await takeTurnOnSharedRow(scratch.pg, 'numbering-year-start');
+    found = await scratch.db.systemSetting.findUnique({
+      where: { key: SETTING },
+      select: { value: true, label: true },
+    });
+    await setYearStart('15/12');
   });
 
   beforeEach(clearOwnCounters);
@@ -92,6 +111,12 @@ run('stay entry code on PostgreSQL', () => {
   afterAll(async () => {
     try {
       await clearOwnCounters();
+      await scratch.db.systemSetting.deleteMany({ where: { key: SETTING } });
+      if (found) {
+        await scratch.db.systemSetting.create({
+          data: { key: SETTING, value: found.value, label: found.label },
+        });
+      }
     } finally {
       await scratch.close();
     }
@@ -130,6 +155,17 @@ run('stay entry code on PostgreSQL', () => {
       );
       expect(await lastNumber('SUSPENSION', 1999)).toBe(1);
       expect(numberingYearOf(dateOnly('1998-12-14'))).toBe(1998);
+    });
+
+    it('with the setting at 01/01 the code carries the calendar year: 20/12/1999 keeps 1999', async () => {
+      await setYearStart('01/01');
+      try {
+        expect(await issue('SUSPENSION', dateOnly('1999-12-20'))).toBe(
+          'TDC-1999-00001',
+        );
+      } finally {
+        await setYearStart('15/12');
+      }
     });
 
     it('an entry created on 20/12/2097 without a decision date takes 2098', async () => {
@@ -360,6 +396,8 @@ run('stay entry code on PostgreSQL', () => {
     it('refuses to retry forever: a conflict that never clears surfaces after a bounded number of tries', async () => {
       let calls = 0;
       const conflicting = {
+        // No row of the start-day setting: the calendar year (these cases are about conflicts, not years).
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
         $queryRaw: jest.fn().mockImplementation(() => {
           calls += 1;
@@ -380,6 +418,8 @@ run('stay entry code on PostgreSQL', () => {
     it('retries after a conflict and uses the next attempt when it clears', async () => {
       let calls = 0;
       const flaky = {
+        // No row of the start-day setting: the calendar year (these cases are about conflicts, not years).
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
         $queryRaw: jest.fn().mockImplementation(() => {
           calls += 1;
@@ -401,6 +441,8 @@ run('stay entry code on PostgreSQL', () => {
     it('does not retry an error that is not a conflict', async () => {
       let calls = 0;
       const broken = {
+        // No row of the start-day setting: the calendar year (these cases are about conflicts, not years).
+        systemSetting: { findUnique: jest.fn().mockResolvedValue(null) },
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
         $queryRaw: jest.fn().mockImplementation(() => {
           calls += 1;
