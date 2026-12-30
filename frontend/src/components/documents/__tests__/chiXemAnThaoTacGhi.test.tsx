@@ -4,7 +4,7 @@
  * Máy chủ vẫn 403 như cũ — đây là để cán bộ không bấm rồi mới biết. Mỗi khối có ca đối chứng (không chỉ xem → còn nút).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { EntityDocumentsTab } from '../EntityDocumentsTab';
@@ -12,10 +12,11 @@ import { DTBSTable } from '@/pages/cases/CaseFormPage/DTBSTable';
 import { ExportReadinessChecklist } from '@/features/document-templates/components/ExportReadinessChecklist';
 
 const apiGet = vi.fn();
+const apiPost = vi.fn();
 vi.mock('@/lib/api', () => ({
   api: {
     get: (...a: unknown[]) => apiGet(...a),
-    post: vi.fn(),
+    post: (...a: unknown[]) => apiPost(...a),
     delete: vi.fn(),
   },
 }));
@@ -51,6 +52,49 @@ describe('Tài liệu hồ sơ', () => {
     expect(await screen.findByText('Biên bản')).toBeInTheDocument();
     expect(screen.getByText('Tải lên tài liệu')).toBeInTheDocument();
     expect(screen.getByTitle('Xóa')).toBeInTheDocument();
+  });
+});
+
+describe('each file carries its own right to be deleted', () => {
+  it('offers Delete where the server allows it, or says nothing, and not where it refuses', async () => {
+    apiGet.mockResolvedValue({
+      data: {
+        data: [
+          { id: 'd1', title: 'Của tôi', documentType: 'VAN_BAN', quyenXoa: true },
+          { id: 'd2', title: 'Của người khác', documentType: 'VAN_BAN', quyenXoa: false },
+          { id: 'd3', title: 'Không có cờ', documentType: 'VAN_BAN' },
+        ],
+      },
+    });
+    render(<EntityDocumentsTab entityKind="petition" entityId="p1" />, { wrapper: boc });
+    await screen.findByText('Của tôi');
+    expect(screen.getAllByTitle('Xóa')).toHaveLength(2);
+    expect(screen.getByText('Của người khác').closest('.border')!.querySelector('[title="Xóa"]')).toBeNull();
+  });
+
+  it('files that could not be listed are not shown as "no file"', async () => {
+    apiGet.mockRejectedValueOnce(new Error('down')).mockResolvedValue({ data: { data: [{ id: 'd1', title: 'Biên bản', documentType: 'VAN_BAN' }] } });
+    render(<EntityDocumentsTab entityKind="petition" entityId="p1" />, { wrapper: boc });
+    expect(await screen.findByTestId('documents-load-failed')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa có tài liệu nào')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Biên bản')).toBeInTheDocument();
+  });
+
+  it('cancelling an upload goes back to the type of this area, not to a type it does not offer', async () => {
+    apiGet.mockResolvedValue({ data: { data: [{ id: 'd1', title: 'Biên bản', documentType: 'KET_QUA' }] } });
+    render(<EntityDocumentsTab entityKind="petition" entityId="p1" chiLoai={['KET_QUA']} loaiMacDinh="KET_QUA" />, { wrapper: boc });
+    await screen.findByText('Biên bản');
+    fireEvent.click(screen.getByTestId('btn-mo-tai-len'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    fireEvent.click(screen.getByTestId('btn-mo-tai-len'));
+    fireEvent.change(screen.getByPlaceholderText(/VD: Biên bản/), { target: { value: 'Tệp' } });
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(picker, { target: { files: [new File(['x'], 'a.pdf')] } });
+    apiPost.mockResolvedValue({ data: {} });
+    fireEvent.click(screen.getByTestId('btn-tai-len'));
+    await waitFor(() => expect(apiPost).toHaveBeenCalled());
+    expect((apiPost.mock.calls[0][1] as FormData).get('documentType')).toBe('KET_QUA');
   });
 });
 

@@ -15,6 +15,7 @@ import { useTuCapNhat } from '@/lib/cap-nhat/useTuCapNhat';
 import { ShortcutCheatSheet, CheatSheetButton } from '@/components/ShortcutCheatSheet';
 import { authStore } from '@/stores/auth.store';
 import { forgetReturnPath } from '@/lib/returnPath';
+import { forgetResultDrafts } from '@/features/petitions/resultDraft';
 import { api } from '@/lib/api';
 import logoCA from '@/assets/logo-cong-an.png';
 
@@ -124,6 +125,7 @@ export function MainLayout() {
         // Token có thể đã expired hoặc server lỗi — vẫn cleanup local.
       }
       forgetReturnPath();
+      forgetResultDrafts();
       authStore.clearTokens();
       navigate('/login', { replace: true });
     }

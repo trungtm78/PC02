@@ -43,4 +43,30 @@ describe('ChiDanDonViXuLy', () => {
     expect(c).toContain('danh mục');
     expect(c, 'nói "tạo Tổ" là hứa sai — Tổ gắn với thành viên và quyền').not.toContain('tạo tổ');
   });
+
+  describe('the consequence of the unit chosen (SPEC L1, AC-02)', () => {
+    const teams = [
+      { name: 'PC02', parentId: null, wardId: null },
+      { name: 'Đội 4 (TT)', parentId: 'root', wardId: null },
+      { name: 'Công an Phường Bến Thành', parentId: 'root', wardId: 'w1' },
+    ];
+    const said = () => screen.queryByTestId('he-qua-don-vi-xu-ly')?.textContent ?? null;
+
+    it.each([
+      ['BCH đội 4', 'Đội 4 (TT) sẽ thấy đơn này'],
+      ['PC01 Công an TP. HCM', 'Không phải đơn vị nội bộ, không đơn vị nào thấy thêm'],
+      ['PC02', 'Không phải đơn vị nội bộ, không đơn vị nào thấy thêm'],
+      ['Công an Phường Bến Thành', 'Không phải đơn vị nội bộ, không đơn vị nào thấy thêm'],
+    ])('%s: %s', (donVi, sentence) => {
+      render(<ChiDanDonViXuLy huong={HuongXuLyDon.CHUYEN_DON} donVi={donVi} teams={teams} />);
+      expect(said()).toBe(sentence);
+    });
+
+    it('claims nothing while the cell is empty or the units are not known', () => {
+      const { rerender } = render(<ChiDanDonViXuLy huong="" donVi="" teams={teams} />);
+      expect(said()).toBeNull();
+      rerender(<ChiDanDonViXuLy huong="" donVi="Đội 4" />);
+      expect(said()).toBeNull();
+    });
+  });
 });

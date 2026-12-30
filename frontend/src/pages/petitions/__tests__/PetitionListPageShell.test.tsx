@@ -213,6 +213,8 @@ describe('PetitionListPageShell — interactions', () => {
   });
 
   it('"Tạo mới" → /petitions/new', async () => {
+    // Only a person who may create a petition has the button.
+    authStore.setProfile({ id: 'u1', email: 'a@b.c', username: 'a', role: 'ADMIN', teams: [], primaryTeam: null });
     renderWithRouter();
     await waitFor(() => screen.getByText('Nguyễn Văn A'));
     fireEvent.click(screen.getByRole('button', { name: /Tạo mới/i }));
@@ -222,6 +224,7 @@ describe('PetitionListPageShell — interactions', () => {
 
 describe('PetitionListPageShell — empty + error states', () => {
   it('state=empty → render CTA "Tạo đơn thư mới"', async () => {
+    authStore.setProfile({ id: 'u1', email: 'a@b.c', username: 'a', role: 'ADMIN', teams: [], primaryTeam: null });
     (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url === '/petitions') return Promise.resolve({ data: { data: [], total: 0 } });
       if (url === '/petitions/stats') {
@@ -617,7 +620,7 @@ describe('PetitionListPageShell — bố cục theo hệ cũ', () => {
     // Anh yêu cầu 22/09/2026: "Loại thông tin" đứng NGAY TRƯỚC "Nguồn đơn/Đơn vị giao".
     // Vị trí là mệnh đề, không phải sự có mặt — cột đúng mà đứng sai chỗ thì cán bộ vẫn đọc sai
     // bảng, và `toEqual` trên mảng có thứ tự là chỗ duy nhất giữ được điều đó.
-    expect(nhan).toEqual(['Thao tác', 'STT', 'Ngày đề xuất', 'Loại thông tin', 'Nguồn đơn/Đơn vị giao', 'Tên cá nhân, cơ quan, tổ chức cung cấp, bị hại', 'Tóm tắt nội dung', 'Đơn vị giải quyết', 'Kết quả xử lý, giải quyết khác', 'Người nhập', 'Trạng thái']);
+    expect(nhan).toEqual(['Thao tác', 'STT', 'Ngày đề xuất', 'Loại thông tin', 'Nguồn đơn/Đơn vị giao', 'Tên cá nhân, cơ quan, tổ chức cung cấp, bị hại', 'Tóm tắt nội dung', 'Đơn vị giải quyết', 'Kết quả xử lý, giải quyết khác', 'Thời điểm báo cáo', 'Người nhập', 'Trạng thái']);
   });
 
   it('cột hệ cũ KHÔNG có thì ẩn sẵn, bật lại được từ menu chọn cột', async () => {
@@ -645,7 +648,8 @@ describe('PetitionListPageShell — bố cục theo hệ cũ', () => {
     await waitFor(() =>
       expect(screen.getByTestId('summary-text')).toHaveTextContent('Tố giác bà Phạm Thị Thuỳ Oanh'),
     );
-    expect(screen.getByRole('button', { name: /xem thêm/i })).toBeInTheDocument();
+    const summaryCell = screen.getByTestId('summary-text').closest('td')!;
+    expect(within(summaryCell).getByRole('button', { name: /xem thêm/i })).toBeInTheDocument();
   });
 
   it('mã hồ sơ hiện dạng ngắn như hệ cũ, KHÔNG đổi dữ liệu', async () => {
@@ -965,17 +969,14 @@ describe('PetitionListPageShell — sửa nhanh ô ĐÃ CÓ kết quả xử lý
     });
   });
 
-  it('ô có chữ: bấm icon → popup mở ra với ĐÚNG chữ đang có, không phải ô trắng', async () => {
+  it('opens the popup with an EMPTY input: a report is added, never edited (SPEC L2)', async () => {
     renderWithRouter();
     await waitFor(() => expect(screen.getByText(KET_QUA)).toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId('o-ket-qua-petition-1'));
 
     const o = await screen.findByTestId('o-ket-qua-xu-ly');
-    expect(
-      (o as HTMLTextAreaElement).value,
-      'popup mở ra ô trắng thì cán bộ gõ lại rồi Lưu là XOÁ MẤT kết quả cũ',
-    ).toBe(KET_QUA);
+    expect((o as HTMLTextAreaElement).value).toBe('');
   });
 
   it('ô có chữ: bấm vào CHỮ thì mở hồ sơ, không mở popup', async () => {

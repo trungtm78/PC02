@@ -1,150 +1,201 @@
-import { useEffect, useState } from 'react';
-import { X, Save } from 'lucide-react';
-import { api } from '@/lib/api';
-import { extractApiError } from '@/lib/api-errors';
+import { useRef, useState } from 'react';
+import { Save } from 'lucide-react';
 import { EntityDocumentsTab } from '@/components/documents/EntityDocumentsTab';
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
+import { Modal } from '@/components/shared/Modal';
+import { BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { LOAI_TEP_KET_QUA } from '@/features/petitions/loai-tep.def';
+import { formatVNTime } from '@/lib/dates';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
+import { randomUUID } from '@/lib/uuid';
+import { petitionResults } from '@/locales/petitionResults.vi';
+import {
+  RESULT_MAX_LENGTH,
+  petitionResultsApi,
+  resultErrorText,
+  type PetitionAfterResult,
+} from '../api/petitionResults';
+import { clearResultDraft, readResultDraft, writeResultDraft, type ResultAttempt } from '../resultDraft';
+import { ResultHistory } from './ResultHistory';
+import { useResultHistory } from './useResultHistory';
 
-/**
- * Nhập nhanh "Kết quả xử lý, giải quyết khác" + tệp nhận từ đơn vị xử lý, ngay trên màn danh
- * sách (anh yêu cầu 22/09/2026).
- *
- * MỞ TỪ CHÍNH Ô "Kết quả xử lý", không thêm nút thứ sáu vào cột Thao tác. Cột ấy đang khai
- * `12rem` cho 5 nút, và nút thứ sáu là ĐÚNG hình học đã làm mất nút In trên prod hôm 21/09
- * (#464). Bấm vào ô để sửa chính ô ấy cũng là thao tác tự nhiên hơn một icon không nhãn.
- */
+const L = petitionResults.popup;
+
 export interface KetQuaXuLyModalProps {
   petitionId: string;
+  /** The petition's own number, as stored. */
   stt: string;
-  /** Giá trị đang hiện trên bảng. */
-  giaTri: string;
-  /** Mốc chống ghi đè — xem chú thích ở `luu()`. */
-  updatedAt?: string;
+  senderName: string;
+  /** Whether the person may report a result on THIS petition; without it the popup is the history alone. */
+  canReport: boolean;
+  /** Said in place of the input when there is none. */
+  readOnlyNote?: string;
   onClose: () => void;
-  /** Lưu xong: báo cho bảng tải lại. */
-  onSaved: (giaTriMoi: string) => void;
+  /** A result was saved: what the petition carries now, for the row or the form behind. */
+  onSaved: (petition: PetitionAfterResult) => void;
 }
 
+/**
+ * The processing results of a petition: report one, read the ones before (SPEC L2, S-02).
+ *
+ * The input always starts EMPTY: a report is added, never edited, so showing the current one there would invite the
+ * person to "correct" it and add a near copy. What is typed is mirrored to the tab's storage at every key, because an
+ * expired session leaves the page at once, without a chance to save anything.
+ */
 export function KetQuaXuLyModal({
   petitionId,
   stt,
-  giaTri,
-  updatedAt,
+  senderName,
+  canReport,
+  readOnlyNote = petitionResults.form.viewOnly,
   onClose,
   onSaved,
 }: KetQuaXuLyModalProps) {
-  const [chu, setChu] = useState(giaTri);
-  const [dangLuu, setDangLuu] = useState(false);
-  const [loi, setLoi] = useState('');
-  const [xungDot, setXungDot] = useState(false);
+  const [draft] = useState(() => (canReport ? readResultDraft(petitionId) : null));
+  const [text, setText] = useState(draft?.text ?? '');
+  const [restored, setRestored] = useState(draft !== null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const attempt = useRef<ResultAttempt | null>(draft?.attempt ?? null);
+  /** Synchronous: two clicks in one tick both see the button enabled. */
+  const busy = useRef(false);
+  const history = useResultHistory(petitionId);
 
-  useEffect(() => setChu(giaTri), [giaTri]);
+  const content = text.trim();
+  const tooLong = content.length > RESULT_MAX_LENGTH;
+  const dirty = canReport && content !== '';
+  useLeaveGuard(dirty, L.confirmLeave);
 
-  const luu = async () => {
-    setDangLuu(true);
-    setLoi('');
+  const type = (value: string) => {
+    setText(value);
+    setError('');
+    setSavedAt(null);
+    setRestored(false);
+    writeResultDraft(petitionId, { text: value, attempt: attempt.current });
+  };
+
+  const save = async () => {
+    if (busy.current || !dirty || tooLong) return;
+    busy.current = true;
+    setSaving(true);
+    setError('');
+    setSavedAt(null);
+    // The same text again is the same intended save (its first answer may have been lost on the way back); a text that
+    // was changed is a new one, and under the old key the server would answer the old entry and drop the change.
+    if (attempt.current?.content !== content) attempt.current = { content, requestKey: randomUUID() };
+    writeResultDraft(petitionId, { text, attempt: attempt.current });
     try {
-      /*
-        `expectedUpdatedAt` là BẮT BUỘC, không phải tuỳ chọn.
-
-        `petitions.service.ts:1132` viết `...(dto.expectedUpdatedAt ? { updatedAt } : {})` —
-        thiếu khoá ấy thì phép chống ghi đè IM LẶNG TẮT. Hai cán bộ cùng mở popup trên một hồ
-        sơ, người sau xoá trắng kết quả người trước, và cả hai đều thấy "Lưu thành công".
-      */
-      await api.put(`/petitions/${petitionId}`, {
-        ketQuaXuLyKhac: chu.trim() === '' ? null : chu,
-        ...(updatedAt ? { expectedUpdatedAt: updatedAt } : {}),
-      });
-      onSaved(chu);
-      onClose();
-    } catch (e: unknown) {
-      const { message } = extractApiError(e, 'Không lưu được. Vui lòng thử lại.');
-      /*
-        GIỮ NGUYÊN chữ cán bộ vừa gõ khi đụng xung đột.
-
-        Đóng popup hoặc xoá ô lúc này là bắt người ta gõ lại từ đầu một đoạn vừa soạn — và lần
-        gõ lại thường ngắn hơn, mất chi tiết. Ô vẫn sửa được, chỉ hiện rõ là có người khác đã
-        đổi hồ sơ trong lúc mình soạn.
-      */
-      setXungDot(true);
-      setLoi(message);
+      const answer = await petitionResultsApi.add(petitionId, attempt.current);
+      attempt.current = null;
+      clearResultDraft(petitionId);
+      setText('');
+      setRestored(false);
+      setSavedAt(answer.data.reportedAt ?? answer.petition.ketQuaBaoCaoLuc);
+      history.add(answer.data);
+      onSaved(answer.petition);
+    } catch (err: unknown) {
+      setError(resultErrorText(err));
     } finally {
-      setDangLuu(false);
+      busy.current = false;
+      setSaving(false);
     }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      data-testid="modal-ket-qua-xu-ly"
-    >
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 className="font-bold text-slate-800">
-            Kết quả xử lý — đơn {stt}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-700"
-            data-testid="btn-dong-ket-qua"
-            aria-label="Đóng"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+  const close = () => {
+    if (dirty && !window.confirm(saving ? L.confirmCloseWhileSaving : L.confirmDiscard)) return;
+    if (dirty) clearResultDraft(petitionId);
+    onClose();
+  };
 
-        <div className="p-6 space-y-4">
+  const notice = error ? (
+    <p role="alert" className="text-sm text-red-700" data-testid="loi-ket-qua-xu-ly">
+      {error}
+    </p>
+  ) : savedAt ? (
+    <p role="status" className="text-sm font-medium text-green-700" data-testid="da-luu-ket-qua">
+      {L.saved(formatVNTime(savedAt))}
+    </p>
+  ) : null;
+
+  return (
+    <Modal
+      open
+      onClose={close}
+      title={L.title(formatHoSoCode(stt), senderName)}
+      maxWidth="max-w-3xl"
+      notice={notice}
+      footer={
+        <>
+          {canReport && <p className="mr-auto self-center text-sm text-slate-600">{L.finalNote}</p>}
+          <button type="button" onClick={close} className={BTN_SECONDARY} data-testid="btn-dong-ket-qua">
+            {L.close}
+          </button>
+          {canReport && (
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving || !dirty || tooLong}
+              className={`${BTN_PRIMARY} flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60`}
+              data-testid="btn-luu-ket-qua"
+            >
+              <Save className="h-4 w-4" aria-hidden="true" />
+              {saving ? L.saving : L.save}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-5" data-testid="modal-ket-qua-xu-ly">
+        {canReport ? (
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Kết quả xử lý, giải quyết khác
+            <label htmlFor="petition-result-input" className="mb-1.5 block text-sm font-medium text-slate-700">
+              {L.label} <span className="text-red-500">*</span>
             </label>
+            {restored && (
+              <p role="status" className="mb-1.5 text-sm text-amber-800" data-testid="khoi-phuc-ket-qua">
+                {L.restored}
+              </p>
+            )}
             <textarea
+              id="petition-result-input"
               rows={5}
-              value={chu}
-              onChange={(e) => setChu(e.target.value)}
-              className="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="Các trường hợp xử lý giải quyết khác"
+              required
+              value={text}
+              readOnly={saving}
+              onChange={(e) => type(e.target.value)}
+              aria-invalid={tooLong}
+              aria-describedby="petition-result-counter"
+              className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 sm:text-sm"
+              placeholder={L.placeholder}
               data-testid="o-ket-qua-xu-ly"
             />
-          </div>
-
-          {loi && (
-            <p className="text-sm text-red-600" data-testid="loi-ket-qua-xu-ly">
-              {loi}
-              {xungDot && ' — chữ anh vừa gõ vẫn còn trong ô, mở lại hồ sơ để đối chiếu rồi lưu lại.'}
+            <p
+              id="petition-result-counter"
+              className={`mt-1 text-xs ${tooLong ? 'text-red-700' : 'text-slate-500'}`}
+              data-testid="dem-ky-tu-ket-qua"
+            >
+              {L.counter(content.length, RESULT_MAX_LENGTH)}
+              {tooLong && `. ${L.tooLong(RESULT_MAX_LENGTH)}`}
             </p>
-          )}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600" data-testid="chi-xem-ket-qua">
+            {readOnlyNote}
+          </p>
+        )}
 
-          <EntityDocumentsTab
-            entityKind="petition"
-            entityId={petitionId}
-            chiLoai={[LOAI_TEP_KET_QUA]}
-            loaiMacDinh={LOAI_TEP_KET_QUA}
-            tieuDe="Tệp nhận từ đơn vị xử lý"
-          />
-        </div>
+        <ResultHistory history={history} />
 
-        <div className="flex justify-end gap-3 border-t border-slate-200 px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
-          >
-            Đóng
-          </button>
-          <button
-            type="button"
-            onClick={() => void luu()}
-            disabled={dangLuu}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-60"
-            data-testid="btn-luu-ket-qua"
-          >
-            <Save className="w-4 h-4" />
-            {dangLuu ? 'Đang lưu...' : 'Lưu'}
-          </button>
-        </div>
+        <EntityDocumentsTab
+          entityKind="petition"
+          entityId={petitionId}
+          chiXem={!canReport}
+          chiLoai={[LOAI_TEP_KET_QUA]}
+          loaiMacDinh={LOAI_TEP_KET_QUA}
+          tieuDe={L.files}
+        />
       </div>
-    </div>
+    </Modal>
   );
 }

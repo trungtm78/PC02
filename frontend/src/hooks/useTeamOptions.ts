@@ -1,10 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { TeamChoice } from '@/features/petitions/internalUnit';
 
 export interface TeamOption {
   value: string; // Team.name (lưu vào donViXuLy — text; Team.name là @unique)
   label: string; // Team.name
 }
+
+const activeTeams = {
+  queryKey: ['teams', 'options'],
+  queryFn: async (): Promise<TeamChoice[]> => {
+    const res = await api.get('/teams/options');
+    return Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
+  },
+  staleTime: 10 * 60 * 1000,
+};
+
+const toTeamOptions = (teams: TeamChoice[]): TeamOption[] =>
+  teams.filter((t) => t.wardId == null).map((t) => ({ value: t.name, label: t.name }));
 
 /**
  * Options Tổ/Nhóm cho FKSelect "Đơn vị xử lý" khi thuộc thẩm quyền.
@@ -25,17 +38,10 @@ export interface TeamOption {
  * theo chiều kia sẽ xoá sạch danh sách.
  */
 export function useTeamOptions(enabled = true) {
-  return useQuery({
-    queryKey: ['teams', 'options'],
-    queryFn: async () => {
-      const res = await api.get('/teams/options');
-      const items: Array<{ name: string; wardId?: string | null }> =
-        Array.isArray(res.data) ? res.data : (res.data?.data ?? []);
-      return items
-        .filter((t) => t.wardId == null)
-        .map((t) => ({ value: t.name, label: t.name })) as TeamOption[];
-    },
-    enabled,
-    staleTime: 10 * 60 * 1000,
-  });
+  return useQuery({ ...activeTeams, enabled, select: toTeamOptions });
+}
+
+/** Every active team with its place in the tree, from the same request: to tell a unit of PC02 from the root and the wards. */
+export function useTeamChoices(enabled = true) {
+  return useQuery({ ...activeTeams, enabled });
 }

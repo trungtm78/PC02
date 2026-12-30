@@ -16,7 +16,7 @@ import { LOP_KEP, MatDoContext, SO_DONG_TOM_TAT, type MatDo } from './matDo';
  * - Số dòng theo MẬT ĐỘ của bảng (context, PR-F2): Gọn 1 · Đọc 5 (mặc định) · Đầy đủ không kẹp. CHỈ "Đọc" có nút:
  *   "Gọn" phải thật sự một dòng (nút chiếm dòng thứ hai) — rê chuột đọc toàn văn; "Đầy đủ" không kẹp gì để bung.
  */
-export function SummaryCell({ value }: { value?: string | null }) {
+export function SummaryCell({ value, testId = 'summary-text' }: { value?: string | null; testId?: string }) {
   const matDo = useContext(MatDoContext);
   const [moRong, setMoRong] = useState(false);
   // Đổi mật độ → thu ô lại, theo đúng mật độ mới (không kẹt ở trạng thái bung). Chỉnh state NGAY lúc vẽ khi đầu vào
@@ -34,7 +34,7 @@ export function SummaryCell({ value }: { value?: string | null }) {
 
   if (!text) {
     return (
-      <span data-testid="summary-text" className="text-slate-400">
+      <span data-testid={testId} className="text-slate-400">
         —
       </span>
     );
@@ -49,7 +49,7 @@ export function SummaryCell({ value }: { value?: string | null }) {
     <div className="w-full">
       <span
         ref={chuRef}
-        data-testid="summary-text"
+        data-testid={testId}
         // "Gọn" không có nút — rê chuột đọc toàn văn.
         title={matDo === 'gon' ? text : undefined}
         // KHÔNG kèm `block` khi đang kẹp: `line-clamp-5` cần `display:-webkit-box`, `block` đè mất và ô hiện hết

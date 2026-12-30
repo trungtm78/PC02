@@ -4,6 +4,7 @@ import {
   type RowAction,
 } from '@/features/_shared/row-actions/registry';
 import { commonResourceActions } from '@/features/_shared/row-actions/commonResourceActions';
+import { mayWrite } from './petitionRights';
 
 /**
  * v0.65 PR3 — Petitions per-row actions registration.
@@ -26,6 +27,8 @@ export interface PetitionRowForActions {
   updatedAt?: string;
   assignedTeamId?: string | null;
   deletedAt?: string | null;
+  /** The server's answer for THIS petition; absent = decided by the role's permission alone. */
+  quyenGhi?: boolean;
 }
 
 const petitions = createRowActionRegistry<PetitionRowForActions>();
@@ -59,12 +62,19 @@ const menuActions: RowAction<PetitionRowForActions>[] = [
   },
 ];
 
+/** Editing and deleting are also a matter of the petition: a unit may do neither on one it was only given (BR-06). */
+const WRITES: ReadonlySet<string> = new Set(['edit', 'delete']);
+
 petitions.registerMany([
   ...commonResourceActions<PetitionRowForActions>({
     basePath: '/petitions',
     resourceType: 'petitions',
     canDelete: () => null,
-  }),
+  }).map((action): RowAction<PetitionRowForActions> =>
+    WRITES.has(action.key)
+      ? { ...action, visible: (row, ctx) => mayWrite(row, action.visible?.(row, ctx) ?? true) }
+      : action,
+  ),
   inChungTu,
   ...menuActions,
 ]);

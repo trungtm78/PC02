@@ -9,6 +9,10 @@ import { extractApiError } from "@/lib/api-errors";
 import { formatVNDate } from "@/lib/dates";
 import { Card, CardHeader } from "@/components/shared";
 import { useCatalog } from "@/hooks/useCatalog";
+import { BTN_SECONDARY } from "@/constants/styles";
+import { petitionResults } from "@/locales/petitionResults.vi";
+
+const DOCS = petitionResults.documents;
 
 export type EntityKind = "case" | "incident" | "petition";
 
@@ -23,6 +27,8 @@ interface EntityDocument {
   description?: string | null;
   /** Có giá trị khi tệp là tệp đính kèm của một báo cáo bước xử lý: gỡ ở tab "Kết quả xử lý", không gỡ ở đây. */
   procStepReportId?: string | null;
+  /** The server's answer to "may this person delete this file". Absent = decided by `chiXem` alone. */
+  quyenXoa?: boolean;
 }
 
 // Loại tài liệu (DOCUMENT_TYPE) nay là danh mục ĐỘNG — options + nhãn lấy từ Catalog Registry
@@ -97,6 +103,7 @@ export function EntityDocumentsTab({
   const docTypeLabel = Object.fromEntries(moiLoai.map((o) => [o.code, o.label]));
   const [docs, setDocs] = useState<EntityDocument[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [error, setError] = useState("");
@@ -119,8 +126,10 @@ export function EntityDocumentsTab({
         chiLoai && chiLoai.length === 1 ? `&documentType=${encodeURIComponent(chiLoai[0])}` : "";
       const res = await api.get<{ data: EntityDocument[] }>(`/documents?${copy.idKey}=${entityId}&limit=100${loc}`);
       setDocs(res.data.data ?? []);
+      setLoadFailed(false);
     } catch {
       setDocs([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -405,7 +414,7 @@ export function EntityDocumentsTab({
                 setError("");
                 setQueuedFiles([]);
                 setTitle("");
-                setDocType("VAN_BAN");
+                setDocType(loaiBanDau);
                 setDescription("");
                 if (fileRef.current) fileRef.current.value = "";
                 if (folderRef.current) folderRef.current.value = "";
@@ -433,6 +442,13 @@ export function EntityDocumentsTab({
       {loading ? (
         <div className="flex items-center justify-center py-10">
           <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-blue-500" />
+        </div>
+      ) : loadFailed ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 py-3 text-sm text-red-700" data-testid="documents-load-failed">
+          <span>{DOCS.loadFailed}</span>
+          <button type="button" onClick={() => void fetchDocs()} className={BTN_SECONDARY}>
+            {DOCS.retry}
+          </button>
         </div>
       ) : docs.length === 0 ? (
         <div className="py-12 text-center border-2 border-dashed border-slate-200 rounded-lg">
@@ -487,7 +503,7 @@ export function EntityDocumentsTab({
                     Tệp của báo cáo bước
                   </span>
                 )}
-                {!chiXem && !doc.procStepReportId && <button
+                {!chiXem && !doc.procStepReportId && doc.quyenXoa !== false && <button
                   type="button"
                   onClick={() => handleDelete(doc)}
                   className="p-1.5 text-red-500 hover:bg-red-50 rounded transition-colors"

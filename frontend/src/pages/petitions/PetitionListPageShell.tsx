@@ -16,7 +16,7 @@ import { BE_RONG_COT_THAO_TAC } from '@/components/shared/ListPageShell/cotThaoT
 import { hienThiEdtf } from '@/shared/ngay-thieu/edtf';
 import { NutXuatTheoBoLoc } from '@/features/_shared/list-filters/NutXuatTheoBoLoc';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useListShortcuts } from '@/hooks/useListShortcuts';
 import { ShortcutHint } from '@/components/ShortcutCheatSheet';
 import { Mail, Plus, AlertCircle, X, Inbox, RefreshCw, CheckCircle, Archive } from 'lucide-react';
@@ -88,12 +88,20 @@ import { useBamDong } from '@/hooks/useBamDong';
 import type { ActionContext } from '@/features/_shared/row-actions/registry';
 import { petitionsRowActions } from '@/features/petitions/row-actions';
 import { petitionsListFilters, type PetitionFilterValue } from '@/features/petitions/list-filters';
+import { mayReport, mayWrite, type PetitionRights } from '@/features/petitions/petitionRights';
+import { formatReportedAt } from '@/features/petitions/reportedAt';
+import { rememberPetitionsList } from '@/features/petitions/petitionsListPath';
+import type { PetitionAfterResult } from '@/features/petitions/api/petitionResults';
+import { petitionResults } from '@/locales/petitionResults.vi';
+import { ROLE_NAMES } from '@/shared/enums/roles';
 import { TIM_KIEM_DON_THU } from '@/shared/tim-kiem/generated';
 import { HUONG_XU_LY_LABEL } from '@/shared/enums/huong-xu-ly';
 import { GIA_TRI_CHON_DON_THU } from '@/shared/tim-kiem/gia-tri-chon-don-thu';
 import type { HuongXuLyDon } from '@/shared/enums/generated';
 import { KHOA_TAT_CA } from '@/shared/tim-kiem/the';
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
+
+const L = petitionResults.list;
 
 const PETITION_STATUS_VALUES = new Set<string>(Object.values(PetitionStatus));
 function isValidPetitionStatus(value: string | null): value is PetitionStatus {
@@ -137,7 +145,7 @@ function getVietnameseErrorMessage(e: unknown): string {
   return 'Lỗi không xác định';
 }
 
-interface PetitionRow extends RowWithAlert {
+interface PetitionRow extends RowWithAlert, PetitionRights {
   id: string;
   stt: string;
   receivedDate: string;
@@ -161,6 +169,8 @@ interface PetitionRow extends RowWithAlert {
   summary?: string | null;
   nguonDon?: string | null;
   ketQuaXuLyKhac?: string | null;
+  /** When the latest result was reported; `null` = never, or a result from before results had a history. */
+  ketQuaBaoCaoLuc?: string | null;
   sttCu?: string | null;
   enteredBy?: { id: string; firstName?: string | null; lastName?: string | null; username?: string } | null;
   /*
@@ -286,6 +296,8 @@ function isOverdue(deadline?: string | null): boolean {
 
 export function PetitionListPageShell() {
   const navigate = useNavigate();
+  const { search } = useLocation();
+  useEffect(() => rememberPetitionsList(search), [search]);
   const url = useListPageUrlState('petitions');
   // The alert column of the processing flow. While the list answers no alerts, alert state left in the address (a
   // band, an order by alert) is not honoured: `sort` and `appliedFilters` below are the EFFECTIVE ones.
@@ -332,10 +344,29 @@ export function PetitionListPageShell() {
   const [popupKetQua, setPopupKetQua] = useState<{
     id: string;
     stt: string;
-    giaTri: string;
-    updatedAt?: string;
+    senderName: string;
+    canReport: boolean;
   } | null>(null);
-  useListShortcuts({ onNew: () => navigate('/petitions/new'), onRefresh: () => setRefetchCounter((n) => n + 1) });
+  // The saved result goes into its row at once; the list is not asked again, so nothing on screen moves (AC-13).
+  const applyResult = useCallback((petition: PetitionAfterResult) => {
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === petition.id
+          ? {
+              ...r,
+              ketQuaXuLyKhac: petition.ketQuaXuLyKhac,
+              ketQuaBaoCaoLuc: petition.ketQuaBaoCaoLuc,
+              updatedAt: petition.updatedAt,
+            }
+          : r,
+      ),
+    );
+  }, []);
+  const { canDispatch, canCreate, canEdit, canDelete, userRole } = usePermission();
+  const mayCreate = canCreate('petitions');
+  const holdsEdit = canEdit('petitions');
+  const startNew = mayCreate ? () => navigate('/petitions/new') : undefined;
+  useListShortcuts({ onNew: startNew, onRefresh: () => setRefetchCounter((n) => n + 1) });
   const [transientBanner, setTransientBanner] = useState<{
     kind: 'success' | 'error';
     text: string;
@@ -344,11 +375,10 @@ export function PetitionListPageShell() {
   const abortRef = useRef<AbortController | null>(null);
 
   // v0.65 PR3 — Action context + advanced filter state.
-  const { canDispatch, canEdit, canDelete } = usePermission();
-  const bamDong = useBamDong<{ id: string }>('DON_THU', {
+  const bamDong = useBamDong<{ id: string } & PetitionRights>('DON_THU', {
     hrefXem: (r) => `/petitions/${r.id}`,
     hrefSua: (r) => `/petitions/${r.id}/edit`,
-    coQuyenSua: () => canEdit('petitions'),
+    coQuyenSua: (r) => mayWrite(r, holdsEdit),
   });
   const assignModal = useAssignModal();
   const printModal = usePrintDocumentsModal();
@@ -358,7 +388,7 @@ export function PetitionListPageShell() {
       navigate,
       perms: {
         canDispatch,
-        canEdit: canEdit('petitions'),
+        canEdit: holdsEdit,
         canDelete: canDelete('petitions'),
       },
       assignModal,
@@ -374,7 +404,7 @@ export function PetitionListPageShell() {
           }),
       },
     }),
-    [navigate, canDispatch, canEdit, canDelete, assignModal, printModal, deleteModal],
+    [navigate, canDispatch, holdsEdit, canDelete, assignModal, printModal, deleteModal],
   );
   const listFilters = useListFilters<PetitionFilterValue>({
     prefix: 'petitions',
@@ -536,9 +566,17 @@ export function PetitionListPageShell() {
   });
   // Ids được CHỤP tại đây: thanh bulk gọi selection.clear() ngay sau khi action chạy.
   const [wordExportIds, setWordExportIds] = useState<string[] | null>(null);
+  // One petition that may not be deleted makes the server refuse the whole lot (BR-06): deleting is offered only for a
+  // selection it would accept, and the bar says why when it is not.
+  const undeletable = rows.filter((r) => selection.isSelected(r.id) && !mayWrite(r, true)).length;
+  const deleteNote =
+    undeletable > 0 && undeletable < selection.count && canDelete('petitions') ? L.deleteBlocked(undeletable) : undefined;
   const adapter = useMemo(
-    () => buildPetitionsAdapter({ enableDelete: true, onExportWord: setWordExportIds }),
-    [],
+    () => ({
+      ...buildPetitionsAdapter({ enableDelete: undeletable === 0, onExportWord: setWordExportIds }),
+      note: deleteNote,
+    }),
+    [undeletable, deleteNote],
   );
   const selectionClearRef = useRef(selection.clear);
   selectionClearRef.current = selection.clear;
@@ -619,6 +657,7 @@ export function PetitionListPageShell() {
               status: r.status as unknown as string,
               stt: r.stt,
               updatedAt: r.updatedAt,
+              quyenGhi: r.quyenGhi,
             }}
             ctx={actionCtx}
             tieuDe={`Đơn thư ${r.stt}`}
@@ -733,20 +772,29 @@ export function PetitionListPageShell() {
           */
           <OSuaNhanh
             giaTri={r.ketQuaXuLyKhac}
-            nhanThem="Nhập kết quả"
-            moTa={`kết quả xử lý đơn ${r.stt}`}
-            chiXem={!canEdit('petitions')}
-            onSua={() =>
-              setPopupKetQua({
-                id: r.id,
-                stt: r.stt,
-                giaTri: r.ketQuaXuLyKhac ?? '',
-                updatedAt: r.updatedAt,
-              })
-            }
+            nhanThem={L.add}
+            moTa={L.about(r.stt)}
+            chiXem={!mayReport(r, holdsEdit)}
+            rutGon
+            onSua={() => setPopupKetQua({ id: r.id, stt: r.stt, senderName: r.senderName, canReport: true })}
+            xemLichSu={{
+              nhan: L.openHistory,
+              onXem: () => setPopupKetQua({ id: r.id, stt: r.stt, senderName: r.senderName, canReport: false }),
+              testId: `lich-su-ket-qua-${r.id}`,
+            }}
             testId={`o-ket-qua-${r.id}`}
           />
         ),
+      },
+
+      {
+        key: 'ketQuaBaoCaoLuc',
+        header: 'Thời điểm báo cáo',
+        timKiem: 'ketQuaBaoCaoLuc',
+        width: '8rem',
+        optional: 'show',
+        sortKey: 'ketQuaBaoCaoLuc',
+        render: (r) => <VanBanNgan value={r.ketQuaBaoCaoLuc ? formatReportedAt(r.ketQuaBaoCaoLuc) : null} />,
       },
 
       {
@@ -1145,7 +1193,7 @@ export function PetitionListPageShell() {
         render: (r) => <VanBanNgan value={r.toiDanhChinhKhoiToTen} />,
       },
     ],
-    [actionCtx, canEdit],
+    [actionCtx, holdsEdit],
   );
 
   // Chọn cột hiển thị kiểu treeview Odoo. Cột nào vào menu và tích sẵn hay không là do
@@ -1293,15 +1341,17 @@ export function PetitionListPageShell() {
              chọn NHIỀU mẫu một lượt. Dropdown hổ phách cũ ở đây chỉ chọn được 1 mẫu và bị
              khuất trên header → đã gỡ để tránh hai lối vào làm hai việc khác nhau. */
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navigate('/petitions/new')}
-              className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tạo mới</span>
-              <ShortcutHint action="newRecord" className="ml-1" />
-            </button>
+            {startNew && (
+              <button
+                type="button"
+                onClick={startNew}
+                className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING} flex items-center gap-2`}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tạo mới</span>
+                <ShortcutHint action="newRecord" className="ml-1" />
+              </button>
+            )}
           </div>
         }
       />
@@ -1487,11 +1537,15 @@ export function PetitionListPageShell() {
         sectionTitle="Danh sách đơn thư"
         totalCount={totalCount}
         error={error}
+        onRetry={{ label: L.retry, onClick: () => setRefetchCounter((n) => n + 1) }}
         emptyState={{
-          title: 'Chưa có đơn thư nào',
-          description: 'Tiếp nhận đơn thư đầu tiên để bắt đầu.',
-          actionLabel: 'Tạo đơn thư mới',
-          onAction: () => navigate('/petitions/new'),
+          // An administrator sees every petition, so for them empty means there is none; for anybody else it means none
+          // of their unit.
+          ...(userRole?.toUpperCase() === ROLE_NAMES.ADMIN
+            ? { title: L.emptyAllTitle, description: L.emptyAllText }
+            : { title: L.emptyUnitTitle, description: L.emptyUnitText }),
+          actionLabel: startNew && L.create,
+          onAction: startNew,
         }}
         emptyFilteredState={{
           onClearFilters: handleResetFilters,
@@ -1542,10 +1596,10 @@ export function PetitionListPageShell() {
         <KetQuaXuLyModal
           petitionId={popupKetQua.id}
           stt={popupKetQua.stt}
-          giaTri={popupKetQua.giaTri}
-          updatedAt={popupKetQua.updatedAt}
+          senderName={popupKetQua.senderName}
+          canReport={popupKetQua.canReport}
           onClose={() => setPopupKetQua(null)}
-          onSaved={() => setRefetchCounter((n) => n + 1)}
+          onSaved={applyResult}
         />
       )}
     </ListPageShell>

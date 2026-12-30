@@ -1,5 +1,7 @@
 import { HuongXuLyDon } from "@/shared/enums/generated";
 import { laHuongNoiBo } from "@/shared/enums/huong-xu-ly";
+import { petitionResults } from "@/locales/petitionResults.vi";
+import { findInternalUnit, type TeamChoice } from "@/features/petitions/internalUnit";
 
 /**
  * Câu chỉ đường khi ô "Đơn vị xử lý" đang ở nguồn NỘI BỘ.
@@ -26,14 +28,34 @@ export const CHI_DAN_NOI_BO =
  */
 export function ChiDanDonViXuLy({
   huong,
+  donVi = "",
+  teams,
 }: {
   huong: HuongXuLyDon | "" | undefined;
+  /** What the cell holds now. */
+  donVi?: string;
+  /** Every active team; `undefined` while they load or could not be loaded, and then no consequence is claimed. */
+  teams?: readonly TeamChoice[];
 }) {
-  if (!laHuongNoiBo(huong)) return null;
+  const chosen = donVi.trim();
+  const unit = teams && chosen ? findInternalUnit(chosen, teams) : null;
   return (
-    <p className="mt-1 text-xs text-slate-500" data-testid="chi-dan-don-vi-xu-ly">
-      {CHI_DAN_NOI_BO}
-    </p>
+    <>
+      {teams && chosen && (
+        <p
+          role="status"
+          className={`mt-1 text-sm font-medium ${unit ? "text-blue-800" : "text-slate-700"}`}
+          data-testid="he-qua-don-vi-xu-ly"
+        >
+          {unit ? petitionResults.form.unitWillSee(unit.name) : petitionResults.form.notInternal}
+        </p>
+      )}
+      {laHuongNoiBo(huong) && (
+        <p className="mt-1 text-xs text-slate-500" data-testid="chi-dan-don-vi-xu-ly">
+          {CHI_DAN_NOI_BO}
+        </p>
+      )}
+    </>
   );
 }
 

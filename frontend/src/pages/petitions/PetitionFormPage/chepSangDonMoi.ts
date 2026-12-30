@@ -2,7 +2,7 @@
  * Tạo một đơn thư MỚI từ nội dung một đơn đang xem.
  *
  * Quy tắc chốt ngày 29/09/2026: sao chép mọi giá trị người dùng nhập, kể cả chuỗi rỗng,
- * Nhận xét, Ngày viết đơn, kết quả xử lý và các ô hệ cũ. Chỉ định danh, phân công và xác nhận
+ * Nhận xét, Ngày viết đơn và các ô hệ cũ (kết quả xử lý KHÔNG còn được chép từ 31/12/2026). Chỉ định danh, phân công và xác nhận
  * rà trùng của hồ sơ nguồn được đặt lại. Tệp đính kèm không nằm trong trạng thái form này.
  *
  * Bổ sung 08/10/2026 (chỉ phần NGÀY, mọi thứ khác giữ nguyên): Ngày tiếp nhận, Ngày/Tháng/Năm đề
@@ -41,7 +41,7 @@ export const CHEP_NOI_DUNG = [
   'thoiHanUTDT',
   'petitionDate', 'ngayVietDonEdtf', 'ngayVietDonChu',
   'attachmentsNote', 'unit', 'donViGiaiQuyet', 'lanhDaoToTung', 'huongXuLy',
-  'thuocThamQuyen', 'nhanThay', 'deXuat', 'yeuCauBoSung', 'ketQuaXuLyKhac',
+  'thuocThamQuyen', 'nhanThay', 'deXuat', 'yeuCauBoSung',
   'tinhTrang', 'baoCaoBanGiamDoc', 'baoCaoBanGiamDocText',
   'soPhieuChuyen', 'ngayPhieuChuyen', 'ngayGiaoDonViGiaiQuyet',
   'soQDPhanCongNguonTin', 'ngayQDPhanCongNguonTin',
@@ -66,6 +66,8 @@ export const DAT_LAI_MOC_HO_SO = [
   // thì đơn "mới" quá hạn ngay từ lúc sinh ra. Để trống: máy chủ tự tính theo ngày tiếp nhận MỚI
   // (`petitions.service.ts`: chỉ dùng giá trị gửi lên khi có, nếu không thì tính từ quy tắc hạn đang hiệu lực).
   'deadline',
+  // A new petition has no report yet: the result of the source is a report of the source (31/12/2026, SPEC BR-11, G-11).
+  'ketQuaXuLyKhac',
 ] as const satisfies readonly (keyof PetitionFormData)[];
 
 /**

@@ -1,6 +1,7 @@
-import { Pencil } from 'lucide-react';
+import { History, Pencil } from 'lucide-react';
 import type { SyntheticEvent } from 'react';
 import { A11Y_FOCUS_RING } from '@/constants/styles';
+import { SummaryCell } from './SummaryCell';
 
 /**
  * Ô trong bảng cho SỬA NHANH giá trị ngay tại chỗ, không rời màn danh sách.
@@ -38,6 +39,10 @@ export interface OSuaNhanhProps {
   chiXem?: boolean;
   onSua: () => void;
   testId?: string;
+  /** Hold a long value to the lines of the table's density, with "Xem thêm", like the summary column. */
+  rutGon?: boolean;
+  /** With `chiXem` and a value: a button that opens the value's history. */
+  xemLichSu?: { nhan: string; onXem: () => void; testId?: string };
 }
 
 /** Ô nằm trong `<tr onClick>` mở hồ sơ — nút phải chặn cả chuột lẫn phím. */
@@ -50,14 +55,37 @@ export function OSuaNhanh({
   chiXem = false,
   onSua,
   testId,
+  rutGon = false,
+  xemLichSu,
 }: OSuaNhanhProps) {
   const chu = (giaTri ?? '').trim();
+  const noiDung = rutGon ? (
+    <SummaryCell value={chu} testId={testId ? `${testId}-chu` : undefined} />
+  ) : (
+    <span className="whitespace-pre-wrap break-words">{chu}</span>
+  );
 
   if (chiXem) {
-    return chu ? (
-      <span className="whitespace-pre-wrap break-words">{chu}</span>
-    ) : (
-      <span className="text-slate-400">—</span>
+    if (!chu) return <span className="text-slate-400">—</span>;
+    if (!xemLichSu) return noiDung;
+    return (
+      <span className="flex w-full items-start gap-1.5">
+        <span className="min-w-0 flex-1">{noiDung}</span>
+        <button
+          type="button"
+          onClick={(e) => {
+            chanLan(e);
+            xemLichSu.onXem();
+          }}
+          onKeyDown={chanLan}
+          className={`inline-flex min-h-6 min-w-6 flex-shrink-0 items-center justify-center rounded p-1 -m-1 text-blue-600 hover:text-blue-800 ${A11Y_FOCUS_RING}`}
+          aria-label={`${xemLichSu.nhan}, ${moTa}`}
+          title={xemLichSu.nhan}
+          data-testid={xemLichSu.testId}
+        >
+          <History className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </span>
     );
   }
 
@@ -99,7 +127,11 @@ export function OSuaNhanh({
     // `min-w-0` trên ô chữ: chữ dài không ngắt được (mã hồ sơ, đường dẫn) có bề rộng tối
     // thiểu TỰ NHIÊN lớn hơn cột, và `break-words` một mình không hạ nó xuống.
     <span className="flex w-full items-start gap-1.5">
-      <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{chu}</span>
+      {rutGon ? (
+        <span className="min-w-0 flex-1">{noiDung}</span>
+      ) : (
+        <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{chu}</span>
+      )}
       {nut}
     </span>
   );

@@ -42,14 +42,21 @@ import { GioPhutInput } from "@/components/inputs/GioPhutInput";
 import { RecordDuplicateReview, type RecordDuplicateReviewHandle } from '@/components/inputs/RecordDuplicateReview';
 import { DocNumberPreviewField } from "@/components/DocNumberPreviewField";
 import { documentNumbersApi } from "@/features/document-numbers/api";
-import { BangChiXem } from "@/components/shared/BangChiXem";
+import { PetitionReadOnlyBanner } from "@/features/petitions/components/PetitionReadOnlyBanner";
+import { PetitionLoadFailure, type PetitionLoadProblem } from "@/features/petitions/components/PetitionLoadFailure";
+import { KetQuaXuLyModal } from "@/features/petitions/components/KetQuaXuLyModal";
+import { RESULT_ERROR, type PetitionAfterResult } from "@/features/petitions/api/petitionResults";
+import { mayReport } from "@/features/petitions/petitionRights";
+import { formatReportedAt } from "@/features/petitions/reportedAt";
+import { petitionsListPath } from "@/features/petitions/petitionsListPath";
+import { petitionResults } from "@/locales/petitionResults.vi";
 import { CheDoXemProvider } from "@/components/form/CheDoXem";
 import { FormActionBar } from "@/components/shared/FormActionBar";
 import { formatHoSoCode } from "@/components/shared/ListPageShell/hoSoCode";
 import { SaveSplitButton } from "@/features/petitions/components/SaveSplitButton";
 import { DynamicExportDocumentsModal } from "@/features/document-templates/components/DynamicExportDocumentsModal";
 import { useFormDefaults } from "@/hooks/useFormDefaults";
-import { useTeamOptions } from "@/hooks/useTeamOptions";
+import { useTeamChoices, useTeamOptions } from "@/hooks/useTeamOptions";
 import { ChiDanDonViXuLy, NHAN_NGOAI_DANH_SACH } from "./ChiDanDonViXuLy";
 import { optionsGiuGiaTriLa } from "@/shared/legacy/tinhTrangOptions";
 import { useFormShortcuts } from "@/hooks/useFormShortcuts";
@@ -80,6 +87,9 @@ import { lamTrongForm } from "./lamTrongForm";
 import { phanNapLaiSauKhiTao, type PhanHoiTaoDon } from "./ketQuaTao";
 import { GoiYDonThu, type GoiYDon } from "./GoiYDonThu";
 import { cloneUserMetadata } from '@/shared/legacy/cloneMetadata';
+
+/** Refusals of a save that are about the result cell: shown at that cell. */
+const RESULT_CELL_CODES: ReadonlySet<string> = new Set(Object.values(RESULT_ERROR));
 
 interface PetitionCloneState {
   formData: FormData;
@@ -162,6 +172,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   const tabQuyTrinhDangMo = coTabQuyTrinh ? tabQuyTrinh : null;
   // Options Tổ/Nhóm cho "Đơn vị xử lý" khi thuộc thẩm quyền (YC6).
   const { data: teamOptions = [] } = useTeamOptions();
+  const { data: teamChoices } = useTeamChoices();
   // Điều hướng ô lỗi: focus ô lỗi đầu khi lưu + phím "Lỗi tiếp theo" nhảy ô lỗi kế (YC3, hook chung).
   const { focusFirstError, handleFormKeyDown } = useFormErrorNavigation(
     () => computeFormErrors(formData, effectiveEdit).fields,
@@ -179,12 +190,16 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
    * còn lại của form cũng không báo lỗi trước khi bấm Lưu, nên làm khác đi là lệch.
    */
   const [daBamLuu, setDaBamLuu] = useState(false);
+  /** Why the server refused the result cell at the last save; gone as soon as the cell is typed in. */
+  const [resultError, setResultError] = useState("");
   const oDangLoi = useMemo(
-    () =>
-      daBamLuu
+    () => [
+      ...(daBamLuu
         ? computeFormErrors(formData, effectiveEdit).fields.map((f) => f.replace(/^field-/, ""))
-        : [],
-    [formData, effectiveEdit, daBamLuu],
+        : []),
+      ...(resultError ? ["ketQuaXuLyKhac"] : []),
+    ],
+    [formData, effectiveEdit, daBamLuu, resultError],
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Mở popup "Xuất chứng từ" sau "Lưu và xuất file" (giữ petitionId vừa lưu).
@@ -195,11 +210,23 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
   // Thiếu trường (máy chủ cũ) → như trước.
   const [quyenGhi, setQuyenGhi] = useState<boolean | undefined>(undefined);
+  const [quyenNhapKetQua, setQuyenNhapKetQua] = useState<boolean | undefined>(undefined);
+  /** When the latest result was reported; `null` = never, or a result from before results had a history. */
+  const [reportedAt, setReportedAt] = useState<string | null>(null);
+  /** Whether the STORED petition carries a result, whatever the cell holds now. */
+  const [hasSavedResult, setHasSavedResult] = useState(false);
+  /** The popup of the results: to report one, or only to read the ones before. */
+  const [resultPopup, setResultPopup] = useState<"report" | "history" | null>(null);
+  const [loadProblem, setLoadProblem] = useState<PetitionLoadProblem | null>(null);
+  const [loadRound, setLoadRound] = useState(0);
   // Chỉ xem vì HAI lý do khác nhau: người mở chọn xem trước (route `:id`), hoặc không có quyền ghi hồ sơ này.
   const laTrangXem = isEditMode && cheDo === 'xem';
   const chiXem = isEditMode && (cheDo === 'xem' || quyenGhi === false);
   // Phân công: điều phối viên được làm cả ngoài phạm vi ghi (quyết định 19/09/2026) — chỉ ẩn với người thường.
   const { canDispatch, canCreate, canEdit } = usePermission();
+  // In a form being edited the result cell itself is the input: a second one in the popup would leave two texts to
+  // reconcile, so there the popup only shows the history.
+  const reportsInPopup = chiXem && mayReport({ quyenGhi, quyenNhapKetQua }, canEdit(PERMISSION_RESOURCE.PETITIONS));
   // Snapshot formData đã lưu gần nhất — cập nhật khi save/patch để onPetitionPatched (popup In
   // chứng từ "Lưu bổ sung") không khiến form bị coi là dirty.
   const savedSnapshotRef = useRef<string>(JSON.stringify(INITIAL_FORM));
@@ -333,11 +360,15 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   useEffect(() => {
     if (!isEditMode) return;
     setIsLoadingData(true);
+    setLoadProblem(null);
     api
       .get<{ success: boolean; data: Record<string, unknown> }>(`/petitions/${id}`)
       .then((res) => {
         const d = res.data.data;
         setQuyenGhi(d.quyenGhi as boolean | undefined);
+        setQuyenNhapKetQua(d.quyenNhapKetQua as boolean | undefined);
+        setReportedAt((d.ketQuaBaoCaoLuc as string | null | undefined) ?? null);
+        setHasSavedResult(Boolean(d.ketQuaXuLyKhac));
         setLegacyRaw((d.legacyRaw as Record<string, unknown>) ?? null);
         // Tách đôi metadata đọc về: khoá nào bố cục hệ cũ đã có ô thì thuộc `legacyExtra`,
         // còn lại để `metaState` cho panel động. Cùng giữ một khoá ở hai vùng thì lúc gộp lại
@@ -475,9 +506,12 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
           });
         }, 0);
       })
-      .catch(() => setErrors(["Không thể tải dữ liệu đơn thư. Vui lòng thử lại."]))
+      .catch((err: unknown) => {
+        const { status } = extractApiError(err);
+        setLoadProblem(status === 403 ? "forbidden" : status === 404 ? "missing" : "failed");
+      })
       .finally(() => setIsLoadingData(false));
-  }, [id, isEditMode]);
+  }, [id, isEditMode, loadRound]);
 
   const validateForm = (): boolean => {
     // Từ đây trở đi nhóm gập được phép hiện trạng thái lỗi — xem `daBamLuu`.
@@ -492,7 +526,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   // quyết định điều hướng hay mở popup xuất chứng từ. [F2] create bắt id từ response.
   const saveOnly = async (): Promise<{ ok: boolean; id: string | null; uploadFailed?: number }> => {
     if (savingRef.current) return { ok: false, id: null }; // đang lưu → bỏ qua click lặp
-    if (chiXem) return { ok: false, id: null }; // chỉ xem: máy chủ sẽ 403 — không gửi
+    if (chiXem || loadProblem) return { ok: false, id: null }; // chỉ xem: máy chủ sẽ 403 — không gửi
     if (!validateForm()) {
       // Mọi ô có thể báo lỗi đều nằm ở tab Thông tin. Đang đứng ở tab khác mà bấm Lưu thì ô
       // lỗi nằm trong khối ẩn — cán bộ thấy thông báo mà không thấy ô nào để sửa. Nhảy về
@@ -523,7 +557,9 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       if (effectiveEdit) {
         const res = await api.put(`/petitions/${effectiveId}`, { ...payload, acknowledgedDuplicateIds: duplicateReview?.acknowledgedIds ?? [], expectedUpdatedAt: recordUpdatedAt ?? undefined });
         savedId = effectiveId ?? null;
-        savedUpdatedAt = (res?.data as { data?: { updatedAt?: string } } | undefined)?.data?.updatedAt;
+        const saved = (res?.data as { data?: { updatedAt?: string; ketQuaBaoCaoLuc?: string | null } } | undefined)?.data;
+        savedUpdatedAt = saved?.updatedAt;
+        if (saved?.ketQuaBaoCaoLuc !== undefined) setReportedAt(saved.ketQuaBaoCaoLuc);
       } else {
         const res = await api.post("/petitions", { ...payload, ...ocr.bindingForSave(), acknowledgedDuplicateIds: duplicateReview?.acknowledgedIds ?? [] });
         // Envelope {success, data:{id,updatedAt,stt}} — không auto-unwrap (xem lib/api).
@@ -564,7 +600,21 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       // Luôn hiển thị MESSAGE THẬT của backend: phân biệt đúng "đã được chỉnh sửa bởi người dùng
       // khác" (optimistic-lock P2025) vs "Số tiếp nhận đã tồn tại" (trùng số P2002) — không gán
       // cứng 1 message cho mọi 409 (bug cũ làm tạo-mới hiểu nhầm thành optimistic-lock).
-      setErrors(extractApiError(err, "Có lỗi xảy ra khi lưu đơn thư. Vui lòng thử lại.").messages);
+      const { code, messages } = extractApiError(err, "Có lỗi xảy ra khi lưu đơn thư. Vui lòng thử lại.");
+      if (code && RESULT_CELL_CODES.has(code)) {
+        // Everything typed stays; the person is taken to the one cell that was refused, with the way to do it right.
+        setErrors([petitionResults.errors[code]]);
+        setResultError(petitionResults.errors[code]);
+        setTabDangMo("info");
+        setTabQuyTrinh(null);
+        setTimeout(() => {
+          const cell = document.querySelector<HTMLElement>('[data-testid="field-ketQuaXuLyKhac"]');
+          cell?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+          cell?.focus({ preventScroll: true });
+        }, 0);
+        return { ok: false, id: null };
+      }
+      setErrors(messages);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return { ok: false, id: null };
     } finally {
@@ -583,7 +633,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    navigate("/petitions");
+    navigate(petitionsListPath());
   };
 
   // "Lưu và xuất file" → lưu xong mở popup xuất chứng từ (KHÔNG điều hướng tới khi đóng popup).
@@ -596,7 +646,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       return;
     }
     if (r.id) { setExportNavigateOnClose(true); setExportModalForId(r.id); }
-    else navigate("/petitions"); // không lấy được id → về danh sách (degrade an toàn)
+    else navigate(petitionsListPath()); // không lấy được id → về danh sách (degrade an toàn)
   };
 
   // Form submit (phím Enter) → lưu thường.
@@ -606,7 +656,8 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   };
 
   const handleCancel = () => {
-    if (confirm("Bạn có chắc chắn muốn hủy? Dữ liệu chưa lưu sẽ bị mất.")) navigate("/petitions");
+    // Nothing can have been typed in a petition that is only being read.
+    if (chiXem || confirm("Bạn có chắc chắn muốn hủy? Dữ liệu chưa lưu sẽ bị mất.")) navigate(petitionsListPath());
   };
 
   const handleClone = () => {
@@ -636,10 +687,10 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
     },
     onDelete: () => {
       if (id && deleteModal) {
-        deleteModal.open({ resourceType: "petitions", recordId: id, onSuccess: () => navigate("/petitions") });
+        deleteModal.open({ resourceType: "petitions", recordId: id, onSuccess: () => navigate(petitionsListPath()) });
       }
     },
-    canDelete: isEditMode && !chiXem,
+    canDelete: isEditMode && !chiXem && !loadProblem,
     onReset: () =>
       lamTrongForm({
         isEditMode,
@@ -653,11 +704,31 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   const update = (field: keyof FormData, value: string | boolean) =>
     setFormData((prev) => ({ ...prev, [field]: value }));
 
+  const applyResult = (petition: PetitionAfterResult) => {
+    setReportedAt(petition.ketQuaBaoCaoLuc);
+    setRecordUpdatedAt(petition.updatedAt);
+    setFormData((prev) => {
+      const next = { ...prev, ketQuaXuLyKhac: petition.ketQuaXuLyKhac ?? "" };
+      savedSnapshotRef.current = JSON.stringify(next);
+      return next;
+    });
+  };
+
   if (isLoadingData) {
     return (
       <div className="p-6 flex items-center justify-center min-h-64">
         <p className="text-slate-500">Đang tải dữ liệu...</p>
       </div>
+    );
+  }
+
+  if (loadProblem) {
+    return (
+      <PetitionLoadFailure
+        problem={loadProblem}
+        onBack={() => navigate(petitionsListPath())}
+        onRetry={() => setLoadRound((n) => n + 1)}
+      />
     );
   }
 
@@ -794,12 +865,40 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
         <textarea
           rows={4}
           value={formData.ketQuaXuLyKhac}
-          onChange={(e) => update("ketQuaXuLyKhac", e.target.value)}
+          onChange={(e) => {
+            setResultError("");
+            update("ketQuaXuLyKhac", e.target.value);
+          }}
+          aria-invalid={resultError !== ""}
           className="w-full px-4 py-2.5 text-base sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="Các trường hợp xử lý giải quyết khác"
           readOnly={chiXem}
           data-testid="field-ketQuaXuLyKhac"
         />
+        {resultError && (
+          <p role="alert" className="mt-1 text-sm text-red-700" data-testid="loi-field-ketQuaXuLyKhac">
+            {resultError}
+          </p>
+        )}
+        {isEditMode && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600" data-testid="bao-cao-gan-nhat">
+            <span>
+              {reportedAt
+                ? petitionResults.form.latest(formatReportedAt(reportedAt))
+                : hasSavedResult
+                  ? petitionResults.form.latest(petitionResults.form.latestUnknown)
+                  : petitionResults.form.none}
+            </span>
+            <button
+              type="button"
+              onClick={() => setResultPopup(reportsInPopup ? "report" : "history")}
+              className="font-medium text-blue-700 hover:underline"
+              data-testid="lien-ket-lich-su-ket-qua"
+            >
+              {petitionResults.form.openHistory}
+            </button>
+          </div>
+        )}
         <div className="mt-3" data-testid="khu-tep-ket-qua">
           {effectiveId ? (
             <EntityDocumentsTab
@@ -972,7 +1071,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
                   )}
                   {/* Ô này KHÔNG tạo mới được ở hướng nội bộ — nói rõ ranh giới và chỉ đường,
                       thay vì để cán bộ tưởng hệ thống hỏng. Xem `ChiDanDonViXuLy`. */}
-                  <ChiDanDonViXuLy huong={formData.huongXuLy} />
+                  <ChiDanDonViXuLy huong={formData.huongXuLy} donVi={formData.donViGiaiQuyet} teams={teamChoices} />
                   <p className="mt-1 text-xs text-slate-500">{moTaHuong(formData.huongXuLy)}</p>
                 </div>
                 {/* Đề xuất — trước đây KHÔNG có ô nhập trên form, cán bộ chỉ sửa được qua popup
@@ -1056,7 +1155,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
           label: "Tạo đơn mới từ đơn này",
           onClick: handleClone,
           testId: "btn-chep-don",
-          title: "Chép toàn bộ dữ liệu người dùng đã nhập sang một đơn mới; chỉ định danh và metadata hệ thống được đặt lại",
+          title: petitionResults.form.copyHint,
         } : undefined}
         printAction={isEditMode && id ? {
           label: "In chứng từ",
@@ -1088,7 +1187,9 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
         </div>
       )}
 
-      {chiXem && quyenGhi === false && <BangChiXem loai="Đơn thư" />}
+      {chiXem && quyenGhi === false && (
+        <PetitionReadOnlyBanner onReport={reportsInPopup ? () => setResultPopup("report") : undefined} />
+      )}
       {laTrangXem && quyenGhi !== false && (
         <div
           role="status"
@@ -1452,7 +1553,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
             label: "Tạo đơn mới từ đơn này",
             onClick: handleClone,
             testId: "btn-chep-don-bottom",
-            title: "Chép toàn bộ dữ liệu người dùng đã nhập sang một đơn mới; chỉ định danh và metadata hệ thống được đặt lại",
+            title: petitionResults.form.copyHint,
           } : undefined}
           printAction={isEditMode && id ? {
             label: "In chứng từ",
@@ -1491,6 +1592,20 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
         </div>
       </form>
 
+      {resultPopup && id && (
+        <CheDoXemProvider xem={false}>
+          <KetQuaXuLyModal
+            petitionId={id}
+            stt={formData.stt}
+            senderName={formData.senderName}
+            canReport={resultPopup === "report"}
+            readOnlyNote={chiXem ? undefined : petitionResults.form.editInForm}
+            onClose={() => setResultPopup(null)}
+            onSaved={applyResult}
+          />
+        </CheDoXemProvider>
+      )}
+
       {/* Nhóm II: ConvertPetitionModal */}
       {showConvertModal && id && (
         <ConvertPetitionModal
@@ -1519,7 +1634,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
           entityId={exportModalForId}
           onClose={() => {
             setExportModalForId(null);
-            if (exportNavigateOnClose) navigate("/petitions");
+            if (exportNavigateOnClose) navigate(petitionsListPath());
           }}
           onEntityPatched={(updatedAt, fields) => {
             // Popup vừa PUT bổ sung trường thiếu → đồng bộ form: refresh mốc optimistic-lock +

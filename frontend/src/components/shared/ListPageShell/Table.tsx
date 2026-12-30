@@ -171,6 +171,8 @@ export interface TableProps<TRow, TId extends string | number = string> {
   sectionTitle?: string;
   /** Error message (state=error). */
   error?: string;
+  /** Ask the server again (state=error). Without it the error has no button. */
+  onRetry?: { label: string; onClick(): void };
   /** Trường đang sắp (tên gửi lên máy chủ). Bỏ trống = dùng mặc định của máy chủ. */
   /**
    * Bố cục cột CỐ ĐỊNH: `width` khai trên mỗi cột trở thành LỆNH thay vì gợi ý.
@@ -284,7 +286,7 @@ function LoadingSkeleton({ colCount }: { colCount: number }) {
   );
 }
 
-function ErrorState({ error }: { error?: string }) {
+function ErrorState({ error, onRetry }: { error?: string; onRetry?: TableProps<unknown>['onRetry'] }) {
   return (
     <div
       data-testid="list-page-shell-table-error"
@@ -294,6 +296,11 @@ function ErrorState({ error }: { error?: string }) {
       <AlertCircle className={`${EMPTY_STATE_ICON} text-red-400`} aria-hidden="true" />
       <p className={`${EMPTY_STATE_TEXT} text-red-700`}>Có lỗi xảy ra khi tải dữ liệu</p>
       {error && <p className={EMPTY_STATE_SUBTEXT}>{error}</p>}
+      {onRetry && (
+        <button type="button" onClick={onRetry.onClick} className={`${BTN_SECONDARY} ${A11Y_FOCUS_RING} mt-4`}>
+          {onRetry.label}
+        </button>
+      )}
     </div>
   );
 }
@@ -417,6 +424,7 @@ export function Table<TRow, TId extends string | number = string>({
   totalCount,
   sectionTitle,
   error,
+  onRetry,
   emptyState,
   emptyFilteredState,
   onRowClick,
@@ -478,7 +486,7 @@ export function Table<TRow, TId extends string | number = string>({
     <StateCard {...cardProps}><LoadingSkeleton colCount={colSpan} /></StateCard>
   );
   if (state === 'error') return (
-    <StateCard {...cardProps}><ErrorState error={error} /></StateCard>
+    <StateCard {...cardProps}><ErrorState error={error} onRetry={onRetry} /></StateCard>
   );
   if (state === 'empty') return (
     <StateCard {...cardProps}><EmptyState emptyState={emptyState} /></StateCard>
