@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T19:33:04.475Z",
+ "at": "2026-12-30T22:40:22.333Z",
  "count": {
   "PASS": 6
  },
@@ -112,7 +112,7 @@
   {
    "id": "DVX-06-03",
    "status": "PASS",
-   "seen": "dialog prefilled | QR-31 layout contacts dialog=ok | QR-03 save disabled while saving | detail shows the new values | line says who, when, which=Liên hệ cập nhật bởi UATDV ph lúc 02:32:25 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công | PC02 saves the chief phone | ward clears a cell | another ward 403=404 WARD_ASSIGNMENT_NOT_FOUND | decision, slip, due date, status unchanged | no console error or 5xx=none",
+   "seen": "dialog prefilled | QR-31 layout contacts dialog=ok | QR-03 save disabled while saving | detail shows the new values | line says who, when, which=Liên hệ cập nhật bởi UATDV ph lúc 05:39:29 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công | PC02 saves the chief phone | ward clears a cell | another ward 403=404 WARD_ASSIGNMENT_NOT_FOUND | decision, slip, due date, status unchanged | no console error or 5xx=none",
    "checks": [
     {
      "what": "dialog prefilled",
@@ -134,7 +134,7 @@
     {
      "what": "line says who, when, which",
      "ok": true,
-     "seen": "Liên hệ cập nhật bởi UATDV ph lúc 02:32:25 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công"
+     "seen": "Liên hệ cập nhật bởi UATDV ph lúc 05:39:29 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công"
     },
     {
      "what": "PC02 saves the chief phone",

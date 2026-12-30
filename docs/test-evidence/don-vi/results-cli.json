@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T20:24:51.232Z",
+ "at": "2026-12-30T22:42:58.796Z",
  "count": {
   "PASS": 19
  },
@@ -153,12 +153,12 @@
   {
    "id": "DVX-05-03",
    "status": "PASS",
-   "seen": "undo: the hand-changed petition skipped and named=exit 0 ĐÃ HOÀN TÁC lô cmyakpcs20000g8m73c6jhwq1: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>. | every other petition back to its value | second undo says it was undone, changes nothing=exit 1 DỪNG: lô cmyakpcs20000g8m73c6jhwq1 đã hoàn tác rồi.",
+   "seen": "undo: the hand-changed petition skipped and named=exit 0 ĐÃ HOÀN TÁC lô cmyapncex0000uwm7h3e0cbrg: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>. | every other petition back to its value | second undo says it was undone, changes nothing=exit 1 DỪNG: lô cmyapncex0000uwm7h3e0cbrg đã hoàn tác rồi.",
    "checks": [
     {
      "what": "undo: the hand-changed petition skipped and named",
      "ok": true,
-     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyakpcs20000g8m73c6jhwq1: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>."
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyapncex0000uwm7h3e0cbrg: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>."
     },
     {
      "what": "every other petition back to its value",
@@ -167,7 +167,7 @@
     {
      "what": "second undo says it was undone, changes nothing",
      "ok": true,
-     "seen": "exit 1 DỪNG: lô cmyakpcs20000g8m73c6jhwq1 đã hoàn tác rồi."
+     "seen": "exit 1 DỪNG: lô cmyapncex0000uwm7h3e0cbrg đã hoàn tác rồi."
     }
    ]
   },
@@ -346,12 +346,12 @@
   {
    "id": "DVX-05-10",
    "status": "PASS",
-   "seen": "undo runs and warns about passwords=exit 0 ĐÃ HOÀN TÁC lô cmyakm8tp00120cm7wmltueyn: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | 34 new accounts locked=34, active 0 | names, flags as before=identical | permission templates as before | set-up: account tool runs again for what follows=exit 0 ĐÃ GHI: tạo 0, cập nhật 70 tài khoản.  | BR-18 name of cs1.canbo once unlocked=Tổng hợp Cơ sở 1 (1)",
+   "seen": "undo runs and warns about passwords=exit 0 ĐÃ HOÀN TÁC lô cmyapg2v90012ukm72bf8vpm8: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | 34 new accounts locked=34, active 0 | names, flags as before=identical | permission templates as before | set-up: account tool runs again for what follows=exit 0 ĐÃ GHI: tạo 0, cập nhật 70 tài khoản.  | BR-18 name of cs1.canbo once unlocked=Tổng hợp Cơ sở 1 (1)",
    "checks": [
     {
      "what": "undo runs and warns about passwords",
      "ok": true,
-     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyakm8tp00120cm7wmltueyn: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyapg2v90012ukm72bf8vpm8: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
     },
     {
      "what": "34 new accounts locked",
@@ -394,7 +394,7 @@
   {
    "id": "DVX-05-11",
    "status": "PASS",
-   "seen": "after the account tool the link tool runs=exit 0 ĐÃ NỐI 33471 đơn.  | account undo refused while the link batch is in effect=exit 1 DỪNG: lô nạp đơn vị xử lý cmyakuek40000xgm78dcwdwuq còn hiệu lực: hoàn tác lô đó trước.",
+   "seen": "after the account tool the link tool runs=exit 0 ĐÃ NỐI 33471 đơn.  | account undo refused while the link batch is in effect=exit 1 DỪNG: lô nạp đơn vị xử lý cmyapwi6v0000wkm72et8g997 còn hiệu lực: hoàn tác lô đó trước.",
    "checks": [
     {
      "what": "after the account tool the link tool runs",
@@ -404,7 +404,7 @@
     {
      "what": "account undo refused while the link batch is in effect",
      "ok": true,
-     "seen": "exit 1 DỪNG: lô nạp đơn vị xử lý cmyakuek40000xgm78dcwdwuq còn hiệu lực: hoàn tác lô đó trước."
+     "seen": "exit 1 DỪNG: lô nạp đơn vị xử lý cmyapwi6v0000wkm72et8g997 còn hiệu lực: hoàn tác lô đó trước."
     }
    ]
   },
@@ -470,12 +470,12 @@
   {
    "id": "DVX-07-03",
    "status": "PASS",
-   "seen": "the old code ran from source with the installed (new) database client, not from its own build; migration <= 180 s=13 s (with prisma start) | account tool=exit 0 ĐÃ GHI: tạo 34, cập nhật 36 tài khoản.  | link tool=exit 0 ĐÃ NỐI 33467 đơn.  | steps 1, 2: undo link, undo accounts=exit 0 ĐÃ HOÀN TÁC lô cmyakde5200006km7x2ps1x2s: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyakd6v50012osm7ewsf6b6n: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | step 3: new reach cleared | step 4: the old code serves the list in ENFORCE=200 ENFORCE | a unit account is served too (GET /petitions)=200 | latest results intact | optional down script, then migrate again=exit 0 in 7 s",
+   "seen": "the old code ran from source with the installed (new) database client, not from its own build; migration <= 180 s=40 s (with prisma start) | account tool=exit 0 ĐÃ GHI: tạo 34, cập nhật 36 tài khoản.  | link tool=exit 0 ĐÃ NỐI 33467 đơn.  | steps 1, 2: undo link, undo accounts=exit 0 ĐÃ HOÀN TÁC lô cmyapgepe0000twm7yeopee49: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyapfzyi0012ekm7gtxscwp5: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | step 3: new reach cleared | step 4: the old code serves the list in ENFORCE=200 ENFORCE | a unit account is served too (GET /petitions)=200 | latest results intact | optional down script, then migrate again=exit 0 in 16 s",
    "checks": [
     {
      "what": "migration <= 180 s",
      "ok": true,
-     "seen": "13 s (with prisma start)"
+     "seen": "40 s (with prisma start)"
     },
     {
      "what": "account tool",
@@ -490,7 +490,7 @@
     {
      "what": "steps 1, 2: undo link, undo accounts",
      "ok": true,
-     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyakde5200006km7x2ps1x2s: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyakd6v50012osm7ewsf6b6n: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyapgepe0000twm7yeopee49: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyapfzyi0012ekm7gtxscwp5: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
     },
     {
      "what": "step 3: new reach cleared",
@@ -513,7 +513,7 @@
     {
      "what": "optional down script, then migrate again",
      "ok": true,
-     "seen": "exit 0 in 7 s"
+     "seen": "exit 0 in 16 s"
     }
    ]
   },

@@ -1,0 +1,13 @@
+## Kết quả UAT
+VERDICT: FAIL
+KẾT LUẬN: BÁO CÁO VÔ HIỆU
+TỔNG: 79 | PASS: 74 | FAIL: 5 | KHÔNG CHẠY: 0
+BUILD: 95c7621100 · URL: — · Playwright — · spec-hash — · rào: VI PHẠM · monkey: KHÔNG CHẠY
+FILE: uat/run/don-vi-3112/report.md
+KHUYẾT PHÉP ĐO: G8 (Độ bền (monkey)), G10 (Oracle-binding), G11 (Chứng âm (negative control)), G12 (Bằng chứng đủ), G16 (Khả năng tiếp cận (đo được)) — không đo được nên KHÔNG được coi là đạt; cần người xác nhận.
+FINDINGS:
+  - DVX-01-01 [P0][S1] Giao đơn cho Tổ công tác Số 7 thì cả bốn tài khoản của tổ thấy và mở đ: mong đợi «- Câu dưới ô: "Tổ công tác Số 7 sẽ thấy đơn này". - Cả bốn tài khoản thấy đúng 1 dòng. - Chi tiết mở được, đúng nội dung đã nhập. Quy tắc hợ» (nguồn: AC-01) — thực tế: script error: Error: set-up D-01-01 by d1b: 500 DATABASE_ERROR     at make (C:\PC02\pc02-case-management\tools\uat-don-vi\lib.cjs:253:35); chạy lại: đạt, không tái hiện
+  - DVX-01-06 [P0][S1] Chuyển đơn từ Tổ 7 sang Tổ 8 kèm lịch sử: mong đợi «- t7a không thấy D-T7-3; t8a thấy và có đủ 3 lần báo cáo cũ. - t7a vẫn thấy D-7TAO. - Sau bước 4 cả t7a và t8a không thấy D-T7-3. Quy tắc hợ» (nguồn: AC-06) — thực tế: script error: Error: set-up D-T7-3 by d1b: 500 INTERNAL_ERROR     at make (C:\PC02\pc02-case-management\tools\uat-don-vi\lib.cjs:253:35); chạy lại: đạt, không tái hiện
+  - DVX-09-02 [P0][S1] J-02 Đội 1 giao đơn, theo dõi và chuyển đơn vị: mong đợi «- Nêu đúng đơn vị sẽ thấy đơn. - Có nội dung và giờ báo cáo. - Người nhập và Tổ công tác Số 7. - Bộ lọc, sắp xếp còn nguyên; d1b vẫn thấy đơ» (nguồn: AC-06) — thực tế: row has content and report time; chạy lại: đạt, không tái hiện
+  - DVX-09-03 [P0][S1] J-03 Quản trị cấp rồi hạ quyền dữ liệu: mong đợi «- Ghi Đội 3, không có trong bảng chọn. - Nêu số đơn vị xem và cập nhật. - Thấy mọi đơn đã phân đơn vị; nhập được ở đơn Đội 4. - Nút nhập biế» (nguồn: AC-28) — thực tế: log screen shows the row with who did it and the person granted; QR-32 the action is named in Vietnamese; QR-30 the time shown is Vietnam time: undefined, null minutes from now; chạy lại: FAIL
+  - DVX-09-05 [P0][S1] J-05 Trưởng Đội 4 quản đơn của đội: mong đợi «- Đơn mới ở danh sách. - Kết quả và giờ hiện ngay. - Nêu đúng đơn sẽ xoá; đơn rời danh sách. - Chỉ xem, có nút Nhập kết quả. - d4a sửa được.» (nguồn: AC-04) — thực tế: script error: Error: locator.click: Timeout 8000ms exceeded. getByTestId('o-ket-qua-cmyapzmqb00a2wwm7a6klzpew')[22m at browser-kit.cjs:181     at C:\PC02\pc02-case-management\tools\uat-don-vi\browser-kit.cjs:237:17; chạ

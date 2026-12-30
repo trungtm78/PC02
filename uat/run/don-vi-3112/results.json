@@ -1,0 +1,1675 @@
+{
+  "generated_at": "2026-12-31T06:06:36+07:00",
+  "sources": {
+    "pw": [],
+    "rerun": [],
+    "junit": [],
+    "cli": [
+      "uat/run/don-vi-3112/results/cli.json"
+    ],
+    "checks": [
+      "server=uat/run/don-vi-3112/results/server.json",
+      "browser=uat/run/don-vi-3112/results/browser.json",
+      "perf=uat/run/don-vi-3112/results/perf.json"
+    ]
+  },
+  "layers": {
+    "api": {
+      "status": "error",
+      "tests": 0,
+      "errors": [
+        "lớp 'api' có ca kế hoạch nhưng KHÔNG có kết quả nào"
+      ]
+    },
+    "browser": {
+      "status": "ok",
+      "tests": 37,
+      "errors": []
+    },
+    "cli": {
+      "status": "ok",
+      "tests": 19,
+      "errors": []
+    },
+    "e2e": {
+      "status": "error",
+      "tests": 0,
+      "errors": [
+        "lớp 'e2e' có ca kế hoạch nhưng KHÔNG có kết quả nào"
+      ]
+    },
+    "perf": {
+      "status": "ok",
+      "tests": 2,
+      "errors": []
+    },
+    "server": {
+      "status": "ok",
+      "tests": 57,
+      "errors": []
+    }
+  },
+  "results": [
+    {
+      "tc_id": "DVX-01-01",
+      "title": "Giao đơn cho Tổ công tác Số 7 thì cả bốn tài khoản của tổ thấy và mở được đơn",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-01",
+      "expected": "- Câu dưới ô: \"Tổ công tác Số 7 sẽ thấy đơn này\".\n- Cả bốn tài khoản thấy đúng 1 dòng.\n- Chi tiết mở được, đúng nội dung đã nhập.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-08.",
+      "status": "FAIL",
+      "reason": "failed",
+      "error": "script error: Error: set-up D-01-01 by d1b: 500 DATABASE_ERROR     at make (C:\\PC02\\pc02-case-management\\tools\\uat-don-vi\\lib.cjs:253:35); chạy lại: đạt, không tái hiện",
+      "evidence": [],
+      "layers": {
+        "server": "FAIL",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-02",
+      "title": "Tên đơn vị viết khác vẫn nối đúng; tên ngoài không nối ai",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-02",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-02",
+      "expected": "- d4a thấy đơn 1 và 3; t7a thấy đơn 2; t8a thấy đơn 4.\n- Không đơn vị nào thấy đơn 5; đơn 5 lưu thành công.\n- Câu dưới ô của đơn 5: \"Không phải đơn vị nội bộ, không đơn vị nào thấy thêm\".",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-03",
+      "title": "Đơn vị không tới được đơn của đơn vị khác bằng bất kỳ đường nào",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "SECURITY",
+      "rule_ref": "AC-03",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-03",
+      "expected": "- Không kết quả nào chứa D-T8 hay vụ việc, vụ án của Tổ 8, số trên thẻ bằng số dòng danh sách của t7a.\n- Mọi lệnh ở bước 2 bị 403.\n- Trình duyệt hiện câu không có quyền xem và nút về danh sách.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-04",
+      "title": "Đơn do một người của đơn vị tạo thì cả đơn vị thấy và sửa được",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-04",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-04",
+      "expected": "- Form ở chế độ sửa, đủ ô.\n- Lưu thành công; t7t thấy nội dung mới.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-05",
+      "title": "Đơn cũ chưa phân đơn vị chỉ ADMIN thấy",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "PERMISSIONS",
+      "rule_ref": "AC-05",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-05",
+      "expected": "- Chỉ ql, ql2 thấy.\n- dp phân công bị 403.\n- d1a, d1b, dp và mọi đơn vị: không có trong danh sách, chi tiết 403.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-06",
+      "title": "Chuyển đơn từ Tổ 7 sang Tổ 8 kèm lịch sử",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-06",
+      "expected": "- t7a không thấy D-T7-3; t8a thấy và có đủ 3 lần báo cáo cũ.\n- t7a vẫn thấy D-7TAO.\n- Sau bước 4 cả t7a và t8a không thấy D-T7-3.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08.",
+      "status": "FAIL",
+      "reason": "failed",
+      "error": "script error: Error: set-up D-T7-3 by d1b: 500 INTERNAL_ERROR     at make (C:\\PC02\\pc02-case-management\\tools\\uat-don-vi\\lib.cjs:253:35); chạy lại: đạt, không tái hiện",
+      "evidence": [],
+      "layers": {
+        "server": "FAIL",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-07",
+      "title": "Đơn được giao: máy chủ từ chối mọi thao tác ngoài nhập kết quả",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "SECURITY",
+      "rule_ref": "AC-07",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-07",
+      "expected": "- Mọi lệnh bước 1 bị 403.\n- Bước 2 bị từ chối, nêu D-T7; không đơn nào bị xoá.\n- Dữ liệu hai đơn không đổi.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-08",
+      "title": "Đơn tự tạo: đơn vị sửa đủ ô, chuyển đổi và xoá được; Tổ 10 thì không",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-08",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-08",
+      "expected": "- Lưu thành công.\n- Vụ việc được tạo.\n- Có hỏi xác nhận; đơn rời danh sách.\n- t10a không có nút Tạo mới; gọi tạo đơn bị 403.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-04.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-09",
+      "title": "Nút trên danh sách và form đúng với từng đơn",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-09",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-09",
+      "expected": "- D-T7: có Nhập kết quả, Xem, In; không có Sửa, Xoá, Phân công. D-7TAO: đủ nút.\n- Form chỉ xem, có câu \"Đơn được giao cho đơn vị: chỉ nhập được Kết quả xử lý\" và nút Nhập kết quả.\n- Danh sách còn nguyên bộ lọc.\n- Hai câu khác nhau: chưa có đơn được giao; không tìm thấy.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-17, QR-27, QR-12, QR-24.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-10",
+      "title": "Không giả được đơn vị tạo",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "RED",
+      "rule_ref": "AC-10",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-10",
+      "expected": "- Đơn vị tạo là Tổ 7, người nhập là t7a, hoặc yêu cầu bị từ chối.\n- d4a không thấy đơn.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-11",
+      "title": "Gộp đơn vị thì đơn theo sang đơn vị đích",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-11",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-11",
+      "expected": "- B thấy đủ 3 đơn.\n- Lần báo cáo cũ vẫn ghi đơn vị A.\n- A thấy lại đủ 3 đơn.\n- Kết quả như trên.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-04, QR-08.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-12",
+      "title": "Lưu lại đơn cũ ghi BCH Đội 4 không làm mất đơn vị",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-55",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-55",
+      "expected": "- Lưu thành công.\n- d4a vẫn thấy đơn; ba đơn vị của đơn không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-08.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-14",
+      "title": "Không lưu được mẫu quyền cho sửa rộng hơn xem",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-65",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-65",
+      "expected": "- Bị từ chối, nêu quyền sửa rộng hơn quyền xem.\n- Lưu được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-19.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-01-13",
+      "title": "Đơn cũ giao Tổ 7, nay chọn Tổ 8",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-56",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-56",
+      "expected": "- t7a không thấy.\n- t8a thấy.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-01",
+      "title": "Nhập kết quả hai lần, lịch sử giữ đủ và cột hiện lần mới nhất",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-12",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-12, AC-13",
+      "expected": "- Popup nêu mã đơn, người gửi, ô trống, \"Chưa có lần báo cáo nào\".\n- Có câu \"Đã lưu kết quả lúc 08:00\"; dòng lịch sử có ngày giờ, nội dung, người nhập, đơn vị; ô nhập trống; popup còn mở.\n- Cột kết quả và Thời điểm báo cáo đổi mà không tải lại trang.\n- Lịch sử 2 dòng, 14:00 đứng trước, giữ xuống dòng; cột hiện lần 2 và 31/12/2026 14:00.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-03, QR-08, QR-30, QR-31.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-02",
+      "title": "Ô trống và giới hạn độ dài",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "VALIDATION",
+      "rule_ref": "AC-14",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-14",
+      "expected": "- Rỗng và dấu cách: nút Lưu khoá. 5.001: báo quá dài cạnh ô.\n- Máy chủ: 400, 400, nhận, 400; chỉ thêm 1 dòng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-18, QR-19.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-03",
+      "title": "Không ai sửa, xoá được một lần báo cáo",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "DATA",
+      "rule_ref": "AC-15",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-15",
+      "expected": "- Không có đường gọi nào nhận.\n- CSDL từ chối cả hai lệnh.\n- Không có nút sửa, xoá; vẫn 3 dòng nguyên nội dung.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-04",
+      "title": "Hai người lưu cùng lúc; bấm đúp không nhân đôi",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "DATA",
+      "rule_ref": "AC-16",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-16",
+      "expected": "- Hai dòng khác số thứ tự.\n- Chỉ thêm 1 dòng.\n- Cột kết quả bằng nội dung dòng có số thứ tự lớn nhất.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-05",
+      "title": "Sửa kết quả trong form thêm đúng một dòng",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-17",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-17",
+      "expected": "- Lịch sử 4 dòng, dòng mới có người nhập d1b.\n- Vẫn 4 dòng.\n- Đơn mới có 1 dòng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-06.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-06",
+      "title": "Xoá trắng kết quả trong form bị từ chối",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-18",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-18",
+      "expected": "- Báo không xoá được kết quả và cách làm đúng: nhập lần đính chính.\n- Chữ ở ô ghi chú còn nguyên; đơn không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-07",
+      "title": "Kết quả cũ thành dòng đầu, không bịa giờ",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "DATA",
+      "rule_ref": "AC-19",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-19",
+      "expected": "- 1 dòng \"Dữ liệu cũ, không rõ thời điểm\"; cột Thời điểm báo cáo \"—\".\n- Hai số bằng nhau; nội dung không bị cắt.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS",
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-08",
+      "title": "Lỗi khi lưu không làm mất chữ đã gõ",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-20",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-20",
+      "expected": "- Báo lỗi mạng, chữ còn; lần hai lưu được đúng 1 dòng.\n- Báo không còn quyền với đơn này, chữ còn để chép.\n- Hỏi lại trước khi đóng.\n- Sau đăng nhập, chữ dở được khôi phục.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11, QR-28.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-09",
+      "title": "Tệp kết quả: thêm được, chỉ xoá tệp của mình",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "SECURITY",
+      "rule_ref": "AC-21",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-21",
+      "expected": "- Được, tên tệp hiện và tải về đúng dấu.\n- 403.\n- Được; 403.\n- 403; giao diện không hiện nút xoá ở tệp người khác.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-10",
+      "title": "Người chỉ được xem không nhập được",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "PERMISSIONS",
+      "rule_ref": "AC-22",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-22",
+      "expected": "- Hiện chữ và cách xem lịch sử, không có nút nhập.\n- Câu \"Bạn chỉ được xem đơn này\".\n- 403, không thêm dòng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-11",
+      "title": "Lịch sử dài tải theo trang",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "PERFORMANCE",
+      "rule_ref": "AC-23",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-23",
+      "expected": "- Trang đầu 20 dòng, ≤ 1 giây.\n- Đủ 200 dòng, không trùng, không sót.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-25.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS",
+        "perf": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-12",
+      "title": "Đơn đã xoá và đơn đã chuyển vụ việc",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-59",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-59",
+      "expected": "- D-XOA: \"Đơn thư không tồn tại\".\n- D-CHUYEN: lưu được.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-13",
+      "title": "Lưu form khi đơn vị vừa báo cáo",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-60",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-60",
+      "expected": "- Báo đơn đã được người khác thay đổi, chữ của d1b còn.\n- Kết quả của t7a còn nguyên.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-14",
+      "title": "Cập nhật từ hệ cũ và chép đơn không làm hỏng kết quả",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-63",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-63",
+      "expected": "- Chạy xong, nêu số đơn giữ nguyên.\n- Đơn 1 và 3 không đổi; đơn 2 thêm đúng 1 lần báo cáo nguồn Nhập.\n- Ô kết quả của đơn mới trống.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-02-15",
+      "title": "Đối soát lịch sử sau deploy",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "cli",
+      "type": "DATA",
+      "rule_ref": "AC-64",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-64",
+      "expected": "- Đều được.\n- Lịch sử A có cả nội dung bản cũ ghi và nội dung mới, đúng thứ tự.\n- Lần đầu bù dòng của B và đơn vị tạo của C; lần sau 0 dòng.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-03-01",
+      "title": "Cột Thời điểm báo cáo đứng ngay sau cột kết quả, kể cả với người đã tuỳ chỉnh cột",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-24",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-24",
+      "expected": "- Cột ngay sau \"Kết quả xử lý, giải quyết khác\", dạng dd/MM/yyyy HH:mm; đơn chưa báo cáo hiện \"—\".\n- Lựa chọn ẩn được giữ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-30, QR-31.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-03-02",
+      "title": "Sắp xếp theo thời điểm báo cáo",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-25",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-25",
+      "expected": "- Đúng thứ tự tăng, rồi giảm.\n- Đơn chưa có thời điểm ở cuối trong cả hai chiều.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-22.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-03-03",
+      "title": "Tìm theo ngày báo cáo đúng ở sát nửa đêm",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "BOUNDARY",
+      "rule_ref": "AC-26",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-26",
+      "expected": "- Đúng 2 đơn có giờ 00:30 và 23:59 ngày 01/01.\n- Đúng 1 đơn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-34.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-03-04",
+      "title": "Excel danh sách có cột mới, giá trị trùng màn hình",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27",
+      "expected": "- Cột \"Thời điểm báo cáo\" ngay sau cột kết quả.\n- Giá trị trùng; số dòng bằng tổng trên màn hình.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-01",
+      "title": "Cấp Xem Đội 4: thấy trong 5 giây, không có nút ghi",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-28",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-28",
+      "expected": "- Thông báo \"Đã lưu quyền dữ liệu của …: xem 1, cập nhật 0 đơn vị\".\n- cp thấy D-G4, D-4TAO; hai đơn không có nút sửa hay nhập.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-08, QR-27.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-02",
+      "title": "Cấp Cập nhật Đội 4: đúng bằng quyền thành viên",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "PERMISSIONS",
+      "rule_ref": "AC-29",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-29",
+      "expected": "- Được.\n- Không có đường sửa; gọi thẳng 403.\n- Được.\n- Kết quả của cp trùng d4a ở mọi bước.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-03",
+      "title": "Quyền cấp áp cho Vụ việc, Vụ án",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-30",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-30",
+      "expected": "- Xem: thấy, sửa bị 403. Cập nhật: thấy và sửa được như d4a.\n- Không thấy vụ việc chưa có tổ.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-04",
+      "title": "Danh sách đơn vị đúng người đúng loại; máy chủ chặn mã bị cấm",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-31",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-31",
+      "expected": "- Có Đội 1, 7, 8, 9 và 16 đơn vị còn lại; không có Đội 3, phường/xã, tổ gốc, đơn vị ngừng; Đội 3 hiện ở phần \"đang thuộc về\".\n- Mọi lệnh 400, quyền không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-23.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-05",
+      "title": "Chọn tất cả và quan hệ hai ô",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-32",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-32",
+      "expected": "- Cả hai cột tích hết, số đang chọn bằng số đơn vị.\n- Cập nhật Đội 4 tự bỏ; số giảm 1.\n- Còn Tổ công tác Số 1 và Số 10; lựa chọn của dòng bị ẩn không mất.\n- Tới được mọi ô và nút.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-21, QR-31.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-06",
+      "title": "Bỏ hết quyền thì về phạm vi ban đầu",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-33",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-33",
+      "expected": "- Có số để so.\n- Thông báo xem 0, cập nhật 0.\n- Số đơn bằng đúng số ban đầu.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-07",
+      "title": "Hai quản trị cùng sửa",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-34",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-34",
+      "expected": "- Thành công.\n- ql2 bị báo có người vừa sửa và thấy giá trị mới; Đội 4 không bị mất.\n- ql2 cũng bị báo như trên.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-08",
+      "title": "Chỉ quản trị dùng được; mở cho ADMIN chỉ có lời giải thích",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "PERMISSIONS",
+      "rule_ref": "AC-35",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-35",
+      "expected": "- Không thấy nút; API 403.\n- Câu \"Quản trị viên đã thấy toàn bộ\", không có ô chọn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-04-09",
+      "title": "Đơn vị ngừng hoạt động thì quyền cấp hết hiệu lực",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-61",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-61",
+      "expected": "- Thành công.\n- cp không còn thấy 2 đơn.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-01",
+      "title": "Chạy thử công cụ nạp đơn vị không ghi gì",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-36",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-36",
+      "expected": "- In số đơn từng đơn vị, 20 dòng mẫu, danh sách tên không xác định, số người và số đơn thấy thêm hoặc mất.\n- Không dòng nào đổi.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-02",
+      "title": "Biến thể tên nối đúng, tên mơ hồ để lại, chạy lại không đổi",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-37",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-37",
+      "expected": "- Có mã lô, số dòng đổi bằng số chạy thử.\n- Bốn tên đầu nối đúng; ba tên mơ hồ không nối và có trong danh sách.\n- Bị từ chối, không ghi.\n- Đổi 0 dòng.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-03",
+      "title": "Hoàn tác lô nạp đơn vị",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-38",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-38",
+      "expected": "- Mọi đơn khác về đúng giá trị trước; đơn sửa tay được bỏ qua và nêu tên.\n- Báo lô đã hoàn tác, không đổi gì.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-04",
+      "title": "Đơn vị tạo của đơn cũ",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-39",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-39",
+      "expected": "- Thành công.\n- Nhóm 1 là Tổ 2 – Đội 1; nhóm 2 và 3 để trống.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-05",
+      "title": "Đủ 68 tài khoản đúng tên; chạy lại không tạo thêm, không đổi mật khẩu",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "cli",
+      "type": "DATA",
+      "rule_ref": "AC-40",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-40",
+      "expected": "- Báo dùng lại 34, tạo mới 34.\n- Mỗi đơn vị 4 tài khoản, 1 cờ trưởng, tên \"Tổng hợp Đội 2 (1)\", \"… (Trưởng)\"; không có \"(TT)\".\n- Tạo 0, đổi mật khẩu 0; tệp lô trước còn nguyên.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-06",
+      "title": "Đăng nhập được bằng mật khẩu trong Excel và bị buộc đổi",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-41",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-41",
+      "expected": "- Mọi dòng có mật khẩu đăng nhập được; dòng \"Giữ mật khẩu đang dùng\" không có mật khẩu.\n- Bị đưa tới màn đổi mật khẩu; đổi xong vào hệ thống, mật khẩu cũ hết dùng được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-07",
+      "title": "Tệp tổng và 17 tệp riêng",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-42",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-42",
+      "expected": "- Tệp tổng 68 dòng; mỗi tệp riêng 4 dòng, chỉ của đơn vị đó; đủ 6 cột.\n- Bị từ chối, CSDL không đổi.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-08",
+      "title": "Mật khẩu không lọt ra ngoài Excel",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "cli",
+      "type": "RED",
+      "rule_ref": "AC-43",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-43",
+      "expected": "- 0 lần xuất hiện.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-09",
+      "title": "Cờ điều phối tắt, khoá riêng của Tổ 10 còn",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-44",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-44",
+      "expected": "- Chỉ thấy đơn của Đội 4.\n- Lưu được.\n- Không có nút; gọi thẳng 403.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-10",
+      "title": "Hoàn tác lô tài khoản",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-45",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-45",
+      "expected": "- In cảnh báo về mật khẩu.\n- 34 tài khoản mới bị khoá; tên, cờ điều phối, mẫu quyền như trước.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-11",
+      "title": "Thứ tự hai công cụ được máy ép",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-57",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-57",
+      "expected": "- Bị từ chối, nêu đơn vị chưa có mẫu mới.\n- Hoàn tác bị từ chối vì lô nạp đơn vị còn hiệu lực.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-12",
+      "title": "Mẫu mới chỉ đổi phần Đơn thư",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-58",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-58",
+      "expected": "- 17/17 đơn vị mang mẫu mới.\n- Khác biệt chỉ nằm ở quyền Đơn thư; chỉnh sửa ngày 22/12 của quản trị ở phần khác còn nguyên.\n- Dừng, báo mẫu lệch, không gán.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-05-13",
+      "title": "Tài khoản bị khoá và tên trùng",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-62",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-62",
+      "expected": "- Liệt kê `cs1.canbo` đang khoá, không mở; Excel ghi chú.\n- Dừng, nêu `doi2.canbo2`, không đổi gì.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-06-01",
+      "title": "Form có bốn ô liên hệ, bỏ trống vẫn trình được",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-46",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-46",
+      "expected": "- Lưu được, bốn ô không có dấu bắt buộc.\n- Giá trị còn nguyên.\n- Trình được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-11, QR-18.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-06-02",
+      "title": "Kiểm dạng số điện thoại",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "VALIDATION",
+      "rule_ref": "AC-47",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-47",
+      "expected": "- Đúng hai nhóm; lỗi cạnh đúng ô, chữ còn.\n- 400.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-18.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-06-03",
+      "title": "Cập nhật liên hệ sau duyệt không đụng quyết định",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "PERMISSIONS",
+      "rule_ref": "AC-48",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-48",
+      "expected": "- Hộp thoại điền sẵn giá trị cũ; lưu xong chi tiết hiện giá trị mới và dòng ai sửa, lúc nào, ô nào.\n- Cả hai lưu được.\n- 403.\n- Không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-09.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-06-04",
+      "title": "Hồ sơ Đã trình chưa sửa liên hệ được",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "STATE",
+      "rule_ref": "AC-49",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-49",
+      "expected": "- Nút khoá, nêu lý do và cách làm (rút lại hoặc chờ duyệt).\n- Bị từ chối, giá trị không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-06-05",
+      "title": "Liên hệ hiện ở chi tiết, lịch sử lần trình và Excel",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-50",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-50",
+      "expected": "- Bốn ô đúng nhãn; SĐT là liên kết gọi.\n- Ô liên hệ đã đổi có trong khác biệt.\n- Bốn cột có giá trị trùng màn hình, số 0 đầu còn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-31.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-06-06",
+      "title": "Hai người cùng cập nhật liên hệ",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "web",
+      "type": "GREEN",
+      "rule_ref": "AC-51",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-51",
+      "expected": "- Cả hai mở được.\n- td bị báo vừa có thay đổi, chữ đã gõ còn, có nút tải lại.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS",
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-07-01",
+      "title": "Mỗi thao tác một dòng nhật ký, không lộ nội dung",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "DATA",
+      "rule_ref": "AC-52",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-52",
+      "expected": "- Đều thành công.\n- Mỗi việc đúng 1 dòng (sửa kết quả trong form: 1 dòng sửa đơn, 1 dòng thêm kết quả), đúng người, đối tượng, giờ; đổi đơn vị có đơn vị cũ và mới.\n- 0 lần xuất hiện.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-07-02",
+      "title": "Tốc độ trên 51.000 đơn",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "PERFORMANCE",
+      "rule_ref": "AC-53",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-53",
+      "expected": "- p95 danh sách ≤ 1,5 giây; thẻ ≤ 2 giây; lưu ≤ 500 ms; không lỗi.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "perf": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-07-03",
+      "title": "Migration nhanh và lùi được",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "cli",
+      "type": "GREEN",
+      "rule_ref": "AC-54",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-54",
+      "expected": "- ≤ 3 phút.\n- Bản cũ chạy được, kết quả mới nhất của đơn còn nguyên.\n- Thành công.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-01",
+      "title": "Tổ của Đội 1 vẫn tạo và sửa đủ ô",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R01",
+      "expected": "- Mọi lệnh thành công, đọc lại đúng.\n- Như trên.\n- Xem được, thêm và sửa bị 403.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-02",
+      "title": "ADMIN thấy và sửa mọi đơn",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R02",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R02",
+      "expected": "- Hai số bằng nhau.\n- Sửa được.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-03",
+      "title": "Đơn vị vẫn thấy và sửa Vụ việc, Vụ án của mình",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R03",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R03",
+      "expected": "- Chỉ thấy của Tổ 7.\n- Tổ 7 sửa được; Tổ 8 bị 403.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-04",
+      "title": "Danh sách Đơn thư cho cùng kết quả với ADMIN",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R04",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R04",
+      "expected": "- Đều thành công.\n- Giống hệt, trừ cột mới.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "cli": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-05",
+      "title": "Popup kết quả của Vụ việc như cũ",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R05",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R05",
+      "expected": "- Lần sau thay lần trước; xoá trắng được.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-06",
+      "title": "Hồ sơ phân công không có liên hệ chạy như cũ",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R06",
+      "expected": "- Đều thành công.\n- Giống hệt trừ số phiếu.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-07",
+      "title": "Phiếu in Đơn thư lấy đúng đơn vị và kết quả",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R07",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R07",
+      "expected": "- Đơn vị: \"Tổ công tác Số 7\"; kết quả là lần mới nhất.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-08",
+      "title": "API cấp quyền từng dòng vẫn chạy",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R08",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R08",
+      "expected": "- Mỗi lệnh thành công; quyền có rồi mất.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-09",
+      "title": "Đơn vị nêu ở bước quy trình mở xem được đơn",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R09",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R09",
+      "expected": "- 200.\n- Đều 403.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-08-10",
+      "title": "Tệp đơn thư với người sửa được đơn",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "platform": "api",
+      "type": "GREEN",
+      "rule_ref": "AC-R10",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R10",
+      "expected": "- Đều được; tệp tải xuống giống tệp gốc.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "server": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-09-01",
+      "title": "J-01 Một ngày của cán bộ Tổ công tác Số 7",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-01, AC-09, AC-12, AC-20, AC-21, AC-26, AC-41; mục 3 hành trình J-01; mục 3 Hành trình",
+      "expected": "- Vào được, không thấy chức năng không có quyền.\n- Chỉ đơn của Tổ 7, chữ không tràn cột.\n- Form khoá, có câu giải thích; popup đúng mã đơn.\n- Có câu đã lưu kèm giờ; tệp hiện ngay.\n- Hỏi trước khi mất chữ; bỏ thì D-T7-3 vẫn 3 dòng.\n- Mới nhất ở trên, dòng cũ không có nút sửa.\n- Có D-T7, không có D-T7-3.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-09-02",
+      "title": "J-02 Đội 1 giao đơn, theo dõi và chuyển đơn vị",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-06, AC-13, AC-24, AC-27; mục 3 hành trình J-02; mục 3 Hành trình",
+      "expected": "- Nêu đúng đơn vị sẽ thấy đơn.\n- Có nội dung và giờ báo cáo.\n- Người nhập và Tổ công tác Số 7.\n- Bộ lọc, sắp xếp còn nguyên; d1b vẫn thấy đơn.\n- Cột thời điểm đúng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "status": "FAIL",
+      "reason": "failed",
+      "error": "row has content and report time; chạy lại: đạt, không tái hiện",
+      "evidence": [],
+      "layers": {
+        "browser": "FAIL"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-09-03",
+      "title": "J-03 Quản trị cấp rồi hạ quyền dữ liệu",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-28",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-28, AC-29, AC-32, AC-33, AC-52; mục 3 hành trình J-03; mục 3 Hành trình",
+      "expected": "- Ghi Đội 3, không có trong bảng chọn.\n- Nêu số đơn vị xem và cập nhật.\n- Thấy mọi đơn đã phân đơn vị; nhập được ở đơn Đội 4.\n- Nút nhập biến mất.\n- Có người làm, người được cấp, giờ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "status": "FAIL",
+      "reason": "failed",
+      "error": "log screen shows the row with who did it and the person granted; QR-32 the action is named in Vietnamese; QR-30 the time shown is Vietnam time: undefined, null minutes from now; chạy lại: FAIL",
+      "evidence": [],
+      "layers": {
+        "browser": "FAIL"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-09-04",
+      "title": "J-04 Phường trình hồ sơ, PC02 duyệt, phường bổ sung người giải quyết",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-46",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-46, AC-48, AC-50; mục 3 hành trình J-04; mục 3 Hành trình",
+      "expected": "- Nháp còn nguyên.\n- Đã trình.\n- Thấy tên và SĐT Trưởng/Phó.\n- Giá trị mới và dòng ai sửa; vẫn Đã duyệt.\n- Đúng số, bấm gọi được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "status": "PASS",
+      "reason": "",
+      "error": "",
+      "evidence": [],
+      "layers": {
+        "browser": "PASS"
+      },
+      "repro": null,
+      "duration_ms": 0
+    },
+    {
+      "tc_id": "DVX-09-05",
+      "title": "J-05 Trưởng Đội 4 quản đơn của đội",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "platform": "web",
+      "type": "E2E",
+      "rule_ref": "AC-04",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-04, AC-07, AC-08, AC-12; mục 3 hành trình J-05; mục 3 Hành trình",
+      "expected": "- Đơn mới ở danh sách.\n- Kết quả và giờ hiện ngay.\n- Nêu đúng đơn sẽ xoá; đơn rời danh sách.\n- Chỉ xem, có nút Nhập kết quả.\n- d4a sửa được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "status": "FAIL",
+      "reason": "failed",
+      "error": "script error: Error: locator.click: Timeout 8000ms exceeded. getByTestId('o-ket-qua-cmyapzmqb00a2wwm7a6klzpew')\u001b[22m at browser-kit.cjs:181     at C:\\PC02\\pc02-case-management\\tools\\uat-don-vi\\browser-kit.cjs:237:17; chạy lại: đạt, không tái hiện",
+      "evidence": [],
+      "layers": {
+        "browser": "FAIL"
+      },
+      "repro": null,
+      "duration_ms": 0
+    }
+  ],
+  "unmatched_tests": [],
+  "counts": {
+    "total": 79,
+    "PASS": 74,
+    "FAIL": 5,
+    "KHONG_CHAY": 0
+  }
+}
