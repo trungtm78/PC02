@@ -25,6 +25,14 @@ describe('contacts of a ward request: the phone rule (BR-21)', () => {
     expect(contactsOf({})).toEqual({});
   });
 
+  it('reads a non-breaking space of a pasted phone as a space, and keeps an ordinary one', () => {
+    expect(isContactPhone('0903\u00a0123\u00a0456')).toBe(true);
+    expect(contactsOf({ wardChiefPhone: '\u00a0028\u00a03838 1234', wardOfficerPhone: '0903\u00a0123456' })).toEqual({
+      wardChiefPhone: '028 3838 1234',
+      wardOfficerPhone: '0903 123456',
+    });
+  });
+
   it('refuses with a code, naming every bad phone field', () => {
     expect(() => contactsOf({ wardChiefPhone: 'abc', wardOfficerPhone: '123' })).toThrow(
       expect.objectContaining({ response: { code: 'WARD_PHONE_INVALID', details: [{ field: 'wardChiefPhone' }, { field: 'wardOfficerPhone' }] } }) as Error,

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AxiosError, AxiosHeaders } from 'axios';
 import WardAssignmentFormPage from '../WardAssignmentFormPage';
 import { wardAssignmentsApi, wardInvestigatorsApi } from '@/features/ward-assignments/api';
+import { coFormDoDang } from '@/lib/cap-nhat/formDoDang';
 import { diffSnapshots } from '@/features/ward-assignments/roundDiff';
 import type { WardAssignmentDetail, WardCan, WardInvestigator } from '@/features/ward-assignments/types';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
@@ -219,6 +220,25 @@ describe('"Cập nhật liên hệ"', () => {
     expect(screen.getByTestId('ward-contacts-dialog')).toHaveTextContent(C.current('Người Khác'));
     fireEvent.click(screen.getByTestId('ward-contacts-save'));
     await waitFor(() => expect(api.updateContacts).toHaveBeenLastCalledWith('w1', { wardChiefName: 'Chữ tôi gõ' }, '2026-11-21T00:00:00.000Z'));
+  });
+
+  it('a pasted non-breaking space is accepted and sent as an ordinary space', async () => {
+    api.get.mockResolvedValue(approved());
+    api.updateContacts.mockResolvedValue({});
+    await open();
+    type('ward-contacts-wardOfficerPhone', '0903\u00a0123\u00a0456');
+    fireEvent.click(screen.getByTestId('ward-contacts-save'));
+    await waitFor(() => expect(api.updateContacts).toHaveBeenCalledWith('w1', { wardOfficerPhone: '0903 123 456' }, STAMP));
+  });
+
+  it('what is typed counts as unsaved work of the page until taken back or the dialog closes', async () => {
+    api.get.mockResolvedValue(approved());
+    await open();
+    expect(coFormDoDang()).toBe(false);
+    type('ward-contacts-wardChiefName', 'Đang gõ');
+    expect(coFormDoDang()).toBe(true);
+    type('ward-contacts-wardChiefName', 'Trần Văn T');
+    expect(coFormDoDang()).toBe(false);
   });
 
   it('closing with typed text asks first; with nothing typed it does not', async () => {

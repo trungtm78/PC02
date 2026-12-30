@@ -7,9 +7,10 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE } from '@/constants/styles';
+import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 import { wardAssignmentsApi, WARD_QUERY_KEYS } from '../api';
-import { badPhones, CONTACT_FIELDS, CONTACT_PEOPLE, contactValues, type ContactField, type ContactValues } from '../contacts';
+import { badPhones, CONTACT_FIELDS, CONTACT_PEOPLE, contactValues, plainSpaces, type ContactField, type ContactValues } from '../contacts';
 import { explainWardError } from '../errors';
 import type { WardAssignmentDetail, WardContactsInput } from '../types';
 
@@ -33,6 +34,8 @@ export function ContactsDialog({ detail, onClose, onSaved }: ContactsDialogProps
 
   const typed = CONTACT_FIELDS.filter((f) => values[f].trim() !== base.values[f].trim());
 
+  useDauHieuDangSua(typed.length > 0);
+
   const close = () => {
     if (typed.length > 0 && !window.confirm(C.discard)) return;
     onClose();
@@ -47,7 +50,7 @@ export function ContactsDialog({ detail, onClose, onSaved }: ContactsDialogProps
       onClose();
       return;
     }
-    const body: WardContactsInput = Object.fromEntries(typed.map((f) => [f, values[f].trim() || null]));
+    const body: WardContactsInput = Object.fromEntries(typed.map((f) => [f, plainSpaces(values[f]) || null]));
     setBusy(true);
     try {
       await wardAssignmentsApi.updateContacts(detail.id, body, base.stamp);

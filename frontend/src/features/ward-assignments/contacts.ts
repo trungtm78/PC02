@@ -26,9 +26,12 @@ export const contactValues = (from: Partial<Record<ContactField, string | null>>
   wardOfficerPhone: from?.wardOfficerPhone ?? '',
 });
 
+/** As typed, trimmed; a pasted non-breaking space is a space. */
+export const plainSpaces = (value: string): string => value.replace(/\u00a0/g, ' ').trim();
+
 /** The phones typed that are not phones (an empty one is allowed). */
 export const badPhones = (v: ContactValues): ContactField[] =>
-  CONTACT_PEOPLE.map((p) => p.phone).filter((field) => v[field].trim() !== '' && !PHONE.test(v[field].trim()));
+  CONTACT_PEOPLE.map((p) => p.phone).filter((field) => plainSpaces(v[field]) !== '' && !PHONE.test(plainSpaces(v[field])));
 
 /** What the person's phone dials: the digits and the leading "+". */
 export const telHref = (phone: string): string => `tel:${phone.replace(/[^\d+]/g, '')}`;

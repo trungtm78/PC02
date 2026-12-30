@@ -2,7 +2,7 @@
  * Block 1 of the form as the screen edits it (every text a string, the birth year as typed), and the conversions to
  * and from the wire. Pure.
  */
-import { contactValues, type ContactValues } from './contacts';
+import { contactValues, plainSpaces, type ContactValues } from './contacts';
 import { hoTen, type NguoiDungCoTen } from '@/lib/hoTen';
 import type { WardAssignmentDetail, WardCaseType, WardContentInput, WardInvestigator, WardKind, WardStatus } from './types';
 
@@ -153,9 +153,9 @@ export function toPayload(f: WardFormState): WardContentInput {
     entryOfficerPhone: orNull(f.entryOfficerPhone),
     unitNote: orNull(f.unitNote),
     wardChiefName: orNull(f.wardChiefName),
-    wardChiefPhone: orNull(f.wardChiefPhone),
+    wardChiefPhone: orNull(plainSpaces(f.wardChiefPhone)),
     wardOfficerName: orNull(f.wardOfficerName),
-    wardOfficerPhone: orNull(f.wardOfficerPhone),
+    wardOfficerPhone: orNull(plainSpaces(f.wardOfficerPhone)),
   };
 }
 

@@ -11,7 +11,10 @@ const PHONE_FIELDS: readonly ContactField[] = ['wardChiefPhone', 'wardOfficerPho
 /** 8 to 15 digits, an optional leading "+", spaces, dots and dashes only between digits. */
 const PHONE = /^\+?\d(?:[ .-]*\d){7,14}$/;
 
-export const isContactPhone = (value: string): boolean => PHONE.test(value.trim());
+/** A pasted non-breaking space is a space. */
+const plainSpaces = (value: string): string => value.replace(/\u00a0/g, ' ').trim();
+
+export const isContactPhone = (value: string): boolean => PHONE.test(plainSpaces(value));
 
 /**
  * What a body says about the contacts: an absent key is absent here too (the stored value stays), null or blank
@@ -21,7 +24,7 @@ export function contactsOf(input: ContactsInput): ContactsInput {
   const out: ContactsInput = {};
   for (const field of CONTACT_FIELDS) {
     const value = input[field];
-    if (value !== undefined) out[field] = value?.trim() || null;
+    if (value !== undefined) out[field] = (PHONE_FIELDS.includes(field) ? value && plainSpaces(value) : value?.trim()) || null;
   }
   const bad = PHONE_FIELDS.filter((field) => !!out[field] && !isContactPhone(out[field]));
   if (bad.length > 0) throw new BadRequestException(wardBody(WARD_ERROR.PHONE_INVALID, ...bad.map((field) => ({ field }))));
