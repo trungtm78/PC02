@@ -1,0 +1,319 @@
+{
+  "feature": "don-vi-xu-ly/06-ho-so-phan-cong",
+  "title": "Liên hệ trên hồ sơ phân công",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 6,
+  "test_cases": [
+    {
+      "tc_id": "DVX-06-01",
+      "title": "Form có bốn ô liên hệ, bỏ trống vẫn trình được",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "phuong-xa (Công an phường A)",
+      "journey_ref": "L8; S-05",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-46",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-46",
+      "catches_bug": "Ô mới chặn hồ sơ đang dở",
+      "coverage_ids": [
+        "AC-46"
+      ],
+      "ac": [
+        "AC-46"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-11",
+        "QR-18"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ph",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Hồ sơ mới; sau đó điền Trưởng CAP \"Lê Văn Trưởng\", 0903123456.",
+      "steps": "1. Tạo hồ sơ, để trống bốn ô, lưu nháp.\n2. Mở lại, điền Trưởng/Phó, lưu nháp, mở lại.\n3. Trình duyệt.",
+      "expected": "- Lưu được, bốn ô không có dấu bắt buộc.\n- Giá trị còn nguyên.\n- Trình được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-11, QR-18.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L8; S-05",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-06-02",
+      "title": "Kiểm dạng số điện thoại",
+      "type": "VALIDATION",
+      "platform": "web",
+      "persona": "phuong-xa (Công an phường A)",
+      "journey_ref": "BR-21",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-47",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-47",
+      "catches_bug": "Từ chối số máy bàn 11 chữ số",
+      "coverage_ids": [
+        "AC-47"
+      ],
+      "ac": [
+        "AC-47"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-18"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ph",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Nhận: 0903.123.456; 028 3838 1234; +84903123456; 8 chữ số; 15 chữ số. Từ chối: abc; 7 chữ số; 16 chữ số.",
+      "steps": "1. Nhập từng giá trị ở W-NHAP, lưu.\n2. Gửi thẳng máy chủ các giá trị bị từ chối.",
+      "expected": "- Đúng hai nhóm; lỗi cạnh đúng ô, chữ còn.\n- 400.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-18.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-21",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-06-03",
+      "title": "Cập nhật liên hệ sau duyệt không đụng quyết định",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "phuong-xa (Công an phường A)",
+      "journey_ref": "L8; S-06",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-48",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-48",
+      "catches_bug": "Phải huỷ duyệt mới bổ sung được",
+      "coverage_ids": [
+        "AC-48"
+      ],
+      "ac": [
+        "AC-48"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-09"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ph",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "W-DUYET.",
+      "steps": "1. ph bấm Cập nhật liên hệ, nhập ĐTV do phường phân công, lưu.\n2. td sửa SĐT Trưởng/Phó; ph xoá trắng một ô.\n3. ph2 gọi thẳng.\n4. So quyết định, phiếu, hạn, trạng thái trước và sau.",
+      "expected": "- Hộp thoại điền sẵn giá trị cũ; lưu xong chi tiết hiện giá trị mới và dòng ai sửa, lúc nào, ô nào.\n- Cả hai lưu được.\n- 403.\n- Không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-09.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L8; S-06",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/ward-assignments/{ward:W-DUYET}/contacts",
+        "method": "PATCH",
+        "allow": [
+          "ph",
+          "td",
+          "ql",
+          "ql2"
+        ],
+        "deny_status": [
+          403,
+          404
+        ],
+        "body": {
+          "wardOfficerName": "Nguyễn Văn A"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-06-04",
+      "title": "Hồ sơ Đã trình chưa sửa liên hệ được",
+      "type": "STATE",
+      "platform": "web",
+      "persona": "phuong-xa (Công an phường A)",
+      "journey_ref": "BR-22",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-49",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-49",
+      "catches_bug": "Sửa khi đang chờ duyệt",
+      "coverage_ids": [
+        "AC-49"
+      ],
+      "ac": [
+        "AC-49"
+      ],
+      "quality_rules": [
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ph",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "W-TRINH.",
+      "steps": "1. Mở W-TRINH.\n2. Gọi thẳng máy chủ.",
+      "expected": "- Nút khoá, nêu lý do và cách làm (rút lại hoặc chờ duyệt).\n- Bị từ chối, giá trị không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-22",
+      "status": "chưa chạy",
+      "transition": {
+        "from": "SUBMITTED",
+        "to": "CONTACTS_UPDATED",
+        "allowed": false
+      }
+    },
+    {
+      "tc_id": "DVX-06-05",
+      "title": "Liên hệ hiện ở chi tiết, lịch sử lần trình và Excel",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "pc02-tham-dinh",
+      "journey_ref": "L8",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-50",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-50",
+      "catches_bug": "Excel làm mất số 0 đầu",
+      "coverage_ids": [
+        "AC-50"
+      ],
+      "ac": [
+        "AC-50"
+      ],
+      "quality_rules": [
+        "QR-06",
+        "QR-31"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "td",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. W-DUYET có đủ bốn ô.",
+      "test_data": "Họ tên 60 ký tự.",
+      "steps": "1. Mở chi tiết W-DUYET, nhìn SĐT.\n2. Xem khác biệt giữa hai lần trình của W-TRA.\n3. Xuất Excel danh sách.",
+      "expected": "- Bốn ô đúng nhãn; SĐT là liên kết gọi.\n- Ô liên hệ đã đổi có trong khác biệt.\n- Bốn cột có giá trị trùng màn hình, số 0 đầu còn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06, QR-31.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L8",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-06-06",
+      "title": "Hai người cùng cập nhật liên hệ",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "pc02-tham-dinh",
+      "journey_ref": "L8",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-51",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-51",
+      "catches_bug": "Ghi đè im lặng",
+      "coverage_ids": [
+        "AC-51"
+      ],
+      "ac": [
+        "AC-51"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "td",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "W-DUYET.",
+      "steps": "1. ph và td cùng mở hộp thoại.\n2. ph lưu, rồi td lưu.",
+      "expected": "- Cả hai mở được.\n- td bị báo vừa có thay đổi, chữ đã gõ còn, có nút tải lại.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L8",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

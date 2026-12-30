@@ -1,0 +1,352 @@
+{
+  "feature": "don-vi-xu-ly/09-hanh-trinh",
+  "title": "Hành trình người dùng",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 5,
+  "test_cases": [
+    {
+      "tc_id": "DVX-09-01",
+      "title": "J-01 Một ngày của cán bộ Tổ công tác Số 7",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "don-vi (tct7.canbo2, Tổ công tác Số 7)",
+      "journey_ref": "J-01",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-01, AC-09, AC-12, AC-20, AC-21, AC-26, AC-41; mục 3 hành trình J-01; mục 3 Hành trình",
+      "catches_bug": "Chức năng đúng từng phần nhưng đứt khi làm liền mạch",
+      "coverage_ids": [
+        "AC-01",
+        "AC-09",
+        "AC-12",
+        "AC-20",
+        "AC-21",
+        "AC-26",
+        "AC-41",
+        "J-01"
+      ],
+      "ac": [
+        "AC-01",
+        "AC-09",
+        "AC-12",
+        "AC-20",
+        "AC-21",
+        "AC-26",
+        "AC-41"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-05",
+        "QR-08",
+        "QR-11",
+        "QR-12",
+        "QR-13",
+        "QR-14",
+        "QR-17",
+        "QR-24",
+        "QR-27",
+        "QR-30",
+        "QR-31",
+        "QR-33"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Chromium thật, cửa sổ 1366 × 768, máy chủ và CSDL thật đã nạp bộ dữ liệu mẫu, không giả lập máy chủ. t7b chưa đăng nhập lần nào.",
+      "test_data": "Mật khẩu ban đầu từ Excel; D-T7, D-T7-3; một PDF.",
+      "steps": "1. Đăng nhập, đổi mật khẩu. NHÌN: màn đầu và menu.\n2. Mở Đơn thư. NHÌN: số đơn, cột kết quả và thời điểm.\n3. Bấm D-T7 đọc nội dung, bấm Nhập kết quả. NHÌN: popup.\n4. Gõ đợt 1, lưu, thêm PDF. NHÌN: lịch sử và tệp.\n5. Mở D-T7-3, gõ dở, bấm Đóng. NHÌN: câu hỏi. Chọn ở lại, rồi bỏ.\n6. Buổi chiều nhập đợt 2 cho D-T7. NHÌN: hai dòng.\n7. Tìm Thời điểm báo cáo = hôm nay. NHÌN: danh sách.",
+      "expected": "- Vào được, không thấy chức năng không có quyền.\n- Chỉ đơn của Tổ 7, chữ không tràn cột.\n- Form khoá, có câu giải thích; popup đúng mã đơn.\n- Có câu đã lưu kèm giờ; tệp hiện ngay.\n- Hỏi trước khi mất chữ; bỏ thì D-T7-3 vẫn 3 dòng.\n- Mới nhất ở trên, dòng cũ không có nút sửa.\n- Có D-T7, không có D-T7-3.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "J-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-09-02",
+      "title": "J-02 Đội 1 giao đơn, theo dõi và chuyển đơn vị",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "J-02",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-06, AC-13, AC-24, AC-27; mục 3 hành trình J-02; mục 3 Hành trình",
+      "catches_bug": "Đội 1 mất đơn sau khi chuyển",
+      "coverage_ids": [
+        "AC-06",
+        "AC-13",
+        "AC-24",
+        "AC-27",
+        "J-02"
+      ],
+      "ac": [
+        "AC-06",
+        "AC-13",
+        "AC-24",
+        "AC-27"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-05",
+        "QR-08",
+        "QR-11",
+        "QR-12",
+        "QR-13",
+        "QR-14",
+        "QR-17",
+        "QR-24",
+        "QR-27",
+        "QR-30",
+        "QR-31",
+        "QR-33"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Chromium thật, cửa sổ 1366 × 768, máy chủ và CSDL thật đã nạp bộ dữ liệu mẫu, không giả lập máy chủ. ",
+      "test_data": "Đơn mới giao Tổ 7, sau chuyển Tổ 8.",
+      "steps": "1. Tạo đơn, chọn Tổ công tác Số 7. NHÌN: câu hệ quả.\n2. Tổ 7 báo cáo; hôm sau d1b mở danh sách, sắp theo Thời điểm báo cáo. NHÌN: dòng đơn.\n3. Mở lịch sử. NHÌN: ai báo cáo.\n4. Đổi sang Tổ công tác Số 8, lưu, quay lại danh sách. NHÌN: đơn vị.\n5. Xuất Excel. NHÌN: tệp.",
+      "expected": "- Nêu đúng đơn vị sẽ thấy đơn.\n- Có nội dung và giờ báo cáo.\n- Người nhập và Tổ công tác Số 7.\n- Bộ lọc, sắp xếp còn nguyên; d1b vẫn thấy đơn.\n- Cột thời điểm đúng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "J-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-09-03",
+      "title": "J-03 Quản trị cấp rồi hạ quyền dữ liệu",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "J-03",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-28",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-28, AC-29, AC-32, AC-33, AC-52; mục 3 hành trình J-03; mục 3 Hành trình",
+      "catches_bug": "Quyền đổi mà người dùng không thấy",
+      "coverage_ids": [
+        "AC-28",
+        "AC-29",
+        "AC-32",
+        "AC-33",
+        "AC-52",
+        "J-03"
+      ],
+      "ac": [
+        "AC-28",
+        "AC-29",
+        "AC-32",
+        "AC-33",
+        "AC-52"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-05",
+        "QR-08",
+        "QR-11",
+        "QR-12",
+        "QR-13",
+        "QR-14",
+        "QR-17",
+        "QR-24",
+        "QR-27",
+        "QR-30",
+        "QR-31",
+        "QR-33"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Chromium thật, cửa sổ 1366 × 768, máy chủ và CSDL thật đã nạp bộ dữ liệu mẫu, không giả lập máy chủ. ",
+      "test_data": "cp thuộc Đội 3.",
+      "steps": "1. Mở Quản lý người dùng, tìm cp, bấm Quyền dữ liệu. NHÌN: đơn vị đang thuộc về.\n2. Chọn tất cả cột Xem, tích Cập nhật Đội 4, lưu. NHÌN: thông báo.\n3. Ở máy khác cp tải lại danh sách. NHÌN: số đơn, nút.\n4. Hạ Đội 4 xuống Xem, lưu; cp tải lại. NHÌN: nút.\n5. Mở nhật ký. NHÌN: hai dòng.",
+      "expected": "- Ghi Đội 3, không có trong bảng chọn.\n- Nêu số đơn vị xem và cập nhật.\n- Thấy mọi đơn đã phân đơn vị; nhập được ở đơn Đội 4.\n- Nút nhập biến mất.\n- Có người làm, người được cấp, giờ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "J-03",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-09-04",
+      "title": "J-04 Phường trình hồ sơ, PC02 duyệt, phường bổ sung người giải quyết",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "phuong-xa (Công an phường A)",
+      "journey_ref": "J-04",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-46",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-46, AC-48, AC-50; mục 3 hành trình J-04; mục 3 Hành trình",
+      "catches_bug": "Người theo dõi không liên lạc được phường",
+      "coverage_ids": [
+        "AC-46",
+        "AC-48",
+        "AC-50",
+        "J-04"
+      ],
+      "ac": [
+        "AC-46",
+        "AC-48",
+        "AC-50"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-05",
+        "QR-08",
+        "QR-11",
+        "QR-12",
+        "QR-13",
+        "QR-14",
+        "QR-17",
+        "QR-24",
+        "QR-27",
+        "QR-30",
+        "QR-31",
+        "QR-33"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ph",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Chromium thật, cửa sổ 1366 × 768, máy chủ và CSDL thật đã nạp bộ dữ liệu mẫu, không giả lập máy chủ. ",
+      "test_data": "Hồ sơ mới; Trưởng CAP và SĐT; ĐTV phường và SĐT.",
+      "steps": "1. Lập hồ sơ, nhập Trưởng/Phó và SĐT, lưu nháp, đăng xuất.\n2. Hôm sau mở lại, trình. NHÌN: trạng thái.\n3. td mở, duyệt. NHÌN: khối liên hệ.\n4. ph mở hồ sơ đã duyệt, bấm Cập nhật liên hệ, nhập ĐTV phường. NHÌN: chi tiết.\n5. td mở lại, bấm SĐT. NHÌN: số.",
+      "expected": "- Nháp còn nguyên.\n- Đã trình.\n- Thấy tên và SĐT Trưởng/Phó.\n- Giá trị mới và dòng ai sửa; vẫn Đã duyệt.\n- Đúng số, bấm gọi được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "J-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-09-05",
+      "title": "J-05 Trưởng Đội 4 quản đơn của đội",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "don-vi, trưởng (doi4.truong)",
+      "journey_ref": "J-05",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-04",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-04, AC-07, AC-08, AC-12; mục 3 hành trình J-05; mục 3 Hành trình",
+      "catches_bug": "Trưởng không quản được đơn của đơn vị",
+      "coverage_ids": [
+        "AC-04",
+        "AC-07",
+        "AC-08",
+        "AC-12",
+        "J-05"
+      ],
+      "ac": [
+        "AC-04",
+        "AC-07",
+        "AC-08",
+        "AC-12"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-05",
+        "QR-08",
+        "QR-11",
+        "QR-12",
+        "QR-13",
+        "QR-14",
+        "QR-17",
+        "QR-24",
+        "QR-27",
+        "QR-30",
+        "QR-31",
+        "QR-33"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d4t",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Chromium thật, cửa sổ 1366 × 768, máy chủ và CSDL thật đã nạp bộ dữ liệu mẫu, không giả lập máy chủ. ",
+      "test_data": "Hai đơn mới của Đội 4; D-G4.",
+      "steps": "1. Tạo đơn thứ nhất. NHÌN: danh sách.\n2. Sửa nội dung, báo cáo kết quả. NHÌN: cột kết quả.\n3. Tạo đơn thứ hai nhập nhầm, xoá. NHÌN: câu xác nhận.\n4. Mở D-G4. NHÌN: form.\n5. Đăng nhập d4a, mở đơn thứ nhất. NHÌN: nút Sửa.",
+      "expected": "- Đơn mới ở danh sách.\n- Kết quả và giờ hiện ngay.\n- Nêu đúng đơn sẽ xoá; đơn rời danh sách.\n- Chỉ xem, có nút Nhập kết quả.\n- d4a sửa được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-05, QR-08, QR-11, QR-12, QR-13, QR-14, QR-17, QR-24, QR-27, QR-30, QR-31, QR-33.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "J-05",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

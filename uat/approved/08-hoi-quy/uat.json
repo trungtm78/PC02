@@ -1,0 +1,451 @@
+{
+  "feature": "don-vi-xu-ly/08-hoi-quy",
+  "title": "Hồi quy (hành vi đang có)",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 10,
+  "test_cases": [
+    {
+      "tc_id": "DVX-08-01",
+      "title": "Tổ của Đội 1 vẫn tạo và sửa đủ ô",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "S-03",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "History",
+      "rule_ref": "AC-R01",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R01",
+      "catches_bug": "Luật mới chặn cả Đội 1",
+      "coverage_ids": [
+        "AC-R01"
+      ],
+      "ac": [
+        "AC-R01"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Đơn của Tổ 2 – Đội 1; mẫu quyền có thêm, sửa; rồi mẫu chỉ xem như production.",
+      "steps": "1. Tạo đơn, sửa tên người gửi, nội dung, Đơn vị xử lý.\n2. Làm lại bằng người Tổ 1, Tổ 3.\n3. Đổi sang mẫu chỉ xem, làm lại.",
+      "expected": "- Mọi lệnh thành công, đọc lại đúng.\n- Như trên.\n- Xem được, thêm và sửa bị 403.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "S-03",
+      "status": "chưa chạy",
+      "regression_target": "POST/PUT /petitions"
+    },
+    {
+      "tc_id": "DVX-08-02",
+      "title": "ADMIN thấy và sửa mọi đơn",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "S-01",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "History",
+      "rule_ref": "AC-R02",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R02",
+      "catches_bug": "ADMIN bị lọc phạm vi",
+      "coverage_ids": [
+        "AC-R02"
+      ],
+      "ac": [
+        "AC-R02"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Toàn bộ đơn.",
+      "steps": "1. Đếm danh sách, so CSDL.\n2. Sửa D-T7, D-TRONG.",
+      "expected": "- Hai số bằng nhau.\n- Sửa được.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy",
+      "regression_target": "GET/PUT /petitions"
+    },
+    {
+      "tc_id": "DVX-08-03",
+      "title": "Đơn vị vẫn thấy và sửa Vụ việc, Vụ án của mình",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "S-01",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "History",
+      "rule_ref": "AC-R03",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R03",
+      "catches_bug": "Mẫu mới làm mất quyền Vụ việc, Vụ án",
+      "coverage_ids": [
+        "AC-R03"
+      ],
+      "ac": [
+        "AC-R03"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Vụ việc, vụ án giao Tổ 7 và Tổ 8.",
+      "steps": "1. Hỏi danh sách.\n2. Sửa một vụ việc và một vụ án của Tổ 7; thử với Tổ 8.",
+      "expected": "- Chỉ thấy của Tổ 7.\n- Tổ 7 sửa được; Tổ 8 bị 403.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "",
+      "status": "chưa chạy",
+      "regression_target": "GET/PUT /incidents, /cases"
+    },
+    {
+      "tc_id": "DVX-08-04",
+      "title": "Danh sách Đơn thư cho cùng kết quả với ADMIN",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R04",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R04",
+      "catches_bug": "Đổi thứ tự hoặc số dòng ngoài ý muốn",
+      "coverage_ids": [
+        "AC-R04"
+      ],
+      "ac": [
+        "AC-R04"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Cùng một CSDL, bản mã trước và sau.",
+      "test_data": "20 truy vấn: mọi thẻ tìm, mọi cột sắp xếp, trang 1 và 5, xuất Excel.",
+      "steps": "1. Chạy 20 truy vấn ở hai bản mã.\n2. So danh sách mã đơn, tổng, thẻ, cột cũ của Excel.",
+      "expected": "- Đều thành công.\n- Giống hệt, trừ cột mới.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy",
+      "regression_target": "GET /petitions, /petitions/stats, /petitions/export/danh-sach"
+    },
+    {
+      "tc_id": "DVX-08-05",
+      "title": "Popup kết quả của Vụ việc như cũ",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R05",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R05",
+      "catches_bug": "Luật chỉ thêm lan sang Vụ việc",
+      "coverage_ids": [
+        "AC-R05"
+      ],
+      "ac": [
+        "AC-R05"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Một vụ việc của Tổ 2 – Đội 1.",
+      "steps": "1. Nhập kết quả hai lần, rồi xoá trắng.",
+      "expected": "- Lần sau thay lần trước; xoá trắng được.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "",
+      "status": "chưa chạy",
+      "regression_target": "PATCH kết quả Vụ việc"
+    },
+    {
+      "tc_id": "DVX-08-06",
+      "title": "Hồ sơ phân công không có liên hệ chạy như cũ",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "phuong-xa (Công an phường A)",
+      "journey_ref": "S-05",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "History",
+      "rule_ref": "AC-R06",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R06",
+      "catches_bug": "Ô mới thành bắt buộc hoặc lọt vào phiếu",
+      "coverage_ids": [
+        "AC-R06"
+      ],
+      "ac": [
+        "AC-R06"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ph",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Hồ sơ không gửi bốn ô mới.",
+      "steps": "1. Lưu nháp, trình, td duyệt, phát hành phiếu.\n2. So chữ của phiếu với phiếu mẫu cùng dữ liệu.",
+      "expected": "- Đều thành công.\n- Giống hệt trừ số phiếu.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "S-05",
+      "status": "chưa chạy",
+      "regression_target": "/ward-assignments: nháp, trình, duyệt, phiếu"
+    },
+    {
+      "tc_id": "DVX-08-07",
+      "title": "Phiếu in Đơn thư lấy đúng đơn vị và kết quả",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R07",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R07",
+      "catches_bug": "Phiếu mất chữ đơn vị sau khi nối mã",
+      "coverage_ids": [
+        "AC-R07"
+      ],
+      "ac": [
+        "AC-R07"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-T7-3.",
+      "steps": "1. In Phiếu đề xuất và một mẫu có ô kết quả.\n2. Đọc chữ trong tệp.",
+      "expected": "- Đơn vị: \"Tổ công tác Số 7\"; kết quả là lần mới nhất.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "",
+      "status": "chưa chạy",
+      "regression_target": "POST /petitions/:id/export-documents"
+    },
+    {
+      "tc_id": "DVX-08-08",
+      "title": "API cấp quyền từng dòng vẫn chạy",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R08",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R08",
+      "catches_bug": "API cũ hỏng",
+      "coverage_ids": [
+        "AC-R08"
+      ],
+      "ac": [
+        "AC-R08"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "cp, Đội 4, READ.",
+      "steps": "1. Cấp, liệt kê, thu hồi.",
+      "expected": "- Mỗi lệnh thành công; quyền có rồi mất.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "",
+      "status": "chưa chạy",
+      "regression_target": "GET/POST/DELETE /admin/data-grants"
+    },
+    {
+      "tc_id": "DVX-08-09",
+      "title": "Đơn vị nêu ở bước quy trình mở xem được đơn",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "don-vi (tct8.canbo, Tổ công tác Số 8)",
+      "journey_ref": "BR-03",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R09",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R09",
+      "catches_bug": "Bộ lọc mới cắt đường xem qua quy trình",
+      "coverage_ids": [
+        "AC-R09"
+      ],
+      "ac": [
+        "AC-R09"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t8a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. D-T7 có bước đang làm nêu Tổ 8.",
+      "test_data": "D-T7.",
+      "steps": "1. t8a mở chi tiết.\n2. t8a sửa; nhập kết quả.",
+      "expected": "- 200.\n- Đều 403.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-03",
+      "status": "chưa chạy",
+      "regression_target": "GET /petitions/:id qua bước quy trình"
+    },
+    {
+      "tc_id": "DVX-08-10",
+      "title": "Tệp đơn thư với người sửa được đơn",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "History",
+      "rule_ref": "AC-R10",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-R10",
+      "catches_bug": "Luật tệp kết quả siết cả người sửa đơn",
+      "coverage_ids": [
+        "AC-R10"
+      ],
+      "ac": [
+        "AC-R10"
+      ],
+      "quality_rules": [],
+      "regression": true,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "PDF 200 KB, loại bất kỳ.",
+      "steps": "1. Tải lên, tải xuống, xoá tệp của mình và của người khác trên đơn của tổ.",
+      "expected": "- Đều được; tệp tải xuống giống tệp gốc.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "",
+      "status": "chưa chạy",
+      "regression_target": "POST/GET/DELETE /documents"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

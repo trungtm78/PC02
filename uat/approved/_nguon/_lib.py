@@ -1,61 +1,38 @@
 # -*- coding: utf-8 -*-
-"""Shared declaration helper for the suspension/discontinuation register UAT scenarios.
+"""Shared declaration helper for the unit accounts / result history UAT scenarios.
 
-One call to S() declares one scenario. `_build.py` turns the declarations into the
-hand-off files (`uat.json` + Markdown) of each group folder and into the coverage rows.
-Scenario text is Vietnamese by project rule; identifiers stay English.
+One call to S() declares one scenario; `_build.py` turns the declarations into `uat.json` + Markdown per group and the
+coverage rows. Scenario text is Vietnamese by project rule; identifiers stay English.
 """
 
 CASES = []
 
-# --- Deep-test blocks (hand-off schema section 5) ---------------------------------------------------------------------
-# Routes, accounts and expected values. The route names come from the controllers of `backend/src/stay-register/`; the
-# allowed accounts come from the matrix of SPEC section 2 (one list per kind of right), never from a decorator.
-# Placeholders the runner fills in from the sample data (`_bo-du-lieu-mau.md`) before it calls anything:
-#   {entry:LABEL} id of the register entry of that label        {case:LABEL}  id of the case or incident of that label
-#   {user:ACCOUNT} id of the account (cb1, tt1 ...)             {team:LABEL}  id of the team (T1, T1N, T2 ...)
-#   {code:LABEL}  code (TDC-2026-00001) of that entry           {file:LABEL}  file name of the sample workbook
-#   {preview:LABEL} id of the stored preview of that file       {updatedAt:LABEL} version stamp of that entry
-# A label made for one scenario is written {entry:SDC-GG-NN} or {entry:SDC-GG-NN(a)}.
-API = "/api/v1/stay-register"
-READERS = ["cb1", "cb2", "ht", "tt1", "tt2", "ld", "qt"]  # `read`, `recordReview`
-WRITERS = ["cb1", "cb2", "ht", "tt1", "tt2", "qt"]  # `write`, `edit`, `delete`, `restore`
-CHIEFS = ["tt1", "tt2", "qt"]  # `import`, `adjustLimitation`
-FULL_EXPORTERS = ["tt1", "tt2", "ld", "qt"]  # `exportFull`
-ADMINS = ["qt"]  # "chỉ ADMIN" rows
+API = "/api/v1"
+# Accounts of the sample data (`_bo-du-lieu-mau.md`). Allowed lists come from the matrix of SPEC section 2.
+PERSONA = {
+    "t7a": "don-vi (tct7.canbo, Tổ công tác Số 7)", "t7b": "don-vi (tct7.canbo2, Tổ công tác Số 7)",
+    "t7t": "don-vi, trưởng (tct7.truong)", "t8a": "don-vi (tct8.canbo, Tổ công tác Số 8)",
+    "t10a": "don-vi (tct10.canbo, Tổ công tác Số 10)", "d4a": "don-vi (doi4.canbo, Đội 4)",
+    "d4t": "don-vi, trưởng (doi4.truong)", "cs2a": "don-vi (cs2.canbo, Cơ sở 2, chưa có đơn)",
+    "d1a": "doi-1 (cán bộ Đội 1)", "d1b": "doi-1 (cán bộ Tổ 2 – Đội 1)", "dp": "nguoi-dieu-phoi",
+    "cp": "nguoi-duoc-cap (cán bộ Đội 3)", "ql": "quan-tri (ADMIN)", "ql2": "quan-tri thứ hai (ADMIN)",
+    "ph": "phuong-xa (Công an phường A)", "ph2": "phuong-xa khác (phường B)", "td": "pc02-tham-dinh",
+    "vh": "nguoi-van-hanh (dòng lệnh)",
+}
+PETITION_ACCOUNTS = ["t7a", "t7b", "t7t", "t8a", "t10a", "d4a", "d4t", "cs2a", "d1a", "d1b", "dp", "ql", "ql2"]
 
 FOLDERS = {
-    "01": "01-danh-sach",
-    "02": "02-form-nhap-tay",
-    "03": "03-chuyen-tu-ho-so",
-    "04": "04-phuc-hoi-het-thoi-hieu",
-    "05": "05-thoi-hieu-canh-bao-ra-soat",
-    "06": "06-nhap-excel",
-    "07": "07-gan-gop-luu-tru-xoa",
-    "08": "08-quyen-nhat-ky",
-    "09": "09-nap-du-lieu-cu",
-    "10": "10-phi-chuc-nang",
-    "11": "11-hoi-quy",
-    "12": "12-hanh-trinh",
+    "01": "01-pham-vi-don-thu", "02": "02-lich-su-ket-qua", "03": "03-cot-thoi-diem", "04": "04-quyen-du-lieu",
+    "05": "05-cong-cu", "06": "06-ho-so-phan-cong", "07": "07-nhat-ky-phi-chuc-nang", "08": "08-hoi-quy", "09": "09-hanh-trinh",
 }
-
 FOLDER_TITLES = {
-    "01": "Danh sách hai sổ",
-    "02": "Form bản ghi và nhập tay",
-    "03": "Chuyển từ Vụ việc và Vụ án",
-    "04": "Phục hồi và hết thời hiệu",
-    "05": "Thời hiệu, cảnh báo, rà soát",
-    "06": "Nhập Excel",
-    "07": "Gắn, gộp, sửa, lưu trữ, xoá",
-    "08": "Quyền, nhật ký, dữ liệu sai",
-    "09": "Nạp dữ liệu đang có",
-    "10": "Phi chức năng",
-    "11": "Hồi quy (hành vi đang có)",
-    "12": "Hành trình người dùng",
+    "01": "Phạm vi và quyền trên Đơn thư", "02": "Lịch sử kết quả xử lý", "03": "Cột Thời điểm báo cáo",
+    "04": "Quyền quản lý dữ liệu", "05": "Công cụ nạp đơn vị và tài khoản", "06": "Liên hệ trên hồ sơ phân công",
+    "07": "Nhật ký và phi chức năng", "08": "Hồi quy (hành vi đang có)", "09": "Hành trình người dùng",
 }
 
 
-def S(id, title, ac, pre, data, steps, exp, bug, who="cb1", t="GREEN", p="P1", s="S2",
+def S(id, title, ac, pre, data, steps, exp, bug, who="t7a", t="GREEN", p="P1", s="S2",
       plat="web", ref="", qr="", src="", reg="", clock="", pol="live", why="", note="",
       pend="", trans=None, j="", access=None, db=None, audit=None, idem=None, perf=None):
     """Declare one scenario.

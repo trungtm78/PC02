@@ -1,48 +1,42 @@
-# Vòng hỏi đầu vào (11/12/2026)
+# Vòng hỏi đầu vào (30/12/2026)
 
-## Yêu cầu của chủ dự án (nguyên văn rút gọn)
-Phân tích mã nguồn hiện tại và tệp `docs/Requirements/Mẫu Module quản lý Tạm đình chỉ.xlsx`; cần thì sửa chức năng cũ; mọi xử lý đồng nhất với danh sách, tạo mới/cập nhật của Đơn thư.
-1. Quản lý TĐC (Vụ việc + Vụ án): nguồn dữ liệu (a) nhập Excel, (b) chuyển từ Vụ việc/Vụ án, (c) nhập trực tiếp; trường thông tin theo tệp Excel; phục hồi từ TĐC về trạng thái trước để xử lý tiếp; chọn loại vụ việc để tính kỳ hạn hiệu lực, có cảnh báo; lưu thành dữ liệu để giữ lịch sử.
-2. Đình chỉ, tương tự: nguồn (a) Vụ án, (b) nhập tệp, (c) nhập trực tiếp; phục hồi từ ĐC; chọn loại vụ án để tính kỳ hạn, có cảnh báo; lưu lịch sử.
+## Yêu cầu nguyên ý của chủ dự án
+1. 17 đơn vị PC02: Đội 2, 3, 4, 5, 6; Cơ sở 1, 2; Tổ công tác Số 1 đến Số 10.
+   a) 3 tài khoản mỗi đơn vị, tên "Tổng hợp <đơn vị>"; b) 1 tài khoản trưởng mỗi đơn vị, cùng kiểu tên; c) chỉ thấy dữ liệu do mình tạo hoặc được phân công ở "Nội dung phiếu đề xuất" → "Đơn vị xử lý"; d) dữ liệu được phân công chỉ được nhập "Kết quả xử lý, giải quyết khác"; e) tệp Excel thông tin đăng nhập để gửi từng đơn vị.
+2. Kết quả xử lý nhập được nhiều lần; popup ở danh sách đơn thư có lịch sử (ngày giờ, nội dung), không sửa được; cột kết quả hiện lần mới nhất.
+3. Danh sách đơn thư thêm cột "Thời điểm báo cáo" ngay sau cột kết quả, hiện ngày giờ lần gần nhất.
+4. Cài đặt quyền quản lý dữ liệu: mỗi người dùng chọn được nhiều đơn vị (có chọn tất cả) để xem/cập nhật như một thành viên của đơn vị đó; không liệt kê đơn vị người đó đã thuộc về.
+5. Hồ sơ phân công thêm SĐT trưởng/phó phường được phân công, họ tên + SĐT ĐTV được phường phân công.
+6. Chia việc cho agent; xong toàn bộ kể cả test trước 09:00 ngày 31/12/2026.
 
-## Câu hỏi và trả lời
-Chủ dự án trả lời trực tiếp bốn câu (A1, B3, C1, A3); các câu khác không sửa nên theo phương án khuyên (★).
-
-| Mã | Câu hỏi | Chốt | Nguồn |
-| --- | --- | --- | --- |
-| A1 | Một dòng sổ là gì | Bản ghi riêng cho mỗi lần TĐC/ĐC, có lịch sử; gắn Vụ việc/Vụ án khi có; dòng nhập Excel/nhập tay chưa có hồ sơ gốc vẫn lưu, gắn sau | chủ dự án |
-| A2 | Vụ án nhiều bị can | Một bản ghi TĐC vụ án chứa danh sách bị can (QĐ khởi tố, QĐ TĐC, họ tên, năm sinh) | ★ |
-| A3 | Dữ liệu TĐC/ĐC đang có | Nạp vào sổ mới bằng công cụ chạy thử trước, chủ dự án duyệt số liệu rồi mới ghi | chủ dự án |
-| A4 | Tội danh | Chọn từ danh mục điều luật (như Đơn thư); tên viết tắt suy ra | ★ |
-| A5 | Tình trạng hồ sơ, Kết quả giải quyết | Danh mục quản trị sửa được, nạp sẵn giá trị trong tệp mẫu | ★ |
-| B1 | Chuyển từ Vụ việc/Vụ án | Nút TĐC/ĐC trên hồ sơ đổi trạng thái và tạo bản ghi sổ trong một giao dịch | ★ |
-| B2 | Một cửa ghi | Mọi đường TĐC/ĐC/phục hồi hiện có đi qua module mới | ★ |
-| B3 | Phục hồi về đâu | Về đúng trạng thái trước khi TĐC/ĐC, kèm QĐ phục hồi; lịch sử ghi mốc Phục hồi | chủ dự án |
-| B4 | Bản ghi sổ sau phục hồi | Đóng với kết quả "Đã phục hồi", giữ làm lịch sử; TĐC lại tạo bản ghi mới | ★ |
-| B5 | Bản ghi không có hồ sơ gốc khi phục hồi | Hỏi tạo Vụ việc/Vụ án mới từ dữ liệu sổ | ★ |
-| B6 | Đình chỉ Vụ việc | Sổ ĐC chỉ cho Vụ án | ★ |
-| B7 | Hết thời hiệu | Chỉ cảnh báo; cán bộ ghi nhận QĐ mới chuyển trạng thái | ★ |
-| C1 | Mốc tính thời hiệu | Ngày xảy ra; thiếu thì ngày tiếp nhận, gắn nhãn "tạm tính" | chủ dự án |
-| C2 | Phân loại tội phạm cho Vụ việc | Thêm trường vào Vụ việc và bản ghi sổ, gợi ý theo điều luật, sửa được | ★ |
-| C3 | Ngoại lệ thời hiệu | Tự tính, sửa tay kèm lý do, có ô "không áp dụng thời hiệu" | ★ |
-| C4 | Ngưỡng cảnh báo | 12 / 6 / 3 tháng và "đã hết"; quản trị sửa được; cột màu + chuông cho cán bộ quản lý và tổ trưởng | ★ |
-| C5 | Rà soát định kỳ | Nút "Ghi nhận rà soát", có lịch sử, cảnh báo quá kỳ | ★ |
-| D1 | Dòng Excel trùng | Báo trùng ở bước xem trước, người nhập chọn bỏ qua hay cập nhật từng dòng | ★ |
-| D2 | Dòng Excel lỗi | Có lỗi chặn thì không ghi dòng nào; cảnh báo vẫn ghi được | ★ |
-| D3 | Định dạng tệp | Đúng bố cục tệp mẫu, kể cả ô gộp "số ↵ ngày", ngày dạng chữ; có tệp mẫu tải về; sheet ĐC dựng theo sheet Vụ án TĐC | ★ |
-| D4 | Tên tổ/cán bộ không khớp | Lỗi dòng | ★ |
-| E1 | Quyền | Hai tài nguyên mới (Sổ TĐC, Sổ ĐC): xem/thêm/sửa/xoá/nhập Excel/phục hồi; phạm vi theo tổ; ban đầu chỉ ADMIN | ★ |
-| E2 | Xoá | Nhập tay chưa gắn hồ sơ: xoá được; đã gắn hoặc đã phục hồi: lưu trữ; ADMIN xoá kèm gõ lại mã | ★ |
-| E3 | Menu | Nhóm "Tạm đình chỉ – Đình chỉ" dưới Vụ án; công tắc tắt tới khi UAT xong | ★ |
-| E4 | Hành vi cũ | Báo cáo TĐC + Phụ lục 1–6 giữ đúng số; được sửa các chỗ lệch 1, 2, 3, 5, 6, 7 của hiện trạng | ★ |
-| E5 | Ngoài phạm vi | App điện thoại; kết nối phần mềm VKS; in QĐ TĐC/ĐC ra Word | ★ |
-| E6 | Quy mô | Vài nghìn bản ghi | ★ |
-
-## Việc còn chờ chủ dự án
-- Tệp mẫu Đình chỉ (chưa có; dựng theo sheet Vụ án TĐC nếu không gửi).
-- Xác nhận TTLT 01/2026 có thay đổi gì với TĐC/ĐC không.
-
-## Chỉ đạo thêm trong lượt chạy đặc tả (11/12/2026)
-| Mã | Chỉ đạo | Chốt |
+## Câu trả lời
+| # | Câu hỏi | Trả lời |
 | --- | --- | --- |
-| F1 | "Các chức năng list, select thì dùng smart select (FKSelect), không dùng list" | Mọi ô chọn một giá trị từ một tập (danh mục, tổ, cán bộ, tội danh, phân loại, hồ sơ gốc, bộ lọc) dùng `FKSelect` gõ-để-tìm; không dùng `<select>` thường |
+| 1 | Tên hiển thị | "Tổng hợp Đội 2 (1)", "(2)", "(3)", "Tổng hợp Đội 2 (Trưởng)" (theo khuyên) |
+| 2 | 34 tài khoản đã có | Dùng lại, đổi tên; tạo thêm `.canbo2`, `.canbo3` (theo khuyên) |
+| 3 | Mật khẩu | Ngẫu nhiên, buộc đổi lần đầu; giữ nguyên `tct10.canbo` (theo khuyên) |
+| 4 | Tài khoản cũ (`doi3`, `coso1`…) | Để nguyên, chịu quyền mới (theo khuyên) |
+| 5 | Excel | Một tệp tổng + 17 tệp riêng ở `C:\PC02\Refs` (theo khuyên) |
+| 6 | Quyền của trưởng | Như 3 tài khoản kia (theo khuyên) |
+| 7 | "Do mình tạo ra" | Tính theo cả đơn vị (theo khuyên) |
+| 8 | Đơn tự tạo sửa được gì | **Sửa đủ các ô** (chủ dự án chọn) |
+| 9 | Loại hồ sơ bị giới hạn | **Chỉ Đơn thư** (chủ dự án chọn) |
+| 10 | Đơn cũ | Nạp lại theo tên đơn vị rõ nghĩa. **Hồ sơ cũ chưa được phân quyền chỉ admin thấy** (chủ dự án nói thêm) |
+| 11 | Đổi đơn vị xử lý | Đơn vị cũ không thấy nữa, trừ khi đã tạo đơn (theo khuyên) |
+| 12 | Nhập sai | Không sửa, không xoá, kể cả admin; nhập dòng đính chính (theo khuyên) |
+| 13 | Cột lịch sử | Ngày giờ, nội dung, người nhập (theo khuyên) |
+| 14 | Kết quả cũ | Thành dòng đầu "Dữ liệu cũ, không rõ thời điểm"; cột thời điểm "—" (theo khuyên) |
+| 15 | Sửa kết quả trong form | Tự thêm dòng lịch sử (theo khuyên) |
+| 16 | Tệp trong popup | Đơn vị thêm được, chỉ xoá tệp mình tải (theo khuyên) |
+| 17 | Cột thời điểm | Sắp xếp, tìm theo ngày, xuất Excel (theo khuyên) |
+| 18 | Ai cài đặt quyền | Chỉ admin, trong Quản lý người dùng (theo khuyên) |
+| 19 | Mức quyền | Hai ô Xem, Cập nhật; Cập nhật bằng quyền thành viên (theo khuyên) |
+| 20 | Danh sách đơn vị | Mọi đơn vị PC02 gồm Đội 7, 8, 9; không gồm phường/xã (theo khuyên) |
+| 21 | Chọn tất cả | Chỉ đơn vị đang có (theo khuyên) |
+| 22 | Trưởng/phó phường | **Là người khác** với ĐTV được phân công: thêm họ tên + SĐT riêng (chủ dự án chọn) |
+| 23 | Bắt buộc | Không (theo khuyên) |
+| 24 | Nhập lúc nào | Khi lập hồ sơ và bổ sung sau khi duyệt, có ghi vết (theo khuyên) |
+| 25 | Phiếu in | Giữ nguyên mẫu (theo khuyên) |
+| 26 | Production trong đêm | **Được làm hết**: deploy, nạp đơn vị xử lý, đổi quyền 17 đơn vị, tạo/đổi tên 68 tài khoản và đặt mật khẩu; sao lưu trước, chạy thử trước, có hoàn tác (chủ dự án chọn) |
+
+Ngoài phạm vi: thông báo khi có kết quả, nhắc đơn vị chưa báo cáo, ứng dụng di động.

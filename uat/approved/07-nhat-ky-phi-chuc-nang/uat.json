@@ -1,0 +1,167 @@
+{
+  "feature": "don-vi-xu-ly/07-nhat-ky-phi-chuc-nang",
+  "title": "Nhật ký và phi chức năng",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 3,
+  "test_cases": [
+    {
+      "tc_id": "DVX-07-01",
+      "title": "Mỗi thao tác một dòng nhật ký, không lộ nội dung",
+      "type": "DATA",
+      "platform": "api",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "BR-23",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-52",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-52",
+      "catches_bug": "Nhật ký chép dữ liệu nhạy cảm",
+      "coverage_ids": [
+        "AC-52"
+      ],
+      "ac": [
+        "AC-52"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp.",
+      "test_data": "Nhập kết quả D-T7; sửa kết quả D-T7-3 trong form; sửa ghi chú D-T7-3; đổi đơn vị D-T7; lưu quyền cp; cập nhật liên hệ W-DUYET; một lô mỗi công cụ.",
+      "steps": "1. Làm lần lượt các việc.\n2. Đọc nhật ký.\n3. Tìm nội dung kết quả, SĐT, mật khẩu trong nhật ký.",
+      "expected": "- Đều thành công.\n- Mỗi việc đúng 1 dòng (sửa kết quả trong form: 1 dòng sửa đơn, 1 dòng thêm kết quả), đúng người, đối tượng, giờ; đổi đơn vị có đơn vị cũ và mới.\n- 0 lần xuất hiện.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-23",
+      "status": "chưa chạy",
+      "audit_assert": {
+        "entity": "Petition",
+        "entity_id": "{petition:D-T7}",
+        "action": "PETITION_RESULT_ADDED",
+        "fields": [
+          "userId",
+          "createdAt",
+          "subjectId",
+          "action"
+        ],
+        "expect_rows": 1
+      }
+    },
+    {
+      "tc_id": "DVX-07-02",
+      "title": "Tốc độ trên 51.000 đơn",
+      "type": "PERFORMANCE",
+      "platform": "api",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "NF-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-53",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-53",
+      "catches_bug": "Điều kiện ba cột làm quét toàn bảng",
+      "coverage_ids": [
+        "AC-53"
+      ],
+      "ac": [
+        "AC-53"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO sau hai công cụ.",
+      "test_data": "10 tài khoản đơn vị cùng lúc.",
+      "steps": "1. Gọi danh sách, thẻ thống kê, lưu kết quả, mỗi loại 100 lượt.",
+      "expected": "- p95 danh sách ≤ 1,5 giây; thẻ ≤ 2 giây; lưu ≤ 500 ms; không lỗi.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "NF-01",
+      "status": "chưa chạy",
+      "perf_budget": {
+        "url": "/api/v1/petitions?limit=50",
+        "method": "GET",
+        "p95_ms": 1500,
+        "sample": 100,
+        "warmup": 5,
+        "max_error_rate": 0.0
+      }
+    },
+    {
+      "tc_id": "DVX-07-03",
+      "title": "Migration nhanh và lùi được",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "NF-03",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-54",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-54",
+      "catches_bug": "Không lùi được sau khi deploy",
+      "coverage_ids": [
+        "AC-54"
+      ],
+      "ac": [
+        "AC-54"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO ở lược đồ production.",
+      "test_data": "Hai migration và kịch bản lùi.",
+      "steps": "1. Chạy migration, bấm giờ.\n2. Chạy cả hai công cụ, rồi lùi đủ bốn bước ở BR-27, khởi động bản mã cũ, mở danh sách.\n3. Chạy migration lần nữa.",
+      "expected": "- ≤ 3 phút.\n- Bản cũ chạy được, kết quả mới nhất của đơn còn nguyên.\n- Thành công.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "NF-03",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

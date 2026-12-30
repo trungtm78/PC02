@@ -1,0 +1,766 @@
+{
+  "feature": "don-vi-xu-ly/02-lich-su-ket-qua",
+  "title": "Lịch sử kết quả xử lý",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 15,
+  "test_cases": [
+    {
+      "tc_id": "DVX-02-01",
+      "title": "Nhập kết quả hai lần, lịch sử giữ đủ và cột hiện lần mới nhất",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "L2; S-02",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-12",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-12, AC-13",
+      "catches_bug": "Lần sau ghi đè lần trước",
+      "coverage_ids": [
+        "AC-12",
+        "AC-13"
+      ],
+      "ac": [
+        "AC-12",
+        "AC-13"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-02",
+        "QR-03",
+        "QR-08",
+        "QR-30",
+        "QR-31"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": "2026-12-31T08:00:00+07:00",
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. Đăng nhập t7a.",
+      "test_data": "Lần 1: \"Đã mời làm việc ngày 05/01/2027\". Lần 2: hai dòng chữ.",
+      "steps": "1. Ở dòng D-T7 bấm \"Nhập kết quả\".\n2. Nhập lần 1, bấm Lưu kết quả.\n3. Nhìn danh sách phía sau, đóng popup.\n4. Lúc 14:00 bấm bút sửa ở ô kết quả, nhập lần 2, lưu.",
+      "expected": "- Popup nêu mã đơn, người gửi, ô trống, \"Chưa có lần báo cáo nào\".\n- Có câu \"Đã lưu kết quả lúc 08:00\"; dòng lịch sử có ngày giờ, nội dung, người nhập, đơn vị; ô nhập trống; popup còn mở.\n- Cột kết quả và Thời điểm báo cáo đổi mà không tải lại trang.\n- Lịch sử 2 dòng, 14:00 đứng trước, giữ xuống dòng; cột hiện lần 2 và 31/12/2026 14:00.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-02, QR-03, QR-08, QR-30, QR-31.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2; S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-02-02",
+      "title": "Ô trống và giới hạn độ dài",
+      "type": "VALIDATION",
+      "platform": "web",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "BR-09; S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-14",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-14",
+      "catches_bug": "Chỉ kiểm ở giao diện",
+      "coverage_ids": [
+        "AC-14"
+      ],
+      "ac": [
+        "AC-14"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-18",
+        "QR-19"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Rỗng; ba dấu cách; 5.000 ký tự; 5.001 ký tự.",
+      "steps": "1. Mở popup D-T7, thử từng giá trị.\n2. Gọi thẳng máy chủ với từng giá trị.",
+      "expected": "- Rỗng và dấu cách: nút Lưu khoá. 5.001: báo quá dài cạnh ô.\n- Máy chủ: 400, 400, nhận, 400; chỉ thêm 1 dòng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-18, QR-19.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-09; S-02",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-02-03",
+      "title": "Không ai sửa, xoá được một lần báo cáo",
+      "type": "DATA",
+      "platform": "api",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "BR-08",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-15",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-15",
+      "catches_bug": "Lịch sử sửa được qua đường phụ",
+      "coverage_ids": [
+        "AC-15"
+      ],
+      "ac": [
+        "AC-15"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-T7-3.",
+      "steps": "1. Bằng ql gọi PUT, PATCH, DELETE lên một lần báo cáo.\n2. Dùng tài khoản CSDL của ứng dụng thử UPDATE nội dung và DELETE.\n3. Mở popup bằng ql.",
+      "expected": "- Không có đường gọi nào nhận.\n- CSDL từ chối cả hai lệnh.\n- Không có nút sửa, xoá; vẫn 3 dòng nguyên nội dung.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-08",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT count(*) FROM petition_result_entries WHERE \"petitionId\" = '{petition:D-T7-3}'",
+        "expect": {
+          "value": "3"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-02-04",
+      "title": "Hai người lưu cùng lúc; bấm đúp không nhân đôi",
+      "type": "DATA",
+      "platform": "api",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "BR-10",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-16",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-16",
+      "catches_bug": "Mất dòng khi ghi đồng thời",
+      "coverage_ids": [
+        "AC-16"
+      ],
+      "ac": [
+        "AC-16"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "t7a và t7b, hai nội dung khác nhau; 5 lệnh cùng khoá.",
+      "steps": "1. Gửi hai lệnh cùng lúc.\n2. Gửi 5 lệnh trùng khoá chống bấm đúp.\n3. Đọc lịch sử và danh sách.",
+      "expected": "- Hai dòng khác số thứ tự.\n- Chỉ thêm 1 dòng.\n- Cột kết quả bằng nội dung dòng có số thứ tự lớn nhất.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-10",
+      "status": "chưa chạy",
+      "idempotency": {
+        "url": "/api/v1/petitions/{petition:D-T7}/results",
+        "method": "POST",
+        "concurrency": 5,
+        "body": {
+          "content": "Bấm đúp",
+          "requestKey": "uat-02-04"
+        },
+        "count_query": "SELECT count(*) FROM petition_result_entries WHERE \"requestKey\" = 'uat-02-04'",
+        "expect_rows": 1
+      }
+    },
+    {
+      "tc_id": "DVX-02-05",
+      "title": "Sửa kết quả trong form thêm đúng một dòng",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "L4",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-17",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-17",
+      "catches_bug": "Form ghi thẳng cột, bỏ qua lịch sử",
+      "coverage_ids": [
+        "AC-17"
+      ],
+      "ac": [
+        "AC-17"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-T7-3; một đơn tạo mới có sẵn kết quả.",
+      "steps": "1. Mở form D-T7-3, sửa ô kết quả, lưu.\n2. Mở lại, chỉ sửa ghi chú, lưu.\n3. Tạo đơn có sẵn kết quả.",
+      "expected": "- Lịch sử 4 dòng, dòng mới có người nhập d1b.\n- Vẫn 4 dòng.\n- Đơn mới có 1 dòng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L4",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-02-06",
+      "title": "Xoá trắng kết quả trong form bị từ chối",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "L4",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-18",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-18",
+      "catches_bug": "Xoá trắng làm mất kết quả mới nhất",
+      "coverage_ids": [
+        "AC-18"
+      ],
+      "ac": [
+        "AC-18"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-T7-3.",
+      "steps": "1. Xoá trắng ô kết quả, sửa ghi chú, lưu.",
+      "expected": "- Báo không xoá được kết quả và cách làm đúng: nhập lần đính chính.\n- Chữ ở ô ghi chú còn nguyên; đơn không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L4",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-02-07",
+      "title": "Kết quả cũ thành dòng đầu, không bịa giờ",
+      "type": "DATA",
+      "platform": "api",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "BR-12",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-19",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-19",
+      "catches_bug": "Gán ngày cập nhật cuối làm thời điểm báo cáo",
+      "coverage_ids": [
+        "AC-19"
+      ],
+      "ac": [
+        "AC-19"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO vừa chạy migration.",
+      "test_data": "D-CUKQ; toàn bộ đơn.",
+      "steps": "1. Mở lịch sử D-CUKQ.\n2. So số dòng dữ liệu cũ với số đơn có kết quả.",
+      "expected": "- 1 dòng \"Dữ liệu cũ, không rõ thời điểm\"; cột Thời điểm báo cáo \"—\".\n- Hai số bằng nhau; nội dung không bị cắt.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-12",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT (SELECT count(*) FROM petition_result_entries WHERE source = 'LEGACY' AND \"reportedAt\" IS NULL) - (SELECT count(*) FROM petitions WHERE nullif(trim(\"ketQuaXuLyKhac\"), '') IS NOT NULL)",
+        "expect": {
+          "value": "0"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-02-08",
+      "title": "Lỗi khi lưu không làm mất chữ đã gõ",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "L2; S-02",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-20",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-20",
+      "catches_bug": "Popup đóng hoặc xoá ô khi lỗi",
+      "coverage_ids": [
+        "AC-20"
+      ],
+      "ac": [
+        "AC-20"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11",
+        "QR-28"
+      ],
+      "regression": false,
+      "backend_policy": "fault-injection",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Một đoạn 300 ký tự.",
+      "steps": "1. Gõ đoạn chữ, ngắt mạng, bấm Lưu; nối lại, bấm Lưu.\n2. Gõ chữ ở D-T7; trong lúc đó d1b chuyển đơn sang Tổ 8; bấm Lưu.\n3. Gõ chữ, bấm Đóng.\n4. Gõ chữ, làm hết phiên, bấm Lưu, đăng nhập lại.",
+      "expected": "- Báo lỗi mạng, chữ còn; lần hai lưu được đúng 1 dòng.\n- Báo không còn quyền với đơn này, chữ còn để chép.\n- Hỏi lại trước khi đóng.\n- Sau đăng nhập, chữ dở được khôi phục.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11, QR-28.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2; S-02",
+      "status": "chưa chạy",
+      "mock_reason": "cần ngắt mạng và hết phiên có chủ đích"
+    },
+    {
+      "tc_id": "DVX-02-09",
+      "title": "Tệp kết quả: thêm được, chỉ xoá tệp của mình",
+      "type": "SECURITY",
+      "platform": "api",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "BR-13",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-21",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-21",
+      "catches_bug": "Quyền nhập kết quả mở cả kho tệp",
+      "coverage_ids": [
+        "AC-21"
+      ],
+      "ac": [
+        "AC-21"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. D-T7 có 1 tệp do d1b tải.",
+      "test_data": "PDF 200 KB tên \"Biên bản làm việc.pdf\".",
+      "steps": "1. t7a tải tệp loại kết quả.\n2. t7a tải tệp loại khác.\n3. t7a xoá tệp của mình; t7a xoá tệp của d1b.\n4. t7b xoá tệp của t7a (tải lại tệp trước).",
+      "expected": "- Được, tên tệp hiện và tải về đúng dấu.\n- 403.\n- Được; 403.\n- 403; giao diện không hiện nút xoá ở tệp người khác.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-13",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/petitions/{petition:D-T7}/results",
+        "method": "POST",
+        "allow": [
+          "t7a",
+          "t7b",
+          "t7t",
+          "d1a",
+          "d1b",
+          "ql",
+          "ql2"
+        ],
+        "deny_status": [
+          403
+        ],
+        "body": {
+          "content": "Kiểm quyền"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-02-10",
+      "title": "Người chỉ được xem không nhập được",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "nguoi-duoc-cap (cán bộ Đội 3)",
+      "journey_ref": "BR-07; S-02",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-22",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-22",
+      "catches_bug": "Quyền xem thành quyền ghi",
+      "coverage_ids": [
+        "AC-22"
+      ],
+      "ac": [
+        "AC-22"
+      ],
+      "quality_rules": [
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cp",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. cp được cấp Xem Tổ 7.",
+      "test_data": "D-T7-3.",
+      "steps": "1. cp mở danh sách, nhìn ô kết quả.\n2. Mở đơn.\n3. Gọi thẳng POST kết quả.",
+      "expected": "- Hiện chữ và cách xem lịch sử, không có nút nhập.\n- Câu \"Bạn chỉ được xem đơn này\".\n- 403, không thêm dòng.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-07; S-02",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/petitions/{petition:D-T7-3}/results",
+        "method": "POST",
+        "allow": [
+          "t7a",
+          "t7b",
+          "t7t",
+          "d1a",
+          "d1b",
+          "ql",
+          "ql2"
+        ],
+        "deny_status": [
+          403
+        ],
+        "body": {
+          "content": "Kiểm quyền"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-02-11",
+      "title": "Lịch sử dài tải theo trang",
+      "type": "PERFORMANCE",
+      "platform": "web",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "L2",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-23",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-23",
+      "catches_bug": "Tải cả lịch sử một lần",
+      "coverage_ids": [
+        "AC-23"
+      ],
+      "ac": [
+        "AC-23"
+      ],
+      "quality_rules": [
+        "QR-25"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-T7-200.",
+      "steps": "1. Mở popup.\n2. Bấm xem thêm tới hết.",
+      "expected": "- Trang đầu 20 dòng, ≤ 1 giây.\n- Đủ 200 dòng, không trùng, không sót.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-25.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L2",
+      "status": "chưa chạy",
+      "perf_budget": {
+        "url": "/api/v1/petitions/{petition:D-T7-200}/results?limit=20",
+        "method": "GET",
+        "p95_ms": 1000,
+        "sample": 20,
+        "warmup": 3,
+        "max_error_rate": 0.0
+      }
+    },
+    {
+      "tc_id": "DVX-02-12",
+      "title": "Đơn đã xoá và đơn đã chuyển vụ việc",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "mục 6",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-59",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-59",
+      "catches_bug": "Ghi vào đơn đã xoá",
+      "coverage_ids": [
+        "AC-59"
+      ],
+      "ac": [
+        "AC-59"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-XOA, D-CHUYEN.",
+      "steps": "1. t7a nhập kết quả cho từng đơn.",
+      "expected": "- D-XOA: \"Đơn thư không tồn tại\".\n- D-CHUYEN: lưu được.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "mục 6",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-02-13",
+      "title": "Lưu form khi đơn vị vừa báo cáo",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "BR-10",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-60",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-60",
+      "catches_bug": "Form đè kết quả mới bằng giá trị cũ",
+      "coverage_ids": [
+        "AC-60"
+      ],
+      "ac": [
+        "AC-60"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "D-T7.",
+      "steps": "1. d1b mở form D-T7.\n2. t7a nhập kết quả.\n3. d1b sửa ghi chú, lưu.",
+      "expected": "- Báo đơn đã được người khác thay đổi, chữ của d1b còn.\n- Kết quả của t7a còn nguyên.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-10",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-02-14",
+      "title": "Cập nhật từ hệ cũ và chép đơn không làm hỏng kết quả",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-11",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-63",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-63",
+      "catches_bug": "Công cụ hệ cũ đè báo cáo của đơn vị",
+      "coverage_ids": [
+        "AC-63"
+      ],
+      "ac": [
+        "AC-63"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "fault-injection",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO; nguồn hệ cũ giả lập bằng tệp.",
+      "test_data": "Ba đơn: đã báo cáo trên hệ mới; chưa báo cáo và nguồn có nội dung khác; nguồn để trống.",
+      "steps": "1. Chạy công cụ cập nhật từ hệ cũ.\n2. Đọc kết quả và lịch sử ba đơn.\n3. Trên form, chép một đơn có kết quả sang đơn mới.",
+      "expected": "- Chạy xong, nêu số đơn giữ nguyên.\n- Đơn 1 và 3 không đổi; đơn 2 thêm đúng 1 lần báo cáo nguồn Nhập.\n- Ô kết quả của đơn mới trống.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-11",
+      "status": "chưa chạy",
+      "mock_reason": "hệ cũ là hệ ngoài, dùng tệp nguồn thay cho kết nối thật"
+    },
+    {
+      "tc_id": "DVX-02-15",
+      "title": "Đối soát lịch sử sau deploy",
+      "type": "DATA",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-27",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-64",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-64",
+      "catches_bug": "Mất kết quả nhập trong lúc deploy",
+      "coverage_ids": [
+        "AC-64"
+      ],
+      "ac": [
+        "AC-64"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO vừa chạy migration.",
+      "test_data": "Đơn A, B sửa kết quả và đơn C tạo mới bằng bản mã cũ sau migration.",
+      "steps": "1. Khởi động bản mã cũ, sửa A, B, tạo C, tắt.\n2. Khởi động bản mới, nhập kết quả mới cho A TRƯỚC khi đối soát.\n3. Chạy đối soát hai lần.",
+      "expected": "- Đều được.\n- Lịch sử A có cả nội dung bản cũ ghi và nội dung mới, đúng thứ tự.\n- Lần đầu bù dòng của B và đơn vị tạo của C; lần sau 0 dòng.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-27",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT count(*) FROM petitions p LEFT JOIN LATERAL (SELECT content FROM petition_result_entries e WHERE e.\"petitionId\" = p.id ORDER BY seq DESC LIMIT 1) l ON true WHERE nullif(trim(l.content), '') IS DISTINCT FROM nullif(trim(p.\"ketQuaXuLyKhac\"), '')",
+        "expect": {
+          "value": "0"
+        }
+      }
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}
