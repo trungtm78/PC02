@@ -17,6 +17,7 @@ import { authStore } from '@/stores/auth.store';
 import { forgetReturnPath } from '@/lib/returnPath';
 import { forgetResultDrafts } from '@/features/petitions/resultDraft';
 import { api } from '@/lib/api';
+import { displayName } from './displayName';
 import logoCA from '@/assets/logo-cong-an.png';
 
 function LoadingFallback() {
@@ -30,9 +31,9 @@ function LoadingFallback() {
   );
 }
 
-function getUserInitials(email: string | undefined): string {
-  if (!email) return 'U';
-  return email.charAt(0).toUpperCase();
+function getUserInitials(name: string): string {
+  if (name === '—') return 'U';
+  return name.charAt(0).toUpperCase();
 }
 
 export function MainLayout() {
@@ -206,11 +207,11 @@ export function MainLayout() {
             >
               <div className="w-9 h-9 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
                 <span className="text-sm font-bold text-accent">
-                  {getUserInitials(user?.email)}
+                  {getUserInitials(displayName(user))}
                 </span>
               </div>
               <div className="hidden md:block text-left">
-                <p className="text-sm font-semibold text-slate-800">{user?.email ?? '—'}</p>
+                <p className="text-sm font-semibold text-slate-800">{displayName(user)}</p>
                 <p className="text-xs text-slate-600">{user?.role ?? 'Người dùng'}</p>
               </div>
               <ChevronDown className="w-4 h-4 text-slate-400 hidden md:block" />

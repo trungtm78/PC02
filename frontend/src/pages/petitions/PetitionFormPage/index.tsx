@@ -74,6 +74,7 @@ import { ConvertPetitionModal, type ConvertToIncidentPayload, type ConvertToCase
 
 import { computeFormErrors, loiGioTiepNhan } from "./validate";
 import { useOfficerOptions } from "@/hooks/useOfficerOptions";
+import { authStore, type AuthUser } from "@/stores/auth.store";
 import { giuCanBoDaChon, type CanBoTuHoSo } from "./canBoDaChon";
 import { PartialDateInput } from "@/components/inputs/PartialDateInput";
 import { ONhapGoiY } from "@/components/inputs/ONhapGoiY";
@@ -246,7 +247,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
    * lọc `status`. Hook dùng chung phân trang 500 và lọc `status: active`. Cổng
    * `motNguonCanBo.gate` chặn lời gọi thẳng mọc lại.
    */
-  const { data: dsCanBo = [], isLoading: dangTaiCanBo } = useOfficerOptions();
+  const { data: dsCanBo = [], isLoading: dangTaiCanBo, isSuccess: officersLoaded } = useOfficerOptions();
   /**
    * Cán bộ mà hồ sơ ĐANG trỏ tới, lấy từ chính chi tiết đơn (`assignedTo`, `canBoDeXuat`).
    * Cần giữ riêng vì danh sách chọn chỉ nạp người đang hoạt động — xem `giuCanBoDaChon`.
@@ -257,8 +258,15 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   }>({});
 
   /** Danh sách cho từng ô: luôn chứa người hồ sơ đang trỏ tới, kể cả khi người ấy đã ngừng hoạt động. */
-  const dsNguoiDuocGiao = giuCanBoDaChon(dsCanBo, formData.assignedToId, canBoCuaHoSo.assignedTo);
-  const dsCanBoDeXuat = giuCanBoDaChon(dsCanBo, formData.canBoDeXuatId, canBoCuaHoSo.canBoDeXuat);
+  const dsNguoiDuocGiao = giuCanBoDaChon(dsCanBo, formData.assignedToId, canBoCuaHoSo.assignedTo, officersLoaded);
+  // A new petition proposes the person signed in, whose name needs no list.
+  const me = authStore.getUser() as Partial<AuthUser> | null;
+  const dsCanBoDeXuat = giuCanBoDaChon(
+    dsCanBo,
+    formData.canBoDeXuatId,
+    canBoCuaHoSo.canBoDeXuat ?? (me?.id && me.id === formData.canBoDeXuatId ? { ...me, id: me.id } : null),
+    officersLoaded,
+  );
   // Không bọc `useMemo`: `giuCanBoDaChon` trả mảng MỚI mỗi lần dựng khi phải thêm người đã
   // ngừng hoạt động, nên memo không bao giờ trúng — chỉ thêm chữ mà không tiết kiệm gì.
   // Người đang chọn được GHIM đầu danh sách thay vì rơi xuống "Chưa có tổ" ở tận đáy.

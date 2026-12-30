@@ -12,7 +12,7 @@ function whoReported(entry: ResultEntry): string {
   return entry.source === RESULT_SOURCE.IMPORT ? L.imported : L.unknownPerson;
 }
 
-function Entry({ entry }: { entry: ResultEntry }) {
+function Entry({ entry, latest }: { entry: ResultEntry; latest: boolean }) {
   const legacy = entry.source === RESULT_SOURCE.LEGACY;
   return (
     <li className="py-3" data-testid={`result-entry-${entry.seq}`}>
@@ -25,6 +25,9 @@ function Entry({ entry }: { entry: ResultEntry }) {
             {' · '}
             {whoReported(entry)}
           </>
+        )}
+        {latest && (
+          <span className="ml-2 rounded bg-green-100 px-1.5 py-0.5 font-medium text-green-800">{L.latest}</span>
         )}
       </p>
       <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{entry.content}</p>
@@ -58,8 +61,8 @@ export function ResultHistory({ history }: { history: ResultHistoryState }) {
       {status === 'ready' && entries.length > 0 && (
         <>
           <ol className="divide-y divide-slate-200">
-            {entries.map((entry) => (
-              <Entry key={entry.id} entry={entry} />
+            {entries.map((entry, index) => (
+              <Entry key={entry.id} entry={entry} latest={index === 0} />
             ))}
           </ol>
           {moreStatus === 'failed' && (

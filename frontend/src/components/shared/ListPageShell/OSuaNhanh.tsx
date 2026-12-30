@@ -33,6 +33,8 @@ export interface OSuaNhanhProps {
   giaTri?: string | null;
   /** Nhãn hiện ở ô RỖNG, vd "Nhập kết quả". */
   nhanThem: string;
+  /** What the pencil says beside existing text; a cell whose saves are kept as a history adds instead of editing. */
+  nhanDaCo?: string;
   /** Mô tả để dựng `aria-label` — phải nói được ĐÂY LÀ HỒ SƠ NÀO; cột có 50 nút giống nhau. */
   moTa: string;
   /** Không có quyền ghi: hiện chữ trơn, không nút. Máy chủ vẫn chặn 403 như cũ. */
@@ -51,6 +53,7 @@ const chanLan = (e: SyntheticEvent) => e.stopPropagation();
 export function OSuaNhanh({
   giaTri,
   nhanThem,
+  nhanDaCo = 'Sửa nhanh',
   moTa,
   chiXem = false,
   onSua,
@@ -109,8 +112,8 @@ export function OSuaNhanh({
         ô cắt mất — mất luôn chỗ bấm.
       */
       className={`inline-flex flex-shrink-0 items-center justify-center gap-1 min-w-6 min-h-6 p-1 -m-1 rounded text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline focus:outline-none ${A11Y_FOCUS_RING}`}
-      aria-label={chu ? `Sửa nhanh ${moTa}` : `${nhanThem} — ${moTa}`}
-      title={chu ? `Sửa nhanh ${moTa}` : `${nhanThem} — ${moTa}`}
+      aria-label={chu ? `${nhanDaCo} ${moTa}` : `${nhanThem} — ${moTa}`}
+      title={chu ? `${nhanDaCo} ${moTa}` : `${nhanThem} — ${moTa}`}
       data-testid={testId}
     >
       {/* `Pencil` là icon "sửa" chuẩn của dự án (`commonResourceActions.ts:48`). Cỡ w-3.5 là cỡ

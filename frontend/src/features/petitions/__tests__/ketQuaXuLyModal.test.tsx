@@ -92,7 +92,7 @@ describe('result popup: reporting', () => {
     expect(screen.getByRole('dialog', { name: 'Kết quả xử lý, đơn 26-11973, Nguyễn Văn A' })).toBeInTheDocument();
     expect(await screen.findByText('Báo cáo đợt 1')).toBeInTheDocument();
     expect(input().value).toBe('');
-    expect(screen.getByText('Đã lưu thì không sửa, không xoá được')).toBeInTheDocument();
+    expect(screen.getByText('Đã lưu thì không sửa, không xoá được. Nhập sai thì lưu thêm một lần để đính chính.')).toBeInTheDocument();
   });
 
   it('keeps Save disabled for a blank text and for 5,001 characters, and accepts 5,000', async () => {
@@ -123,7 +123,7 @@ describe('result popup: reporting', () => {
     expect(input().value).toBe('');
     const lines = within(screen.getByTestId('result-history')).getAllByRole('listitem');
     expect(lines.map((l) => l.textContent)).toEqual([
-      '31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Đã mời làm việc',
+      '31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Mới nhấtĐã mời làm việc',
       '31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Báo cáo đợt 1',
     ]);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', ketQuaXuLyKhac: 'Đã mời làm việc' }));
@@ -288,7 +288,7 @@ describe('result popup: history', () => {
   it('shows a result from before the history without an hour or a person', async () => {
     history = { data: [entry(1, { source: 'LEGACY', reportedAt: null, enteredBy: null, enteredTeam: null })], total: 1, nextCursor: null };
     open();
-    expect(await screen.findByTestId('result-entry-1')).toHaveTextContent('Dữ liệu cũ, không rõ thời điểmBáo cáo đợt 1');
+    expect(await screen.findByTestId('result-entry-1')).toHaveTextContent('Dữ liệu cũ, không rõ thời điểmMới nhấtBáo cáo đợt 1');
   });
 
   it('says so when there is no report yet', async () => {

@@ -7,12 +7,13 @@ export const dataAccess = {
   loadFailed: 'Không tải được quyền dữ liệu.',
   retry: 'Thử lại',
   admin: 'Quản trị viên đã thấy toàn bộ dữ liệu',
-  ownUnits: 'Đơn vị đang thuộc về',
+  ownUnits: 'Đơn vị đang thuộc về (đã có quyền, không cần chọn)',
   noOwnUnits: 'Chưa thuộc đơn vị nào',
   explain:
-    'Xem: thấy Đơn thư, Vụ việc, Vụ án của đơn vị đó. Cập nhật: thêm quyền sửa như một thành viên của đơn vị đó.',
+    'Xem: thấy Đơn thư, Vụ việc, Vụ án của đơn vị đó. Cập nhật: thêm quyền như một thành viên của đơn vị đó; đơn được giao cho đơn vị thì chỉ nhập được kết quả. Đơn chưa gắn đơn vị nào chỉ quản trị viên, người nhập và đơn vị tạo đơn thấy.',
   search: 'Tìm đơn vị',
-  noMatch: (text: string) => `Không có đơn vị nào khớp "${text}"`,
+  noMatch: (text: string) =>
+    `Không có đơn vị nào khớp "${text}". Danh sách không gồm phường/xã, đơn vị ngừng hoạt động và đơn vị người này đang thuộc về.`,
   noUnits: 'Không còn đơn vị nào khác để cấp quyền',
   unit: 'Đơn vị',
   view: 'Xem',

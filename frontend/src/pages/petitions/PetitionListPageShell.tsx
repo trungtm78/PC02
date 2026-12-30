@@ -779,6 +779,7 @@ export function PetitionListPageShell() {
           <OSuaNhanh
             giaTri={r.ketQuaXuLyKhac}
             nhanThem={L.add}
+            nhanDaCo={L.addAnother}
             moTa={L.about(r.stt)}
             chiXem={!mayReport(r, holdsEdit)}
             rutGon

@@ -50,7 +50,7 @@ beforeEach(() => {
 describe('DataAccessDialog', () => {
   it('shows the units the person belongs to as text, and the others with what is held', async () => {
     open();
-    expect(await screen.findByTestId('data-access-own-units')).toHaveTextContent('Đơn vị đang thuộc về: Đội 2');
+    expect(await screen.findByTestId('data-access-own-units')).toHaveTextContent('Đơn vị đang thuộc về (đã có quyền, không cần chọn): Đội 2');
     expect(screen.queryByRole('checkbox', { name: 'Xem Đội 2' })).toBeNull();
     expect(box('Xem Đội 4')).toBeChecked();
     expect(box('Cập nhật Đội 4')).not.toBeChecked();
@@ -88,7 +88,7 @@ describe('DataAccessDialog', () => {
     open();
     await screen.findByTestId('data-access-own-units');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
-    expect(screen.getByText('Không có đơn vị nào khớp "zzz"')).toBeInTheDocument();
+    expect(screen.getByText(/Không có đơn vị nào khớp "zzz".*phường\/xã.*đang thuộc về/)).toBeInTheDocument();
   });
 
   it('selects every unit of a column, the hidden ones too, and says so while a search is on', async () => {
