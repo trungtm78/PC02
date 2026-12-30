@@ -225,6 +225,14 @@ interface PetitionRow extends RowWithAlert, PetitionRights {
   toiDanhChinhKhoiToTen?: string | null;
 }
 
+/** The row as the petition is after a result was saved. */
+const withResult = (row: PetitionRow, saved: PetitionAfterResult): PetitionRow => ({
+  ...row,
+  ketQuaXuLyKhac: saved.ketQuaXuLyKhac,
+  ketQuaBaoCaoLuc: saved.ketQuaBaoCaoLuc,
+  updatedAt: saved.updatedAt,
+});
+
 /** Short value in a hidden column: the text, or a muted dash when the record has none. */
 function VanBanNgan({ value }: { value?: string | null }) {
   const text = (value ?? '').trim();
@@ -348,19 +356,11 @@ export function PetitionListPageShell() {
     canReport: boolean;
   } | null>(null);
   // The saved result goes into its row at once; the list is not asked again, so nothing on screen moves (AC-13).
+  // It is also kept for a list asked for before the save and answered after it, which still carries the old row.
+  const savedResults = useRef(new Map<string, PetitionAfterResult>());
   const applyResult = useCallback((petition: PetitionAfterResult) => {
-    setRows((prev) =>
-      prev.map((r) =>
-        r.id === petition.id
-          ? {
-              ...r,
-              ketQuaXuLyKhac: petition.ketQuaXuLyKhac,
-              ketQuaBaoCaoLuc: petition.ketQuaBaoCaoLuc,
-              updatedAt: petition.updatedAt,
-            }
-          : r,
-      ),
-    );
+    savedResults.current.set(petition.id, petition);
+    setRows((prev) => prev.map((r) => (r.id === petition.id ? withResult(r, petition) : r)));
   }, []);
   const { canDispatch, canCreate, canEdit, canDelete, userRole } = usePermission();
   const mayCreate = canCreate('petitions');
@@ -495,7 +495,12 @@ export function PetitionListPageShell() {
         if (ctrl.signal.aborted) return;
         // Asked under the wrong guess of the switch while the address holds alert state: not drawn, asked again.
         if (!alerts.onAnswer(alertListKey, page, listRes.data, alertInAddress)) return;
-        setRows(listRes.data.data);
+        setRows(
+          listRes.data.data.map((r) => {
+            const saved = savedResults.current.get(r.id);
+            return saved && Date.parse(r.updatedAt ?? '') < Date.parse(saved.updatedAt) ? withResult(r, saved) : r;
+          }),
+        );
         setTotalCount(listRes.data.total);
         if (listRes.data.total === 0) {
           setTableState(

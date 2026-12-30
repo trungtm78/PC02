@@ -147,6 +147,39 @@ describe('petition form: the result cell of who may edit', () => {
     expect(await screen.findByTestId('bao-cao-gan-nhat')).toHaveTextContent(words);
   });
 
+  it('counts the result, and a CHANGED one over 5,000 is stopped at the cell before anything is sent', async () => {
+    await open('sua');
+    await screen.findByTestId('bao-cao-gan-nhat');
+    fireEvent.change(cell(), { target: { value: 'a'.repeat(5001) } });
+    expect(screen.getByTestId('dem-ky-tu-field-ketQuaXuLyKhac')).toHaveTextContent('5.001/5.000');
+    fireEvent.click(screen.getByTestId('btn-save-top-main'));
+    expect(await screen.findByTestId('loi-field-ketQuaXuLyKhac')).toHaveTextContent(/5\.000 ký tự/);
+    expect(put).not.toHaveBeenCalled();
+    put.mockResolvedValue({ data: { success: true, data: { updatedAt: 'NEW' } } });
+    fireEvent.change(cell(), { target: { value: 'a'.repeat(5000) } });
+    fireEvent.click(screen.getByTestId('btn-save-top-main'));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  });
+
+  it('an old result longer than the limit, left alone, does not stop the save', async () => {
+    petition = { ...petition, ketQuaXuLyKhac: 'b'.repeat(6000) };
+    put.mockResolvedValue({ data: { success: true, data: { updatedAt: 'NEW' } } });
+    await open('sua');
+    await screen.findByTestId('bao-cao-gan-nhat');
+    fireEvent.click(screen.getByTestId('btn-save-top-main'));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][1].ketQuaXuLyKhac).toHaveLength(6000);
+  });
+
+  it('the server\'s own refusal of the length is shown at the cell', async () => {
+    put.mockRejectedValue(refusal(400, 'PETITION_RESULT_TOO_LONG'));
+    await open('sua');
+    await screen.findByTestId('bao-cao-gan-nhat');
+    fireEvent.change(cell(), { target: { value: 'x' } });
+    fireEvent.click(screen.getByTestId('btn-save-top-main'));
+    expect(await screen.findByTestId('loi-field-ketQuaXuLyKhac')).toHaveTextContent(/5\.000 ký tự/);
+  });
+
   it('clearing a reported result is refused at the cell, with the way to do it, and nothing typed is lost', async () => {
     put.mockRejectedValue(refusal(400, 'PETITION_RESULT_CANNOT_BE_CLEARED'));
     await open('sua');

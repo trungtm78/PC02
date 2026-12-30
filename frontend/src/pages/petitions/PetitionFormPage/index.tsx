@@ -45,7 +45,7 @@ import { documentNumbersApi } from "@/features/document-numbers/api";
 import { PetitionReadOnlyBanner } from "@/features/petitions/components/PetitionReadOnlyBanner";
 import { PetitionLoadFailure, type PetitionLoadProblem } from "@/features/petitions/components/PetitionLoadFailure";
 import { KetQuaXuLyModal } from "@/features/petitions/components/KetQuaXuLyModal";
-import { RESULT_ERROR, type PetitionAfterResult } from "@/features/petitions/api/petitionResults";
+import { RESULT_ERROR, RESULT_MAX_LENGTH, type PetitionAfterResult } from "@/features/petitions/api/petitionResults";
 import { mayReport } from "@/features/petitions/petitionRights";
 import { formatReportedAt } from "@/features/petitions/reportedAt";
 import { petitionsListPath } from "@/features/petitions/petitionsListPath";
@@ -89,7 +89,10 @@ import { GoiYDonThu, type GoiYDon } from "./GoiYDonThu";
 import { cloneUserMetadata } from '@/shared/legacy/cloneMetadata';
 
 /** Refusals of a save that are about the result cell: shown at that cell. */
-const RESULT_CELL_CODES: ReadonlySet<string> = new Set(Object.values(RESULT_ERROR));
+const RESULT_CELL_CODES: ReadonlySet<string> = new Set([
+  RESULT_ERROR.TOO_LONG,
+  RESULT_ERROR.CANNOT_BE_CLEARED,
+]);
 
 interface PetitionCloneState {
   formData: FormData;
@@ -213,8 +216,12 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   const [quyenNhapKetQua, setQuyenNhapKetQua] = useState<boolean | undefined>(undefined);
   /** When the latest result was reported; `null` = never, or a result from before results had a history. */
   const [reportedAt, setReportedAt] = useState<string | null>(null);
-  /** Whether the STORED petition carries a result, whatever the cell holds now. */
-  const [hasSavedResult, setHasSavedResult] = useState(false);
+  /** The result the STORED petition carries, whatever the cell holds now. */
+  const [storedResult, setStoredResult] = useState("");
+  const resultLength = formData.ketQuaXuLyKhac.trim().length;
+  // An old result may be longer than the limit; left as it is, it is not a report and nothing refuses it (BR-09).
+  const resultTooLong =
+    resultLength > RESULT_MAX_LENGTH && formData.ketQuaXuLyKhac.trim() !== storedResult.trim();
   /** The popup of the results: to report one, or only to read the ones before. */
   const [resultPopup, setResultPopup] = useState<"report" | "history" | null>(null);
   const [loadProblem, setLoadProblem] = useState<PetitionLoadProblem | null>(null);
@@ -368,7 +375,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
         setQuyenGhi(d.quyenGhi as boolean | undefined);
         setQuyenNhapKetQua(d.quyenNhapKetQua as boolean | undefined);
         setReportedAt((d.ketQuaBaoCaoLuc as string | null | undefined) ?? null);
-        setHasSavedResult(Boolean(d.ketQuaXuLyKhac));
+        setStoredResult((d.ketQuaXuLyKhac as string | null | undefined) ?? "");
         setLegacyRaw((d.legacyRaw as Record<string, unknown>) ?? null);
         // Tách đôi metadata đọc về: khoá nào bố cục hệ cũ đã có ô thì thuộc `legacyExtra`,
         // còn lại để `metaState` cho panel động. Cùng giữ một khoá ở hai vùng thì lúc gộp lại
@@ -524,6 +531,18 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
 
   // Tách phần LƯU (không điều hướng) → trả { ok, id } để onSave/onSaveAndExport
   // quyết định điều hướng hay mở popup xuất chứng từ. [F2] create bắt id từ response.
+  const refuseResult = (code: string) => {
+    setErrors([petitionResults.errors[code]]);
+    setResultError(petitionResults.errors[code]);
+    setTabDangMo("info");
+    setTabQuyTrinh(null);
+    setTimeout(() => {
+      const cell = document.querySelector<HTMLElement>('[data-testid="field-ketQuaXuLyKhac"]');
+      cell?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      cell?.focus({ preventScroll: true });
+    }, 0);
+  };
+
   const saveOnly = async (): Promise<{ ok: boolean; id: string | null; uploadFailed?: number }> => {
     if (savingRef.current) return { ok: false, id: null }; // đang lưu → bỏ qua click lặp
     if (chiXem || loadProblem) return { ok: false, id: null }; // chỉ xem: máy chủ sẽ 403 — không gửi
@@ -537,6 +556,10 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       setTimeout(() => {
         if (!focusFirstError()) window.scrollTo({ top: 0, behavior: "smooth" });
       }, 0);
+      return { ok: false, id: null };
+    }
+    if (resultTooLong) {
+      refuseResult(RESULT_ERROR.TOO_LONG);
       return { ok: false, id: null };
     }
     savingRef.current = true;
@@ -580,6 +603,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       // dùng khác" dù chỉ mình mình sửa. + snapshot để isDirty không lệch.
       if (savedUpdatedAt) setRecordUpdatedAt(savedUpdatedAt);
       savedSnapshotRef.current = JSON.stringify(formData);
+      setStoredResult(formData.ketQuaXuLyKhac);
       // PR2: tạo mới có đính file → upload các file đã stage vào đơn vừa tạo (tuần tự).
       // Upload-fail một phần → GIỮ file lỗi trong stage để retry, KHÔNG mất; báo uploadFailed.
       let uploadFailed = 0;
@@ -603,15 +627,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       const { code, messages } = extractApiError(err, "Có lỗi xảy ra khi lưu đơn thư. Vui lòng thử lại.");
       if (code && RESULT_CELL_CODES.has(code)) {
         // Everything typed stays; the person is taken to the one cell that was refused, with the way to do it right.
-        setErrors([petitionResults.errors[code]]);
-        setResultError(petitionResults.errors[code]);
-        setTabDangMo("info");
-        setTabQuyTrinh(null);
-        setTimeout(() => {
-          const cell = document.querySelector<HTMLElement>('[data-testid="field-ketQuaXuLyKhac"]');
-          cell?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-          cell?.focus({ preventScroll: true });
-        }, 0);
+        refuseResult(code);
         return { ok: false, id: null };
       }
       setErrors(messages);
@@ -706,6 +722,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
 
   const applyResult = (petition: PetitionAfterResult) => {
     setReportedAt(petition.ketQuaBaoCaoLuc);
+    setStoredResult(petition.ketQuaXuLyKhac ?? "");
     setRecordUpdatedAt(petition.updatedAt);
     setFormData((prev) => {
       const next = { ...prev, ketQuaXuLyKhac: petition.ketQuaXuLyKhac ?? "" };
@@ -869,12 +886,20 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
             setResultError("");
             update("ketQuaXuLyKhac", e.target.value);
           }}
-          aria-invalid={resultError !== ""}
+          aria-invalid={resultError !== "" || resultTooLong}
           className="w-full px-4 py-2.5 text-base sm:text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           placeholder="Các trường hợp xử lý giải quyết khác"
           readOnly={chiXem}
           data-testid="field-ketQuaXuLyKhac"
         />
+        {!chiXem && (
+          <p
+            className={`mt-1 text-xs ${resultTooLong ? "text-red-700" : "text-slate-500"}`}
+            data-testid="dem-ky-tu-field-ketQuaXuLyKhac"
+          >
+            {petitionResults.popup.counter(resultLength, RESULT_MAX_LENGTH)}
+          </p>
+        )}
         {resultError && (
           <p role="alert" className="mt-1 text-sm text-red-700" data-testid="loi-field-ketQuaXuLyKhac">
             {resultError}
@@ -885,7 +910,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
             <span>
               {reportedAt
                 ? petitionResults.form.latest(formatReportedAt(reportedAt))
-                : hasSavedResult
+                : storedResult
                   ? petitionResults.form.latest(petitionResults.form.latestUnknown)
                   : petitionResults.form.none}
             </span>

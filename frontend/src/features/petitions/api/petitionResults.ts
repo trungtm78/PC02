@@ -7,6 +7,7 @@ export const RESULT_PAGE_SIZE = 20;
 
 /** The codes the server refuses a result with; the words are in the locale file. */
 export const RESULT_ERROR = {
+  FORBIDDEN: 'PETITION_RESULT_FORBIDDEN',
   TOO_LONG: 'PETITION_RESULT_TOO_LONG',
   CANNOT_BE_CLEARED: 'PETITION_RESULT_CANNOT_BE_CLEARED',
 } as const;
@@ -60,11 +61,16 @@ export const petitionResultsApi = {
       .then((r) => r.data),
 };
 
+/** The request got no answer: whether the server saved the result is unknown. */
+export const isUnanswered = (err: unknown): boolean => extractApiError(err).status === 0;
+
 /** Why a result was not saved, in the person's words. */
 export function resultErrorText(err: unknown): string {
   const { code, status } = extractApiError(err);
   if (code && L.errors[code]) return L.errors[code];
-  if (status === 0) return L.offline;
+  // Refused before the results service was reached (the role lost the permission): the same thing to the person.
+  if (status === 403) return L.errors[RESULT_ERROR.FORBIDDEN];
+  if (isUnanswered(err)) return L.noAnswer;
   if (status === 401) return L.sessionEnded;
   return L.saveFailed;
 }

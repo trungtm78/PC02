@@ -77,7 +77,8 @@ export const petitionResults = {
     PETITION_RESULT_CANNOT_BE_CLEARED:
       'Không xoá trắng được kết quả đã báo cáo. Nếu kết quả cũ sai, nhập nội dung đính chính vào ô này rồi lưu.',
   } as Readonly<Record<string, string>>,
-  offline: 'Mất kết nối tới máy chủ, kết quả chưa được lưu. Nội dung vẫn còn trong ô, hãy bấm Lưu kết quả lại.',
+  noAnswer:
+    'Mất kết nối, chưa rõ kết quả đã được lưu hay chưa. Xem lịch sử báo cáo bên dưới: nếu chưa có nội dung này thì bấm Lưu kết quả lại.',
   sessionEnded: 'Phiên đăng nhập đã hết, kết quả chưa được lưu. Đăng nhập lại rồi mở lại đơn này, nội dung vừa gõ vẫn còn.',
   saveFailed: 'Chưa lưu được kết quả. Nội dung vẫn còn trong ô, hãy thử lại.',
 };

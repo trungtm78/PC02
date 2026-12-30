@@ -1,4 +1,4 @@
-import { authStore, layChuToken } from '@/stores/auth.store';
+import { tabPerson } from './tabPerson';
 
 /** One intended save: the text and the key it was sent under, so that a retry of the same text is the same save. */
 export interface ResultAttempt {
@@ -19,9 +19,7 @@ export const RESULT_DRAFT_PREFIX = 'petition-result-draft:';
 
 /** Per person as well as per petition: another person signing in on this tab never meets the text. */
 function draftKey(petitionId: string): string {
-  const token = authStore.getAccessToken();
-  const person = (token && layChuToken(token)) || authStore.getProfile()?.id || '';
-  return `${RESULT_DRAFT_PREFIX}${person}:${petitionId}`;
+  return `${RESULT_DRAFT_PREFIX}${tabPerson()}:${petitionId}`;
 }
 
 export function readResultDraft(petitionId: string): ResultDraft | null {

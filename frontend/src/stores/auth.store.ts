@@ -10,7 +10,7 @@ import { TEN_SU_KIEN_DOI_TOKEN } from './auth-su-kien';
 
 const PROFILE_KEY = 'authProfile';
 /** Prefixes of the tab-scoped keys screens keep per person; cleared on sign-out (`clearTokens`). */
-const PER_PERSON_SESSION_PREFIXES = ['stay-register:list-search:', 'petitions:list-search'];
+const PER_PERSON_SESSION_PREFIXES = ['stay-register:list-search:', 'petitions:list-search:'];
 /** Sự kiện token đổi (đăng nhập, đăng xuất, làm mới). Xuất ra để nơi khác cùng nghe. */
 export const TOKEN_EVENT = TEN_SU_KIEN_DOI_TOKEN;
 

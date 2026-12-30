@@ -11,6 +11,7 @@ import { randomUUID } from '@/lib/uuid';
 import { petitionResults } from '@/locales/petitionResults.vi';
 import {
   RESULT_MAX_LENGTH,
+  isUnanswered,
   petitionResultsApi,
   resultErrorText,
   type PetitionAfterResult,
@@ -96,6 +97,8 @@ export function KetQuaXuLyModal({
       onSaved(answer.petition);
     } catch (err: unknown) {
       setError(resultErrorText(err));
+      // It may have been saved with the answer lost on the way: the history tells, before the person tries again.
+      if (isUnanswered(err)) history.reload();
     } finally {
       busy.current = false;
       setSaving(false);

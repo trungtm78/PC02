@@ -1,6 +1,6 @@
 /** What the petition list offers on each row, by the server's answer on that row (SPEC S-01, AC-09, AC-13, AC-22, AC-24). */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authStore, type AuthUser } from '@/stores/auth.store';
@@ -178,6 +178,29 @@ describe('petition list: "Thời điểm báo cáo"', () => {
   });
 });
 
+it('a list asked for before the report was saved does not put the old row back', async () => {
+  const before = { ...GIVEN, updatedAt: '2026-12-31T01:00:00.000Z' };
+  list = answers([before]);
+  post.mockResolvedValue({
+    data: {
+      data: { id: 'e1', seq: 1, content: 'Đã làm việc', reportedAt: '2026-12-31T01:05:00.000Z', source: 'POPUP', enteredBy: null, enteredTeam: null },
+      petition: { id: 'given', ketQuaXuLyKhac: 'Đã làm việc', ketQuaBaoCaoLuc: '2026-12-31T01:05:00.000Z', updatedAt: '2026-12-31T01:05:00.000Z' },
+    },
+  });
+  open();
+  fireEvent.click((await rowOf('given')).getByTestId('o-ket-qua-given'));
+  await screen.findByText('Chưa có lần báo cáo nào');
+  let settle: (v: unknown) => void = () => {};
+  list = () => new Promise((r) => (settle = r));
+  // A sort asks for the list again; its answer was read before the save.
+  fireEvent.click(within(screen.getByRole('columnheader', { name: /Thời điểm báo cáo/ })).getByRole('button', { name: /Thời điểm báo cáo/ }));
+  fireEvent.change(screen.getByTestId('o-ket-qua-xu-ly'), { target: { value: 'Đã làm việc' } });
+  fireEvent.click(screen.getByTestId('btn-luu-ket-qua'));
+  await screen.findByTestId('da-luu-ket-qua');
+  await act(async () => settle({ data: { data: [before], total: 1 } }));
+  expect((await rowOf('given')).getByText('Đã làm việc')).toBeInTheDocument();
+});
+
 describe('petition list: nothing to show', () => {
   it('a unit without petitions, a filter that finds none and a failed load say three different things', async () => {
     list = answers([]);
@@ -209,4 +232,7 @@ it('remembers its filters for the way back from a petition', async () => {
   open('/petitions?petitions_status=DANG_XU_LY&petitions_page=1');
   await rowOf('own');
   expect(petitionsListPath()).toBe('/petitions?petitions_status=DANG_XU_LY&petitions_page=1');
+  // Another person signing in on this tab after the session expired starts from the plain list.
+  authStore.setProfile(person({ id: 'u2' }));
+  expect(petitionsListPath()).toBe('/petitions');
 });

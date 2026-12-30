@@ -162,6 +162,7 @@ describe('result popup: a save that fails', () => {
     [0, undefined, /Mất kết nối/],
     [401, 'UNAUTHORIZED', /Phiên đăng nhập đã hết/],
     [403, 'PETITION_RESULT_FORBIDDEN', /không còn quyền nhập kết quả/],
+    [403, 'FORBIDDEN', /không còn quyền nhập kết quả/],
     [404, 'PETITION_NOT_FOUND', /không tồn tại/],
     [500, 'INTERNAL_ERROR', /Chưa lưu được kết quả/],
   ])('status %i keeps the text and says why', async (status, code, words) => {
@@ -174,6 +175,20 @@ describe('result popup: a save that fails', () => {
     expect(input().value).toBe('Đoạn dài vừa soạn');
     expect(onClose).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('no answer: says the outcome is unknown and reads the history again, where a report that did arrive shows', async () => {
+    open();
+    await screen.findByText('Báo cáo đợt 1');
+    post.mockImplementation(() => {
+      history = { data: [entry(2), entry(1)], total: 2, nextCursor: null };
+      return Promise.reject(refusal(0));
+    });
+    type('Báo cáo đợt 2');
+    fireEvent.click(saveButton());
+    expect(await screen.findByTestId('loi-ket-qua-xu-ly')).toHaveTextContent(/chưa rõ/);
+    expect(await screen.findByTestId('result-entry-2')).toBeInTheDocument();
+    expect(input().value).toBe('Báo cáo đợt 2');
   });
 
   it('a retry of the same text is the same save; a changed text and the next report are new ones', async () => {

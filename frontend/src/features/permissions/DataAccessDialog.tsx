@@ -28,7 +28,19 @@ export interface DataAccessDialogProps {
 }
 
 /** Ticks a whole column; half-ticked while only some of its units are. */
-function SelectAll({ label, count, total, onChange }: { label: string; count: number; total: number; onChange: (on: boolean) => void }) {
+function SelectAll({
+  label,
+  count,
+  total,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  count: number;
+  total: number;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (box.current) box.current.indeterminate = count > 0 && count < total;
@@ -39,6 +51,7 @@ function SelectAll({ label, count, total, onChange }: { label: string; count: nu
       type="checkbox"
       className="h-4 w-4"
       checked={total > 0 && count === total}
+      disabled={disabled}
       onChange={() => onChange(count < total)}
       aria-label={label}
       title={label}
@@ -137,7 +150,7 @@ export function DataAccessDialog({ userId, userName, onClose, onSaved }: DataAcc
             {L.close}
           </button>
           {editable && (
-            <button type="button" onClick={() => void save()} disabled={saving} className={BTN_PRIMARY} data-testid="data-access-save">
+            <button type="button" onClick={() => void save()} disabled={saving || !dirty} className={BTN_PRIMARY} data-testid="data-access-save">
               {saving ? L.saving : L.save}
             </button>
           )}
@@ -191,6 +204,7 @@ export function DataAccessDialog({ userId, userName, onClose, onSaved }: DataAcc
                               label={L.selectAll(label, units.length)}
                               count={choice[key].size}
                               total={units.length}
+                              disabled={saving}
                               onChange={(on) => tick(key, units.map((u) => u.id), on)}
                             />
                             {label}

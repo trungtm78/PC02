@@ -114,9 +114,25 @@ describe('DataAccessDialog', () => {
     expect(await screen.findByRole('checkbox', { name: 'Cập nhật Đội 4' })).toBeChecked();
     expect(onClose).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByTestId('data-access-save')).toBeDisabled();
+    fireEvent.click(box('Cập nhật Đội 4'));
     save();
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
     expect(put.mock.calls[1][1].version).toBe('v2');
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('has nothing to save until something changed, and nothing to tick while saving', async () => {
+    let settle: (v: unknown) => void = () => {};
+    put.mockReturnValue(new Promise((r) => (settle = r)));
+    const { onClose } = open();
+    await screen.findByTestId('data-access-own-units');
+    expect(screen.getByTestId('data-access-save')).toBeDisabled();
+    fireEvent.click(box('Xem Đội 1 (TT)'));
+    expect(all('Xem')).toBeEnabled();
+    save();
+    for (const b of screen.getAllByRole('checkbox')) expect(b).toBeDisabled();
+    settle({ data: {} });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
