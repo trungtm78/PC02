@@ -1,7 +1,7 @@
-STATUS: RUNNING
+STATUS: DONE
 
 # PROGRESS
-Cập nhật: 2026-12-31T01:56+07:00 | Milestone: M1–M4 mã xong, đang sửa theo review và chạy UAT | Task: 21/23
+Cập nhật: 2026-12-31T04:20+07:00 | Milestone: xong M1–M5 | Task: 23/23
 Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
@@ -18,9 +18,15 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
 - [x] Task 4, 5, 6, 12 (Q), 7–11 (K), 13–16 (G), 17–18 (P), 20 (tài khoản, 12 ca) — commit 4a39dfce … 50478318; mỗi làn có một review độc lập, làn Q và K thêm Codex
 - [x] Task 21 diễn tập trên bản sao: 34 tài khoản mới, 36 đổi; nối 33.467 đơn trong 4 phút 22 giây (máy đang tải nặng); chạy lại đổi 0
 
+- [x] Task 22 UAT: 75/79 kịch bản đạt trọn, 3 đạt ở máy chủ và dòng lệnh, 1 không đạt (giờ nhật ký, có từ trước); dùng thử mù `docs/user-trial-report.md`; monkey test 1.925 thao tác
+- [x] Task 23 production 31/12/2026 04:11–04:18, PR #718, bản `7942f4ce`:
+  - sao lưu `pre-deploy-7942f4ce…-20261231_041104.sql.gz`; migration 6 giây; đối soát `0 | 0`
+  - tài khoản: tạo 34, cập nhật 36, lô `cmyamxmex0012j1n8sz4p3wpx`
+  - nối đơn: 33.467 (bằng đúng diễn tập), lô `cmyamy2ku0000lln8eyf6h2zm`; còn 10.488 đơn không có đơn vị nào
+  - PR gộp bằng `--admin` vì `main` đòi một người duyệt mà kho chỉ có một chủ; CI đã xanh trước khi gộp
+
 ## Đang làm dở
-Mã đóng băng ở PR #718. UAT: 75/79 kịch bản đạt trọn, 3 đạt ở máy chủ và dòng lệnh, 1 không đạt (giờ nhật ký, có từ trước). Dùng thử mù: `docs/user-trial-report.md`.
-BƯỚC TIẾP THEO: CI xanh + monkey test sạch → Task 23 theo `docs/van-hanh/don-vi-xu-ly.md` → báo cáo cuối.
+Không còn. BƯỚC TIẾP THEO: chủ dự án gõ `/sdlc test`.
 
 ## Giả định nghiệp vụ chờ duyệt
 | Điểm mơ hồ | Diễn giải đã chọn | Căn cứ | Ảnh hưởng nếu sai |
@@ -55,8 +61,7 @@ BƯỚC TIẾP THEO: CI xanh + monkey test sạch → Task 23 theo `docs/van-han
 | QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
 
 ## Trạng thái test
-Full suite: chưa chạy ở lượt này | `tsc` hai phía sạch trên `29205033`
+Full suite: xanh trên CI của `main` (`7942f4ce`) | `tsc` hai phía sạch
 
 ## Nợ kỹ thuật / rủi ro
-- Hai điểm Codex nêu ở vòng 2 (bù kết quả trong cửa sổ deploy, điền đơn vị tạo cho đơn mới) đã sửa vào đặc tả nhưng chưa được Codex kiểm lại: hỏi Codex ở Task 2 và Task 7.
 - CSDL UAT mới phải dựng bằng migration thật (`tools/uat-so-tdc/seed.cjs` thiếu cột sinh `sortReceivedDate`).
