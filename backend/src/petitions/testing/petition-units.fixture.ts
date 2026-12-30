@@ -40,6 +40,7 @@ import { PetitionsService } from '../petitions.service';
  *   d1        "Đội 1", reach TEAM_TREE over petitions, may do everything; `desk` is its member
  *   t7, t8    processing units: see the petitions of the unit, edit only those entered for it, report on all of them
  *   viewer    member of `v`, whose template only reads
+ *   editor    member of `e`: edits every petition of the unit, deletes only those entered for it
  *   dispatcher member of d1 with the dispatcher flag; `both` belongs to t7 and t8 (joined t8 first)
  *
  * The names of the teams carry `n`, a number of the suite's own, so that they never meet another suite's units.
@@ -66,13 +67,14 @@ export type Who =
   | 't8'
   | 'both'
   | 'viewer'
+  | 'editor'
   | 'admin';
 type Reach = 'TEAM_OWN' | 'TEAM_TREE' | 'TEAM_CREATED';
 
 export class PetitionUnitsFixture {
   readonly tag = `pu-${randomUUID().slice(0, 8)}`;
-  readonly team = {} as Record<'root' | 'd1' | 't7' | 't8' | 'v', string>;
-  readonly unitName = {} as Record<'d1' | 't7' | 't8' | 'v', string>;
+  readonly team = {} as Record<'root' | 'd1' | 't7' | 't8' | 'v' | 'e', string>;
+  readonly unitName = {} as Record<'d1' | 't7' | 't8' | 'v' | 'e', string>;
   readonly user = {} as Record<Who, string>;
   readonly role = {} as Record<'officer' | 'admin', string>;
   db!: PrismaClient;
@@ -85,6 +87,8 @@ export class PetitionUnitsFixture {
   private unitScopes!: UnitScopeService;
   private app?: INestApplication<App>;
   private count = 0;
+  private createdAdminRole = false;
+  private lentToAdmin: string[] = [];
 
   async open(url: string): Promise<void> {
     this.scratch = await openScratchDatabase(url);
@@ -131,7 +135,7 @@ export class PetitionUnitsFixture {
       if (key !== 'root') this.unitName[key] = name;
     };
     await addTeam('root');
-    for (const key of ['d1', 't7', 't8', 'v'] as const)
+    for (const key of ['d1', 't7', 't8', 'v', 'e'] as const)
       await addTeam(key, this.team.root);
 
     const addUser = async (
@@ -166,10 +170,28 @@ export class PetitionUnitsFixture {
     await addUser('t8', ['t8']);
     await addUser('both', ['t8', 't7']);
     await addUser('viewer', ['v']);
+    await addUser('editor', ['e']);
     const admin = await db.role.findUnique({ where: { name: 'ADMIN' } });
     this.role.admin = (
       admin ?? (await db.role.create({ data: { name: 'ADMIN' } }))
     ).id;
+    this.createdAdminRole = !admin;
+    // The role is everybody's: what it lacks of the petition permissions is lent for the suite and taken back.
+    const held = await db.rolePermission.findMany({
+      where: { roleId: this.role.admin },
+      select: { permissionId: true },
+    });
+    const has = new Set(held.map((row) => row.permissionId));
+    this.lentToAdmin = EVERYTHING.map((k) => ids[k]).filter(
+      (id) => !has.has(id),
+    );
+    await db.rolePermission.createMany({
+      data: this.lentToAdmin.map((permissionId) => ({
+        roleId: this.role.admin,
+        permissionId,
+      })),
+      skipDuplicates: true,
+    });
     await addUser('admin', [], { roleId: this.role.admin });
 
     const template = async (
@@ -204,11 +226,17 @@ export class PetitionUnitsFixture {
       'reportResult:Petition': 'TEAM_OWN',
     });
     const viewer = await template('viewer', { 'read:Petition': 'TEAM_OWN' });
+    const editor = await template('editor', {
+      'read:Petition': 'TEAM_OWN',
+      'edit:Petition': 'TEAM_OWN',
+      'delete:Petition': 'TEAM_CREATED',
+    });
     for (const [key, memberTemplateId] of [
       ['d1', desk],
       ['t7', unit],
       ['t8', unit],
       ['v', viewer],
+      ['e', editor],
     ] as const)
       await db.teamPermissionConfig.create({
         data: { teamId: this.team[key], mode: 'EXPLICIT', memberTemplateId },
@@ -370,6 +398,16 @@ export class PetitionUnitsFixture {
     await db.team.deleteMany({ where: { code: mine } });
     await db.bulkOperation.deleteMany({ where: { actorId: users } });
     await db.user.deleteMany({ where: { id: users } });
+    await db.rolePermission.deleteMany({
+      where: {
+        roleId: this.role.admin,
+        permissionId: { in: this.lentToAdmin },
+      },
+    });
+    if (this.createdAdminRole)
+      await db.role.deleteMany({
+        where: { id: this.role.admin, users: { none: {} } },
+      });
     await db.role.deleteMany({ where: { id: this.role.officer } });
     await this.permissions?.dropCreated();
     await this.scratch.close();

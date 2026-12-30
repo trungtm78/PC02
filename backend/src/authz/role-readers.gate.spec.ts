@@ -39,8 +39,6 @@ const NOT_A_DECISION_ABOUT_A_PERSON = [
   'auth/guards/permissions.guard.ts::const rolePerms = await this.prisma.rolePermission.findMany({',
   // `/auth/me`: loads the role with the profile; the list returned is `enforcement()?.keysOf(...) ?? role` (guarded).
   'auth/auth.service.ts::role: { include: { permissions: { include: { permission: true } } } },',
-  // The petition list: the role fallback of `holdsPermission` (`holdsReporting`), in a helper the gate cannot see through.
-  'petitions/petitions.service.ts::permissions: {',
   // Case governance loads the actor once; `permission()` judges it after `if (held) return` (guarded).
   'cases/governance/case-governance.service.ts::role: { include: { permissions: { include: { permission: true } } } },',
 
@@ -80,11 +78,6 @@ const NOT_A_DECISION_ABOUT_A_PERSON = [
   'authz/cli/reach-oracle.ts::users.map((u) => [u.id, { username: u.username, roleName: u.role.name, rolePermissions: new Set(u.role.permissions.map((p) => pair(p.permission))), canDispatch: u.canDispatch, isActive: u.isActive }]),',
   // Test support compiled with the source: fills in a `rolePermission` delegate on a fake transaction.
   'admin/test-authority-fixture.ts::rolePermission: db.rolePermission?.findMany ? db.rolePermission : { ...db.rolePermission, findMany: jest.fn().mockResolvedValue([]) },',
-
-  // Test support of the TDAC baseline: builds a throw-away role holding `read:Case` for the reader it creates and
-  // removes it afterwards. It writes the role's permissions as test setup; no person is judged from it.
-  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.rolePermission.deleteMany({ where: { roleId: made.roleId } });',
-  'reports/tdac/__fixtures__/tdac-baseline.fixture.ts::await db.rolePermission.create({',
 
   // `userHoldingPermission`: the role side of "a user who holds this permission" for filters over many people; it is
   // used only when nothing is enforced (the enforced side lists the holders by id).
@@ -369,6 +362,8 @@ function sourceFiles(dir: string): string[] {
     if (e.isDirectory()) return sourceFiles(p);
     return e.name.endsWith('.ts') &&
       !e.name.endsWith('.spec.ts') &&
+      // The data of database specs, which no route reaches.
+      !e.name.endsWith('.fixture.ts') &&
       !e.name.endsWith('.d.ts')
       ? [p]
       : [];

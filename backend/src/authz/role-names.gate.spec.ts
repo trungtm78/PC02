@@ -48,6 +48,8 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   'authz/cli/cap-tai-khoan-don-vi.ts::where: { name: ROLE_NAMES.OFFICER },',
   "authz/cli/unit-accounts.ts::if (existing?.roleName === 'ADMIN') {",
   "authz/cli/unit-accounts.ts::a.roleName !== 'ADMIN' &&",
+  // Whose view the dry run counts: everybody but the administrators, who see every petition anyway.
+  'petitions/cli/nap-don-vi-xu-ly-don-thu.ts::const counted = { isActive: true, role: { name: { not: ROLE_NAMES.ADMIN } } };',
   'petitions/cli/nap-don-vi-xu-ly-don-thu.ts::(!actor?.isActive || actor.role.name !== ROLE_NAMES.ADMIN)',
   "cases/governance/case-governance.service.ts::(user.canDispatch || user.role.name === 'ADMIN'),",
   "cases/governance/case-governance.service.ts::internal && (user.canDispatch || user.role.name === 'ADMIN'),",

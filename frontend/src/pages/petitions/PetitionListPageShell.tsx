@@ -88,7 +88,7 @@ import { useBamDong } from '@/hooks/useBamDong';
 import type { ActionContext } from '@/features/_shared/row-actions/registry';
 import { petitionsRowActions } from '@/features/petitions/row-actions';
 import { petitionsListFilters, type PetitionFilterValue } from '@/features/petitions/list-filters';
-import { mayReport, mayWrite, type PetitionRights } from '@/features/petitions/petitionRights';
+import { mayDelete, mayReport, mayWrite, type PetitionRights } from '@/features/petitions/petitionRights';
 import { formatReportedAt } from '@/features/petitions/reportedAt';
 import { rememberPetitionsList } from '@/features/petitions/petitionsListPath';
 import type { PetitionAfterResult } from '@/features/petitions/api/petitionResults';
@@ -573,7 +573,7 @@ export function PetitionListPageShell() {
   const [wordExportIds, setWordExportIds] = useState<string[] | null>(null);
   // One petition that may not be deleted makes the server refuse the whole lot (BR-06): deleting is offered only for a
   // selection it would accept, and the bar says why when it is not.
-  const undeletable = rows.filter((r) => selection.isSelected(r.id) && !mayWrite(r, true)).length;
+  const undeletable = rows.filter((r) => selection.isSelected(r.id) && !mayDelete(r, true)).length;
   const deleteNote =
     undeletable > 0 && undeletable < selection.count && canDelete('petitions') ? L.deleteBlocked(undeletable) : undefined;
   const adapter = useMemo(
@@ -663,6 +663,7 @@ export function PetitionListPageShell() {
               stt: r.stt,
               updatedAt: r.updatedAt,
               quyenGhi: r.quyenGhi,
+              quyenXoa: r.quyenXoa,
             }}
             ctx={actionCtx}
             tieuDe={`Đơn thư ${r.stt}`}

@@ -21,7 +21,7 @@ import {
   type ChiMucLoaiThongTin,
 } from '../petitions/loai-thong-tin.rule';
 import { khoaLoaiThongTin } from '../common/utils/khoa-loai-thong-tin.util';
-import { unitOfPerson } from '../petitions/author-unit';
+import { assignableTeam, unitOfPerson } from '../petitions/author-unit';
 import {
   PROCESSING_UNIT_WHERE,
   resolveProcessingTeam,
@@ -558,6 +558,11 @@ export class LegacyMigrationService {
     const result = donThu.ketQuaXuLyKhac as string | null | undefined;
     const data: Record<string, unknown> = withoutPetitionResult(donThu);
     await this.resolveCrime(tx, data);
+    if (data.assignedTeamId)
+      data.assignedTeamId = await assignableTeam(
+        tx,
+        data.assignedTeamId as string,
+      );
     if (ganKem) {
       if (ganKem.loai === 'CASE') data.linkedCaseId = ganKem.dichId;
       else data.linkedIncidentId = ganKem.dichId;

@@ -699,7 +699,7 @@ describe('DeadlineRulesService', () => {
       prisma.incident.count.mockResolvedValueOnce(5).mockResolvedValueOnce(10);
       prisma.incident.findMany.mockResolvedValue([{ id: 'i1', code: 'VV-1', deadline: new Date() }]);
 
-      const result = await service.previewImpact('rule_v1');
+      const result = await service.previewImpact('rule_v1', null);
       expect(result.success).toBe(true);
       expect(result.data.counts).toHaveProperty('notAffected');
       expect(result.data.counts).toHaveProperty('openWillReextend');
@@ -710,7 +710,7 @@ describe('DeadlineRulesService', () => {
       prisma.petition.count.mockResolvedValue(7);
       prisma.petition.findMany.mockResolvedValue([{ id: 'p1', stt: 'DT-1', deadline: new Date() }]);
 
-      const result = await service.previewImpact('rule_v1');
+      const result = await service.previewImpact('rule_v1', null);
       expect(result.data.soonestPetitions).toHaveLength(1);
     });
   });

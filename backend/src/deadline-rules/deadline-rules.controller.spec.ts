@@ -240,8 +240,8 @@ describe('DeadlineRulesController', () => {
 
     it('previewImpact(id) → service.previewImpact(id)', async () => {
       mockService.previewImpact.mockResolvedValue({ success: true });
-      await controller.previewImpact(VERSION_ID);
-      expect(mockService.previewImpact).toHaveBeenCalledWith(VERSION_ID);
+      await controller.previewImpact(VERSION_ID, { dataScope: null });
+      expect(mockService.previewImpact).toHaveBeenCalledWith(VERSION_ID, null);
     });
 
     it('query(q) → service.query(q)', async () => {

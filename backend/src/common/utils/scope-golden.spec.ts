@@ -641,26 +641,23 @@ function expectedLabels(
       // Team-bound: the teams T and T1 only. Otherwise also what any person of T or T1 owns, and everything unassigned.
       return bound
         ? ['T-by-mate', 'T1-by-kid']
-        : [
-            'T-by-mate',
-            'T1-by-kid',
-            'U-by-mate',
-            ...HOLDERS.map((h) => `U-by-${h}`),
-            // A petition no unit holds: only the person's own.
-            ...(subject === 'Petition'
-              ? [`none-by-${holder}`]
-              : [
-                  ...HOLDERS.map((h) => `none-by-${h}`),
-                  'none-by-mate',
-                  'none-by-stranger',
-                ]),
-          ];
+        : subject === 'Petition'
+          ? ['T-by-mate', 'T1-by-kid', ...mine]
+          : [
+              'T-by-mate',
+              'T1-by-kid',
+              'U-by-mate',
+              ...HOLDERS.map((h) => `U-by-${h}`),
+              ...HOLDERS.map((h) => `none-by-${h}`),
+              'none-by-mate',
+              'none-by-stranger',
+            ];
     case 'ALL':
       return gridOf(subject).map((r) => r.label);
   }
 }
 
-/** The same for petitions: three units, and people who bring only a petition some unit holds. */
+/** The same for petitions: three units, and of the people only the person themselves (SPEC BR-03). */
 function expectedPetitionConditions(
   reach: Reach,
   holder: string,
@@ -681,19 +678,7 @@ function expectedPetitionConditions(
     case 'TEAM_OWN':
       return [mine, ...ofTeams(['T'])];
     case 'TEAM_TREE':
-      return [
-        mine,
-        {
-          enteredById: {
-            in: [...HOLDERS, 'mate', 'kid'].filter((h) => h !== holder),
-          },
-          OR: [
-            { assignedTeamId: { not: null } },
-            { processingTeamId: { not: null } },
-          ],
-        },
-        ...ofTeams(['T', 'T1']),
-      ];
+      return [mine, ...ofTeams(['T', 'T1'])];
     case 'ALL':
       return null;
   }

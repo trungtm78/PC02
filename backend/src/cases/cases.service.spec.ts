@@ -130,6 +130,7 @@ const mockPrisma = {
   },
   user: {
     findUnique: jest.fn(),
+    count: jest.fn().mockResolvedValue(1),
   },
   team: {
     findFirst: jest.fn(),
@@ -2243,14 +2244,32 @@ describe('CasesService', () => {
 
       await service.update(
         'case-001',
-        { metadata: { petitionType: 'Khiếu nại' } },
+        { metadata: { petitionType: 'KHIEU_NAI' } },
         'actor-001',
       );
 
       expect(mockPrisma.petition.update).toHaveBeenCalledWith({
         where: { id: 'petition-001' },
-        data: { petitionType: 'Khiếu nại' },
+        data: { petitionType: 'KHIEU_NAI' },
       });
+      // One transaction: the petition is written together with the case, or not at all.
+      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves the case and leaves the petition alone when the person may not edit petitions', async () => {
+      mockPrisma.case.findFirst.mockResolvedValue(mockCase);
+      mockPrisma.case.update.mockResolvedValue(mockCase);
+      mockPrisma.petition.findFirst.mockResolvedValue(mockPetition);
+      mockPrisma.user.count.mockResolvedValueOnce(0);
+
+      const saved = await service.update(
+        'case-001',
+        { metadata: { petitionType: 'KHIEU_NAI' } },
+        'actor-001',
+      );
+
+      expect(saved.success).toBe(true);
+      expect(mockPrisma.petition.update).not.toHaveBeenCalled();
     });
 
     // v0.37.2.5: phantom Petition auto-create REMOVED (Đ.143 BLTTHS compliance).

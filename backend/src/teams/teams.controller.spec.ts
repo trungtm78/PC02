@@ -1,4 +1,5 @@
 import { buildControllerModule, makeReq, mockUser } from '../test-utils/controller-test-helpers';
+import { ANY_PERMISSIONS_KEY, PERMISSIONS_KEY } from '../auth/decorators/permissions.decorator';
 import { TeamsController } from './teams.controller';
 import { TeamsService } from './teams.service';
 import { TeamLifecycleService } from './team-lifecycle.service';
@@ -22,6 +23,25 @@ const mockLifecycle = { setStatus: jest.fn(), deleteIfEmpty: jest.fn(), deletion
 const mockMerge = { preview: jest.fn(), merge: jest.fn(), undo: jest.fn(), list: jest.fn() };
 const mockWardCharges = { choices: jest.fn(), listFor: jest.fn(), replace: jest.fn() };
 const mockWardChargeImport = { preview: jest.fn(), confirm: jest.fn(), template: jest.fn() };
+
+// The petition form offers these names under "Đơn vị xử lý": whoever fills that form in must be able to load them.
+describe('GET /teams/options: who may load the picker', () => {
+  const handler = Object.getOwnPropertyDescriptor(TeamsController.prototype, 'getOptions')!.value as object;
+
+  it('takes reading teams, or creating or editing petitions', () => {
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, handler)).toBeUndefined();
+    expect(Reflect.getMetadata(ANY_PERMISSIONS_KEY, handler)).toEqual([
+      { action: 'read', subject: 'Team' },
+      { action: 'write', subject: 'Petition' },
+      { action: 'edit', subject: 'Petition' },
+    ]);
+  });
+
+  it('leaves the full list of teams to those who may read teams', () => {
+    const list = Object.getOwnPropertyDescriptor(TeamsController.prototype, 'getList')!.value as object;
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, list)).toEqual([{ action: 'read', subject: 'Team' }]);
+  });
+});
 
 describe('TeamsController — delegation', () => {
   let controller: TeamsController;

@@ -18,7 +18,7 @@ import { MOVED_RECORD_TABLES } from './pc02-unit-chart';
  *   TEAM_TREE   the team and its active teams below (3 levels), records owned by any member of those teams or by the
  *               person, and unassigned records unless the person sits in a ward unit
  *   ALL         every record
- * A petition no unit holds (neither assigned nor processed) is reached through neither the people of a tree nor "unassigned".
+ * A petition is reached through neither the people of a tree nor "unassigned": its units and who entered it decide.
  * A team with no configuration of its own follows the nearest team above it that has one; with none up the line, a
  * person keeps what their role holds, at TEAM_TREE. A person in no active team keeps the role over their own records.
  * A data access grant adds what a plain member of the granted team reads (its configuration, or the role on that team
@@ -152,7 +152,8 @@ export function readableBy(state: OracleState, userId: string, permission: strin
   }
   if (tree) {
     owners.add(userId);
-    for (const u of membersOf(treeTeams)) if (u !== userId) (aboutPetitions ? heldOwners : owners).add(u);
+    // A petition is reached by its units, never by who of a team entered it.
+    if (!aboutPetitions) for (const u of membersOf(treeTeams)) if (u !== userId) owners.add(u);
   }
   for (const t of treeTeams) teams.add(t);
   for (const { teamId, reach } of lent) {
@@ -161,7 +162,7 @@ export function readableBy(state: OracleState, userId: string, permission: strin
     if (reach === 'TEAM_TREE' || reach === 'ALL') {
       const whole = new Set(activeTreeOf(state, teamId));
       for (const t of whole) teams.add(t);
-      for (const u of membersOf(whole)) if (u !== userId) heldOwners.add(u);
+      if (!aboutPetitions) for (const u of membersOf(whole)) if (u !== userId) heldOwners.add(u);
     }
   }
   if (aboutPetitions) for (const t of teams) creators.add(t);

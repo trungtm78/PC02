@@ -120,6 +120,20 @@ describe('petition list: the buttons of each row', () => {
     expect(screen.queryByRole('button', { name: /Tạo mới/ })).toBeNull();
   });
 
+  it('deleting follows its own answer: a petition that may be edited but not deleted, and the other way round', async () => {
+    list = answers([
+      row('keep', { quyenGhi: true, quyenXoa: false, quyenNhapKetQua: true }),
+      row('drop', { quyenGhi: false, quyenXoa: true, quyenNhapKetQua: true }),
+    ]);
+    open();
+    const keep = await rowOf('keep');
+    expect(keep.getByTestId('btn-edit-keep')).toBeInTheDocument();
+    expect(keep.queryByTestId('btn-delete-keep')).toBeNull();
+    const drop = await rowOf('drop');
+    expect(drop.queryByTestId('btn-edit-drop')).toBeNull();
+    expect(drop.getByTestId('btn-delete-drop')).toBeInTheDocument();
+  });
+
   it('deleting several: offered for own petitions, withdrawn with the reason once another is among them', async () => {
     open();
     const pick = async (id: string) => fireEvent.click((await rowOf(id)).getByRole('checkbox'));

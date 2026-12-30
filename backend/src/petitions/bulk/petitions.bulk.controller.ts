@@ -19,7 +19,10 @@ import type { AuthUser } from '../../auth/interfaces/auth-user.interface';
 import type { ScopedRequest } from '../../auth/interfaces/scoped-request.interface';
 import { BulkAssignPetitionsDto } from '../dto/bulk-assign-petitions.dto';
 import { BulkExportPetitionsDto } from '../dto/bulk-export-petitions.dto';
-import { BulkDeletePetitionsDto, BulkRestorePetitionsDto } from '../dto/bulk-delete-petitions.dto';
+import {
+  BulkDeletePetitionsDto,
+  BulkRestorePetitionsDto,
+} from '../dto/bulk-delete-petitions.dto';
 import { PetitionsBulkService } from './petitions.bulk.service';
 
 @Controller('petitions')

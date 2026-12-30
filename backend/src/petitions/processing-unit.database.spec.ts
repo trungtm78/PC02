@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { enforcement, setEnforcement } from '../authz/enforcement';
 import type { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { LegacyMigrationService } from '../legacy-migration/legacy-migration.service';
+import { syncLinkedPetitionType } from './linked-petition-type';
 import { PetitionsBulkService } from './bulk/petitions.bulk.service';
 import type { CreatePetitionDto } from './dto/create-petition.dto';
 import { UpdatePetitionDto } from './dto/update-petition.dto';
@@ -116,6 +117,11 @@ run('units and results of a petition, on PostgreSQL', () => {
       const foreign = await create('both', { assignedTeamId: f.team.d1 });
       expect((await units(chosen.id))[2]).toBe(f.team.t7);
       expect((await units(foreign.id))[2]).toBe(f.team.t8);
+    });
+
+    it('BR-04: the root team is no unit: a petition sent with it is assigned to nobody', async () => {
+      const { id } = await create('desk', { assignedTeamId: f.team.root });
+      expect(await units(id)).toEqual([null, null, f.team.d1]);
     });
 
     it('AC-17: a petition created with a result has one entry; without one, none', async () => {
@@ -420,6 +426,23 @@ run('units and results of a petition, on PostgreSQL', () => {
       expect((await units(loose))[0]).toBeNull();
     });
 
+    it('BR-04: nobody assigns a petition to the root team', async () => {
+      const id = await f.petition();
+      for (const who of ['dispatcher', 'admin'] as const)
+        expect(
+          await outcome(
+            f.petitions.assignPetition(
+              id,
+              { assignedTeamId: f.team.root } as never,
+              f.user[who],
+              undefined,
+              await f.scopeOf(who),
+            ),
+          ),
+        ).toEqual({ status: 400, code: 'PETITION_ASSIGN_ROOT_TEAM' });
+      expect((await units(id))[0]).toBe(f.team.d1);
+    });
+
     it('AC-07: a unit adds or removes officers only on what it entered itself', async () => {
       const add = async (id: string) =>
         f.petitions.addAssignment(
@@ -465,17 +488,27 @@ run('units and results of a petition, on PostgreSQL', () => {
           await f.scopeOf(who),
           f.user[who],
         );
-        expect([data.quyenGhi, data.quyenNhapKetQua]).toEqual([
-          row?.quyenGhi,
-          row?.quyenNhapKetQua,
-        ]);
-        return [row?.quyenGhi, row?.quyenNhapKetQua];
+        const rights = (of?: {
+          quyenGhi: boolean;
+          quyenNhapKetQua: boolean;
+          quyenXoa: boolean;
+        }) => [of?.quyenGhi, of?.quyenNhapKetQua, of?.quyenXoa];
+        expect(rights(data)).toEqual(rights(row));
+        return rights(row);
       };
-      expect(await flags('t7', given)).toEqual([false, true]);
-      expect(await flags('t7', own)).toEqual([true, true]);
-      expect(await flags('desk', given)).toEqual([true, true]);
-      expect(await flags('viewer', shown)).toEqual([false, false]);
-      expect(await flags('admin', given)).toEqual([true, true]);
+      expect(await flags('t7', given)).toEqual([false, true, false]);
+      expect(await flags('t7', own)).toEqual([true, true, true]);
+      expect(await flags('desk', given)).toEqual([true, true, true]);
+      expect(await flags('viewer', shown)).toEqual([false, false, false]);
+      expect(await flags('admin', given)).toEqual([true, true, true]);
+      // Editing and deleting are two rights: this unit edits what it is given and deletes only its own.
+      const edited = await f.petition({ assignedTeamId: f.team.e });
+      expect(await flags('editor', edited)).toEqual([true, true, false]);
+      const entered = await f.petition({
+        assignedTeamId: f.team.e,
+        createdTeamId: f.team.e,
+      });
+      expect(await flags('editor', entered)).toEqual([true, true, true]);
       expect(
         await outcome(edit('t7', given, { notes: 'by the unit' })),
       ).toMatchObject({ status: 403 });
@@ -484,7 +517,7 @@ run('units and results of a petition, on PostgreSQL', () => {
       });
     });
 
-    it('outside ENFORCE too, whoever holds neither permission may not report, however far they reach', async () => {
+    it('outside ENFORCE too, nobody may report or delete without the permission, however far they reach', async () => {
       const id = await f.petition();
       const role = await f.db.role.create({
         data: { name: `${f.tag}-reader` },
@@ -504,11 +537,13 @@ run('units and results of a petition, on PostgreSQL', () => {
         userIds: [],
         writableUserIds: [],
       };
-      const flag = async (userId: string) =>
-        (await f.petitions.getById(id, lists, userId)).data.quyenNhapKetQua;
+      const flag = async (userId: string) => {
+        const { data } = await f.petitions.getById(id, lists, userId);
+        return [data.quyenNhapKetQua, data.quyenXoa];
+      };
       try {
-        expect(await flag(reader.id)).toBe(false);
-        expect(await flag(f.user.desk)).toBe(true);
+        expect(await flag(reader.id)).toEqual([false, false]);
+        expect(await flag(f.user.desk)).toEqual([true, true]);
       } finally {
         setEnforcement(enforced);
         await f.db.user.delete({ where: { id: reader.id } });
@@ -575,6 +610,91 @@ run('units and results of a petition, on PostgreSQL', () => {
     const done = await remove([own]);
     expect(done.succeeded.map((s) => s.id)).toEqual([own]);
     expect((await f.row(own)).deletedAt).not.toBeNull();
+  });
+
+  it('AC-07: a petition that changes hands during a bulk delete stops the whole batch', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++)
+      ids.push(
+        await f.petition({
+          createdTeamId: f.team.t7,
+          enteredById: f.user.t7b,
+        }),
+      );
+    // The last one to be locked is the one that moves: the others must not be gone by then.
+    const moving = [...ids].sort()[2];
+    const dataScope = await f.scopeOf('t7');
+    let attempt!: Promise<{ status: number }>;
+    await f.db.$transaction(async (tx) => {
+      await tx.petition.update({
+        where: { id: moving },
+        data: { createdTeamId: f.team.t8 },
+      });
+      attempt = outcome(
+        bulk.bulkDelete({
+          ids,
+          reason: 'test',
+          actorId: f.user.t7,
+          dataScope,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect([403, 409]).toContain((await attempt).status);
+    for (const id of ids) expect((await f.row(id)).deletedAt).toBeNull();
+  });
+
+  describe('the type of a petition that follows its case (BR-06)', () => {
+    const sync = async (who: Who, caseId: string, type: string) =>
+      f.db.$transaction(async (tx) =>
+        syncLinkedPetitionType(tx, f.audit, {
+          caseId,
+          petitionType: type,
+          actorId: f.user[who],
+          scope: await f.scopeOf(who),
+        }),
+      );
+    it('is written, with an audit row, only by somebody who may edit that petition', async () => {
+      const { id: caseId } = await f.db.case.create({
+        data: {
+          name: `${f.tag} case`,
+          caseCode: `${f.tag}-case`,
+          caseProvenance: 'DIRECT_DISCOVERY',
+        } as never,
+      });
+      const id = await f.petition({
+        processingTeamId: f.team.t7,
+        linkedCaseId: caseId,
+      });
+      try {
+        await sync('t7', caseId, 'TO_CAO');
+        await sync('viewer', caseId, 'TO_CAO');
+        await sync('desk', caseId, 'not a type');
+        expect((await f.row(id)).petitionType).toBeNull();
+        expect(await f.auditOf(id)).toEqual([]);
+        await sync('desk', caseId, 'TO_CAO');
+        await sync('desk', caseId, 'TO_CAO');
+        expect((await f.row(id)).petitionType).toBe('TO_CAO');
+        expect(
+          (await f.auditOf(id)).map((a) => [a.action, a.metadata]),
+        ).toEqual([
+          [
+            'PETITION_UPDATED',
+            {
+              before: { petitionType: null },
+              after: { petitionType: 'TO_CAO' },
+              fromCaseId: caseId,
+            },
+          ],
+        ]);
+      } finally {
+        await f.db.petition.update({
+          where: { id },
+          data: { linkedCaseId: null },
+        });
+        await f.db.case.delete({ where: { id: caseId } });
+      }
+    });
   });
 
   describe('the import from the old system (AC-63)', () => {

@@ -3,7 +3,10 @@ import {
   openScratchDatabase,
   type ScratchDatabase,
 } from '../../common/testing/scratch-database';
-import { PROCESSING_TEMPLATE_CODE, PROCESSING_UNITS } from '../../authz/cli/unit-accounts';
+import {
+  PROCESSING_TEMPLATE_CODE,
+  PROCESSING_UNITS,
+} from '../../authz/cli/unit-accounts';
 import { linkProcessingUnits, parseArgs } from './nap-don-vi-xu-ly-don-thu';
 
 /**
@@ -31,7 +34,8 @@ run('linking petitions to their processing unit', () => {
   const batches: string[] = [];
   const lines: string[] = [];
   const print = (line: string) => void lines.push(line);
-  const unit = (slug: string) => PROCESSING_UNITS.find((u) => u.slug === slug)!.teamId;
+  const unit = (slug: string) =>
+    PROCESSING_UNITS.find((u) => u.slug === slug)!.teamId;
 
   const petition = (name: string, donViGiaiQuyet: string | null) =>
     scratch.db.petition.create({
@@ -44,18 +48,29 @@ run('linking petitions to their processing unit', () => {
       },
     });
   const linkOf = async (id: string) =>
-    (await scratch.db.petition.findUniqueOrThrow({ where: { id } })).processingTeamId;
-  const dryRun = () => linkProcessingUnits(parseArgs([]), { db: scratch.db, print });
+    (await scratch.db.petition.findUniqueOrThrow({ where: { id } }))
+      .processingTeamId;
+  const dryRun = () =>
+    linkProcessingUnits(parseArgs([]), { db: scratch.db, print });
   const realRun = async (confirmed: number) => {
     const result = await linkProcessingUnits(
-      parseArgs(['--that', '--xac-nhan', String(confirmed), '--nguoi-thuc-hien', admin]),
+      parseArgs([
+        '--that',
+        '--xac-nhan',
+        String(confirmed),
+        '--nguoi-thuc-hien',
+        admin,
+      ]),
       { db: scratch.db, print },
     );
     if (result.batchId) batches.push(result.batchId);
     return result;
   };
   const undo = (batchId: string) =>
-    linkProcessingUnits(parseArgs(['--hoan-tac', batchId, '--nguoi-thuc-hien', admin]), { db: scratch.db, print });
+    linkProcessingUnits(
+      parseArgs(['--hoan-tac', batchId, '--nguoi-thuc-hien', admin]),
+      { db: scratch.db, print },
+    );
 
   beforeAll(async () => {
     scratch = await openScratchDatabase(url!);
@@ -67,7 +82,13 @@ run('linking petitions to their processing unit', () => {
     }
     userId = (
       await db.user.create({
-        data: { username: admin, workId: admin, passwordHash: 'x', firstName: 'Admin', roleId: role.id },
+        data: {
+          username: admin,
+          workId: admin,
+          passwordHash: 'x',
+          firstName: 'Admin',
+          roleId: role.id,
+        },
       })
     ).id;
     let officer = await db.role.findUnique({ where: { name: 'OFFICER' } });
@@ -77,17 +98,40 @@ run('linking petitions to their processing unit', () => {
     }
     officerId = (
       await db.user.create({
-        data: { username: `${tag}-officer`, workId: `${tag}-officer`, passwordHash: 'x', roleId: officer.id },
+        data: {
+          username: `${tag}-officer`,
+          workId: `${tag}-officer`,
+          passwordHash: 'x',
+          roleId: officer.id,
+        },
       })
     ).id;
-    rootId = (await db.team.create({ data: { name: `${tag} root`, code: `${tag}-root` } })).id;
-    const template = await db.permissionTemplate.findUnique({ where: { code: PROCESSING_TEMPLATE_CODE } });
+    rootId = (
+      await db.team.create({
+        data: { name: `${tag} root`, code: `${tag}-root` },
+      })
+    ).id;
+    const template = await db.permissionTemplate.findUnique({
+      where: { code: PROCESSING_TEMPLATE_CODE },
+    });
     ownTemplate = !template;
-    templateId = (template ?? (await db.permissionTemplate.create({ data: { code: PROCESSING_TEMPLATE_CODE, name: tag } }))).id;
+    templateId = (
+      template ??
+      (await db.permissionTemplate.create({
+        data: { code: PROCESSING_TEMPLATE_CODE, name: tag },
+      }))
+    ).id;
     for (const u of PROCESSING_UNITS) {
       if (await db.team.findUnique({ where: { id: u.teamId } })) continue;
       const suffix = /^doi/.test(u.slug) ? ' (TT)' : '';
-      await db.team.create({ data: { id: u.teamId, name: `${u.label}${suffix}`, code: `${tag}-${u.slug}`, parentId: rootId } });
+      await db.team.create({
+        data: {
+          id: u.teamId,
+          name: `${u.label}${suffix}`,
+          code: `${tag}-${u.slug}`,
+          parentId: rootId,
+        },
+      });
       madeTeams.push(u.teamId);
     }
   });
@@ -96,8 +140,11 @@ run('linking petitions to their processing unit', () => {
     const { db } = scratch;
     await db.petition.deleteMany({ where: { stt: { startsWith: `${tag}-` } } });
     await db.unitToolBatch.deleteMany({ where: { id: { in: batches } } });
-    await db.teamPermissionConfig.deleteMany({ where: { teamId: { in: madeConfigs } } });
-    if (ownTemplate) await db.permissionTemplate.deleteMany({ where: { id: templateId } });
+    await db.teamPermissionConfig.deleteMany({
+      where: { teamId: { in: madeConfigs } },
+    });
+    if (ownTemplate)
+      await db.permissionTemplate.deleteMany({ where: { id: templateId } });
     await db.team.deleteMany({ where: { id: { in: madeTeams } } });
     await db.team.deleteMany({ where: { id: rootId } });
     await db.auditLog.deleteMany({ where: { userId } });
@@ -110,7 +157,9 @@ run('linking petitions to their processing unit', () => {
     const p = await petition('dry', 'BCH Đội 4');
     await petition('unclear', `Lưu đơn (tổ 2 Đội 1) ${tag}`);
     const batchesBefore = await scratch.db.unitToolBatch.count();
-    await scratch.db.userTeam.create({ data: { userId: officerId, teamId: unit('doi4') } });
+    await scratch.db.userTeam.create({
+      data: { userId: officerId, teamId: unit('doi4') },
+    });
     lines.length = 0;
     const result = await dryRun();
     expect(result.changed).toBeGreaterThanOrEqual(1);
@@ -119,7 +168,9 @@ run('linking petitions to their processing unit', () => {
     expect(lines.find((l) => l.includes('Đội 4'))).toMatch(/người: [1-9]/);
     expect(lines.some((l) => l.includes('Người điều phối'))).toBe(true);
     expect(await scratch.db.unitToolBatch.count()).toBe(batchesBefore);
-    expect(lines.some((l) => l.includes(`Lưu đơn (tổ 2 Đội 1) ${tag}`))).toBe(true);
+    expect(lines.some((l) => l.includes(`Lưu đơn (tổ 2 Đội 1) ${tag}`))).toBe(
+      true,
+    );
   });
 
   it('refuses while a unit does not carry the "only report results" template', async () => {
@@ -132,8 +183,19 @@ run('linking petitions to their processing unit', () => {
   describe('once the units carry the template', () => {
     beforeAll(async () => {
       for (const u of PROCESSING_UNITS) {
-        if (await scratch.db.teamPermissionConfig.findUnique({ where: { teamId: u.teamId } })) continue;
-        await scratch.db.teamPermissionConfig.create({ data: { teamId: u.teamId, mode: 'EXPLICIT', memberTemplateId: templateId } });
+        if (
+          await scratch.db.teamPermissionConfig.findUnique({
+            where: { teamId: u.teamId },
+          })
+        )
+          continue;
+        await scratch.db.teamPermissionConfig.create({
+          data: {
+            teamId: u.teamId,
+            mode: 'EXPLICIT',
+            memberTemplateId: templateId,
+          },
+        });
         madeConfigs.push(u.teamId);
       }
     });
@@ -147,7 +209,10 @@ run('linking petitions to their processing unit', () => {
       const four = await petition('four', 'đội 4 (tt)');
       const five = await petition('five', 'Tổ Công tác số 5');
       const base = await petition('base', 'Cơ sở 1 - PC02 Công an TP. HCM');
-      const both = await petition('both', 'Đội 3, Thanh Tra PC02 (Đội 6 trả lại Đội 1)');
+      const both = await petition(
+        'both',
+        'Đội 3, Thanh Tra PC02 (Đội 6 trả lại Đội 1)',
+      );
       const { changed } = await dryRun();
       const result = await realRun(changed);
       expect(result.changed).toBe(changed);
@@ -155,7 +220,9 @@ run('linking petitions to their processing unit', () => {
       expect(await linkOf(five.id)).toBe(unit('tct5'));
       expect(await linkOf(base.id)).toBe(unit('cs1'));
       expect(await linkOf(both.id)).toBeNull();
-      const stored = await scratch.db.petition.findUniqueOrThrow({ where: { id: four.id } });
+      const stored = await scratch.db.petition.findUniqueOrThrow({
+        where: { id: four.id },
+      });
       expect(stored.updatedAt).toEqual(four.updatedAt);
       expect((await dryRun()).changed).toBe(0);
     });
@@ -164,7 +231,10 @@ run('linking petitions to their processing unit', () => {
       const untouched = await petition('undo', 'Đội 5');
       const moved = await petition('moved', 'Đội 5');
       const { batchId } = await realRun((await dryRun()).changed);
-      await scratch.db.petition.update({ where: { id: moved.id }, data: { processingTeamId: unit('doi6') } });
+      await scratch.db.petition.update({
+        where: { id: moved.id },
+        data: { processingTeamId: unit('doi6') },
+      });
       const result = await undo(batchId!);
       expect(result.skipped).toEqual([`${tag}-moved`]);
       expect(await linkOf(untouched.id)).toBeNull();

@@ -152,16 +152,25 @@ run('migration of the petition results', () => {
   it('with `since`: only newer petitions, by the rule of the application, and `updatedAt` stays', async () => {
     const p = await petition('since', id.inBoth, null);
     const inB = await petition('since-b', id.inBoth, null);
-    await scratch.db.petition.update({ where: { id: inB.id }, data: { assignedTeamId: id.unitB } });
+    await scratch.db.petition.update({
+      where: { id: inB.id },
+      data: { assignedTeamId: id.unitB },
+    });
     const unitOf = async (petitionId: string) =>
-      (await scratch.db.petition.findUniqueOrThrow({ where: { id: petitionId } })).createdTeamId;
+      (
+        await scratch.db.petition.findUniqueOrThrow({
+          where: { id: petitionId },
+        })
+      ).createdTeamId;
     await reconcile('2999-01-01');
     expect(await unitOf(p.id)).toBeNull();
     await reconcile('2026-01-01');
     // Joined A first; the second petition was filed for B, of which the author is a member too.
     expect(await unitOf(p.id)).toBe(id.unitA);
     expect(await unitOf(inB.id)).toBe(id.unitB);
-    const filled = await scratch.db.petition.findUniqueOrThrow({ where: { id: p.id } });
+    const filled = await scratch.db.petition.findUniqueOrThrow({
+      where: { id: p.id },
+    });
     expect(filled.updatedAt).toEqual(p.updatedAt);
   });
 
@@ -172,7 +181,14 @@ run('migration of the petition results', () => {
       await tx.$queryRaw`SELECT id FROM petitions WHERE id = ${p.id} FOR UPDATE`;
       reconciled = reconcile();
       await new Promise((resolve) => setTimeout(resolve, 300));
-      await tx.petitionResultEntry.create({ data: { petitionId: p.id, seq: 1, content: 'written by the old code', source: 'LEGACY' } });
+      await tx.petitionResultEntry.create({
+        data: {
+          petitionId: p.id,
+          seq: 1,
+          content: 'written by the old code',
+          source: 'LEGACY',
+        },
+      });
     });
     await reconciled;
     expect(await entries(p.id)).toHaveLength(1);
@@ -181,9 +197,16 @@ run('migration of the petition results', () => {
   it('refuses to change or delete an entry, and empties author and unit only when they are deleted', async () => {
     const p = await petition('final', id.inA, null);
     const leaver = await scratch.db.user.create({
-      data: { username: `${tag}-leaver`, workId: `${tag}-leaver`, passwordHash: 'x', roleId: id.role },
+      data: {
+        username: `${tag}-leaver`,
+        workId: `${tag}-leaver`,
+        passwordHash: 'x',
+        roleId: id.role,
+      },
     });
-    const closed = await scratch.db.team.create({ data: { name: `${tag} closed`, code: `${tag}-closed` } });
+    const closed = await scratch.db.team.create({
+      data: { name: `${tag} closed`, code: `${tag}-closed` },
+    });
     const entry = await scratch.db.petitionResultEntry.create({
       data: {
         petitionId: p.id,
@@ -225,7 +248,10 @@ run('migration of the petition results', () => {
       scratch.db.petitionResultEntry.delete({ where }),
     ).rejects.toThrow(refused);
     await expect(
-      scratch.db.petitionResultEntry.update({ where, data: { enteredById: null } }),
+      scratch.db.petitionResultEntry.update({
+        where,
+        data: { enteredById: null },
+      }),
     ).rejects.toThrow(refused);
     await scratch.db.user.delete({ where: { id: leaver.id } });
     await scratch.db.team.delete({ where: { id: closed.id } });

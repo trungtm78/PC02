@@ -84,6 +84,14 @@ export async function lockPetition(tx: Tx, petitionId: string): Promise<void> {
   await tx.$queryRaw`SELECT id FROM petitions WHERE id = ${petitionId} FOR UPDATE`;
 }
 
+/** The same for several petitions, always in the order of their ids, so that two batches never wait on each other. */
+export async function lockPetitions(
+  tx: Tx,
+  petitionIds: readonly string[],
+): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM petitions WHERE id = ANY(${[...petitionIds]}) ORDER BY id FOR UPDATE`;
+}
+
 /**
  * The processing results of a petition: an append-only history whose latest entry is mirrored on the petition
  * (SPEC BR-08..BR-12). The ONLY writer of `petitions.ketQuaXuLyKhac` (gate: `petition-result-writers.gate.spec.ts`).

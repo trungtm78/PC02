@@ -205,6 +205,32 @@ run('files that come with a processing result, on PostgreSQL', () => {
     ).toBe(3);
   });
 
+  it('neither adds nor removes a file once the petition has moved to another unit, also when it moves meanwhile', async () => {
+    const own = await file('t7');
+    /** Starts the call while the petition is being moved away from t7, and lets the move finish first. */
+    const during = async (call: () => request.Test) => {
+      let answer!: Promise<number>;
+      await f.db.$transaction(async (tx) => {
+        await tx.petition.update({
+          where: { id: petitionId },
+          data: { processingTeamId: f.team.t8 },
+        });
+        answer = call().then((r) => r.status);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      const status = await answer;
+      await f.db.petition.update({
+        where: { id: petitionId },
+        data: { processingTeamId: f.team.t7 },
+      });
+      return status;
+    };
+    expect([403, 409]).toContain(await during(() => upload('t7')));
+    expect([403, 409]).toContain(await during(() => remove('t7', own)));
+    const files = await f.db.document.findMany({ where: { petitionId } });
+    expect(files.map((d) => [d.id, d.deletedAt])).toEqual([[own, null]]);
+  });
+
   it('whoever may edit the petition keeps the rights of their document permissions', async () => {
     const id = await file('t7');
     expect((await listed('desk')).rows).toEqual([

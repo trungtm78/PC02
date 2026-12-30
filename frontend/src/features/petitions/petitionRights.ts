@@ -4,11 +4,16 @@
  */
 export interface PetitionRights {
   quyenGhi?: boolean;
+  quyenXoa?: boolean;
   quyenNhapKetQua?: boolean;
 }
 
-/** Edit, delete, convert: the permission of the role AND this petition. */
+/** Edit, convert: the permission of the role AND this petition. */
 export const mayWrite = (petition: PetitionRights, held: boolean): boolean => held && petition.quyenGhi !== false;
+
+/** Delete: its own answer, since another unit may be allowed to edit and not to delete. */
+export const mayDelete = (petition: PetitionRights, held: boolean): boolean =>
+  held && (petition.quyenXoa ?? petition.quyenGhi) !== false;
 
 /** Report a result: the server's own answer, which covers both an editor and a unit that only reports. */
 export const mayReport = (petition: PetitionRights, holdsEdit: boolean): boolean =>

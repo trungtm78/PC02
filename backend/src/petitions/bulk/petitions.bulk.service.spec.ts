@@ -46,6 +46,7 @@ describe('PetitionsBulkService — v0.48 B5', () => {
       $transaction: jest.fn(async (cb: any) => {
         return cb({
           petition: {
+            findMany: mockPrisma.petition.findMany,
             findFirst: jest.fn().mockResolvedValue(row('locked')),
             update: jest.fn().mockResolvedValue({ id: 'mocked' }),
           },

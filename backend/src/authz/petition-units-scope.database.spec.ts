@@ -90,11 +90,8 @@ function expected(reach: Reach | null, row: Row, dispatcher: boolean): boolean {
     case 'TEAM_OWN':
       return mine || oneOf(['T']);
     case 'TEAM_TREE':
-      return (
-        mine ||
-        oneOf(['T', 'T1']) ||
-        (held && (row.by === 'mate' || row.by === 'kid'))
-      );
+      // Whoever of the team entered it brings nothing: BR-03 names the units and the person themselves.
+      return mine || oneOf(['T', 'T1']);
   }
 }
 

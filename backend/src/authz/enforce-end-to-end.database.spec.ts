@@ -695,20 +695,17 @@ run(
         case 'TEAM_TREE':
           return bound
             ? ['T-by-mate', 'T1-by-kid']
-            : [
-                'T-by-mate',
-                'T1-by-kid',
-                'U-by-mate',
-                ...HOLDERS.map((h) => `U-by-${h}`),
-                // A petition no unit holds: only the person's own (SPEC BR-04).
-                ...(subject === 'Petition'
-                  ? [`none-by-${holder}`]
-                  : [
-                      ...HOLDERS.map((h) => `none-by-${h}`),
-                      'none-by-mate',
-                      'none-by-stranger',
-                    ]),
-              ];
+            : subject === 'Petition'
+              ? ['T-by-mate', 'T1-by-kid', ...mine]
+              : [
+                  'T-by-mate',
+                  'T1-by-kid',
+                  'U-by-mate',
+                  ...HOLDERS.map((h) => `U-by-${h}`),
+                  ...HOLDERS.map((h) => `none-by-${h}`),
+                  'none-by-mate',
+                  'none-by-stranger',
+                ];
         case 'ALL':
           return gridOf(subject).map((r) => r.label);
       }
@@ -727,21 +724,6 @@ run(
         const teams = reach === 'TEAM_TREE' ? [id.T, id.T1] : [id.T];
         return [
           ...mine,
-          ...(reach === 'TEAM_TREE'
-            ? [
-                {
-                  enteredById: {
-                    in: [...HOLDERS, 'mate', 'kid']
-                      .filter((p) => p !== holder)
-                      .map((p) => id[p]),
-                  },
-                  OR: [
-                    { assignedTeamId: { not: null } },
-                    { processingTeamId: { not: null } },
-                  ],
-                },
-              ]
-            : []),
           { assignedTeamId: { in: teams } },
           { processingTeamId: { in: teams } },
           { createdTeamId: { in: teams } },

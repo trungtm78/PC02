@@ -35,10 +35,11 @@ import {
   buildPetitionCreateData,
   ngayVietDonKhiSua,
 } from './petition-data.builder';
-import { holdsPermission } from '../authz/enforcement';
-import { unitOfPerson } from './author-unit';
+import { assignableTeam, isRootTeam, unitOfPerson } from './author-unit';
 import {
+  holdsPetitionPermission,
   mayAssignPetition,
+  mayDeletePetition,
   mayEditPetition,
   mayReportResult,
   type PetitionInHand,
@@ -239,7 +240,7 @@ const CHON_DONG_DANH_SACH_DON_THU = {
   nguonDon: true,
   ketQuaXuLyKhac: true,
   ketQuaBaoCaoLuc: true,
-  // What the rights of the row are measured on (`quyenGhi`, `quyenNhapKetQua`), in memory: no query per row.
+  // What the rights of the row are measured on (`rightsOf`), in memory: no query per row.
   ...PETITION_SCOPE_SELECT,
   sttCu: true,
   priority: true,
@@ -342,11 +343,12 @@ export type DongDanhSachDonThu = Omit<
 const rightsOf = (
   petition: PetitionInHand,
   dataScope: DataScope | null | undefined,
-  /** The reader holds a permission the route of the results asks for; the scope alone says only how far they reach. */
-  holdsReporting: boolean,
+  /** The permissions the routes ask of the reader; the scope alone says only how far they reach. */
+  holds: { reporting: boolean; deleting: boolean },
 ) => ({
   quyenGhi: mayEditPetition(petition, dataScope),
-  quyenNhapKetQua: holdsReporting && mayReportResult(petition, dataScope),
+  quyenNhapKetQua: holds.reporting && mayReportResult(petition, dataScope),
+  quyenXoa: holds.deleting && mayDeletePetition(petition, dataScope),
 });
 
 /**
@@ -360,6 +362,9 @@ const AUDIT_WITHHELD = [
   'timKiemBd',
   'legacyRaw',
 ];
+
+/** The root team is no unit: a petition is not assigned to it (SPEC BR-04). WIRE FORMAT. */
+export const ASSIGN_ROOT_TEAM = 'PETITION_ASSIGN_ROOT_TEAM';
 
 const CHANGED_BY_ANOTHER =
   'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.';
@@ -616,31 +621,20 @@ export class PetitionsService {
     }));
   }
 
-  /** What the route of the results asks of a person: edit:Petition or reportResult:Petition. One question per request. */
-  private async holdsReporting(readerId: string | undefined): Promise<boolean> {
-    if (!readerId) return false;
-    const fromRole = async (action: string) =>
-      (await this.prisma.user.count({
-        where: {
-          id: readerId,
-          role: {
-            permissions: {
-              some: { permission: { action, subject: 'Petition' } },
-            },
-          },
-        },
-      })) > 0;
-    return (
-      (await holdsPermission(readerId, 'edit:Petition', () =>
-        fromRole('edit'),
-      )) ||
-      (await holdsPermission(readerId, 'reportResult:Petition', () =>
-        fromRole('reportResult'),
-      ))
-    );
+  /** What the routes that report on and delete a petition ask of a person: asked once per request, not per row. */
+  private async heldBy(
+    readerId: string | undefined,
+  ): Promise<{ reporting: boolean; deleting: boolean }> {
+    if (!readerId) return { reporting: false, deleting: false };
+    const holds = (action: string) =>
+      holdsPetitionPermission(this.prisma, readerId, action);
+    return {
+      reporting: (await holds('edit')) || (await holds('reportResult')),
+      deleting: await holds('delete'),
+    };
   }
 
-  /** `readerId`: whose rights the rows state; without a reader nobody may report. */
+  /** `readerId`: whose rights the rows state; without a reader nobody may report or delete. */
   async getList(
     query: QueryPetitionsDto,
     dataScope?: DataScope | null,
@@ -671,10 +665,10 @@ export class PetitionsService {
       }),
       this.prisma.petition.count({ where }),
     ]);
-    const reporting = await this.holdsReporting(readerId);
+    const held = await this.heldBy(readerId);
     const plain = (await this.gonTruongKhoiTo(rows)).map((row) => ({
       ...row,
-      ...rightsOf(row, dataScope, reporting),
+      ...rightsOf(row, dataScope, held),
     }));
     const data =
       alertAt && this.listAlerts
@@ -877,7 +871,7 @@ export class PetitionsService {
         ...rightsOf(
           record,
           dataScope,
-          await this.holdsReporting(stepReaderId),
+          await this.heldBy(stepReaderId),
         ),
       },
     };
@@ -944,7 +938,7 @@ export class PetitionsService {
     );
     const reviewedDuplicateIds = assertReviewedCandidates(duplicateCandidates, dto.acknowledgedDuplicateIds);
     // v0.33.0.0: ward officer auto-set assignedTeamId
-    const effectiveAssignedTeamId =
+    const requestedTeamId =
       (dataScope?.isWardOfficer ? dataScope.wardTeamId : null) ??
       dto.assignedTeamId;
     // Validate receivedDate is not in the future
@@ -1042,6 +1036,8 @@ export class PetitionsService {
     // enteredById is always the authenticated user (prevent forgery)
     const createRecord = async (tx: any) => {
       // Both units are the server's to decide; whatever the client sends for them is not even read (BR-01, BR-02).
+      const effectiveAssignedTeamId =
+        (await assignableTeam(tx, requestedTeamId)) ?? undefined;
       const createdTeamId = await unitOfPerson(tx, actorId, [
         effectiveAssignedTeamId,
       ]);
@@ -1712,7 +1708,8 @@ export class PetitionsService {
       throw new NotFoundException(`Đơn thư không tồn tại (id: ${id})`);
     }
 
-    this.checkWriteScope(existing, dataScope);
+    if (!mayDeletePetition(existing, dataScope))
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
 
     await this.caseBoundary.sourceDeletion(
       'Petition',
@@ -2075,6 +2072,11 @@ export class PetitionsService {
       throw new BadRequestException(
         `Tổ không tồn tại hoặc đã ngừng hoạt động (id: ${dto.assignedTeamId})`,
       );
+    if (isRootTeam(team))
+      throw new BadRequestException({
+        code: ASSIGN_ROOT_TEAM,
+        message: ASSIGN_ROOT_TEAM,
+      });
 
     // I.1: auto-assign to leader when assignedToId not provided
     let resolvedAssignedToId: string | null = dto.assignedToId ?? null;

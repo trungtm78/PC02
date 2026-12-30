@@ -24,3 +24,22 @@ export async function unitOfPerson(
   const units = memberships.map((m) => m.teamId);
   return preferred.find((id) => !!id && units.includes(id)) ?? units[0] ?? null;
 }
+
+/** Whether a team is the root "PC02": neither under another team nor a ward's, so no petition is given to it (BR-04). */
+export const isRootTeam = (team: {
+  parentId: string | null;
+  wardId: string | null;
+}): boolean => team.parentId === null && team.wardId === null;
+
+/** The team a petition is sent with, or null when that is the root team. */
+export async function assignableTeam(
+  tx: Prisma.TransactionClient,
+  teamId: string | null | undefined,
+): Promise<string | null> {
+  if (!teamId) return null;
+  const team = await tx.team.findUnique({
+    where: { id: teamId },
+    select: { parentId: true, wardId: true },
+  });
+  return team && isRootTeam(team) ? null : teamId;
+}

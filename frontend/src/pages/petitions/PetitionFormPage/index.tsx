@@ -213,6 +213,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
   // Thiếu trường (máy chủ cũ) → như trước.
   const [quyenGhi, setQuyenGhi] = useState<boolean | undefined>(undefined);
+  const [quyenXoa, setQuyenXoa] = useState<boolean | undefined>(undefined);
   const [quyenNhapKetQua, setQuyenNhapKetQua] = useState<boolean | undefined>(undefined);
   /** When the latest result was reported; `null` = never, or a result from before results had a history. */
   const [reportedAt, setReportedAt] = useState<string | null>(null);
@@ -373,6 +374,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
       .then((res) => {
         const d = res.data.data;
         setQuyenGhi(d.quyenGhi as boolean | undefined);
+        setQuyenXoa(d.quyenXoa as boolean | undefined);
         setQuyenNhapKetQua(d.quyenNhapKetQua as boolean | undefined);
         setReportedAt((d.ketQuaBaoCaoLuc as string | null | undefined) ?? null);
         setStoredResult((d.ketQuaXuLyKhac as string | null | undefined) ?? "");
@@ -706,7 +708,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
         deleteModal.open({ resourceType: "petitions", recordId: id, onSuccess: () => navigate(petitionsListPath()) });
       }
     },
-    canDelete: isEditMode && !chiXem && !loadProblem,
+    canDelete: isEditMode && !chiXem && !loadProblem && quyenXoa !== false,
     onReset: () =>
       lamTrongForm({
         isEditMode,

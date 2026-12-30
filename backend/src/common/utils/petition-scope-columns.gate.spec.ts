@@ -46,8 +46,10 @@ function shortSelects(
       selectsPetition(node)
     ) {
       found += 1;
-      const list = ts.isObjectLiteralExpression(node.initializer)
-        ? node.initializer.properties
+      const list: ts.ObjectLiteralElementLike[] = ts.isObjectLiteralExpression(
+        node.initializer,
+      )
+        ? [...node.initializer.properties]
         : [];
       const names = new Set(list.map(nameOf));
       const spread = list.some(

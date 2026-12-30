@@ -67,6 +67,7 @@ import { DocumentNumbersService } from '../document-numbers/document-numbers.ser
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
   buildScopeFilter,
+  recordInActionScope,
   recordInScope,
   recordReadable,
   scopeConditions,
@@ -2026,8 +2027,20 @@ export class IncidentsService {
       );
     }
 
-    // 6. Write-scope check
-    this.checkWriteScope(existing, dataScope);
+    // 6. Reach of the permission to delete (outside enforcement: the write scope); a pending hand-off protects it.
+    if (
+      existing.intakeStage === 'CHO_NHAN' ||
+      !recordInActionScope(
+        {
+          assignedTeamId: existing.assignedTeamId,
+          ownerId: existing.investigatorId,
+        },
+        dataScope,
+        'Incident',
+        'delete',
+      )
+    )
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
 
     // 7+8. Atomic transaction: SetNull + soft delete
     // v0.43: multi-write must be atomic — wrap in $transaction

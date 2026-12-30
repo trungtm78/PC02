@@ -34,6 +34,8 @@ import { Readable } from 'node:stream';
 import { WARD_DOCS_ERROR } from '../ward-assignments/ward-docs.codes';
 import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
 import { mayEditPetition } from '../petitions/petition-rights';
+import { lockPetition } from '../petitions/results/petition-result.service';
+import { isWriteConflict } from '../petitions/write-conflict';
 import { mayAddResultFile, mayRemoveResultFile } from './petition-result-files';
 
 /** `search` cũ (đường dẫn cũ) → thẻ "tất cả các cột". */
@@ -103,12 +105,8 @@ export class DocumentsService {
     try {
       return await this.prisma.$transaction(handler, options);
     } catch (error) {
-      const failure = error as { code?: string; meta?: { code?: string } };
-      if (
-        ['P2025', 'P2034', 'P2002'].includes(failure.code ?? '') ||
-        (failure.code === 'P2010' &&
-          ['40001', '40P01'].includes(failure.meta?.code ?? ''))
-      )
+      const { code } = error as { code?: string };
+      if (['P2025', 'P2002'].includes(code ?? '') || isWriteConflict(error))
         throw new ConflictException(
           'Document or parent changed; reload and retry',
         );
@@ -191,6 +189,50 @@ export class DocumentsService {
         ],
       },
     };
+  }
+
+  /** Whether the person may add this file: by the document permission, or as somebody who reports (SPEC BR-13). */
+  private async assertMayAdd(
+    database: Prisma.TransactionClient,
+    dto: Pick<
+      CreateDocumentDto,
+      'petitionId' | 'caseId' | 'incidentId' | 'documentType'
+    >,
+    actorId: string,
+    scope: DataScope | null | undefined,
+  ): Promise<void> {
+    if (!dto.petitionId) {
+      if (!(await this.holds(database, actorId, 'write', 'Document')))
+        throw new ForbiddenException('Insufficient permissions');
+      return;
+    }
+    const petition = await database.petition.findFirst({
+      where: { id: dto.petitionId, deletedAt: null },
+      select: { id: true, ...PETITION_SCOPE_SELECT },
+    });
+    if (!petition)
+      throw new BadRequestException(
+        `Đơn thư không tồn tại (id: ${dto.petitionId})`,
+      );
+    if (
+      mayEditPetition(petition, scope) &&
+      (await this.holds(database, actorId, 'write', 'Document'))
+    )
+      return;
+    const file = {
+      documentType: dto.documentType ?? null,
+      caseId: dto.caseId ?? null,
+      incidentId: dto.incidentId ?? null,
+      petition,
+    };
+    if (
+      !mayAddResultFile(
+        file,
+        await this.holds(database, actorId, 'reportResult', 'Petition'),
+        scope,
+      )
+    )
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
   }
 
   /**
@@ -643,38 +685,8 @@ export class DocumentsService {
       assertParentInScope(incidentRecord, dataScope, 'write', 'Incident');
     }
 
-    // Validate petitionId if provided
-    if (dto.petitionId) {
-      const petitionRecord = await this.prisma.petition.findFirst({
-        where: { id: dto.petitionId, deletedAt: null },
-        select: { id: true, ...PETITION_SCOPE_SELECT },
-      });
-      if (!petitionRecord) {
-        throw new BadRequestException(
-          `Đơn thư không tồn tại (id: ${dto.petitionId})`,
-        );
-      }
-      const byDocumentRight =
-        mayEditPetition(petitionRecord, dataScope) &&
-        (await this.holds(this.prisma, actorId, 'write', 'Document'));
-      if (
-        !byDocumentRight &&
-        !mayAddResultFile(
-          {
-            documentType: dto.documentType ?? null,
-            caseId: dto.caseId ?? null,
-            incidentId: dto.incidentId ?? null,
-            petition: petitionRecord,
-          },
-          await this.holds(this.prisma, actorId, 'reportResult', 'Petition'),
-          dataScope,
-        )
-      )
-        throw new ForbiddenException(
-          'Bạn không có quyền chỉnh sửa bản ghi này',
-        );
-    } else if (!(await this.holds(this.prisma, actorId, 'write', 'Document')))
-      throw new ForbiddenException('Insufficient permissions');
+    // Refused early; asked again on the locked petition when the row is made.
+    await this.assertMayAdd(this.prisma, dto, actorId, dataScope);
 
     // Cycle 5 — Storage quota guard. Default 50 files per entity (Case/Incident/Petition).
     // Bảo vệ disk VM Viettel khỏi cạn quota khi user upload không kiểm soát.
@@ -764,6 +776,10 @@ export class DocumentsService {
             { actorId },
             dataScope,
           );
+        }
+        if (dto.petitionId) {
+          await lockPetition(tx, dto.petitionId);
+          await this.assertMayAdd(tx, dto, actorId, dataScope);
         }
         const record = await tx.document.create({
           data: {
@@ -1068,6 +1084,8 @@ export class DocumentsService {
           );
         }
         await this.assertRemovable(tx, id, existing.caseId);
+        // Serializable: a petition changed since this transaction began is a conflict here, not a right it once gave.
+        if (existing.petitionId) await lockPetition(tx, existing.petitionId);
         const asReporter = mayRemoveResultFile(
           existing,
           actorId,

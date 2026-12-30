@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client';
+import { holdsPermission } from '../authz/enforcement';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import type { PetitionUnits } from '../common/utils/precise-scope';
 import {
@@ -15,12 +17,20 @@ const subject = (petition: PetitionInHand) => ({
   ownerId: petition.enteredById,
 });
 
-/** Change every field, delete, convert (SPEC BR-06). */
+/** Change every field, convert (SPEC BR-06). */
 export function mayEditPetition(
   petition: PetitionInHand,
   scope: DataScope | null | undefined,
 ): boolean {
   return recordInScope(subject(petition), scope, 'write', 'Petition');
+}
+
+/** Delete: as far as the permission to delete goes, which another unit may give without this one (SPEC BR-06, BR-15). */
+export function mayDeletePetition(
+  petition: PetitionInHand,
+  scope: DataScope | null | undefined,
+): boolean {
+  return recordInActionScope(subject(petition), scope, 'Petition', 'delete');
 }
 
 /** Report a processing result: whoever edits the petition, or reaches it with "Nhập kết quả xử lý" (BR-07). */
@@ -43,4 +53,25 @@ export function mayAssignPetition(
   scope: DataScope | null | undefined,
 ): boolean {
   return recordInScope(subject(petition), scope, 'assign', 'Petition');
+}
+
+/** Whether the person holds `<action>:Petition` at all; how far it reaches is the scope's question. */
+export async function holdsPetitionPermission(
+  database: Pick<Prisma.TransactionClient, 'user'>,
+  userId: string,
+  action: string,
+): Promise<boolean> {
+  return holdsPermission(userId, `${action}:Petition`, async () => {
+    const holders = await database.user.count({
+      where: {
+        id: userId,
+        role: {
+          permissions: {
+            some: { permission: { action, subject: 'Petition' } },
+          },
+        },
+      },
+    });
+    return holders > 0;
+  });
 }

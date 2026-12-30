@@ -207,6 +207,9 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
         ...WARD_INTAKE_PERMISSIONS,
         ...STAY_OFFICER_PERMISSIONS,
         ...STAY_LEADER_PERMISSIONS,
+        // What STARTER_PROCESSING_UNIT adds to the officer's permissions.
+        'reportResult:Petition',
+        'delete:Petition',
         'write:Role',
         'read:Role',
       ]),

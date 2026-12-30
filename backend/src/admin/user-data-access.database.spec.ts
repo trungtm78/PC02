@@ -75,6 +75,7 @@ run('access to the data of other units, on PostgreSQL', () => {
     'read:Case',
     'edit:Case',
   ];
+  const GRANTER_KEYS = ['write:User', 'manage_access:CaseGovernance'];
 
   const refusal = async (attempt: Promise<unknown>) => {
     try {
@@ -121,7 +122,7 @@ run('access to the data of other units, on PostgreSQL', () => {
       '20261114100000_authz_foundation',
       'authz_bump',
     );
-    permissions = await ensurePermissions(scratch, KEYS);
+    permissions = await ensurePermissions(scratch, [...KEYS, ...GRANTER_KEYS]);
     id.role = (await db.role.create({ data: { name: `${tag}-role` } })).id;
     const existing = await db.role.findUnique({
       where: { name: ROLE_NAMES.ADMIN },
@@ -302,6 +303,9 @@ run('access to the data of other units, on PostgreSQL', () => {
     for (const key of ['to1', 'home', 'd4', 'd1', 'closed', 'ward', 'root'])
       await db.team.delete({ where: { id: id[key] } });
     await db.directory.deleteMany({ where: { code: { startsWith: tag } } });
+    await db.rolePermission.deleteMany({
+      where: { role: { name: { startsWith: tag } } },
+    });
     await db.role.deleteMany({ where: { name: { startsWith: tag } } });
     if (createdAdminRole) await db.role.delete({ where: { id: id.adminRole } });
     await permissions.dropCreated();
@@ -349,6 +353,61 @@ run('access to the data of other units, on PostgreSQL', () => {
         ).toBe(0);
       },
     );
+
+    it('a closed unit is a wrong request (400), not a missing authority, also for an account with business authority', async () => {
+      const steward = await db.user.create({
+        data: {
+          username: `${tag}-steward`,
+          passwordHash: 'x',
+          roleId: id.role,
+          isActive: true,
+          caseAccessMode: 'REPRESENTATION_ONLY',
+        },
+      });
+      const role = await db.role.create({
+        data: {
+          name: `${tag}-granter`,
+          permissions: {
+            create: GRANTER_KEYS.map((key) => ({
+              permissionId: permissions.ids[key],
+            })),
+          },
+        },
+      });
+      const granter = await db.user.create({
+        data: {
+          username: `${tag}-granter`,
+          passwordHash: 'x',
+          roleId: role.id,
+          isActive: true,
+        },
+      });
+      // The granter leads the steward's unit, so only the unit given decides.
+      for (const [userId, isLeader] of [
+        [steward.id, false],
+        [granter.id, true],
+      ] as const)
+        await db.userTeam.create({
+          data: { userId, teamId: id.home, isLeader },
+        });
+      const give = (unit: string) =>
+        refusal(
+          admin.createDataAccessGrant(
+            {
+              granteeId: steward.id,
+              teamId: id[unit],
+              accessLevel: 'READ',
+            } as never,
+            granter.id,
+          ),
+        );
+      expect(await give('closed')).toMatchObject({
+        status: 400,
+        code: DATA_ACCESS_ERROR.UNIT_NOT_ALLOWED,
+      });
+      // An open unit the granter has no authority over is still refused for that reason.
+      expect(await give('d4')).toMatchObject({ status: 403 });
+    });
 
     it('an administrator is given nothing: they see everything', async () => {
       const r = await access.read(id.boss);
@@ -565,12 +624,10 @@ run('access to the data of other units, on PostgreSQL', () => {
       ]) {
         const member = await reached('member1', permission);
         const guest = await reached('guest', permission);
+        // A petition is reached by its units alone (BR-03): the member's own elsewhere are not lent.
         const held = (label: string) =>
           permission === 'read:Petition'
-            ? unitsOf(label)
-                .slice(0, 2)
-                .some((u) => u !== 'null') ||
-              ['d1', 'to1'].includes(unitsOf(label)[2])
+            ? unitsOf(label).some((u) => ['d1', 'to1'].includes(u))
             : unitsOf(label)[0] !== 'null';
         expect(guest).toEqual(member.filter(held));
         expect(guest.length).toBeGreaterThan(0);

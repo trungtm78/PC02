@@ -18,7 +18,8 @@ export interface PreciseScope {
   createdTeamIds: string[];
   /**
    * Records of these people that some unit holds, never their unassigned ones: the people of a unit whose data was
-   * lent to the person (data access grant on a unit that reaches its whole tree). Absent when there are none.
+   * lent to the person (data access grant on a unit that reaches its whole tree). Says nothing about petitions, which
+   * are reached by their units. Absent when there are none.
    */
   heldUserIds?: string[];
   /** "As today": records assigned to these teams, records owned by these people, and unassigned ones if said so. */
@@ -64,8 +65,11 @@ const REGISTER_ACTIONS = [
   'delete',
 ] as const;
 export const SCOPED_ACTIONS = {
-  // Reporting the processing result of a petition the unit does not edit (SPEC BR-07).
-  Petition: ['reportResult'],
+  // Reporting the processing result of a petition the unit does not edit (SPEC BR-07). Deleting: what one unit gives
+  // (a second membership, access to its data) must not delete the records of another that lets its people only edit.
+  Petition: ['reportResult', 'delete'],
+  Incident: ['delete'],
+  Case: ['delete'],
   WardAssignment: ['review', 'matchSubjects'],
   SuspensionEntry: REGISTER_ACTIONS,
   DiscontinuationEntry: REGISTER_ACTIONS,
@@ -208,28 +212,23 @@ export const PETITION_SCOPE_SELECT = {
 } as const;
 
 /** A petition somebody has: assigned to a unit or processed by one (SPEC BR-04). */
-const HELD_PETITION = {
-  OR: [{ assignedTeamId: { not: null } }, { processingTeamId: { not: null } }],
-};
-const isHeld = (petition: PetitionUnits): boolean =>
-  !!petition.assignedTeamId || !!petition.processingTeamId;
+const HELD_PETITION = [
+  { assignedTeamId: { not: null } },
+  { processingTeamId: { not: null } },
+];
 
 /**
- * The people and the teams through which a precise scope reaches petitions. A petition is "of a team" when any of its
- * three units is that team; TEAM_CREATED looks at the unit it was entered for alone. The unassigned records of a
- * TEAM_TREE reach bring no petition, and its people bring only petitions a unit holds: a petition nobody has been
- * given is for administrators, the person who entered it and its creating unit (SPEC BR-03, BR-04).
+ * The teams through which a precise scope reaches petitions. A petition is "of a team" when any of its three units is
+ * that team; TEAM_CREATED looks at the unit it was entered for alone. Who of a team entered it brings nothing (SPEC
+ * BR-03 names the units and the person themselves), and neither do the "unassigned records" of a TEAM_TREE reach (BR-04):
+ * of the people of a tree only the person counts.
  */
 function petitionReach(scope: PreciseScope, userId: string) {
-  const people = scope.tree?.userIds ?? [];
   const teams = [
     ...new Set([...scope.exactTeamIds, ...(scope.tree?.teamIds ?? [])]),
   ];
   return {
-    own: scope.own || people.includes(userId),
-    colleagues: [...new Set([...people, ...(scope.heldUserIds ?? [])])].filter(
-      (id) => id !== userId,
-    ),
+    own: scope.own || !!scope.tree?.userIds.includes(userId),
     teams,
     creators: [...new Set([...teams, ...scope.createdTeamIds])],
   };
@@ -242,19 +241,15 @@ export function petitionConditions(
   dispatcher = false,
 ): Record<string, unknown>[] | null {
   if (scope.all) return null;
-  const { own, colleagues, teams, creators } = petitionReach(scope, userId);
+  const { own, teams, creators } = petitionReach(scope, userId);
   const conditions: Record<string, unknown>[] = [];
   if (own) conditions.push({ enteredById: userId });
-  if (dispatcher) conditions.push(...HELD_PETITION.OR);
-  else {
-    if (colleagues.length > 0)
-      conditions.push({ enteredById: { in: colleagues }, ...HELD_PETITION });
-    if (teams.length > 0)
-      conditions.push(
-        { assignedTeamId: { in: teams } },
-        { processingTeamId: { in: teams } },
-      );
-  }
+  if (dispatcher) conditions.push(...HELD_PETITION);
+  else if (teams.length > 0)
+    conditions.push(
+      { assignedTeamId: { in: teams } },
+      { processingTeamId: { in: teams } },
+    );
   if (creators.length > 0) conditions.push({ createdTeamId: { in: creators } });
   return conditions;
 }
@@ -267,14 +262,12 @@ export function petitionAllows(
   dispatcher = false,
 ): boolean {
   if (scope.all) return true;
-  const { own, colleagues, teams, creators } = petitionReach(scope, userId);
+  const { own, teams, creators } = petitionReach(scope, userId);
   const { assignedTeamId, processingTeamId, createdTeamId, ownerId } = petition;
   if (own && ownerId === userId) return true;
   if (createdTeamId && creators.includes(createdTeamId)) return true;
-  if (!isHeld(petition)) return false;
+  if (dispatcher) return !!assignedTeamId || !!processingTeamId;
   return (
-    dispatcher ||
-    (!!ownerId && colleagues.includes(ownerId)) ||
     (!!assignedTeamId && teams.includes(assignedTeamId)) ||
     (!!processingTeamId && teams.includes(processingTeamId))
   );

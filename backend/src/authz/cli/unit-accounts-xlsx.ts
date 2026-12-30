@@ -35,19 +35,28 @@ export interface HandoverFile {
  * The folder of one run and its 18 files: the overview for the owner, and one per unit that holds that unit's accounts
  * only. A folder per run, so that no run can overwrite or clean up the passwords of another.
  */
-export function handoverFiles(parent: string, stamp: string): { folder: string; files: HandoverFile[] } {
+export function handoverFiles(
+  parent: string,
+  stamp: string,
+): { folder: string; files: HandoverFile[] } {
   const folder = join(resolve(parent), `tai-khoan-don-vi-${stamp}`);
   return {
     folder,
     files: [
       { path: join(folder, `${OVERVIEW_FILE}.xlsx`), unit: null },
-      ...PROCESSING_UNITS.map((u) => ({ path: join(folder, `tai-khoan-${u.slug}.xlsx`), unit: u.label })),
+      ...PROCESSING_UNITS.map((u) => ({
+        path: join(folder, `tai-khoan-${u.slug}.xlsx`),
+        unit: u.label,
+      })),
     ],
   };
 }
 
 /** Why the run's folder cannot be made there (no such parent, in the repository, already there), or null. */
-export function handoverProblem(folder: string, repoRoot: string): string | null {
+export function handoverProblem(
+  folder: string,
+  repoRoot: string,
+): string | null {
   if (existsSync(folder)) return `Thư mục ${folder} đã có: không ghi đè.`;
   return outPathProblem(`${folder}.xlsx`, repoRoot);
 }

@@ -221,9 +221,7 @@ async function planTemplate(
     return refuse(
       `có mẫu quyền riêng cho trưởng đơn vị: ${withLeaders.map((c) => PROCESSING_UNITS.find((u) => u.teamId === c.teamId)!.label).join(', ')}. Bỏ mẫu riêng trước, vì bốn tài khoản của đơn vị dùng chung một mẫu.`,
     );
-  const toSwitch = configs.filter(
-    (c) => c.memberTemplateId !== own?.id,
-  );
+  const toSwitch = configs.filter((c) => c.memberTemplateId !== own?.id);
   const sources = [
     ...new Set(
       configs

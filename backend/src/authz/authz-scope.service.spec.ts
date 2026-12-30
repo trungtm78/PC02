@@ -202,7 +202,7 @@ describe('AuthzScopeService', () => {
       templates: { t: { 'read:Incident': 'ALL', 'edit:Incident': 'ALL' } },
     });
     const s = service(snap);
-    expect(s.scopeOf('me')!.precise!.subjects.Incident).toEqual({
+    expect(s.scopeOf('me')!.precise!.subjects.Incident).toMatchObject({
       read: {
         all: true,
         own: false,
@@ -419,14 +419,17 @@ describe('AuthzScopeService', () => {
     expect(scope.precise!.subjects.Case.read).toEqual(nothing);
   });
 
-  it('enforced: of the old subjects only a petition has a scoped action, reporting its result', () => {
+  it('enforced: the scoped actions of the old subjects: deleting, and reporting the result of a petition', () => {
     const scope = service(snapshot('ENFORCE', { users: [person()] })).scopeOf(
       'me',
     )!;
     for (const subject of ['Case', 'Incident'] as const)
-      expect(scope.precise!.subjects[subject].actions).toBeUndefined();
+      expect(Object.keys(scope.precise!.subjects[subject].actions!)).toEqual([
+        'delete',
+      ]);
     expect(Object.keys(scope.precise!.subjects.Petition.actions!)).toEqual([
       'reportResult',
+      'delete',
     ]);
   });
 

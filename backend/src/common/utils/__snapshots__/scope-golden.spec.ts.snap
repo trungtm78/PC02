@@ -1355,12 +1355,12 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": "pass",
       "A1/wardy": "pass",
       "B/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-      "B/mate": "pass",
+      "B/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "B/me": "pass",
       "B/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "B/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "W/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-      "W/mate": "pass",
+      "W/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "W/me": "pass",
       "W/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "W/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
@@ -1382,12 +1382,12 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": "pass",
       "A1/wardy": "pass",
       "B/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-      "B/mate": "pass",
+      "B/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "B/me": "pass",
       "B/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "B/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "W/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-      "W/mate": "pass",
+      "W/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "W/me": "pass",
       "W/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "W/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
@@ -1459,7 +1459,7 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "B/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       ],
       "B/me": [
         "pass",
@@ -1479,7 +1479,7 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "W/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       ],
       "W/me": [
         "pass",
@@ -1561,7 +1561,7 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "B/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       ],
       "B/me": [
         "pass",
@@ -1581,7 +1581,7 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "W/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       ],
       "W/me": [
         "pass",
@@ -1600,27 +1600,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "OR": [
         {
           "enteredById": "me",
-        },
-        {
-          "OR": [
-            {
-              "assignedTeamId": {
-                "not": null,
-              },
-            },
-            {
-              "processingTeamId": {
-                "not": null,
-              },
-            },
-          ],
-          "enteredById": {
-            "in": [
-              "mate",
-              "twoTeams",
-              "junior",
-            ],
-          },
         },
         {
           "assignedTeamId": {
@@ -1654,27 +1633,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
           "enteredById": "me",
         },
         {
-          "OR": [
-            {
-              "assignedTeamId": {
-                "not": null,
-              },
-            },
-            {
-              "processingTeamId": {
-                "not": null,
-              },
-            },
-          ],
-          "enteredById": {
-            "in": [
-              "mate",
-              "twoTeams",
-              "junior",
-            ],
-          },
-        },
-        {
           "assignedTeamId": {
             "in": [
               "A",
@@ -1704,27 +1662,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "OR": [
         {
           "enteredById": "me",
-        },
-        {
-          "OR": [
-            {
-              "assignedTeamId": {
-                "not": null,
-              },
-            },
-            {
-              "processingTeamId": {
-                "not": null,
-              },
-            },
-          ],
-          "enteredById": {
-            "in": [
-              "mate",
-              "twoTeams",
-              "junior",
-            ],
-          },
         },
         {
           "assignedTeamId": {
@@ -2187,12 +2124,12 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": true,
       "A1/wardy": true,
       "B/-": false,
-      "B/mate": true,
+      "B/mate": false,
       "B/me": true,
       "B/stranger": false,
       "B/wardy": false,
       "W/-": false,
-      "W/mate": true,
+      "W/mate": false,
       "W/me": true,
       "W/stranger": false,
       "W/wardy": false,
@@ -2268,12 +2205,12 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": true,
       "A1/wardy": true,
       "B/-": false,
-      "B/mate": true,
+      "B/mate": false,
       "B/me": true,
       "B/stranger": false,
       "B/wardy": false,
       "W/-": false,
-      "W/mate": true,
+      "W/mate": false,
       "W/me": true,
       "W/stranger": false,
       "W/wardy": false,
@@ -2349,12 +2286,12 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": true,
       "A1/wardy": true,
       "B/-": false,
-      "B/mate": true,
+      "B/mate": false,
       "B/me": true,
       "B/stranger": false,
       "B/wardy": false,
       "W/-": false,
-      "W/mate": true,
+      "W/mate": false,
       "W/me": true,
       "W/stranger": false,
       "W/wardy": false,
@@ -2408,27 +2345,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
     "scopeConditions.assign.Petition": [
       {
         "enteredById": "me",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "mate",
-            "twoTeams",
-            "junior",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -2506,27 +2422,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
         "enteredById": "me",
       },
       {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "mate",
-            "twoTeams",
-            "junior",
-          ],
-        },
-      },
-      {
         "assignedTeamId": {
           "in": [
             "A",
@@ -2600,27 +2495,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
     "scopeConditions.write.Petition": [
       {
         "enteredById": "me",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "mate",
-            "twoTeams",
-            "junior",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -3183,8 +3057,8 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "B/stranger": "pass",
       "B/wardy": "pass",
       "W/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-      "W/mate": "pass",
-      "W/me": "pass",
+      "W/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
+      "W/me": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "W/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       "W/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     },
@@ -3205,13 +3079,13 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": "pass",
       "A1/wardy": "pass",
       "B/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-      "B/mate": "pass",
-      "B/me": "pass",
+      "B/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
+      "B/me": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "B/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "B/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "W/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-      "W/mate": "pass",
-      "W/me": "pass",
+      "W/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
+      "W/me": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "W/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       "W/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     },
@@ -3302,11 +3176,11 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "W/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       ],
       "W/me": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
       ],
       "W/stranger": [
         "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
@@ -3384,11 +3258,11 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "B/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       ],
       "B/me": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       ],
       "B/stranger": [
         "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
@@ -3404,11 +3278,11 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       ],
       "W/mate": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       ],
       "W/me": [
         "pass",
-        "pass",
+        "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
       ],
       "W/stranger": [
         "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
@@ -3423,27 +3297,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "OR": [
         {
           "enteredById": "twoTeams",
-        },
-        {
-          "OR": [
-            {
-              "assignedTeamId": {
-                "not": null,
-              },
-            },
-            {
-              "processingTeamId": {
-                "not": null,
-              },
-            },
-          ],
-          "enteredById": {
-            "in": [
-              "me",
-              "mate",
-              "junior",
-            ],
-          },
         },
         {
           "assignedTeamId": {
@@ -3475,27 +3328,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "OR": [
         {
           "enteredById": "twoTeams",
-        },
-        {
-          "OR": [
-            {
-              "assignedTeamId": {
-                "not": null,
-              },
-            },
-            {
-              "processingTeamId": {
-                "not": null,
-              },
-            },
-          ],
-          "enteredById": {
-            "in": [
-              "me",
-              "mate",
-              "junior",
-            ],
-          },
         },
         {
           "assignedTeamId": {
@@ -3530,27 +3362,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "OR": [
         {
           "enteredById": "twoTeams",
-        },
-        {
-          "OR": [
-            {
-              "assignedTeamId": {
-                "not": null,
-              },
-            },
-            {
-              "processingTeamId": {
-                "not": null,
-              },
-            },
-          ],
-          "enteredById": {
-            "in": [
-              "me",
-              "mate",
-              "junior",
-            ],
-          },
         },
         {
           "assignedTeamId": {
@@ -4040,8 +3851,8 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "B/stranger": true,
       "B/wardy": true,
       "W/-": false,
-      "W/mate": true,
-      "W/me": true,
+      "W/mate": false,
+      "W/me": false,
       "W/stranger": false,
       "W/wardy": false,
     },
@@ -4116,13 +3927,13 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "A1/stranger": true,
       "A1/wardy": true,
       "B/-": false,
-      "B/mate": true,
-      "B/me": true,
+      "B/mate": false,
+      "B/me": false,
       "B/stranger": false,
       "B/wardy": false,
       "W/-": false,
-      "W/mate": true,
-      "W/me": true,
+      "W/mate": false,
+      "W/me": false,
       "W/stranger": false,
       "W/wardy": false,
     },
@@ -4202,8 +4013,8 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
       "B/stranger": true,
       "B/wardy": true,
       "W/-": false,
-      "W/mate": true,
-      "W/me": true,
+      "W/mate": false,
+      "W/me": false,
       "W/stranger": false,
       "W/wardy": false,
     },
@@ -4259,27 +4070,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
     "scopeConditions.assign.Petition": [
       {
         "enteredById": "twoTeams",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "me",
-            "mate",
-            "junior",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -4362,27 +4152,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
         "enteredById": "twoTeams",
       },
       {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "me",
-            "mate",
-            "junior",
-          ],
-        },
-      },
-      {
         "assignedTeamId": {
           "in": [
             "B",
@@ -4462,27 +4231,6 @@ exports[`REGRESSION CONTRACT: the precise scope of the three old subjects is the
     "scopeConditions.write.Petition": [
       {
         "enteredById": "twoTeams",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "me",
-            "mate",
-            "junior",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -18198,12 +17946,12 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A1/stranger": "pass",
     "A1/wardy": "pass",
     "B/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-    "B/mate": "pass",
+    "B/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "B/me": "pass",
     "B/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "B/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "W/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-    "W/mate": "pass",
+    "W/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "W/me": "pass",
     "W/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "W/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
@@ -18225,12 +17973,12 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A1/stranger": "pass",
     "A1/wardy": "pass",
     "B/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-    "B/mate": "pass",
+    "B/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "B/me": "pass",
     "B/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "B/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "W/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-    "W/mate": "pass",
+    "W/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "W/me": "pass",
     "W/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "W/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
@@ -18302,7 +18050,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "B/mate": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     ],
     "B/me": [
       "pass",
@@ -18322,7 +18070,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "W/mate": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     ],
     "W/me": [
       "pass",
@@ -18404,7 +18152,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "B/mate": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     ],
     "B/me": [
       "pass",
@@ -18424,7 +18172,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "W/mate": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     ],
     "W/me": [
       "pass",
@@ -18443,26 +18191,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "OR": [
       {
         "enteredById": "me",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "mate",
-            "junior",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -18496,26 +18224,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
         "enteredById": "me",
       },
       {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "mate",
-            "junior",
-          ],
-        },
-      },
-      {
         "assignedTeamId": {
           "in": [
             "A",
@@ -18545,26 +18253,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "OR": [
       {
         "enteredById": "me",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "mate",
-            "junior",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -19011,12 +18699,12 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A1/stranger": true,
     "A1/wardy": true,
     "B/-": false,
-    "B/mate": true,
+    "B/mate": false,
     "B/me": true,
     "B/stranger": false,
     "B/wardy": false,
     "W/-": false,
-    "W/mate": true,
+    "W/mate": false,
     "W/me": true,
     "W/stranger": false,
     "W/wardy": false,
@@ -19092,12 +18780,12 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A1/stranger": true,
     "A1/wardy": true,
     "B/-": false,
-    "B/mate": true,
+    "B/mate": false,
     "B/me": true,
     "B/stranger": false,
     "B/wardy": false,
     "W/-": false,
-    "W/mate": true,
+    "W/mate": false,
     "W/me": true,
     "W/stranger": false,
     "W/wardy": false,
@@ -19173,12 +18861,12 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A1/stranger": true,
     "A1/wardy": true,
     "B/-": false,
-    "B/mate": true,
+    "B/mate": false,
     "B/me": true,
     "B/stranger": false,
     "B/wardy": false,
     "W/-": false,
-    "W/mate": true,
+    "W/mate": false,
     "W/me": true,
     "W/stranger": false,
     "W/wardy": false,
@@ -19230,26 +18918,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
   "scopeConditions.assign.Petition": [
     {
       "enteredById": "me",
-    },
-    {
-      "OR": [
-        {
-          "assignedTeamId": {
-            "not": null,
-          },
-        },
-        {
-          "processingTeamId": {
-            "not": null,
-          },
-        },
-      ],
-      "enteredById": {
-        "in": [
-          "mate",
-          "junior",
-        ],
-      },
     },
     {
       "assignedTeamId": {
@@ -19325,26 +18993,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
       "enteredById": "me",
     },
     {
-      "OR": [
-        {
-          "assignedTeamId": {
-            "not": null,
-          },
-        },
-        {
-          "processingTeamId": {
-            "not": null,
-          },
-        },
-      ],
-      "enteredById": {
-        "in": [
-          "mate",
-          "junior",
-        ],
-      },
-    },
-    {
       "assignedTeamId": {
         "in": [
           "A",
@@ -19416,26 +19064,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
   "scopeConditions.write.Petition": [
     {
       "enteredById": "me",
-    },
-    {
-      "OR": [
-        {
-          "assignedTeamId": {
-            "not": null,
-          },
-        },
-        {
-          "processingTeamId": {
-            "not": null,
-          },
-        },
-      ],
-      "enteredById": {
-        "in": [
-          "mate",
-          "junior",
-        ],
-      },
     },
     {
       "assignedTeamId": {
@@ -19842,17 +19470,17 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "A/me": "pass",
     "A/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-    "A/wardy": "pass",
+    "A/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "A1/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "A1/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "A1/me": "pass",
     "A1/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-    "A1/wardy": "pass",
+    "A1/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "B/-": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "B/mate": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "B/me": "pass",
     "B/stranger": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
-    "B/wardy": "pass",
+    "B/wardy": "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     "W/-": "pass",
     "W/mate": "pass",
     "W/me": "pass",
@@ -19869,17 +19497,17 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "A/me": "pass",
     "A/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-    "A/wardy": "pass",
+    "A/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "A1/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "A1/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "A1/me": "pass",
     "A1/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-    "A1/wardy": "pass",
+    "A1/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "B/-": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "B/mate": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "B/me": "pass",
     "B/stranger": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
-    "B/wardy": "pass",
+    "B/wardy": "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     "W/-": "pass",
     "W/mate": "pass",
     "W/me": "pass",
@@ -19925,7 +19553,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "A/wardy": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     ],
     "A1/-": [
       "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
@@ -19945,7 +19573,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "A1/wardy": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     ],
     "B/-": [
       "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
@@ -19965,7 +19593,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "B/wardy": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền truy cập bản ghi này",
     ],
     "W/-": [
       "pass",
@@ -20027,7 +19655,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "A/wardy": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     ],
     "A1/-": [
       "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
@@ -20047,7 +19675,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "A1/wardy": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     ],
     "B/-": [
       "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
@@ -20067,7 +19695,7 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     ],
     "B/wardy": [
       "pass",
-      "pass",
+      "ForbiddenException: Bạn không có quyền chỉnh sửa bản ghi này",
     ],
     "W/-": [
       "pass",
@@ -20094,25 +19722,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "OR": [
       {
         "enteredById": "me",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "wardy",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -20143,25 +19752,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
         "enteredById": "me",
       },
       {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "wardy",
-          ],
-        },
-      },
-      {
         "assignedTeamId": {
           "in": [
             "W",
@@ -20188,25 +19778,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "OR": [
       {
         "enteredById": "me",
-      },
-      {
-        "OR": [
-          {
-            "assignedTeamId": {
-              "not": null,
-            },
-          },
-          {
-            "processingTeamId": {
-              "not": null,
-            },
-          },
-        ],
-        "enteredById": {
-          "in": [
-            "wardy",
-          ],
-        },
       },
       {
         "assignedTeamId": {
@@ -20579,17 +20150,17 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A/mate": false,
     "A/me": true,
     "A/stranger": false,
-    "A/wardy": true,
+    "A/wardy": false,
     "A1/-": false,
     "A1/mate": false,
     "A1/me": true,
     "A1/stranger": false,
-    "A1/wardy": true,
+    "A1/wardy": false,
     "B/-": false,
     "B/mate": false,
     "B/me": true,
     "B/stranger": false,
-    "B/wardy": true,
+    "B/wardy": false,
     "W/-": true,
     "W/mate": true,
     "W/me": true,
@@ -20660,17 +20231,17 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A/mate": false,
     "A/me": true,
     "A/stranger": false,
-    "A/wardy": true,
+    "A/wardy": false,
     "A1/-": false,
     "A1/mate": false,
     "A1/me": true,
     "A1/stranger": false,
-    "A1/wardy": true,
+    "A1/wardy": false,
     "B/-": false,
     "B/mate": false,
     "B/me": true,
     "B/stranger": false,
-    "B/wardy": true,
+    "B/wardy": false,
     "W/-": true,
     "W/mate": true,
     "W/me": true,
@@ -20741,17 +20312,17 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
     "A/mate": false,
     "A/me": true,
     "A/stranger": false,
-    "A/wardy": true,
+    "A/wardy": false,
     "A1/-": false,
     "A1/mate": false,
     "A1/me": true,
     "A1/stranger": false,
-    "A1/wardy": true,
+    "A1/wardy": false,
     "B/-": false,
     "B/mate": false,
     "B/me": true,
     "B/stranger": false,
-    "B/wardy": true,
+    "B/wardy": false,
     "W/-": true,
     "W/mate": true,
     "W/me": true,
@@ -20795,25 +20366,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
   "scopeConditions.assign.Petition": [
     {
       "enteredById": "me",
-    },
-    {
-      "OR": [
-        {
-          "assignedTeamId": {
-            "not": null,
-          },
-        },
-        {
-          "processingTeamId": {
-            "not": null,
-          },
-        },
-      ],
-      "enteredById": {
-        "in": [
-          "wardy",
-        ],
-      },
     },
     {
       "assignedTeamId": {
@@ -20876,25 +20428,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
       "enteredById": "me",
     },
     {
-      "OR": [
-        {
-          "assignedTeamId": {
-            "not": null,
-          },
-        },
-        {
-          "processingTeamId": {
-            "not": null,
-          },
-        },
-      ],
-      "enteredById": {
-        "in": [
-          "wardy",
-        ],
-      },
-    },
-    {
       "assignedTeamId": {
         "in": [
           "W",
@@ -20953,25 +20486,6 @@ exports[`REGRESSION CONTRACT: the scope helpers answer petitions, incidents and 
   "scopeConditions.write.Petition": [
     {
       "enteredById": "me",
-    },
-    {
-      "OR": [
-        {
-          "assignedTeamId": {
-            "not": null,
-          },
-        },
-        {
-          "processingTeamId": {
-            "not": null,
-          },
-        },
-      ],
-      "enteredById": {
-        "in": [
-          "wardy",
-        ],
-      },
     },
     {
       "assignedTeamId": {
