@@ -27,6 +27,7 @@ import {
   ListWardInvestigatorsQuery,
   PreviousByCodeQuery,
   UpdateWardAssignmentDto,
+  UpdateWardContactsDto,
   UpdateWardInvestigatorDto,
 } from './dto/ward-assignment.dto';
 import { WARD_ERROR } from './ward-assignment.codes';
@@ -155,6 +156,13 @@ export class WardAssignmentsController {
   @RequirePermissions({ action: 'edit', subject: 'WardAssignment' })
   update(@Param('id') id: string, @Body() body: UpdateWardAssignmentDto, @CurrentUser() user: { id: string }, @Req() req: ScopedRequest) {
     return this.commands.update(user, scopeOf(req), id, body);
+  }
+
+  /** "Cập nhật liên hệ" of an approved request: the ward unit (edit) or PC02 (review); reach is the service's. */
+  @Patch(':id/contacts')
+  @RequireAnyPermissions({ action: 'edit', subject: 'WardAssignment' }, { action: 'review', subject: 'WardAssignment' })
+  updateContacts(@Param('id') id: string, @Body() body: UpdateWardContactsDto, @CurrentUser() user: { id: string }, @Req() req: ScopedRequest) {
+    return this.commands.updateContacts(user, scopeOf(req), id, body);
   }
 
   @Post(':id/submit')

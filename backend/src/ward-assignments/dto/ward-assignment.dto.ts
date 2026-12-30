@@ -30,7 +30,20 @@ export class WardSubjectDto {
   @IsOptional() @IsString() @MaxLength(500) address?: string | null;
 }
 
-export class WardAssignmentContentDto {
+/** The contacts of the ward unit (BR-21): the phone's shape is the service's (`ward-contacts.ts`). */
+export class WardContactsDto {
+  @IsOptional() @IsString() @MaxLength(200) wardChiefName?: string | null;
+  @IsOptional() @IsString() @MaxLength(50) wardChiefPhone?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) wardOfficerName?: string | null;
+  @IsOptional() @IsString() @MaxLength(50) wardOfficerPhone?: string | null;
+}
+
+export class UpdateWardContactsDto extends WardContactsDto {
+  /** The request as the dialog last read it. */
+  @IsNgayThat() expectedUpdatedAt!: string;
+}
+
+export class WardAssignmentContentDto extends WardContactsDto {
   @IsIn(['INCIDENT', 'CASE']) caseType!: 'INCIDENT' | 'CASE';
   @IsIn(['NEW', 'REASSIGN']) kind!: 'NEW' | 'REASSIGN';
   @IsOptional() @IsString() @MaxLength(100) previousAssignmentId?: string | null;

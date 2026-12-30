@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import type {
   WardAssignmentDetail,
   WardAssignmentRow,
+  WardContactsInput,
   WardContentInput,
   WardDeletionImpact,
   WardInvestigator,
@@ -78,6 +79,8 @@ export const wardAssignmentsApi = {
   create: (body: WardCreateInput) => api.post<WardAssignmentDetail>(BASE, body).then(data),
   update: (id: string, body: WardContentInput, expectedUpdatedAt: string) =>
     api.patch<WardAssignmentDetail>(at(id), { ...body, expectedUpdatedAt }).then(data),
+  updateContacts: (id: string, body: WardContactsInput, expectedUpdatedAt: string) =>
+    api.patch(`${at(id)}/contacts`, { ...body, expectedUpdatedAt }).then(data),
   submit: (id: string, expectedUpdatedAt: string) => api.post<{ code?: string | null }>(`${at(id)}/submit`, { expectedUpdatedAt }).then(data),
   withdraw: (id: string, expectedUpdatedAt: string) => api.post(`${at(id)}/withdraw`, { expectedUpdatedAt }).then(data),
   remove: (id: string, expectedUpdatedAt: string) => api.delete(at(id), { params: { expectedUpdatedAt } }).then(data),

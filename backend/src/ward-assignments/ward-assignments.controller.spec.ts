@@ -49,6 +49,10 @@ describe('the routes of ward assignment requests', () => {
     expect((permissionsOf(WardAssignmentsController, method).all ?? []).map(pair)).toEqual([wanted]);
   });
 
+  it('the contacts of an approved request: whoever edits the requests or reviews them', () => {
+    expect((permissionsOf(WardAssignmentsController, 'updateContacts').any ?? []).map(pair).sort()).toEqual(['edit:WardAssignment', 'review:WardAssignment']);
+  });
+
   it.each(['create', 'update', 'deactivate', 'reactivate'])('investigators: %s is allowed to whoever edits the requests or reviews them', (method) => {
     expect((permissionsOf(WardInvestigatorsController, method).any ?? []).map(pair).sort()).toEqual(['edit:WardAssignment', 'review:WardAssignment']);
   });
@@ -63,7 +67,7 @@ describe('the routes of ward assignment requests', () => {
   const withScope = (s: DataScope | null | undefined) => ({ dataScope: s }) as ScopedRequest;
 
   function build() {
-    const commands = { create: jest.fn(), update: jest.fn(), submit: jest.fn(), withdraw: jest.fn(), remove: jest.fn(), archive: jest.fn(), restore: jest.fn() };
+    const commands = { create: jest.fn(), update: jest.fn(), submit: jest.fn(), withdraw: jest.fn(), remove: jest.fn(), archive: jest.fn(), restore: jest.fn(), updateContacts: jest.fn() };
     const queries = { list: jest.fn(), get: jest.fn(), unitChoices: jest.fn(), listStats: jest.fn(), exportList: jest.fn() };
     const investigators = { list: jest.fn(), create: jest.fn(), update: jest.fn(), setActive: jest.fn() };
     const review = {
@@ -97,6 +101,8 @@ describe('the routes of ward assignment requests', () => {
     requests.remove('a', stamp, user, req);
     requests.archive('a', stamp, user, req);
     requests.restore('a', stamp, user, req);
+    requests.updateContacts('a', stamp, user, req);
+    expect(commands.updateContacts).toHaveBeenCalledWith(user, scope, 'a', stamp);
     names.list({ teamId: 't' }, req);
     names.create({ teamId: 't', fullName: 'x' }, user, req);
     names.update('i', stamp, user, req);

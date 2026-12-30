@@ -12,13 +12,15 @@ export interface WardExplainedError {
   conflict: boolean;
   /** `WARD_ASSIGNMENT_INCOMPLETE`: the labels of the fields still missing. */
   missing: string[];
+  /** `WARD_PHONE_INVALID`: the fields refused, as the server names them. */
+  fields: string[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function explainWardError(err: unknown): WardExplainedError {
-  if (!axios.isAxiosError(err)) return { message: L.unknownError, conflict: false, missing: [] };
-  if (!err.response) return { status: 0, message: L.networkError, conflict: false, missing: [] };
+  if (!axios.isAxiosError(err)) return { message: L.unknownError, conflict: false, missing: [], fields: [] };
+  if (!err.response) return { status: 0, message: L.networkError, conflict: false, missing: [], fields: [] };
   const body = err.response.data as { code?: unknown; error?: { code?: unknown; details?: unknown } } | undefined;
   const rawCode = body?.error?.code ?? body?.code;
   const code = typeof rawCode === 'string' ? rawCode : undefined;
@@ -27,11 +29,13 @@ export function explainWardError(err: unknown): WardExplainedError {
     code === 'WARD_ASSIGNMENT_INCOMPLETE'
       ? details.filter(isObject).map((d) => (typeof d.field === 'string' ? wardMissingField[d.field] ?? d.field : '')).filter(Boolean)
       : [];
+  const fields = code === 'WARD_PHONE_INVALID' ? details.filter(isObject).map((d) => String(d.field ?? '')) : [];
   return {
     status: err.response.status,
     code,
     message: (code && L.errors[code]) || L.unknownError,
     conflict: !!code && WARD_CONFLICT_CODES.has(code),
     missing,
+    fields,
   };
 }

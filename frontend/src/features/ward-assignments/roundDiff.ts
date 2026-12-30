@@ -22,6 +22,10 @@ export const SNAPSHOT_FIELDS = [
   'entryOfficerName',
   'entryOfficerPhone',
   'unitNote',
+  'wardChiefName',
+  'wardChiefPhone',
+  'wardOfficerName',
+  'wardOfficerPhone',
 ] as const satisfies readonly (keyof WardSnapshot)[];
 
 export type SnapshotField = (typeof SNAPSHOT_FIELDS)[number];

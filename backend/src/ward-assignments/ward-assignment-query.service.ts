@@ -12,7 +12,7 @@ import { chonCotXuat, xuatDanhSachExcel } from '../common/xuat-danh-sach/xuat-da
 import { KHAI_COT_XUAT_HO_SO_PHAN_CONG, WARD_EXPORT_SELECT, type WardExportRow } from './xuat-danh-sach-ho-so-phan-cong';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { recordInActionScope, recordInScope } from '../common/utils/scope-filter.util';
-import { isIntake, mayEnterFor, wardReadConditions, wardReadable } from './ward-locks';
+import { isIntake, mayEnterFor, mayKeepContacts, wardReadConditions, wardReadable } from './ward-locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { WARD_ERROR } from './ward-assignment.codes';
 import { alertOf, alertWhere, firstSubmittedWhere, type AlertLevel } from './ward-alerts';
@@ -289,6 +289,7 @@ export class WardAssignmentQueryService {
         // Named on the request: whoever may read it reads who follows it, without a list of users or teams.
         followUpUser: { select: { id: true, firstName: true, lastName: true, username: true } },
         followUpTeam: { select: { id: true, name: true } },
+        contactsUpdatedBy: { select: { id: true, firstName: true, lastName: true, username: true } },
         // The code of the request a re-assignment follows: what the form shows for it (the shared desk reads no more).
         previousAssignment: { select: { code: true } },
       },
@@ -306,6 +307,8 @@ export class WardAssignmentQueryService {
     const member = await this.prisma.userTeam.findFirst({ where: { userId: actorId, teamId: row.assignedTeamId }, select: { userId: true } });
     const decides = reviews && !member && !row.archivedAt;
     const approved = row.status === 'APPROVED';
+    // Who may keep the ward unit's contacts; while the request waits for PC02 the screen shows the button, locked.
+    const contacts = !row.archivedAt && mayKeepContacts(reach, scope);
     // The same predicate as the command: a result file (an active document that is not an issued slip) keeps the approval.
     const resultFiles = approved ? await this.prisma.document.count({ where: { wardAssignmentId: row.id, deletedAt: null, wardSlipOf: null } }) : 0;
     return {
@@ -326,6 +329,8 @@ export class WardAssignmentQueryService {
         // The request slip of a decision: PC02 deciding this request (the slip service checks the same).
         issueSlip: decides,
         deleteWithData: scope === null,
+        editContacts: contacts && approved,
+        contactsBlocked: contacts && row.status === 'SUBMITTED',
         edit: changes && editableByUnit(row.status),
         submit: changes && submittable(row.status),
         withdraw: changes && row.status === 'SUBMITTED' && pending,
