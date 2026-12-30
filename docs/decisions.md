@@ -139,3 +139,4 @@
 - 31/12/2026 — Đặc tả (K-05): quyền dữ liệu cấp cho một người bằng quyền thành viên của đơn vị đó; cách cũ mở rộng quyền sẵn có sẽ cho sửa mọi ô. Production có 0 dòng quyền cấp nên không ai bị ảnh hưởng.
 - 31/12/2026 — Đặc tả (BR-27): production chạy công cụ tài khoản trước, công cụ nạp đơn vị sau; ngược lại thì 17 đơn vị có lúc sửa, xoá được hàng nghìn đơn vừa nối.
 - 31/12/2026 — Kế hoạch: nhiều agent viết mã song song theo làn tệp tách rời, theo chỉ đạo của chủ dự án; là ngoại lệ của mục 4 protocol, chỉ cho lượt này.
+- 31/12/2026 — Duyệt đặc tả (`/sdlc approve all`): 16 giả định G-01 đến G-16 và phần tăng scope được duyệt nguyên. Trong đó G-03: mở lại quyền thêm, sửa, xoá đơn tự tạo cho 16 đơn vị (quản trị đã tắt ngày 22/12/2026), Tổ công tác Số 10 giữ khoá. Chủ dự án đã được báo rằng câu "17 đơn vị đang sửa được mọi ô" ở vòng hỏi là sai trước khi duyệt.

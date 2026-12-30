@@ -381,22 +381,22 @@ Theo `docs/quality-rules.md`. Không áp QR-16 (số việc chờ ở màn đầ
 
 | Mã | Giả định | Lý do | Ảnh hưởng nếu sai | Trạng thái |
 | --- | --- | --- | --- | --- |
-| G-01 | "Chưa được phân quyền" = đơn không có đơn vị xử lý và không có đơn vị được giao; người có cờ điều phối cũng không thấy | Chủ dự án nói chỉ admin mới thấy | cao | cần duyệt |
-| G-02 | Tắt cờ điều phối của `doi4`, `doi5` (đang đọc mọi đơn) | Trái yêu cầu 1c | cao | cần duyệt |
-| G-03 | Mở lại quyền thêm, sửa, xoá đơn **tự tạo** cho 16 đơn vị; Tổ công tác Số 10 giữ khoá. Ngày 22/12/2026 một quản trị viên đã tắt quyền thêm, sửa, xoá Đơn thư của cả 17 đơn vị; vòng hỏi nói nhầm là các đơn vị đang sửa được | Chủ dự án chọn "Sửa đủ các ô" cho đơn tự tạo và nói đơn vị thấy "dữ liệu do mình tạo ra" | cao | cần duyệt |
-| G-04 | Đơn vị được giao ở dữ liệu cũ (đơn di trú) tính là "được giao": đơn vị chỉ nhập kết quả | Họ không phải người nhập | vừa | cần duyệt |
-| G-05 | Đơn vị ghi ở Trả đơn/Lưu đơn và Chuyển đơn cũng nối nếu trùng tên đơn vị nội bộ | Yêu cầu nói theo ô Đơn vị xử lý, không theo hướng | vừa | cần duyệt |
-| G-06 | Người của tổ gốc "PC02" chỉ thấy đơn chưa phân đơn vị do chính mình nhập | Tổ gốc không phải đơn vị xử lý | thấp | cần duyệt |
-| G-07 | Quyền cấp áp cho Đơn thư, Vụ việc, Vụ án; không cho hai sổ TĐC/ĐC và hồ sơ phân công | "xem/update dữ liệu" như thành viên; hai sổ có quyền riêng | vừa | cần duyệt |
-| G-08 | Người được cấp cũng nhận thông báo của đơn vị đó như hiện nay | Bộ chọn người nhận đang làm vậy | thấp | cần duyệt |
-| G-09 | "Trưởng/phó phường" nhập một người (họ tên + SĐT) | Yêu cầu nêu một mục | thấp | cần duyệt |
-| G-10 | Liên hệ không khoá theo vòng duyệt, sửa sau duyệt không cần PC02 đồng ý | Là thông tin liên lạc, không phải nội dung duyệt | thấp | cần duyệt |
-| G-11 | Chép sang đơn mới không mang kết quả của đơn cũ | Đơn mới chưa có báo cáo nào | thấp | cần duyệt |
-| G-12 | Nhập kết quả không hỏi xác nhận, chỉ có câu cảnh báo cạnh nút (ngoại lệ QR-04) | Việc làm nhiều lần mỗi ngày | thấp | cần duyệt |
-| G-13 | Đơn cũ đang giao Tổ 7, nay chọn đơn vị xử lý khác thì Tổ 7 hết thấy (trừ khi là đơn vị tạo) | Theo câu 11 vòng hỏi | vừa | cần duyệt |
-| G-14 | Liên hệ được xoá trắng sau duyệt; vết sửa hiện người, giờ, tên ô, không hiện số cũ | Không bắt buộc; SĐT là dữ liệu cá nhân | thấp | cần duyệt |
-| G-15 | Màn Hồ sơ quá hạn và màn Lịch (phần hạn xử lý) lọc cả Đơn thư, Vụ việc, Vụ án theo phạm vi người xem | Hai màn này đang để mọi cán bộ thấy hồ sơ của mọi đơn vị | vừa | cần duyệt |
-| G-16 | Xoá cứng đơn thư đã có lần báo cáo (chỉ công cụ di trú làm) bị CSDL chặn | Giữ lịch sử | thấp | cần duyệt |
+| G-01 | "Chưa được phân quyền" = đơn không có đơn vị xử lý và không có đơn vị được giao; người có cờ điều phối cũng không thấy | Chủ dự án nói chỉ admin mới thấy | cao | đã duyệt |
+| G-02 | Tắt cờ điều phối của `doi4`, `doi5` (đang đọc mọi đơn) | Trái yêu cầu 1c | cao | đã duyệt |
+| G-03 | Mở lại quyền thêm, sửa, xoá đơn **tự tạo** cho 16 đơn vị; Tổ công tác Số 10 giữ khoá. Ngày 22/12/2026 một quản trị viên đã tắt quyền thêm, sửa, xoá Đơn thư của cả 17 đơn vị; vòng hỏi nói nhầm là các đơn vị đang sửa được | Chủ dự án chọn "Sửa đủ các ô" cho đơn tự tạo và nói đơn vị thấy "dữ liệu do mình tạo ra" | cao | đã duyệt |
+| G-04 | Đơn vị được giao ở dữ liệu cũ (đơn di trú) tính là "được giao": đơn vị chỉ nhập kết quả | Họ không phải người nhập | vừa | đã duyệt |
+| G-05 | Đơn vị ghi ở Trả đơn/Lưu đơn và Chuyển đơn cũng nối nếu trùng tên đơn vị nội bộ | Yêu cầu nói theo ô Đơn vị xử lý, không theo hướng | vừa | đã duyệt |
+| G-06 | Người của tổ gốc "PC02" chỉ thấy đơn chưa phân đơn vị do chính mình nhập | Tổ gốc không phải đơn vị xử lý | thấp | đã duyệt |
+| G-07 | Quyền cấp áp cho Đơn thư, Vụ việc, Vụ án; không cho hai sổ TĐC/ĐC và hồ sơ phân công | "xem/update dữ liệu" như thành viên; hai sổ có quyền riêng | vừa | đã duyệt |
+| G-08 | Người được cấp cũng nhận thông báo của đơn vị đó như hiện nay | Bộ chọn người nhận đang làm vậy | thấp | đã duyệt |
+| G-09 | "Trưởng/phó phường" nhập một người (họ tên + SĐT) | Yêu cầu nêu một mục | thấp | đã duyệt |
+| G-10 | Liên hệ không khoá theo vòng duyệt, sửa sau duyệt không cần PC02 đồng ý | Là thông tin liên lạc, không phải nội dung duyệt | thấp | đã duyệt |
+| G-11 | Chép sang đơn mới không mang kết quả của đơn cũ | Đơn mới chưa có báo cáo nào | thấp | đã duyệt |
+| G-12 | Nhập kết quả không hỏi xác nhận, chỉ có câu cảnh báo cạnh nút (ngoại lệ QR-04) | Việc làm nhiều lần mỗi ngày | thấp | đã duyệt |
+| G-13 | Đơn cũ đang giao Tổ 7, nay chọn đơn vị xử lý khác thì Tổ 7 hết thấy (trừ khi là đơn vị tạo) | Theo câu 11 vòng hỏi | vừa | đã duyệt |
+| G-14 | Liên hệ được xoá trắng sau duyệt; vết sửa hiện người, giờ, tên ô, không hiện số cũ | Không bắt buộc; SĐT là dữ liệu cá nhân | thấp | đã duyệt |
+| G-15 | Màn Hồ sơ quá hạn và màn Lịch (phần hạn xử lý) lọc cả Đơn thư, Vụ việc, Vụ án theo phạm vi người xem | Hai màn này đang để mọi cán bộ thấy hồ sơ của mọi đơn vị | vừa | đã duyệt |
+| G-16 | Xoá cứng đơn thư đã có lần báo cáo (chỉ công cụ di trú làm) bị CSDL chặn | Giữ lịch sử | thấp | đã duyệt |
 
 ## 13. Phần tăng scope
 
