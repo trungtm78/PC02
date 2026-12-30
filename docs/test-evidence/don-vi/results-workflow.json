@@ -1,0 +1,1660 @@
+{
+ "at": "2026-12-30T20:35:50.572Z",
+ "count": {
+  "PASS": 57
+ },
+ "results": [
+  {
+   "id": "DVX-01-01",
+   "status": "PASS",
+   "seen": "server side (the sentence under the field is a screen check); t7t rows=1 | t7t detail=200 | t7a rows=1 | t7a detail=200 | t7b rows=1 | t7b detail=200 | t7c rows=1 | t7c detail=200",
+   "checks": [
+    {
+     "what": "t7t rows",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7t detail",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7a rows",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7a detail",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7b rows",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7b detail",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7c rows",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7c detail",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-02",
+   "status": "PASS",
+   "seen": "5 petitions saved=5 | d4a sees petitions 1,3=1,3 | t7a sees petitions 2=2 | t8a sees petitions 4=4 | cs2a sees petitions none=none",
+   "checks": [
+    {
+     "what": "5 petitions saved",
+     "ok": true,
+     "seen": "5"
+    },
+    {
+     "what": "d4a sees petitions 1,3",
+     "ok": true,
+     "seen": "1,3"
+    },
+    {
+     "what": "t7a sees petitions 2",
+     "ok": true,
+     "seen": "2"
+    },
+    {
+     "what": "t8a sees petitions 4",
+     "ok": true,
+     "seen": "4"
+    },
+    {
+     "what": "cs2a sees petitions none",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-03",
+   "status": "PASS",
+   "seen": "set-up file by d1b=201 | list=200 | export list=200 | export full=403 | duplicates=200 | duplicate search=200 | suggest by name=200 | linkable=200 | dashboard stats=200 | dashboard badges=200 | overdue records=200 | calendar 2026-12=200 | calendar 2026-12=200 | card total = list total of t7a=1216/1216 | detail 403=403 | print 403=403 | word 403=403 | file download 403=403 | result history 403=403 | access GET walked 17 accounts, allow=t8a,d1a,d1b,dp,ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "set-up file by d1b",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "list",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "export list",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "export full",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "duplicates",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "duplicate search",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "suggest by name",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "linkable",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "dashboard stats",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "dashboard badges",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "overdue records",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "calendar 2026-12",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "calendar 2026-12",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "card total = list total of t7a",
+     "ok": true,
+     "seen": "1216/1216"
+    },
+    {
+     "what": "detail 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "print 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "word 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "file download 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "result history 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "access GET walked 17 accounts, allow=t8a,d1a,d1b,dp,ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-04",
+   "status": "PASS",
+   "seen": "server side; t7b opens | t7b flag quyenGhi | t7b saves=200 | t7t reads new text",
+   "checks": [
+    {
+     "what": "t7b opens",
+     "ok": true
+    },
+    {
+     "what": "t7b flag quyenGhi",
+     "ok": true
+    },
+    {
+     "what": "t7b saves",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7t reads new text",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-05",
+   "status": "PASS",
+   "seen": "in no list but ADMIN=none | ql lists it | ql2 lists it | dp assign 403=403 FORBIDDEN | access GET walked 17 accounts, allow=ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "in no list but ADMIN",
+     "ok": true,
+     "seen": "none"
+    },
+    {
+     "what": "ql lists it",
+     "ok": true
+    },
+    {
+     "what": "ql2 lists it",
+     "ok": true
+    },
+    {
+     "what": "dp assign 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "access GET walked 17 accounts, allow=ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-06",
+   "status": "PASS",
+   "seen": "server side; d1b moves to Tổ 8=200 | t7a no longer sees | t8a sees | t8a reads 3 reports=200/3 | ql moves D-7TAO=200 | t7a still sees D-7TAO | moved outside=200 | neither t7a nor t8a sees={\"p\":null,\"a\":null}",
+   "checks": [
+    {
+     "what": "d1b moves to Tổ 8",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7a no longer sees",
+     "ok": true
+    },
+    {
+     "what": "t8a sees",
+     "ok": true
+    },
+    {
+     "what": "t8a reads 3 reports",
+     "ok": true,
+     "seen": "200/3"
+    },
+    {
+     "what": "ql moves D-7TAO",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7a still sees D-7TAO",
+     "ok": true
+    },
+    {
+     "what": "moved outside",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "neither t7a nor t8a sees",
+     "ok": true,
+     "seen": "{\"p\":null,\"a\":null}"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-07",
+   "status": "PASS",
+   "seen": "edit sender 403=403 FORBIDDEN | edit unit 403=403 FORBIDDEN | delete 403=403 FORBIDDEN | to incident 403=403 FORBIDDEN | to case 403=403 FORBIDDEN | add officer 403=403 FORBIDDEN | bulk delete refused naming D-T7=403 PETITION_BULK_DELETE_FORBIDDEN | both petitions unchanged=unchanged | access PUT walked 17 accounts, allow=d1a,d1b,ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "edit sender 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "edit unit 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "delete 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "to incident 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "to case 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "add officer 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "bulk delete refused naming D-T7",
+     "ok": true,
+     "seen": "403 PETITION_BULK_DELETE_FORBIDDEN"
+    },
+    {
+     "what": "both petitions unchanged",
+     "ok": true,
+     "seen": "unchanged"
+    },
+    {
+     "what": "access PUT walked 17 accounts, allow=d1a,d1b,ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-08",
+   "status": "PASS",
+   "seen": "server side; d4t edits D-4TAO=200 | converted to incident=201 | d4t deletes the other=200 | gone from list | t10a create 403=403 FORBIDDEN",
+   "checks": [
+    {
+     "what": "d4t edits D-4TAO",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "converted to incident",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "d4t deletes the other",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "gone from list",
+     "ok": true
+    },
+    {
+     "what": "t10a create 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-09",
+   "status": "PASS",
+   "seen": "server side: row flags only; buttons, filter kept and empty texts are screen checks; D-T7 row report only=ghi=false nhap=true | D-7TAO row full=ghi=true nhap=true | delete flag: D-T7 no, D-7TAO yes=false/true | detail flags=ghi=false nhap=true",
+   "checks": [
+    {
+     "what": "D-T7 row report only",
+     "ok": true,
+     "seen": "ghi=false nhap=true"
+    },
+    {
+     "what": "D-7TAO row full",
+     "ok": true,
+     "seen": "ghi=true nhap=true"
+    },
+    {
+     "what": "delete flag: D-T7 no, D-7TAO yes",
+     "ok": true,
+     "seen": "false/true"
+    },
+    {
+     "what": "detail flags",
+     "ok": true,
+     "seen": "ghi=false nhap=true"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-10",
+   "status": "PASS",
+   "seen": "refused=400 BAD_REQUEST",
+   "checks": [
+    {
+     "what": "refused",
+     "ok": true,
+     "seen": "400 BAD_REQUEST"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-11",
+   "status": "PASS",
+   "seen": "server side: merge and record move through the API; the record-move tool of step 4 is run by cli.cjs (not repeated here); set-up report by A=201 | merge=200 preview 200 | B sees 3=3 | old report still names A=Tổ thử A d7d6cccc | undo merge=200 | the 3 petitions are on A again=3",
+   "checks": [
+    {
+     "what": "set-up report by A",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "merge",
+     "ok": true,
+     "seen": "200 preview 200"
+    },
+    {
+     "what": "B sees 3",
+     "ok": true,
+     "seen": "3"
+    },
+    {
+     "what": "old report still names A",
+     "ok": true,
+     "seen": "Tổ thử A d7d6cccc"
+    },
+    {
+     "what": "undo merge",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "the 3 petitions are on A again",
+     "ok": true,
+     "seen": "3"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-12",
+   "status": "PASS",
+   "seen": "server side; d1b may not edit it, ql saves instead (precondition); saved=200 | three units unchanged=team_doi4_pc02/team_doi4_pc02/null | d4a still sees",
+   "checks": [
+    {
+     "what": "saved",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "three units unchanged",
+     "ok": true,
+     "seen": "team_doi4_pc02/team_doi4_pc02/null"
+    },
+    {
+     "what": "d4a still sees",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-13",
+   "status": "PASS",
+   "seen": "t7a sees before | ql sets Tổ 8=200 | t7a does not see | t8a sees",
+   "checks": [
+    {
+     "what": "t7a sees before",
+     "ok": true
+    },
+    {
+     "what": "ql sets Tổ 8",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7a does not see",
+     "ok": true
+    },
+    {
+     "what": "t8a sees",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-14",
+   "status": "PASS",
+   "seen": "server side; read TEAM_OWN + edit TEAM_CREATED -> 201; edit wider than read refused=400 AUTHZ_CHANGE_INVALID | refusal names the problem=400 AUTHZ_CHANGE_INVALID | read \"Đúng tổ\" + edit \"Đơn do đơn vị tạo\" (data of the scenario) refused=400 AUTHZ_CHANGE_INVALID | read \"Tổ mình và của mình\" + edit TEAM_CREATED saves=201",
+   "checks": [
+    {
+     "what": "edit wider than read refused",
+     "ok": true,
+     "seen": "400 AUTHZ_CHANGE_INVALID"
+    },
+    {
+     "what": "refusal names the problem",
+     "ok": true,
+     "seen": "400 AUTHZ_CHANGE_INVALID"
+    },
+    {
+     "what": "read \"Đúng tổ\" + edit \"Đơn do đơn vị tạo\" (data of the scenario) refused",
+     "ok": true,
+     "seen": "400 AUTHZ_CHANGE_INVALID"
+    },
+    {
+     "what": "read \"Tổ mình và của mình\" + edit TEAM_CREATED saves",
+     "ok": true,
+     "seen": "201"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-01",
+   "status": "PASS",
+   "seen": "server side; real clock (popup sentences and no-reload are screen checks); empty history first=200 | two saves 201=201 201 | 2 entries, newest first, line break kept=2 | entry has time, person, unit=Tổ công tác Số 7 | list column = latest and its time=2026-12-30T20:33:45.452Z",
+   "checks": [
+    {
+     "what": "empty history first",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "two saves 201",
+     "ok": true,
+     "seen": "201 201"
+    },
+    {
+     "what": "2 entries, newest first, line break kept",
+     "ok": true,
+     "seen": "2"
+    },
+    {
+     "what": "entry has time, person, unit",
+     "ok": true,
+     "seen": "Tổ công tác Số 7"
+    },
+    {
+     "what": "list column = latest and its time",
+     "ok": true,
+     "seen": "2026-12-30T20:33:45.452Z"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-02",
+   "status": "PASS",
+   "seen": "server side; empty -> 400=400 PETITION_RESULT_EMPTY | 3 spaces -> 400=400 PETITION_RESULT_EMPTY | 5000 chars -> 201=201 | 5001 chars -> 400=400 PETITION_RESULT_TOO_LONG | exactly 1 entry added=1",
+   "checks": [
+    {
+     "what": "empty -> 400",
+     "ok": true,
+     "seen": "400 PETITION_RESULT_EMPTY"
+    },
+    {
+     "what": "3 spaces -> 400",
+     "ok": true,
+     "seen": "400 PETITION_RESULT_EMPTY"
+    },
+    {
+     "what": "5000 chars -> 201",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "5001 chars -> 400",
+     "ok": true,
+     "seen": "400 PETITION_RESULT_TOO_LONG"
+    },
+    {
+     "what": "exactly 1 entry added",
+     "ok": true,
+     "seen": "1"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-03",
+   "status": "PASS",
+   "seen": "PUT entry not accepted=404 | PUT list not accepted=404 | PATCH entry not accepted=404 | PATCH list not accepted=404 | DELETE entry not accepted=404 | DELETE list not accepted=404 | database refuses UPDATE=PETITION_RESULT_APPEND_ONLY | database refuses DELETE=PETITION_RESULT_APPEND_ONLY | still 3 entries, same text=3",
+   "checks": [
+    {
+     "what": "PUT entry not accepted",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "PUT list not accepted",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "PATCH entry not accepted",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "PATCH list not accepted",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "DELETE entry not accepted",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "DELETE list not accepted",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "database refuses UPDATE",
+     "ok": true,
+     "seen": "PETITION_RESULT_APPEND_ONLY"
+    },
+    {
+     "what": "database refuses DELETE",
+     "ok": true,
+     "seen": "PETITION_RESULT_APPEND_ONLY"
+    },
+    {
+     "what": "still 3 entries, same text",
+     "ok": true,
+     "seen": "3"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-04",
+   "status": "PASS",
+   "seen": "two at once, two entries, different numbers=201/201 seq 1,2 | 5 same key: all accepted=201,201,201,201,201 | 1 row for the key, 3 in total=1/3 | column = entry with the highest number=3",
+   "checks": [
+    {
+     "what": "two at once, two entries, different numbers",
+     "ok": true,
+     "seen": "201/201 seq 1,2"
+    },
+    {
+     "what": "5 same key: all accepted",
+     "ok": true,
+     "seen": "201,201,201,201,201"
+    },
+    {
+     "what": "1 row for the key, 3 in total",
+     "ok": true,
+     "seen": "1/3"
+    },
+    {
+     "what": "column = entry with the highest number",
+     "ok": true,
+     "seen": "3"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-05",
+   "status": "PASS",
+   "seen": "server side; form edit adds one entry by d1b=200 4 | note only: still 4=4 | new petition with a result: 1 entry=1",
+   "checks": [
+    {
+     "what": "form edit adds one entry by d1b",
+     "ok": true,
+     "seen": "200 4"
+    },
+    {
+     "what": "note only: still 4",
+     "ok": true,
+     "seen": "4"
+    },
+    {
+     "what": "new petition with a result: 1 entry",
+     "ok": true,
+     "seen": "1"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-06",
+   "status": "PASS",
+   "seen": "server side; refused with its code=400 PETITION_RESULT_CANNOT_BE_CLEARED | petition unchanged",
+   "checks": [
+    {
+     "what": "refused with its code",
+     "ok": true,
+     "seen": "400 PETITION_RESULT_CANNOT_BE_CLEARED"
+    },
+    {
+     "what": "petition unchanged",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-07",
+   "status": "PASS",
+   "seen": "1 LEGACY entry without time=1 LEGACY | list time empty=null | every petition with a result has its entry, nothing cut=legacy 11634, missing 0, different 0",
+   "checks": [
+    {
+     "what": "1 LEGACY entry without time",
+     "ok": true,
+     "seen": "1 LEGACY"
+    },
+    {
+     "what": "list time empty",
+     "ok": true,
+     "seen": "null"
+    },
+    {
+     "what": "every petition with a result has its entry, nothing cut",
+     "ok": true,
+     "seen": "legacy 11634, missing 0, different 0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-08",
+   "status": "PASS",
+   "seen": "server side of step 2 only; network loss, close confirmation and session expiry are screen checks; after the move: refused, nothing added=200 403 PETITION_RESULT_FORBIDDEN",
+   "checks": [
+    {
+     "what": "after the move: refused, nothing added",
+     "ok": true,
+     "seen": "200 403 PETITION_RESULT_FORBIDDEN"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-09",
+   "status": "PASS",
+   "seen": "set-up file by d1b=201 | t7a uploads a result file=201 | name keeps its accents=Biên bản làm việc.pdf | download equals the file=200 | other type 403=403 FORBIDDEN | t7a deletes d1b's file 403=403 | t7a deletes own=200 | t7b deletes t7a's file 403=403 | t7b gets no remove flag=false,false | access POST walked 17 accounts, allow=t7a,t7b,t7t,d1a,d1b,ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "set-up file by d1b",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "t7a uploads a result file",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "name keeps its accents",
+     "ok": true,
+     "seen": "Biên bản làm việc.pdf"
+    },
+    {
+     "what": "download equals the file",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "other type 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "t7a deletes d1b's file 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "t7a deletes own",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t7b deletes t7a's file 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "t7b gets no remove flag",
+     "ok": true,
+     "seen": "false,false"
+    },
+    {
+     "what": "access POST walked 17 accounts, allow=t7a,t7b,t7t,d1a,d1b,ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-10",
+   "status": "PASS",
+   "seen": "server side; cp gets Xem Tổ 7=201 | cp reads, no write flags=ghi=false nhap=false | POST 403, nothing added=403 PETITION_RESULT_FORBIDDEN | access POST walked 17 accounts, allow=t7a,t7b,t7t,d1a,d1b,ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "cp gets Xem Tổ 7",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "cp reads, no write flags",
+     "ok": true,
+     "seen": "ghi=false nhap=false"
+    },
+    {
+     "what": "POST 403, nothing added",
+     "ok": true,
+     "seen": "403 PETITION_RESULT_FORBIDDEN"
+    },
+    {
+     "what": "access POST walked 17 accounts, allow=t7a,t7b,t7t,d1a,d1b,ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-11",
+   "status": "PASS",
+   "seen": "server side; p95 of 20 calls <= 1000 ms=7 ms | first page 20 rows=20 | 200 entries, no repeat, none missing=200 in 10 pages",
+   "checks": [
+    {
+     "what": "p95 of 20 calls <= 1000 ms",
+     "ok": true,
+     "seen": "7 ms"
+    },
+    {
+     "what": "first page 20 rows",
+     "ok": true,
+     "seen": "20"
+    },
+    {
+     "what": "200 entries, no repeat, none missing",
+     "ok": true,
+     "seen": "200 in 10 pages"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-12",
+   "status": "PASS",
+   "seen": "set-up delete and convert=200 201 | deleted petition: not found, nothing added=404 PETITION_NOT_FOUND | converted petition: saved=201",
+   "checks": [
+    {
+     "what": "set-up delete and convert",
+     "ok": true,
+     "seen": "200 201"
+    },
+    {
+     "what": "deleted petition: not found, nothing added",
+     "ok": true,
+     "seen": "404 PETITION_NOT_FOUND"
+    },
+    {
+     "what": "converted petition: saved",
+     "ok": true,
+     "seen": "201"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-13",
+   "status": "PASS",
+   "seen": "server side; stale form refused=201 409 CONFLICT | report intact",
+   "checks": [
+    {
+     "what": "stale form refused",
+     "ok": true,
+     "seen": "201 409 CONFLICT"
+    },
+    {
+     "what": "report intact",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-14",
+   "status": "PASS",
+   "seen": "old-system records given to the commit API (the Mongo reader needs the live old system); copying a petition on the form is a screen check; commit answered 201 created 0 errors []; tool runs=201 {\"created\":{\"petitions\":0,\"incidents\":0,\"cases\":0,\"guidance\":0,\"exchanges\":0,\"proposals\":0,\"lawyers\":0},\"skipped\":0,\"errors\":0,\"report\":{\"totalRecords\":3,\"willCreatePetitions\":3,\"willCreateIncidents\":0,\"willCreateCas | petitions 1 and 3 unchanged=1 entries | petition 2: exactly one more entry, source IMPORT=IMPORT,LEGACY",
+   "checks": [
+    {
+     "what": "tool runs",
+     "ok": true,
+     "seen": "201 {\"created\":{\"petitions\":0,\"incidents\":0,\"cases\":0,\"guidance\":0,\"exchanges\":0,\"proposals\":0,\"lawyers\":0},\"skipped\":0,\"errors\":0,\"report\":{\"totalRecords\":3,\"willCreatePetitions\":3,\"willCreateIncidents\":0,\"willCreateCas"
+    },
+    {
+     "what": "petitions 1 and 3 unchanged",
+     "ok": true,
+     "seen": "1 entries"
+    },
+    {
+     "what": "petition 2: exactly one more entry, source IMPORT",
+     "ok": true,
+     "seen": "IMPORT,LEGACY"
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-01",
+   "status": "PASS",
+   "seen": "server side: the value behind the column (its place and hiding it are screen checks); reported row has the time, unreported has none",
+   "checks": [
+    {
+     "what": "reported row has the time, unreported has none",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-02",
+   "status": "PASS",
+   "seen": "server side; ascending, empty last=0,1,2,3 | descending, empty last=2,1,0,3 | whole database: first page holds no empty time=200",
+   "checks": [
+    {
+     "what": "ascending, empty last",
+     "ok": true,
+     "seen": "0,1,2,3"
+    },
+    {
+     "what": "descending, empty last",
+     "ok": true,
+     "seen": "2,1,0,3"
+    },
+    {
+     "what": "whole database: first page holds no empty time",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-03",
+   "status": "PASS",
+   "seen": "server side; 01/01/2027 -> 00:30 and 23:59=1,2 | 31/12/2026 -> one=0",
+   "checks": [
+    {
+     "what": "01/01/2027 -> 00:30 and 23:59",
+     "ok": true,
+     "seen": "1,2"
+    },
+    {
+     "what": "31/12/2026 -> one",
+     "ok": true,
+     "seen": "0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-04",
+   "status": "PASS",
+   "seen": "server side; column right after the result column=200 after \"Kết quả xử lý, giải quyết khác\" | as many rows as the list=29/29 | times equal the screen values=01/01/2027 00:30, 01/01/2027 00:30, 01/01/2027 00:30 vs 01/01/2027 00:30, 01/01/2027 00:30, 01/01/2027 00:30",
+   "checks": [
+    {
+     "what": "column right after the result column",
+     "ok": true,
+     "seen": "200 after \"Kết quả xử lý, giải quyết khác\""
+    },
+    {
+     "what": "as many rows as the list",
+     "ok": true,
+     "seen": "29/29"
+    },
+    {
+     "what": "times equal the screen values",
+     "ok": true,
+     "seen": "01/01/2027 00:30, 01/01/2027 00:30, 01/01/2027 00:30 vs 01/01/2027 00:30, 01/01/2027 00:30, 01/01/2027 00:30"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-01",
+   "status": "PASS",
+   "seen": "server side (toast and buttons are screen checks); cp sees neither before | saved=200 | cp sees D-G4 and D-4TAO within 5 s | no edit, no report=-/- | no edit, no report=-/-",
+   "checks": [
+    {
+     "what": "cp sees neither before",
+     "ok": true
+    },
+    {
+     "what": "saved",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "cp sees D-G4 and D-4TAO within 5 s",
+     "ok": true
+    },
+    {
+     "what": "no edit, no report",
+     "ok": true,
+     "seen": "-/-"
+    },
+    {
+     "what": "no edit, no report",
+     "ok": true,
+     "seen": "-/-"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-02",
+   "status": "PASS",
+   "seen": "server side; cp: report ok, edit given 403, edit unit-made ok=201,403,200 | d4a identical=201,403,200 | same flags as d4a=-/nhap ghi/nhap | access POST walked 17 accounts, allow=cp,d4a,d4t,d1a,d1b,ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "cp: report ok, edit given 403, edit unit-made ok",
+     "ok": true,
+     "seen": "201,403,200"
+    },
+    {
+     "what": "d4a identical",
+     "ok": true,
+     "seen": "201,403,200"
+    },
+    {
+     "what": "same flags as d4a",
+     "ok": true,
+     "seen": "-/nhap ghi/nhap"
+    },
+    {
+     "what": "access POST walked 17 accounts, allow=cp,d4a,d4t,d1a,d1b,ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-03",
+   "status": "PASS",
+   "seen": "before: nothing=0+0 | view: sees 2 incidents + 1 case, edit 403=2+1 | update: edits as d4a=cp 200,200 d4a 200,200 | view Đội 1: incident without a team not seen",
+   "checks": [
+    {
+     "what": "before: nothing",
+     "ok": true,
+     "seen": "0+0"
+    },
+    {
+     "what": "view: sees 2 incidents + 1 case, edit 403",
+     "ok": true,
+     "seen": "2+1"
+    },
+    {
+     "what": "update: edits as d4a",
+     "ok": true,
+     "seen": "cp 200,200 d4a 200,200"
+    },
+    {
+     "what": "view Đội 1: incident without a team not seen",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-04",
+   "status": "PASS",
+   "seen": "server side; lists every active unit but cp's own (26), incl. Đội 1, 7, 8, 9=26 listed | no own unit, ward, root or stopped unit listed=none | Đội 3 shown as own unit=Đội 3 (TT) | Đội 3: 400 on both APIs=400/400 | ward: 400 on both APIs=400/400 | root: 400 on both APIs=400/400 | stopped: 400 on both APIs=400/400 | rights unchanged=none",
+   "checks": [
+    {
+     "what": "lists every active unit but cp's own (26), incl. Đội 1, 7, 8, 9",
+     "ok": true,
+     "seen": "26 listed"
+    },
+    {
+     "what": "no own unit, ward, root or stopped unit listed",
+     "ok": true,
+     "seen": "none"
+    },
+    {
+     "what": "Đội 3 shown as own unit",
+     "ok": true,
+     "seen": "Đội 3 (TT)"
+    },
+    {
+     "what": "Đội 3: 400 on both APIs",
+     "ok": true,
+     "seen": "400/400"
+    },
+    {
+     "what": "ward: 400 on both APIs",
+     "ok": true,
+     "seen": "400/400"
+    },
+    {
+     "what": "root: 400 on both APIs",
+     "ok": true,
+     "seen": "400/400"
+    },
+    {
+     "what": "stopped: 400 on both APIs",
+     "ok": true,
+     "seen": "400/400"
+    },
+    {
+     "what": "rights unchanged",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-05",
+   "status": "PASS",
+   "seen": "server side: all units at once and the two-column rule (select-all, search and keyboard are screen checks); all units in both columns=200 26/26 of 26 | Đội 4 removed: count drops by one=25/25 | update without view: view implied (or refused)=200 view 1 update 1",
+   "checks": [
+    {
+     "what": "all units in both columns",
+     "ok": true,
+     "seen": "200 26/26 of 26"
+    },
+    {
+     "what": "Đội 4 removed: count drops by one",
+     "ok": true,
+     "seen": "25/25"
+    },
+    {
+     "what": "update without view: view implied (or refused)",
+     "ok": true,
+     "seen": "200 view 1 update 1"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-06",
+   "status": "PASS",
+   "seen": "server side; cleared: back to the starting count=848 -> 34685 -> 848 | no grant row left=0",
+   "checks": [
+    {
+     "what": "cleared: back to the starting count",
+     "ok": true,
+     "seen": "848 -> 34685 -> 848"
+    },
+    {
+     "what": "no grant row left",
+     "ok": true,
+     "seen": "0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-07",
+   "status": "PASS",
+   "seen": "server side; second admin refused (409), Đội 4 stays=200/409 DATA_ACCESS_CONFLICT | after a row-by-row save: 409 too, Đội 4 stays=201/409 DATA_ACCESS_CONFLICT",
+   "checks": [
+    {
+     "what": "second admin refused (409), Đội 4 stays",
+     "ok": true,
+     "seen": "200/409 DATA_ACCESS_CONFLICT"
+    },
+    {
+     "what": "after a row-by-row save: 409 too, Đội 4 stays",
+     "ok": true,
+     "seen": "201/409 DATA_ACCESS_CONFLICT"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-08",
+   "status": "PASS",
+   "seen": "server side (no button for non-admins and the sentence are screen checks); access GET walked 17 accounts, allow=ql,ql2=as listed | cp save 403=403 | d4t save 403=403 | d1a save 403=403 | an ADMIN is flagged=true | granting to an ADMIN refused=400 DATA_ACCESS_ADMIN_TARGET",
+   "checks": [
+    {
+     "what": "access GET walked 17 accounts, allow=ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    },
+    {
+     "what": "cp save 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "d4t save 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "d1a save 403",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "an ADMIN is flagged",
+     "ok": true,
+     "seen": "true"
+    },
+    {
+     "what": "granting to an ADMIN refused",
+     "ok": true,
+     "seen": "400 DATA_ACCESS_ADMIN_TARGET"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-09",
+   "status": "PASS",
+   "seen": "cp sees the 2 petitions | unit stopped=200 | cp no longer sees them",
+   "checks": [
+    {
+     "what": "cp sees the 2 petitions",
+     "ok": true
+    },
+    {
+     "what": "unit stopped",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "cp no longer sees them",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-01",
+   "status": "PASS",
+   "seen": "server side; draft without the four fields saved | chief values kept=200  | submits=200 ",
+   "checks": [
+    {
+     "what": "draft without the four fields saved",
+     "ok": true
+    },
+    {
+     "what": "chief values kept",
+     "ok": true,
+     "seen": "200 "
+    },
+    {
+     "what": "submits",
+     "ok": true,
+     "seen": "200 "
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-02",
+   "status": "PASS",
+   "seen": "server side; accept 0903.123.456=200  | accept 028 3838 1234=200  | accept +84903123456=200  | accept 12345678=200  | accept 123456789012345=200  | refuse abc 400 naming the field=400 WARD_PHONE_INVALID [{\"field\":\"wardChiefPhone\"}] | refuse 1234567 400 naming the field=400 WARD_PHONE_INVALID [{\"field\":\"wardChiefPhone\"}] | refuse 1234567890123456 400 naming the field=400 WARD_PHONE_INVALID [{\"field\":\"wardChiefPhone\"}] | stored value unchanged",
+   "checks": [
+    {
+     "what": "accept 0903.123.456",
+     "ok": true,
+     "seen": "200 "
+    },
+    {
+     "what": "accept 028 3838 1234",
+     "ok": true,
+     "seen": "200 "
+    },
+    {
+     "what": "accept +84903123456",
+     "ok": true,
+     "seen": "200 "
+    },
+    {
+     "what": "accept 12345678",
+     "ok": true,
+     "seen": "200 "
+    },
+    {
+     "what": "accept 123456789012345",
+     "ok": true,
+     "seen": "200 "
+    },
+    {
+     "what": "refuse abc 400 naming the field",
+     "ok": true,
+     "seen": "400 WARD_PHONE_INVALID [{\"field\":\"wardChiefPhone\"}]"
+    },
+    {
+     "what": "refuse 1234567 400 naming the field",
+     "ok": true,
+     "seen": "400 WARD_PHONE_INVALID [{\"field\":\"wardChiefPhone\"}]"
+    },
+    {
+     "what": "refuse 1234567890123456 400 naming the field",
+     "ok": true,
+     "seen": "400 WARD_PHONE_INVALID [{\"field\":\"wardChiefPhone\"}]"
+    },
+    {
+     "what": "stored value unchanged",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-03",
+   "status": "PASS",
+   "seen": "server side; ph updates; detail says who, when, which field=200  wardOfficerName | other values kept | td edits a phone, ph clears a field=200/200 | ph2 refused=404 | decision, slip, deadline, state unchanged | access PATCH walked 17 accounts, allow=ph,td,ql,ql2=as listed",
+   "checks": [
+    {
+     "what": "ph updates; detail says who, when, which field",
+     "ok": true,
+     "seen": "200  wardOfficerName"
+    },
+    {
+     "what": "other values kept",
+     "ok": true
+    },
+    {
+     "what": "td edits a phone, ph clears a field",
+     "ok": true,
+     "seen": "200/200"
+    },
+    {
+     "what": "ph2 refused",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "decision, slip, deadline, state unchanged",
+     "ok": true
+    },
+    {
+     "what": "access PATCH walked 17 accounts, allow=ph,td,ql,ql2",
+     "ok": true,
+     "seen": "as listed"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-04",
+   "status": "PASS",
+   "seen": "server side (locked button with reason is a screen check; the flag behind it is checked); detail flags: blocked, not editable=blocked=true edit=false | refused=409 WARD_CONTACTS_SUBMITTED [] | value unchanged",
+   "checks": [
+    {
+     "what": "detail flags: blocked, not editable",
+     "ok": true,
+     "seen": "blocked=true edit=false"
+    },
+    {
+     "what": "refused",
+     "ok": true,
+     "seen": "409 WARD_CONTACTS_SUBMITTED []"
+    },
+    {
+     "what": "value unchanged",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-05",
+   "status": "PASS",
+   "seen": "server side (labels and the call link are screen checks); detail shows the four values | the two submissions keep the old and the new contact=2 rounds, values 0903123456,0999888777 | export: 4 values as on screen, leading 0 kept=200, row found",
+   "checks": [
+    {
+     "what": "detail shows the four values",
+     "ok": true
+    },
+    {
+     "what": "the two submissions keep the old and the new contact",
+     "ok": true,
+     "seen": "2 rounds, values 0903123456,0999888777"
+    },
+    {
+     "what": "export: 4 values as on screen, leading 0 kept",
+     "ok": true,
+     "seen": "200, row found"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-06",
+   "status": "PASS",
+   "seen": "server side; first saves, second 409=200 409 WARD_ASSIGNMENT_CHANGED [{\"updatedAt\":\"2026-12-30T20:35:29.685Z\"}] | first value stays",
+   "checks": [
+    {
+     "what": "first saves, second 409",
+     "ok": true,
+     "seen": "200 409 WARD_ASSIGNMENT_CHANGED [{\"updatedAt\":\"2026-12-30T20:35:29.685Z\"}]"
+    },
+    {
+     "what": "first value stays",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-07-01",
+   "status": "PASS",
+   "seen": "report result=201 {\"PETITION_RESULT_ADDED\":1} | result changed in form: 1 edit + 1 result=200 {\"PETITION_RESULT_ADDED\":1,\"PETITION_UPDATED\":1} | note only: 1 edit, 0 result=200 {\"PETITION_UPDATED\":1} | unit change=200 {\"PETITION_UPDATED\":1,\"PETITION_PROCESSING_UNIT_CHANGED\":1} | unit change names old and new=team_ct07_pc02 -> team_ct08_pc02 | save data access=200 {\"USER_DATA_ACCESS_SAVED\":1} | data access: exactly 1 audit row=USER_DATA_ACCESS_SAVED | ward contacts=200 {\"WARD_CONTACTS_UPDATED\":1} | each tool batch of this database has 1 audit row=UNIT_ACCOUNTS:1,PROCESSING_UNIT_LINK:1 | audit holds no result text, phone or password={\"result\":0,\"phone\":0,\"password\":0}",
+   "checks": [
+    {
+     "what": "report result",
+     "ok": true,
+     "seen": "201 {\"PETITION_RESULT_ADDED\":1}"
+    },
+    {
+     "what": "result changed in form: 1 edit + 1 result",
+     "ok": true,
+     "seen": "200 {\"PETITION_RESULT_ADDED\":1,\"PETITION_UPDATED\":1}"
+    },
+    {
+     "what": "note only: 1 edit, 0 result",
+     "ok": true,
+     "seen": "200 {\"PETITION_UPDATED\":1}"
+    },
+    {
+     "what": "unit change",
+     "ok": true,
+     "seen": "200 {\"PETITION_UPDATED\":1,\"PETITION_PROCESSING_UNIT_CHANGED\":1}"
+    },
+    {
+     "what": "unit change names old and new",
+     "ok": true,
+     "seen": "team_ct07_pc02 -> team_ct08_pc02"
+    },
+    {
+     "what": "save data access",
+     "ok": true,
+     "seen": "200 {\"USER_DATA_ACCESS_SAVED\":1}"
+    },
+    {
+     "what": "data access: exactly 1 audit row",
+     "ok": true,
+     "seen": "USER_DATA_ACCESS_SAVED"
+    },
+    {
+     "what": "ward contacts",
+     "ok": true,
+     "seen": "200 {\"WARD_CONTACTS_UPDATED\":1}"
+    },
+    {
+     "what": "each tool batch of this database has 1 audit row",
+     "ok": true,
+     "seen": "UNIT_ACCOUNTS:1,PROCESSING_UNIT_LINK:1"
+    },
+    {
+     "what": "audit holds no result text, phone or password",
+     "ok": true,
+     "seen": "{\"result\":0,\"phone\":0,\"password\":0}"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-01",
+   "status": "PASS",
+   "seen": "d1b creates, edits, reads back=200 | t1a creates, edits, reads back=200 | t3a creates, edits, reads back=200 | set view-only | view-only: reads | view-only: add and edit 403=403/403",
+   "checks": [
+    {
+     "what": "d1b creates, edits, reads back",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t1a creates, edits, reads back",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "t3a creates, edits, reads back",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "set view-only",
+     "ok": true
+    },
+    {
+     "what": "view-only: reads",
+     "ok": true
+    },
+    {
+     "what": "view-only: add and edit 403",
+     "ok": true,
+     "seen": "403/403"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-02",
+   "status": "PASS",
+   "seen": "list total = database=51737/51737 (with a received date 51737) | ql edits D-T7=200 | ql edits D-TRONG=200",
+   "checks": [
+    {
+     "what": "list total = database",
+     "ok": true,
+     "seen": "51737/51737 (with a received date 51737)"
+    },
+    {
+     "what": "ql edits D-T7",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "ql edits D-TRONG",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-03",
+   "status": "PASS",
+   "seen": "incidents: sees Tổ 7 only=true/false | incidents: edits own=200 | incidents: Tổ 8 refused=403 | cases: sees Tổ 7 only=true/false | cases: edits own=200 | cases: Tổ 8 refused=403",
+   "checks": [
+    {
+     "what": "incidents: sees Tổ 7 only",
+     "ok": true,
+     "seen": "true/false"
+    },
+    {
+     "what": "incidents: edits own",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "incidents: Tổ 8 refused",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "cases: sees Tổ 7 only",
+     "ok": true,
+     "seen": "true/false"
+    },
+    {
+     "what": "cases: edits own",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "cases: Tổ 8 refused",
+     "ok": true,
+     "seen": "403"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-05",
+   "status": "PASS",
+   "seen": "second replaces first=200 200 | clearing works=200",
+   "checks": [
+    {
+     "what": "second replaces first",
+     "ok": true,
+     "seen": "200 200"
+    },
+    {
+     "what": "clearing works",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-06",
+   "status": "PASS",
+   "seen": "slip compared with a twin request that has the four contacts (no slip of the old build holds the same data); draft, submit, approve, slip without the four fields | slip has content=1290 | same text apart from numbers; no contact printed=equal",
+   "checks": [
+    {
+     "what": "draft, submit, approve, slip without the four fields",
+     "ok": true
+    },
+    {
+     "what": "slip has content",
+     "ok": true,
+     "seen": "1290"
+    },
+    {
+     "what": "same text apart from numbers; no contact printed",
+     "ok": true,
+     "seen": "equal"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-07",
+   "status": "PASS",
+   "seen": "set-up: the fields the proposal slip asks for=200 | unit text and latest result printed=201 | PHIEU_DE_XUAT prints the unit=201",
+   "checks": [
+    {
+     "what": "set-up: the fields the proposal slip asks for",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "unit text and latest result printed",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "PHIEU_DE_XUAT prints the unit",
+     "ok": true,
+     "seen": "201"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-08",
+   "status": "PASS",
+   "seen": "grant=201 | listed | cp sees it now, not before=before false | revoked: gone again=200",
+   "checks": [
+    {
+     "what": "grant",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "listed",
+     "ok": true
+    },
+    {
+     "what": "cp sees it now, not before",
+     "ok": true,
+     "seen": "before false"
+    },
+    {
+     "what": "revoked: gone again",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-09",
+   "status": "PASS",
+   "seen": "t8a opens=200 | edit and report 403=403/403",
+   "checks": [
+    {
+     "what": "t8a opens",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "edit and report 403",
+     "ok": true,
+     "seen": "403/403"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-10",
+   "status": "PASS",
+   "seen": "d1b and d1a upload=201 201 | d1b downloads (identical) and deletes own=200/200 | d1b downloads (identical) and deletes the other person’s=200/200",
+   "checks": [
+    {
+     "what": "d1b and d1a upload",
+     "ok": true,
+     "seen": "201 201"
+    },
+    {
+     "what": "d1b downloads (identical) and deletes own",
+     "ok": true,
+     "seen": "200/200"
+    },
+    {
+     "what": "d1b downloads (identical) and deletes the other person’s",
+     "ok": true,
+     "seen": "200/200"
+    }
+   ]
+  }
+ ]
+}

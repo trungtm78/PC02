@@ -1,0 +1,548 @@
+{
+ "at": "2026-12-30T20:24:51.232Z",
+ "count": {
+  "PASS": 19
+ },
+ "results": [
+  {
+   "id": "DVX-02-07",
+   "status": "PASS",
+   "seen": "LEGACY entries without time = petitions with a result, nothing cut=11568/11568, different 0",
+   "checks": [
+    {
+     "what": "LEGACY entries without time = petitions with a result, nothing cut",
+     "ok": true,
+     "seen": "11568/11568, different 0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-15",
+   "status": "PASS",
+   "seen": "old code edits A, B and creates C=200 200 201 | new code reports on A before reconciling=201 | A keeps old then new=Bản cũ ghi A|Bản mới ghi A | B gets its entry, C its creating unit={\"entries_added\":1,\"creators_set\":1} | second run adds nothing={\"entries_added\":0,\"creators_set\":0} | column differs from the latest entry nowhere=0",
+   "checks": [
+    {
+     "what": "old code edits A, B and creates C",
+     "ok": true,
+     "seen": "200 200 201"
+    },
+    {
+     "what": "new code reports on A before reconciling",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "A keeps old then new",
+     "ok": true,
+     "seen": "Bản cũ ghi A|Bản mới ghi A"
+    },
+    {
+     "what": "B gets its entry, C its creating unit",
+     "ok": true,
+     "seen": "{\"entries_added\":1,\"creators_set\":1}"
+    },
+    {
+     "what": "second run adds nothing",
+     "ok": true,
+     "seen": "{\"entries_added\":0,\"creators_set\":0}"
+    },
+    {
+     "what": "column differs from the latest entry nowhere",
+     "ok": true,
+     "seen": "0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-01",
+   "status": "PASS",
+   "seen": "dry run=exit 0, to link 33471 | per-unit counts with seen before → after=22 | 20 sample rows=20 | list of names not recognised | number of people affected printed (AC-36 \"ảnh hưởng theo nhóm người\")=23 lines with a count of people | nothing changed",
+   "checks": [
+    {
+     "what": "dry run",
+     "ok": true,
+     "seen": "exit 0, to link 33471"
+    },
+    {
+     "what": "per-unit counts with seen before → after",
+     "ok": true,
+     "seen": "22"
+    },
+    {
+     "what": "20 sample rows",
+     "ok": true,
+     "seen": "20"
+    },
+    {
+     "what": "list of names not recognised",
+     "ok": true
+    },
+    {
+     "what": "number of people affected printed (AC-36 \"ảnh hưởng theo nhóm người\")",
+     "ok": true,
+     "seen": "23 lines with a count of people"
+    },
+    {
+     "what": "nothing changed",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-02",
+   "status": "PASS",
+   "seen": "wrong confirm number refused, nothing written=exit 1 DỪNG: số xác nhận 33472 khác số sẽ ghi 33471: đọc lại bản chạy thử. | real run: batch id, as many rows as the dry run=exit 0 ĐÃ NỐI 33471 đơn.  | \"BCH Đội 4\" linked=team_doi4_pc02 | \"Tổ Công tác số 5\" linked=team_ct05_pc02 | \"Cơ sở 1 - PC02 Công an TP. HCM\" linked=team_cs1_pc02 | \"PC02 Cơ sở 2 (Vũng Tàu)\" linked=team_cs2_pc02 | \"Đội 3, Thanh Tra PC02 (UATDV)\" not linked, listed=null | \"Lưu đơn (tổ 2 Đội 1)\" not linked, listed=null | \"Tổ hình sự khu vực 3\" not linked, listed=null | run again: 0 rows=0 | one audit row for the batch (AC-52)=1",
+   "checks": [
+    {
+     "what": "wrong confirm number refused, nothing written",
+     "ok": true,
+     "seen": "exit 1 DỪNG: số xác nhận 33472 khác số sẽ ghi 33471: đọc lại bản chạy thử."
+    },
+    {
+     "what": "real run: batch id, as many rows as the dry run",
+     "ok": true,
+     "seen": "exit 0 ĐÃ NỐI 33471 đơn. "
+    },
+    {
+     "what": "\"BCH Đội 4\" linked",
+     "ok": true,
+     "seen": "team_doi4_pc02"
+    },
+    {
+     "what": "\"Tổ Công tác số 5\" linked",
+     "ok": true,
+     "seen": "team_ct05_pc02"
+    },
+    {
+     "what": "\"Cơ sở 1 - PC02 Công an TP. HCM\" linked",
+     "ok": true,
+     "seen": "team_cs1_pc02"
+    },
+    {
+     "what": "\"PC02 Cơ sở 2 (Vũng Tàu)\" linked",
+     "ok": true,
+     "seen": "team_cs2_pc02"
+    },
+    {
+     "what": "\"Đội 3, Thanh Tra PC02 (UATDV)\" not linked, listed",
+     "ok": true,
+     "seen": "null"
+    },
+    {
+     "what": "\"Lưu đơn (tổ 2 Đội 1)\" not linked, listed",
+     "ok": true,
+     "seen": "null"
+    },
+    {
+     "what": "\"Tổ hình sự khu vực 3\" not linked, listed",
+     "ok": true,
+     "seen": "null"
+    },
+    {
+     "what": "run again: 0 rows",
+     "ok": true,
+     "seen": "0"
+    },
+    {
+     "what": "one audit row for the batch (AC-52)",
+     "ok": true,
+     "seen": "1"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-03",
+   "status": "PASS",
+   "seen": "undo: the hand-changed petition skipped and named=exit 0 ĐÃ HOÀN TÁC lô cmyakpcs20000g8m73c6jhwq1: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>. | every other petition back to its value | second undo says it was undone, changes nothing=exit 1 DỪNG: lô cmyakpcs20000g8m73c6jhwq1 đã hoàn tác rồi.",
+   "checks": [
+    {
+     "what": "undo: the hand-changed petition skipped and named",
+     "ok": true,
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyakpcs20000g8m73c6jhwq1: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>."
+    },
+    {
+     "what": "every other petition back to its value",
+     "ok": true
+    },
+    {
+     "what": "second undo says it was undone, changes nothing",
+     "ok": true,
+     "seen": "exit 1 DỪNG: lô cmyakpcs20000g8m73c6jhwq1 đã hoàn tác rồi."
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-04",
+   "status": "PASS",
+   "seen": "migration succeeds=exit 0 | entered by Tổ 2 – Đội 1 → that unit=team_doi1_to2_pc02 | root team / two units → empty",
+   "checks": [
+    {
+     "what": "migration succeeds",
+     "ok": true,
+     "seen": "exit 0"
+    },
+    {
+     "what": "entered by Tổ 2 – Đội 1 → that unit",
+     "ok": true,
+     "seen": "team_doi1_to2_pc02"
+    },
+    {
+     "what": "root team / two units → empty",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-05",
+   "status": "PASS",
+   "seen": "cs1.canbo is locked by the set-up of DVX-05-13: listed, not renamed; its name is checked after unlocking, in DVX-05-10; dry run: reuse 34, create 34=Tài khoản: dùng lại 34, tạo mới 34, tổng 68. | real run=exit 0 ĐÃ GHI: tạo 34, cập nhật 35 tài khoản.  | 68 standard accounts=68 | each unit: 4 accounts, 1 leader, names as BR-18 (no \"(TT)\")=all 17 | second run: creates none, changes no password, keeps first files=exit 0 Mọi thứ đã đúng: không có gì để ghi.",
+   "checks": [
+    {
+     "what": "dry run: reuse 34, create 34",
+     "ok": true,
+     "seen": "Tài khoản: dùng lại 34, tạo mới 34, tổng 68."
+    },
+    {
+     "what": "real run",
+     "ok": true,
+     "seen": "exit 0 ĐÃ GHI: tạo 34, cập nhật 35 tài khoản. "
+    },
+    {
+     "what": "68 standard accounts",
+     "ok": true,
+     "seen": "68"
+    },
+    {
+     "what": "each unit: 4 accounts, 1 leader, names as BR-18 (no \"(TT)\")",
+     "ok": true,
+     "seen": "all 17"
+    },
+    {
+     "what": "second run: creates none, changes no password, keeps first files",
+     "ok": true,
+     "seen": "exit 0 Mọi thứ đã đúng: không có gì để ghi."
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-06",
+   "status": "PASS",
+   "seen": "server side: login and forced change through the API (the browser screen is not judged); all 66 rows with a password log in and must change it=all | rows that keep their password carry none | doi2.truong changes, gets in, old password dead=200/200/401 | cs1.truong changes, gets in, old password dead=200/200/401 | tct1.truong changes, gets in, old password dead=200/200/401",
+   "checks": [
+    {
+     "what": "all 66 rows with a password log in and must change it",
+     "ok": true,
+     "seen": "all"
+    },
+    {
+     "what": "rows that keep their password carry none",
+     "ok": true
+    },
+    {
+     "what": "doi2.truong changes, gets in, old password dead",
+     "ok": true,
+     "seen": "200/200/401"
+    },
+    {
+     "what": "cs1.truong changes, gets in, old password dead",
+     "ok": true,
+     "seen": "200/200/401"
+    },
+    {
+     "what": "tct1.truong changes, gets in, old password dead",
+     "ok": true,
+     "seen": "200/200/401"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-07",
+   "status": "PASS",
+   "seen": "18 files; 6 columns each=18 | overview 68 rows=68 | 17 unit files, 4 rows of their unit only | folder inside the repository refused while there is work to do, database unchanged=exit 1 DỪNG: Tệp mật khẩu không được nằm trong kho mã (C:\\PC02\\pc02-case-management)., 0 written",
+   "checks": [
+    {
+     "what": "18 files; 6 columns each",
+     "ok": true,
+     "seen": "18"
+    },
+    {
+     "what": "overview 68 rows",
+     "ok": true,
+     "seen": "68"
+    },
+    {
+     "what": "17 unit files, 4 rows of their unit only",
+     "ok": true
+    },
+    {
+     "what": "folder inside the repository refused while there is work to do, database unchanged",
+     "ok": true,
+     "seen": "exit 1 DỪNG: Tệp mật khẩu không được nằm trong kho mã (C:\\PC02\\pc02-case-management)., 0 written"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-08",
+   "status": "PASS",
+   "seen": "passwords issued=66 | none on the command screen | none in any table | none in the repository tree=git grep exit 1",
+   "checks": [
+    {
+     "what": "passwords issued",
+     "ok": true,
+     "seen": "66"
+    },
+    {
+     "what": "none on the command screen",
+     "ok": true
+    },
+    {
+     "what": "none in any table",
+     "ok": true
+    },
+    {
+     "what": "none in the repository tree",
+     "ok": true,
+     "seen": "git grep exit 1"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-09",
+   "status": "PASS",
+   "seen": "server side; run after both tools; no dispatcher flag left in the 17 units=0 | Tổ 10 keeps its own locks=3 | doi4 sees only its unit's petitions=7463/7463 | doi5 sees only its unit's petitions=690/690 | t10a opens and reports=200/201 | t10a create 403=403 FORBIDDEN",
+   "checks": [
+    {
+     "what": "no dispatcher flag left in the 17 units",
+     "ok": true,
+     "seen": "0"
+    },
+    {
+     "what": "Tổ 10 keeps its own locks",
+     "ok": true,
+     "seen": "3"
+    },
+    {
+     "what": "doi4 sees only its unit's petitions",
+     "ok": true,
+     "seen": "7463/7463"
+    },
+    {
+     "what": "doi5 sees only its unit's petitions",
+     "ok": true,
+     "seen": "690/690"
+    },
+    {
+     "what": "t10a opens and reports",
+     "ok": true,
+     "seen": "200/201"
+    },
+    {
+     "what": "t10a create 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-10",
+   "status": "PASS",
+   "seen": "undo runs and warns about passwords=exit 0 ĐÃ HOÀN TÁC lô cmyakm8tp00120cm7wmltueyn: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | 34 new accounts locked=34, active 0 | names, flags as before=identical | permission templates as before | set-up: account tool runs again for what follows=exit 0 ĐÃ GHI: tạo 0, cập nhật 70 tài khoản.  | BR-18 name of cs1.canbo once unlocked=Tổng hợp Cơ sở 1 (1)",
+   "checks": [
+    {
+     "what": "undo runs and warns about passwords",
+     "ok": true,
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyakm8tp00120cm7wmltueyn: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
+    },
+    {
+     "what": "34 new accounts locked",
+     "ok": true,
+     "seen": "34, active 0"
+    },
+    {
+     "what": "names, flags as before",
+     "ok": true,
+     "seen": "identical"
+    },
+    {
+     "what": "permission templates as before",
+     "ok": true
+    },
+    {
+     "what": "set-up: account tool runs again for what follows",
+     "ok": true,
+     "seen": "exit 0 ĐÃ GHI: tạo 0, cập nhật 70 tài khoản. "
+    },
+    {
+     "what": "BR-18 name of cs1.canbo once unlocked",
+     "ok": true,
+     "seen": "Tổng hợp Cơ sở 1 (1)"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-11",
+   "status": "PASS",
+   "seen": "step 1: link tool refused before the account tool, naming the missing template=exit 1 DỪNG: mới có 0/17 đơn vị mang mẫu \"chỉ nhập kết quả\": chạy cap-tai-khoan-don-vi trước.",
+   "checks": [
+    {
+     "what": "step 1: link tool refused before the account tool, naming the missing template",
+     "ok": true,
+     "seen": "exit 1 DỪNG: mới có 0/17 đơn vị mang mẫu \"chỉ nhập kết quả\": chạy cap-tai-khoan-don-vi trước."
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-11",
+   "status": "PASS",
+   "seen": "after the account tool the link tool runs=exit 0 ĐÃ NỐI 33471 đơn.  | account undo refused while the link batch is in effect=exit 1 DỪNG: lô nạp đơn vị xử lý cmyakuek40000xgm78dcwdwuq còn hiệu lực: hoàn tác lô đó trước.",
+   "checks": [
+    {
+     "what": "after the account tool the link tool runs",
+     "ok": true,
+     "seen": "exit 0 ĐÃ NỐI 33471 đơn. "
+    },
+    {
+     "what": "account undo refused while the link batch is in effect",
+     "ok": true,
+     "seen": "exit 1 DỪNG: lô nạp đơn vị xử lý cmyakuek40000xgm78dcwdwuq còn hiệu lực: hoàn tác lô đó trước."
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-12",
+   "status": "PASS",
+   "seen": "17/17 carry the new template=17 | nothing outside petitions changed, overrides kept=identical | petition part as BR-06/BR-27=delete:Petition@TEAM_CREATED edit:Petition@TEAM_CREATED read:Petition@TEAM_OWN reportResult:Petition@TEAM_OWN write:Petition@TEAM_CREATED | template edited by hand: run stops, nothing assigned=exit 1 DỪNG: mẫu \"Đơn vị xử lý: chỉ nhập kết quả\" đã có nhưng nội dung khác bản sẽ gán: kiểm tra lại mẫu ở màn Phân quyền.",
+   "checks": [
+    {
+     "what": "17/17 carry the new template",
+     "ok": true,
+     "seen": "17"
+    },
+    {
+     "what": "nothing outside petitions changed, overrides kept",
+     "ok": true,
+     "seen": "identical"
+    },
+    {
+     "what": "petition part as BR-06/BR-27",
+     "ok": true,
+     "seen": "delete:Petition@TEAM_CREATED edit:Petition@TEAM_CREATED read:Petition@TEAM_OWN reportResult:Petition@TEAM_OWN write:Petition@TEAM_CREATED"
+    },
+    {
+     "what": "template edited by hand: run stops, nothing assigned",
+     "ok": true,
+     "seen": "exit 1 DỪNG: mẫu \"Đơn vị xử lý: chỉ nhập kết quả\" đã có nhưng nội dung khác bản sẽ gán: kiểm tra lại mẫu ở màn Phân quyền."
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-13",
+   "status": "PASS",
+   "seen": "locked-account half is judged after the real run below; foreign doi2.canbo2: stops naming it, nothing changed=exit 1 DỪNG: Tài khoản \"doi2.canbo2\" đã có nhưng không thuộc Đội 2.",
+   "checks": [
+    {
+     "what": "foreign doi2.canbo2: stops naming it, nothing changed",
+     "ok": true,
+     "seen": "exit 1 DỪNG: Tài khoản \"doi2.canbo2\" đã có nhưng không thuộc Đội 2."
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-13",
+   "status": "PASS",
+   "seen": "cs1.canbo still locked | listed by the tool | noted in the workbook, no password=Tài khoản đang bị khoá, chưa mở",
+   "checks": [
+    {
+     "what": "cs1.canbo still locked",
+     "ok": true
+    },
+    {
+     "what": "listed by the tool",
+     "ok": true
+    },
+    {
+     "what": "noted in the workbook, no password",
+     "ok": true,
+     "seen": "Tài khoản đang bị khoá, chưa mở"
+    }
+   ]
+  },
+  {
+   "id": "DVX-07-03",
+   "status": "PASS",
+   "seen": "the old code ran from source with the installed (new) database client, not from its own build; migration <= 180 s=13 s (with prisma start) | account tool=exit 0 ĐÃ GHI: tạo 34, cập nhật 36 tài khoản.  | link tool=exit 0 ĐÃ NỐI 33467 đơn.  | steps 1, 2: undo link, undo accounts=exit 0 ĐÃ HOÀN TÁC lô cmyakde5200006km7x2ps1x2s: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyakd6v50012osm7ewsf6b6n: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | step 3: new reach cleared | step 4: the old code serves the list in ENFORCE=200 ENFORCE | a unit account is served too (GET /petitions)=200 | latest results intact | optional down script, then migrate again=exit 0 in 7 s",
+   "checks": [
+    {
+     "what": "migration <= 180 s",
+     "ok": true,
+     "seen": "13 s (with prisma start)"
+    },
+    {
+     "what": "account tool",
+     "ok": true,
+     "seen": "exit 0 ĐÃ GHI: tạo 34, cập nhật 36 tài khoản. "
+    },
+    {
+     "what": "link tool",
+     "ok": true,
+     "seen": "exit 0 ĐÃ NỐI 33467 đơn. "
+    },
+    {
+     "what": "steps 1, 2: undo link, undo accounts",
+     "ok": true,
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyakde5200006km7x2ps1x2s: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyakd6v50012osm7ewsf6b6n: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
+    },
+    {
+     "what": "step 3: new reach cleared",
+     "ok": true
+    },
+    {
+     "what": "step 4: the old code serves the list in ENFORCE",
+     "ok": true,
+     "seen": "200 ENFORCE"
+    },
+    {
+     "what": "a unit account is served too (GET /petitions)",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "latest results intact",
+     "ok": true
+    },
+    {
+     "what": "optional down script, then migrate again",
+     "ok": true,
+     "seen": "exit 0 in 7 s"
+    }
+   ]
+  },
+  {
+   "id": "DVX-08-04",
+   "status": "PASS",
+   "seen": "base commit from source, ADMIN, on one database copy; 20 queries answer 200 in both=all | same ids, order and total=identical | same cards=compared whole | workbook: old columns identical=16466/16466 rows, 50 columns",
+   "checks": [
+    {
+     "what": "20 queries answer 200 in both",
+     "ok": true,
+     "seen": "all"
+    },
+    {
+     "what": "same ids, order and total",
+     "ok": true,
+     "seen": "identical"
+    },
+    {
+     "what": "same cards",
+     "ok": true,
+     "seen": "compared whole"
+    },
+    {
+     "what": "workbook: old columns identical",
+     "ok": true,
+     "seen": "16466/16466 rows, 50 columns"
+    }
+   ]
+  }
+ ]
+}

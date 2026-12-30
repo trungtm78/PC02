@@ -1,0 +1,74 @@
+{
+ "at": "2026-12-30T20:28:40.383Z",
+ "count": {
+  "PASS": 3
+ },
+ "results": [
+  {
+   "id": "DVX-02-11",
+   "status": "PASS",
+   "seen": "first page of 200 entries p95 <= 1000 ms (10 at once)=p95 92 ms, errors 0",
+   "checks": [
+    {
+     "what": "first page of 200 entries p95 <= 1000 ms (10 at once)",
+     "ok": true,
+     "seen": "p95 92 ms, errors 0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-07-02",
+   "status": "PASS",
+   "seen": "after both tools (seed --link)=1 | list p95 <= 1500 ms, no error=p95 864 ms, median 453, errors 0 | stats p95 <= 2000 ms, no error=p95 346 ms, median 285, errors 0 | save result p95 <= 500 ms, no error=p95 145 ms, median 118, errors 0",
+   "checks": [
+    {
+     "what": "after both tools (seed --link)",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "list p95 <= 1500 ms, no error",
+     "ok": true,
+     "seen": "p95 864 ms, median 453, errors 0"
+    },
+    {
+     "what": "stats p95 <= 2000 ms, no error",
+     "ok": true,
+     "seen": "p95 346 ms, median 285, errors 0"
+    },
+    {
+     "what": "save result p95 <= 500 ms, no error",
+     "ok": true,
+     "seen": "p95 145 ms, median 118, errors 0"
+    }
+   ]
+  },
+  {
+   "id": "PERF-BULK-DELETE-100",
+   "status": "PASS",
+   "seen": "one call, within the 60 s limit of the server=200 in 1797 ms | all 100 soft deleted=100 | 100 audit lines, 100 petitions, one bulk operation=PETITION_DELETED x100 op=one | operation completed=BULK_DELETE COMPLETED",
+   "checks": [
+    {
+     "what": "one call, within the 60 s limit of the server",
+     "ok": true,
+     "seen": "200 in 1797 ms"
+    },
+    {
+     "what": "all 100 soft deleted",
+     "ok": true,
+     "seen": "100"
+    },
+    {
+     "what": "100 audit lines, 100 petitions, one bulk operation",
+     "ok": true,
+     "seen": "PETITION_DELETED x100 op=one"
+    },
+    {
+     "what": "operation completed",
+     "ok": true,
+     "seen": "BULK_DELETE COMPLETED"
+    }
+   ]
+  }
+ ]
+}

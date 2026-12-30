@@ -1,0 +1,305 @@
+{
+ "at": "2026-12-30T19:37:20.424Z",
+ "count": {
+  "PASS": 7
+ },
+ "results": [
+  {
+   "id": "DVX-04-01",
+   "status": "PASS",
+   "seen": "before: cp sees neither | title names the person=Quyền quản lý dữ liệu của UATDV cp | QR-31 layout data access dialog=ok | QR-03 save disabled while saving | toast \"xem 1, cập nhật 0 đơn vị\"=Đã lưu quyền dữ liệu của UATDV cp: xem 1, cập nhật 0 đơn vị | after 5 s cp sees both | no edit, delete or result button=view,print,view,print | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "before: cp sees neither",
+     "ok": true
+    },
+    {
+     "what": "title names the person",
+     "ok": true,
+     "seen": "Quyền quản lý dữ liệu của UATDV cp"
+    },
+    {
+     "what": "QR-31 layout data access dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "QR-03 save disabled while saving",
+     "ok": true
+    },
+    {
+     "what": "toast \"xem 1, cập nhật 0 đơn vị\"",
+     "ok": true,
+     "seen": "Đã lưu quyền dữ liệu của UATDV cp: xem 1, cập nhật 0 đơn vị"
+    },
+    {
+     "what": "after 5 s cp sees both",
+     "ok": true
+    },
+    {
+     "what": "no edit, delete or result button",
+     "ok": true,
+     "seen": "view,print,view,print"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-02",
+   "status": "PASS",
+   "seen": "set-up: cp may update Đội 4=200 | cp: enters the result of the given petition=popup true,  | cp: given petition has no edit path | cp: direct edit 403=403 FORBIDDEN | cp: edits the petition Đội 4 created=saved | d4a: enters the result of the given petition=popup true,  | d4a: given petition has no edit path | d4a: direct edit 403=403 FORBIDDEN | d4a: edits the petition Đội 4 created=saved | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "set-up: cp may update Đội 4",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "cp: enters the result of the given petition",
+     "ok": true,
+     "seen": "popup true, "
+    },
+    {
+     "what": "cp: given petition has no edit path",
+     "ok": true
+    },
+    {
+     "what": "cp: direct edit 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "cp: edits the petition Đội 4 created",
+     "ok": true,
+     "seen": "saved"
+    },
+    {
+     "what": "d4a: enters the result of the given petition",
+     "ok": true,
+     "seen": "popup true, "
+    },
+    {
+     "what": "d4a: given petition has no edit path",
+     "ok": true
+    },
+    {
+     "what": "d4a: direct edit 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "d4a: edits the petition Đội 4 created",
+     "ok": true,
+     "seen": "saved"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-04",
+   "status": "PASS",
+   "seen": "units listed: 26; lists Đội 1 and Tổ 7, 8, 9=26 units | no Đội 3, ward or root unit | Đội 3 shown as the unit the person belongs to=Đơn vị đang thuộc về: Đội 3 (TT) | no inactive unit | new API refuses Đội 3 with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses ward with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses root with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses inactive with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | rights unchanged | per-row API refuses a forbidden code with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "lists Đội 1 and Tổ 7, 8, 9",
+     "ok": true,
+     "seen": "26 units"
+    },
+    {
+     "what": "no Đội 3, ward or root unit",
+     "ok": true
+    },
+    {
+     "what": "Đội 3 shown as the unit the person belongs to",
+     "ok": true,
+     "seen": "Đơn vị đang thuộc về: Đội 3 (TT)"
+    },
+    {
+     "what": "no inactive unit",
+     "ok": true
+    },
+    {
+     "what": "new API refuses Đội 3 with 400",
+     "ok": true,
+     "seen": "400 DATA_ACCESS_UNIT_NOT_ALLOWED"
+    },
+    {
+     "what": "new API refuses ward with 400",
+     "ok": true,
+     "seen": "400 DATA_ACCESS_UNIT_NOT_ALLOWED"
+    },
+    {
+     "what": "new API refuses root with 400",
+     "ok": true,
+     "seen": "400 DATA_ACCESS_UNIT_NOT_ALLOWED"
+    },
+    {
+     "what": "new API refuses inactive with 400",
+     "ok": true,
+     "seen": "400 DATA_ACCESS_UNIT_NOT_ALLOWED"
+    },
+    {
+     "what": "rights unchanged",
+     "ok": true
+    },
+    {
+     "what": "per-row API refuses a forbidden code with 400",
+     "ok": true,
+     "seen": "400 DATA_ACCESS_UNIT_NOT_ALLOWED"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-05",
+   "status": "PASS",
+   "seen": "Tab past the last button leaves the dialog (shared Modal has no focus trap); select all update ticks both columns=Đang chọn: xem 26, cập nhật 26 đơn vị | unticking view drops update, counts down by 1=Đang chọn: xem 25, cập nhật 25 đơn vị | accent-less search keeps Số 1 and Số 10=Tổ công tác Số 1, Tổ công tác Số 10 | hidden rows keep their ticks | QR-31 layout dialog all ticked and searched=ok | keyboard reaches every box and button=57 stops; boxes 52/52; save true; close true; outside true; others Chọn tất cả 26 đơn vị, cột Xem/Chọn tất cả 26 đơn vị, cột Cập nhật/Đóng/Lưu quyền dữ liệu/OUTSIDE | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "select all update ticks both columns",
+     "ok": true,
+     "seen": "Đang chọn: xem 26, cập nhật 26 đơn vị"
+    },
+    {
+     "what": "unticking view drops update, counts down by 1",
+     "ok": true,
+     "seen": "Đang chọn: xem 25, cập nhật 25 đơn vị"
+    },
+    {
+     "what": "accent-less search keeps Số 1 and Số 10",
+     "ok": true,
+     "seen": "Tổ công tác Số 1, Tổ công tác Số 10"
+    },
+    {
+     "what": "hidden rows keep their ticks",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout dialog all ticked and searched",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "keyboard reaches every box and button",
+     "ok": true,
+     "seen": "57 stops; boxes 52/52; save true; close true; outside true; others Chọn tất cả 26 đơn vị, cột Xem/Chọn tất cả 26 đơn vị, cột Cập nhật/Đóng/Lưu quyền dữ liệu/OUTSIDE"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-06",
+   "status": "PASS",
+   "seen": "set-up: view all, update Đội 4=848 then 34407 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "set-up: view all, update Đội 4",
+     "ok": true,
+     "seen": "848 then 34407"
+    },
+    {
+     "what": "saved",
+     "ok": true
+    },
+    {
+     "what": "toast says view 0, update 0",
+     "ok": true,
+     "seen": "Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị"
+    },
+    {
+     "what": "after 5 s the count is the first one",
+     "ok": true,
+     "seen": "848 / 848"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-07",
+   "status": "PASS",
+   "seen": "first admin saves | second told, sees the new value=Người khác vừa đổi quyền dữ liệu của người này. Bảng dưới đây đã tải lại giá trị mới, hãy chọn lại rồi lưu. | Đội 4 not lost | row by row API writes=201 | second told after the row API=Người khác vừa đổi quyền dữ liệu của người này. Bảng dưới đây đã tải lại giá trị mới, hãy chọn lại rồi lưu. | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "first admin saves",
+     "ok": true
+    },
+    {
+     "what": "second told, sees the new value",
+     "ok": true,
+     "seen": "Người khác vừa đổi quyền dữ liệu của người này. Bảng dưới đây đã tải lại giá trị mới, hãy chọn lại rồi lưu."
+    },
+    {
+     "what": "Đội 4 not lost",
+     "ok": true
+    },
+    {
+     "what": "row by row API writes",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "second told after the row API",
+     "ok": true,
+     "seen": "Người khác vừa đổi quyền dữ liệu của người này. Bảng dưới đây đã tải lại giá trị mới, hãy chọn lại rồi lưu."
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-04-08",
+   "status": "PASS",
+   "seen": "cp: no button, API 403=0 buttons, 403/403 | d4t: no button, API 403=0 buttons, 403/403 | d1a: no button, API 403=0 buttons, 403/403 | for an ADMIN: the sentence and no tick box=Quyền quản lý dữ liệu của UATDV ql2 Quản trị viên đã thấy toàn bộ dữ liệu Đóng | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "cp: no button, API 403",
+     "ok": true,
+     "seen": "0 buttons, 403/403"
+    },
+    {
+     "what": "d4t: no button, API 403",
+     "ok": true,
+     "seen": "0 buttons, 403/403"
+    },
+    {
+     "what": "d1a: no button, API 403",
+     "ok": true,
+     "seen": "0 buttons, 403/403"
+    },
+    {
+     "what": "for an ADMIN: the sentence and no tick box",
+     "ok": true,
+     "seen": "Quyền quản lý dữ liệu của UATDV ql2 Quản trị viên đã thấy toàn bộ dữ liệu Đóng"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

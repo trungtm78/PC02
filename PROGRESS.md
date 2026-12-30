@@ -2,7 +2,7 @@ STATUS: RUNNING
 
 # PROGRESS
 Cập nhật: 2026-12-31T01:56+07:00 | Milestone: M1–M4 mã xong, đang sửa theo review và chạy UAT | Task: 21/23
-Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 4
+Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
 
@@ -19,9 +19,8 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
 - [x] Task 21 diễn tập trên bản sao: 34 tài khoản mới, 36 đổi; nối 33.467 đơn trong 4 phút 22 giây (máy đang tải nặng); chạy lại đổi 0
 
 ## Đang làm dở
-PR nháp #718 (CI chạy bộ test đầy đủ). Đang sửa theo hai lượt review an ninh: tổ gốc không phải đơn vị; "Cả tổ" không mở đơn qua đồng nghiệp; quyền xoá đo theo chính quyền xoá; màn tác động quy tắc hạn; đồng bộ loại đơn từ Vụ án; tải tệp và xoá hàng loạt kiểm lại dưới khoá.
-UAT HTTP và trình duyệt đang chạy (`tools/uat-don-vi/`, CSDL `pc02_uat_dvx_run`).
-BƯỚC TIẾP THEO: nhận sửa của làn Q và K → commit → đẩy → CI xanh → nhận kết quả UAT, sửa lỗi sản phẩm → dùng thử mù + monkey test → Task 23 theo `docs/van-hanh/don-vi-xu-ly.md`.
+Mã đóng băng ở PR #718. UAT: 75/79 kịch bản đạt trọn, 3 đạt ở máy chủ và dòng lệnh, 1 không đạt (giờ nhật ký, có từ trước). Dùng thử mù: `docs/user-trial-report.md`.
+BƯỚC TIẾP THEO: CI xanh + monkey test sạch → Task 23 theo `docs/van-hanh/don-vi-xu-ly.md` → báo cáo cuối.
 
 ## Giả định nghiệp vụ chờ duyệt
 | Điểm mơ hồ | Diễn giải đã chọn | Căn cứ | Ảnh hưởng nếu sai |
@@ -30,10 +29,21 @@ BƯỚC TIẾP THEO: nhận sửa của làn Q và K → commit → đẩy → C
 | Người chỉ có quyền nhập kết quả xem được những tệp nào của đơn | Mọi tệp của đơn họ được xem; chỉ thêm và xoá tệp kết quả của mình | BR-13, ma trận "Xem … tệp" | thấp |
 | Hoàn tác lô nối đơn có bỏ qua đơn đã sửa ô khác không | Không: chỉ bỏ qua đơn đã đổi đơn vị; nếu bỏ qua mọi đơn đã sửa thì khi lùi vẫn còn đơn nối | L6, BR-27 | thấp |
 | Đổi loại đơn từ màn Vụ án khi người sửa không có quyền sửa đơn | Vụ án lưu bình thường, đơn giữ nguyên | BR-06 | thấp |
+| Phường khác mở liên hệ của hồ sơ không thuộc mình | Trả 404 như mọi thao tác khác trên hồ sơ, không phải 403 như chữ của AC-48; quyền vẫn bị chặn | Không để lộ hồ sơ có tồn tại | thấp |
+| Vụ việc, Vụ án chuyển từ đơn tự tạo thuộc đơn vị nào | Đơn vị tạo đơn, chỉ khi cách cũ làm người chuyển bị từ chối hoặc không mở được hồ sơ vừa tạo | AC-08 | thấp |
 
 ## Backlog đề xuất
 | Nội dung tăng scope | Lý do | Số task ước lượng |
 | --- | --- | --- |
+| Nhật ký hệ thống ghi giờ địa phương thay vì UTC nên màn hình hiện nhanh 7 tiếng (`audit.service.ts` dùng `NOW()`); phải dời giờ của các dòng cũ | Có từ trước, cả trên production; DVX-09-03 | 2 |
+| Nhật ký hiện tên người và tên đơn vị thay mã máy | Dùng thử | 1 |
+| Chuyển đơn thành Vụ việc mang theo người gửi, địa chỉ, tóm tắt | Dùng thử; có từ trước | 1 |
+| Thông báo khi đơn được giao, khi đơn vị báo cáo, khi đơn chuyển đi | Dùng thử; ngoài phạm vi đã chốt | 2 |
+| Báo thành công sau khi lưu đơn, lưu nháp, trình hồ sơ | Dùng thử | 1 |
+| Nút Chuyển đổi ở màn xem và danh sách; câu về trạng thái trên form | Dùng thử | 1 |
+| Tên tệp Excel theo ngày Việt Nam | Dùng thử | 1 |
+| Lịch sử trình hồ sơ phân công mở được nội dung từng lần | Dùng thử | 1 |
+| Xoá một đơn khoá Vụ án sau đơn, ghi tệp khoá Vụ án trước: hai người có thể nhận 409 | Làn K nêu; không mất dữ liệu | 1 |
 
 ## Nghi sai trong tài liệu đã duyệt
 | Tệp, mục | Vấn đề | Đề xuất |

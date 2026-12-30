@@ -1,0 +1,102 @@
+{
+ "at": "2026-12-30T19:33:40.548Z",
+ "count": {
+  "NOT RUN": 2
+ },
+ "results": [
+  {
+   "id": "DVX-05-06",
+   "status": "NOT RUN",
+   "seen": "\"every row of the Excel file signs in\" needs the workbooks of the account tool (command-line part); doi4.canbo: taken to the change screen | QR-31 layout change password d4a=ok | doi4.canbo: in after the change=/dashboard | doi4.canbo: old password refused=401 | cs2.canbo: taken to the change screen | QR-31 layout change password cs2a=ok | cs2.canbo: in after the change=/dashboard | cs2.canbo: old password refused=401 | tct7.canbo3: taken to the change screen | QR-31 layout change password t7c=ok | tct7.canbo3: in after the change=/dashboard | tct7.canbo3: old password refused=401 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "doi4.canbo: taken to the change screen",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout change password d4a",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "doi4.canbo: in after the change",
+     "ok": true,
+     "seen": "/dashboard"
+    },
+    {
+     "what": "doi4.canbo: old password refused",
+     "ok": true,
+     "seen": "401"
+    },
+    {
+     "what": "cs2.canbo: taken to the change screen",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout change password cs2a",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "cs2.canbo: in after the change",
+     "ok": true,
+     "seen": "/dashboard"
+    },
+    {
+     "what": "cs2.canbo: old password refused",
+     "ok": true,
+     "seen": "401"
+    },
+    {
+     "what": "tct7.canbo3: taken to the change screen",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout change password t7c",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "tct7.canbo3: in after the change",
+     "ok": true,
+     "seen": "/dashboard"
+    },
+    {
+     "what": "tct7.canbo3: old password refused",
+     "ok": true,
+     "seen": "401"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-05-09",
+   "status": "NOT RUN",
+   "seen": "/petitions/new by address shows: the form; step 1 (old accounts doi4/doi5 count only Đội 4) needs their passwords, which this UAT does not hold; t10a enters a result | t10a: no create button | direct create 403=403 FORBIDDEN | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "t10a enters a result",
+     "ok": true
+    },
+    {
+     "what": "t10a: no create button",
+     "ok": true
+    },
+    {
+     "what": "direct create 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

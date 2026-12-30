@@ -1,0 +1,337 @@
+{
+ "at": "2026-12-30T19:31:34.650Z",
+ "count": {
+  "PASS": 8
+ },
+ "results": [
+  {
+   "id": "DVX-02-01",
+   "status": "PASS",
+   "seen": "popup opens from \"Nhập kết quả\" | popup names the code and sender | input empty | \"Chưa có lần báo cáo nào\" | note \"Đã lưu thì không sửa, không xoá được\" | QR-31 layout result popup=ok | QR-03 save disabled and busy while saving | \"Đã lưu kết quả lúc HH:mm\"=Đã lưu kết quả lúc 02:27 | history line: date time, content, person, unit=31/12/2026 02:27 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7 Đã mời làm việc ngày 05/01/2027 | input empty again, popup still open | row behind already shows the result and the time | second report saved | two entries, newest first, line breaks kept | no edit or delete control on an entry (BR-08) | column shows the latest | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "popup opens from \"Nhập kết quả\"",
+     "ok": true
+    },
+    {
+     "what": "popup names the code and sender",
+     "ok": true
+    },
+    {
+     "what": "input empty",
+     "ok": true
+    },
+    {
+     "what": "\"Chưa có lần báo cáo nào\"",
+     "ok": true
+    },
+    {
+     "what": "note \"Đã lưu thì không sửa, không xoá được\"",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout result popup",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "QR-03 save disabled and busy while saving",
+     "ok": true
+    },
+    {
+     "what": "\"Đã lưu kết quả lúc HH:mm\"",
+     "ok": true,
+     "seen": "Đã lưu kết quả lúc 02:27"
+    },
+    {
+     "what": "history line: date time, content, person, unit",
+     "ok": true,
+     "seen": "31/12/2026 02:27 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7 Đã mời làm việc ngày 05/01/2027"
+    },
+    {
+     "what": "input empty again, popup still open",
+     "ok": true
+    },
+    {
+     "what": "row behind already shows the result and the time",
+     "ok": true
+    },
+    {
+     "what": "second report saved",
+     "ok": true
+    },
+    {
+     "what": "two entries, newest first, line breaks kept",
+     "ok": true
+    },
+    {
+     "what": "no edit or delete control on an entry (BR-08)",
+     "ok": true
+    },
+    {
+     "what": "column shows the latest",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-02",
+   "status": "PASS",
+   "seen": "empty: save disabled | required mark before sending (QR-18) | spaces: save disabled | 5001: said next to the field, save disabled=5.001/5.000 ký tự. Nội dung dài quá 5.000 ký tự. Rút gọn rồi lưu. | QR-31 layout popup too long=ok | 5000 accepted | server 400,400,accept,400=400,400,201,400 | exactly one entry added=1 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "empty: save disabled",
+     "ok": true
+    },
+    {
+     "what": "required mark before sending (QR-18)",
+     "ok": true
+    },
+    {
+     "what": "spaces: save disabled",
+     "ok": true
+    },
+    {
+     "what": "5001: said next to the field, save disabled",
+     "ok": true,
+     "seen": "5.001/5.000 ký tự. Nội dung dài quá 5.000 ký tự. Rút gọn rồi lưu."
+    },
+    {
+     "what": "QR-31 layout popup too long",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "5000 accepted",
+     "ok": true
+    },
+    {
+     "what": "server 400,400,accept,400",
+     "ok": true,
+     "seen": "400,400,201,400"
+    },
+    {
+     "what": "exactly one entry added",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-05",
+   "status": "PASS",
+   "seen": "creation with a result sent through the API (adapter); edit in form: 4 entries=4 | new entry entered by d1b | only notes changed: still 4=4 | created with a result: 1 entry=1 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "edit in form: 4 entries",
+     "ok": true,
+     "seen": "4"
+    },
+    {
+     "what": "new entry entered by d1b",
+     "ok": true
+    },
+    {
+     "what": "only notes changed: still 4",
+     "ok": true,
+     "seen": "4"
+    },
+    {
+     "what": "created with a result: 1 entry",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-06",
+   "status": "PASS",
+   "seen": "refused next to the cell | message says how: enter a correction=Không xoá trắng được kết quả đã báo cáo. Nếu kết quả cũ sai, nhập nội dung đính chính vào ô này rồi lưu. | other typing kept | petition unchanged | QR-31 layout form refused=ok | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "refused next to the cell",
+     "ok": true
+    },
+    {
+     "what": "message says how: enter a correction",
+     "ok": true,
+     "seen": "Không xoá trắng được kết quả đã báo cáo. Nếu kết quả cũ sai, nhập nội dung đính chính vào ô này rồi lưu."
+    },
+    {
+     "what": "other typing kept",
+     "ok": true
+    },
+    {
+     "what": "petition unchanged",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout form refused",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-08",
+   "status": "PASS",
+   "seen": "after sign-in: /petitions; offline: error said, text kept=Mất kết nối, chưa rõ kết quả đã được lưu hay chưa. Xem lịch sử báo cáo bên dưới: nếu chưa có nội dung này thì bấm Lưu kết quả lại. | back online: exactly one entry=1 | moved to unit 8: \"no longer allowed\", text kept=200 Bạn không còn quyền nhập kết quả cho đơn này, đơn có thể vừa được chuyển cho đơn vị khác. Nội dung vừa gõ vẫn còn trong ô. | close asks first and stays on refusal=Nội dung vừa gõ chưa được lưu. Đóng và bỏ nội dung này? | session ended: sent to login=/login | typed text restored after sign-in | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "offline: error said, text kept",
+     "ok": true,
+     "seen": "Mất kết nối, chưa rõ kết quả đã được lưu hay chưa. Xem lịch sử báo cáo bên dưới: nếu chưa có nội dung này thì bấm Lưu kết quả lại."
+    },
+    {
+     "what": "back online: exactly one entry",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "moved to unit 8: \"no longer allowed\", text kept",
+     "ok": true,
+     "seen": "200 Bạn không còn quyền nhập kết quả cho đơn này, đơn có thể vừa được chuyển cho đơn vị khác. Nội dung vừa gõ vẫn còn trong ô."
+    },
+    {
+     "what": "close asks first and stays on refusal",
+     "ok": true,
+     "seen": "Nội dung vừa gõ chưa được lưu. Đóng và bỏ nội dung này?"
+    },
+    {
+     "what": "session ended: sent to login",
+     "ok": true,
+     "seen": "/login"
+    },
+    {
+     "what": "typed text restored after sign-in",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-10",
+   "status": "PASS",
+   "seen": "set-up: cp may view unit 7=200 | list shows the result text=row \"27-990 29/12/2026 — — R10 1 UATDV 6b191f\", API list has it true, units viewed 1 | no report button on the row | history readable, no input, no save | QR-31 layout history read-only=ok | \"Bạn chỉ được xem đơn này\" | no report button on the form | direct POST 403=403 PETITION_RESULT_FORBIDDEN | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "set-up: cp may view unit 7",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "list shows the result text",
+     "ok": true,
+     "seen": "row \"27-990 29/12/2026 — — R10 1 UATDV 6b191f\", API list has it true, units viewed 1"
+    },
+    {
+     "what": "no report button on the row",
+     "ok": true
+    },
+    {
+     "what": "history readable, no input, no save",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout history read-only",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "\"Bạn chỉ được xem đơn này\"",
+     "ok": true
+    },
+    {
+     "what": "no report button on the form",
+     "ok": true
+    },
+    {
+     "what": "direct POST 403",
+     "ok": true,
+     "seen": "403 PETITION_RESULT_FORBIDDEN"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-11",
+   "status": "PASS",
+   "seen": "first page 20 entries within 1 s=20 entries in 105 ms | all entries, none twice=200/200 | QR-31 layout long history=ok | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "first page 20 entries within 1 s",
+     "ok": true,
+     "seen": "20 entries in 105 ms"
+    },
+    {
+     "what": "all entries, none twice",
+     "ok": true,
+     "seen": "200/200"
+    },
+    {
+     "what": "QR-31 layout long history",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-02-13",
+   "status": "PASS",
+   "seen": "told the petition was changed by someone else=Vui lòng kiểm tra các lỗi sau: Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại. | typed text kept | unit 7 result intact | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "told the petition was changed by someone else",
+     "ok": true,
+     "seen": "Vui lòng kiểm tra các lỗi sau: Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại."
+    },
+    {
+     "what": "typed text kept",
+     "ok": true
+    },
+    {
+     "what": "unit 7 result intact",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}
