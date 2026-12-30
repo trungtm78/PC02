@@ -41,7 +41,7 @@ run('migration of the petition results', () => {
       orderBy: { seq: 'asc' },
     });
   /** Only rows of this suite count: the function works on the whole table, and other suites write to it too. */
-  const reconcile = (since = '-infinity') =>
+  const reconcile = (since: string | null = null) =>
     scratch.pg.query('SELECT * FROM pc02_reconcile_petition_results($1)', [
       since,
     ]);
@@ -149,23 +149,41 @@ run('migration of the petition results', () => {
     expect(await unitOf(two.id)).toBeNull();
   });
 
-  it('leaves petitions older than `since`, and `updatedAt`, alone', async () => {
-    const p = await petition('since', id.inA, 'x');
+  it('with `since`: only newer petitions, by the rule of the application, and `updatedAt` stays', async () => {
+    const p = await petition('since', id.inBoth, null);
+    const inB = await petition('since-b', id.inBoth, null);
+    await scratch.db.petition.update({ where: { id: inB.id }, data: { assignedTeamId: id.unitB } });
+    const unitOf = async (petitionId: string) =>
+      (await scratch.db.petition.findUniqueOrThrow({ where: { id: petitionId } })).createdTeamId;
     await reconcile('2999-01-01');
-    const after = await scratch.db.petition.findUniqueOrThrow({
-      where: { id: p.id },
-    });
-    expect(after.createdTeamId).toBeNull();
-    await reconcile();
-    const filled = await scratch.db.petition.findUniqueOrThrow({
-      where: { id: p.id },
-    });
-    expect(filled.createdTeamId).toBe(id.unitA);
+    expect(await unitOf(p.id)).toBeNull();
+    await reconcile('2026-01-01');
+    // Joined A first; the second petition was filed for B, of which the author is a member too.
+    expect(await unitOf(p.id)).toBe(id.unitA);
+    expect(await unitOf(inB.id)).toBe(id.unitB);
+    const filled = await scratch.db.petition.findUniqueOrThrow({ where: { id: p.id } });
     expect(filled.updatedAt).toEqual(p.updatedAt);
   });
 
-  it('refuses to change or delete an entry, and lets only the author and the unit be emptied', async () => {
+  it('waits for a report being written on the petition and then finds nothing to add', async () => {
+    const p = await petition('race', id.inA, 'written by the old code');
+    let reconciled: Promise<unknown> = Promise.resolve();
+    await scratch.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM petitions WHERE id = ${p.id} FOR UPDATE`;
+      reconciled = reconcile();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.petitionResultEntry.create({ data: { petitionId: p.id, seq: 1, content: 'written by the old code', source: 'LEGACY' } });
+    });
+    await reconciled;
+    expect(await entries(p.id)).toHaveLength(1);
+  });
+
+  it('refuses to change or delete an entry, and empties author and unit only when they are deleted', async () => {
     const p = await petition('final', id.inA, null);
+    const leaver = await scratch.db.user.create({
+      data: { username: `${tag}-leaver`, workId: `${tag}-leaver`, passwordHash: 'x', roleId: id.role },
+    });
+    const closed = await scratch.db.team.create({ data: { name: `${tag} closed`, code: `${tag}-closed` } });
     const entry = await scratch.db.petitionResultEntry.create({
       data: {
         petitionId: p.id,
@@ -173,8 +191,8 @@ run('migration of the petition results', () => {
         content: 'final',
         source: 'POPUP',
         reportedAt: new Date('2026-12-31T01:00:00Z'),
-        enteredById: id.inA,
-        enteredTeamId: id.unitA,
+        enteredById: leaver.id,
+        enteredTeamId: closed.id,
       },
     });
     const where = { id: entry.id };
@@ -206,10 +224,11 @@ run('migration of the petition results', () => {
     await expect(
       scratch.db.petitionResultEntry.delete({ where }),
     ).rejects.toThrow(refused);
-    await scratch.db.petitionResultEntry.update({
-      where,
-      data: { enteredById: null, enteredTeamId: null },
-    });
+    await expect(
+      scratch.db.petitionResultEntry.update({ where, data: { enteredById: null } }),
+    ).rejects.toThrow(refused);
+    await scratch.db.user.delete({ where: { id: leaver.id } });
+    await scratch.db.team.delete({ where: { id: closed.id } });
     expect(
       await scratch.db.petitionResultEntry.findUniqueOrThrow({ where }),
     ).toMatchObject({

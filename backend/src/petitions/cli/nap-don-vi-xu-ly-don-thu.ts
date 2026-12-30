@@ -8,8 +8,9 @@
  * `--that --xac-nhan <N>` writes, N being the number the dry run printed: another number means the data moved since, and
  * the run is refused. Refused as well while one of the 17 units does not yet carry the "only report results" template:
  * those units would get petitions they may edit and delete.
- * The batch row is stored first, then the petitions in groups of 1,000, each its own transaction (about 3.5 ms a row:
- * nobody waits long). A run that dies half-way is continued by running again and undone like any other.
+ * The petitions are written in groups of 1,000, each its own transaction (about 3.5 ms a row: nobody waits long) that
+ * also puts the petitions it REALLY changed on the batch: one a person linked meanwhile is theirs, and an undo leaves it
+ * alone. A run that dies half-way is continued by running again and undone like any other.
  * `updatedAt` stays: an open form is not told that somebody else changed the petition.
  *
  * `--hoan-tac <batchId>` puts back what was there, except where the link was changed since; those are listed.
@@ -37,6 +38,7 @@ import {
 
 const GROUP_SIZE = 1_000;
 const SAMPLE_SIZE = 20;
+const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 /** A name that says "đội", "tổ" or "cơ sở" and was not recognised is worth a look; "Trả đơn" is not. */
 const MENTIONS_A_UNIT = /\b(?:doi|to|co so)\b/;
 
@@ -189,20 +191,12 @@ export async function linkProcessingUnits(
     return { refused: null, batchId: null, changed: 0, skipped: [] };
   }
 
-  const groups: BatchGroup[] = [];
-  for (const [unitId, rows] of wanted)
-    for (const before of new Set(rows.map((r) => r.before)))
-      groups.push({
-        unitId,
-        before,
-        petitionIds: rows.filter((r) => r.before === before).map((r) => r.id),
-      });
   const batch = await db.$transaction(async (tx) => {
     const row = await tx.unitToolBatch.create({
       data: {
         kind: LINK_BATCH_KIND,
         actorId: actor!.id,
-        items: { groups } as unknown as Prisma.InputJsonValue,
+        items: { groups: [] },
       },
       select: { id: true },
     });
@@ -219,14 +213,47 @@ export async function linkProcessingUnits(
     return row;
   });
   let changed = 0;
-  for (const g of groups)
-    changed += await move(g.petitionIds, g.before, g.unitId);
+  for (const [unitId, rows] of wanted)
+    for (const before of new Set(rows.map((r) => r.before))) {
+      const ids = rows.filter((r) => r.before === before).map((r) => r.id);
+      for (let i = 0; i < ids.length; i += GROUP_SIZE)
+        changed += await linkGroup(
+          batch.id,
+          ids.slice(i, i + GROUP_SIZE),
+          before,
+          unitId,
+        );
+    }
   print(`ĐÃ NỐI ${changed} đơn. Mã lô (để hoàn tác): ${batch.id}`);
   if (changed !== total)
     print(
       `LƯU Ý: ${total - changed} đơn vừa được người dùng đổi đơn vị trong lúc chạy, giữ theo người dùng.`,
     );
   return { refused: null, batchId: batch.id, changed, skipped: [] };
+
+  /** Links one group and puts what it changed on the batch, together or not at all. */
+  function linkGroup(
+    batchId: string,
+    ids: string[],
+    before: string | null,
+    unitId: string,
+  ): Promise<number> {
+    return db.$transaction(async (tx) => {
+      const linked = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE petitions SET "processingTeamId" = ${unitId}
+        WHERE id = ANY(${ids}) AND "processingTeamId" IS NOT DISTINCT FROM ${before}
+        RETURNING id`;
+      const group: BatchGroup = {
+        unitId,
+        before,
+        petitionIds: linked.map((r) => r.id),
+      };
+      await tx.$executeRaw`
+        UPDATE unit_tool_batches SET items = jsonb_set(items, '{groups}', items->'groups' || ${JSON.stringify([group])}::jsonb)
+        WHERE id = ${batchId}`;
+      return linked.length;
+    }, TX_OPTIONS);
+  }
 
   /** Moves the link from one value to another, only where it still has the first; keeps `updatedAt`. */
   async function move(

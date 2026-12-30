@@ -61,13 +61,15 @@ ALTER TABLE "ward_assignments"
 
 -- TRIGGER-SECTION
 -- An entry is final (BR-08): no role corrects or removes one, a mistake is followed by a new entry. The only change let
--- through is the database emptying the author or the unit when that account or team is deleted.
+-- through is the foreign key emptying the author or the unit AFTER that account or team is gone.
 CREATE OR REPLACE FUNCTION pc02_petition_result_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'UPDATE'
-     AND (NEW."enteredById" IS NULL OR NEW."enteredById" IS NOT DISTINCT FROM OLD."enteredById")
-     AND (NEW."enteredTeamId" IS NULL OR NEW."enteredTeamId" IS NOT DISTINCT FROM OLD."enteredTeamId")
+     AND (NEW."enteredById" IS NOT DISTINCT FROM OLD."enteredById"
+          OR (NEW."enteredById" IS NULL AND NOT EXISTS (SELECT 1 FROM "users" u WHERE u."id" = OLD."enteredById")))
+     AND (NEW."enteredTeamId" IS NOT DISTINCT FROM OLD."enteredTeamId"
+          OR (NEW."enteredTeamId" IS NULL AND NOT EXISTS (SELECT 1 FROM "teams" t WHERE t."id" = OLD."enteredTeamId")))
      AND (to_jsonb(NEW) - 'enteredById' - 'enteredTeamId') = (to_jsonb(OLD) - 'enteredById' - 'enteredTeamId') THEN
     RETURN NEW;
   END IF;
@@ -78,36 +80,53 @@ CREATE TRIGGER pc02_petition_result_append_only
   BEFORE UPDATE OR DELETE ON "petition_result_entries"
   FOR EACH ROW EXECUTE FUNCTION pc02_petition_result_append_only();
 
--- Brings history and creating unit up to date with what was written past the application (this migration, and the old
--- code still running between the migration and the restart: AC-64). Idempotent.
+-- Brings history and creating unit up to date with what was written past the application: everything before this
+-- migration (called without `since`), and what the old code wrote between the migration and the restart (AC-64; called
+-- with the time the migration started). Idempotent, and safe while the new code runs: it takes the same lock on the
+-- petition as a report does, and looks again after it has it.
 --   entries_added  petitions whose current result is not their latest entry: the result becomes one more entry, with
 --                  no time and no author, because neither is known (BR-12);
---   creators_set   petitions created since `since` without a creating unit, entered by somebody who belongs to exactly
---                  ONE unit. A unit is a team with a parent, or a ward's: the root team is none (BR-01).
-CREATE OR REPLACE FUNCTION pc02_reconcile_petition_results(since timestamp DEFAULT '-infinity')
+--   creators_set   petitions without a creating unit. A unit is a team with a parent, or a ward's: the root team is
+--                  none (BR-01). Old petitions get one only when their author belongs to exactly ONE unit (AC-39: who
+--                  sat where at the time is unknown); those created since `since` get what the application would have
+--                  written: the assigned team when the author is in it, else the unit joined first.
+CREATE OR REPLACE FUNCTION pc02_reconcile_petition_results(since timestamp DEFAULT NULL)
 RETURNS TABLE (entries_added integer, creators_set integer)
 LANGUAGE plpgsql AS $$
+DECLARE
+  candidate text;
+  result text;
+  latest record;
 BEGIN
-  INSERT INTO "petition_result_entries" ("id", "petitionId", "seq", "content", "source")
-  SELECT gen_random_uuid()::text, p."id", coalesce(last."seq", 0) + 1, p."ketQuaXuLyKhac", 'LEGACY'
-  FROM "petitions" p
-  LEFT JOIN LATERAL (
-    SELECT e."seq", e."content" FROM "petition_result_entries" e
-    WHERE e."petitionId" = p."id" ORDER BY e."seq" DESC LIMIT 1
-  ) last ON true
-  WHERE btrim(coalesce(p."ketQuaXuLyKhac", ''), E' \t\r\n') <> ''
-    AND last."content" IS DISTINCT FROM p."ketQuaXuLyKhac";
-  GET DIAGNOSTICS entries_added = ROW_COUNT;
+  entries_added := 0;
+  FOR candidate IN
+    SELECT p."id" FROM "petitions" p
+    LEFT JOIN LATERAL (
+      SELECT e."content" FROM "petition_result_entries" e WHERE e."petitionId" = p."id" ORDER BY e."seq" DESC LIMIT 1
+    ) e ON true
+    WHERE btrim(coalesce(p."ketQuaXuLyKhac", ''), E' \t\r\n') <> '' AND e."content" IS DISTINCT FROM p."ketQuaXuLyKhac"
+  LOOP
+    SELECT p."ketQuaXuLyKhac" INTO result FROM "petitions" p WHERE p."id" = candidate FOR UPDATE;
+    SELECT e."seq", e."content" INTO latest FROM "petition_result_entries" e
+    WHERE e."petitionId" = candidate ORDER BY e."seq" DESC LIMIT 1;
+    CONTINUE WHEN btrim(coalesce(result, ''), E' \t\r\n') = '' OR latest."content" IS NOT DISTINCT FROM result;
+    INSERT INTO "petition_result_entries" ("id", "petitionId", "seq", "content", "source")
+    VALUES (gen_random_uuid()::text, candidate, coalesce(latest."seq", 0) + 1, result, 'LEGACY');
+    entries_added := entries_added + 1;
+  END LOOP;
 
-  WITH unit_of AS (
-    SELECT ut."userId", min(ut."teamId") AS "teamId"
+  WITH unit_member AS (
+    SELECT ut."userId", ut."teamId", ut."joinedAt", count(*) OVER (PARTITION BY ut."userId") AS units
     FROM "user_teams" ut JOIN "teams" t ON t."id" = ut."teamId"
     WHERE t."parentId" IS NOT NULL OR t."wardId" IS NOT NULL
-    GROUP BY ut."userId" HAVING count(DISTINCT ut."teamId") = 1
+  ), chosen AS (
+    SELECT DISTINCT ON (p."id") p."id", m."teamId"
+    FROM "petitions" p JOIN unit_member m ON m."userId" = p."enteredById"
+    WHERE p."createdTeamId" IS NULL
+      AND CASE WHEN since IS NULL THEN m.units = 1 ELSE p."createdAt" >= since END
+    ORDER BY p."id", (m."teamId" = p."assignedTeamId") DESC NULLS LAST, m."joinedAt", m."teamId"
   )
-  UPDATE "petitions" p SET "createdTeamId" = u."teamId"
-  FROM unit_of u
-  WHERE p."enteredById" = u."userId" AND p."createdTeamId" IS NULL AND p."createdAt" >= since;
+  UPDATE "petitions" p SET "createdTeamId" = c."teamId" FROM chosen c WHERE p."id" = c."id" AND p."createdTeamId" IS NULL;
   GET DIAGNOSTICS creators_set = ROW_COUNT;
   RETURN NEXT;
 END $$;

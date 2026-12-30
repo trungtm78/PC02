@@ -12,7 +12,7 @@ Mọi lệnh chạy trên máy chủ, tại `/home/pc02/current/backend`, sau `s
 | 2. Deploy | merge vào `main` | `/api/v1/health` trả đúng mã bản |
 | 3. Đối soát | `psql "${DATABASE_URL%%\?*}" -c "SELECT * FROM pc02_reconcile_petition_results('<giờ UTC bắt đầu migration>')"` | Chạy lần hai ra `0 \| 0` |
 | 4. Tài khoản, chạy thử | `node dist/src/authz/cli/cap-tai-khoan-don-vi.js` | Dùng lại 34, tạo mới 34; đủ 17 đơn vị đổi mẫu |
-| 5. Tài khoản, chạy thật | thêm `--that --nguoi-thuc-hien <admin> --ra <thư mục ngoài kho mã> --dia-chi <địa chỉ>` | 18 tệp; ghi lại mã lô |
+| 5. Tài khoản, chạy thật | thêm `--that --nguoi-thuc-hien <admin> --ra <thư mục ngoài kho mã> --dia-chi <địa chỉ>` | 18 tệp trong một thư mục mới; ghi lại mã lô |
 | 6. Nối đơn, chạy thử | `node dist/src/petitions/cli/nap-don-vi-xu-ly-don-thu.js` | Số đơn lệch không quá 2% so với diễn tập |
 | 7. Nối đơn, chạy thật | thêm `--that --xac-nhan <số ở bước 6> --nguoi-thuc-hien <admin>` | Chạy thử lại ra `SẼ NỐI: 0`; ghi lại mã lô |
 | 8. Bàn giao | Chép 18 tệp về máy chủ dự án rồi xoá trên máy chủ | Thư mục trên máy chủ trống |
@@ -30,6 +30,8 @@ Bước 4–5 phải xong trước bước 6–7. Nối trước thì các đơn
 | 5. Gỡ bảng, cột (không bắt buộc) | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/unit-processing-down.sql` |
 
 **Không được bỏ bước 3.** Bản mã cũ gặp mức quyền `TEAM_CREATED` sẽ từ chối mọi yêu cầu của mọi người.
+
+Bước 2 bị từ chối nếu sau đó có người sửa quyền của một trong 17 đơn vị: hoàn tác lần sửa ấy ở Phân quyền → Lịch sử trước.
 
 Không khôi phục được: mật khẩu cũ của tài khoản dùng lại (đặt lại ở Quản lý người dùng); lịch sử kết quả nếu chạy bước 5 (kết quả mới nhất vẫn còn trên đơn).
 
