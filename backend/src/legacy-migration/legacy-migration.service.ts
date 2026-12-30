@@ -29,11 +29,11 @@ import {
 } from '../petitions/processing-unit';
 import {
   isBlankResult,
-  lockPetition,
   PetitionResultService,
   sameResult,
   withoutPetitionResult,
 } from '../petitions/results/petition-result.service';
+import { takeWriteLocks } from '../petitions/write-locks';
 
 // Provenance import (Case/Incident có cột; Petition KHÔNG có → không set). actorId = người chạy di trú.
 const IMPORTED = (actorId: string) => ({
@@ -668,7 +668,7 @@ export class LegacyMigrationService {
     actorId: string | null,
   ): Promise<void> {
     if (isBlankResult(result)) return;
-    await lockPetition(tx, petitionId);
+    await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
     const now = await tx.petition.findUniqueOrThrow({
       where: { id: petitionId },
       select: { ketQuaXuLyKhac: true },

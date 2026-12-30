@@ -11,6 +11,7 @@ import { hoTenCanBo } from '../../common/xuat-danh-sach/dinh-dang';
 import { PrismaService } from '../../prisma/prisma.service';
 import { unitOfPerson } from '../author-unit';
 import { mayReportResult } from '../petition-rights';
+import { CHANGED_BY_ANOTHER, orConflict, takeWriteLocks } from '../write-locks';
 import {
   PETITION_RESULT_AUDIT,
   PETITION_RESULT_ERROR,
@@ -79,19 +80,6 @@ const shown = (
   },
 });
 
-/** Locks the petition row until the transaction ends: every write of a result, and of a unit, takes its turn here. */
-export async function lockPetition(tx: Tx, petitionId: string): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM petitions WHERE id = ${petitionId} FOR UPDATE`;
-}
-
-/** The same for several petitions, always in the order of their ids, so that two batches never wait on each other. */
-export async function lockPetitions(
-  tx: Tx,
-  petitionIds: readonly string[],
-): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM petitions WHERE id = ANY(${[...petitionIds]}) ORDER BY id FOR UPDATE`;
-}
-
 /**
  * The processing results of a petition: an append-only history whose latest entry is mirrored on the petition
  * (SPEC BR-08..BR-12). The ONLY writer of `petitions.ketQuaXuLyKhac` (gate: `petition-result-writers.gate.spec.ts`).
@@ -114,7 +102,7 @@ export class PetitionResultService {
     if (source !== 'IMPORT' && content.length > PETITION_RESULT_MAX_LENGTH)
       throw new PetitionResultError(PETITION_RESULT_ERROR.TOO_LONG);
 
-    await lockPetition(tx, petitionId);
+    await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
     const petition = await tx.petition.findUnique({
       where: { id: petitionId },
       select: {
@@ -215,46 +203,50 @@ export class PetitionResultService {
     scope: DataScope | null | undefined,
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      await lockPetition(tx, petitionId);
-      const petition = await tx.petition.findFirst({
-        where: { id: petitionId, deletedAt: null },
-        select: {
-          enteredById: true,
-          assignedTeamId: true,
-          processingTeamId: true,
-          createdTeamId: true,
-        },
-      });
-      if (!petition)
-        throw new PetitionResultError(PETITION_RESULT_ERROR.PETITION_NOT_FOUND);
-      if (!mayReportResult(petition, scope))
-        throw new PetitionResultError(PETITION_RESULT_ERROR.FORBIDDEN);
-      const { id } = await this.append(tx, {
-        petitionId,
-        content: input.content ?? '',
-        source: 'POPUP',
-        actorId,
-        requestKey: input.requestKey,
-        meta,
-      });
-      return {
-        data: shown(
-          await tx.petitionResultEntry.findUniqueOrThrow({
-            where: { id },
-            select: ENTRY_SHAPE,
-          }),
-        ),
-        petition: await tx.petition.findUniqueOrThrow({
-          where: { id: petitionId },
+    return orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
+        const petition = await tx.petition.findFirst({
+          where: { id: petitionId, deletedAt: null },
           select: {
-            id: true,
-            ketQuaXuLyKhac: true,
-            ketQuaBaoCaoLuc: true,
-            updatedAt: true,
+            enteredById: true,
+            assignedTeamId: true,
+            processingTeamId: true,
+            createdTeamId: true,
           },
-        }),
-      };
-    });
+        });
+        if (!petition)
+          throw new PetitionResultError(
+            PETITION_RESULT_ERROR.PETITION_NOT_FOUND,
+          );
+        if (!mayReportResult(petition, scope))
+          throw new PetitionResultError(PETITION_RESULT_ERROR.FORBIDDEN);
+        const { id } = await this.append(tx, {
+          petitionId,
+          content: input.content ?? '',
+          source: 'POPUP',
+          actorId,
+          requestKey: input.requestKey,
+          meta,
+        });
+        return {
+          data: shown(
+            await tx.petitionResultEntry.findUniqueOrThrow({
+              where: { id },
+              select: ENTRY_SHAPE,
+            }),
+          ),
+          petition: await tx.petition.findUniqueOrThrow({
+            where: { id: petitionId },
+            select: {
+              id: true,
+              ketQuaXuLyKhac: true,
+              ketQuaBaoCaoLuc: true,
+              updatedAt: true,
+            },
+          }),
+        };
+      }),
+    );
   }
 }

@@ -231,6 +231,18 @@ run('files that come with a processing result, on PostgreSQL', () => {
     expect(files.map((d) => [d.id, d.deletedAt])).toEqual([[own, null]]);
   });
 
+  it('adding and removing a file wait for a single delete of the petition, never against it', async () => {
+    const own = await file('t7');
+    for (const [call, status] of [
+      [() => upload('t7').then((r) => r.status), 201],
+      [() => remove('t7', own).then((r) => r.status), 200],
+    ] as const)
+      expect(await f.besideASingleDelete('t7', petitionId, call)).toEqual({
+        single: 'fulfilled',
+        call: { status: 'fulfilled', value: status },
+      });
+  });
+
   it('whoever may edit the petition keeps the rights of their document permissions', async () => {
     const id = await file('t7');
     expect((await listed('desk')).rows).toEqual([

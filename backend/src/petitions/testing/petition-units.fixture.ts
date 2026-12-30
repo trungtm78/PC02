@@ -29,6 +29,7 @@ import {
 } from '../../common/testing/scratch-database';
 import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { starterTemplates } from '../../authz/admin/starter-templates';
 import { SettingsService } from '../../settings/settings.service';
 import { TeamsService } from '../../teams/teams.service';
 import { PetitionsService } from '../petitions.service';
@@ -52,6 +53,10 @@ export const EVERYTHING = [
   'delete:Petition',
   'reportResult:Petition',
 ] as const;
+/** What becomes of a petition. */
+const FOLLOW_UP = ['Case', 'Incident'].flatMap((subject) =>
+  ['read', 'write', 'edit'].map((action) => `${action}:${subject}`),
+);
 const DOCUMENTS = [
   'read:Document',
   'write:Document',
@@ -109,7 +114,7 @@ export class PetitionUnitsFixture {
       THOI_HAN_KIEN_NGHI: 15,
       THOI_HAN_PHAN_ANH: 15,
     });
-    const keys = [...EVERYTHING, ...DOCUMENTS];
+    const keys = [...EVERYTHING, ...FOLLOW_UP, ...DOCUMENTS];
     this.permissions = await ensurePermissions(this.scratch, keys);
     const ids = this.permissions.ids;
     this.role.officer = (
@@ -182,9 +187,9 @@ export class PetitionUnitsFixture {
       select: { permissionId: true },
     });
     const has = new Set(held.map((row) => row.permissionId));
-    this.lentToAdmin = EVERYTHING.map((k) => ids[k]).filter(
-      (id) => !has.has(id),
-    );
+    this.lentToAdmin = [...EVERYTHING, ...FOLLOW_UP]
+      .map((k) => ids[k])
+      .filter((id) => !has.has(id));
     await db.rolePermission.createMany({
       data: this.lentToAdmin.map((permissionId) => ({
         roleId: this.role.admin,
@@ -216,15 +221,15 @@ export class PetitionUnitsFixture {
       Object.fromEntries(list.map((k) => [k, reach]));
     const desk = await template('desk', {
       ...all(EVERYTHING, 'TEAM_TREE'),
+      ...all(FOLLOW_UP, 'TEAM_TREE'),
       ...all(DOCUMENTS, 'TEAM_TREE'),
     });
-    const unit = await template('unit', {
-      'read:Petition': 'TEAM_OWN',
-      'write:Petition': 'TEAM_CREATED',
-      'edit:Petition': 'TEAM_CREATED',
-      'delete:Petition': 'TEAM_CREATED',
-      'reportResult:Petition': 'TEAM_OWN',
-    });
+    // The template a real unit carries, not a copy of it.
+    const unit = await template(
+      'unit',
+      starterTemplates([...EVERYTHING, ...FOLLOW_UP]).STARTER_PROCESSING_UNIT
+        .entries as Partial<Record<string, Reach>>,
+    );
     const viewer = await template('viewer', { 'read:Petition': 'TEAM_OWN' });
     const editor = await template('editor', {
       'read:Petition': 'TEAM_OWN',
@@ -292,6 +297,31 @@ export class PetitionUnitsFixture {
       who === 'admin' ? 'ADMIN' : `${this.tag}-officer`,
       who === 'dispatcher',
     );
+  }
+
+  /**
+   * Runs `call` while somebody else deletes the petition the way the single delete does it: the person and the role
+   * first, the petition last. Answers how both ended; a call that takes its locks the other way round deadlocks.
+   */
+  async besideASingleDelete<T>(
+    who: Who,
+    petitionId: string,
+    call: () => Promise<T>,
+  ) {
+    let other!: Promise<PromiseSettledResult<T>[]>;
+    const single = this.db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${this.user[who]} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM roles WHERE id = ${this.role.officer} FOR UPDATE`;
+        other = Promise.allSettled([call()]);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        await tx.$queryRaw`SELECT id FROM petitions WHERE id = ${petitionId} FOR UPDATE`;
+      },
+      { timeout: 20_000 },
+    );
+    const [first] = await Promise.allSettled([single]);
+    const [second] = await other;
+    return { single: first.status, call: second };
   }
 
   /** A petition as it stands in the database, whatever wrote it. */
@@ -378,12 +408,48 @@ export class PetitionUnitsFixture {
     const users = { in: Object.values(this.user) };
     await db.document.deleteMany({ where: { uploadedById: users } });
     await db.auditLog.deleteMany({ where: { userId: users } });
+    // Cases made from the petitions of the suite, with the governance rows the database keeps for good.
+    const cases = (
+      await db.case.findMany({
+        where: { createdById: users },
+        select: { id: true },
+      })
+    ).map((row) => row.id);
+    if (cases.length > 0) {
+      const { pg } = this.scratch;
+      await db.petition.updateMany({
+        where: { stt: mine },
+        data: { linkedCaseId: null },
+      });
+      await pg.query("SET session_replication_role = 'replica'");
+      for (const table of [
+        'case_governance_outbox',
+        'case_governance_events',
+        'case_governance_operations',
+      ])
+        await pg.query(`DELETE FROM ${table} WHERE "caseId" = ANY($1)`, [
+          cases,
+        ]);
+      await pg.query("SET session_replication_role = 'origin'");
+      await db.case.deleteMany({ where: { id: { in: cases } } });
+    }
+    await db.documentNumberLog.deleteMany({ where: { userId: users } });
+    await db.documentNumberTemplate.deleteMany({
+      where: { createdById: users },
+    });
     await db.petitionAssignment.deleteMany({
       where: { petition: { stt: mine } },
     });
     await dropResultEntries(this.scratch, tag);
     await db.petition.deleteMany({
       where: { OR: [{ stt: mine }, { legacySourceId: mine }] },
+    });
+    await db.petition.updateMany({
+      where: { stt: mine },
+      data: { linkedIncidentId: null },
+    });
+    await db.incidentStatusHistory.deleteMany({
+      where: { incident: { name: mine } },
     });
     await db.incident.deleteMany({ where: { name: mine } });
     await dropOwnDeadlineRules(this.scratch, tag);

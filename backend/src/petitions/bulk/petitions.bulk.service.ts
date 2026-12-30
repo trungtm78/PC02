@@ -1,15 +1,15 @@
 import { CaseChildAccessService } from '../../case-child-access/case-child-access.service';
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   HttpException,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { noiVaoWhere } from '../../common/tim-kiem/dieu-kien';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
-import { PetitionStatus, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
@@ -23,11 +23,7 @@ import {
   mayDeletePetition,
   type PetitionInHand,
 } from '../petition-rights';
-import { isWriteConflict } from '../write-conflict';
-import {
-  lockPetition,
-  lockPetitions,
-} from '../results/petition-result.service';
+import { orConflict, takeWriteLocks } from '../write-locks';
 import { BcaExcelHelper } from '../../common/bca-excel.helper';
 import { PETITION_STATUS_LABEL } from '../../common/constants/status-labels.constants';
 import { runBulk } from '../../common/bulk/run-bulk';
@@ -85,6 +81,8 @@ class ConcurrentModificationError extends Error {
  */
 @Injectable()
 export class PetitionsBulkService {
+  private readonly logger = new Logger(PetitionsBulkService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -98,7 +96,9 @@ export class PetitionsBulkService {
       where: { id: input.assignedToId, isActive: true },
     });
     if (!user) {
-      throw new BadRequestException('Người được phân công không tồn tại hoặc đã ngừng hoạt động');
+      throw new BadRequestException(
+        'Người được phân công không tồn tại hoặc đã ngừng hoạt động',
+      );
     }
 
     const { bulkOperationId } = await this.audit.logBulkHeader({
@@ -108,10 +108,15 @@ export class PetitionsBulkService {
       idempotencyKey: input.idempotencyKey,
     });
 
-    const result = await runBulk<{ petitionId: string }, Prisma.TransactionClient>({
+    const result = await runBulk<
+      { petitionId: string },
+      Prisma.TransactionClient
+    >({
       ids: input.ids,
       prisma: this.prisma as unknown as {
-        $transaction: <R>(cb: (tx: Prisma.TransactionClient) => Promise<R>) => Promise<R>;
+        $transaction: <R>(
+          cb: (tx: Prisma.TransactionClient) => Promise<R>,
+        ) => Promise<R>;
       },
       preflight: async (ids) => {
         // Petition-specific scope filter (enteredById/assignedTeamId/assignedToId).
@@ -132,7 +137,7 @@ export class PetitionsBulkService {
         return { validIds: ids.filter((id) => inScopeSet.has(id)), skipped };
       },
       executeOne: async (id, tx) => {
-        await this.lockStill(tx, id, (row) =>
+        await this.lockStill(tx, id, input.actorId, (row) =>
           mayAssignPetition(row, input.dataScope),
         );
         try {
@@ -175,7 +180,9 @@ export class PetitionsBulkService {
             message: 'Đơn thư đã được chỉnh sửa bởi người khác',
           })),
       ],
-      failed: result.failed.filter((f) => !f.error.startsWith(CONCURRENT_PREFIX)),
+      failed: result.failed.filter(
+        (f) => !f.error.startsWith(CONCURRENT_PREFIX),
+      ),
     };
 
     await this.audit.completeBulk(bulkOperationId, {
@@ -191,9 +198,10 @@ export class PetitionsBulkService {
   private async lockStill(
     tx: Prisma.TransactionClient,
     id: string,
+    actorId: string,
     allowed: (row: PetitionInHand) => boolean,
   ): Promise<void> {
-    await lockPetition(tx, id);
+    await takeWriteLocks(tx, { actorId, petitionIds: [id] });
     const row = await tx.petition.findFirst({
       where: { id, deletedAt: null },
       select: PETITION_SCOPE_SELECT,
@@ -281,7 +289,7 @@ export class PetitionsBulkService {
         rec.unit ?? '',
         assignedToName,
         rec.receivedDate ? rec.receivedDate.toLocaleDateString('vi-VN') : '',
-        PETITION_STATUS_LABEL[rec.status as PetitionStatus] ?? rec.status ?? '',
+        PETITION_STATUS_LABEL[rec.status] ?? rec.status ?? '',
       ]);
       BcaExcelHelper.styleDataRow(dataRow, idx % 2 === 1, COL_COUNT);
     });
@@ -295,7 +303,10 @@ export class PetitionsBulkService {
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    input.res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    input.res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename}"`,
+    );
 
     try {
       await workbook.xlsx.write(input.res);
@@ -329,54 +340,85 @@ export class PetitionsBulkService {
     });
 
     try {
-      const deleted = await this.prisma.$transaction(
-        async (tx) => {
-          await lockPetitions(tx, input.ids);
-          const rows = await this.deletable(tx, input);
-          const kept: typeof rows = [];
-          for (const row of rows)
-            try {
-              await this.deleteOne(tx, row.id, bulkOperationId, input);
-            } catch (error) {
-              // A rule keeps this petition (its case is governed, on hold...): look at the rest, then refuse them all.
-              if (!(error instanceof HttpException)) throw error;
-              kept.push(row);
-            }
-          if (kept.length > 0) throw this.refusal(kept, input.dataScope);
-          return rows.map((row) => row.id);
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          // Up to 100 petitions in one go; the default of 5 s is meant for one.
-          timeout: 60_000,
-        },
+      return await orConflict(
+        'Có đơn thư vừa được người khác thay đổi. Chưa đơn nào bị xoá, vui lòng tải lại trang và thử lại.',
+        () =>
+          this.prisma.$transaction(
+            (tx) => this.deleteBatch(tx, bulkOperationId, input),
+            {
+              isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+              // Up to 100 petitions in one go; the default of 5 s is meant for one.
+              timeout: 60_000,
+            },
+          ),
       );
-      const gone = new Set(deleted);
-      const result: BulkResult<{ petitionId: string }> = {
-        succeeded: deleted.map((id) => ({ id, data: { petitionId: id } })),
-        skipped: input.ids
-          .filter((id) => !gone.has(id))
-          .map((id) => ({ id, reason: 'NOT_FOUND' as const })),
-        failed: [],
-      };
-      await this.audit.completeBulk(bulkOperationId, {
+    } catch (error) {
+      // Rolled back: the outcome of a batch that went through is written inside it.
+      await this.recordFailure(bulkOperationId, input.ids.length);
+      throw error;
+    }
+  }
+
+  /** The whole batch and the record of its outcome, in one transaction: deleted and on record as such, or neither. */
+  private async deleteBatch(
+    tx: Prisma.TransactionClient,
+    bulkOperationId: string,
+    input: BulkDeletePetitionsInput,
+  ): Promise<BulkResult<{ petitionId: string }>> {
+    await takeWriteLocks(tx, {
+      actorId: input.actorId,
+      asBoundary: true,
+      petitionIds: input.ids,
+    });
+    const rows = await this.deletable(tx, input);
+    const kept: typeof rows = [];
+    for (const row of rows)
+      try {
+        await this.deleteOne(tx, row.id, bulkOperationId, input);
+      } catch (error) {
+        // A rule keeps this petition (its case is governed, on hold...): look at the rest, then refuse them all.
+        if (!(error instanceof HttpException)) throw error;
+        kept.push(row);
+      }
+    if (kept.length > 0) throw this.refusal(kept, input.dataScope);
+
+    const gone = new Set(rows.map((row) => row.id));
+    const result: BulkResult<{ petitionId: string }> = {
+      succeeded: rows.map(({ id }) => ({ id, data: { petitionId: id } })),
+      skipped: input.ids
+        .filter((id) => !gone.has(id))
+        .map((id) => ({ id, reason: 'NOT_FOUND' as const })),
+      failed: [],
+    };
+    await this.audit.completeBulk(
+      bulkOperationId,
+      {
         succeeded: result.succeeded.length,
         skipped: result.skipped.length,
         failed: 0,
-      });
-      return result;
-    } catch (error) {
+      },
+      tx,
+    );
+    return result;
+  }
+
+  /** What the person is told is why the batch failed, also when this record cannot be written: that goes to the log. */
+  private async recordFailure(
+    bulkOperationId: string,
+    failed: number,
+  ): Promise<void> {
+    try {
       await this.audit.completeBulk(bulkOperationId, {
         succeeded: 0,
         skipped: 0,
-        failed: input.ids.length,
+        failed,
         status: 'FAILED',
       });
-      if (isWriteConflict(error))
-        throw new ConflictException(
-          'Có đơn thư vừa được người khác thay đổi. Chưa đơn nào bị xoá, vui lòng tải lại trang và thử lại.',
-        );
-      throw error;
+    } catch (error) {
+      this.logger.error(
+        `Bulk operation ${bulkOperationId} rolled back, and its record could not be closed`,
+        error instanceof Error ? error.stack : String(error),
+      );
     }
   }
 
@@ -447,9 +489,13 @@ export class PetitionsBulkService {
     );
   }
 
-  async bulkRestore(input: BulkRestorePetitionsInput): Promise<BulkResult<{ petitionId: string }>> {
-    if (input.ids.length === 0) throw new BadRequestException('Cần ít nhất 1 đơn thư để khôi phục');
-    if (input.ids.length > 100) throw new BadRequestException('Tối đa 100 đơn thư mỗi đợt');
+  async bulkRestore(
+    input: BulkRestorePetitionsInput,
+  ): Promise<BulkResult<{ petitionId: string }>> {
+    if (input.ids.length === 0)
+      throw new BadRequestException('Cần ít nhất 1 đơn thư để khôi phục');
+    if (input.ids.length > 100)
+      throw new BadRequestException('Tối đa 100 đơn thư mỗi đợt');
 
     const { bulkOperationId } = await this.audit.logBulkHeader({
       actorId: input.actorId,
@@ -458,10 +504,15 @@ export class PetitionsBulkService {
       idempotencyKey: input.idempotencyKey,
     });
 
-    const result = await runBulk<{ petitionId: string }, Prisma.TransactionClient>({
+    const result = await runBulk<
+      { petitionId: string },
+      Prisma.TransactionClient
+    >({
       ids: input.ids,
       prisma: this.prisma as unknown as {
-        $transaction: <R>(cb: (tx: Prisma.TransactionClient) => Promise<R>) => Promise<R>;
+        $transaction: <R>(
+          cb: (tx: Prisma.TransactionClient) => Promise<R>,
+        ) => Promise<R>;
       },
       preflight: async (ids) => {
         const deleted = await this.prisma.petition.findMany({
@@ -485,7 +536,8 @@ export class PetitionsBulkService {
             data: { deletedAt: null },
           });
         } catch (e) {
-          if ((e as { code?: string })?.code === 'P2025') throw new ConcurrentModificationError(id);
+          if ((e as { code?: string })?.code === 'P2025')
+            throw new ConcurrentModificationError(id);
           throw e;
         }
         await this.audit.logBulkItem(
@@ -517,7 +569,9 @@ export class PetitionsBulkService {
             message: 'Đơn thư đã được khôi phục bởi người khác',
           })),
       ],
-      failed: result.failed.filter((f) => !f.error.startsWith(CONCURRENT_PREFIX)),
+      failed: result.failed.filter(
+        (f) => !f.error.startsWith(CONCURRENT_PREFIX),
+      ),
     };
     await this.audit.completeBulk(bulkOperationId, {
       succeeded: reclassified.succeeded.length,

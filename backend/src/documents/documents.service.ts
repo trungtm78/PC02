@@ -34,8 +34,7 @@ import { Readable } from 'node:stream';
 import { WARD_DOCS_ERROR } from '../ward-assignments/ward-docs.codes';
 import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
 import { mayEditPetition } from '../petitions/petition-rights';
-import { lockPetition } from '../petitions/results/petition-result.service';
-import { isWriteConflict } from '../petitions/write-conflict';
+import { isWriteConflict, takeWriteLocks } from '../petitions/write-locks';
 import { mayAddResultFile, mayRemoveResultFile } from './petition-result-files';
 
 /** `search` cũ (đường dẫn cũ) → thẻ "tất cả các cột". */
@@ -766,21 +765,20 @@ export class DocumentsService {
       throw new BadRequestException('Invalid server filename');
     const record = await this.documentMutation(
       async (tx) => {
-        if (dto.caseId) {
-          await tx.$queryRaw(
-            Prisma.sql`SELECT id FROM cases WHERE id = ${dto.caseId} FOR UPDATE`,
-          );
+        await takeWriteLocks(tx, {
+          actorId,
+          caseIds: [dto.caseId],
+          petitionIds: [dto.petitionId],
+        });
+        if (dto.caseId)
           await this.governance.assertCaseWritable(
             tx,
             dto.caseId,
             { actorId },
             dataScope,
           );
-        }
-        if (dto.petitionId) {
-          await lockPetition(tx, dto.petitionId);
+        if (dto.petitionId)
           await this.assertMayAdd(tx, dto, actorId, dataScope);
-        }
         const record = await tx.document.create({
           data: {
             title: dto.title,
@@ -869,10 +867,8 @@ export class DocumentsService {
         const parentIds = [existing.caseId, dto.caseId]
           .filter((value): value is string => !!value)
           .sort();
+        await takeWriteLocks(tx, { actorId, caseIds: parentIds });
         for (const caseId of [...new Set(parentIds)]) {
-          await tx.$queryRaw(
-            Prisma.sql`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`,
-          );
           await this.governance.assertCaseWritable(
             tx,
             caseId,
@@ -1072,10 +1068,13 @@ export class DocumentsService {
           throw new ConflictException(
             'A file of a ward assignment request is removed through its request',
           );
+        // Serializable: a petition changed since this transaction began is a conflict here, not a right it once gave.
+        await takeWriteLocks(tx, {
+          actorId,
+          caseIds: [existing.caseId],
+          petitionIds: [existing.petitionId],
+        });
         if (existing.caseId) {
-          await tx.$queryRaw(
-            Prisma.sql`SELECT id FROM cases WHERE id = ${existing.caseId} FOR UPDATE`,
-          );
           await this.governance.assertCaseWritable(
             tx,
             existing.caseId,
@@ -1084,8 +1083,6 @@ export class DocumentsService {
           );
         }
         await this.assertRemovable(tx, id, existing.caseId);
-        // Serializable: a petition changed since this transaction began is a conflict here, not a right it once gave.
-        if (existing.petitionId) await lockPetition(tx, existing.petitionId);
         const asReporter = mayRemoveResultFile(
           existing,
           actorId,

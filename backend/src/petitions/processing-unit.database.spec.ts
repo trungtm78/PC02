@@ -3,6 +3,7 @@ import { enforcement, setEnforcement } from '../authz/enforcement';
 import type { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { LegacyMigrationService } from '../legacy-migration/legacy-migration.service';
 import { syncLinkedPetitionType } from './linked-petition-type';
+import { PetitionResultService } from './results/petition-result.service';
 import { PetitionsBulkService } from './bulk/petitions.bulk.service';
 import type { CreatePetitionDto } from './dto/create-petition.dto';
 import { UpdatePetitionDto } from './dto/update-petition.dto';
@@ -610,6 +611,129 @@ run('units and results of a petition, on PostgreSQL', () => {
     const done = await remove([own]);
     expect(done.succeeded.map((s) => s.id)).toEqual([own]);
     expect((await f.row(own)).deletedAt).not.toBeNull();
+  });
+
+  describe('locks are taken in one order: person, role, petition', () => {
+    it.each<[string, (id: string) => Promise<unknown>]>([
+      ['saving the form', (id) => edit('desk', id, { notes: 'x' })],
+      [
+        'reporting',
+        async (id) =>
+          new PetitionResultService(f.db as never, f.audit).report(
+            id,
+            { content: 'x' },
+            f.user.desk,
+            await f.scopeOf('desk'),
+          ),
+      ],
+      [
+        'converting',
+        async (id) =>
+          f.petitions.convertToIncident(
+            id,
+            { incidentName: `${f.tag} lock`, incidentType: 'x' },
+            f.user.desk,
+            undefined,
+            await f.scopeOf('desk'),
+          ),
+      ],
+      [
+        'adding an officer',
+        async (id) =>
+          f.petitions.addAssignment(
+            id,
+            f.user.t7,
+            'SUPPORT',
+            f.user.desk,
+            await f.scopeOf('desk'),
+          ),
+      ],
+      [
+        'deleting a batch',
+        async (id) =>
+          bulk.bulkDelete({
+            ids: [id],
+            reason: 'test',
+            actorId: f.user.desk,
+            dataScope: await f.scopeOf('desk'),
+          }),
+      ],
+    ])(
+      '%s waits for a single delete, never against it',
+      async (_what, call) => {
+        const id = await f.petition();
+        const ended = await f.besideASingleDelete('desk', id, () => call(id));
+        expect(ended).toMatchObject({
+          single: 'fulfilled',
+          call: { status: 'fulfilled' },
+        });
+      },
+    );
+  });
+
+  it.each<[string, (id: string) => Promise<unknown>]>([
+    ['saving the form', (id) => edit('desk', id, { notes: 'x' })],
+    [
+      'deleting a batch',
+      async (id) =>
+        bulk.bulkDelete({
+          ids: [id],
+          reason: 'test',
+          actorId: f.user.desk,
+          dataScope: await f.scopeOf('desk'),
+        }),
+    ],
+  ])(
+    'a real deadlock while %s is a 409, and nothing is written',
+    async (_what, call) => {
+      const id = await f.petition();
+      let ended!: Promise<{ status: number }>;
+      // Somebody who takes the petition first and the person afterwards. The call has waited longer, so PostgreSQL
+      // finds the deadlock from its side and gives up on it.
+      await f.db.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM petitions WHERE id = ${id} FOR UPDATE`;
+          ended = outcome(call(id));
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          await tx.$queryRaw`SELECT id FROM users WHERE id = ${f.user.desk} FOR UPDATE`;
+        },
+        { timeout: 20_000 },
+      );
+      expect(await ended).toMatchObject({ status: 409 });
+      expect(await f.row(id)).toMatchObject({ notes: null, deletedAt: null });
+    },
+  );
+
+  it('a bulk delete is on record as it ended: done and committed, or failed and undone', async () => {
+    const remove = async (id: string) =>
+      bulk.bulkDelete({
+        ids: [id],
+        reason: 'test',
+        actorId: f.user.desk,
+        dataScope: await f.scopeOf('desk'),
+      });
+    const lastRecord = () =>
+      f.db.bulkOperation.findFirstOrThrow({
+        where: { actorId: f.user.desk },
+        orderBy: { startedAt: 'desc' },
+      });
+    const failing = await f.petition();
+    const complete = jest
+      .spyOn(f.audit, 'completeBulk')
+      .mockRejectedValueOnce(new Error('no record'));
+    await expect(remove(failing)).rejects.toThrow('no record');
+    complete.mockRestore();
+    expect((await f.row(failing)).deletedAt).toBeNull();
+    expect(await lastRecord()).toMatchObject({
+      status: 'FAILED',
+      succeededCount: 0,
+    });
+    await remove(failing);
+    expect((await f.row(failing)).deletedAt).not.toBeNull();
+    expect(await lastRecord()).toMatchObject({
+      status: 'COMPLETED',
+      succeededCount: 1,
+    });
   });
 
   it('AC-07: a petition that changes hands during a bulk delete stops the whole batch', async () => {

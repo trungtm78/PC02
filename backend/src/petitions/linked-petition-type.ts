@@ -2,7 +2,7 @@ import { LoaiDon, type Prisma } from '@prisma/client';
 import type { AuditService } from '../audit/audit.service';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import { holdsPetitionPermission, mayEditPetition } from './petition-rights';
-import { lockPetition } from './results/petition-result.service';
+import { takeWriteLocks } from './write-locks';
 
 const isType = (value: unknown): value is LoaiDon =>
   Object.values(LoaiDon).includes(value as LoaiDon);
@@ -32,7 +32,7 @@ export async function syncLinkedPetitionType(
     select: { id: true },
   });
   if (!newest || !(await holdsPetitionPermission(tx, actorId, 'edit'))) return;
-  await lockPetition(tx, newest.id);
+  await takeWriteLocks(tx, { actorId, petitionIds: [newest.id] });
   const petition = await tx.petition.findFirst({
     where: { id: newest.id, ...linked },
   });

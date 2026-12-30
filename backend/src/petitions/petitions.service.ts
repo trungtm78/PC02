@@ -51,10 +51,15 @@ import {
 } from './processing-unit';
 import {
   isBlankResult,
-  lockPetition,
   PetitionResultService,
   sameResult,
 } from './results/petition-result.service';
+import {
+  CHANGED_BY_ANOTHER,
+  isWriteConflict,
+  orConflict,
+  takeWriteLocks,
+} from './write-locks';
 import {
   PETITION_RESULT_ERROR,
   PetitionResultError,
@@ -82,6 +87,7 @@ import {
   buildPetitionScopeFilter,
   recordReadable,
   scopeConditions,
+  teamInScope,
 } from '../common/utils/scope-filter.util';
 import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
 import { boDauTimKiem } from '../common/tim-kiem/bo-dau';
@@ -365,9 +371,6 @@ const AUDIT_WITHHELD = [
 
 /** The root team is no unit: a petition is not assigned to it (SPEC BR-04). WIRE FORMAT. */
 export const ASSIGN_ROOT_TEAM = 'PETITION_ASSIGN_ROOT_TEAM';
-
-const CHANGED_BY_ANOTHER =
-  'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.';
 
 const MSG_GIO_TUONG_LAI = 'Giờ tiếp nhận không được ở tương lai (ngày hôm nay, giờ Việt Nam)';
 
@@ -799,9 +802,10 @@ export class PetitionsService {
   private async lockAssignable(
     tx: Prisma.TransactionClient,
     id: string,
+    actorId: string,
     dataScope?: DataScope | null,
   ): Promise<Petition> {
-    await lockPetition(tx, id);
+    await takeWriteLocks(tx, { actorId, petitionIds: [id] });
     const petition = await tx.petition.findFirst({
       where: { id, deletedAt: null },
     });
@@ -1528,7 +1532,7 @@ export class PetitionsService {
     let record;
     try {
       record = await this.prisma.$transaction(async (tx) => {
-        await lockPetition(tx, id);
+        await takeWriteLocks(tx, { actorId, petitionIds: [id] });
         const locked = await tx.petition.findFirst({
           where: { id, deletedAt: null },
         });
@@ -1608,7 +1612,7 @@ export class PetitionsService {
         return saved;
       });
     } catch (e) {
-      if ((e as { code?: string })?.code === 'P2025')
+      if ((e as { code?: string })?.code === 'P2025' || isWriteConflict(e))
         throw new ConflictException(CHANGED_BY_ANOTHER);
       throw e;
     }
@@ -1711,11 +1715,8 @@ export class PetitionsService {
     if (!mayDeletePetition(existing, dataScope))
       throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
 
-    await this.caseBoundary.sourceDeletion(
-      'Petition',
-      id,
-      actorId,
-      async (tx) => {
+    await orConflict(CHANGED_BY_ANOTHER, () =>
+      this.caseBoundary.sourceDeletion('Petition', id, actorId, async (tx) => {
         await tx.petition.update({
           where: {
             id,
@@ -1738,6 +1739,7 @@ export class PetitionsService {
           tx,
         );
       },
+    ),
     );
     return { success: true, message: 'Xóa đơn thư thành công' };
   }
@@ -1745,6 +1747,27 @@ export class PetitionsService {
   // ─────────────────────────────────────────────
   // CONVERT TO INCIDENT
   // ─────────────────────────────────────────────
+  /**
+   * A new incident has no team, as before, as long as whoever makes it can open it. A processing unit cannot: it
+   * reaches the incidents of its team alone, so the incident is given to its unit (SPEC BR-06, AC-08): the assigned
+   * one when the actor may write incidents there, otherwise the one the petition was entered for.
+   */
+  private unitOfNewIncident(
+    petition: Pick<Petition, 'assignedTeamId' | 'createdTeamId'>,
+    investigatorId: string | undefined,
+    dataScope: DataScope | null | undefined,
+  ): { assignedTeamId?: string } {
+    const asBefore = {
+      assignedTeamId: null,
+      investigatorId: investigatorId ?? null,
+    };
+    if (recordReadable('Incident', asBefore, dataScope)) return {};
+    const unit = [petition.assignedTeamId, petition.createdTeamId].find(
+      (id) => !!id && teamInScope(id, dataScope, 'write', 'Incident'),
+    );
+    return unit ? { assignedTeamId: unit } : {};
+  }
+
   async convertToIncident(
     petitionId: string,
     dto: ConvertToIncidentDto,
@@ -1760,8 +1783,9 @@ export class PetitionsService {
     }
 
     // One transaction, judged on the locked row: a conflict or a refusal leaves no incident behind.
-    const incident = await this.prisma.$transaction(async (tx) => {
-      await lockPetition(tx, petitionId);
+    const incident = await orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
       const petition = await tx.petition.findFirst({
         where: { id: petitionId, deletedAt: null },
       });
@@ -1800,6 +1824,7 @@ export class PetitionsService {
           incidentType: dto.incidentType,
           description: dto.description,
           investigatorId: dto.assignedToId,
+          ...this.unitOfNewIncident(petition, dto.assignedToId, dataScope),
           sourcePetitionId: petitionId,
           status: 'TIEP_NHAN',
           // Người chuyển là người tạo + Cán bộ nhập — thiếu thì cột "Người nhập" trắng, lọt bộ lọc.
@@ -1850,7 +1875,8 @@ export class PetitionsService {
         tx,
       );
       return created;
-    });
+      }),
+    );
 
     return {
       success: true,
@@ -2012,7 +2038,7 @@ export class PetitionsService {
       // P1-002: P2025 = row not found với updatedAt mismatch → race detected.
       // P2002 = unique constraint violation (partial index on linkedCaseId) → race detected at DB.
       const code = (e as { code?: string })?.code;
-      if (code === 'P2025' || code === 'P2002') {
+      if (code === 'P2025' || code === 'P2002' || isWriteConflict(e)) {
         throw new ConflictException(
           'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.',
         );
@@ -2116,7 +2142,7 @@ export class PetitionsService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.lockAssignable(tx, id, dataScope);
+        await this.lockAssignable(tx, id, actorId, dataScope);
         await tx.petition.update({
           where: {
             id,
@@ -2132,10 +2158,11 @@ export class PetitionsService {
         });
       });
     } catch (e) {
-      if ((e as { code?: string })?.code === 'P2025' && dto.expectedUpdatedAt) {
-        throw new ConflictException(
-          'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.',
-        );
+      if (
+        isWriteConflict(e) ||
+        ((e as { code?: string })?.code === 'P2025' && dto.expectedUpdatedAt)
+      ) {
+        throw new ConflictException(CHANGED_BY_ANOTHER);
       }
       throw e;
     }
@@ -3524,8 +3551,9 @@ export class PetitionsService {
     actorId: string,
     dataScope?: DataScope | null,
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockAssignable(tx, petitionId, dataScope);
+    return orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await this.lockAssignable(tx, petitionId, actorId, dataScope);
 
       const existing = await tx.petitionAssignment.findUnique({
         where: { petitionId_userId: { petitionId, userId } },
@@ -3567,17 +3595,19 @@ export class PetitionsService {
             );
           throw err;
         });
-    });
+      }),
+    );
   }
 
   async removeAssignment(
     petitionId: string,
     userId: string,
-    _actorId: string,
+    actorId: string,
     dataScope?: DataScope | null,
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockAssignable(tx, petitionId, dataScope);
+    return orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await this.lockAssignable(tx, petitionId, actorId, dataScope);
 
       const existing = await tx.petitionAssignment.findUnique({
         where: { petitionId_userId: { petitionId, userId } },
@@ -3591,7 +3621,8 @@ export class PetitionsService {
         where: { petitionId_userId: { petitionId, userId } },
       });
       return { success: true };
-    });
+      }),
+    );
   }
 
   async listAssignments(petitionId: string, dataScope?: DataScope | null) {

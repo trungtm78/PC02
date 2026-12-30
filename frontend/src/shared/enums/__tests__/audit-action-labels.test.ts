@@ -74,3 +74,26 @@ describe('labels of the stay register actions', () => {
     expect(getAuditActionLabel('STAY_IMPORT_CONFIRMED')).toBe('Nhập sổ từ Excel');
   });
 });
+
+/** GATE: the actions of the units' work (results, access to data, ward contacts), read from the backend source. */
+describe('labels of the actions of the units', () => {
+  const read = (path: string) =>
+    readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../backend/src', path), 'utf8');
+  it.each([
+    ['petitions/results/petition-result.codes.ts', /ADDED: '[A-Z_]+'/],
+    ['ward-assignments/ward-assignment.codes.ts', /CONTACTS_UPDATED: '[A-Z_]+'/],
+  ])('%s', (path, line) => {
+    const action = read(path).match(line)?.[0].match(/'([A-Z_]+)'/)?.[1] ?? 'NOT FOUND';
+    expect(AUDIT_ACTION_LABEL[action], action).toBeTruthy();
+  });
+
+  it.each([
+    'admin/user-data-access.service.ts',
+    'petitions/cli/nap-don-vi-xu-ly-don-thu.ts',
+    'authz/cli/cap-tai-khoan-don-vi.ts',
+  ])('%s', (path) => {
+    const actions = [...read(path).matchAll(/action: '([A-Z_]+)'/g)].map((match) => match[1]);
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.filter((action) => !AUDIT_ACTION_LABEL[action])).toEqual([]);
+  });
+});

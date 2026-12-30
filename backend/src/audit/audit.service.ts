@@ -261,9 +261,11 @@ export class AuditService {
       failed: number;
       status?: 'COMPLETED' | 'FAILED';
     },
+    /** For a batch that is one transaction: its outcome is on record only when it is committed. */
+    tx?: Prisma.TransactionClient,
   ): Promise<void> {
     const status = counts.status ?? 'COMPLETED';
-    await this.prisma.$executeRaw`
+    await (tx ?? this.prisma).$executeRaw`
       UPDATE "bulk_operations"
       SET status = ${status}::"BulkOperationStatus",
           "succeededCount" = ${counts.succeeded},

@@ -61,7 +61,9 @@ run('the deadline of a petition, on PostgreSQL', () => {
     const role = await db.role.create({ data: { name: `${tag}-officer` } });
     id.officer = (await db.user.create({ data: { username: `${tag}-officer`, passwordHash: 'x', roleId: role.id } })).id;
     id.leader = (await db.user.create({ data: { username: `${tag}-leader`, passwordHash: 'x', roleId: role.id } })).id;
-    id.team = (await db.team.create({ data: { code: `${tag}-T`, name: `${tag} Tổ` } })).id;
+    // A unit under the root: nothing is assigned to the root itself (SPEC BR-04).
+    const root = await db.team.create({ data: { code: `${tag}-R`, name: `${tag} root` } });
+    id.team = (await db.team.create({ data: { code: `${tag}-T`, name: `${tag} Tổ`, parentId: root.id } })).id;
     await db.userTeam.create({ data: { userId: id.leader, teamId: id.team, isLeader: true } });
 
     const audit = new AuditService(db as never);
@@ -85,6 +87,7 @@ run('the deadline of a petition, on PostgreSQL', () => {
     await db.petition.deleteMany({ where: { stt: { startsWith: tag } } });
     await dropOwnDeadlineRules(scratch, tag);
     await db.userTeam.deleteMany({ where: { team: { code: { startsWith: tag } } } });
+    await db.team.deleteMany({ where: { code: `${tag}-T` } });
     await db.team.deleteMany({ where: { code: { startsWith: tag } } });
     await db.user.deleteMany({ where: { username: { startsWith: tag } } });
     await db.role.deleteMany({ where: { name: { startsWith: tag } } });

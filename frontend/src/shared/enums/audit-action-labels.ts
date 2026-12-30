@@ -96,6 +96,16 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   TEAM_MEMBER_ADDED: 'Thêm thành viên tổ/đội',
   TEAM_MEMBER_REMOVED: 'Gỡ thành viên tổ/đội',
 
+  // Units: processing results, accounts, access to data
+  PETITION_RESULT_ADDED: 'Báo cáo kết quả xử lý đơn thư',
+  PETITION_PROCESSING_UNIT_CHANGED: 'Đổi đơn vị xử lý đơn thư',
+  PETITION_UNITS_LINKED: 'Nối đơn thư cũ với đơn vị xử lý',
+  PETITION_UNITS_UNLINKED: 'Hoàn tác nối đơn thư với đơn vị xử lý',
+  USER_DATA_ACCESS_SAVED: 'Đặt quyền dữ liệu của người dùng',
+  UNIT_ACCOUNTS_ISSUED: 'Cấp tài khoản đơn vị',
+  UNIT_ACCOUNTS_UNDONE: 'Hoàn tác cấp tài khoản đơn vị',
+  WARD_CONTACTS_UPDATED: 'Cập nhật liên hệ hồ sơ phân công',
+
   // Data scope
   DATA_GRANT_CREATED: 'Cấp quyền truy cập dữ liệu',
   DATA_GRANT_REVOKED: 'Thu hồi quyền truy cập dữ liệu',
