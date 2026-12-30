@@ -8,6 +8,7 @@ const NONE: PreciseScope = {
   all: false,
   own: false,
   exactTeamIds: [],
+  createdTeamIds: [],
   tree: null,
 };
 /** A scope that reaches petitions as given, and nothing else. */

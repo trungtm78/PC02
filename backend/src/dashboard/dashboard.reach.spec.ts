@@ -7,7 +7,7 @@ import { DashboardService } from './dashboard.service';
  * Nothing enforced: the whole organisation, as always. Permissions by team enforced (the scope is precise): only
  * what the person can open, per kind of record.
  */
-const NONE: PreciseScope = { all: false, own: false, exactTeamIds: [], tree: null };
+const NONE: PreciseScope = { all: false, own: false, exactTeamIds: [], createdTeamIds: [], tree: null };
 const precise = (subjects: Partial<Record<'Case' | 'Incident' | 'Petition', PreciseScope>>): DataScope =>
   ({
     teamIds: [],

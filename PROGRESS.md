@@ -1,4 +1,4 @@
-STATUS: READY
+STATUS: RUNNING
 
 # PROGRESS
 Cập nhật: 2026-12-31 | Milestone: M0/5 | Task: 0/23

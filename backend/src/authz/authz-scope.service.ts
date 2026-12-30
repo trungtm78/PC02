@@ -32,11 +32,18 @@ const actionsOf = (subject: RecordSubject): readonly ScopedAction[] =>
 
 const toPrecise = (scope: RecordScope): PreciseScope =>
   scope.all
-    ? { all: true, own: false, exactTeamIds: [], tree: null }
+    ? {
+        all: true,
+        own: false,
+        exactTeamIds: [],
+        createdTeamIds: [],
+        tree: null,
+      }
     : {
         all: false,
         own: scope.own,
         exactTeamIds: [...scope.exactTeamIds],
+        createdTeamIds: [...scope.createdTeamIds],
         tree: scope.tree ? { ...scope.tree } : null,
       };
 

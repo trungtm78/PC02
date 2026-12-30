@@ -20,22 +20,58 @@ export type PermissionKey = `${string}:${string}`;
  * How far a grant reaches over records.
  *   NONE       not granted
  *   OWN        records the person owns (see `RecordScope.ownerField`); never unassigned records
- *   TEAM       records assigned to the very team that gives the grant; never unassigned records
+ *   TEAM_CREATED  (petitions only) OWN, plus the petitions entered FOR the very team that gives the grant, whoever of
+ *              the team entered them; not the ones merely given to it
+ *   TEAM       records assigned to the very team that gives the grant; never unassigned records. For a petition "of the
+ *              team" means given to it, processed by it, or entered for it
  *   TEAM_OWN   TEAM and OWN together: the very team's records plus the person's own records wherever they are (one
  *              they entered without a team stays visible to them); never another person's unassigned records
  *   TEAM_TREE  that team, the teams under it, its members' records and unassigned records: what a member sees today
  *   ALL        every record
  *
- * The order is the rank (`depthRank`): TEAM_OWN reaches everything OWN and TEAM reach, and TEAM_TREE everything
+ * The order is the rank (`depthRank`), used to show the widest one; whether one depth lies WITHIN another is asked of
+ * `reachIncludes` (TEAM does not contain a person's own records elsewhere). TEAM_OWN reaches everything OWN and TEAM reach, and TEAM_TREE everything
  * TEAM_OWN reaches (a person is always among their team's people).
  */
-export const PERMISSION_DEPTHS = ['NONE', 'OWN', 'TEAM', 'TEAM_OWN', 'TEAM_TREE', 'ALL'] as const;
+export const PERMISSION_DEPTHS = [
+  'NONE',
+  'OWN',
+  'TEAM_CREATED',
+  'TEAM',
+  'TEAM_OWN',
+  'TEAM_TREE',
+  'ALL',
+] as const;
 export type PermissionDepth = (typeof PERMISSION_DEPTHS)[number];
 
 /** Narrowest to widest: a wider depth includes every narrower one. */
-export const depthRank = (depth: PermissionDepth): number => PERMISSION_DEPTHS.indexOf(depth);
+export const depthRank = (depth: PermissionDepth): number =>
+  PERMISSION_DEPTHS.indexOf(depth);
 
-export const RESOURCE_GROUPS = ['business', 'reports', 'catalogue', 'admin'] as const;
+/** What a depth is made of. TEAM_TREE is measured from the team too, so it holds everything short of ALL. */
+const DEPTH_PARTS: Readonly<Record<PermissionDepth, readonly string[]>> = {
+  NONE: [],
+  OWN: ['own'],
+  TEAM_CREATED: ['own', 'created'],
+  TEAM: ['created', 'team'],
+  TEAM_OWN: ['own', 'created', 'team'],
+  TEAM_TREE: ['own', 'created', 'team', 'tree'],
+  ALL: ['own', 'created', 'team', 'tree', 'all'],
+};
+
+/** True when every record `narrower` reaches is also reached by `wider` (the same person, the same team). */
+export const reachIncludes = (
+  wider: PermissionDepth,
+  narrower: PermissionDepth,
+): boolean =>
+  DEPTH_PARTS[narrower].every((part) => DEPTH_PARTS[wider].includes(part));
+
+export const RESOURCE_GROUPS = [
+  'business',
+  'reports',
+  'catalogue',
+  'admin',
+] as const;
 export type ResourceGroup = (typeof RESOURCE_GROUPS)[number];
 
 /** The four things every screen of a resource can be allowed or not. A resource may lack some. */
@@ -44,7 +80,11 @@ export type BasicCapability = (typeof BASIC_CAPABILITIES)[number];
 
 export type RecordScope =
   /** Records of this resource carry their own team and owner. */
-  | { kind: 'own'; subject: string; ownerField: 'investigatorId' | 'enteredById' | 'custodyOfficerId' }
+  | {
+      kind: 'own';
+      subject: string;
+      ownerField: 'investigatorId' | 'enteredById' | 'custodyOfficerId';
+    }
   /** A child of another resource's record: it is reached as far as its parent is. */
   | { kind: 'parent'; resource: string };
 
@@ -67,9 +107,22 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
   {
     key: 'petitions',
     group: 'business',
-    basic: { view: 'read:Petition', create: 'write:Petition', edit: 'edit:Petition', delete: 'delete:Petition' },
-    extras: { restore: 'restore:Petition', exportFull: 'export_full:Petition' },
-    recordScope: { kind: 'own', subject: 'Petition', ownerField: 'enteredById' },
+    basic: {
+      view: 'read:Petition',
+      create: 'write:Petition',
+      edit: 'edit:Petition',
+      delete: 'delete:Petition',
+    },
+    extras: {
+      reportResult: 'reportResult:Petition',
+      restore: 'restore:Petition',
+      exportFull: 'export_full:Petition',
+    },
+    recordScope: {
+      kind: 'own',
+      subject: 'Petition',
+      ownerField: 'enteredById',
+    },
     sensitive: ['export_full:Petition'],
   },
   {
@@ -77,16 +130,34 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
     // (`SCOPED_ACTIONS`): they reach records as far as their own grant does, not as far as editing.
     key: 'wardAssignments',
     group: 'business',
-    basic: { view: 'read:WardAssignment', create: 'write:WardAssignment', edit: 'edit:WardAssignment', delete: 'delete:WardAssignment' },
-    extras: { reviewAssignment: 'review:WardAssignment', matchSubjects: 'matchSubjects:WardAssignment', intakeDesk: 'intake:WardAssignment' },
-    recordScope: { kind: 'own', subject: 'WardAssignment', ownerField: 'enteredById' },
+    basic: {
+      view: 'read:WardAssignment',
+      create: 'write:WardAssignment',
+      edit: 'edit:WardAssignment',
+      delete: 'delete:WardAssignment',
+    },
+    extras: {
+      reviewAssignment: 'review:WardAssignment',
+      matchSubjects: 'matchSubjects:WardAssignment',
+      intakeDesk: 'intake:WardAssignment',
+    },
+    recordScope: {
+      kind: 'own',
+      subject: 'WardAssignment',
+      ownerField: 'enteredById',
+    },
     sensitive: ['matchSubjects:WardAssignment'],
   },
   {
     // Sổ Tạm đình chỉ. Reach is measured on the custody officer ("Cán bộ quản lý hồ sơ") of each entry and on its holding unit.
     key: 'suspensionEntries',
     group: 'business',
-    basic: { view: 'read:SuspensionEntry', create: 'write:SuspensionEntry', edit: 'edit:SuspensionEntry', delete: 'delete:SuspensionEntry' },
+    basic: {
+      view: 'read:SuspensionEntry',
+      create: 'write:SuspensionEntry',
+      edit: 'edit:SuspensionEntry',
+      delete: 'delete:SuspensionEntry',
+    },
     extras: {
       importEntries: 'import:SuspensionEntry',
       restoreEntry: 'restore:SuspensionEntry',
@@ -94,13 +165,22 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
       adjustLimitation: 'adjustLimitation:SuspensionEntry',
       exportFull: 'exportFull:SuspensionEntry',
     },
-    recordScope: { kind: 'own', subject: 'SuspensionEntry', ownerField: 'custodyOfficerId' },
+    recordScope: {
+      kind: 'own',
+      subject: 'SuspensionEntry',
+      ownerField: 'custodyOfficerId',
+    },
   },
   {
     // Sổ Đình chỉ. Reach is measured on the custody officer ("Cán bộ quản lý hồ sơ") of each entry and on its holding unit.
     key: 'discontinuationEntries',
     group: 'business',
-    basic: { view: 'read:DiscontinuationEntry', create: 'write:DiscontinuationEntry', edit: 'edit:DiscontinuationEntry', delete: 'delete:DiscontinuationEntry' },
+    basic: {
+      view: 'read:DiscontinuationEntry',
+      create: 'write:DiscontinuationEntry',
+      edit: 'edit:DiscontinuationEntry',
+      delete: 'delete:DiscontinuationEntry',
+    },
     extras: {
       importEntries: 'import:DiscontinuationEntry',
       restoreEntry: 'restore:DiscontinuationEntry',
@@ -108,44 +188,82 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
       adjustLimitation: 'adjustLimitation:DiscontinuationEntry',
       exportFull: 'exportFull:DiscontinuationEntry',
     },
-    recordScope: { kind: 'own', subject: 'DiscontinuationEntry', ownerField: 'custodyOfficerId' },
+    recordScope: {
+      kind: 'own',
+      subject: 'DiscontinuationEntry',
+      ownerField: 'custodyOfficerId',
+    },
   },
   {
     key: 'incidents',
     group: 'business',
-    basic: { view: 'read:Incident', create: 'write:Incident', edit: 'edit:Incident', delete: 'delete:Incident' },
+    basic: {
+      view: 'read:Incident',
+      create: 'write:Incident',
+      edit: 'edit:Incident',
+      delete: 'delete:Incident',
+    },
     extras: { restore: 'restore:Incident' },
-    recordScope: { kind: 'own', subject: 'Incident', ownerField: 'investigatorId' },
+    recordScope: {
+      kind: 'own',
+      subject: 'Incident',
+      ownerField: 'investigatorId',
+    },
   },
   {
     key: 'cases',
     group: 'business',
-    basic: { view: 'read:Case', create: 'write:Case', edit: 'edit:Case', delete: 'delete:Case' },
+    basic: {
+      view: 'read:Case',
+      create: 'write:Case',
+      edit: 'edit:Case',
+      delete: 'delete:Case',
+    },
     extras: { restore: 'restore:Case' },
     recordScope: { kind: 'own', subject: 'Case', ownerField: 'investigatorId' },
   },
   {
     key: 'subjects',
     group: 'business',
-    basic: { view: 'read:Subject', create: 'write:Subject', edit: 'edit:Subject', delete: 'delete:Subject' },
+    basic: {
+      view: 'read:Subject',
+      create: 'write:Subject',
+      edit: 'edit:Subject',
+      delete: 'delete:Subject',
+    },
     recordScope: { kind: 'parent', resource: 'cases' },
   },
   {
     key: 'lawyers',
     group: 'business',
-    basic: { view: 'read:Lawyer', create: 'write:Lawyer', edit: 'edit:Lawyer', delete: 'delete:Lawyer' },
+    basic: {
+      view: 'read:Lawyer',
+      create: 'write:Lawyer',
+      edit: 'edit:Lawyer',
+      delete: 'delete:Lawyer',
+    },
     recordScope: { kind: 'parent', resource: 'cases' },
   },
   {
     key: 'documents',
     group: 'business',
-    basic: { view: 'read:Document', create: 'write:Document', edit: 'edit:Document', delete: 'delete:Document' },
+    basic: {
+      view: 'read:Document',
+      create: 'write:Document',
+      edit: 'edit:Document',
+      delete: 'delete:Document',
+    },
     recordScope: { kind: 'parent', resource: 'cases' },
   },
   {
     key: 'calendar',
     group: 'business',
-    basic: { view: 'read:Calendar', create: 'write:Calendar', edit: 'edit:Calendar', delete: 'delete:Calendar' },
+    basic: {
+      view: 'read:Calendar',
+      create: 'write:Calendar',
+      edit: 'edit:Calendar',
+      delete: 'delete:Calendar',
+    },
   },
   {
     key: 'caseGovernance',
@@ -162,14 +280,22 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
       custody: 'custody:CaseGovernance',
       dispose: 'dispose:CaseGovernance',
     },
-    sensitive: ['read_sensitive:CaseGovernance', 'manage_access:CaseGovernance', 'dispose:CaseGovernance'],
+    sensitive: [
+      'read_sensitive:CaseGovernance',
+      'manage_access:CaseGovernance',
+      'dispose:CaseGovernance',
+    ],
   },
 
   // ── Reports ───────────────────────────────────────────────────────────────────────────────────────────────────
   {
     key: 'statutoryReports',
     group: 'reports',
-    basic: { view: 'read:Report', create: 'write:Report', edit: 'write:Report' },
+    basic: {
+      view: 'read:Report',
+      create: 'write:Report',
+      edit: 'write:Report',
+    },
     extras: { approve: 'approve:Report' },
   },
   {
@@ -189,12 +315,21 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
   {
     key: 'directory',
     group: 'catalogue',
-    basic: { view: 'read:Directory', create: 'write:Directory', edit: 'write:Directory', delete: 'delete:Directory' },
+    basic: {
+      view: 'read:Directory',
+      create: 'write:Directory',
+      edit: 'write:Directory',
+      delete: 'delete:Directory',
+    },
   },
   {
     key: 'deadlineRules',
     group: 'catalogue',
-    basic: { view: 'read:DeadlineRuleVersion', create: 'write:DeadlineRuleVersion', edit: 'write:DeadlineRuleVersion' },
+    basic: {
+      view: 'read:DeadlineRuleVersion',
+      create: 'write:DeadlineRuleVersion',
+      edit: 'write:DeadlineRuleVersion',
+    },
     extras: {
       approve: 'approve:DeadlineRuleVersion',
       withdrawOwn: 'withdraw_own:DeadlineRuleVersion',
@@ -204,8 +339,16 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
   {
     key: 'processingFlows',
     group: 'catalogue',
-    basic: { view: 'read:ProcessingFlow', create: 'create:ProcessingFlow', edit: 'edit:ProcessingFlow', delete: 'delete:ProcessingFlow' },
-    extras: { publishFlow: 'publish:ProcessingFlow', verifyLegal: 'verify:ProcessingFlow' },
+    basic: {
+      view: 'read:ProcessingFlow',
+      create: 'create:ProcessingFlow',
+      edit: 'edit:ProcessingFlow',
+      delete: 'delete:ProcessingFlow',
+    },
+    extras: {
+      publishFlow: 'publish:ProcessingFlow',
+      verifyLegal: 'verify:ProcessingFlow',
+    },
   },
   {
     key: 'processingCalendar',
@@ -217,26 +360,52 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
     key: 'processingSteps',
     group: 'business',
     basic: { view: 'read:ProcessingStep' },
-    extras: { assignFlow: 'assign:ProcessingStep', completeStep: 'complete:ProcessingStep', reopenStep: 'reopen:ProcessingStep', skipStep: 'skip:ProcessingStep', adjustDue: 'adjustDue:ProcessingStep', reportStep: 'report:ProcessingStep', opineStep: 'opine:ProcessingStep', approveStep: 'approve:ProcessingStep', extendStep: 'extend:ProcessingStep', nudgeStep: 'nudge:ProcessingStep' },
+    extras: {
+      assignFlow: 'assign:ProcessingStep',
+      completeStep: 'complete:ProcessingStep',
+      reopenStep: 'reopen:ProcessingStep',
+      skipStep: 'skip:ProcessingStep',
+      adjustDue: 'adjustDue:ProcessingStep',
+      reportStep: 'report:ProcessingStep',
+      opineStep: 'opine:ProcessingStep',
+      approveStep: 'approve:ProcessingStep',
+      extendStep: 'extend:ProcessingStep',
+      nudgeStep: 'nudge:ProcessingStep',
+    },
   },
 
   // ── Administration ────────────────────────────────────────────────────────────────────────────────────────────
   {
     key: 'users',
     group: 'admin',
-    basic: { view: 'read:User', create: 'write:User', edit: 'write:User', delete: 'delete:User' },
+    basic: {
+      view: 'read:User',
+      create: 'write:User',
+      edit: 'write:User',
+      delete: 'delete:User',
+    },
     sensitive: ['write:User', 'delete:User'],
   },
   {
     key: 'roles',
     group: 'admin',
-    basic: { view: 'read:Role', create: 'write:Role', edit: 'write:Role', delete: 'delete:Role' },
+    basic: {
+      view: 'read:Role',
+      create: 'write:Role',
+      edit: 'write:Role',
+      delete: 'delete:Role',
+    },
     sensitive: ['write:Role', 'delete:Role'],
   },
   {
     key: 'teams',
     group: 'admin',
-    basic: { view: 'read:Team', create: 'write:Team', edit: 'edit:Team', delete: 'delete:Team' },
+    basic: {
+      view: 'read:Team',
+      create: 'write:Team',
+      edit: 'edit:Team',
+      delete: 'delete:Team',
+    },
   },
   {
     key: 'settings',
@@ -260,7 +429,11 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
     key: 'ocrImport',
     group: 'admin',
     basic: {},
-    extras: { use: 'use:OcrImport', sendInternal: 'sendInternal:OcrImport', sendCloud: 'sendCloud:OcrImport' },
+    extras: {
+      use: 'use:OcrImport',
+      sendInternal: 'sendInternal:OcrImport',
+      sendCloud: 'sendCloud:OcrImport',
+    },
     sensitive: ['sendCloud:OcrImport'],
   },
   {
@@ -272,28 +445,45 @@ export const PERMISSION_RESOURCES: readonly PermissionResource[] = [
     key: 'editWindow',
     group: 'admin',
     basic: {},
-    extras: { reviewResetRequest: 'review_reset_request:EditWindowResetRequest' },
+    extras: {
+      reviewResetRequest: 'review_reset_request:EditWindowResetRequest',
+    },
   },
 ];
 
 /** Every pair of a resource, each once. */
 export function pairsOf(resource: PermissionResource): PermissionKey[] {
-  return [...new Set([...Object.values(resource.basic), ...Object.values(resource.extras ?? {})])];
+  return [
+    ...new Set([
+      ...Object.values(resource.basic),
+      ...Object.values(resource.extras ?? {}),
+    ]),
+  ];
 }
 
 const byKey = new Map(PERMISSION_RESOURCES.map((r) => [r.key, r]));
-const byPair = new Map(PERMISSION_RESOURCES.flatMap((r) => pairsOf(r).map((p) => [p, r] as const)));
+const byPair = new Map(
+  PERMISSION_RESOURCES.flatMap((r) => pairsOf(r).map((p) => [p, r] as const)),
+);
 
-export const resourceByKey = (key: string): PermissionResource | undefined => byKey.get(key);
-export const resourceOfPermission = (pair: string): PermissionResource | undefined => byPair.get(pair as PermissionKey);
+export const resourceByKey = (key: string): PermissionResource | undefined =>
+  byKey.get(key);
+export const resourceOfPermission = (
+  pair: string,
+): PermissionResource | undefined => byPair.get(pair as PermissionKey);
 
 /**
  * The record subject a resource's reach is measured on: its own, or its parent's (a document is reached as far as
  * its case). Undefined = the resource has no per-record reach (its grants are all or nothing).
  */
-export function scopeSubjectOf(resource: PermissionResource): string | undefined {
+export function scopeSubjectOf(
+  resource: PermissionResource,
+): string | undefined {
   const seen = new Set<string>();
-  for (let r: PermissionResource | undefined = resource; r?.recordScope && !seen.has(r.key); ) {
+  for (
+    let r: PermissionResource | undefined = resource;
+    r?.recordScope && !seen.has(r.key);
+  ) {
     if (r.recordScope.kind === 'own') return r.recordScope.subject;
     seen.add(r.key);
     r = byKey.get(r.recordScope.resource);
@@ -304,8 +494,14 @@ export function scopeSubjectOf(resource: PermissionResource): string | undefined
 /** The depths a pair may be granted at: every depth for a record-scoped resource, else only NONE or ALL. */
 export function allowedDepths(pair: string): readonly PermissionDepth[] {
   const resource = resourceOfPermission(pair);
-  return resource && scopeSubjectOf(resource) ? PERMISSION_DEPTHS : ['NONE', 'ALL'];
+  const subject = resource && scopeSubjectOf(resource);
+  if (!subject) return ['NONE', 'ALL'];
+  // Only a petition remembers the unit it was entered for.
+  return resource?.key === 'petitions'
+    ? PERMISSION_DEPTHS
+    : PERMISSION_DEPTHS.filter((depth) => depth !== 'TEAM_CREATED');
 }
 
 export const isSensitivePermission = (pair: string): boolean =>
-  resourceOfPermission(pair)?.sensitive?.includes(pair as PermissionKey) ?? false;
+  resourceOfPermission(pair)?.sensitive?.includes(pair as PermissionKey) ??
+  false;

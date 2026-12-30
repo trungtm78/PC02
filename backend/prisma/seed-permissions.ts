@@ -66,6 +66,7 @@ export const SEED_PERMISSIONS: readonly SeedPermission[] = [
   { action: 'write', subject: 'Petition' },
   { action: 'edit', subject: 'Petition' },
   { action: 'delete', subject: 'Petition' },
+  { action: 'reportResult', subject: 'Petition', description: 'Nhập kết quả xử lý đơn thư (không sửa các ô khác)' },
 
   // ── WardAssignment (Hồ sơ phân công Công an cấp phường/xã) ──────────────
   // A ward unit submits a request for an investigator to be assigned; PC02 reviews it. Granted to ADMIN by the

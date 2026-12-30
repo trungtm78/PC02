@@ -14,6 +14,8 @@ export interface PreciseScope {
   own: boolean;
   /** Records assigned to exactly these teams. */
   exactTeamIds: string[];
+  /** Petitions entered for exactly these teams (reach TEAM_CREATED); empty for every other subject. */
+  createdTeamIds: string[];
   /** "As today": records assigned to these teams, records owned by these people, and unassigned ones if said so. */
   tree: {
     teamIds: string[];
@@ -57,6 +59,8 @@ const REGISTER_ACTIONS = [
   'delete',
 ] as const;
 export const SCOPED_ACTIONS = {
+  // Reporting the processing result of a petition the unit does not edit (SPEC BR-07).
+  Petition: ['reportResult'],
   WardAssignment: ['review', 'matchSubjects'],
   SuspensionEntry: REGISTER_ACTIONS,
   DiscontinuationEntry: REGISTER_ACTIONS,
@@ -119,6 +123,7 @@ export const NOTHING: PreciseScope = {
   all: false,
   own: false,
   exactTeamIds: [],
+  createdTeamIds: [],
   tree: null,
 };
 

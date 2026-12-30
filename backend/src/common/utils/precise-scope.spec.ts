@@ -21,6 +21,7 @@ const ALL: PreciseScope = {
   all: true,
   own: false,
   exactTeamIds: [],
+  createdTeamIds: [],
   tree: null,
 };
 const OWN: PreciseScope = { ...NOTHING, own: true };
