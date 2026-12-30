@@ -5,12 +5,14 @@ import {
   Controller,
   Get,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { demO, type KieuSoSanh } from './so-sanh-ky';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import type { DataScope } from '../auth/services/unit-scope.service';
 import { ReportsService } from './reports.service';
 import { ReportsExportService } from './reports-export.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -321,8 +323,12 @@ export class ReportsController {
   // GET /api/v1/reports/overdue
   @Get('overdue')
   @RequirePermissions({ action: 'read', subject: 'Case' })
-  getOverdue(@Query() query: QueryOverdueDto) {
+  getOverdue(
+    @Query() query: QueryOverdueDto,
+    @Req() req: { dataScope?: DataScope | null },
+  ) {
     return this.reportsService.getOverdue(
+      req.dataScope,
       query.search,
       query.recordType,
       query.priority,

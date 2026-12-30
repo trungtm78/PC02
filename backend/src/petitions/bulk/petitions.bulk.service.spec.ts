@@ -15,11 +15,21 @@ describe('PetitionsBulkService — v0.48 B5', () => {
   const adminScope: DataScope = {
     userIds: [],
     teamIds: [],
-    writableTeamIds: [],
+    writableTeamIds: ['t-1'],
     writableUserIds: [],
     canDispatch: true,
     isWardOfficer: false,
   } as DataScope;
+
+  /** A petition of the team the scope below may change. */
+  const row = (id: string) => ({
+    id,
+    stt: `stt-${id}`,
+    assignedTeamId: 't-1',
+    processingTeamId: null,
+    createdTeamId: null,
+    enteredById: null,
+  });
 
   beforeEach(async () => {
     mockPrisma = {
@@ -28,14 +38,18 @@ describe('PetitionsBulkService — v0.48 B5', () => {
       },
       petition: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'p-1' },
-          { id: 'p-2' },
+          row('p-1'),
+          row('p-2'),
         ]),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn(async (cb: any) => {
         return cb({
-          petition: { update: jest.fn().mockResolvedValue({ id: 'mocked' }) },
+          petition: {
+            findFirst: jest.fn().mockResolvedValue(row('locked')),
+            update: jest.fn().mockResolvedValue({ id: 'mocked' }),
+          },
+          $queryRaw: jest.fn().mockResolvedValue([]),
           $executeRaw: jest.fn().mockResolvedValue(1),
         });
       }),
@@ -213,8 +227,8 @@ describe('PetitionsBulkService — v0.48 B5', () => {
       );
     });
 
-    it('skips out-of-scope với PERMISSION', async () => {
-      mockPrisma.petition.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    it('skips a petition that is gone, NOT_FOUND', async () => {
+      mockPrisma.petition.findMany.mockResolvedValue([row('p-1')]);
       const result = await service.bulkDelete({
         ids: ['p-1', 'p-2'],
         reason: 'gỡ trùng lặp',
@@ -222,8 +236,30 @@ describe('PetitionsBulkService — v0.48 B5', () => {
         dataScope: adminScope,
       });
       expect(result.skipped).toContainEqual(
-        expect.objectContaining({ id: 'p-2', reason: 'PERMISSION' }),
+        expect.objectContaining({ id: 'p-2', reason: 'NOT_FOUND' }),
       );
+    });
+
+    it('refuses the whole batch when one petition is out of the write scope, before anything is written', async () => {
+      mockPrisma.petition.findMany.mockResolvedValue([
+        row('p-1'),
+        { ...row('p-2'), assignedTeamId: 't-9' },
+      ]);
+      await expect(
+        service.bulkDelete({
+          ids: ['p-1', 'p-2'],
+          reason: 'gỡ trùng lặp',
+          actorId: 'actor',
+          dataScope: { ...adminScope, canDispatch: false },
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'PETITION_BULK_DELETE_FORBIDDEN',
+          details: [{ id: 'p-2', stt: null }],
+        },
+      });
+      expect(mockAudit.logBulkHeader).not.toHaveBeenCalled();
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('rejects empty + > 100', async () => {

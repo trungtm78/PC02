@@ -14,6 +14,13 @@ import {
   userInScope,
 } from './scope-filter.util';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
 /**
  * The fourth record subject, WardAssignment: a ward or commune police unit's request for an investigator to be
  * assigned, decided by PC02. Its owner is the person who entered it; its team is the ward unit's team.
@@ -138,7 +145,14 @@ describe('WardAssignment: a record subject of its own', () => {
       true,
     );
     // The old subjects keep reaching the records of the team's people (the regression contract holds the rest).
-    expect(recordInScope(MATES_IN_V, legacy(), 'read', 'Petition')).toBe(true);
+    expect(
+      recordInScope(
+        { ...NO_UNITS, ...MATES_IN_V },
+        legacy(),
+        'read',
+        'Petition',
+      ),
+    ).toBe(true);
   });
 
   it('a scope that reaches only ward requests is not an empty scope', () => {
@@ -186,7 +200,9 @@ describe('WardAssignment: a record subject of its own', () => {
       scopeConditions(notEnforced, 'read', 'WardAssignment'),
     ).not.toBeNull();
     // ...while for the old subjects the dispatcher still reads everything.
-    expect(recordInScope(OF_V, notEnforced, 'read', 'Petition')).toBe(true);
+    expect(
+      recordInScope({ ...NO_UNITS, ...OF_V }, notEnforced, 'read', 'Petition'),
+    ).toBe(true);
   });
 
   it('admin reaches everything', () => {

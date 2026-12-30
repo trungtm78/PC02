@@ -22,7 +22,10 @@ import type { ScopedRequest } from '../auth/interfaces/scoped-request.interface'
 import { DocumentsService } from './documents.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+} from '../auth/decorators/permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
@@ -32,7 +35,14 @@ import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import {
   assertUploadedDocument,
   documentUploadOptions,
+  uploadedFileName,
 } from './document-upload-policy';
+
+/**
+ * Whoever reports the processing result of a petition handles the files of that report without any permission over
+ * documents (SPEC BR-13). The guard lets them through; which file of which petition is the service's question.
+ */
+const REPORT_RESULT = { action: 'reportResult', subject: 'Petition' };
 
 @Controller('documents')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -41,7 +51,7 @@ export class DocumentsController {
 
   // GET /api/documents — Danh sách tài liệu (paginated + filtered)
   @Get()
-  @RequirePermissions({ action: 'read', subject: 'Document' })
+  @RequireAnyPermissions({ action: 'read', subject: 'Document' }, REPORT_RESULT)
   getList(
     @Query() query: QueryDocumentsDto,
     @Req() req: ScopedRequest,
@@ -52,7 +62,7 @@ export class DocumentsController {
 
   // GET /api/documents/:id — Chi tiết tài liệu
   @Get(':id')
-  @RequirePermissions({ action: 'read', subject: 'Document' })
+  @RequireAnyPermissions({ action: 'read', subject: 'Document' }, REPORT_RESULT)
   getById(
     @Param('id') id: string,
     @Req() req: ScopedRequest,
@@ -68,7 +78,10 @@ export class DocumentsController {
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   @Post()
   @UseInterceptors(FileInterceptor('file', documentUploadOptions()))
-  @RequirePermissions({ action: 'write', subject: 'Document' })
+  @RequireAnyPermissions(
+    { action: 'write', subject: 'Document' },
+    REPORT_RESULT,
+  )
   async create(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: CreateDocumentDto,
@@ -82,7 +95,7 @@ export class DocumentsController {
     const documentDto: CreateDocumentDto = {
       ...dto,
       fileName: file.filename,
-      originalName: file.originalname,
+      originalName: uploadedFileName(file.originalname),
       mimeType: file.mimetype,
       size: file.size,
       filePath: file.path,
@@ -131,7 +144,10 @@ export class DocumentsController {
   // DELETE /api/documents/:id — Xóa tài liệu (soft delete)
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions({ action: 'delete', subject: 'Document' })
+  @RequireAnyPermissions(
+    { action: 'delete', subject: 'Document' },
+    REPORT_RESULT,
+  )
   delete(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
@@ -150,7 +166,7 @@ export class DocumentsController {
 
   // GET /api/documents/:id/download — Tải xuống tài liệu
   @Get(':id/download')
-  @RequirePermissions({ action: 'read', subject: 'Document' })
+  @RequireAnyPermissions({ action: 'read', subject: 'Document' }, REPORT_RESULT)
   async download(
     @Param('id') id: string,
     @CurrentUser() user: AuthUser,
@@ -172,7 +188,7 @@ export class DocumentsController {
     res.setHeader('Content-Type', mimeType);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(originalName)}"`,
+      `attachment; filename="${encodeURIComponent(originalName)}"; filename*=UTF-8''${encodeURIComponent(originalName)}`,
     );
 
     stream.pipe(res);

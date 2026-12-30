@@ -410,7 +410,8 @@ export class CreatePetitionDto {
   @IsOptional()
   @Transform(({ value }) => stripHtmlTags(value))
   @IsString()
-  @MaxLength(2000)
+  // No length here: `PetitionResultService.append` refuses a new text that is too long with its own code, and an old
+  // result longer than that must not stop the form from saving the other fields (SPEC BR-09).
   ketQuaXuLyKhac?: string;
 
   // Field-parity hệ thống cũ — Ủy thác điều tra

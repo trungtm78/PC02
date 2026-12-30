@@ -44,6 +44,7 @@ const toPrecise = (scope: RecordScope): PreciseScope =>
         own: scope.own,
         exactTeamIds: [...scope.exactTeamIds],
         createdTeamIds: [...scope.createdTeamIds],
+        ...(scope.heldUserIds && { heldUserIds: [...scope.heldUserIds] }),
         tree: scope.tree ? { ...scope.tree } : null,
       };
 

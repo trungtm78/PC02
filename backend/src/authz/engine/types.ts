@@ -81,7 +81,9 @@ export type GrantSource =
       asLeader: boolean;
     }
   | { kind: 'TEAM_OVERRIDE'; teamId: string; configTeamId: string }
-  | { kind: 'USER_OVERRIDE' };
+  | { kind: 'USER_OVERRIDE' }
+  /** What a plain member of a unit has, lent to somebody given access to that unit's data (SPEC BR-15). */
+  | { kind: 'DATA_GRANT'; teamId: string; level: 'READ' | 'WRITE' };
 
 export interface Grant {
   reach: Reach;
@@ -125,6 +127,11 @@ export type RecordScope =
       exactTeamIds: string[];
       /** Petitions entered for exactly these teams (TEAM_CREATED). */
       createdTeamIds: string[];
+      /**
+       * Records of these people that some unit holds: the people of a unit lent "as today" through a data access grant,
+       * without its unassigned records. Absent when there are none.
+       */
+      heldUserIds?: string[];
       /** "As today": records of these teams or of these people, and (unless a ward officer) unassigned records. */
       tree: {
         teamIds: string[];

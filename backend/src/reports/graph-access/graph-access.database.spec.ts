@@ -38,7 +38,7 @@ run('Graph current private PostgreSQL authorization',()=>{
   afterAll(async()=>{await db?.$disconnect();});
   it('calendar excludes private deadlines/classified Cases and retains ordinary Incident output',async()=>{
     const service=new CalendarService(access.wrap(),{expandOccurrences:()=>[]} as never);
-    const result=await access.run(actor,()=>service.getEvents(2026,10));
+    const result=await access.run(actor,()=>service.getEvents(null, 2026,10));
     expect(result.data.some(row=>row.caseId===normal)).toBe(true);
     expect(result.data.some(row=>row.caseId===privateDate||row.caseId===sensitive)).toBe(false);
     expect(result.data.some(row=>row.title.includes(prefix+'-incident'))).toBe(true);
@@ -48,13 +48,13 @@ run('Graph current private PostgreSQL authorization',()=>{
     expect(result.denominator).toBe(1);
   });
   it('list-only representation grants do not expose calendars or Case statistics',async()=>{
-    const result=await access.run(representation,()=>new CalendarService(access.wrap(),{expandOccurrences:()=>[]} as never).getEvents(2026,10));
+    const result=await access.run(representation,()=>new CalendarService(access.wrap(),{expandOccurrences:()=>[]} as never).getEvents(null, 2026,10));
     expect(result.data.some(row=>row.caseId)).toBe(false);
     expect((await access.run(representation,()=>new KpiService(access.wrap()).calculateKpi3({year:2026,teamId:team}))).denominator).toBe(0);
   });
   it('current exact sensitive grant restores legitimate private-date count/calendar without widening another classified Case',async()=>{
     await db.caseGovernanceGrant.create({data:{caseId:privateDate,granteeId:actor,createdById:actor,startsAt:new Date('2000-01-01'),capabilities:['read_sensitive']}});
-    const result=await access.run(actor,()=>new CalendarService(access.wrap(),{expandOccurrences:()=>[]} as never).getEvents(2026,10));
+    const result=await access.run(actor,()=>new CalendarService(access.wrap(),{expandOccurrences:()=>[]} as never).getEvents(null, 2026,10));
     expect(result.data.some(row=>row.caseId===privateDate)).toBe(true);expect(result.data.some(row=>row.caseId===sensitive)).toBe(false);
     expect((await access.run(actor,()=>new KpiService(access.wrap()).calculateKpi3({year:2026,teamId:team}))).denominator).toBe(2);
   });

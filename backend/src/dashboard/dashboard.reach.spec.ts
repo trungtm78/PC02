@@ -61,7 +61,10 @@ describe('dashboard totals and charts follow the reach of permissions by team', 
     const caseQueries = [...wheres(prisma.case.count), ...wheres(prisma.case.groupBy)];
     expect(caseQueries).toHaveLength(4 + 12 + 1);
     for (const where of caseQueries) expect(where.AND).toEqual([{ OR: [{ investigatorId: 'me' }] }]);
-    for (const where of wheres(prisma.petition.count)) expect(where.AND).toEqual([{ OR: [{ assignedTeamId: { in: ['T'] } }] }]);
+    for (const where of wheres(prisma.petition.count)) 
+      expect(where.AND).toEqual([
+        { OR: [{ assignedTeamId: { in: ['T'] } }, { processingTeamId: { in: ['T'] } }, { createdTeamId: { in: ['T'] } }] },
+      ]);
     // No permission on incidents at all: a filter nothing passes, never the whole organisation.
     const incidentQueries = wheres(prisma.incident.count);
     expect(incidentQueries).toHaveLength(1 + 12);

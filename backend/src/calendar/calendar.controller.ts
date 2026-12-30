@@ -1,6 +1,7 @@
 import { UseInterceptors } from '@nestjs/common';
 import { CaseGraphAccessInterceptor } from '../reports/graph-access/case-graph-access.interceptor';
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import type { DataScope } from '../auth/services/unit-scope.service';
 import { CalendarService } from './calendar.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -35,7 +36,14 @@ export class CalendarController {
   // Permission seed grants Calendar:read to ADMIN + INVESTIGATOR + SECRETARY roles.
   @Get('events')
   @RequirePermissions({ action: 'read', subject: 'Calendar' })
-  getEvents(@Query() query: QueryCalendarDto) {
-    return this.calendarService.getEvents(query.year, query.month);
+  getEvents(
+    @Query() query: QueryCalendarDto,
+    @Req() req: { dataScope?: DataScope | null },
+  ) {
+    return this.calendarService.getEvents(
+      req.dataScope,
+      query.year,
+      query.month,
+    );
   }
 }

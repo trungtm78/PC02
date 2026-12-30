@@ -24,6 +24,7 @@ import {
 } from './dto/update-role-permissions.dto';
 import { QueryUsersDto } from './dto/query-users.dto';
 import { CreateDataGrantDto } from './dto/create-data-grant.dto';
+import { assertGrantable } from './user-data-access.service';
 import {
   ROLE_NAMES,
   VAI_TRO_HE_THONG,
@@ -883,6 +884,7 @@ export class AdminService {
         where: { id: dto.teamId },
       });
       if (!team) throw new NotFoundException('Tổ/nhóm không tồn tại');
+      await assertGrantable(tx, dto.granteeId, [dto.teamId]);
 
       // Check granter is leader of the team or an ancestor team
       const granterTeams = await tx.userTeam.findMany({

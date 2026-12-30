@@ -39,6 +39,23 @@ export function normaliseUnitName(name: string): string {
   return key;
 }
 
+/**
+ * The units of a petition once its processing unit changes (SPEC BR-05): the assigned unit follows the new one, or is
+ * emptied when the text names no unit of PC02, except when the petition is assigned to the unit it was entered for.
+ */
+export function unitsAfterProcessingChange(
+  petition: { assignedTeamId: string | null; createdTeamId: string | null },
+  processingTeamId: string | null,
+): { processingTeamId: string | null; assignedTeamId: string | null } {
+  const keeps =
+    petition.assignedTeamId !== null &&
+    petition.assignedTeamId === petition.createdTeamId;
+  return {
+    processingTeamId,
+    assignedTeamId: keeps ? petition.assignedTeamId : processingTeamId,
+  };
+}
+
 /** The unit a text names, or null. Two units under one key name nobody: a guess would show a petition to the wrong one. */
 export function resolveProcessingTeam(
   name: string | null | undefined,

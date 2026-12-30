@@ -94,6 +94,9 @@ describe('DocumentsService', () => {
           useValue: {
             assertCaseWritable: jest.fn(),
             assertCaseReadable: jest.fn(),
+            // Holds the document permissions; does not report on petitions.
+            hasEntityPermission: (_tx: unknown, _id: string, subject: string) =>
+              Promise.resolve(subject !== 'Petition'),
           },
         },
         {

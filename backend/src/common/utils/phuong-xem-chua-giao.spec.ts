@@ -4,6 +4,13 @@ import { CasesService } from '../../cases/cases.service';
 import { IncidentsService } from '../../incidents/incidents.service';
 import { PetitionsService } from '../../petitions/petitions.service';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
 /**
  * Cán bộ PHƯỜNG không được thấy hồ sơ CHƯA GIAO TỔ (luật v0.33 "Crit 1"). Danh sách đã ẩn chúng, nhưng kiểm phạm vi
  * ĐỌC từng hồ sơ (trang chi tiết) không loại cán bộ phường → biết id là mở được (rà độc lập 19/09/2026).
@@ -40,7 +47,7 @@ describe('checkRecordInScope — cán bộ phường và hồ sơ chưa giao t�
   });
 
   it('đơn thư chưa giao tổ: cán bộ phường → 403', () => {
-    const hoSo = { enteredById: 'u-khac', assignedTeamId: null };
+    const hoSo = { ...NO_UNITS, enteredById: 'u-khac' };
     expect(() => donThu['checkRecordInScope'](hoSo, PHUONG)).toThrow(
       ForbiddenException,
     );
@@ -55,10 +62,7 @@ describe('checkRecordInScope — cán bộ phường và hồ sơ chưa giao t�
       ),
     ).not.toThrow();
     expect(() =>
-      donThu['checkRecordInScope'](
-        { enteredById: 'u1', assignedTeamId: null },
-        PHUONG,
-      ),
+      donThu['checkRecordInScope']({ ...NO_UNITS, enteredById: 'u1' }, PHUONG),
     ).not.toThrow();
   });
 });

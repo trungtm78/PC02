@@ -1,4 +1,7 @@
-import { ordinaryChildFixture, setOrdinaryCurrentScope } from '../../case-child-access/test-child-access-fixture';
+import {
+  ordinaryChildFixture,
+  setOrdinaryCurrentScope,
+} from '../../case-child-access/test-child-access-fixture';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { CasesBulkService } from '../../cases/bulk/cases.bulk.service';
 import { IncidentsBulkService } from '../../incidents/bulk/incidents.bulk.service';
@@ -30,7 +33,19 @@ function prismaGhiLai() {
       {},
       {
         get: (_t, ham: string) => (args: { where?: unknown }) => {
-          if (ten === 'user' && ham === 'findUnique') return Promise.resolve({ id: 'u1', roleId: 'dispatcher-role', isActive: true, canDispatch: true, role: { name: 'OFFICER', permissions: ['read','edit','delete'].map(action => ({ permission: { action, subject: 'Case', conditions: null } })) } });
+          if (ten === 'user' && ham === 'findUnique')
+            return Promise.resolve({
+              id: 'u1',
+              roleId: 'dispatcher-role',
+              isActive: true,
+              canDispatch: true,
+              role: {
+                name: 'OFFICER',
+                permissions: ['read', 'edit', 'delete'].map((action) => ({
+                  permission: { action, subject: 'Case', conditions: null },
+                })),
+              },
+            });
           if (ham === 'findMany') findMany.push({ bang: ten, args });
           if (ham === 'findUnique' || ham === 'findFirst')
             return Promise.resolve(null);
@@ -67,18 +82,63 @@ const DAU_VAO = {
 const TRUONG_HOP = [
   { ten: 'vụ án', bang: 'case', Lop: CasesBulkService },
   { ten: 'vụ việc', bang: 'incident', Lop: IncidentsBulkService },
-  { ten: 'đơn thư', bang: 'petition', Lop: PetitionsBulkService },
   { ten: 'luật sư', bang: 'lawyer', Lop: LawyersBulkService },
   { ten: 'đối tượng', bang: 'subject', Lop: SubjectsBulkService },
 ] as const;
+
+/** A batch with a petition the person may not change is refused WHOLE (SPEC BR-06): it is read first, then judged. */
+describe('bulkDelete petitions: the write scope, for the whole batch', () => {
+  it('a dispatcher deletes nothing of a team they may only see', async () => {
+    const row = {
+      id: 'x1',
+      stt: '2026-00001',
+      assignedTeamId: 't-chi-xem',
+      processingTeamId: null,
+      createdTeamId: null,
+      enteredById: 'u-khac',
+    };
+    const updateMany = jest.fn();
+    const update = jest.fn();
+    const prisma = {
+      petition: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            row,
+            { ...row, id: 'x2', assignedTeamId: 't-ghi' },
+          ]),
+        update,
+        updateMany,
+      },
+    };
+    const service = new PetitionsBulkService(
+      prisma as never,
+      audit as never,
+      {} as never,
+    );
+    await expect(service.bulkDelete(DAU_VAO as never)).rejects.toMatchObject({
+      status: 403,
+      response: { details: [{ id: 'x1' }] },
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+});
 
 describe.each(TRUONG_HOP)(
   'bulkDelete $ten — lọc theo phạm vi GHI',
   ({ bang, Lop }) => {
     it('điều phối viên: câu chọn hồ sơ CÓ lọc, chỉ tổ được ghi (không tổ chỉ-xem, không bỏ qua)', async () => {
       const { prisma, findMany } = prismaGhiLai();
-      setOrdinaryCurrentScope(prisma,DIEU_PHOI);
- const svc = bang === 'case' ? new Lop(prisma as never,audit as never) : new Lop(prisma as never,audit as never,ordinaryChildFixture(prisma) as never);
+      setOrdinaryCurrentScope(prisma, DIEU_PHOI);
+      const svc =
+        bang === 'case'
+          ? new Lop(prisma as never, audit as never)
+          : new Lop(
+              prisma as never,
+              audit as never,
+              ordinaryChildFixture(prisma) as never,
+            );
       await svc.bulkDelete(DAU_VAO as never);
 
       const chon = findMany.find(

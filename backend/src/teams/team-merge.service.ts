@@ -54,6 +54,11 @@ const STRATEGY: Record<string, Strategy> = {
   'cases.assignedTeamId': 'repoint',
   'incidents.assignedTeamId': 'repoint',
   'petitions.assignedTeamId': 'repoint',
+  // The unit that processes a petition and the unit it was entered for: who sees and who may change it (SPEC BR-26).
+  'petitions.processingTeamId': 'repoint',
+  'petitions.createdTeamId': 'repoint',
+  // The unit of the person who reported a result, as it was that day: an entry is never rewritten (D09).
+  'petition_result_entries.enteredTeamId': 'history',
   'calendar_events.teamId': 'repoint',
   'case_handoffs.fromTeamId': 'repoint',
   'case_handoffs.toTeamId': 'repoint',

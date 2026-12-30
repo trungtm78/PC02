@@ -1,4 +1,7 @@
-import { recordInScope } from '../common/utils/scope-filter.util';
+import {
+  recordInScope,
+  type RecordOf,
+} from '../common/utils/scope-filter.util';
 import type { RecordSubject } from '../common/utils/precise-scope';
 import { enforcement, holdsPermission } from './enforcement';
 
@@ -8,7 +11,11 @@ import { enforcement, holdsPermission } from './enforcement';
  * cannot tell one ward from another: when nothing is enforced, nobody is told about it. Under that mode only an
  * administrator holds anything about such records, so nothing anybody needs is lost.
  */
-const TOLD_AS_BEFORE: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['Case', 'Incident', 'Petition']);
+const TOLD_AS_BEFORE: ReadonlySet<RecordSubject> = new Set<RecordSubject>([
+  'Case',
+  'Incident',
+  'Petition',
+]);
 
 /**
  * Of these people, those who may be TOLD about a record (a deadline notice names the record and who it is about).
@@ -21,10 +28,10 @@ const TOLD_AS_BEFORE: ReadonlySet<RecordSubject> = new Set<RecordSubject>(['Case
  * When it cannot be told whether anything is enforced (the configuration is unavailable) nobody is told: a notice
  * not sent now is sent by the next run; a notice sent to the wrong person cannot be taken back.
  */
-export function readersOf(
+export function readersOf<S extends RecordSubject>(
   userIds: readonly string[],
-  subject: RecordSubject,
-  record: { assignedTeamId?: string | null; ownerId?: string | null },
+  subject: S,
+  record: RecordOf<S>,
 ): string[] {
   const current = enforcement();
   if (!current) return TOLD_AS_BEFORE.has(subject) ? [...userIds] : [];
@@ -46,9 +53,14 @@ export function readersOf(
  * somebody whose teams let them read no petition. Nothing enforced: as before for petitions, incidents and cases,
  * nobody for any other subject. It cannot be told: nobody.
  */
-export function mayBeToldAbout(userId: string, subject: RecordSubject): boolean {
+export function mayBeToldAbout(
+  userId: string,
+  subject: RecordSubject,
+): boolean {
   try {
-    return holdsPermission(userId, `read:${subject}`, () => TOLD_AS_BEFORE.has(subject));
+    return holdsPermission(userId, `read:${subject}`, () =>
+      TOLD_AS_BEFORE.has(subject),
+    );
   } catch {
     return false;
   }

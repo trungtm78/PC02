@@ -1,6 +1,7 @@
 import {
   allowedDepths,
   depthRank,
+  isSensitivePermission,
   resourceOfPermission,
   scopeSubjectOf,
 } from '../../../prisma/permission-resources';
@@ -28,6 +29,41 @@ export function isRecordScoped(permission: string): boolean {
   const resource = resourceOfPermission(permission);
   return !!resource && scopeSubjectOf(resource) !== undefined;
 }
+
+/** The resources whose records a data access grant lends (SPEC BR-15). */
+const LENT_RESOURCES: ReadonlySet<string> = new Set([
+  'petitions',
+  'incidents',
+  'cases',
+]);
+export const isLent = (permission: string): boolean =>
+  LENT_RESOURCES.has(resourceOfPermission(permission)?.key ?? '');
+
+/**
+ * Whether a data access grant of this level lends this permission of the unit's members. READ: seeing. WRITE: seeing
+ * and changing the unit's records. Never CREATING (a new record is not one of the unit's: SPEC section 2) and never a
+ * sensitive permission (it is not measured per record, so lending it would give it over everything the person sees).
+ */
+function lends(level: 'READ' | 'WRITE', permission: string): boolean {
+  if (!isLent(permission) || isSensitivePermission(permission)) return false;
+  const { basic } = resourceOfPermission(permission)!;
+  return level === 'READ'
+    ? permission === basic.view
+    : permission !== basic.create;
+}
+
+/**
+ * The reach of a member, without what is the member's own; null = nothing is left. ALL stops at the unit and those
+ * under it: access to a unit's data is never access to everybody's.
+ */
+const LENT_REACH: Readonly<Record<Reach, Reach | null>> = {
+  OWN: null,
+  TEAM_CREATED: 'TEAM_CREATED',
+  TEAM: 'TEAM',
+  TEAM_OWN: 'TEAM',
+  TEAM_TREE: 'TEAM_TREE',
+  ALL: 'TEAM_TREE',
+};
 
 /** What a ROLE holds has no reach of its own: as far as a team reaches today for records, simply held otherwise. */
 const roleReach = (permission: string): Reach =>
@@ -104,7 +140,10 @@ export function compile(
     return [...grants]
       .filter(
         ([key, list]) =>
-          conditional.has(key) && list.every((g) => g.source.kind === 'ROLE'),
+          conditional.has(key) &&
+          list.every(
+            (g) => g.source.kind === 'ROLE' || g.source.kind === 'DATA_GRANT',
+          ),
       )
       .map(([key]) => key)
       .sort();
@@ -143,12 +182,14 @@ export function compile(
   // A person in no team that counts keeps what their role holds, over their own records (there is no team to reach).
   if (memberships.length === 0) fromRole(null);
 
-  for (const m of memberships) {
+  /** What the configuration that governs a team gives one of its members; null = nothing is configured. */
+  const givenTo = (m: {
+    teamId: string;
+    isLeader: boolean;
+  }): { given: Map<string, Grant>; mutes: [string, MuteSource][] } | null => {
     const governing = governingConfig(org, config, m.teamId);
-    if (!governing) {
-      fromRole(m.teamId);
-      continue;
-    }
+    if (!governing) return null;
+    const mutes: [string, MuteSource][] = [];
     const leaderTemplate = m.isLeader ? governing.leaderTemplateId : null;
     const templateId = leaderTemplate ?? governing.memberTemplateId;
     const template = templateId ? config.templates.get(templateId) : undefined;
@@ -180,9 +221,38 @@ export function compile(
         given.set(o.permission, { reach: o.reach, teamId: m.teamId, source });
     for (const o of mine) {
       if (o.effect !== 'MUTE' || !consider(o)) continue;
-      if (given.delete(o.permission)) noteMute(o.permission, source);
+      if (given.delete(o.permission)) mutes.push([o.permission, source]);
     }
-    for (const [permission, grant] of given) add(permission, grant);
+    return { given, mutes };
+  };
+
+  for (const m of memberships) {
+    const configured = givenTo(m);
+    if (!configured) {
+      fromRole(m.teamId);
+      continue;
+    }
+    for (const [permission, source] of configured.mutes)
+      noteMute(permission, source);
+    for (const [permission, grant] of configured.given) add(permission, grant);
+  }
+
+  // Data access grants: what a PLAIN member of the granted unit has over its records (SPEC BR-15), also what the person
+  // does not hold themselves. Before the personal mutes, which take away whatever gave a permission.
+  for (const { teamId, level } of dataGrants) {
+    const configured = givenTo({ teamId, isLeader: false });
+    const reaches: Iterable<readonly [string, Reach]> = configured
+      ? [...configured.given].map(([p, g]) => [p, g.reach] as const)
+      : user.rolePermissions.map((p) => [p, 'TEAM'] as const);
+    for (const [permission, theirs] of reaches) {
+      const reach = lends(level, permission) ? LENT_REACH[theirs] : null;
+      if (reach)
+        add(permission, {
+          reach,
+          teamId,
+          source: { kind: 'DATA_GRANT', teamId, level },
+        });
+    }
   }
 
   for (const o of user.overrides) {

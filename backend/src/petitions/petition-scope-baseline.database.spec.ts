@@ -49,6 +49,7 @@ import { TeamsService } from '../teams/teams.service';
 import type { CreatePetitionDto } from './dto/create-petition.dto';
 import type { UpdatePetitionDto } from './dto/update-petition.dto';
 import { PetitionsService } from './petitions.service';
+import { dropResultEntries } from './testing/petition-units.fixture';
 
 /**
  * REGRESSION CONTRACT (docs/spec/SPEC.md AC-R01..R03, R07..R09): what people reach TODAY with permissions by team
@@ -203,7 +204,9 @@ run(
       for (const [key, parent] of [
         ['d1', null],
         ['to2', 'd1'],
-        ['d4', null],
+        // Access is given to a unit under the root, never to the root itself (SPEC BR-16).
+        ['pc02', null],
+        ['d4', 'pc02'],
         ['t7', null],
         ['t8', null],
       ] as const) {
@@ -431,6 +434,7 @@ run(
       await db.procFlowVersion.deleteMany({ where: { id: `${flow}-v` } });
       await db.procFlow.deleteMany({ where: { id: flow } });
       await db.auditLog.deleteMany({ where: { userId: { in: userIds } } });
+      await dropResultEntries(scratch, tag);
       await db.petition.deleteMany({ where: { stt: { startsWith: tag } } });
       await db.incident.deleteMany({ where: { code: { startsWith: tag } } });
       await db.case.deleteMany({ where: { caseCode: { startsWith: tag } } });

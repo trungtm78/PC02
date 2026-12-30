@@ -358,6 +358,8 @@ describe('CasesJourneyService', () => {
           OR: [
             { enteredById: { in: ['user-001', 'mate'] } },
             { assignedTeamId: { in: ['team-001'] } },
+            { processingTeamId: { in: ['team-001'] } },
+            { createdTeamId: { in: ['team-001'] } },
             { assignedTeamId: null },
           ],
         },

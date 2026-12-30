@@ -14,6 +14,14 @@ import {
 } from './scope-filter.util';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
+
 // Pool id trong-scope (u*/t*) và NGOÀI-scope (X*/TX*) — disjoint để dựng case tấn công sạch.
 const inUser = fc.constantFrom('u1', 'u2', 'u3');
 const inTeam = fc.constantFrom('t1', 't2', 't3');
@@ -89,7 +97,7 @@ describe('EXPERT SECURITY (kẻ tấn công) — isolation no cross-scope leak (
       fc.property(nonEmptyScopeArb, fc.constantFrom('read', 'write') as fc.Arbitrary<'read' | 'write'>, (scope, op) => {
         const parent = { investigatorId: 'X_OUT', assignedTeamId: 'TX_OUT' };
         expect(() => assertParentInScope(parent, scope, op)).toThrow();
-        expect(() => assertPetitionParentInScope({ enteredById: 'X_OUT', assignedTeamId: 'TX_OUT' }, scope, op)).toThrow();
+        expect(() => assertPetitionParentInScope({ ...NO_UNITS, enteredById: 'X_OUT', assignedTeamId: 'TX_OUT' }, scope, op)).toThrow();
       }),
       { numRuns: 300 },
     );
@@ -178,7 +186,7 @@ describe('EXPERT SECURITY — gap intake: scope KHÔNG team + parent unassigned 
       isWardOfficer: false,
     } as unknown as DataScope;
     expect(() => assertParentInScope({ investigatorId: 'X_OUT', assignedTeamId: null }, scope)).toThrow();
-    expect(() => assertPetitionParentInScope({ enteredById: 'X_OUT', assignedTeamId: null }, scope)).toThrow();
+    expect(() => assertPetitionParentInScope({ ...NO_UNITS, enteredById: 'X_OUT', assignedTeamId: null }, scope)).toThrow();
   });
 });
 
@@ -261,12 +269,20 @@ describe('EXPERT property — cấu trúc filter + metamorphic + idempotent (SEC
     );
   });
 
-  it('SEC-PB-13 metamorphic: petition filter == case filter nhưng investigatorId↔enteredById', () => {
+  it('SEC-PB-13 metamorphic: petition filter == case filter nhưng investigatorId↔enteredById, thêm hai cột đơn vị khi ĐỌC', () => {
     fc.assert(
       fc.property(nonEmptyScopeArb, (scope) => {
         const caseF = JSON.stringify(buildScopeFilter(scope));
-        const petF = JSON.stringify(buildPetitionScopeFilter(scope));
+        const read = buildPetitionScopeFilter(scope) as { OR?: Record<string, unknown>[] };
+        const own = (c: Record<string, unknown>) => !('processingTeamId' in c) && !('createdTeamId' in c);
+        const petF = JSON.stringify(read.OR ? { OR: read.OR.filter(own) } : read);
         expect(petF).toBe(caseF.split('investigatorId').join('enteredById'));
+        // The two new columns ask for exactly the teams the assigned column asks for; changing never uses them.
+        const teams = read.OR?.find((c) => 'assignedTeamId' in c && c.assignedTeamId !== null)?.assignedTeamId;
+        expect(read.OR?.filter((c) => !own(c)) ?? []).toEqual(teams ? [{ processingTeamId: teams }, { createdTeamId: teams }] : []);
+        expect(JSON.stringify(buildPetitionScopeFilter(scope, 'write'))).toBe(
+          JSON.stringify(buildScopeFilter(scope, 'write')).split('investigatorId').join('enteredById'),
+        );
       }),
       { numRuns: 200 },
     );

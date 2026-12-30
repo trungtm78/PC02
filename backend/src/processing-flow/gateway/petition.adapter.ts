@@ -3,7 +3,11 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecordStepAccessService } from '../records/record-step-access.service';
 import { UnitScopeService } from '../../auth/services/unit-scope.service';
-import { laKetThuc, laTamDinhChi } from '../../common/trang-thai/trang-thai-ket-thuc';
+import {
+  laKetThuc,
+  laTamDinhChi,
+} from '../../common/trang-thai/trang-thai-ket-thuc';
+import { PETITION_SCOPE_SELECT } from '../../common/utils/precise-scope';
 import { recordReadable } from '../../common/utils/scope-filter.util';
 import { holdsReadPermission, requestScopeOf } from './read-access';
 import {
@@ -31,7 +35,9 @@ export const PETITION_SNAPSHOT_SELECT = {
   ngayGiaoDonViGiaiQuyet: true,
 } satisfies Prisma.PetitionSelect;
 
-export type PetitionSnapshotRow = Prisma.PetitionGetPayload<{ select: typeof PETITION_SNAPSHOT_SELECT }>;
+export type PetitionSnapshotRow = Prisma.PetitionGetPayload<{
+  select: typeof PETITION_SNAPSHOT_SELECT;
+}>;
 
 export function petitionSnapshot(row: PetitionSnapshotRow): RecordSnapshot {
   return {
@@ -73,24 +79,42 @@ export class PetitionAdapter implements RecordAdapter {
     @Optional() private readonly stepAccess?: RecordStepAccessService,
   ) {}
 
-  async load(id: string, tx: Reader = this.prisma): Promise<RecordSnapshot | null> {
-    const row = await tx.petition.findFirst({ where: { id, deletedAt: null }, select: PETITION_SNAPSHOT_SELECT });
+  async load(
+    id: string,
+    tx: Reader = this.prisma,
+  ): Promise<RecordSnapshot | null> {
+    const row = await tx.petition.findFirst({
+      where: { id, deletedAt: null },
+      select: PETITION_SNAPSHOT_SELECT,
+    });
     return row ? petitionSnapshot(row) : null;
   }
 
-  async writeDeadline(id: string, at: Date, tx: Prisma.TransactionClient): Promise<void> {
+  async writeDeadline(
+    id: string,
+    at: Date,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
     await tx.petition.update({ where: { id }, data: { deadline: at } });
   }
 
   /** `GET /petitions/:id`: the guard's `read:Petition`, then `PetitionsService.getById` (exists, within the scope). */
-  async canRead(id: string, user: GatewayUser, options?: CanReadOptions): Promise<boolean> {
-    if (!(await holdsReadPermission(this.prisma, user.id, 'Petition'))) return false;
+  async canRead(
+    id: string,
+    user: GatewayUser,
+    options?: CanReadOptions,
+  ): Promise<boolean> {
+    if (!(await holdsReadPermission(this.prisma, user.id, 'Petition')))
+      return false;
     const row = await this.prisma.petition.findFirst({
       where: { id, deletedAt: null },
-      select: { assignedTeamId: true, enteredById: true },
+      select: PETITION_SCOPE_SELECT,
     });
     if (!row) return false;
-    if (recordReadable('Petition', row, await requestScopeOf(this.scopes, user))) return true;
+    if (
+      recordReadable('Petition', row, await requestScopeOf(this.scopes, user))
+    )
+      return true;
     // Not in the reader's scope: a step being worked on the record may still hand it to their unit (read-only).
     if (!options?.viaStep) return false;
     return (await this.stepAccess?.mayOpen('PETITION', id, user.id)) ?? false;

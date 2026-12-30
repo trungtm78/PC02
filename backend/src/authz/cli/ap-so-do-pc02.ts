@@ -38,7 +38,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { AuditService } from '../../audit/audit.service';
 import { getBcryptCost } from '../../auth/utils/password-hash.util';
 import { ROLE_NAMES } from '../../common/constants/role.constants';
-import { preciseConditions } from '../../common/utils/precise-scope';
+import { petitionConditions, preciseConditions } from '../../common/utils/precise-scope';
 import { AuthzService } from '../authz.service';
 import { AuthzAdminService } from '../admin/authz-admin.service';
 import type { TeamDoc, WantedItem } from '../admin/documents';
@@ -128,7 +128,7 @@ export async function loadChartSnapshot(db: PrismaClient): Promise<ChartSnapshot
     appliedMove(db, MOVE_SOURCE_TEAM_ID, MOVE_TARGET_TEAM_ID),
   ]);
   const onSource = async (table: string) =>
-    Number((await db.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${table}" WHERE "assignedTeamId" = $1 AND "deletedAt" IS NULL`, MOVE_SOURCE_TEAM_ID))[0].n);
+    Number((await db.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${table}" WHERE ${table === 'petitions' ? '$1 IN ("assignedTeamId", "processingTeamId", "createdTeamId")' : '"assignedTeamId" = $1'} AND "deletedAt" IS NULL`, MOVE_SOURCE_TEAM_ID))[0].n);
   const deleted = await db.$queryRawUnsafe<{ n: number }[]>(
     `SELECT (SELECT count(*) FROM petitions WHERE "assignedTeamId" = $1 AND "deletedAt" IS NOT NULL)
           + (SELECT count(*) FROM incidents WHERE "assignedTeamId" = $1 AND "deletedAt" IS NOT NULL)
@@ -210,7 +210,7 @@ export function projectState(before: OracleState, plan: ChartPlan, officerPerms:
         leaderTemplateId: o.leaderTemplateId,
         overrides: o.overrides.map((x) => ({ permission: x.permission, effect: x.effect, reach: x.reach, expiresAt: x.expiresAt ? new Date(x.expiresAt) : null, audience: x.audience })),
       });
-    } else configs.set(c.teamId, { mode: 'EXPLICIT', memberTemplateId: templateIdOf(c.templateCode, c.templateId), leaderTemplateId: null, overrides: [] });
+    } else if (c.templateCode !== 'STARTER_PROCESSING_UNIT') configs.set(c.teamId, { mode: 'EXPLICIT', memberTemplateId: templateIdOf(c.templateCode, c.templateId), leaderTemplateId: null, overrides: [] });
   }
   const teams = new Map(before.teams);
   for (const t of plan.teamsToCreate) teams.set(t.id, { name: t.name, parentId: t.parentId, active: true, wardId: null });
@@ -259,7 +259,7 @@ async function wideningOf(db: PrismaClient, state: OracleState, userId: string, 
   if (userId.startsWith('new:')) return [];
   const out: string[] = [];
   const user = state.users.get(userId);
-  if (user?.canDispatch) out.push('quyền điều phối (canDispatch): xem toàn bộ đơn thư, vụ việc, vụ án');
+  if (user?.canDispatch) out.push('quyền điều phối (canDispatch): xem toàn bộ vụ việc, vụ án và mọi đơn thư đã có đơn vị');
   const other = state.memberships.filter((m) => m.userId === userId && !unitTeams.has(m.teamId)).map((m) => state.teams.get(m.teamId)?.name ?? m.teamId);
   if (other.length) out.push(`còn thuộc tổ khác: ${other.join(', ')}`);
   const units = state.memberships.filter((m) => m.userId === userId && unitTeams.has(m.teamId));
@@ -280,8 +280,15 @@ async function engineCounts(db: PrismaClient, authz: AuthzService, userId: strin
   for (const s of ORACLE_SUBJECTS) {
     const table = MOVED_RECORD_TABLES.find((t) => t.table === s.key)!;
     const delegate = db[({ petitions: 'petition', incidents: 'incident', cases: 'case' } as const)[s.key]] as unknown as { count(args: unknown): Promise<number> };
-    const scope = effective.canDispatch && !effective.admin ? ({ all: true } as const) : recordScope(snapshot.org, effective, s.permission, 'read');
-    const conditions = scope.all ? null : preciseConditions(scope, userId, table.owner);
+    const dispatcher = effective.canDispatch && !effective.admin;
+    const scope = recordScope(snapshot.org, effective, s.permission, 'read');
+    const conditions = scope.all
+      ? null
+      : s.key === 'petitions'
+        ? petitionConditions(scope, userId, dispatcher)
+        : dispatcher
+          ? null
+          : preciseConditions(scope, userId, table.owner);
     counts[s.key] = conditions === null ? await delegate.count({ where: { deletedAt: null } }) : conditions.length === 0 ? 0 : await delegate.count({ where: { deletedAt: null, OR: conditions } });
   }
   return counts;

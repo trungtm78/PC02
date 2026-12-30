@@ -347,11 +347,15 @@ export interface Reached {
   unassigned: boolean;
   /** Assigned to exactly these teams. */
   exact: string[];
+  /** Petitions entered for exactly these teams. */
+  created: string[];
+  /** Records of these people that some unit holds (the people of a unit lent by a data access grant). */
+  heldUsers: string[];
   /** These teams as a whole, and the records of these people wherever they sit. */
   treeTeams: string[];
   treeUsers: string[];
 }
-const NOTHING: Reached = { all: false, own: false, unassigned: false, exact: [], treeTeams: [], treeUsers: [] };
+const NOTHING: Reached = { all: false, own: false, unassigned: false, exact: [], created: [], heldUsers: [], treeTeams: [], treeUsers: [] };
 
 function reachedBy(org: OrgSnapshot, effective: ReturnType<typeof compile>, permission: string): Reached {
   if (!isRecordScoped(permission) || !effective.grants.has(permission)) return NOTHING;
@@ -362,6 +366,8 @@ function reachedBy(org: OrgSnapshot, effective: ReturnType<typeof compile>, perm
     own: scope.own,
     unassigned: scope.tree?.includeUnassigned ?? false,
     exact: [...scope.exactTeamIds].sort(),
+    created: [...scope.createdTeamIds].sort(),
+    heldUsers: [...(scope.heldUserIds ?? [])].sort(),
     treeTeams: [...(scope.tree?.teamIds ?? [])].sort(),
     treeUsers: [...(scope.tree?.userIds ?? [])].sort(),
   };
@@ -377,6 +383,8 @@ function reachesBeyond(a: Reached, b: Reached, userId: string): boolean {
   if (a.unassigned && !b.unassigned) return true;
   const bTeams = teamsOf(b);
   if (teamsOf(a).some((t) => !bTeams.includes(t))) return true;
+  if (a.created.some((t) => !bTeams.includes(t) && !b.created.includes(t))) return true;
+  if (a.heldUsers.some((u) => !b.treeUsers.includes(u) && !b.heldUsers.includes(u))) return true;
   return a.treeUsers.some((u) => !b.treeUsers.includes(u));
 }
 

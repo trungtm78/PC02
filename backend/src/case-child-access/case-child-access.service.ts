@@ -14,6 +14,7 @@ import {
   NativeFieldPolicy,
   redactCaseFieldPolicies,
 } from '../cases/governance/case-native-field-policy';
+import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
 import { assertSourceInScope } from '../common/utils/scope-filter.util';
 
 type Tx = Prisma.TransactionClient;
@@ -206,9 +207,8 @@ export class CaseChildAccessService {
               where: { id },
               select: {
                 linkedCaseId: true,
-                assignedTeamId: true,
                 assignedToId: true,
-                enteredById: true,
+                ...PETITION_SCOPE_SELECT,
               },
             });
       const cases = await current.case.findMany({
@@ -233,13 +233,12 @@ export class CaseChildAccessService {
             throw new NotFoundException('Current source record not found');
           assertSourceInScope(
             'investigatorId' in source
-              ? { kind: 'Incident', assignedTeamId: source.assignedTeamId, investigatorId: source.investigatorId }
-              : {
-                  kind: 'Petition',
+              ? {
+                  kind: 'Incident',
                   assignedTeamId: source.assignedTeamId,
-                  assignedToId: source.assignedToId,
-                  enteredById: source.enteredById,
-                },
+                  investigatorId: source.investigatorId,
+                }
+              : { kind: 'Petition', ...source },
             await this.scope(actorId, scoped),
             'write',
           );

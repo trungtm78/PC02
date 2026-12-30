@@ -111,6 +111,7 @@ const mockPrisma = {
   },
   team: {
     findFirst: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   // Danh mục Loại thông tin — nguồn nhóm hạn khi đơn không gửi petitionType.
   directory: {
@@ -118,7 +119,7 @@ const mockPrisma = {
   },
   userTeam: {
     findFirst: jest.fn(),
-    findMany: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   petitionAssignment: {
     create: jest.fn(),
@@ -1305,17 +1306,28 @@ describe('PetitionsService', () => {
         ).rejects.toThrow(ConflictException);
       });
 
-      it('passes updatedAt in where clause when expectedUpdatedAt provided', async () => {
+      it('compares expectedUpdatedAt with the locked row: a stale one writes nothing, the current one saves', async () => {
         mockPrisma.petition.findFirst.mockResolvedValue(mockPetition);
         mockPrisma.petition.update.mockResolvedValue({ ...mockPetition, senderName: 'Edited' });
 
-        await service.update('petition-001', { senderName: 'Edited', expectedUpdatedAt: stalestamp }, 'user-001');
+        await expect(
+          service.update(
+            'petition-001',
+            { senderName: 'Edited', expectedUpdatedAt: stalestamp },
+            'user-001',
+          ),
+        ).rejects.toThrow(ConflictException);
+        expect(mockPrisma.petition.update).not.toHaveBeenCalled();
 
-        expect(mockPrisma.petition.update).toHaveBeenCalledWith(
-          expect.objectContaining({
-            where: expect.objectContaining({ id: 'petition-001', updatedAt: new Date(stalestamp) }),
-          }),
+        await service.update(
+          'petition-001',
+          {
+            senderName: 'Edited',
+            expectedUpdatedAt: mockPetition.updatedAt.toISOString(),
+          },
+          'user-001',
         );
+        expect(mockPrisma.petition.update).toHaveBeenCalledTimes(1);
       });
 
       it('does NOT add updatedAt to where clause when expectedUpdatedAt absent (backward compat)', async () => {

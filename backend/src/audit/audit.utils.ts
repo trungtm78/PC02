@@ -39,6 +39,29 @@ export function sanitizePII<T extends Record<string, unknown>>(
   return out as Partial<T>;
 }
 
+/** A copy without the named fields, at any depth: a JSON column may hold the same content under the same name. */
+export function omitFields(
+  row: Record<string, unknown>,
+  fields: readonly string[],
+): Record<string, unknown> {
+  const without = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(without);
+    // Dates and decimals are values, not objects to walk through.
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      Object.getPrototypeOf(value) !== Object.prototype
+    )
+      return value;
+    return omitFields(value as Record<string, unknown>, fields);
+  };
+  return Object.fromEntries(
+    Object.entries(row)
+      .filter(([key]) => !fields.includes(key))
+      .map(([key, value]) => [key, without(value)]),
+  );
+}
+
 /**
  * v0.29: Recursive sanitize cho mọi audit metadata.
  *

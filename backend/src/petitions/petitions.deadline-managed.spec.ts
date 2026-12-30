@@ -10,7 +10,24 @@ import { DEADLINE_MANAGED_BY_FLOW } from '../processing-flow/records/deadline-ma
 // 23:59:59.999 on 31/12/2026 in Vietnam, kept by the flow.
 const STORED = new Date('2026-12-31T16:59:59.999Z');
 const SAME_DAY_FROM_FORM = '2026-12-31T00:00:00.000Z';
-const PETITION = { id: 'p-1', deletedAt: null, status: 'MOI_TIEP_NHAN', assignedTeamId: 't1', assignedToId: null, enteredById: 'u1', deadline: STORED, loaiThongTin: null, petitionType: null, huongXuLy: null, metadata: null };
+const PETITION = {
+  id: 'p-1',
+  deletedAt: null,
+  status: 'MOI_TIEP_NHAN',
+  assignedTeamId: 't1',
+  assignedToId: null,
+  enteredById: 'u1',
+  processingTeamId: null,
+  createdTeamId: null,
+  donViGiaiQuyet: null,
+  ketQuaXuLyKhac: null,
+  updatedAt: STORED,
+  deadline: STORED,
+  loaiThongTin: null,
+  petitionType: null,
+  huongXuLy: null,
+  metadata: null,
+};
 
 function build(managed: boolean | 'none') {
   const prisma: any = {
@@ -22,6 +39,8 @@ function build(managed: boolean | 'none') {
     team: { findFirst: jest.fn().mockResolvedValue({ id: 't2' }), findUnique: jest.fn().mockResolvedValue(null) },
     userTeam: { findFirst: jest.fn().mockResolvedValue({}), findMany: jest.fn().mockResolvedValue([]) },
   };
+  prisma.$queryRaw = jest.fn().mockResolvedValue([]);
+  prisma.$transaction = jest.fn((run: any) => run(prisma));
   const audit: any = {
     log: jest.fn().mockResolvedValue(undefined),
     wrapUpdate: jest.fn(async (o: any) => {

@@ -4,10 +4,13 @@ import {
   preciseAllows,
   preciseAllowsCreator,
   preciseConditions,
+  petitionAllows,
+  petitionConditions,
   NOTHING,
   TEAM_BOUND_SUBJECTS,
   TEAM_REQUIRED_SUBJECTS,
   teamBound,
+  type PetitionUnits,
   type PreciseScope,
   type RecordSubject,
   type ScopedAction,
@@ -164,42 +167,13 @@ export function buildScopeFilter(
 
 /**
  * Build Prisma where-clause filter for Petition scope.
- * Uses enteredById for ownership instead of investigatorId.
+ * Uses enteredById for ownership instead of investigatorId. The rule itself is `scopeConditions`.
  */
 export function buildPetitionScopeFilter(
   scope: DataScope | null | undefined,
   op: ThaoTacPhamVi = 'read',
 ): Record<string, unknown> | null {
-  if (scope === null || scope === undefined) return null;
-  if (dieuPhoiBoQua(scope, op)) return null;
-  if (scope.precise) {
-    return preciseFilter(
-      [scope.precise.subjects.Petition[preciseOp(op)]],
-      scope.precise.userId,
-      'enteredById',
-    );
-  }
-
-  const conditions: Record<string, unknown>[] = [];
-  const { teamIds, userIds } = phamViTheoThaoTac(scope, op);
-
-  if (userIds.length > 0) {
-    conditions.push({ enteredById: { in: userIds } });
-  }
-
-  if (teamIds.length > 0) {
-    conditions.push({ assignedTeamId: { in: teamIds } });
-    // v0.33.0.0 codex Crit 1: ward officer EXCLUDED từ intake — same as buildScopeFilter
-    if (!scope.isWardOfficer) {
-      conditions.push({ assignedTeamId: null });
-    }
-  }
-
-  if (conditions.length === 0) {
-    return { id: NO_ACCESS_SENTINEL };
-  }
-
-  return { OR: conditions };
+  return conditionsFilter(scopeConditions(scope, op, 'Petition'));
 }
 
 /**
@@ -289,62 +263,32 @@ export function assertParentInScope(
  * write operation uses writableTeamIds.
  */
 export function assertPetitionParentInScope(
-  parent:
-    | { assignedTeamId?: string | null; enteredById?: string | null }
-    | null
-    | undefined,
+  parent: (PetitionUnits & { enteredById: string | null }) | null | undefined,
   scope: DataScope | null | undefined,
   operation: 'read' | 'write' = 'read',
 ): void {
   if (!scope) return;
-  // Điều phối viên chỉ được bỏ qua phạm vi khi ĐỌC (quyết định 19/09/2026).
-  if (scope.canDispatch && operation === 'read') return;
-  if (!parent) {
-    recordDenial('petition-parent-null');
-    throw new ForbiddenException(
-      operation === 'write'
-        ? 'Bạn không có quyền chỉnh sửa bản ghi này'
-        : FORBIDDEN_MSG,
-    );
-  }
-  if (scope.precise) {
-    const allowed = preciseAllows(
-      scope.precise.subjects.Petition[operation],
-      scope.precise.userId,
-      {
-        assignedTeamId: parent.assignedTeamId,
-        ownerId: parent.enteredById,
-      },
-    );
-    if (allowed) return;
-    recordDenial('petition-parent');
-    throw new ForbiddenException(
-      operation === 'write'
-        ? 'Bạn không có quyền chỉnh sửa bản ghi này'
-        : FORBIDDEN_MSG,
-    );
-  }
-  const { teamIds: effectiveTeamIds, userIds } = phamViTheoThaoTac(
-    scope,
-    operation,
+  const allowed = parent
+    ? recordInScope(
+        {
+          assignedTeamId: parent.assignedTeamId,
+          processingTeamId: parent.processingTeamId,
+          createdTeamId: parent.createdTeamId,
+          ownerId: parent.enteredById,
+        },
+        scope,
+        operation,
+        'Petition',
+      )
+    : // Not enforced: a dispatcher reads whatever there is, a missing parent included, as before.
+      !scope.precise && !!scope.canDispatch && operation === 'read';
+  if (allowed) return;
+  recordDenial(parent ? 'petition-parent' : 'petition-parent-null');
+  throw new ForbiddenException(
+    operation === 'write'
+      ? 'Bạn không có quyền chỉnh sửa bản ghi này'
+      : FORBIDDEN_MSG,
   );
-  const ownerMatch = parent.enteredById
-    ? userIds.includes(parent.enteredById)
-    : false;
-  const teamMatch = parent.assignedTeamId
-    ? effectiveTeamIds.includes(parent.assignedTeamId)
-    : false;
-  const isWardOfficer = scope.isWardOfficer === true;
-  const unassigned =
-    !parent.assignedTeamId && effectiveTeamIds.length > 0 && !isWardOfficer;
-  if (!ownerMatch && !teamMatch && !unassigned) {
-    recordDenial('petition-parent');
-    throw new ForbiddenException(
-      operation === 'write'
-        ? 'Bạn không có quyền chỉnh sửa bản ghi này'
-        : FORBIDDEN_MSG,
-    );
-  }
 }
 
 /**
@@ -413,25 +357,17 @@ export function assertSourceInScope(
         assignedTeamId?: string | null;
         investigatorId?: string | null;
       }
-    | {
+    | ({
         kind: 'Petition';
-        assignedTeamId?: string | null;
-        assignedToId?: string | null;
-        enteredById?: string | null;
-      },
+        assignedToId: string | null;
+        enteredById: string | null;
+      } & PetitionUnits),
   scope: DataScope | null | undefined,
   operation: 'read' | 'write' = 'read',
 ): void {
   if (source.kind === 'Petition') {
     if (scope?.precise) {
-      assertPetitionParentInScope(
-        {
-          assignedTeamId: source.assignedTeamId,
-          enteredById: source.enteredById,
-        },
-        scope,
-        operation,
-      );
+      assertPetitionParentInScope(source, scope, operation);
       return;
     }
     // Legacy rule, unchanged: the lists decide, and they are the same for every subject.
@@ -497,13 +433,30 @@ function withTeam(
   );
 }
 
+/** A record of any subject but a petition, reduced to what its scope is measured on. */
+interface TeamRecord {
+  assignedTeamId?: string | null;
+  ownerId?: string | null;
+}
+type PetitionRecord = PetitionUnits & { ownerId: string | null };
+/**
+ * What a check of a record in hand needs. A petition needs its three units; so does a caller whose subject MAY be a
+ * petition (the test is on the whole type, not on each member of a union).
+ */
+export type RecordOf<S extends RecordSubject> = 'Petition' extends S
+  ? PetitionRecord
+  : TeamRecord;
+
 /** One record against a shaped precise scope: a record of a team-required subject without a team only for ALL. */
 function shapedAllows(
   subject: RecordSubject,
   scope: PreciseScope,
   userId: string,
-  record: { assignedTeamId?: string | null; ownerId?: string | null },
+  record: TeamRecord,
+  dispatcher = false,
 ): boolean {
+  if (subject === 'Petition')
+    return petitionAllows(scope, userId, record as PetitionRecord, dispatcher);
   if (TEAM_REQUIRED_SUBJECTS.has(subject) && !record.assignedTeamId)
     return scope.all;
   return preciseAllows(scope, userId, record);
@@ -538,7 +491,15 @@ function conditionsOfScope(
   subject: RecordSubject,
 ): Record<string, unknown>[] | null {
   if (!scope) return null;
-  if (dieuPhoiBoQua(scope, op, subject)) return null;
+  const dispatcher = dieuPhoiBoQua(scope, op, subject);
+  // Enforced, a dispatcher does not reach a petition no unit holds (SPEC BR-04): the exception is a condition there.
+  if (scope.precise && subject === 'Petition')
+    return petitionConditions(
+      subjectScope(scope, subject, preciseOp(op)),
+      scope.precise.userId,
+      dispatcher,
+    );
+  if (dispatcher) return null;
   const ownerField = OWNER_FIELD[subject];
   if (scope.precise) {
     return withTeam(
@@ -570,7 +531,8 @@ export function scopeConditions(
 
 /**
  * The conditions the lists of a scope that is not enforced allow (no dispatcher exception here). A team-bound subject
- * is not reached through the people of the lists; a team-required subject never reaches a record without a team.
+ * is not reached through the people of the lists; a team-required subject never reaches a record without a team. A
+ * petition is also READ by the unit that processes it and the unit it was entered for (SPEC BR-03, BR-25).
  */
 function listsConditions(
   scope: DataScope,
@@ -584,6 +546,11 @@ function listsConditions(
     conditions.push({ [ownerField]: { in: userIds } });
   if (teamIds.length > 0) {
     conditions.push({ assignedTeamId: { in: teamIds } });
+    if (subject === 'Petition' && op === 'read')
+      conditions.push(
+        { processingTeamId: { in: teamIds } },
+        { createdTeamId: { in: teamIds } },
+      );
     if (!scope.isWardOfficer && !TEAM_REQUIRED_SUBJECTS.has(subject))
       conditions.push({ assignedTeamId: null });
   }
@@ -592,35 +559,37 @@ function listsConditions(
 
 /**
  * Whether one record in hand is within the scope. `ownerId` is the record's owner (the investigator of a case or an
- * incident, the person who entered a petition). A dispatcher reads everything and changes only within reach.
+ * incident, the person who entered a petition). A dispatcher reads and assigns everything (enforced: except a petition
+ * no unit holds) and changes only within reach.
  */
-export function recordInScope(
-  record: { assignedTeamId?: string | null; ownerId?: string | null },
+export function recordInScope<S extends RecordSubject>(
+  record: RecordOf<S>,
   scope: DataScope | null | undefined,
-  op: 'read' | 'write',
-  subject: RecordSubject,
+  op: ThaoTacPhamVi,
+  subject: S,
 ): boolean {
   if (!scope) return true;
-  if (scope.canDispatch && op === 'read' && DISPATCH_SUBJECTS.has(subject))
-    return true;
+  const dispatcher = dieuPhoiBoQua(scope, op, subject);
+  if (dispatcher && !(scope.precise && subject === 'Petition')) return true;
   if (scope.precise)
     return shapedAllows(
       subject,
-      subjectScope(scope, subject, op),
+      subjectScope(scope, subject, preciseOp(op)),
       scope.precise.userId,
       record,
+      dispatcher,
     );
   return listsAllow(record, scope, op, subject);
 }
 
 /**
  * A record against the lists of a scope that is not enforced (no dispatcher exception here; team-bound: no people;
- * team-required: no record without a team).
+ * team-required: no record without a team). The same rule as `listsConditions`.
  */
 function listsAllow(
-  record: { assignedTeamId?: string | null; ownerId?: string | null },
+  record: TeamRecord,
   scope: DataScope,
-  op: 'read' | 'write',
+  op: ThaoTacPhamVi,
   subject: RecordSubject,
 ): boolean {
   const { teamIds, userIds } = phamViTheoThaoTac(scope, op);
@@ -632,6 +601,11 @@ function listsAllow(
     return true;
   if (record.assignedTeamId && teamIds.includes(record.assignedTeamId))
     return true;
+  if (subject === 'Petition' && op === 'read') {
+    const { processingTeamId, createdTeamId } = record as PetitionRecord;
+    if (processingTeamId && teamIds.includes(processingTeamId)) return true;
+    if (createdTeamId && teamIds.includes(createdTeamId)) return true;
+  }
   return (
     !record.assignedTeamId &&
     teamIds.length > 0 &&
@@ -660,10 +634,10 @@ function actionScope(
  * This answers the reach only. Whether the person holds the permission at all is the route guard's question, and the
  * caller still checks that the person may READ the record.
  */
-export function recordInActionScope(
-  record: { assignedTeamId?: string | null; ownerId?: string | null },
+export function recordInActionScope<S extends RecordSubject>(
+  record: RecordOf<S>,
   scope: DataScope | null | undefined,
-  subject: RecordSubject,
+  subject: S,
   action: ScopedAction,
 ): boolean {
   if (!scope) return true;
@@ -688,6 +662,11 @@ export function actionConditions(
   action: ScopedAction,
 ): Record<string, unknown>[] | null {
   if (!scope) return null;
+  if (scope.precise && subject === 'Petition')
+    return petitionConditions(
+      actionScope(scope, subject, action),
+      scope.precise.userId,
+    );
   if (scope.precise) {
     return withTeam(
       subject,
@@ -708,19 +687,27 @@ export function actionConditions(
  * it is read from the column of its kind (the investigator of a case or an incident, the person who entered a
  * petition, the custody officer of a register entry).
  */
-export function recordReadable(
-  subject: RecordSubject,
-  record: {
-    assignedTeamId?: string | null;
-    investigatorId?: string | null;
-    enteredById?: string | null;
-    custodyOfficerId?: string | null;
-  },
+export function recordReadable<S extends RecordSubject>(
+  subject: S,
+  record: 'Petition' extends S
+    ? PetitionUnits & { enteredById: string | null }
+    : {
+        assignedTeamId?: string | null;
+        investigatorId?: string | null;
+        enteredById?: string | null;
+        custodyOfficerId?: string | null;
+      },
   scope: DataScope | null | undefined,
 ): boolean {
-  const ownerId = record[OWNER_FIELD[subject]];
-  return recordInScope(
-    { assignedTeamId: record.assignedTeamId, ownerId },
+  const row = record as Partial<PetitionUnits> &
+    Partial<Record<OwnerField, string | null>>;
+  return recordInScope<RecordSubject>(
+    {
+      assignedTeamId: row.assignedTeamId ?? null,
+      processingTeamId: row.processingTeamId ?? null,
+      createdTeamId: row.createdTeamId ?? null,
+      ownerId: row[OWNER_FIELD[subject]] ?? null,
+    },
     scope,
     'read',
     subject,
@@ -851,6 +838,7 @@ export function scopeIsEmpty(scope: DataScope | null | undefined): boolean {
         !read.all &&
         !read.own &&
         read.exactTeamIds.length === 0 &&
+        read.createdTeamIds.length === 0 &&
         read.tree === null,
     );
   }

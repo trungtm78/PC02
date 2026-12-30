@@ -824,6 +824,59 @@ run('Team merge on PostgreSQL', () => {
     });
   });
 
+  describe('the three units of a petition (SPEC BR-26, AC-11)', () => {
+    it('all follow the merge and all come back; a reported result keeps the unit that reported it', async () => {
+      const S = await team();
+      const T = await team();
+      const held = await db.petition.update({
+        where: { id: (await petition(S.id)).id },
+        data: { processingTeamId: S.id, createdTeamId: S.id },
+      });
+      const entered = await db.petition.update({
+        where: { id: (await petition(T.id)).id },
+        data: { processingTeamId: T.id, createdTeamId: S.id },
+      });
+      const entry = await db.petitionResultEntry.create({
+        data: {
+          petitionId: held.id,
+          seq: 1,
+          content: tag,
+          source: 'POPUP',
+          enteredTeamId: S.id,
+        },
+      });
+      const unitsOf = async (petitionId: string) => {
+        const p = await db.petition.findUniqueOrThrow({
+          where: { id: petitionId },
+        });
+        return [p.assignedTeamId, p.processingTeamId, p.createdTeamId];
+      };
+      const reportedBy = async () =>
+        (
+          await db.petitionResultEntry.findUniqueOrThrow({
+            where: { id: entry.id },
+          })
+        ).enteredTeamId;
+      try {
+        const { operationId } = await service.merge(S.id, T.id, 'actor');
+        expect(await unitsOf(held.id)).toEqual([T.id, T.id, T.id]);
+        expect(await unitsOf(entered.id)).toEqual([T.id, T.id, T.id]);
+        expect(await reportedBy()).toBe(S.id);
+
+        await service.undo(operationId, 'actor');
+        expect(await unitsOf(held.id)).toEqual([S.id, S.id, S.id]);
+        expect(await unitsOf(entered.id)).toEqual([T.id, T.id, S.id]);
+        expect(await reportedBy()).toBe(S.id);
+      } finally {
+        // An entry is append-only: the database refuses its deletion unless the trigger is set aside for this row.
+        await db.$transaction([
+          db.$executeRawUnsafe('SET LOCAL session_replication_role = replica'),
+          db.petitionResultEntry.deleteMany({ where: { id: entry.id } }),
+        ]);
+      }
+    });
+  });
+
   describe('undo', () => {
     it('puts every record back, the source returns to its previous state, and the operation closes', async () => {
       const s = await scenario();

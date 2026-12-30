@@ -39,6 +39,8 @@ const NOT_A_DECISION_ABOUT_A_PERSON = [
   'auth/guards/permissions.guard.ts::const rolePerms = await this.prisma.rolePermission.findMany({',
   // `/auth/me`: loads the role with the profile; the list returned is `enforcement()?.keysOf(...) ?? role` (guarded).
   'auth/auth.service.ts::role: { include: { permissions: { include: { permission: true } } } },',
+  // The petition list: the role fallback of `holdsPermission` (`holdsReporting`), in a helper the gate cannot see through.
+  'petitions/petitions.service.ts::permissions: {',
   // Case governance loads the actor once; `permission()` judges it after `if (held) return` (guarded).
   'cases/governance/case-governance.service.ts::role: { include: { permissions: { include: { permission: true } } } },',
 

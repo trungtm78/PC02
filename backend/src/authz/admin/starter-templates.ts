@@ -28,6 +28,9 @@ import type { TemplateDoc } from './documents';
  *                      (TEAM_OWN): a unit sees only its own work, and what an officer entered without a team stays
  *                      visible to them. Never the teams under it, never another person's unassigned records.
  *
+ *   STARTER_PROCESSING_UNIT a unit that processes petitions: `processingUnitTemplate` of STARTER_TEAM_ONLY. It sees the
+ *                      petitions of its team, reports their results, and changes only those entered for the team.
+ *
  *   STARTER_STAY_OFFICER the custody officer of the suspension and discontinuation registers ("Sổ: cán bộ"): sees, adds,
  *                      changes, restores and rates entries across the team tree, deletes only what is theirs; no Excel
  *                      import, no limitation adjustment, no full export.
@@ -87,6 +90,12 @@ export const STARTER_TEMPLATES = [
     name: 'Cán bộ: chỉ tổ mình',
     description:
       'Mọi quyền của vai trò cán bộ, nhưng chỉ trên hồ sơ giao cho đúng tổ mình và hồ sơ do chính mình nhập hoặc phụ trách. Không thấy hồ sơ của tổ khác, của tổ cấp dưới, hay hồ sơ chưa giao tổ do người khác nhập.',
+  },
+  {
+    code: 'STARTER_PROCESSING_UNIT',
+    name: 'Đơn vị xử lý: chỉ nhập kết quả',
+    description:
+      'Đơn thư: xem đơn được giao, đơn xử lý và đơn do đơn vị tạo; nhập kết quả xử lý; chỉ sửa, xoá, chuyển đổi đơn do đơn vị tạo hoặc do chính mình nhập. Các quyền khác như mẫu mà đơn vị đang dùng.',
   },
   {
     code: 'STARTER_STAY_OFFICER',
@@ -207,6 +216,32 @@ const fixed = (
       .map((permission) => [permission, limitable(permission) ? reach : 'ALL']),
   );
 
+/** What a unit that processes petitions may do with them, whatever its template said about petitions before. */
+const PROCESSING_UNIT_PETITIONS: Readonly<Record<string, Reach>> = {
+  'read:Petition': 'TEAM_OWN',
+  'reportResult:Petition': 'TEAM_OWN',
+  'write:Petition': 'TEAM_CREATED',
+  'edit:Petition': 'TEAM_CREATED',
+  'delete:Petition': 'TEAM_CREATED',
+};
+
+/**
+ * The template of a processing unit, from the entries of the template the unit uses now: everything that is not about
+ * petitions is copied as it is (administrators may have changed it), the petition part is replaced (SPEC BR-06, BR-27).
+ */
+export function processingUnitTemplate(
+  current: Readonly<Record<string, Reach>>,
+): Record<string, Reach> {
+  return {
+    ...Object.fromEntries(
+      Object.entries(current).filter(
+        ([permission]) => resourceOfPermission(permission)?.key !== 'petitions',
+      ),
+    ),
+    ...PROCESSING_UNIT_PETITIONS,
+  };
+}
+
 /** The starter templates as documents, from the permissions (`action:subject`) the officer role holds. */
 export function starterTemplates(
   rolePermissions: readonly string[],
@@ -270,6 +305,10 @@ export function starterTemplates(
     STARTER_TEAM_ONLY: doc(
       'STARTER_TEAM_ONLY',
       entries(() => true, 'TEAM_OWN'),
+    ),
+    STARTER_PROCESSING_UNIT: doc(
+      'STARTER_PROCESSING_UNIT',
+      processingUnitTemplate(entries(() => true, 'TEAM_OWN')),
     ),
     STARTER_STAY_OFFICER: doc('STARTER_STAY_OFFICER', {
       ...fixed(STAY_OFFICER_PERMISSIONS, 'TEAM_TREE'),

@@ -147,6 +147,7 @@ describe('compile: nobody has set anything (today)', () => {
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: { teamIds: [], userIds: ['u1'], includeUnassigned: false },
     });
   });
@@ -265,18 +266,21 @@ describe('compile: a team that has its own configuration', () => {
       all: false,
       own: true,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     expect(recordScope(o, e, 'read:Petition', 'read')).toEqual({
       all: false,
       own: false,
       exactTeamIds: ['A'],
+      createdTeamIds: [],
       tree: null,
     });
     expect(recordScope(o, e, 'delete:Case', 'write')).toEqual({
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
   });
@@ -334,6 +338,7 @@ describe('compile: a team that has its own configuration', () => {
     });
     expect(recordScope(o, e, 'read:Petition', 'read')).toMatchObject({
       exactTeamIds: ['A1'],
+      createdTeamIds: [],
     });
   });
 
@@ -460,12 +465,14 @@ describe("TEAM_OWN: exactly the team, plus the person's own records wherever the
       all: false,
       own: true,
       exactTeamIds: ['A'],
+      createdTeamIds: [],
       tree: null,
     });
     expect(recordScope(o, e, 'edit:Case', 'write')).toEqual({
       all: false,
       own: true,
       exactTeamIds: ['A'],
+      createdTeamIds: [],
       tree: null,
     });
     expect(widestReach(e, 'read:Case')).toBe('TEAM_OWN');
@@ -482,6 +489,7 @@ describe("TEAM_OWN: exactly the team, plus the person's own records wherever the
       all: false,
       own: true,
       exactTeamIds: ['A1'],
+      createdTeamIds: [],
       tree: null,
     });
   });
@@ -702,6 +710,7 @@ describe('compile: overrides', () => {
     // A personal grant has no team of its own: it is measured from the person's teams.
     expect(recordScope(o, e, 'read:Incident', 'read')).toMatchObject({
       exactTeamIds: ['A'],
+      createdTeamIds: [],
     });
   });
 
@@ -835,65 +844,321 @@ describe('conditional grants of a role', () => {
   });
 });
 
+/**
+ * A data access grant lends what a PLAIN member of the granted unit has over petitions, incidents and cases (SPEC
+ * BR-15): READ the seeing, WRITE the seeing and the changing. Not what is the member's own, never a record no unit holds.
+ */
 describe('data access grants', () => {
   const o = org(
-    [{ id: 'A' }, { id: 'G' }, { id: 'W' }, { id: 'Off', active: false }],
-    { A: ['u1'], G: ['g1'], W: ['w1'], Off: ['x'] },
-  );
-  const u = user({
-    memberships: [{ teamId: 'A', isLeader: false }],
-    dataGrants: [
-      { teamId: 'G', level: 'READ', expiresAt: null },
-      { teamId: 'W', level: 'WRITE', expiresAt: LATER },
-      { teamId: 'Off', level: 'READ', expiresAt: null },
-      { teamId: 'A', level: 'READ', expiresAt: PAST },
+    [
+      { id: 'A' },
+      { id: 'G' },
+      { id: 'G1', parentId: 'G' },
+      { id: 'W' },
+      { id: 'Off', active: false },
     ],
+    { A: ['u1'], G: ['g1'], G1: ['g2', 'u1'], W: ['w1'], Off: ['x'] },
+  );
+  const grantee = (over: Partial<UserInput> = {}) =>
+    user({ memberships: [{ teamId: 'A', isLeader: false }], ...over });
+  const to = (teamId: string, level: 'READ' | 'WRITE') => ({
+    teamId,
+    level,
+    expiresAt: null,
   });
+  const partial = (
+    u: UserInput,
+    cfg: AuthzConfig,
+    permission: string,
+    operation: 'read' | 'write',
+  ) => {
+    const scope = recordScope(
+      o,
+      compile(o, cfg, u, NOW),
+      permission,
+      operation,
+    );
+    if (scope.all) throw new Error('unexpectedly unrestricted');
+    return scope;
+  };
+  /** The unit reports on what it is given and changes what was entered for it; the grantee's team sees nothing. */
+  const units = config(
+    [
+      { teamId: 'A', memberTemplateId: 'none' },
+      { teamId: 'G', memberTemplateId: 'unit', leaderTemplateId: 'lead' },
+      { teamId: 'W', memberTemplateId: 'tree' },
+    ],
+    [
+      template('none', { 'read:Directory': 'ALL' }),
+      template('unit', {
+        'read:Petition': 'TEAM_OWN',
+        'reportResult:Petition': 'TEAM_OWN',
+        'write:Petition': 'TEAM_CREATED',
+        'edit:Petition': 'TEAM_CREATED',
+        'delete:Petition': 'TEAM_CREATED',
+        'read:Incident': 'OWN',
+        'read:Case': 'TEAM_OWN',
+        'edit:Case': 'TEAM_OWN',
+        'read:User': 'ALL',
+        'read:Document': 'TEAM_OWN',
+      }),
+      template('lead', { 'read:Petition': 'ALL', 'restore:Petition': 'ALL' }),
+      template('tree', { 'read:Case': 'TEAM_TREE', 'edit:Case': 'ALL' }),
+    ],
+  );
 
-  it('READ extends reading, WRITE extends both; an ended grant and a grant on a paused team are not there', () => {
-    const e = compile(o, config(), u, NOW);
+  it('an ended grant and a grant on a paused team are not there; one that ends says when', () => {
+    const e = compile(
+      o,
+      config(),
+      grantee({
+        dataGrants: [
+          to('G', 'READ'),
+          { teamId: 'W', level: 'WRITE', expiresAt: LATER },
+          to('Off', 'READ'),
+          { teamId: 'A', level: 'READ', expiresAt: PAST },
+        ],
+      }),
+      NOW,
+    );
     expect(e.dataGrants).toEqual([
       { teamId: 'G', level: 'READ' },
       { teamId: 'W', level: 'WRITE' },
     ]);
     expect(e.validUntil).toEqual(LATER);
-    const read = recordScope(o, e, 'read:Case', 'read') as Exclude<
-      RecordScope,
-      { all: true }
-    >;
-    const write = recordScope(o, e, 'edit:Case', 'write') as Exclude<
-      RecordScope,
-      { all: true }
-    >;
-    expect(sorted(read.tree!.teamIds)).toEqual(['A', 'G', 'W']);
-    expect(sorted(read.tree!.userIds)).toEqual(['g1', 'u1', 'w1']);
-    expect(sorted(write.tree!.teamIds)).toEqual(['A', 'W']);
-    expect(sorted(write.tree!.userIds)).toEqual(['u1', 'w1']);
+    expect(sorted(e.keys)).toEqual(sorted(OFFICER_PERMS));
   });
 
-  it('never bring unassigned records to someone limited to their own or to one team', () => {
-    for (const reach of ['OWN', 'TEAM'] as const) {
-      const cfg = config(
-        [{ teamId: 'A', memberTemplateId: 't' }],
-        [template('t', { 'read:Case': reach })],
-      );
-      const scope = recordScope(
-        o,
-        compile(o, cfg, u, NOW),
-        'read:Case',
-        'read',
-      ) as Exclude<RecordScope, { all: true }>;
-      expect(sorted(scope.tree!.teamIds)).toEqual(['G', 'W']);
-      expect(scope.tree!.includeUnassigned).toBe(false);
-    }
-    // "As today" still has them.
+  it('READ lends the seeing alone, at the reach of a plain member, also what the person does not hold', () => {
+    const e = compile(
+      o,
+      units,
+      grantee({ dataGrants: [to('G', 'READ')] }),
+      NOW,
+    );
+    expect(e.keys).toEqual(['read:Case', 'read:Directory', 'read:Petition']);
     expect(
-      (
-        recordScope(o, compile(o, config(), u, NOW), 'read:Case', 'read') as {
-          tree: { includeUnassigned: boolean };
-        }
-      ).tree.includeUnassigned,
-    ).toBe(true);
+      partial(
+        grantee({ dataGrants: [to('G', 'READ')] }),
+        units,
+        'read:Petition',
+        'read',
+      ),
+    ).toEqual({
+      all: false,
+      own: false,
+      exactTeamIds: ['G'],
+      createdTeamIds: [],
+      tree: null,
+    });
+  });
+
+  it('WRITE lends the seeing and the changing of the unit; never creating, never a permission of another subject', () => {
+    const u = grantee({ dataGrants: [to('G', 'WRITE')] });
+    expect(compile(o, units, u, NOW).keys).toEqual([
+      'delete:Petition',
+      'edit:Case',
+      'edit:Petition',
+      'read:Case',
+      'read:Directory',
+      'read:Petition',
+      'reportResult:Petition',
+    ]);
+    expect(partial(u, units, 'reportResult:Petition', 'write')).toMatchObject({
+      own: false,
+      exactTeamIds: ['G'],
+      createdTeamIds: [],
+    });
+    expect(partial(u, units, 'edit:Petition', 'write')).toMatchObject({
+      own: false,
+      exactTeamIds: [],
+      createdTeamIds: ['G'],
+      tree: null,
+    });
+  });
+
+  it('what the person holds themselves stays theirs, next to what is lent', () => {
+    const cfg = config(
+      [
+        { teamId: 'A', memberTemplateId: 'mine' },
+        { teamId: 'G', memberTemplateId: 'unit' },
+      ],
+      [
+        template('mine', { 'read:Petition': 'OWN' }),
+        template('unit', { 'read:Petition': 'TEAM' }),
+      ],
+    );
+    expect(
+      partial(
+        grantee({ dataGrants: [to('G', 'READ')] }),
+        cfg,
+        'read:Petition',
+        'read',
+      ),
+    ).toMatchObject({ own: true, exactTeamIds: ['G'], tree: null });
+  });
+
+  it('a unit that reaches its whole tree lends the teams under it and its people, never unassigned records nor "everything"', () => {
+    const cfg = config(
+      [
+        { teamId: 'A', memberTemplateId: 'none' },
+        { teamId: 'G', memberTemplateId: 'tree' },
+      ],
+      [
+        template('none', { 'read:Directory': 'ALL' }),
+        template('tree', { 'read:Case': 'TEAM_TREE', 'edit:Case': 'ALL' }),
+      ],
+    );
+    const u = grantee({ dataGrants: [to('G', 'WRITE')] });
+    for (const [permission, op] of [
+      ['read:Case', 'read'],
+      ['edit:Case', 'write'],
+    ] as const) {
+      const scope = partial(u, cfg, permission, op);
+      expect(scope).toMatchObject({ own: false, tree: null });
+      expect(sorted(scope.exactTeamIds)).toEqual(['G', 'G1']);
+      // `u1` sits in G1 too: their own records are not lent to themselves.
+      expect(sorted(scope.heldUserIds!)).toEqual(['g1', 'g2']);
+    }
+  });
+
+  it('a unit nobody configured lends what the ROLE of the person holds, on that unit alone', () => {
+    const u = grantee({ dataGrants: [to('G', 'READ')] });
+    const scope = partial(u, config(), 'read:Case', 'read');
+    expect(scope.exactTeamIds).toEqual(['G']);
+    expect(scope.heldUserIds).toBeUndefined();
+    // Their own team is "as today", unassigned records included; the grant adds none of its own.
+    expect(scope.tree).toMatchObject({
+      teamIds: ['A'],
+      includeUnassigned: true,
+    });
+    expect(partial(u, config(), 'edit:Case', 'write').exactTeamIds).toEqual([]);
+  });
+
+  it('what a team or a person has muted is not lent', () => {
+    const muted = config(
+      [
+        { teamId: 'A', memberTemplateId: 'none' },
+        {
+          teamId: 'G',
+          memberTemplateId: 'unit',
+          overrides: [
+            {
+              audience: 'ALL',
+              permission: 'edit:Petition',
+              effect: 'MUTE',
+              reach: null,
+              expiresAt: null,
+            },
+          ],
+        },
+      ],
+      [...units.templates.values()],
+    );
+    const dataGrants = [to('G', 'WRITE')];
+    expect(compile(o, muted, grantee({ dataGrants }), NOW).keys).not.toContain(
+      'edit:Petition',
+    );
+    const silenced = compile(
+      o,
+      units,
+      grantee({
+        dataGrants,
+        overrides: [
+          {
+            permission: 'reportResult:Petition',
+            effect: 'MUTE',
+            reach: null,
+            expiresAt: null,
+          },
+        ],
+      }),
+      NOW,
+    );
+    expect(silenced.keys).not.toContain('reportResult:Petition');
+    expect(silenced.keys).toContain('edit:Petition');
+  });
+
+  it('of any other subject a grant extends what the person holds, as before', () => {
+    const cfg = config(
+      [{ teamId: 'A', memberTemplateId: 't' }],
+      [template('t', { 'read:Document': 'OWN' })],
+    );
+    const dataGrants = [to('G', 'READ'), to('W', 'WRITE')];
+    expect(
+      partial(grantee({ dataGrants }), cfg, 'read:Document', 'read').tree,
+    ).toMatchObject({ teamIds: ['G', 'W'], includeUnassigned: false });
+    expect(
+      partial(grantee({ dataGrants }), cfg, 'read:Subject', 'read').tree,
+    ).toBeNull();
+  });
+
+  it('CONTROL: for any configuration, a WRITE grantee reaches what a plain member of the unit reaches, less their own and the unassigned', () => {
+    const lent = [
+      'read:Case',
+      'edit:Case',
+      'delete:Case',
+      'read:Petition',
+      'edit:Petition',
+    ];
+    fc.assert(
+      fc.property(
+        arbOrg(true),
+        arbConfig,
+        fc.constantFrom(...TEAM_IDS),
+        (generated, cfg, teamId) => {
+          fc.pre(governingConfig(generated, cfg, teamId) !== null);
+          // Two people who hold nothing else: a member of the unit, and somebody of no team given WRITE on it.
+          const noRole = { rolePermissions: [], overrides: [] };
+          const member = compile(
+            generated,
+            cfg,
+            user({
+              ...noRole,
+              id: 'member',
+              memberships: [{ teamId, isLeader: false }],
+            }),
+            NOW,
+          );
+          const guest = compile(
+            generated,
+            cfg,
+            user({
+              ...noRole,
+              id: 'guest',
+              memberships: [],
+              dataGrants: [to(teamId, 'WRITE')],
+            }),
+            NOW,
+          );
+          for (const key of lent) {
+            const theirs = recordScope(generated, member, key, 'read');
+            const mine = recordScope(generated, guest, key, 'read');
+            if (theirs.all) {
+              expect(mine.all).toBe(false);
+              continue;
+            }
+            if (mine.all) throw new Error('unrestricted');
+            expect({ own: mine.own, tree: mine.tree }).toEqual({
+              own: false,
+              tree: null,
+            });
+            expect(sorted(mine.exactTeamIds)).toEqual(
+              sorted([...theirs.exactTeamIds, ...(theirs.tree?.teamIds ?? [])]),
+            );
+            expect(sorted(mine.createdTeamIds)).toEqual(
+              sorted(theirs.createdTeamIds),
+            );
+            expect(sorted(mine.heldUserIds ?? [])).toEqual(
+              sorted(
+                (theirs.tree?.userIds ?? []).filter((id) => id !== 'member'),
+              ),
+            );
+          }
+        },
+      ),
+      { numRuns: 300 },
+    );
   });
 
   it('seeing and changing: which permissions a READ grant extends', () => {
@@ -914,25 +1179,6 @@ describe('data access grants', () => {
         'approve:Report',
       ].map(operationOf),
     ).toEqual(['write', 'write', 'write', 'write', 'write']);
-  });
-
-  it('give nothing to someone who has no grant for the permission at all', () => {
-    const cfg = config(
-      [{ teamId: 'A', memberTemplateId: 't' }],
-      [template('t', { 'read:Petition': 'OWN' })],
-    );
-    const e = compile(o, cfg, u, NOW);
-    expect(recordScope(o, e, 'read:Case', 'read')).toEqual({
-      all: false,
-      own: false,
-      exactTeamIds: [],
-      tree: null,
-    });
-    // With an OWN grant, the data grants still add their teams.
-    expect(recordScope(o, e, 'read:Petition', 'read')).toMatchObject({
-      own: true,
-      tree: { teamIds: expect.arrayContaining(['G', 'W']) },
-    });
   });
 });
 
@@ -1221,16 +1467,9 @@ describe('GOLDEN: with nothing configured, the engine answers what UnitScopeServ
         arbOrg(true),
         arbMemberships,
         fc.boolean(),
-        fc.array(
-          fc.record({
-            teamId: fc.constantFrom(...TEAM_IDS),
-            level: fc.constantFrom<'READ' | 'WRITE'>('READ', 'WRITE'),
-            expiresAt: fc.constantFrom(null, PAST, LATER),
-          }),
-          { maxLength: 3 },
-        ),
-        async (o, memberships, canDispatch, dataGrants) => {
-          const u = user({ memberships, canDispatch, dataGrants });
+        // Without data access grants: what they lend differs from today on purpose (SPEC BR-15, tested above).
+        async (o, memberships, canDispatch) => {
+          const u = user({ memberships, canDispatch });
           const expected = await today(o, u);
           const e = compile(o, config(), u, NOW);
           const mine = toLegacyScope(
@@ -1330,15 +1569,37 @@ describe('entryProblems: a person must be able to see whatever they may change',
   it('accepts a set where everything stays within "view"', () => {
     expect(
       problems({
-        'read:Case': 'TEAM',
+        'read:Case': 'TEAM_OWN',
         'edit:Case': 'TEAM',
         'delete:Case': 'OWN',
+        'read:Petition': 'TEAM_OWN',
+        'edit:Petition': 'TEAM_CREATED',
         'read:Document': 'OWN',
         'read:User': 'ALL',
         'write:User': 'ALL',
       }),
     ).toEqual([]);
     expect(problems({})).toEqual([]);
+  });
+
+  it('refuses changing what "view" does not contain, whatever the rank of the two (SPEC AC-65)', () => {
+    // "Exactly the team" does not hold a person's own records elsewhere.
+    for (const [view, edit] of [
+      ['TEAM', 'TEAM_CREATED'],
+      ['TEAM', 'OWN'],
+      ['OWN', 'TEAM_CREATED'],
+    ] as const)
+      expect(
+        problems({ 'read:Petition': view, 'edit:Petition': edit }),
+      ).toEqual([
+        {
+          code: 'WIDER_THAN_VIEW',
+          permission: 'edit:Petition',
+          reach: edit,
+          view: 'read:Petition',
+          viewReach: view,
+        },
+      ]);
   });
 
   it('refuses changing without seeing, and changing further than seeing', () => {

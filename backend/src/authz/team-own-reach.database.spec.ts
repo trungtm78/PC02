@@ -165,7 +165,7 @@ run('TEAM_OWN enforced, end to end on PostgreSQL', () => {
     expect(seen).not.toContain('in-B-by-other');
   });
 
-  it('somebody without TEAM_OWN keeps exactly today\'s scope: the role over the whole team, its people, unassigned', async () => {
-    expect(await petitionsFor('other', 'read')).toEqual(['in-B-by-officer', 'in-B-by-other', 'unassigned-by-mate', 'unassigned-by-nobody', 'unassigned-by-officer']);
+  it('somebody without TEAM_OWN reaches with the role the whole team and its people, and no petition nobody holds', async () => {
+    expect(await petitionsFor('other', 'read')).toEqual(['in-B-by-officer', 'in-B-by-other']);
   });
 });

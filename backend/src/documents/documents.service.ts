@@ -32,6 +32,9 @@ import { CaseEvidenceGovernanceService } from '../cases/evidence-governance/evid
 import { openEvidenceFile } from '../cases/evidence-governance/evidence-file-integrity';
 import { Readable } from 'node:stream';
 import { WARD_DOCS_ERROR } from '../ward-assignments/ward-docs.codes';
+import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
+import { mayEditPetition } from '../petitions/petition-rights';
+import { mayAddResultFile, mayRemoveResultFile } from './petition-result-files';
 
 /** `search` cũ (đường dẫn cũ) → thẻ "tất cả các cột". */
 const THAM_SO_CU_TAI_LIEU = { search: KHOA_TAT_CA } as const;
@@ -51,6 +54,24 @@ function chaTrongPhamVi(kiem: () => void): boolean {
   } catch {
     return false;
   }
+}
+
+/** A file as somebody sees it who reached it through its petition alone: the case and the incident are not theirs. */
+function onlyAsFileOfPetition<
+  T extends {
+    caseId: string | null;
+    incidentId: string | null;
+    case: unknown;
+    incident: unknown;
+  },
+>(record: T): T {
+  return {
+    ...record,
+    caseId: null,
+    case: null,
+    incidentId: null,
+    incident: null,
+  };
 }
 
 /** The caller's own rule for the bytes of an attachment of a step report; it throws to refuse. Asked before AND after the bytes are read. */
@@ -121,6 +142,105 @@ export class DocumentsService {
     }
   }
 
+  private holds(
+    database: Prisma.TransactionClient,
+    actorId: string,
+    action: string,
+    subject: string,
+  ): Promise<boolean> {
+    return this.governance.hasEntityPermission(
+      database,
+      actorId,
+      subject,
+      action,
+    );
+  }
+
+  /**
+   * Whether the person reads files only as somebody who reports on petitions (SPEC BR-13): no permission to read
+   * documents, but the right to report. They read the files of a petition they may read and nothing else.
+   */
+  private async readsAsReporter(
+    database: Prisma.TransactionClient,
+    actorId: string | undefined,
+  ): Promise<boolean> {
+    return (
+      !!actorId &&
+      !(await this.holds(database, actorId, 'read', 'Document')) &&
+      (await this.holds(database, actorId, 'reportResult', 'Petition'))
+    );
+  }
+
+  /** The files a reporter reads: those of a petition within their reach, never a registered item of evidence. */
+  private async reporterFilesWhere(
+    database: Prisma.TransactionClient,
+    actorId: string,
+  ): Promise<Prisma.DocumentWhereInput> {
+    const profile = await this.governance.accessProfile(database, { actorId });
+    if (profile.caseAccessMode !== 'INTERNAL')
+      throw new ForbiddenException('Current document read permission required');
+    return {
+      wardAssignmentId: null,
+      caseAssetVersion_document: { none: {} },
+      petition: {
+        AND: [
+          { deletedAt: null },
+          buildPetitionScopeFilter(
+            await this.governance.currentActorScope(database, { actorId }),
+          ) ?? {},
+        ],
+      },
+    };
+  }
+
+  /**
+   * Which of the listed files the person may remove (`quyenXoa`): the rule of `delete`, for a page at once. One query
+   * for the page, none per file.
+   */
+  private async removable(
+    ids: string[],
+    actorId: string,
+    scope: DataScope | null | undefined,
+  ): Promise<Set<string>> {
+    const [mayDelete, mayReport, mayEditCase, files] = await Promise.all([
+      this.holds(this.prisma, actorId, 'delete', 'Document'),
+      this.holds(this.prisma, actorId, 'reportResult', 'Petition'),
+      this.holds(this.prisma, actorId, 'edit', 'Case'),
+      this.prisma.document.findMany({
+        where: { id: { in: ids } },
+        select: {
+          id: true,
+          documentType: true,
+          uploadedById: true,
+          procStepReportId: true,
+          caseId: true,
+          incidentId: true,
+          petition: { select: PETITION_SCOPE_SELECT },
+          case: { select: { assignedTeamId: true, investigatorId: true } },
+          incident: { select: { assignedTeamId: true, investigatorId: true } },
+          caseAssetVersion_document: { select: { id: true }, take: 1 },
+        },
+      }),
+    ]);
+    const removable = files.filter((file) => {
+      if (file.procStepReportId || file.caseAssetVersion_document.length > 0)
+        return false;
+      if (mayRemoveResultFile(file, actorId, mayReport, scope)) return true;
+      if (!mayDelete || (file.caseId && !mayEditCase)) return false;
+      if (!file.caseId && !file.incidentId)
+        return !!file.petition && mayEditPetition(file.petition, scope);
+      return chaTrongPhamVi(() =>
+        assertParentInScope(
+          file.case ?? file.incident,
+          scope,
+          'write',
+          file.case ? 'Case' : 'Incident',
+        ),
+      );
+    });
+    return new Set(removable.map((file) => file.id));
+  }
+
   // ─────────────────────────────────────────────
   // GET LIST
   // ─────────────────────────────────────────────
@@ -150,10 +270,15 @@ export class DocumentsService {
     // Tìm kiếm và phạm vi là HAI điều kiện riêng trong AND. Trước đây cả hai cùng gán `where.OR`, nên
     // khối phạm vi chạy sau đè mất khối tìm — cán bộ có phạm vi gõ gì cũng ra mọi tài liệu.
     const dieuKien: Prisma.DocumentWhereInput[] = [];
+    const asReporter = await this.readsAsReporter(this.prisma, actorId);
+    if (asReporter && !petitionId)
+      throw new ForbiddenException('Current document read permission required');
     dieuKien.push(
-      await this.evidenceGovernance.documentVisibilityWhere(
-        actorId ? { actorId } : undefined,
-      ),
+      asReporter
+        ? await this.reporterFilesWhere(this.prisma, actorId!)
+        : await this.evidenceGovernance.documentVisibilityWhere(
+            actorId ? { actorId } : undefined,
+          ),
     );
 
     // Thẻ tìm kiếm (`tk` + `search` cũ) — bỏ dấu, chọn cột, khoá lạ → 400; cùng luật với mọi màn
@@ -193,7 +318,7 @@ export class DocumentsService {
     const caseScope = buildScopeFilter(currentScope, 'read', 'Case');
     const incidentScope = buildScopeFilter(currentScope, 'read', 'Incident');
     const petitionScope = buildPetitionScopeFilter(currentScope);
-    if (caseScope || incidentScope || petitionScope) {
+    if (!asReporter && (caseScope || incidentScope || petitionScope)) {
       // A subject the person reaches without limit has no filter of its own (`null`). Left out of this OR next to a
       // limited subject, its documents would disappear; it is said as "has such a parent" instead.
       dieuKien.push({
@@ -262,15 +387,33 @@ export class DocumentsService {
       this.prisma.document.count({ where }),
     ]);
 
+    // Every file of a petition says whether this person may remove it (SPEC BR-13).
+    const ofPetitions = data.filter((record) => record.petitionId);
+    const removable =
+      actorId && ofPetitions.length > 0
+        ? await this.removable(
+            ofPetitions.map((record) => record.id),
+            actorId,
+            currentScope,
+          )
+        : null;
+    const flagged = data.map((record) =>
+      removable && record.petitionId
+        ? { ...record, quyenXoa: removable.has(record.id) }
+        : record,
+    );
+
     return {
       success: true,
-      data: actorId
-        ? await Promise.all(
-            data.map((record) =>
-              this.evidenceGovernance.filterDocumentCase(record, { actorId }),
-            ),
-          )
-        : data,
+      data: asReporter
+        ? flagged.map(onlyAsFileOfPetition)
+        : actorId
+          ? await Promise.all(
+              flagged.map((record) =>
+                this.evidenceGovernance.filterDocumentCase(record, { actorId }),
+              ),
+            )
+          : flagged,
       total,
       page: Math.floor(offset / limit) + 1,
       pageSize: limit,
@@ -316,8 +459,7 @@ export class DocumentsService {
             stt: true,
             senderName: true,
             status: true,
-            assignedTeamId: true,
-            enteredById: true,
+            ...PETITION_SCOPE_SELECT,
             deletedAt: true,
           },
         },
@@ -329,6 +471,30 @@ export class DocumentsService {
 
     if (!record) {
       throw new NotFoundException(`Tài liệu không tồn tại (id: ${id})`);
+    }
+    if (
+      actorId &&
+      !record.wardAssignmentId &&
+      (await this.readsAsReporter(database, actorId))
+    ) {
+      const readable = await database.document.findFirst({
+        where: {
+          AND: [
+            { id, deletedAt: null },
+            await this.reporterFilesWhere(database, actorId),
+          ],
+        },
+        select: { id: true },
+      });
+      if (!readable)
+        throw new ForbiddenException(
+          'Bạn không có quyền truy cập tài liệu này',
+        );
+      // Inside a transaction the caller decides on the parents as they are; what is SHOWN is the petition's file.
+      return {
+        success: true,
+        data: transaction ? record : onlyAsFileOfPetition(record),
+      };
     }
     const asset = await database.caseAssetVersion.findUnique({
       where: { documentId: id },
@@ -481,15 +647,34 @@ export class DocumentsService {
     if (dto.petitionId) {
       const petitionRecord = await this.prisma.petition.findFirst({
         where: { id: dto.petitionId, deletedAt: null },
-        select: { id: true, assignedTeamId: true, enteredById: true },
+        select: { id: true, ...PETITION_SCOPE_SELECT },
       });
       if (!petitionRecord) {
         throw new BadRequestException(
           `Đơn thư không tồn tại (id: ${dto.petitionId})`,
         );
       }
-      assertPetitionParentInScope(petitionRecord, dataScope, 'write');
-    }
+      const byDocumentRight =
+        mayEditPetition(petitionRecord, dataScope) &&
+        (await this.holds(this.prisma, actorId, 'write', 'Document'));
+      if (
+        !byDocumentRight &&
+        !mayAddResultFile(
+          {
+            documentType: dto.documentType ?? null,
+            caseId: dto.caseId ?? null,
+            incidentId: dto.incidentId ?? null,
+            petition: petitionRecord,
+          },
+          await this.holds(this.prisma, actorId, 'reportResult', 'Petition'),
+          dataScope,
+        )
+      )
+        throw new ForbiddenException(
+          'Bạn không có quyền chỉnh sửa bản ghi này',
+        );
+    } else if (!(await this.holds(this.prisma, actorId, 'write', 'Document')))
+      throw new ForbiddenException('Insufficient permissions');
 
     // Cycle 5 — Storage quota guard. Default 50 files per entity (Case/Incident/Petition).
     // Bảo vệ disk VM Viettel khỏi cạn quota khi user upload không kiểm soát.
@@ -883,7 +1068,24 @@ export class DocumentsService {
           );
         }
         await this.assertRemovable(tx, id, existing.caseId);
-        if (existing.petitionId && !existing.caseId && !existing.incidentId) {
+        const asReporter = mayRemoveResultFile(
+          existing,
+          actorId,
+          await this.holds(tx, actorId, 'reportResult', 'Petition'),
+          dataScope,
+        );
+        if (
+          !asReporter &&
+          !(await this.holds(tx, actorId, 'delete', 'Document'))
+        )
+          throw new ForbiddenException('Insufficient permissions');
+        if (asReporter) {
+          // Their own file of a report they may give: nothing more to ask about the petition.
+        } else if (
+          existing.petitionId &&
+          !existing.caseId &&
+          !existing.incidentId
+        ) {
           assertPetitionParentInScope(existing.petition, dataScope, 'write');
         } else {
           assertParentInScope(
@@ -1441,7 +1643,20 @@ export class DocumentsService {
       where: { documentId: id },
     });
     let principal: DownloadPrincipal;
-    if (registered)
+    if (await this.readsAsReporter(this.prisma, actorId)) {
+      const profile = await this.governance.accessProfile(this.prisma, {
+        actorId,
+      });
+      // `getById` below refuses a file outside the petitions this person may read, and any registered item.
+      if (registered)
+        throw new ForbiddenException(
+          'Bạn không có quyền truy cập tài liệu này',
+        );
+      principal = {
+        mode: profile.caseAccessMode,
+        revision: profile.caseAccessRevision,
+      };
+    } else if (registered)
       principal = await this.evidenceGovernance.authorizeDocumentDownload(
         this.prisma,
         record.caseId,

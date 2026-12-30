@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { laKetThuc } from '../common/trang-thai/trang-thai-ket-thuc';
@@ -21,6 +21,19 @@ import {
   type ChiMucLoaiThongTin,
 } from '../petitions/loai-thong-tin.rule';
 import { khoaLoaiThongTin } from '../common/utils/khoa-loai-thong-tin.util';
+import { unitOfPerson } from '../petitions/author-unit';
+import {
+  PROCESSING_UNIT_WHERE,
+  resolveProcessingTeam,
+  unitsAfterProcessingChange,
+} from '../petitions/processing-unit';
+import {
+  isBlankResult,
+  lockPetition,
+  PetitionResultService,
+  sameResult,
+  withoutPetitionResult,
+} from '../petitions/results/petition-result.service';
 
 // Provenance import (Case/Incident có cột; Petition KHÔNG có → không set). actorId = người chạy di trú.
 const IMPORTED = (actorId: string) => ({
@@ -186,7 +199,15 @@ export class LegacyMigrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly injectedResults?: PetitionResultService,
   ) {}
+
+  /** The one writer of a petition's result. Built here for the command-line tools, which build this service by hand. */
+  private get results(): PetitionResultService {
+    return (
+      this.injectedResults ?? new PetitionResultService(this.prisma, this.audit)
+    );
+  }
 
   // Dry-run: KHÔNG mutate DB. Trả báo cáo đối soát.
   dryRun(records: LegacyRecord[]): MigrationReport {
@@ -295,6 +316,8 @@ export class LegacyMigrationService {
               legacyId,
               d.petition,
               chiMucLoaiThongTin,
+              undefined,
+              actorId,
             );
             linkedPetitionId = don.id;
             if (don.taoMoi) d2.petitions++;
@@ -423,6 +446,7 @@ export class LegacyMigrationService {
                 loai: d.petitionGanKem,
                 dichId,
               },
+              actorId,
             );
             if (don.taoMoi) d2.petitions++;
           }
@@ -529,8 +553,10 @@ export class LegacyMigrationService {
     donThu: Record<string, unknown>,
     chiMucLoaiThongTin: ReturnType<typeof lapChiMucLoaiThongTin>,
     ganKem?: { loai: 'CASE' | 'INCIDENT'; dichId: string },
+    actorId: string | null = null,
   ): Promise<{ id: string; taoMoi: boolean }> {
-    const data: Record<string, unknown> = { ...donThu };
+    const result = donThu.ketQuaXuLyKhac as string | null | undefined;
+    const data: Record<string, unknown> = withoutPetitionResult(donThu);
     await this.resolveCrime(tx, data);
     if (ganKem) {
       if (ganKem.loai === 'CASE') data.linkedCaseId = ganKem.dichId;
@@ -568,10 +594,28 @@ export class LegacyMigrationService {
       ) {
         data.status = trangThaiDaChuyen;
       }
+      const text = (value: unknown) =>
+        typeof value === 'string' ? value.trim() : '';
+      if (
+        data.donViGiaiQuyet !== undefined &&
+        text(data.donViGiaiQuyet) !== text(existing.donViGiaiQuyet)
+      )
+        // The text of "Đơn vị xử lý" changed in the old system: the same rule as on the form (BR-02, BR-05), whatever
+        // team the old system names for the petition.
+        Object.assign(
+          data,
+          unitsAfterProcessingChange(
+            existing,
+            await this.processingTeamOf(tx, data.donViGiaiQuyet),
+          ),
+        );
       await tx.petition.update({
         where: { id: existing.id },
-        data: data as Prisma.PetitionUncheckedUpdateInput,
+        data: withoutPetitionResult(
+          data,
+        ) as Prisma.PetitionUncheckedUpdateInput,
       });
+      await this.importResult(tx, existing.id, result, actorId);
       return { id: existing.id, taoMoi: false };
     }
     const status = trangThaiDaChuyen ?? PetitionStatus.MOI_TIEP_NHAN;
@@ -581,10 +625,64 @@ export class LegacyMigrationService {
         receivedDate: data.receivedDate as Date,
         senderName: (data.senderName as string) ?? '(di trú)',
         status,
-        ...data,
+        createdTeamId: await unitOfPerson(
+          tx,
+          data.enteredById as string | undefined,
+          [data.assignedTeamId as string | undefined],
+        ),
+        processingTeamId: await this.processingTeamOf(tx, data.donViGiaiQuyet),
+        ...withoutPetitionResult(data),
       } as Prisma.PetitionUncheckedCreateInput,
     });
+    await this.importResult(tx, row.id, result, actorId);
     return { id: row.id, taoMoi: true };
+  }
+
+  private async processingTeamOf(
+    tx: Prisma.TransactionClient,
+    text: unknown,
+  ): Promise<string | null> {
+    if (typeof text !== 'string' || !text.trim()) return null;
+    return resolveProcessingTeam(
+      text,
+      await tx.team.findMany({
+        where: PROCESSING_UNIT_WHERE,
+        select: { id: true, name: true },
+      }),
+    );
+  }
+
+  /**
+   * The result the old system holds becomes one more entry (SPEC BR-11), except when the source is blank, says what is
+   * already there, or somebody has reported on the petition in this system: the report of a person wins for good.
+   */
+  private async importResult(
+    tx: Prisma.TransactionClient,
+    petitionId: string,
+    result: string | null | undefined,
+    actorId: string | null,
+  ): Promise<void> {
+    if (isBlankResult(result)) return;
+    await lockPetition(tx, petitionId);
+    const now = await tx.petition.findUniqueOrThrow({
+      where: { id: petitionId },
+      select: { ketQuaXuLyKhac: true },
+    });
+    if (sameResult(result, now.ketQuaXuLyKhac)) return;
+    const reported = await tx.petitionResultEntry.findFirst({
+      where: {
+        petitionId,
+        source: { in: ['POPUP', 'FORM', 'CREATE'] },
+      },
+      select: { id: true },
+    });
+    if (reported) return;
+    await this.results.append(tx, {
+      petitionId,
+      content: result!,
+      source: 'IMPORT',
+      actorId,
+    });
   }
 
   /**

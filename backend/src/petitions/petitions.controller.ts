@@ -138,7 +138,11 @@ export class PetitionsController {
   @Get()
   @RequirePermissions({ action: 'read', subject: 'Petition' })
   getList(@Query() query: QueryPetitionsDto, @Req() req: ScopedRequest) {
-    return this.petitionsService.getList(query, req.dataScope);
+    return this.petitionsService.getList(
+      query,
+      req.dataScope,
+      (req.user as AuthUser)?.id,
+    );
   }
 
   // v0.37.1 PR-PICK — GET /api/v1/petitions/linkable
@@ -487,7 +491,9 @@ export class PetitionsController {
     return this.petitionsService.assignPetition(id, dto, user.id, {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
-    });
+      },
+      req.dataScope,
+    );
   }
 
   // ── Nhóm I: PetitionAssignment CRUD ──────────────────────────────────────

@@ -2,6 +2,14 @@ import { ForbiddenException } from '@nestjs/common';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { buildScopeFilter, buildPetitionScopeFilter, assertParentInScope, assertPetitionParentInScope, assertCreatorInScope } from './scope-filter.util';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
+
 describe('buildScopeFilter', () => {
   it('returns null for null scope (admin passthrough)', () => {
     expect(buildScopeFilter(null)).toBeNull();
@@ -129,6 +137,8 @@ describe('buildPetitionScopeFilter', () => {
     expect(result).toEqual({
       OR: [
         { assignedTeamId: { in: ['t1'] } },
+        { processingTeamId: { in: ['t1'] } },
+        { createdTeamId: { in: ['t1'] } },
         { assignedTeamId: null },
       ],
     });
@@ -562,14 +572,14 @@ describe('assertPetitionParentInScope', () => {
 
   it('admin passthrough (null scope)', () => {
     expect(() =>
-      assertPetitionParentInScope({ assignedTeamId: 'team-X', enteredById: 'user-X' }, null),
+      assertPetitionParentInScope({ ...NO_UNITS, assignedTeamId: 'team-X', enteredById: 'user-X' }, null),
     ).not.toThrow();
   });
 
   it('dispatcher passthrough (canDispatch=true)', () => {
     expect(() =>
       assertPetitionParentInScope(
-        { assignedTeamId: 'team-X', enteredById: 'user-X' },
+        { ...NO_UNITS, assignedTeamId: 'team-X', enteredById: 'user-X' },
         {
           userIds: [],
           teamIds: [],
@@ -591,32 +601,32 @@ describe('assertPetitionParentInScope', () => {
 
   it('passes when enteredById matches userIds (creator owns petition)', () => {
     expect(() =>
-      assertPetitionParentInScope({ assignedTeamId: 'team-other', enteredById: 'u1' }, scope),
+      assertPetitionParentInScope({ ...NO_UNITS, assignedTeamId: 'team-other', enteredById: 'u1' }, scope),
     ).not.toThrow();
   });
 
   it('passes when assignedTeamId matches teamIds', () => {
     expect(() =>
-      assertPetitionParentInScope({ assignedTeamId: 'team-A', enteredById: 'other' }, scope),
+      assertPetitionParentInScope({ ...NO_UNITS, assignedTeamId: 'team-A', enteredById: 'other' }, scope),
     ).not.toThrow();
   });
 
   it('passes for unassigned petition (non-ward officer)', () => {
     expect(() =>
-      assertPetitionParentInScope({ assignedTeamId: null, enteredById: 'other' }, scope),
+      assertPetitionParentInScope({ ...NO_UNITS, assignedTeamId: null, enteredById: 'other' }, scope),
     ).not.toThrow();
   });
 
   it('throws for ward officer with unassigned petition', () => {
     const wardScope = { ...scope, isWardOfficer: true } as any;
     expect(() =>
-      assertPetitionParentInScope({ assignedTeamId: null, enteredById: 'other' }, wardScope),
+      assertPetitionParentInScope({ ...NO_UNITS, assignedTeamId: null, enteredById: 'other' }, wardScope),
     ).toThrow(ForbiddenException);
   });
 
   it('throws when neither enteredById nor assignedTeamId match', () => {
     expect(() =>
-      assertPetitionParentInScope({ assignedTeamId: 'team-other', enteredById: 'other' }, scope),
+      assertPetitionParentInScope({ ...NO_UNITS, assignedTeamId: 'team-other', enteredById: 'other' }, scope),
     ).toThrow(ForbiddenException);
   });
 
@@ -630,7 +640,7 @@ describe('assertPetitionParentInScope', () => {
     // Petition assigned to read-team — fail on write (only writable team-write allowed)
     expect(() =>
       assertPetitionParentInScope(
-        { assignedTeamId: 'read-team', enteredById: 'other' },
+        { ...NO_UNITS, assignedTeamId: 'read-team', enteredById: 'other' },
         writeScope,
         'write',
       ),
@@ -638,7 +648,7 @@ describe('assertPetitionParentInScope', () => {
     // Petition assigned to write-team — pass on write
     expect(() =>
       assertPetitionParentInScope(
-        { assignedTeamId: 'write-team', enteredById: 'other' },
+        { ...NO_UNITS, assignedTeamId: 'write-team', enteredById: 'other' },
         writeScope,
         'write',
       ),
@@ -654,7 +664,7 @@ describe('assertPetitionParentInScope', () => {
     } as any;
     expect(() =>
       assertPetitionParentInScope(
-        { assignedTeamId: 'other-team', enteredById: 'u1' },
+        { ...NO_UNITS, assignedTeamId: 'other-team', enteredById: 'u1' },
         writeScope,
         'write',
       ),

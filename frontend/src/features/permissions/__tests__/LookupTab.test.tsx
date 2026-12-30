@@ -71,6 +71,7 @@ describe('effective lines', () => {
     expect(grantWhy(grant({ source: GRANT_SOURCE.ROLE }))).toBe(T.why.role);
     expect(grantWhy(grant({ source: GRANT_SOURCE.TEAM_OVERRIDE }))).toBe(T.why.teamOverride('Tổ CT số 2'));
     expect(grantWhy(grant({ source: GRANT_SOURCE.USER_OVERRIDE }))).toBe(T.why.userOverride);
+    expect(grantWhy(grant({ source: GRANT_SOURCE.DATA_GRANT }))).toBe(T.why.dataGrant('Tổ CT số 2'));
   });
 
   it('spells out what a scoped permission reaches, and nothing when it reaches everything', () => {

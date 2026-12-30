@@ -39,6 +39,16 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   // ── The administrator is not restricted by teams: record scope, dispatching, and what only an administrator sees or does ──
   'auth/services/unit-scope.service.ts::if (roleName === ROLE_NAMES.ADMIN) return null;',
   'auth/guards/dispatch.guard.ts::return user?.canDispatch === true || user?.role === ROLE_NAMES.ADMIN;',
+  // Access to other units' data is never given to an administrator, who has it all (SPEC BR-16).
+  'admin/user-data-access.service.ts::if (person.role.name === ROLE_NAMES.ADMIN)',
+  'admin/user-data-access.service.ts::const isAdmin = person.role.name === ROLE_NAMES.ADMIN;',
+  // Command-line tools: only an administrator may be named as the one who runs them; accounts are made with the
+  // officer role and an administrator's account is left alone.
+  'authz/cli/cap-tai-khoan-don-vi.ts::(!actor?.isActive || actor.role.name !== ROLE_NAMES.ADMIN)',
+  'authz/cli/cap-tai-khoan-don-vi.ts::where: { name: ROLE_NAMES.OFFICER },',
+  "authz/cli/unit-accounts.ts::if (existing?.roleName === 'ADMIN') {",
+  "authz/cli/unit-accounts.ts::a.roleName !== 'ADMIN' &&",
+  'petitions/cli/nap-don-vi-xu-ly-don-thu.ts::(!actor?.isActive || actor.role.name !== ROLE_NAMES.ADMIN)',
   "cases/governance/case-governance.service.ts::(user.canDispatch || user.role.name === 'ADMIN'),",
   "cases/governance/case-governance.service.ts::internal && (user.canDispatch || user.role.name === 'ADMIN'),",
   "cases/governance/case-governance.service.ts::if (!user.canDispatch && user.role.name !== 'ADMIN')",

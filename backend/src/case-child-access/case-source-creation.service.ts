@@ -120,13 +120,12 @@ export class CaseSourceCreationService {
           };
           assertSourceInScope(
             input.kind === 'Incident'
-              ? { kind: 'Incident', assignedTeamId: source.assignedTeamId, investigatorId: (source as Incident).investigatorId }
-              : {
-                  kind: 'Petition',
+              ? {
+                  kind: 'Incident',
                   assignedTeamId: source.assignedTeamId,
-                  assignedToId: (source as Petition).assignedToId,
-                  enteredById: (source as Petition).enteredById,
-                },
+                  investigatorId: (source as Incident).investigatorId,
+                }
+              : { ...(source as Petition), kind: 'Petition' },
             scope,
             'write',
           );

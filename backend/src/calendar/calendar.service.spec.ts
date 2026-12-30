@@ -45,7 +45,13 @@ function makeIncident(id: string, deadline: Date) {
 }
 
 function makePetition(id: string, deadline: Date) {
-  return { id, stt: `DT-2026-${id}`, summary: `Đơn thư ${id}`, deadline, status: 'DANG_XU_LY' };
+  return {
+    id,
+    stt: `DT-2026-${id}`,
+    summary: `Đơn thư ${id}`,
+    deadline,
+    status: 'DANG_XU_LY',
+  };
 }
 
 // ─── Test Suite ───────────────────────────────────────────────────────────────
@@ -75,7 +81,7 @@ describe('CalendarService', () => {
 
   describe('getEvents', () => {
     it('returns { success: true, data: [] } when no records have deadlines', async () => {
-      const result = await service.getEvents(2026, 1);
+      const result = await service.getEvents(null, 2026, 1);
       expect(result).toHaveProperty('success', true);
       expect(result).toHaveProperty('data');
       expect(Array.isArray(result.data)).toBe(true);
@@ -86,7 +92,7 @@ describe('CalendarService', () => {
       const deadline = new Date('2026-03-15T00:00:00.000Z');
       mockPrisma.case.findMany.mockResolvedValue([makeCase('c1', deadline)]);
 
-      const result = await service.getEvents(2026, 3);
+      const result = await service.getEvents(null, 2026, 3);
       expect(result.data).toHaveLength(1);
 
       const ev = result.data[0];
@@ -100,10 +106,14 @@ describe('CalendarService', () => {
 
     it('maps incident and petition deadlines to CalendarEvents with correct ids', async () => {
       const deadline = new Date('2026-05-10T00:00:00.000Z');
-      mockPrisma.incident.findMany.mockResolvedValue([makeIncident('i1', deadline)]);
-      mockPrisma.petition.findMany.mockResolvedValue([makePetition('p1', deadline)]);
+      mockPrisma.incident.findMany.mockResolvedValue([
+        makeIncident('i1', deadline),
+      ]);
+      mockPrisma.petition.findMany.mockResolvedValue([
+        makePetition('p1', deadline),
+      ]);
 
-      const result = await service.getEvents(2026, 5);
+      const result = await service.getEvents(null, 2026, 5);
       const ids = result.data.map((e) => e.id);
       expect(ids).toContain('incident-i1');
       expect(ids).toContain('petition-p1');
@@ -117,11 +127,16 @@ describe('CalendarService', () => {
 
     it('skips cases with null deadline (no event emitted)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([
-        { id: 'c-null', name: 'No deadline', deadline: null, status: 'TIEP_NHAN' },
+        {
+          id: 'c-null',
+          name: 'No deadline',
+          deadline: null,
+          status: 'TIEP_NHAN',
+        },
         makeCase('c-ok', new Date('2026-04-20T00:00:00.000Z')),
       ]);
 
-      const result = await service.getEvents(2026, 4);
+      const result = await service.getEvents(null, 2026, 4);
       expect(result.data).toHaveLength(1);
       expect(result.data[0].id).toBe('case-c-ok');
     });
@@ -133,14 +148,14 @@ describe('CalendarService', () => {
         makeCase('c-mid', new Date('2026-06-15T00:00:00.000Z')),
       ]);
 
-      const result = await service.getEvents(2026, 6);
+      const result = await service.getEvents(null, 2026, 6);
       expect(result.data[0].date).toBe('2026-06-01');
       expect(result.data[1].date).toBe('2026-06-15');
       expect(result.data[2].date).toBe('2026-06-30');
     });
 
     it('queries Prisma with year-only range when month is not provided', async () => {
-      await service.getEvents(2026);
+      await service.getEvents(null, 2026);
 
       const caseCall = mockPrisma.case.findMany.mock.calls[0][0];
       // From 2026-01-01 to 2026-12-31
@@ -164,12 +179,16 @@ describe('CalendarService', () => {
             isOfficialDayOff: false,
             scope: 'SYSTEM',
             deletedAt: null,
-            category: { slug: 'police', name: 'Ngành Công an', color: '#1e40af' },
+            category: {
+              slug: 'police',
+              name: 'Ngành Công an',
+              color: '#1e40af',
+            },
             overrides: [],
           },
         ]);
 
-        const result = await service.getEvents(2026, 2);
+        const result = await service.getEvents(null, 2026, 2);
 
         const ids = result.data.map((e) => e.id);
         expect(ids.some((id) => id.startsWith('event-ev1'))).toBe(true);
@@ -177,13 +196,13 @@ describe('CalendarService', () => {
       });
 
       it('filters soft-deleted calendar events (deletedAt is null)', async () => {
-        await service.getEvents(2026, 2);
+        await service.getEvents(null, 2026, 2);
         const callArgs = mockPrisma.calendarEvent.findMany.mock.calls[0][0];
         expect(callArgs.where.deletedAt).toBeNull();
       });
 
       it('queries calendarEvent within window with recurring-aware filter (PR 2)', async () => {
-        await service.getEvents(2026, 3);
+        await service.getEvents(null, 2026, 3);
         const calendarCall = mockPrisma.calendarEvent.findMany.mock.calls[0][0];
         // PR 2: where uses startDate.lte + OR on recurrenceEndDate to catch recurring series.
         expect(calendarCall.where.startDate.lte.getFullYear()).toBe(2026);
@@ -208,13 +227,19 @@ describe('CalendarService', () => {
             isOfficialDayOff: false,
             scope: 'SYSTEM',
             deletedAt: null,
-            category: { slug: 'police', name: 'Ngành Công an', color: '#1e40af' },
+            category: {
+              slug: 'police',
+              name: 'Ngành Công an',
+              color: '#1e40af',
+            },
           },
         ]);
 
-        const result = await service.getEvents(2026, 8);
+        const result = await service.getEvents(null, 2026, 8);
         // PR 2: id format = event-{eventId}-{YYYY-MM-DD}
-        const ev = result.data.find((e) => e.id === 'event-ev-cand-80-2026-08-19');
+        const ev = result.data.find(
+          (e) => e.id === 'event-ev-cand-80-2026-08-19',
+        );
         expect(ev).toBeDefined();
         expect(ev!.type).toBe('event');
         expect(ev!.date).toBe('2026-08-19');
@@ -245,8 +270,10 @@ describe('CalendarService', () => {
           },
         ]);
 
-        const result = await service.getEvents(2026, 5);
-        const ev = result.data.find((e) => e.id === 'event-ev-meeting-2026-05-20');
+        const result = await service.getEvents(null, 2026, 5);
+        const ev = result.data.find(
+          (e) => e.id === 'event-ev-meeting-2026-05-20',
+        );
         expect(ev).toBeDefined();
         expect(ev!.allDay).toBe(false);
         expect(ev!.startTime).toBe('08:30');
@@ -275,7 +302,7 @@ describe('CalendarService', () => {
           },
         ]);
 
-        const result = await service.getEvents(2026, 6);
+        const result = await service.getEvents(null, 2026, 6);
         const ev = result.data.find((e) => e.id === 'event-ev-once-2026-06-10');
         expect(ev).toBeDefined();
         expect(ev!.isRecurring).toBe(false);

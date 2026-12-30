@@ -68,7 +68,7 @@ const TREE_W: PreciseScope = {
   tree: { teamIds: ['W'], userIds: [ME, 'wardy'], includeUnassigned: false },
 };
 const MIXED: PreciseScope = {
-  all: false,
+  ...NOTHING,
   own: true,
   exactTeamIds: ['B'],
   tree: { teamIds: ['A'], userIds: [ME, 'mate'], includeUnassigned: true },
@@ -168,6 +168,17 @@ const OWNERS = [ME, 'mate', 'stranger', 'wardy', null] as const;
 const RECORDS = TEAMS.flatMap((assignedTeamId) =>
   OWNERS.map((ownerId) => ({ assignedTeamId, ownerId })),
 );
+/** The records of the grids have one unit at most: the one they are assigned to. */
+const petitionLike = (r: {
+  assignedTeamId: string | null;
+  ownerId: string | null;
+}) => ({ ...r, processingTeamId: null, createdTeamId: null });
+/** The same record as a row: every owner column holds its owner. */
+const rowOf = (r: Parameters<typeof petitionLike>[0]) => ({
+  ...petitionLike(r),
+  investigatorId: r.ownerId,
+  enteredById: r.ownerId,
+});
 const label = (r: { assignedTeamId: string | null; ownerId: string | null }) =>
   `${r.assignedTeamId ?? '-'}/${r.ownerId ?? '-'}`;
 
@@ -226,7 +237,10 @@ function answersFor(scope: DataScope | null): Record<string, unknown> {
         ]),
       );
       out[`recordInScope.${op}.${subject}`] = Object.fromEntries(
-        RECORDS.map((r) => [label(r), recordInScope(r, scope, op, subject)]),
+        RECORDS.map((r) => [
+          label(r),
+          recordInScope(petitionLike(r), scope, op, subject),
+        ]),
       );
     }
     out[`assertParentInScope.${op}`] = Object.fromEntries(
@@ -252,7 +266,7 @@ function answersFor(scope: DataScope | null): Record<string, unknown> {
         label(r),
         outcome(() =>
           assertPetitionParentInScope(
-            { assignedTeamId: r.assignedTeamId, enteredById: r.ownerId },
+            { ...petitionLike(r), enteredById: r.ownerId },
             s,
             op,
           ),
@@ -278,7 +292,7 @@ function answersFor(scope: DataScope | null): Record<string, unknown> {
             assertSourceInScope(
               {
                 kind: 'Petition',
-                assignedTeamId: r.assignedTeamId,
+                ...petitionLike(r),
                 assignedToId: r.ownerId,
                 enteredById: r.ownerId,
               },
@@ -298,18 +312,7 @@ function answersFor(scope: DataScope | null): Record<string, unknown> {
   }
   for (const subject of OLD_SUBJECTS) {
     out[`recordReadable.${subject}`] = Object.fromEntries(
-      RECORDS.map((r) => [
-        label(r),
-        recordReadable(
-          subject,
-          {
-            assignedTeamId: r.assignedTeamId,
-            investigatorId: r.ownerId,
-            enteredById: r.ownerId,
-          },
-          scope,
-        ),
-      ]),
+      RECORDS.map((r) => [label(r), recordReadable(subject, rowOf(r), scope)]),
     );
   }
   return out;
@@ -432,8 +435,9 @@ describe('REGRESSION CONTRACT: the precise scope of the three old subjects is th
       expect({ scope }).toMatchSnapshot();
       return;
     }
-    const sorted = (p: PreciseScope) => ({
+    const sorted = ({ createdTeamIds, ...p }: PreciseScope) => ({
       ...p,
+      ...(createdTeamIds.length > 0 ? { createdTeamIds } : {}),
       exactTeamIds: [...p.exactTeamIds].sort(),
       tree: p.tree
         ? {
@@ -471,7 +475,7 @@ describe('REGRESSION CONTRACT: the precise scope of the three old subjects is th
 // ── Every reach, for the four record subjects that exist today: Case, Incident, Petition, WardAssignment ─────────────
 //
 // The tests above pin what the helpers answer for a given scope. These pin where the scope COMES FROM and what it does
-// to each record subject, one reach at a time: a person is given exactly one reach (OWN, TEAM, TEAM_OWN, TEAM_TREE or
+// to each record subject, one reach at a time: a person is given exactly one reach (OWN, TEAM_CREATED, TEAM, TEAM_OWN, TEAM_TREE or
 // ALL) over reading AND changing every one of the four subjects; the real engine turns that into a scope; the
 // conditions the scope generates and the records of a fixed grid it lets through are compared with values written down
 // from the specification of the reach, never from the code's output.
@@ -482,6 +486,9 @@ describe('REGRESSION CONTRACT: the precise scope of the three old subjects is th
 //   TEAM_TREE  the team and the teams under it, the records of the people of those teams, and unassigned records
 //              ("as today");
 //   ALL        every record, no condition at all.
+// A petition has two more units (SPEC BR-03, BR-04): "assigned to the team" there means assigned to it, processed by it
+// or entered for it, TEAM_CREATED is OWN and "entered for the team", and a petition no unit holds is reached by nobody
+// but the person who entered it and its creating unit (`authz/petition-units-scope.database.spec.ts` has that matrix).
 // A WardAssignment is team-bound: it is reached by its team, never through the people of the team, and a request is
 // never unassigned. Its TEAM_TREE therefore reaches the teams and nothing else.
 //
@@ -490,6 +497,7 @@ describe('REGRESSION CONTRACT: the precise scope of the three old subjects is th
 
 const REACHES: readonly Reach[] = [
   'OWN',
+  'TEAM_CREATED',
   'TEAM',
   'TEAM_OWN',
   'TEAM_TREE',
@@ -505,6 +513,7 @@ type MatrixSubject = (typeof MATRIX_SUBJECTS)[number];
 /** The person who holds each reach: all of them sit in team T. */
 const HOLDER: Record<Reach, string> = {
   OWN: 'own',
+  TEAM_CREATED: 'created',
   TEAM: 'team',
   TEAM_OWN: 'teamOwn',
   TEAM_TREE: 'tree',
@@ -625,6 +634,9 @@ function expectedLabels(
       return ['T-by-mate'];
     case 'TEAM_OWN':
       return ['T-by-mate', ...mine];
+    case 'TEAM_CREATED':
+      // Petitions only, and no petition of the grid was entered for a unit: what is left is the person's own.
+      return subject === 'Petition' ? mine : [];
     case 'TEAM_TREE':
       // Team-bound: the teams T and T1 only. Otherwise also what any person of T or T1 owns, and everything unassigned.
       return bound
@@ -634,12 +646,56 @@ function expectedLabels(
             'T1-by-kid',
             'U-by-mate',
             ...HOLDERS.map((h) => `U-by-${h}`),
-            ...HOLDERS.map((h) => `none-by-${h}`),
-            'none-by-mate',
-            'none-by-stranger',
+            // A petition no unit holds: only the person's own.
+            ...(subject === 'Petition'
+              ? [`none-by-${holder}`]
+              : [
+                  ...HOLDERS.map((h) => `none-by-${h}`),
+                  'none-by-mate',
+                  'none-by-stranger',
+                ]),
           ];
     case 'ALL':
       return gridOf(subject).map((r) => r.label);
+  }
+}
+
+/** The same for petitions: three units, and people who bring only a petition some unit holds. */
+function expectedPetitionConditions(
+  reach: Reach,
+  holder: string,
+): Record<string, unknown>[] | null {
+  const mine = { enteredById: holder };
+  const ofTeams = (ids: string[]) => [
+    { assignedTeamId: { in: ids } },
+    { processingTeamId: { in: ids } },
+    { createdTeamId: { in: ids } },
+  ];
+  switch (reach) {
+    case 'OWN':
+      return [mine];
+    case 'TEAM_CREATED':
+      return [mine, { createdTeamId: { in: ['T'] } }];
+    case 'TEAM':
+      return ofTeams(['T']);
+    case 'TEAM_OWN':
+      return [mine, ...ofTeams(['T'])];
+    case 'TEAM_TREE':
+      return [
+        mine,
+        {
+          enteredById: {
+            in: [...HOLDERS, 'mate', 'kid'].filter((h) => h !== holder),
+          },
+          OR: [
+            { assignedTeamId: { not: null } },
+            { processingTeamId: { not: null } },
+          ],
+        },
+        ...ofTeams(['T', 'T1']),
+      ];
+    case 'ALL':
+      return null;
   }
 }
 
@@ -650,7 +706,10 @@ function expectedConditions(
   subject: MatrixSubject,
 ): Record<string, unknown>[] | null {
   const owner = OWNER_COLUMN[subject];
+  if (subject === 'Petition') return expectedPetitionConditions(reach, holder);
   switch (reach) {
+    case 'TEAM_CREATED':
+      return [];
     case 'OWN':
       return [{ [owner]: holder }];
     case 'TEAM':
@@ -698,8 +757,8 @@ const MATRIX_CASES = REACHES.flatMap((reach) =>
 );
 
 describe('REGRESSION CONTRACT: every reach, for each of the four record subjects, reading and changing', () => {
-  it('covers five reaches, four subjects and two operations', () => {
-    expect(MATRIX_CASES).toHaveLength(40);
+  it('covers six reaches, four subjects and two operations', () => {
+    expect(MATRIX_CASES).toHaveLength(48);
   });
 
   it.each(MATRIX_CASES)(
@@ -711,18 +770,13 @@ describe('REGRESSION CONTRACT: every reach, for each of the four record subjects
 
       expect(scopeConditions(scope, op, subject)).toEqual(conditions);
       expect(listFilter(subject, scope, op)).toEqual(
-        conditions === null ? null : { OR: conditions },
+        conditions?.length === 0 && subject !== 'WardAssignment'
+          ? { id: '__no_access__' }
+          : conditions && { OR: conditions },
       );
 
       const seen = gridOf(subject)
-        .filter((r) =>
-          recordInScope(
-            { assignedTeamId: r.assignedTeamId, ownerId: r.ownerId },
-            scope,
-            op,
-            subject,
-          ),
-        )
+        .filter((r) => recordInScope(petitionLike(r), scope, op, subject))
         .map((r) => r.label);
       expect(seen.sort()).toEqual(
         expectedLabels(reach, holder, subject).sort(),
@@ -731,17 +785,7 @@ describe('REGRESSION CONTRACT: every reach, for each of the four record subjects
       if (op === 'read') {
         // The detail route of every kind opens exactly the records the list shows.
         const opened = gridOf(subject)
-          .filter((r) =>
-            recordReadable(
-              subject,
-              {
-                assignedTeamId: r.assignedTeamId,
-                investigatorId: r.ownerId,
-                enteredById: r.ownerId,
-              },
-              scope,
-            ),
-          )
+          .filter((r) => recordReadable(subject, rowOf(r), scope))
           .map((r) => r.label);
         expect(opened.sort()).toEqual(seen.sort());
       }

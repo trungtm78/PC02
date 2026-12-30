@@ -1,5 +1,9 @@
 import { CaseChildAccessService } from '../../case-child-access/case-child-access.service';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { noiVaoWhere } from '../../common/tim-kiem/dieu-kien';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
@@ -7,7 +11,13 @@ import { PetitionStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
-import { buildPetitionScopeFilter } from '../../common/utils/scope-filter.util';
+import {
+  buildPetitionScopeFilter,
+  recordReadable,
+} from '../../common/utils/scope-filter.util';
+import { PETITION_SCOPE_SELECT } from '../../common/utils/precise-scope';
+import { mayAssignPetition, mayEditPetition } from '../petition-rights';
+import { lockPetition } from '../results/petition-result.service';
 import { BcaExcelHelper } from '../../common/bca-excel.helper';
 import { PETITION_STATUS_LABEL } from '../../common/constants/status-labels.constants';
 import { runBulk } from '../../common/bulk/run-bulk';
@@ -47,6 +57,9 @@ export interface BulkExportPetitionsInput {
   actorId: string;
   meta?: { ipAddress?: string; userAgent?: string };
 }
+
+/** A batch with a petition the person may not delete: refused as a whole, `details` lists those (BR-06). WIRE FORMAT. */
+export const BULK_DELETE_FORBIDDEN = 'PETITION_BULK_DELETE_FORBIDDEN';
 
 const CONCURRENT_PREFIX = '__CONCURRENT_MODIFICATION__:';
 class ConcurrentModificationError extends Error {
@@ -109,6 +122,9 @@ export class PetitionsBulkService {
         return { validIds: ids.filter((id) => inScopeSet.has(id)), skipped };
       },
       executeOne: async (id, tx) => {
+        await this.lockStill(tx, id, (row) =>
+          mayAssignPetition(row, input.dataScope),
+        );
         try {
           await tx.petition.update({
             where: { id },
@@ -159,6 +175,20 @@ export class PetitionsBulkService {
     });
 
     return reclassified;
+  }
+
+  /** Locks one petition of a batch; a petition that is gone, or changed hands since the batch was checked, is skipped. */
+  private async lockStill(
+    tx: Prisma.TransactionClient,
+    id: string,
+    allowed: (row: Parameters<typeof mayEditPetition>[0]) => boolean,
+  ): Promise<void> {
+    await lockPetition(tx, id);
+    const row = await tx.petition.findFirst({
+      where: { id, deletedAt: null },
+      select: PETITION_SCOPE_SELECT,
+    });
+    if (!row || !allowed(row)) throw new ConcurrentModificationError(id);
   }
 
   async bulkExport(input: BulkExportPetitionsInput): Promise<void> {
@@ -278,6 +308,23 @@ export class PetitionsBulkService {
     if (input.ids.length > 100)
       throw new BadRequestException('Tối đa 100 đơn thư mỗi đợt');
 
+    const found = await this.prisma.petition.findMany({
+      where: { id: { in: input.ids }, deletedAt: null },
+      select: { id: true, stt: true, ...PETITION_SCOPE_SELECT },
+    });
+    const forbidden = found.filter((p) => !mayEditPetition(p, input.dataScope));
+    if (forbidden.length > 0)
+      throw new ForbiddenException({
+        code: BULK_DELETE_FORBIDDEN,
+        message: BULK_DELETE_FORBIDDEN,
+        // The number only of a petition the person may read: an id somebody guessed says nothing more.
+        details: forbidden.map((p) => ({
+          id: p.id,
+          stt: recordReadable('Petition', p, input.dataScope) ? p.stt : null,
+        })),
+      });
+    const deletable = new Set(found.map((p) => p.id));
+
     const { bulkOperationId } = await this.audit.logBulkHeader({
       actorId: input.actorId,
       resource: 'Petition',
@@ -294,27 +341,22 @@ export class PetitionsBulkService {
         $transaction: <R>(cb: (tx: Prisma.TransactionClient) => Promise<R>) =>
           this.caseBoundary.transaction(cb),
       },
-      preflight: async (ids) => {
-        const inScope = await this.prisma.petition.findMany({
-          where: {
-            id: { in: ids },
-            deletedAt: null,
-            ...buildPetitionScopeFilter(input.dataScope, 'write'),
-          },
-          select: { id: true },
-        });
-        const inScopeSet = new Set(inScope.map((p) => p.id));
-        const skipped: BulkSkippedItem[] = ids
-          .filter((id) => !inScopeSet.has(id))
-          .map((id) => ({ id, reason: 'PERMISSION' as const }));
-        return { validIds: ids.filter((id) => inScopeSet.has(id)), skipped };
-      },
+      preflight: (ids) =>
+        Promise.resolve({
+          validIds: ids.filter((id) => deletable.has(id)),
+          skipped: ids
+            .filter((id) => !deletable.has(id))
+            .map((id) => ({ id, reason: 'NOT_FOUND' as const })),
+        }),
       executeOne: async (id, tx) =>
         this.caseBoundary.sourceDeletion(
           'Petition',
           id,
           input.actorId,
           async (tx) => {
+            await this.lockStill(tx, id, (row) =>
+              mayEditPetition(row, input.dataScope),
+            );
             try {
               await tx.petition.update({
                 where: { id, deletedAt: null },

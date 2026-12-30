@@ -20,7 +20,7 @@ describe('documents are compared as values', () => {
 
 describe('problemsOf a template', () => {
   it('a sound template has none', () => {
-    expect(codes({ type: 'template', id: 't', before: null, after: tpl({ entries: { 'read:Case': 'TEAM', 'edit:Case': 'OWN' } }) })).toEqual([]);
+    expect(codes({ type: 'template', id: 't', before: null, after: tpl({ entries: { 'read:Case': 'TEAM_OWN', 'edit:Case': 'OWN' } }) })).toEqual([]);
   });
 
   it('needs a name, known permissions, allowed reaches, and seeing before changing', () => {

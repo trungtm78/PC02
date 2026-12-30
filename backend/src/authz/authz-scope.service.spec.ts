@@ -110,7 +110,12 @@ describe('AuthzScopeService', () => {
     for (const subject of ['Case', 'Incident', 'Petition'] as const) {
       for (const op of ['read', 'write'] as const) {
         const p = scope.precise!.subjects[subject][op];
-        expect(p).toMatchObject({ all: false, own: false, exactTeamIds: [] });
+        expect(p).toMatchObject({
+          all: false,
+          own: false,
+          exactTeamIds: [],
+          createdTeamIds: [],
+        });
         expect([...p.tree!.teamIds].sort()).toEqual(['A', 'A1']);
         expect([...p.tree!.userIds].sort()).toEqual(['junior', 'mate', 'me']);
         expect(p.tree!.includeUnassigned).toBe(true);
@@ -147,12 +152,14 @@ describe('AuthzScopeService', () => {
       all: false,
       own: true,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     expect(Petition.read).toEqual({
       all: false,
       own: false,
       exactTeamIds: ['A'],
+      createdTeamIds: [],
       tree: null,
     });
     // No edit:Petition and nothing on incidents at all: nothing is reached.
@@ -160,12 +167,14 @@ describe('AuthzScopeService', () => {
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     expect(Incident.read).toEqual({
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     // The summary lists are measured on cases: what is written is "mine only".
@@ -194,8 +203,20 @@ describe('AuthzScopeService', () => {
     });
     const s = service(snap);
     expect(s.scopeOf('me')!.precise!.subjects.Incident).toEqual({
-      read: { all: true, own: false, exactTeamIds: [], tree: null },
-      write: { all: true, own: false, exactTeamIds: [], tree: null },
+      read: {
+        all: true,
+        own: false,
+        exactTeamIds: [],
+        createdTeamIds: [],
+        tree: null,
+      },
+      write: {
+        all: true,
+        own: false,
+        exactTeamIds: [],
+        createdTeamIds: [],
+        tree: null,
+      },
     });
     expect(s.scopeOf('boss')).toBeNull();
     expect(s.keysOf('boss')).toEqual(['read:Case', 'write:Role']);
@@ -232,6 +253,7 @@ describe('AuthzScopeService', () => {
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     // ...and the review has a scope of its own.
@@ -239,12 +261,14 @@ describe('AuthzScopeService', () => {
       all: true,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     expect(reviewer.actions?.matchSubjects).toEqual({
       all: true,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
 
@@ -259,6 +283,7 @@ describe('AuthzScopeService', () => {
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
   });
@@ -300,12 +325,14 @@ describe('AuthzScopeService', () => {
       all: false,
       own: true,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     expect(desk.subjects.WardAssignment.write).toEqual({
       all: false,
       own: true,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     // Absent, not false, for everybody else: no other scope changes shape.
@@ -331,6 +358,7 @@ describe('AuthzScopeService', () => {
       all: false,
       own: false,
       exactTeamIds: [],
+      createdTeamIds: [],
       tree: null,
     });
     expect(ward.write.all).toBe(false);
@@ -354,7 +382,13 @@ describe('AuthzScopeService', () => {
     const scope = service(snap).scopeOf('me')!;
     const suspension = scope.precise!.subjects.SuspensionEntry;
     const discontinuation = scope.precise!.subjects.DiscontinuationEntry;
-    const nothing = { all: false, own: false, exactTeamIds: [], tree: null };
+    const nothing = {
+      all: false,
+      own: false,
+      exactTeamIds: [],
+      createdTeamIds: [],
+      tree: null,
+    };
     expect([...suspension.read.tree!.teamIds].sort()).toEqual(['A', 'A1']);
     expect(suspension.write).toEqual({ ...nothing, exactTeamIds: ['A'] });
     expect(suspension.actions).toEqual({
@@ -370,6 +404,7 @@ describe('AuthzScopeService', () => {
       ...nothing,
       own: true,
       exactTeamIds: ['A'],
+      createdTeamIds: [],
     });
     expect(discontinuation.write).toEqual(nothing);
     expect(Object.values(discontinuation.actions!)).toEqual([
@@ -384,12 +419,15 @@ describe('AuthzScopeService', () => {
     expect(scope.precise!.subjects.Case.read).toEqual(nothing);
   });
 
-  it('enforced: the old subjects carry no scoped actions', () => {
+  it('enforced: of the old subjects only a petition has a scoped action, reporting its result', () => {
     const scope = service(snapshot('ENFORCE', { users: [person()] })).scopeOf(
       'me',
     )!;
-    for (const subject of ['Case', 'Incident', 'Petition'] as const)
+    for (const subject of ['Case', 'Incident'] as const)
       expect(scope.precise!.subjects[subject].actions).toBeUndefined();
+    expect(Object.keys(scope.precise!.subjects.Petition.actions!)).toEqual([
+      'reportResult',
+    ]);
   });
 
   it('enforced: the dispatcher flag and the ward team travel with the scope; a ward officer gets no unassigned records', () => {

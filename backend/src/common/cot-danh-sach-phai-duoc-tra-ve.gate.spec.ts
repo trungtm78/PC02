@@ -40,6 +40,9 @@ const BANG: Man[] = [
       'soQuyetDinhKhoiTo',
       'ngayKhoiTo',
       'toiDanhChinhKhoiToTen',
+      // Rights of the row, computed by PetitionsService from the scope after the query (`rightsOf`).
+      'quyenGhi',
+      'quyenNhapKetQua',
     ],
   },
   {
