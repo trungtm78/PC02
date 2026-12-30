@@ -21,6 +21,7 @@ run('linking petitions to their processing unit', () => {
   const tag = `link-${randomUUID().slice(0, 8)}`;
   const admin = `${tag}-admin`;
   let userId = '';
+  let officerId = '';
   let rootId = '';
   let templateId = '';
   let ownTemplate = false;
@@ -69,6 +70,16 @@ run('linking petitions to their processing unit', () => {
         data: { username: admin, workId: admin, passwordHash: 'x', firstName: 'Admin', roleId: role.id },
       })
     ).id;
+    let officer = await db.role.findUnique({ where: { name: 'OFFICER' } });
+    if (!officer) {
+      officer = await db.role.create({ data: { name: 'OFFICER' } });
+      madeRoles.push(officer.id);
+    }
+    officerId = (
+      await db.user.create({
+        data: { username: `${tag}-officer`, workId: `${tag}-officer`, passwordHash: 'x', roleId: officer.id },
+      })
+    ).id;
     rootId = (await db.team.create({ data: { name: `${tag} root`, code: `${tag}-root` } })).id;
     const template = await db.permissionTemplate.findUnique({ where: { code: PROCESSING_TEMPLATE_CODE } });
     ownTemplate = !template;
@@ -90,7 +101,7 @@ run('linking petitions to their processing unit', () => {
     await db.team.deleteMany({ where: { id: { in: madeTeams } } });
     await db.team.deleteMany({ where: { id: rootId } });
     await db.auditLog.deleteMany({ where: { userId } });
-    await db.user.deleteMany({ where: { id: userId } });
+    await db.user.deleteMany({ where: { id: { in: [userId, officerId] } } });
     await db.role.deleteMany({ where: { id: { in: madeRoles } } });
     await scratch.close();
   });
@@ -99,9 +110,14 @@ run('linking petitions to their processing unit', () => {
     const p = await petition('dry', 'BCH Đội 4');
     await petition('unclear', `Lưu đơn (tổ 2 Đội 1) ${tag}`);
     const batchesBefore = await scratch.db.unitToolBatch.count();
+    await scratch.db.userTeam.create({ data: { userId: officerId, teamId: unit('doi4') } });
+    lines.length = 0;
     const result = await dryRun();
     expect(result.changed).toBeGreaterThanOrEqual(1);
     expect(await linkOf(p.id)).toBeNull();
+    // Who sees more: the active people of the unit who are not administrators, and the dispatchers (AC-36).
+    expect(lines.find((l) => l.includes('Đội 4'))).toMatch(/người: [1-9]/);
+    expect(lines.some((l) => l.includes('Người điều phối'))).toBe(true);
     expect(await scratch.db.unitToolBatch.count()).toBe(batchesBefore);
     expect(lines.some((l) => l.includes(`Lưu đơn (tổ 2 Đội 1) ${tag}`))).toBe(true);
   });

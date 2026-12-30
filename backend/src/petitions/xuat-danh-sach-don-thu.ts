@@ -22,7 +22,7 @@ export function chuoiMetadata(metadata: unknown, key: string): string {
   return typeof v === 'string' ? v : '';
 }
 
-/** An instant as the list shows it: `dd/MM/yyyy HH:mm`, Vietnam time, and a dash when none is known (SPEC BR-14). */
+/** An instant as the list shows it: `dd/MM/yyyy HH:mm`, Vietnam time, and a dash for a result whose time is unknown (SPEC BR-14). */
 export function reportedAtText(at: Date | null | undefined): string {
   const day = at ? phanNgayVN(at) : null;
   if (!at || !day) return '—';
@@ -90,7 +90,8 @@ export const KHAI_COT_XUAT_DON_THU: readonly KhaiCotXuat<DongDanhSachDonThu>[] =
       key: 'ketQuaBaoCaoLuc',
       tieuDe: 'Thời điểm báo cáo',
       rong: 18,
-      doc: (d) => reportedAtText(d.ketQuaBaoCaoLuc),
+      // No result yet: an empty cell, as every empty cell of the file.
+      doc: (d) => (d.ketQuaXuLyKhac ? reportedAtText(d.ketQuaBaoCaoLuc) : ''),
     },
     {
       key: 'enteredBy',

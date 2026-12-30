@@ -100,6 +100,26 @@ async function countSeen(
   return seen;
 }
 
+/** Who sees more once the petitions are linked: the active people of each unit, and the dispatchers (AC-36). */
+async function countPeople(
+  db: PrismaClient,
+  unitIds: string[],
+): Promise<{ inUnit: Map<string, number>; dispatchers: number }> {
+  const counted = { isActive: true, role: { name: { not: ROLE_NAMES.ADMIN } } };
+  const [members, dispatchers] = await Promise.all([
+    db.userTeam.groupBy({
+      by: ['teamId'],
+      where: { teamId: { in: unitIds }, user: counted },
+      _count: { userId: true },
+    }),
+    db.user.count({ where: { ...counted, canDispatch: true } }),
+  ]);
+  return {
+    inUnit: new Map(members.map((m) => [m.teamId, m._count.userId])),
+    dispatchers,
+  };
+}
+
 export async function linkProcessingUnits(
   options: LinkOptions,
   deps: LinkDeps,
@@ -320,6 +340,7 @@ export async function linkProcessingUnits(
   async function report(): Promise<void> {
     const nameOf = new Map(units.map((u) => [u.id, u.name]));
     const seen = await countSeen(db, wanted);
+    const people = await countPeople(db, [...wanted.keys()]);
     print(
       `Đơn có ghi đơn vị: ${petitions.length}. Đã nối từ trước: ${already}. SẼ NỐI: ${total}.`,
     );
@@ -328,9 +349,16 @@ export async function linkProcessingUnits(
     )) {
       const s = seen.get(unitId)!;
       print(
-        `   ${(nameOf.get(unitId) as string).padEnd(24)} nối ${String(rows.length).padStart(6)}   đơn vị thấy: ${s.before} → ${s.after}`,
+        `   ${(nameOf.get(unitId) as string).padEnd(24)} nối ${String(rows.length).padStart(6)}   đơn vị thấy: ${s.before} → ${s.after}   người: ${people.inUnit.get(unitId) ?? 0}`,
       );
     }
+    const [{ held }] = await db.$queryRaw<{ held: number }[]>`
+      SELECT count(*)::int AS held FROM petitions
+      WHERE "deletedAt" IS NULL AND "assignedTeamId" IS NULL AND "processingTeamId" IS NULL
+        AND id = ANY(${[...wanted.values()].flat().map((r) => r.id)})`;
+    print(
+      `   Người điều phối (không phải quản trị viên): ${people.dispatchers} người, thấy thêm ${held} đơn. Không ai mất đơn nào ở bước này.`,
+    );
     const step = Math.max(1, Math.floor(total / SAMPLE_SIZE));
     print(`── Mẫu ${SAMPLE_SIZE} đơn`);
     [...wanted.entries()]
