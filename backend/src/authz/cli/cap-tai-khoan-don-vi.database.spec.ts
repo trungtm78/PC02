@@ -249,11 +249,11 @@ run('issuing the accounts of the processing units', () => {
 
   it('keeps the password of an account in use, leaves a locked one locked, and clears dispatcher flags', async () => {
     await scratch.db.user.update({ where: { username: 'tct10.canbo' }, data: { lastLoginAt: new Date() } });
-    await scratch.db.user.update({ where: { username: 'cs1.canbo' }, data: { isActive: false } });
+    await scratch.db.user.update({ where: { username: 'cs1.canbo' }, data: { isActive: false, canDispatch: true } });
     await makeUser(`${tag}-old4`, 'team_doi4_pc02', { canDispatch: true });
     const result = await real();
     expect(await user('tct10.canbo')).toMatchObject({ passwordHash: 'x', firstName: 'Tổ công tác Số 10 (1)' });
-    expect(await user('cs1.canbo')).toMatchObject({ isActive: false, passwordHash: 'x', firstName: 'old' });
+    expect(await user('cs1.canbo')).toMatchObject({ isActive: false, passwordHash: 'x', firstName: 'old', canDispatch: false });
     expect((await user(`${tag}-old4`)).canDispatch).toBe(false);
     const rows = await rowsOf(result.files[0]);
     const note = (username: string) => rows.find((r) => r[2] === username)!.slice(3);
@@ -267,6 +267,12 @@ run('issuing the accounts of the processing units', () => {
       'a template of that name with other content',
       async () => void (await scratch.db.permissionTemplate.create({ data: { code: PROCESSING_TEMPLATE_CODE, name: 'x' } })),
       'nội dung khác',
+    ],
+    [
+      'a separate template for the leaders of a unit',
+      async () =>
+        void (await scratch.db.teamPermissionConfig.update({ where: { teamId: 'team_doi2_pc02' }, data: { leaderTemplateId: sourceTemplate } })),
+      'mẫu quyền riêng cho trưởng đơn vị: Đội 2',
     ],
   ])('stops before writing on %s', async (_what, arrange, message) => {
     await arrange();

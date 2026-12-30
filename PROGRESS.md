@@ -1,8 +1,8 @@
 STATUS: RUNNING
 
 # PROGRESS
-Cập nhật: 2026-12-31T01:05+07:00 | Milestone: M1–M4 chạy song song theo làn | Task: 4/23 đóng
-Quyết định thay blocker chờ duyệt: 0 | Giả định nghiệp vụ chờ duyệt: 0
+Cập nhật: 2026-12-31T01:56+07:00 | Milestone: M1–M4 mã xong, đang sửa theo review và chạy UAT | Task: 21/23
+Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 4
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
 
@@ -15,19 +15,21 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
 - [x] Task 3 (M1) Khung hợp đồng (cổng danh mục quyền do làn Q hoàn tất)
 - [x] Task 19 (M4) Công cụ nối đơn — 5 ca; chạy thử trên bản sao: nối 33.467 đơn
 
-## Đang làm dở
-Các làn chạy song song trong cùng cây làm việc (sổ: `.superpowers/sdd/PLAN/dvx/progress.md`, luật: `rules.md` cùng thư mục):
-- Q: Task 4, 5, 6, 12 · K: Task 7–11 · G: Task 13–16 · P: Task 17, 18 · UAT HTTP và UAT trình duyệt đang viết bộ chạy ở `tools/uat-don-vi/`
-- Task 20 (tài khoản): mã và 11 ca xong, chờ commit cùng `starter-templates.ts` của làn Q
-- Task 21: diễn tập trên `pc02_uat_dvx_reh` (bản gốc không được ghi: `pc02_uat_dvx_prod`)
-BƯỚC TIẾP THEO: làn nào báo xong thì chạy `tsc` + ca kiểm của làn, commit theo làn; đủ bốn làn thì chạy toàn bộ test, ghi "UAT: go" vào sổ, rồi review Codex + subagent.
+- [x] Task 4, 5, 6, 12 (Q), 7–11 (K), 13–16 (G), 17–18 (P), 20 (tài khoản, 12 ca) — commit 4a39dfce … 50478318; mỗi làn có một review độc lập, làn Q và K thêm Codex
+- [x] Task 21 diễn tập trên bản sao: 34 tài khoản mới, 36 đổi; nối 33.467 đơn trong 4 phút 22 giây (máy đang tải nặng); chạy lại đổi 0
 
-## Hàng đợi task kế tiếp
-1. Task 22 (UAT, hiệu năng, dùng thử) 2. Task 23 (production)
+## Đang làm dở
+PR nháp #718 (CI chạy bộ test đầy đủ). Đang sửa theo hai lượt review an ninh: tổ gốc không phải đơn vị; "Cả tổ" không mở đơn qua đồng nghiệp; quyền xoá đo theo chính quyền xoá; màn tác động quy tắc hạn; đồng bộ loại đơn từ Vụ án; tải tệp và xoá hàng loạt kiểm lại dưới khoá.
+UAT HTTP và trình duyệt đang chạy (`tools/uat-don-vi/`, CSDL `pc02_uat_dvx_run`).
+BƯỚC TIẾP THEO: nhận sửa của làn Q và K → commit → đẩy → CI xanh → nhận kết quả UAT, sửa lỗi sản phẩm → dùng thử mù + monkey test → Task 23 theo `docs/van-hanh/don-vi-xu-ly.md`.
 
 ## Giả định nghiệp vụ chờ duyệt
 | Điểm mơ hồ | Diễn giải đã chọn | Căn cứ | Ảnh hưởng nếu sai |
 | --- | --- | --- | --- |
+| Quyền cấp mức Cập nhật có cho tạo hồ sơ mới thay đơn vị đó không | Không: chỉ xem và sửa hồ sơ của đơn vị | Ma trận mục 2, dòng "Tạo đơn: Không đổi" | thấp |
+| Người chỉ có quyền nhập kết quả xem được những tệp nào của đơn | Mọi tệp của đơn họ được xem; chỉ thêm và xoá tệp kết quả của mình | BR-13, ma trận "Xem … tệp" | thấp |
+| Hoàn tác lô nối đơn có bỏ qua đơn đã sửa ô khác không | Không: chỉ bỏ qua đơn đã đổi đơn vị; nếu bỏ qua mọi đơn đã sửa thì khi lùi vẫn còn đơn nối | L6, BR-27 | thấp |
+| Đổi loại đơn từ màn Vụ án khi người sửa không có quyền sửa đơn | Vụ án lưu bình thường, đơn giữ nguyên | BR-06 | thấp |
 
 ## Backlog đề xuất
 | Nội dung tăng scope | Lý do | Số task ước lượng |
@@ -40,6 +42,7 @@ BƯỚC TIẾP THEO: làn nào báo xong thì chạy `tsc` + ca kiểm của là
 ## Quyết định thay blocker
 | Mã | Vướng mắc | Phương án đã thử | Quyết định | AC hoặc task | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
+| QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
 
 ## Trạng thái test
 Full suite: chưa chạy ở lượt này | `tsc` hai phía sạch trên `29205033`

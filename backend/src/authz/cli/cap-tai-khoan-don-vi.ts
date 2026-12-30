@@ -216,8 +216,13 @@ async function planTemplate(
       `chưa có cấu hình quyền riêng: ${missing.map((u) => u.label).join(', ')}.`,
     );
 
+  const withLeaders = configs.filter((c) => c.leaderTemplateId !== null);
+  if (withLeaders.length)
+    return refuse(
+      `có mẫu quyền riêng cho trưởng đơn vị: ${withLeaders.map((c) => PROCESSING_UNITS.find((u) => u.teamId === c.teamId)!.label).join(', ')}. Bỏ mẫu riêng trước, vì bốn tài khoản của đơn vị dùng chung một mẫu.`,
+    );
   const toSwitch = configs.filter(
-    (c) => c.memberTemplateId !== own?.id || c.leaderTemplateId !== null,
+    (c) => c.memberTemplateId !== own?.id,
   );
   const sources = [
     ...new Set(
@@ -461,7 +466,12 @@ export async function runUnitAccounts(
     const items: BatchItem[] = [];
     for (const a of plan.accounts)
       items.push(...(await writeAccount(tx, a, officerRoleId)));
-    const standard = new Set(plan.accounts.map((a) => a.existing?.id));
+    // A locked standard account is not touched above, but its flag goes off too: opened later, it must not read all.
+    const standard = new Set(
+      plan.accounts
+        .filter((a) => a.password.kind !== 'LOCKED')
+        .map((a) => a.existing?.id),
+    );
     for (const other of plan.dispatchOff.filter((d) => !standard.has(d.id))) {
       await tx.user.update({
         where: { id: other.id },
