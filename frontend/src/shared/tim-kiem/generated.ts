@@ -13,6 +13,7 @@ export const TIM_KIEM_DON_THU = [
   { key: 'tomTat', nhan: 'Tóm tắt nội dung', kieu: 'chu' },
   { key: 'donViGiaiQuyet', nhan: 'Đơn vị giải quyết', kieu: 'chu' },
   { key: 'ketQuaXuLyKhac', nhan: 'Kết quả xử lý, giải quyết khác', kieu: 'chu' },
+  { key: 'ketQuaBaoCaoLuc', nhan: 'Thời điểm báo cáo', kieu: 'ngay' },
   { key: 'nguoiNhap', nhan: 'Người nhập', kieu: 'nguoi' },
   { key: 'trangThai', nhan: 'Trạng thái', kieu: 'chon' },
   { key: 'doiTuong', nhan: 'Đối tượng bị tố', kieu: 'chu' },

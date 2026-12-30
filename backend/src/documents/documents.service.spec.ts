@@ -94,6 +94,9 @@ describe('DocumentsService', () => {
           useValue: {
             assertCaseWritable: jest.fn(),
             assertCaseReadable: jest.fn(),
+            // Holds the document permissions; does not report on petitions.
+            hasEntityPermission: (_tx: unknown, _id: string, subject: string) =>
+              Promise.resolve(subject !== 'Petition'),
           },
         },
         {
@@ -279,7 +282,7 @@ describe('DocumentsService', () => {
     it('a subject reached without limit stays in the list next to a limited one (it is said as "has such a parent")', async () => {
       mockPrismaService.document.findMany.mockResolvedValue([]);
       mockPrismaService.document.count.mockResolvedValue(0);
-      const nothing = { all: false, own: false, exactTeamIds: [], tree: null };
+      const nothing = { all: false, own: false, exactTeamIds: [], createdTeamIds: [], tree: null };
       const all = { ...nothing, all: true };
       const scope = {
         userIds: [],

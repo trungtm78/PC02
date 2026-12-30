@@ -74,6 +74,20 @@ export async function lockedForReview(tx: Tx, scope: Scope, id: string, expected
 }
 
 /**
+ * For the contacts of the ward unit (BR-22): whoever may change the request, or review it, in any state of those; not
+ * an archived one. The shared desk reads no submitted request, so it is not let back in here.
+ */
+export async function lockedForContacts(tx: Tx, scope: Scope, id: string, expectedUpdatedAt: string): Promise<WardAssignment> {
+  const row = await lockedRequest(tx, scope, id, expectedUpdatedAt);
+  if (!mayKeepContacts(reachOf(row), scope)) throw new ForbiddenException(wardBody(WARD_ERROR.FORBIDDEN));
+  if (row.archivedAt) throw new ConflictException(wardBody(WARD_ERROR.ARCHIVED));
+  return row;
+}
+
+export const mayKeepContacts = (reach: ReturnType<typeof reachOf>, scope: Scope): boolean =>
+  recordInScope(reach, scope, 'write', 'WardAssignment') || recordInActionScope(reach, scope, 'WardAssignment', 'review');
+
+/**
  * For PC02's decisions on a request: the review reach, not archived, and never by a member of the request's own ward
  * unit (segregation of duties): somebody who sits in the ward and in PC02, an administrator too, does not decide the
  * ward's own request.

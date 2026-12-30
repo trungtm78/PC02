@@ -1,5 +1,9 @@
 import { readersOf } from '../authz/record-readers';
-import type { RecordSubject } from '../common/utils/precise-scope';
+import {
+  PETITION_SCOPE_SELECT,
+  type PetitionUnits,
+  type RecordSubject,
+} from '../common/utils/precise-scope';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { CaseStatus, IncidentStatus, PetitionStatus } from '@prisma/client';
@@ -176,13 +180,29 @@ export class DeadlineScheduler {
   async getTeamRecipients(
     assignedTeamId: string | null,
     directUserId: string | null,
-    subject: RecordSubject,
+    subject: Exclude<RecordSubject, 'Petition'>,
   ): Promise<string[]> {
     const chosen = await this.membersAndGrantees(assignedTeamId, directUserId);
     // Under permissions by team a notice names a record only to somebody who may open it.
     return readersOf(chosen, subject, {
       assignedTeamId,
       ownerId: directUserId,
+    });
+  }
+
+  /** The same for a petition, which is read through three units and by the person who entered it. */
+  private async petitionRecipients(
+    petition: PetitionUnits & { enteredById: string | null },
+  ): Promise<string[]> {
+    const chosen = await this.membersAndGrantees(
+      petition.assignedTeamId,
+      petition.enteredById,
+    );
+    return readersOf(chosen, 'Petition', {
+      assignedTeamId: petition.assignedTeamId,
+      processingTeamId: petition.processingTeamId,
+      createdTeamId: petition.createdTeamId,
+      ownerId: petition.enteredById,
     });
   }
 
@@ -470,17 +490,12 @@ export class DeadlineScheduler {
       select: {
         id: true,
         senderName: true,
-        enteredById: true,
-        assignedTeamId: true,
+        ...PETITION_SCOPE_SELECT,
       },
     });
 
     for (const p of this.survivors(overdue, leaveOutIds)) {
-      const recipients = await this.getTeamRecipients(
-        p.assignedTeamId,
-        p.enteredById,
-        'Petition',
-      );
+      const recipients = await this.petitionRecipients(p);
       for (const userId of recipients) {
         if (await this.isDuped('petition', p.id, userId)) continue;
         await this.markNotified('petition', p.id, userId);
@@ -517,8 +532,7 @@ export class DeadlineScheduler {
       select: {
         id: true,
         senderName: true,
-        enteredById: true,
-        assignedTeamId: true,
+        ...PETITION_SCOPE_SELECT,
         deadline: true,
       },
     });
@@ -528,11 +542,7 @@ export class DeadlineScheduler {
         ? differenceInDays(startOfDay(p.deadline), startOfDay(today))
         : 0;
       const dayStr = daysLeft <= 0 ? 'hôm nay' : `còn ${daysLeft} ngày`;
-      const recipients = await this.getTeamRecipients(
-        p.assignedTeamId,
-        p.enteredById,
-        'Petition',
-      );
+      const recipients = await this.petitionRecipients(p);
       for (const userId of recipients) {
         if (await this.isDuped('petition_near', p.id, userId)) continue;
         await this.markNotified('petition_near', p.id, userId);

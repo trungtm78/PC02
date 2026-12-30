@@ -83,6 +83,7 @@ export const permissions = {
     delete: 'Xoá',
   } as Record<string, string>,
   extras: {
+    reportResult: 'Nhập kết quả xử lý',
     restore: 'Khôi phục bản ghi đã xoá',
     exportFull: 'Xuất toàn bộ dữ liệu',
     readSensitive: 'Xem thông tin nhạy cảm',
@@ -127,6 +128,7 @@ export const permissions = {
   } as Record<string, string>,
   reaches: {
     OWN: 'Chỉ của mình',
+    TEAM_CREATED: 'Đơn do đơn vị tạo + của mình',
     TEAM: 'Chỉ đúng tổ',
     TEAM_OWN: 'Đúng tổ + của mình',
     TEAM_TREE: 'Cả tổ',
@@ -135,7 +137,7 @@ export const permissions = {
   reachNone: 'Không',
   /** For a permission that is all or nothing. */
   reachOn: 'Có',
-  teamOnlyHint: 'Chỉ đúng tổ: không gồm các tổ con. Đúng tổ + của mình: thêm hồ sơ do chính mình nhập hoặc phụ trách, kể cả hồ sơ chưa giao tổ.',
+  teamOnlyHint: 'Chỉ đúng tổ: không gồm các tổ con. Đúng tổ + của mình: thêm hồ sơ do chính mình nhập hoặc phụ trách, kể cả hồ sơ chưa giao tổ. Đơn do đơn vị tạo + của mình (chỉ có ở Đơn thư): không gồm đơn được giao từ đơn vị khác.',
   changeKinds: {
     TEMPLATE_CREATED: 'Thêm mẫu quyền',
     TEMPLATE_UPDATED: 'Sửa mẫu quyền',
@@ -364,11 +366,13 @@ export const permissions = {
       via: (team: string) => `theo thiết lập của ${team}`,
       teamOverride: (team: string) => `ngoại lệ của ${team}`,
       userOverride: 'ngoại lệ riêng của người này',
+      dataGrant: (team: string) => `quyền quản lý dữ liệu của ${team} được cấp riêng`,
       mutedByTeam: (team: string) => `bị tắt bởi ngoại lệ của ${team}`,
       mutedByUser: 'bị tắt bởi ngoại lệ riêng của người này',
       none: 'không có quyền này',
     },
     reachesOwn: 'hồ sơ của mình',
+    reachesCreated: (teams: string) => `đơn do ${teams} tạo`,
     reachesUnassigned: '+ hồ sơ chưa giao tổ',
     reachesLabel: 'Phạm vi cụ thể:',
     ownTitle: 'Ngoại lệ riêng của người này',

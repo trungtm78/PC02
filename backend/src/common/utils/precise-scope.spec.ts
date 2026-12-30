@@ -16,11 +16,19 @@ import {
   buildScopeFilter,
 } from './scope-filter.util';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
 const ME = 'me';
 const ALL: PreciseScope = {
   all: true,
   own: false,
   exactTeamIds: [],
+  createdTeamIds: [],
   tree: null,
 };
 const OWN: PreciseScope = { ...NOTHING, own: true };
@@ -260,18 +268,22 @@ describe('the record helpers use the precise scope when there is one, and only t
     });
     expect(() =>
       assertPetitionParentInScope(
-        { enteredById: ME, assignedTeamId: 'B' },
+        { ...NO_UNITS, enteredById: ME, assignedTeamId: 'B' },
         scope,
       ),
     ).not.toThrow();
     expect(() =>
       assertPetitionParentInScope(
-        { enteredById: 'mate', assignedTeamId: 'A' },
+        { ...NO_UNITS, enteredById: 'mate', assignedTeamId: 'A' },
         scope,
       ),
     ).toThrow();
     expect(() =>
-      assertPetitionParentInScope({ enteredById: ME }, scope, 'write'),
+      assertPetitionParentInScope(
+        { ...NO_UNITS, enteredById: ME },
+        scope,
+        'write',
+      ),
     ).toThrow('Bạn không có quyền chỉnh sửa bản ghi này');
     expect(
       buildPetitionScopeFilter(scopeWith(precise({ Petition: both(ALL) }))),
@@ -312,7 +324,13 @@ describe('the record helpers use the precise scope when there is one, and only t
     expect(() =>
       assertParentInScope({ assignedTeamId: 'Z' }, dispatcher, 'write', 'Case'),
     ).toThrow();
-    expect(buildPetitionScopeFilter(dispatcher)).toBeNull();
+    // A petition no unit holds is not a dispatcher's to read (SPEC BR-04): the exception is a condition here.
+    expect(buildPetitionScopeFilter(dispatcher)).toEqual({
+      OR: [
+        { assignedTeamId: { not: null } },
+        { processingTeamId: { not: null } },
+      ],
+    });
     expect(() => assertPetitionParentInScope(null, scope)).toThrow();
   });
 
@@ -330,6 +348,7 @@ describe('the record helpers use the precise scope when there is one, and only t
   describe('the source a case is made from (an Incident or a Petition)', () => {
     const petition = {
       kind: 'Petition' as const,
+      ...NO_UNITS,
       assignedTeamId: 'B',
       assignedToId: ME,
       enteredById: 'someone-else',
@@ -372,7 +391,7 @@ describe('the record helpers use the precise scope when there is one, and only t
       );
       expect(() =>
         assertPetitionParentInScope(
-          { assignedTeamId: 'B', enteredById: 'someone-else' },
+          { ...NO_UNITS, assignedTeamId: 'B', enteredById: 'someone-else' },
           scope,
           'write',
         ),

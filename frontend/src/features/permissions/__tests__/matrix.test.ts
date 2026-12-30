@@ -9,7 +9,7 @@ import {
   groupState,
   newlySensitive,
   permissionKeysOf,
-  reachRank,
+  reachIncludes,
   sameEntries,
   setPermission,
   setView,
@@ -32,14 +32,15 @@ function widerThanView(entries: Entries): string[] {
     if (!view) return [];
     const viewReach = entries[view];
     return permissionKeysOf(r).filter(
-      (key) => key !== view && entries[key] && (!viewReach || reachRank(entries[key]) > reachRank(viewReach)),
+      (key) => key !== view && entries[key] && (!viewReach || !reachIncludes(viewReach, entries[key])),
     );
   });
 }
 
 describe('reaches of a resource', () => {
-  it('a record-scoped resource allows all five, anything else only ALL', () => {
-    expect(allowedReaches(petitions)).toEqual([REACH.OWN, REACH.TEAM, REACH.TEAM_OWN, REACH.TEAM_TREE, REACH.ALL]);
+  it('petitions allow all six, another record-scoped resource all but "entered for the team", anything else only ALL', () => {
+    expect(allowedReaches(petitions)).toEqual([REACH.OWN, REACH.TEAM_CREATED, REACH.TEAM, REACH.TEAM_OWN, REACH.TEAM_TREE, REACH.ALL]);
+    expect(allowedReaches({ ...petitions, key: 'cases' })).toEqual([REACH.OWN, REACH.TEAM, REACH.TEAM_OWN, REACH.TEAM_TREE, REACH.ALL]);
     expect(allowedReaches(calendar)).toEqual([REACH.ALL]);
     expect(defaultReach(petitions)).toBe(REACH.TEAM_TREE);
     expect(defaultReach(calendar)).toBe(REACH.ALL);
@@ -53,6 +54,17 @@ describe('reaches of a resource', () => {
 describe('setView', () => {
   it('sets the reach of "view"', () => {
     expect(setView(petitions, {}, REACH.OWN)).toEqual({ 'read:Petition': REACH.OWN });
+  });
+
+  it('lowering "view" never leaves, nor widens, a reach "view" does not hold', () => {
+    const before: Entries = { 'read:Petition': REACH.TEAM_OWN, 'edit:Petition': REACH.TEAM_CREATED, 'delete:Petition': REACH.OWN, 'write:Petition': REACH.TEAM_OWN };
+    expect(setView(petitions, before, REACH.TEAM)).toEqual({ 'read:Petition': REACH.TEAM, 'write:Petition': REACH.TEAM });
+    expect(setView(petitions, before, REACH.TEAM_CREATED)).toEqual({
+      'read:Petition': REACH.TEAM_CREATED,
+      'edit:Petition': REACH.TEAM_CREATED,
+      'delete:Petition': REACH.OWN,
+      'write:Petition': REACH.TEAM_CREATED,
+    });
   });
 
   it('lowering "view" lowers whatever reached further, and leaves narrower ones alone', () => {

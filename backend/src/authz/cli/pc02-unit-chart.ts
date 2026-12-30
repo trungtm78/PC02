@@ -124,10 +124,13 @@ export interface PlannedConfig {
    * what it follows today so that the unit's new configuration does not reach it (`--giu-cau-hinh-to-con`).
    */
   kind: 'UNIT' | 'KEEP_CHILD';
-  templateCode: ChartTemplate;
+  templateCode: ChartTemplate | 'STARTER_PROCESSING_UNIT';
   /** The template's id, or null when it is created by this run. */
   templateId: string | null;
-  /** KEEP_CHILD under a configured ancestor: that ancestor's configuration, copied (else the template above). */
+  /**
+   * KEEP_CHILD under a configured ancestor: that ancestor's configuration, copied (else the template above). A
+   * processing unit: its own configuration, kept as it is.
+   */
   copied: TeamDoc | null;
   before: TeamDoc | null;
   revision: number;
@@ -228,6 +231,21 @@ export function planChart(snapshot: ChartSnapshot, options: PlanOptions = {}): C
     const templateId = snapshot.templates.get(unit.template)?.id ?? null;
     const current = snapshot.teamConfigs.get(unit.teamId) ?? null;
     const before = current?.doc ?? null;
+    // A unit the account tool has since made a processing unit (SPEC BR-27) keeps that template and whatever an
+    // administrator set for it: the chart's own template would give it back the right to edit every petition it is given.
+    const processing = snapshot.templates.get('STARTER_PROCESSING_UNIT')?.id;
+    if (processing && before?.memberTemplateId === processing && before.mode === 'EXPLICIT')
+      return {
+        kind: 'UNIT' as const,
+        teamId: unit.teamId,
+        teamName: teamById.get(unit.teamId)?.name ?? unit.label,
+        templateCode: 'STARTER_PROCESSING_UNIT' as const,
+        templateId: processing,
+        copied: before,
+        before,
+        revision: current?.revision ?? 0,
+        change: 'SAME' as const,
+      };
     const change: PlannedConfig['change'] = templateId && sameConfig(before, chartTeamDoc(templateId)) ? 'SAME' : before ? 'REPLACE' : 'CREATE';
     return {
       kind: 'UNIT' as const,

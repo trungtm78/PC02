@@ -1,0 +1,338 @@
+{
+ "at": "2026-12-30T19:59:42.197Z",
+ "count": {
+  "PASS": 7,
+  "NOT RUN": 1
+ },
+ "results": [
+  {
+   "id": "DVX-01-01",
+   "status": "PASS",
+   "seen": "the petition is created through the API and the unit is picked and saved on screen (adapter for the full create form, which J-02 walks); d1b (the persona) can load the unit list of \"Đơn vị xử lý\"=200 | sentence under the cell=Tổ công tác Số 7 sẽ thấy đơn này | QR-31 layout petition form=ok | t7t finds exactly 1 row=1 | t7a finds exactly 1 row=1 | t7b finds exactly 1 row=1 | t7c finds exactly 1 row=1 | detail opens with the content | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "d1b (the persona) can load the unit list of \"Đơn vị xử lý\"",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "sentence under the cell",
+     "ok": true,
+     "seen": "Tổ công tác Số 7 sẽ thấy đơn này"
+    },
+    {
+     "what": "QR-31 layout petition form",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "t7t finds exactly 1 row",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7a finds exactly 1 row",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7b finds exactly 1 row",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "t7c finds exactly 1 row",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "detail opens with the content",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-04",
+   "status": "PASS",
+   "seen": "edit mode: no read-only banner, save offered | cells writable | t7t sees the new content | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "edit mode: no read-only banner, save offered",
+     "ok": true
+    },
+    {
+     "what": "cells writable",
+     "ok": true
+    },
+    {
+     "what": "t7t sees the new content",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-06",
+   "status": "PASS",
+   "seen": "t7a no longer sees it | t8a sees it | t8a has the 3 earlier reports={} | t7a still sees the petition its unit created | sentence says no unit gains sight=Không phải đơn vị nội bộ, không đơn vị nào thấy thêm | after the outside unit neither sees it=0,0 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "t7a no longer sees it",
+     "ok": true
+    },
+    {
+     "what": "t8a sees it",
+     "ok": true
+    },
+    {
+     "what": "t8a has the 3 earlier reports",
+     "ok": true,
+     "seen": "{}"
+    },
+    {
+     "what": "t7a still sees the petition its unit created",
+     "ok": true
+    },
+    {
+     "what": "sentence says no unit gains sight",
+     "ok": true,
+     "seen": "Không phải đơn vị nội bộ, không đơn vị nào thấy thêm"
+    },
+    {
+     "what": "after the outside unit neither sees it",
+     "ok": true,
+     "seen": "0,0"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-08",
+   "status": "PASS",
+   "seen": "saved | \"Chuyển đổi\" offered | QR-31 layout convert dialog=ok | incident created=opened | asks first, naming the petition (QR-04)=Xác nhận xóa Bạn có chắc muốn xóa 2027-1031? Hành động này không thể hoàn tác. Hủy Xóa | left the list without reload | t10a: no \"Tạo mới\" | t10a create 403=403 FORBIDDEN | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "saved",
+     "ok": true
+    },
+    {
+     "what": "\"Chuyển đổi\" offered",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout convert dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "incident created",
+     "ok": true,
+     "seen": "opened"
+    },
+    {
+     "what": "asks first, naming the petition (QR-04)",
+     "ok": true,
+     "seen": "Xác nhận xóa Bạn có chắc muốn xóa 2027-1031? Hành động này không thể hoàn tác. Hủy Xóa"
+    },
+    {
+     "what": "left the list without reload",
+     "ok": true
+    },
+    {
+     "what": "t10a: no \"Tạo mới\"",
+     "ok": true
+    },
+    {
+     "what": "t10a create 403",
+     "ok": true,
+     "seen": "403 FORBIDDEN"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-09",
+   "status": "PASS",
+   "seen": "assigned petition: view, print, no edit/delete/assign=view,print | assigned petition: result can be entered | own petition: view, edit, delete, print=view,edit,delete,print | QR-31 layout petition list=ok | form read-only with the sentence and the button=Đơn được giao cho đơn vị: chỉ nhập được Kết quả xử lý Nhập kết quả | cells not writable | QR-31 layout read-only form=ok | list keeps the filter after back (QR-24)=same address | no petition given: says so=Chưa có đơn thư nào được giao cho đơn vị của bạn Đơn sẽ hiện ở đây khi được giao cho đơn vị của bạn hoặc khi đơn vị của bạn tạo đơn. Tạo đơn thư mới | search without result: a different sentence=Không có kết quả phù hợp bộ lọc Thử xoá bộ lọc hoặc đổi từ khoá tìm kiếm. Không tìm thấy với: Tất cả | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "assigned petition: view, print, no edit/delete/assign",
+     "ok": true,
+     "seen": "view,print"
+    },
+    {
+     "what": "assigned petition: result can be entered",
+     "ok": true
+    },
+    {
+     "what": "own petition: view, edit, delete, print",
+     "ok": true,
+     "seen": "view,edit,delete,print"
+    },
+    {
+     "what": "QR-31 layout petition list",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "form read-only with the sentence and the button",
+     "ok": true,
+     "seen": "Đơn được giao cho đơn vị: chỉ nhập được Kết quả xử lý Nhập kết quả"
+    },
+    {
+     "what": "cells not writable",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout read-only form",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "list keeps the filter after back (QR-24)",
+     "ok": true,
+     "seen": "same address"
+    },
+    {
+     "what": "no petition given: says so",
+     "ok": true,
+     "seen": "Chưa có đơn thư nào được giao cho đơn vị của bạn Đơn sẽ hiện ở đây khi được giao cho đơn vị của bạn hoặc khi đơn vị của bạn tạo đơn. Tạo đơn thư mới"
+    },
+    {
+     "what": "search without result: a different sentence",
+     "ok": true,
+     "seen": "Không có kết quả phù hợp bộ lọc Thử xoá bộ lọc hoặc đổi từ khoá tìm kiếm. Không tìm thấy với: Tất cả"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-11",
+   "status": "NOT RUN",
+   "seen": "step 4 (transfer by the record tool and its undo) is not walked on screen; step 4 of the scenario (record transfer tool) is a command-line step; QR-31 layout merge dialog=ok | merge confirmed on screen= | B sees the 3 petitions=1,1,1 | report kept=201, 1 | processing unit moved to B=other | undo restores the three units=restored | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "QR-31 layout merge dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "merge confirmed on screen",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "B sees the 3 petitions",
+     "ok": true,
+     "seen": "1,1,1"
+    },
+    {
+     "what": "report kept",
+     "ok": true,
+     "seen": "201, 1"
+    },
+    {
+     "what": "processing unit moved to B",
+     "ok": true,
+     "seen": "other"
+    },
+    {
+     "what": "undo restores the three units",
+     "ok": true,
+     "seen": "restored"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-12",
+   "status": "PASS",
+   "seen": "saved=saved | three units unchanged | d4a still sees it | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "saved",
+     "ok": true,
+     "seen": "saved"
+    },
+    {
+     "what": "three units unchanged",
+     "ok": true
+    },
+    {
+     "what": "d4a still sees it",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-01-14",
+   "status": "PASS",
+   "seen": "the screen cannot save \"xem Đúng tổ, sửa Đơn do đơn vị tạo\" | server refuses the pair and says why=400 AUTHZ_CHANGE_INVALID | QR-31 layout template editor=ok | saved with view only= | saved with \"Tổ mình và của mình\"=TEAM_OWN | test template deleted again | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "the screen cannot save \"xem Đúng tổ, sửa Đơn do đơn vị tạo\"",
+     "ok": true
+    },
+    {
+     "what": "server refuses the pair and says why",
+     "ok": true,
+     "seen": "400 AUTHZ_CHANGE_INVALID"
+    },
+    {
+     "what": "QR-31 layout template editor",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "saved with view only",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "saved with \"Tổ mình và của mình\"",
+     "ok": true,
+     "seen": "TEAM_OWN"
+    },
+    {
+     "what": "test template deleted again",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

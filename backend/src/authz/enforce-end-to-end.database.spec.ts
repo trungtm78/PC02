@@ -439,13 +439,11 @@ run('permissions by team enforced, end to end on PostgreSQL', () => {
       ]);
     });
 
-    it('TEAM_TREE to read: the team, the team under it, and unassigned records; not another team', async () => {
+    it('TEAM_TREE to read: the team, the team under it, no petition nobody holds (SPEC BR-04); not another team', async () => {
       expect(await petitionsFor('leader', 'read')).toEqual([
         'by-junior-in-T1',
         'by-leader-in-T',
         'by-member-in-T',
-        'by-member-unassigned',
-        'nobody-unassigned',
       ]);
     });
 
@@ -456,11 +454,9 @@ run('permissions by team enforced, end to end on PostgreSQL', () => {
       ]);
     });
 
-    it('nothing configured: the role at TEAM_TREE, as before (own team and unassigned records)', async () => {
+    it('nothing configured: the role at TEAM_TREE, the records of its own team (no petition nobody holds)', async () => {
       expect(await petitionsFor('outsider', 'read')).toEqual([
-        'by-member-unassigned',
         'by-outsider-in-U',
-        'nobody-unassigned',
       ]);
     });
 
@@ -699,15 +695,17 @@ run(
         case 'TEAM_TREE':
           return bound
             ? ['T-by-mate', 'T1-by-kid']
-            : [
-                'T-by-mate',
-                'T1-by-kid',
-                'U-by-mate',
-                ...HOLDERS.map((h) => `U-by-${h}`),
-                ...HOLDERS.map((h) => `none-by-${h}`),
-                'none-by-mate',
-                'none-by-stranger',
-              ];
+            : subject === 'Petition'
+              ? ['T-by-mate', 'T1-by-kid', ...mine]
+              : [
+                  'T-by-mate',
+                  'T1-by-kid',
+                  'U-by-mate',
+                  ...HOLDERS.map((h) => `U-by-${h}`),
+                  ...HOLDERS.map((h) => `none-by-${h}`),
+                  'none-by-mate',
+                  'none-by-stranger',
+                ];
         case 'ALL':
           return gridOf(subject).map((r) => r.label);
       }
@@ -720,6 +718,17 @@ run(
       subject: Subject,
     ): Record<string, unknown>[] | null {
       const owner = OWNER_COLUMN[subject];
+      if (subject === 'Petition' && reach !== 'ALL') {
+        const mine = reach === 'TEAM' ? [] : [{ enteredById: id[holder] }];
+        if (reach === 'OWN') return mine;
+        const teams = reach === 'TEAM_TREE' ? [id.T, id.T1] : [id.T];
+        return [
+          ...mine,
+          { assignedTeamId: { in: teams } },
+          { processingTeamId: { in: teams } },
+          { createdTeamId: { in: teams } },
+        ];
+      }
       switch (reach) {
         case 'OWN':
           return [{ [owner]: id[holder] }];
@@ -1051,6 +1060,8 @@ run(
             recordInScope(
               {
                 assignedTeamId: r.team === null ? null : id[r.team],
+                processingTeamId: null,
+                createdTeamId: null,
                 ownerId: id[r.owner],
               },
               scope,

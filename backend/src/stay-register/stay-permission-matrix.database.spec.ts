@@ -242,7 +242,14 @@ const everywhere =
 /** One row of the table of the SPEC, as the SPEC typed it: its name and the five answers (Có / Không). */
 function specTable(): { name: string; cells: Cell[] }[] {
   const text = readFileSync(
-    join(__dirname, '..', '..', '..', 'docs', 'spec', 'SPEC.md'),
+    join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      // The approved SPEC of the registers: `docs/spec` holds the one of the work in progress.
+      'docs/archive/so-tdc/spec/SPEC.md',
+    ),
     'utf8',
   );
   const lines = text.split(/\r?\n/);

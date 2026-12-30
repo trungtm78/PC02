@@ -43,8 +43,16 @@ export interface WardSubject {
   address?: string | null;
 }
 
+/** The contacts of the ward unit: what "Cập nhật liên hệ" sends (an absent key leaves the value, null clears it). */
+export interface WardContactsInput {
+  wardChiefName?: string | null;
+  wardChiefPhone?: string | null;
+  wardOfficerName?: string | null;
+  wardOfficerPhone?: string | null;
+}
+
 /** What a round keeps of the request as it was submitted (block 1 and the subjects). */
-export interface WardSnapshot {
+export interface WardSnapshot extends WardContactsInput {
   caseType?: WardCaseType | null;
   kind?: WardKind | null;
   previousAssignmentId?: string | null;
@@ -126,12 +134,16 @@ export interface WardCan {
   complete?: boolean;
   reopen?: boolean;
   deleteWithData?: boolean;
+  /** "Cập nhật liên hệ" of an approved request. */
+  editContacts?: boolean;
+  /** The person keeps the contacts, but the request waits for PC02: the button shows, locked. */
+  contactsBlocked?: boolean;
   /** PC02 deciding this request: issues and reissues the request slips of its decisions. */
   issueSlip?: boolean;
 }
 
 /** A row of the list. */
-export interface WardAssignmentRow {
+export interface WardAssignmentRow extends WardContactsInput {
   id: string;
   code: string | null;
   status: WardStatus;
@@ -163,6 +175,10 @@ export interface WardAssignmentRow {
 export interface WardAssignmentDetail extends WardAssignmentRow {
   enteredById: string;
   enteredOnBehalf: boolean;
+  /** The last change of the contacts after approval: who, when, which fields. */
+  contactsUpdatedAt?: string | null;
+  contactsUpdatedBy?: PersonRef | null;
+  contactsChangedFields?: string[];
   previousAssignmentId: string | null;
   reassignReason: string | null;
   content: string;
@@ -198,7 +214,7 @@ export interface WardAssignmentDetail extends WardAssignmentRow {
 }
 
 /** Block 1 as the ward unit writes it: the body of create and update. */
-export interface WardContentInput {
+export interface WardContentInput extends WardContactsInput {
   caseType: WardCaseType;
   kind: WardKind;
   previousAssignmentId: string | null;

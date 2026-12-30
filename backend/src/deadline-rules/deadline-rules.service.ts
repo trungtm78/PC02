@@ -13,6 +13,8 @@ import {
   NotificationType,
   Prisma,
 } from '@prisma/client';
+import type { DataScope } from '../auth/services/unit-scope.service';
+import { buildPetitionScopeFilter, buildScopeFilter } from '../common/utils/scope-filter.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -203,7 +205,7 @@ export class DeadlineRulesService {
    *   - futureAll: records created on/after effectiveFrom — use new rule
    * Also returns soonest 5 active incidents/petitions for context.
    */
-  async previewImpact(id: string) {
+  async previewImpact(id: string, dataScope: DataScope | null | undefined) {
     const v = await this.prisma.deadlineRuleVersion.findUnique({ where: { id } });
     if (!v) throw new NotFoundException(`Không tìm thấy phiên bản (id: ${id})`);
 
@@ -224,7 +226,8 @@ export class DeadlineRulesService {
       counts.notAffected = withSnapshot;
       counts.openWillReextend = open;
       soonestIncidents = await this.prisma.incident.findMany({
-        where: { deletedAt: null, deadline: { not: null } },
+        // The totals are the organisation's; the records named are those the reader may open.
+        where: { deletedAt: null, deadline: { not: null }, AND: [buildScopeFilter(dataScope, 'read', 'Incident') ?? {}] },
         orderBy: { deadline: 'asc' },
         take: 5,
         select: { id: true, code: true, deadline: true },
@@ -237,7 +240,8 @@ export class DeadlineRulesService {
       });
       counts.notAffected = withSnapshot;
       soonestPetitions = await this.prisma.petition.findMany({
-        where: { deletedAt: null, deadline: { not: null } },
+        // The totals are the organisation's; the records named are those the reader may open.
+        where: { deletedAt: null, deadline: { not: null }, AND: [buildPetitionScopeFilter(dataScope) ?? {}] },
         orderBy: { deadline: 'asc' },
         take: 5,
         select: { id: true, stt: true, deadline: true },

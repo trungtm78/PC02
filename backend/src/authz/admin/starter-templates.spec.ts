@@ -7,7 +7,11 @@ import {
 import { AuthzAdminService } from './authz-admin.service';
 import { entryProblems } from '../engine/validate';
 import type { Reach } from '../engine/types';
-import { STARTER_TEMPLATES, starterTemplates } from './starter-templates';
+import {
+  processingUnitTemplate,
+  STARTER_TEMPLATES,
+  starterTemplates,
+} from './starter-templates';
 
 /** Every pair of the real catalogue: the widest thing an officer role could hold. */
 const EVERYTHING: string[] = PERMISSION_RESOURCES.flatMap(pairsOf);
@@ -30,6 +34,7 @@ const ALL_CODES = [
   'STARTER_WARD_REVIEW',
   'STARTER_WARD_INTAKE',
   'STARTER_TEAM_ONLY',
+  'STARTER_PROCESSING_UNIT',
   'STARTER_STAY_OFFICER',
   'STARTER_STAY_LEADER',
 ];
@@ -46,9 +51,9 @@ const bothRegisters = (grants: Record<string, Reach>): Record<string, Reach> =>
   );
 
 describe('starter templates', () => {
-  it('there are ten, with distinct codes and names', () => {
+  it('there are eleven, with distinct codes and names', () => {
     expect(STARTER_TEMPLATES.map((t) => t.code)).toEqual(ALL_CODES);
-    expect(new Set(STARTER_TEMPLATES.map((t) => t.name)).size).toBe(10);
+    expect(new Set(STARTER_TEMPLATES.map((t) => t.name)).size).toBe(11);
   });
 
   it('"team only": the officer role\'s permissions, records of exactly the team plus the person\'s own', () => {
@@ -67,6 +72,38 @@ describe('starter templates', () => {
       'read:Directory': 'ALL',
       'read:Petition': 'TEAM_OWN',
     });
+  });
+
+  it('the processing unit: every entry but the petition ones as the unit has them now, petitions only reported on', () => {
+    const petitions = {
+      'read:Petition': 'TEAM_OWN',
+      'reportResult:Petition': 'TEAM_OWN',
+      'write:Petition': 'TEAM_CREATED',
+      'edit:Petition': 'TEAM_CREATED',
+      'delete:Petition': 'TEAM_CREATED',
+    };
+    const current: Record<string, Reach> = {
+      'read:Petition': 'TEAM_TREE',
+      'edit:Petition': 'TEAM_TREE',
+      'export_full:Petition': 'ALL',
+      'read:Case': 'TEAM_OWN',
+      'edit:Case': 'OWN',
+      'read:Directory': 'ALL',
+    };
+    const made = processingUnitTemplate(current);
+    expect(made).toEqual({
+      ...petitions,
+      'read:Case': 'TEAM_OWN',
+      'edit:Case': 'OWN',
+      'read:Directory': 'ALL',
+    });
+    expect(problemsOf(made)).toEqual([]);
+    expect(current['edit:Petition']).toBe('TEAM_TREE');
+    // The template of the "create the starter templates" button: the same rule over "team only".
+    const starters = starterTemplates(EVERYTHING);
+    expect(starters.STARTER_PROCESSING_UNIT.entries).toEqual(
+      processingUnitTemplate(starters.STARTER_TEAM_ONLY.entries),
+    );
   });
 
   it('the leadership template sees every kind of record at ALL, holds the steps of the flows, and holds nothing that writes', () => {
@@ -257,6 +294,7 @@ describe('starter templates', () => {
       STARTER_WARD_SUBMIT,
       STARTER_WARD_REVIEW,
       STARTER_WARD_INTAKE,
+      STARTER_PROCESSING_UNIT,
       STARTER_STAY_OFFICER,
       STARTER_STAY_LEADER,
       ...fromTheRole
@@ -268,6 +306,7 @@ describe('starter templates', () => {
       STARTER_WARD_SUBMIT,
       STARTER_WARD_REVIEW,
       STARTER_WARD_INTAKE,
+      STARTER_PROCESSING_UNIT,
       STARTER_STAY_OFFICER,
       STARTER_STAY_LEADER,
     ]) {
@@ -345,7 +384,7 @@ describe('AuthzAdminService.createStarterTemplates', () => {
       (wanted[7].after as { entries: Record<string, string> }).entries,
     ).toEqual({ 'edit:Petition': 'TEAM_OWN', 'read:Petition': 'TEAM_OWN' });
     expect(result.created.map((c) => c.code)).toEqual(ALL_CODES);
-    expect(new Set(result.created.map((c) => c.id)).size).toBe(10);
+    expect(new Set(result.created.map((c) => c.id)).size).toBe(11);
     expect(result.existing).toEqual([]);
   });
 
@@ -370,7 +409,7 @@ describe('AuthzAdminService.createStarterTemplates', () => {
     expect(result.existing).toEqual(['STARTER_OWN_ONLY']);
   });
 
-  it('all ten exist: nothing is written and it says so', async () => {
+  it('all eleven exist: nothing is written and it says so', async () => {
     const { service, commit } = build({ existingCodes: ALL_CODES });
     await expect(
       service.createStarterTemplates('admin-1'),

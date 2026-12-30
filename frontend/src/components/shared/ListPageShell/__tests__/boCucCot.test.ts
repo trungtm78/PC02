@@ -32,6 +32,17 @@ describe('Áp bố cục người dùng lên bộ cột trong mã', () => {
     cot('nguon', { optional: 'hide' }),
   ];
 
+  it('a column added next to another one goes right after it, wherever the person had moved that one', () => {
+    const before = ['stt', 'donVi', 'ketQua', 'nguoiNhap', 'trangThai'];
+    const saved = ganViTri(before, 'ketQua', 0);
+    const now = ['stt', 'donVi', 'ketQua', 'thoiDiem', 'nguoiNhap', 'trangThai'].map((k) => cot(k, { optional: 'show' }));
+    expect(apDungBoCuc(now, saved).map((c) => c.key)).toEqual(['ketQua', 'thoiDiem', 'stt', 'donVi', 'nguoiNhap', 'trangThai']);
+    // Only widths and hidden columns saved, no order: same place.
+    expect(apDungBoCuc(now, { ketQua: { width: 300 }, donVi: { hidden: true } }).map((c) => c.key)).toEqual([
+      'stt', 'ketQua', 'thoiDiem', 'nguoiNhap', 'trangThai',
+    ]);
+  });
+
   it('không có bố cục thì y hệt mặc định trong mã', () => {
     const ra = apDungBoCuc(COT, {});
     expect(ra.map((c) => c.key)).toEqual(['actions', 'stt', 'tomTat']);

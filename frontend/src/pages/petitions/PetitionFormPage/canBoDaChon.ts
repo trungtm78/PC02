@@ -25,12 +25,15 @@ export function giuCanBoDaChon(
   danhSach: OfficerOption[],
   daChonId: string,
   canBo?: CanBoTuHoSo | null,
+  listLoaded = true,
 ): OfficerOption[] {
   if (!daChonId) return danhSach;
   if (danhSach.some((o) => o.value === daChonId)) return danhSach;
 
   // Không có hồ sơ thì vẫn phải giữ mục: mất mục là mất phân công, tệ hơn hẳn một nhãn mờ.
   const ten = canBo ? hoTen(canBo) || canBo.username || "" : "";
+  // The list could not be read (no permission, or still loading): not being in it says nothing about the person.
+  if (!listLoaded) return [{ value: daChonId, label: ten || "Cán bộ đã chọn", teams: [] }, ...danhSach];
   const nhan = ten ? `${ten} (${NHAN_NGUNG_HOAT_DONG})` : `Cán bộ ${NHAN_NGUNG_HOAT_DONG}`;
   return [{ value: daChonId, label: nhan, teams: [] }, ...danhSach];
 }

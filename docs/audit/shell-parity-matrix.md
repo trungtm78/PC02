@@ -1339,3 +1339,15 @@ Rollout: the migration only creates columns, triggers and indexes. Existing rows
 | Capability | Cases | Incidents | Petitions | Evidence |
 |---|---|---|---|---|
 | Select tags of the petition declaration can be chosen on the comprehensive screen | Unchanged | Unchanged | Hướng xử lý and Tội phạm công nghệ cao now offered | `gia-tri-chon-don-thu.test.ts` (every screen that offers the whole declaration imports the shared table) |
+
+## Petition list - rights per petition, result history and the reported-at column - 2026-12-31
+
+`PetitionListPageShell` now reads what the person may do from each row, not from their role: a unit only reports results on petitions given to it. Cases and Incidents are unchanged (the incident result popup still overwrites one cell, AC-R05).
+
+| Capability | Cases | Incidents | Petitions | Evidence |
+|---|---|---|---|---|
+| Edit, delete, convert and bulk delete follow the row's `quyenGhi` | Unchanged (role) | Unchanged (role) | Added | `PetitionListPageShell.rights.test.tsx` |
+| Result cell opens a popup that ADDS an entry and shows the history | Unchanged | Unchanged (overwrites) | Changed, by `quyenNhapKetQua` | `ketQuaXuLyModal.test.tsx`, `petition-result.database.spec.ts` |
+| Column "Thời điểm báo cáo", right after the result, sortable, searchable by date, exported | Not applicable | Not applicable | Added, shown by default, also for saved column layouts | `boCucCot.test.ts`, `khaiCotXuat` and `timKiemCotKhai` gates |
+| "Tạo mới" only with the permission to create | Unchanged | Unchanged | Added | `PetitionListPageShell.rights.test.tsx` |
+| Empty list says whether the unit has none yet, the filter finds none, or loading failed | Unchanged | Unchanged | Added | same |

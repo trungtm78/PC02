@@ -1,6 +1,8 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { AdminController } from './admin.controller';
+import { UserDataAccessController } from './user-data-access.controller';
+import { UserDataAccessService } from './user-data-access.service';
 import { AuditModule } from '../audit/audit.module';
 import { TeamsModule } from '../teams/teams.module';
 import { AuthModule } from '../auth/auth.module';
@@ -15,9 +17,16 @@ import {
 
 @Module({
   imports: [AuditModule, TeamsModule, forwardRef(() => AuthModule)],
-  providers: [AdminService, BulkImportService, BulkImportProcessor, EnrollmentPdfService],
+  providers: [
+    AdminService,
+    UserDataAccessService,
+    BulkImportService,
+    BulkImportProcessor,
+    EnrollmentPdfService,
+  ],
   controllers: [
     AdminController,
+    UserDataAccessController,
     BulkImportController,
     BulkJobsController,
     BulkImportTemplateController,

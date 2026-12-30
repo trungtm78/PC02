@@ -118,7 +118,7 @@ describe('ReportsService', () => {
 
     it('returns { success: true, data, total } shape (frontend contract)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(5)]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       expect(result).toHaveProperty('success', true);
       expect(result).toHaveProperty('data');
       expect(result).toHaveProperty('total');
@@ -127,7 +127,7 @@ describe('ReportsService', () => {
 
     it('each record has required frontend fields', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(10)]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       const rec = result.data[0];
       expect(rec).toHaveProperty('id');
       expect(rec).toHaveProperty('recordType', 'case');
@@ -144,19 +144,19 @@ describe('ReportsService', () => {
 
     it('assigns priority: critical when daysOverdue > 30', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(35)]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       expect(result.data[0].priority).toBe('critical');
     });
 
     it('assigns priority: high when daysOverdue 15-30', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(20)]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       expect(result.data[0].priority).toBe('high');
     });
 
     it('assigns priority: medium when daysOverdue <= 14', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(7)]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       expect(result.data[0].priority).toBe('medium');
     });
 
@@ -166,7 +166,7 @@ describe('ReportsService', () => {
         makeOverdueCase(40),
         makeOverdueCase(15),
       ]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       expect(result.data[0].daysOverdue).toBeGreaterThan(result.data[1].daysOverdue);
       expect(result.data[1].daysOverdue).toBeGreaterThan(result.data[2].daysOverdue);
     });
@@ -177,7 +177,7 @@ describe('ReportsService', () => {
         makeOverdueCase(10),
         makeOverdueCase(25),
       ]);
-      const result = await service.getOverdue(undefined, undefined, undefined, 7);
+      const result = await service.getOverdue(null, undefined, undefined, undefined, 7);
       expect(result.data.every(r => r.daysOverdue >= 7)).toBe(true);
       expect(result.data).toHaveLength(2);
     });
@@ -188,7 +188,7 @@ describe('ReportsService', () => {
      */
     it('recordType không phân biệt hoa thường (CASE ≡ case)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(5)]);
-      const ra = await service.getOverdue(undefined, 'CASE');
+      const ra = await service.getOverdue(null, undefined, 'CASE');
       expect(ra.data).toHaveLength(1);
       expect(mockPrisma.incident.findMany).not.toHaveBeenCalled();
     });
@@ -204,7 +204,7 @@ describe('ReportsService', () => {
         makeOverdueCase(20), // high
         makeOverdueCase(3), // medium
       ]);
-      const ra = await service.getOverdue(undefined, undefined, 'critical');
+      const ra = await service.getOverdue(null, undefined, undefined, 'critical');
       const muc = (ra.data as Array<{ priority: string }>).map(
         (r) => r.priority,
       );
@@ -214,22 +214,22 @@ describe('ReportsService', () => {
 
     it('filters by recordType=case (skips incidents and petitions)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(5)]);
-      await service.getOverdue(undefined, 'case');
+      await service.getOverdue(null, undefined, 'case');
       expect(mockPrisma.incident.findMany).not.toHaveBeenCalled();
     });
 
     it('uses investigator name when present, falls back to Chưa phân công', async () => {
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(5)]);
-      const withInvestigator = await service.getOverdue();
+      const withInvestigator = await service.getOverdue(null);
       expect(withInvestigator.data[0].assignedTo).toBe('Nguyễn Văn A');
 
       mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(5, { investigator: null })]);
-      const withoutInvestigator = await service.getOverdue();
+      const withoutInvestigator = await service.getOverdue(null);
       expect(withoutInvestigator.data[0].assignedTo).toBe('Chưa phân công');
     });
 
     it('returns empty data when no overdue records', async () => {
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       expect(result.data).toHaveLength(0);
       expect(result.total).toBe(0);
     });
@@ -244,7 +244,7 @@ describe('ReportsService', () => {
         JSON.stringify(mockPrisma[bang].findMany.mock.calls[0][0].where);
 
       it('search có dấu → "*" bỏ dấu trong AND ở CẢ ba bảng, không còn OR tầng trên', async () => {
-        await service.getOverdue('Nguyễn');
+        await service.getOverdue(null, 'Nguyễn');
         for (const bang of ['case', 'incident', 'petition'] as const) {
           const where = mockPrisma[bang].findMany.mock.calls[0][0].where;
           expect(where.OR).toBeUndefined();
@@ -253,7 +253,7 @@ describe('ReportsService', () => {
       });
 
       it('thẻ khoá chung → cột bóng RIÊNG của từng bảng', async () => {
-        await service.getOverdue(undefined, undefined, undefined, undefined, [
+        await service.getOverdue(null, undefined, undefined, undefined, undefined, [
           'nguoiGui~tran',
         ]);
         expect(whereCua('petition')).toContain('"senderNameBd"');
@@ -263,7 +263,7 @@ describe('ReportsService', () => {
 
       it('thẻ không nằm trong khoá chung ba khai → 400, không hỏi CSDL', async () => {
         await expect(
-          service.getOverdue(undefined, undefined, undefined, undefined, [
+          service.getOverdue(null, undefined, undefined, undefined, undefined, [
             'trangThai~DANG_XU_LY',
           ]),
         ).rejects.toThrow(BadRequestException);
@@ -272,14 +272,14 @@ describe('ReportsService', () => {
 
       it('khoá lạ hoàn toàn → 400', async () => {
         await expect(
-          service.getOverdue(undefined, undefined, undefined, undefined, [
+          service.getOverdue(null, undefined, undefined, undefined, undefined, [
             'khongCo~x',
           ]),
         ).rejects.toThrow(BadRequestException);
       });
 
       it('thẻ không đè điều kiện trễ hạn (deadline, trạng thái)', async () => {
-        await service.getOverdue(undefined, undefined, undefined, undefined, [
+        await service.getOverdue(null, undefined, undefined, undefined, undefined, [
           '*~an',
         ]);
         const where = mockPrisma.petition.findMany.mock.calls[0][0].where;
@@ -300,7 +300,7 @@ describe('ReportsService', () => {
       mockPrisma.incident.findMany.mockResolvedValue([
         { ...makeOverdueIncident(6), code: '2026-7' },
       ]);
-      const result = await service.getOverdue();
+      const result = await service.getOverdue(null);
       const so = Object.fromEntries(
         result.data.map((r) => [r.recordType, r.recordNumber]),
       );

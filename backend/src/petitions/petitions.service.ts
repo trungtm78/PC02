@@ -35,6 +35,35 @@ import {
   buildPetitionCreateData,
   ngayVietDonKhiSua,
 } from './petition-data.builder';
+import { assignableTeam, isRootTeam, unitOfPerson } from './author-unit';
+import {
+  holdsPetitionPermission,
+  mayAssignPetition,
+  mayDeletePetition,
+  mayEditPetition,
+  mayReportResult,
+  type PetitionInHand,
+} from './petition-rights';
+import {
+  PROCESSING_UNIT_WHERE,
+  resolveProcessingTeam,
+  unitsAfterProcessingChange,
+} from './processing-unit';
+import {
+  isBlankResult,
+  PetitionResultService,
+  sameResult,
+} from './results/petition-result.service';
+import {
+  CHANGED_BY_ANOTHER,
+  isWriteConflict,
+  orConflict,
+  takeWriteLocks,
+} from './write-locks';
+import {
+  PETITION_RESULT_ERROR,
+  PetitionResultError,
+} from './results/petition-result.codes';
 import { QueryPetitionsDto } from './dto/query-petitions.dto';
 import { QueryPetitionsStatsDto } from './dto/query-petitions-stats.dto';
 import { QueryDuplicatesDto } from './dto/query-duplicates.dto';
@@ -56,10 +85,11 @@ import { Prisma, LoaiDon, PetitionStatus, CaseStatus } from '@prisma/client';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
   buildPetitionScopeFilter,
-  recordInScope,
   recordReadable,
   scopeConditions,
+  teamInScope,
 } from '../common/utils/scope-filter.util';
+import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
 import { boDauTimKiem } from '../common/tim-kiem/bo-dau';
 import {
   KHAI_COT_XUAT_DON_THU_DAY_DU,
@@ -215,6 +245,9 @@ const CHON_DONG_DANH_SACH_DON_THU = {
   loaiThongTin: true,
   nguonDon: true,
   ketQuaXuLyKhac: true,
+  ketQuaBaoCaoLuc: true,
+  // What the rights of the row are measured on (`rightsOf`), in memory: no query per row.
+  ...PETITION_SCOPE_SELECT,
   sttCu: true,
   priority: true,
   petitionType: true,
@@ -312,6 +345,33 @@ export type DongDanhSachDonThu = Omit<
 > &
   Partial<TruongKhoiToPhang>;
 
+/** What the reader may do with one petition: the buttons a row or the form shows (the server checks again). */
+const rightsOf = (
+  petition: PetitionInHand,
+  dataScope: DataScope | null | undefined,
+  /** The permissions the routes ask of the reader; the scope alone says only how far they reach. */
+  holds: { reporting: boolean; deleting: boolean },
+) => ({
+  quyenGhi: mayEditPetition(petition, dataScope),
+  quyenNhapKetQua: holds.reporting && mayReportResult(petition, dataScope),
+  quyenXoa: holds.deleting && mayDeletePetition(petition, dataScope),
+});
+
+/**
+ * The text of a result never enters the audit log (SPEC BR-23); neither do the search columns built from it, nor the
+ * record of the old system, which holds the old result under its own name.
+ */
+const AUDIT_WITHHELD = [
+  'ketQuaXuLyKhac',
+  'ket_qua_xu_ly_giai_quyet_khac',
+  'ketQuaXuLyKhacBd',
+  'timKiemBd',
+  'legacyRaw',
+];
+
+/** The root team is no unit: a petition is not assigned to it (SPEC BR-04). WIRE FORMAT. */
+export const ASSIGN_ROOT_TEAM = 'PETITION_ASSIGN_ROOT_TEAM';
+
 const MSG_GIO_TUONG_LAI = 'Giờ tiếp nhận không được ở tương lai (ngày hôm nay, giờ Việt Nam)';
 
 @Injectable()
@@ -333,7 +393,15 @@ export class PetitionsService {
     @Optional() private readonly deadlineWriter?: RecordDeadlineWriter,
     @Optional() private readonly stepAccess?: RecordStepAccessService,
     @Optional() private readonly listAlerts?: RecordListAlertService,
+    @Optional() private readonly injectedResults?: PetitionResultService,
   ) {}
+
+  /** The one writer of a petition's result. Built here when the service itself was built by hand. */
+  private get results(): PetitionResultService {
+    return (
+      this.injectedResults ?? new PetitionResultService(this.prisma, this.audit)
+    );
+  }
 
   private boTimKiem?: BoTimKiem;
 
@@ -501,6 +569,7 @@ export class PetitionsService {
         'status',
         'senderName',
         'stt',
+        'ketQuaBaoCaoLuc',
       ],
       // Anh yêu cầu 19/09/2026: "ngày đề xuất phải được order by theo giảm dần" — thay mặc định STT
       // của 27/08. Cùng một ngày (hệ cũ nhập theo ngày, không theo giờ) thì STT giảm dần làm khoá thứ
@@ -509,7 +578,13 @@ export class PetitionsService {
       // Chỉ mục khớp đúng thứ tự này: migration `*_sap_ngay_de_xuat_stt`.
       defaultField: 'ngayDeXuat',
       thenBy: ['stt'],
-      nullableFields: ['deadline', 'sortReceivedDate', 'ngayDeXuat', 'sttSort'],
+      nullableFields: [
+        'deadline',
+        'sortReceivedDate',
+        'ngayDeXuat',
+        'sttSort',
+        'ketQuaBaoCaoLuc',
+      ],
       // Người dùng nói "ngày nhận", nhưng SẮP theo cột sinh `sortReceivedDate`: nó bằng
       // `receivedDate` với ngày hợp lý và NULL với ngày phi lý (9 hồ sơ năm 3023, 2925,
       // 0225...). Kèm NULLS LAST thì rác chìm xuống cuối thay vì chiếm màn hình đầu.
@@ -549,7 +624,25 @@ export class PetitionsService {
     }));
   }
 
-  async getList(query: QueryPetitionsDto, dataScope?: DataScope | null) {
+  /** What the routes that report on and delete a petition ask of a person: asked once per request, not per row. */
+  private async heldBy(
+    readerId: string | undefined,
+  ): Promise<{ reporting: boolean; deleting: boolean }> {
+    if (!readerId) return { reporting: false, deleting: false };
+    const holds = (action: string) =>
+      holdsPetitionPermission(this.prisma, readerId, action);
+    return {
+      reporting: (await holds('edit')) || (await holds('reportResult')),
+      deleting: await holds('delete'),
+    };
+  }
+
+  /** `readerId`: whose rights the rows state; without a reader nobody may report or delete. */
+  async getList(
+    query: QueryPetitionsDto,
+    dataScope?: DataScope | null,
+    readerId?: string,
+  ) {
     const {
       limit = 20,
       offset = 0,
@@ -575,7 +668,11 @@ export class PetitionsService {
       }),
       this.prisma.petition.count({ where }),
     ]);
-    const plain = await this.gonTruongKhoiTo(rows);
+    const held = await this.heldBy(readerId);
+    const plain = (await this.gonTruongKhoiTo(rows)).map((row) => ({
+      ...row,
+      ...rightsOf(row, dataScope, held),
+    }));
     const data =
       alertAt && this.listAlerts
         ? await this.listAlerts.decorate('PETITION', plain, alertAt)
@@ -592,7 +689,7 @@ export class PetitionsService {
   }
 
   private checkRecordInScope(
-    record: { enteredById?: string | null; assignedTeamId?: string | null },
+    record: PetitionInHand,
     dataScope?: DataScope | null,
   ) {
     // Admin and a dispatcher read everything; a ward officer does not see petitions no team holds yet.
@@ -608,7 +705,7 @@ export class PetitionsService {
    * only, never by exports or prints.
    */
   private async checkRecordOrStepAccess(
-    record: { id: string; enteredById?: string | null; assignedTeamId?: string | null },
+    record: { id: string } & PetitionInHand,
     dataScope: DataScope | null | undefined,
     stepReaderId?: string,
   ): Promise<boolean> {
@@ -619,6 +716,21 @@ export class PetitionsService {
       if (error instanceof ForbiddenException && stepReaderId && (await this.stepAccess?.mayOpen('PETITION', record.id, stepReaderId))) return true;
       throw error;
     }
+  }
+
+  /** Throws unless the person may open the petition: the rule of the detail route, for what hangs off a petition. */
+  async assertMayOpen(
+    id: string,
+    dataScope: DataScope | null | undefined,
+    readerId: string,
+  ): Promise<void> {
+    const record = await this.prisma.petition.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, ...PETITION_SCOPE_SELECT },
+    });
+    if (!record)
+      throw new PetitionResultError(PETITION_RESULT_ERROR.PETITION_NOT_FOUND);
+    await this.checkRecordOrStepAccess(record, dataScope, readerId);
   }
 
   // v0.37.1 PR-PICK — list Petitions eligible for linking from a new Case.
@@ -683,40 +795,32 @@ export class PetitionsService {
   }
 
   /**
-   * Thêm/bớt cán bộ được giao là PHÂN CÔNG: điều phối viên được làm trên mọi đơn; người khác chỉ trong phạm vi GHI
-   * (quyết định 19/09/2026). Trước đó hai đường này không kiểm gì — có quyền `edit Petition` là phân công mọi đơn.
+   * Locks the petition and answers its row when the person may ASSIGN it (a team, or officers): a dispatcher any
+   * petition a unit has, somebody else only within the write scope (19/09/2026; SPEC BR-04, BR-06). Asked of the
+   * locked row, so a petition that changes hands meanwhile is judged as it is now.
    */
-  private kiemPhamViPhanCong(
-    record: { enteredById?: string | null; assignedTeamId?: string | null },
+  private async lockAssignable(
+    tx: Prisma.TransactionClient,
+    id: string,
+    actorId: string,
     dataScope?: DataScope | null,
-  ) {
-    if (dataScope?.canDispatch) return;
-    this.checkWriteScope(record, dataScope);
-  }
-
-  /**
-   * Người xem có GHI được đơn này không — luật DUY NHẤT cho cả chặn ghi (checkWriteScope) lẫn cờ `quyenGhi` trả về
-   * cho form sửa (báo "chỉ xem" ngay khi mở; cùng cách Vụ án #439, Vụ việc #440 — 20/09/2026).
-   */
-  private coQuyenGhi(
-    record: { enteredById?: string | null; assignedTeamId?: string | null },
-    dataScope?: DataScope | null,
-  ): boolean {
-    // The write scope: people and teams the viewer may change (not the read-only grants). P2-001: a ward officer
-    // is EXCLUDED from intake (unassigned petitions), or one could convert such a petition by knowing its id.
-    return recordInScope(
-      { assignedTeamId: record.assignedTeamId, ownerId: record.enteredById },
-      dataScope,
-      'write',
-      'Petition',
-    );
+  ): Promise<Petition> {
+    await takeWriteLocks(tx, { actorId, petitionIds: [id] });
+    const petition = await tx.petition.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!petition)
+      throw new NotFoundException(`Đơn thư không tồn tại (id: ${id})`);
+    if (!mayAssignPetition(petition, dataScope))
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
+    return petition;
   }
 
   private checkWriteScope(
-    record: { enteredById?: string | null; assignedTeamId?: string | null },
+    record: PetitionInHand,
     dataScope?: DataScope | null,
   ) {
-    if (!this.coQuyenGhi(record, dataScope)) {
+    if (!mayEditPetition(record, dataScope)) {
       throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
     }
   }
@@ -766,7 +870,14 @@ export class PetitionsService {
     return {
       success: true,
       // Form sửa báo "chỉ xem" khi false — cùng luật với checkWriteScope (máy chủ vẫn chặn ghi như cũ).
-      data: { ...shown, quyenGhi: this.coQuyenGhi(record, dataScope) },
+      data: {
+        ...shown,
+        ...rightsOf(
+          record,
+          dataScope,
+          await this.heldBy(stepReaderId),
+        ),
+      },
     };
   }
 
@@ -831,7 +942,7 @@ export class PetitionsService {
     );
     const reviewedDuplicateIds = assertReviewedCandidates(duplicateCandidates, dto.acknowledgedDuplicateIds);
     // v0.33.0.0: ward officer auto-set assignedTeamId
-    const effectiveAssignedTeamId =
+    const requestedTeamId =
       (dataScope?.isWardOfficer ? dataScope.wardTeamId : null) ??
       dto.assignedTeamId;
     // Validate receivedDate is not in the future
@@ -928,6 +1039,16 @@ export class PetitionsService {
 
     // enteredById is always the authenticated user (prevent forgery)
     const createRecord = async (tx: any) => {
+      // Both units are the server's to decide; whatever the client sends for them is not even read (BR-01, BR-02).
+      const effectiveAssignedTeamId =
+        (await assignableTeam(tx, requestedTeamId)) ?? undefined;
+      const createdTeamId = await unitOfPerson(tx, actorId, [
+        effectiveAssignedTeamId,
+      ]);
+      const processingTeamId = await this.processingTeamOf(
+        tx,
+        dto.donViGiaiQuyet,
+      );
       let resolvedStt: string;
       if (dto.stt) {
         resolvedStt = dto.stt;
@@ -946,6 +1067,8 @@ export class PetitionsService {
             computedDeadline,
             deadlineRuleVersionId,
             effectiveAssignedTeamId,
+            createdTeamId,
+            processingTeamId,
           }),
           include: {
             enteredBy: {
@@ -979,6 +1102,8 @@ export class PetitionsService {
           computedDeadline,
           deadlineRuleVersionId,
           effectiveAssignedTeamId,
+          createdTeamId,
+          processingTeamId,
         }),
         include: {
           enteredBy: {
@@ -1010,7 +1135,25 @@ export class PetitionsService {
         recordId: created.id,
         userId: actorId,
       });
-      return created;
+      if (isBlankResult(dto.ketQuaXuLyKhac)) return created;
+      await this.results.append(tx, {
+        petitionId: created.id,
+        content: dto.ketQuaXuLyKhac!,
+        source: 'CREATE',
+        actorId,
+        meta,
+      });
+      return {
+        ...created,
+        ...(await tx.petition.findUniqueOrThrow({
+          where: { id: created.id },
+          select: {
+            ketQuaXuLyKhac: true,
+            ketQuaBaoCaoLuc: true,
+            updatedAt: true,
+          },
+        })),
+      };
     });
 
     await this.audit.log({
@@ -1038,6 +1181,21 @@ export class PetitionsService {
   // ─────────────────────────────────────────────
   // UPDATE
   // ─────────────────────────────────────────────
+  /** The unit of PC02 the text of "Đơn vị xử lý" names, or null. */
+  private async processingTeamOf(
+    tx: Prisma.TransactionClient,
+    text: string | null | undefined,
+  ): Promise<string | null> {
+    if (!text?.trim()) return null;
+    return resolveProcessingTeam(
+      text,
+      await tx.team.findMany({
+        where: PROCESSING_UNIT_WHERE,
+        select: { id: true, name: true },
+      }),
+    );
+  }
+
   /**
    * Ba cột NOT NULL trong lược đồ: `stt`, `receivedDate`, `senderName`.
    *
@@ -1270,9 +1428,6 @@ export class PetitionsService {
       ...(dto.lanhDaoToTung !== undefined && {
         lanhDaoToTung: dto.lanhDaoToTung,
       }),
-      ...(dto.ketQuaXuLyKhac !== undefined && {
-        ketQuaXuLyKhac: dto.ketQuaXuLyKhac,
-      }),
       ...(dto.thoiHanUTDT !== undefined && {
         thoiHanUTDT: dto.thoiHanUTDT ? new Date(dto.thoiHanUTDT) : null,
       }),
@@ -1376,35 +1531,89 @@ export class PetitionsService {
 
     let record;
     try {
-      record = await this.audit.wrapUpdate({
-        fetchFn: () =>
-          this.prisma.petition.findUnique({
-            where: { id },
-            include: petitionInclude,
-          }),
-        updateFn: () =>
-          this.prisma.petition.update({
-            where: {
-              id,
-              ...(dto.expectedUpdatedAt
-                ? { updatedAt: new Date(dto.expectedUpdatedAt) }
-                : {}),
+      record = await this.prisma.$transaction(async (tx) => {
+        await takeWriteLocks(tx, { actorId, petitionIds: [id] });
+        const locked = await tx.petition.findFirst({
+          where: { id, deletedAt: null },
+        });
+        if (!locked)
+          throw new NotFoundException(`Đơn thư không tồn tại (id: ${id})`);
+        this.checkWriteScope(locked, dataScope);
+        // Everything above was worked out from the row as it was read: another save since then is a conflict, and it
+        // is told before anything about the result (a unit reported while the form was open: AC-60).
+        const seen = dto.expectedUpdatedAt
+          ? new Date(dto.expectedUpdatedAt)
+          : existing.updatedAt;
+        if (locked.updatedAt.getTime() !== seen.getTime())
+          throw new ConflictException(CHANGED_BY_ANOTHER);
+
+        const newResult =
+          dto.ketQuaXuLyKhac !== undefined &&
+          !sameResult(dto.ketQuaXuLyKhac, locked.ketQuaXuLyKhac)
+            ? (dto.ketQuaXuLyKhac ?? '')
+            : null;
+        if (newResult !== null && isBlankResult(newResult))
+          throw new PetitionResultError(
+            PETITION_RESULT_ERROR.CANNOT_BE_CLEARED,
+          );
+        const units = await this.unitsAfterEdit(tx, dto, locked);
+
+        const saved = await this.audit.wrapUpdate({
+          fetchFn: () =>
+            tx.petition.findUnique({ where: { id }, include: petitionInclude }),
+          updateFn: async () => {
+            const updated = await tx.petition.update({
+              where: { id },
+              data: { ...petitionData, ...units },
+              include: petitionInclude,
+            });
+            if (newResult === null) return updated;
+            await this.results.append(tx, {
+              petitionId: id,
+              content: newResult,
+              source: 'FORM',
+              actorId,
+              meta,
+            });
+            return tx.petition.findUnique({
+              where: { id },
+              include: petitionInclude,
+            });
+          },
+          action: 'PETITION_UPDATED',
+          subject: 'Petition',
+          subjectId: id,
+          userId: actorId,
+          meta: { ipAddress: meta?.ipAddress, userAgent: meta?.userAgent },
+          withhold: AUDIT_WITHHELD,
+          tx,
+        });
+        if (
+          units.processingTeamId !== undefined &&
+          units.processingTeamId !== locked.processingTeamId
+        )
+          await this.audit.log(
+            {
+              userId: actorId,
+              action: 'PETITION_PROCESSING_UNIT_CHANGED',
+              subject: 'Petition',
+              subjectId: id,
+              metadata: {
+                fromTeamId: locked.processingTeamId,
+                toTeamId: units.processingTeamId,
+                fromAssignedTeamId: locked.assignedTeamId,
+                toAssignedTeamId: units.assignedTeamId ?? null,
+              },
+              ipAddress: meta?.ipAddress,
+              userAgent: meta?.userAgent,
             },
-            data: petitionData,
-            include: petitionInclude,
-          }),
-        action: 'PETITION_UPDATED',
-        subject: 'Petition',
-        subjectId: id,
-        userId: actorId,
-        meta: { ipAddress: meta?.ipAddress, userAgent: meta?.userAgent },
+            tx,
+          );
+        return saved;
       });
     } catch (e) {
-      if ((e as { code?: string })?.code === 'P2025' && dto.expectedUpdatedAt) {
-        throw new ConflictException(
-          'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.',
-        );
-      }
+      if ((e as { code?: string })?.code === 'P2025' || isWriteConflict(e))
+        throw new ConflictException(CHANGED_BY_ANOTHER);
       throw e;
     }
 
@@ -1463,6 +1672,30 @@ export class PetitionsService {
     };
   }
 
+  /**
+   * The units of a petition after an edit: nothing at all unless the text of "Đơn vị xử lý" really changed (SPEC
+   * BR-02, AC-55: an old petition saved for another field keeps the unit a tool linked it to).
+   */
+  private async unitsAfterEdit(
+    tx: Prisma.TransactionClient,
+    dto: Pick<UpdatePetitionDto, 'donViGiaiQuyet'>,
+    petition: PetitionInHand & { donViGiaiQuyet: string | null },
+  ): Promise<{
+    processingTeamId?: string | null;
+    assignedTeamId?: string | null;
+  }> {
+    const text = (value: string | null | undefined) => (value ?? '').trim();
+    if (
+      dto.donViGiaiQuyet === undefined ||
+      text(dto.donViGiaiQuyet) === text(petition.donViGiaiQuyet)
+    )
+      return {};
+    return unitsAfterProcessingChange(
+      petition,
+      await this.processingTeamOf(tx, dto.donViGiaiQuyet),
+    );
+  }
+
   // ─────────────────────────────────────────────
   // DELETE (soft delete)
   // ─────────────────────────────────────────────
@@ -1479,13 +1712,11 @@ export class PetitionsService {
       throw new NotFoundException(`Đơn thư không tồn tại (id: ${id})`);
     }
 
-    this.checkWriteScope(existing, dataScope);
+    if (!mayDeletePetition(existing, dataScope))
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
 
-    await this.caseBoundary.sourceDeletion(
-      'Petition',
-      id,
-      actorId,
-      async (tx) => {
+    await orConflict(CHANGED_BY_ANOTHER, () =>
+      this.caseBoundary.sourceDeletion('Petition', id, actorId, async (tx) => {
         await tx.petition.update({
           where: {
             id,
@@ -1508,6 +1739,7 @@ export class PetitionsService {
           tx,
         );
       },
+    ),
     );
     return { success: true, message: 'Xóa đơn thư thành công' };
   }
@@ -1515,6 +1747,27 @@ export class PetitionsService {
   // ─────────────────────────────────────────────
   // CONVERT TO INCIDENT
   // ─────────────────────────────────────────────
+  /**
+   * A new incident has no team, as before, as long as whoever makes it can open it. A processing unit cannot: it
+   * reaches the incidents of its team alone, so the incident is given to its unit (SPEC BR-06, AC-08): the assigned
+   * one when the actor may write incidents there, otherwise the one the petition was entered for.
+   */
+  private unitOfNewIncident(
+    petition: Pick<Petition, 'assignedTeamId' | 'createdTeamId'>,
+    investigatorId: string | undefined,
+    dataScope: DataScope | null | undefined,
+  ): string | undefined {
+    const asBefore = {
+      assignedTeamId: null,
+      investigatorId: investigatorId ?? null,
+    };
+    if (recordReadable('Incident', asBefore, dataScope)) return undefined;
+    return [petition.assignedTeamId, petition.createdTeamId].find(
+      (id): id is string =>
+        !!id && teamInScope(id, dataScope, 'write', 'Incident'),
+    );
+  }
+
   async convertToIncident(
     petitionId: string,
     dto: ConvertToIncidentDto,
@@ -1522,28 +1775,6 @@ export class PetitionsService {
     meta?: { ipAddress?: string; userAgent?: string },
     dataScope?: DataScope | null,
   ) {
-    const petition = await this.prisma.petition.findFirst({
-      where: { id: petitionId, deletedAt: null },
-    });
-
-    if (!petition) {
-      throw new NotFoundException(`Đơn thư không tồn tại (id: ${petitionId})`);
-    }
-
-    this.checkWriteScope(petition, dataScope);
-
-    // Prevent re-conversion if already converted
-    if (petition.linkedIncidentId) {
-      throw new BadRequestException(
-        'Đơn thư này đã được chuyển thành Vụ việc trước đó',
-      );
-    }
-    if (petition.linkedCaseId) {
-      throw new BadRequestException(
-        'Đơn thư này đã được chuyển thành Vụ án, không thể chuyển thành Vụ việc',
-      );
-    }
-
     // Validate required fields (EC-01)
     if (!dto.incidentName || !dto.incidentType) {
       throw new BadRequestException(
@@ -1551,20 +1782,53 @@ export class PetitionsService {
       );
     }
 
-    // Generate incident code: VV-{YEAR}-{SEQ}
-    const year = new Date().getFullYear();
-    const count = await this.prisma.incident.count();
-    const incidentCode = `VV-${year}-${String(count + 1).padStart(5, '0')}`;
+    // One transaction, judged on the locked row: a conflict or a refusal leaves no incident behind.
+    const incident = await orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
+      const petition = await tx.petition.findFirst({
+        where: { id: petitionId, deletedAt: null },
+      });
+      if (!petition) {
+        throw new NotFoundException(
+          `Đơn thư không tồn tại (id: ${petitionId})`,
+        );
+      }
+      this.checkWriteScope(petition, dataScope);
 
-    // Create Incident and update Petition atomically
-    const [incident] = await this.prisma.$transaction(async (tx) => {
+      // Prevent re-conversion if already converted
+      if (petition.linkedIncidentId) {
+        throw new BadRequestException(
+          'Đơn thư này đã được chuyển thành Vụ việc trước đó',
+        );
+      }
+      if (petition.linkedCaseId) {
+        throw new BadRequestException(
+          'Đơn thư này đã được chuyển thành Vụ án, không thể chuyển thành Vụ việc',
+        );
+      }
+      if (
+        dto.expectedUpdatedAt &&
+        petition.updatedAt.getTime() !==
+          new Date(dto.expectedUpdatedAt).getTime()
+      )
+        throw new ConflictException(CHANGED_BY_ANOTHER);
+
+      // Generate incident code: VV-{YEAR}-{SEQ}
+      const year = new Date().getFullYear();
+      const count = await tx.incident.count();
       const created = await tx.incident.create({
         data: {
-          code: incidentCode,
+          code: `VV-${year}-${String(count + 1).padStart(5, '0')}`,
           name: dto.incidentName,
           incidentType: dto.incidentType,
           description: dto.description,
           investigatorId: dto.assignedToId,
+          assignedTeamId: this.unitOfNewIncident(
+            petition,
+            dto.assignedToId,
+            dataScope,
+          ),
           sourcePetitionId: petitionId,
           status: 'TIEP_NHAN',
           // Người chuyển là người tạo + Cán bộ nhập — thiếu thì cột "Người nhập" trắng, lọt bộ lọc.
@@ -1572,21 +1836,16 @@ export class PetitionsService {
           canBoNhapId: actorId,
         },
       });
-      await this.processingOutbox?.enqueue(tx, 'INCIDENT', created.id, 'CONVERTED');
-      return [created];
-    });
-
-    // Update petition: link + update status
-    try {
-      await this.prisma.petition.update({
-        where: {
-          id: petitionId,
-          ...(dto.expectedUpdatedAt
-            ? { updatedAt: new Date(dto.expectedUpdatedAt) }
-            : {}),
-        },
+      await this.processingOutbox?.enqueue(
+        tx,
+        'INCIDENT',
+        created.id,
+        'CONVERTED',
+      );
+      await tx.petition.update({
+        where: { id: petitionId },
         data: {
-          linkedIncidentId: incident.id,
+          linkedIncidentId: created.id,
           status: PetitionStatus.DA_CHUYEN_VU_VIEC,
           // Chuyển đơn thư lên vụ việc/vụ án LÀ một kết quả xử lý — đóng mốc, nếu không
           // thì đơn đã chuyển mãi mãi nằm ở ô "đã xong nhưng chưa rõ ngày".
@@ -1598,38 +1857,30 @@ export class PetitionsService {
           ),
         },
       });
-    } catch (e) {
-      if ((e as { code?: string })?.code === 'P2025' && dto.expectedUpdatedAt) {
-        throw new ConflictException(
-          'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.',
-        );
-      }
-      throw e;
-    }
-
-    // v0.52 Cycle 4 — Document handoff: petition documents → incident.
-    // Existing convertToIncident không atomic (petition.update ngoài transaction),
-    // không gộp được vào array-form $transaction. Document handoff đặt sau petition.update —
-    // nếu fail, petition đã link incident nhưng documents còn petitionId only.
-    // Acceptable: documents vẫn truy được qua petitionId; admin có thể replay.
-    await this.prisma.document.updateMany({
-      where: { petitionId, deletedAt: null },
-      data: { incidentId: incident.id },
-    });
-
-    await this.audit.log({
-      userId: actorId,
-      action: 'PETITION_CONVERTED_TO_INCIDENT',
-      subject: 'Petition',
-      subjectId: petitionId,
-      metadata: {
-        incidentId: incident.id,
-        incidentCode: incident.code,
-        incidentName: incident.name,
-      },
-      ipAddress: meta?.ipAddress,
-      userAgent: meta?.userAgent,
-    });
+      // Document handoff: the files of the petition now also belong to the incident.
+      await tx.document.updateMany({
+        where: { petitionId, deletedAt: null },
+        data: { incidentId: created.id },
+      });
+      await this.audit.log(
+        {
+          userId: actorId,
+          action: 'PETITION_CONVERTED_TO_INCIDENT',
+          subject: 'Petition',
+          subjectId: petitionId,
+          metadata: {
+            incidentId: created.id,
+            incidentCode: created.code,
+            incidentName: created.name,
+          },
+          ipAddress: meta?.ipAddress,
+          userAgent: meta?.userAgent,
+        },
+        tx,
+      );
+      return created;
+      }),
+    );
 
     return {
       success: true,
@@ -1791,7 +2042,7 @@ export class PetitionsService {
       // P1-002: P2025 = row not found với updatedAt mismatch → race detected.
       // P2002 = unique constraint violation (partial index on linkedCaseId) → race detected at DB.
       const code = (e as { code?: string })?.code;
-      if (code === 'P2025' || code === 'P2002') {
+      if (code === 'P2025' || code === 'P2002' || isWriteConflict(e)) {
         throw new ConflictException(
           'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.',
         );
@@ -1825,6 +2076,7 @@ export class PetitionsService {
     dto: AssignPetitionDto,
     actorId: string,
     meta?: { ipAddress?: string; userAgent?: string },
+    dataScope?: DataScope | null,
   ) {
     // v0.36.0.0: include assignedTeam.wardId + ward để compute escalation FROM ward
     const existing = await this.prisma.petition.findFirst({
@@ -1840,6 +2092,8 @@ export class PetitionsService {
     });
     if (!existing)
       throw new NotFoundException(`Đơn thư không tồn tại (id: ${id})`);
+    if (!mayAssignPetition(existing, dataScope))
+      throw new ForbiddenException('Bạn không có quyền chỉnh sửa bản ghi này');
 
     const team = await this.prisma.team.findFirst({
       where: { id: dto.assignedTeamId, isActive: true },
@@ -1848,6 +2102,11 @@ export class PetitionsService {
       throw new BadRequestException(
         `Tổ không tồn tại hoặc đã ngừng hoạt động (id: ${dto.assignedTeamId})`,
       );
+    if (isRootTeam(team))
+      throw new BadRequestException({
+        code: ASSIGN_ROOT_TEAM,
+        message: ASSIGN_ROOT_TEAM,
+      });
 
     // I.1: auto-assign to leader when assignedToId not provided
     let resolvedAssignedToId: string | null = dto.assignedToId ?? null;
@@ -1886,24 +2145,28 @@ export class PetitionsService {
       )) === 'WRITE' && !!dto.deadline;
 
     try {
-      await this.prisma.petition.update({
-        where: {
-          id,
-          ...(dto.expectedUpdatedAt
-            ? { updatedAt: dto.expectedUpdatedAt }
-            : {}),
-        },
-        data: {
-          assignedTeamId: dto.assignedTeamId,
-          assignedToId: resolvedAssignedToId,
-          ...(writeDeadline ? { deadline: new Date(dto.deadline!) } : {}),
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockAssignable(tx, id, actorId, dataScope);
+        await tx.petition.update({
+          where: {
+            id,
+            ...(dto.expectedUpdatedAt
+              ? { updatedAt: dto.expectedUpdatedAt }
+              : {}),
+          },
+          data: {
+            assignedTeamId: dto.assignedTeamId,
+            assignedToId: resolvedAssignedToId,
+            ...(writeDeadline ? { deadline: new Date(dto.deadline!) } : {}),
+          },
+        });
       });
     } catch (e) {
-      if ((e as { code?: string })?.code === 'P2025' && dto.expectedUpdatedAt) {
-        throw new ConflictException(
-          'Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại.',
-        );
+      if (
+        isWriteConflict(e) ||
+        ((e as { code?: string })?.code === 'P2025' && dto.expectedUpdatedAt)
+      ) {
+        throw new ConflictException(CHANGED_BY_ANOTHER);
       }
       throw e;
     }
@@ -3292,78 +3555,78 @@ export class PetitionsService {
     actorId: string,
     dataScope?: DataScope | null,
   ) {
-    const petition = await this.prisma.petition.findFirst({
-      where: { id: petitionId, deletedAt: null },
-    });
-    if (!petition)
-      throw new NotFoundException(`Đơn thư không tồn tại (id: ${petitionId})`);
-    this.kiemPhamViPhanCong(petition, dataScope);
+    return orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await this.lockAssignable(tx, petitionId, actorId, dataScope);
 
-    const existing = await this.prisma.petitionAssignment.findUnique({
-      where: { petitionId_userId: { petitionId, userId } },
-    });
-    if (existing)
-      throw new ConflictException(`Cán bộ đã được phân công cho đơn thư này`);
-
-    return this.prisma.petitionAssignment
-      .create({
-        data: { petitionId, userId, role, assignedById: actorId },
-        include: {
-          user: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              email: true,
-              username: true,
-            },
-          },
-          assignedBy: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              username: true,
-            },
-          },
-        },
-      })
-      .catch((err: any) => {
-        if (err?.code === 'P2002')
-          throw new ConflictException(
-            `Cán bộ đã được phân công cho đơn thư này`,
-          );
-        if (err?.code === 'P2003')
-          throw new NotFoundException(
-            `Cán bộ không tồn tại (userId: ${userId})`,
-          );
-        throw err;
+      const existing = await tx.petitionAssignment.findUnique({
+        where: { petitionId_userId: { petitionId, userId } },
       });
+      if (existing)
+        throw new ConflictException(`Cán bộ đã được phân công cho đơn thư này`);
+
+      return tx.petitionAssignment
+        .create({
+          data: { petitionId, userId, role, assignedById: actorId },
+          include: {
+            user: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                username: true,
+              },
+            },
+            assignedBy: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                username: true,
+              },
+            },
+          },
+        })
+        .catch((err: any) => {
+          if (err?.code === 'P2002')
+            throw new ConflictException(
+              `Cán bộ đã được phân công cho đơn thư này`,
+            );
+          if (err?.code === 'P2003')
+            throw new NotFoundException(
+              `Cán bộ không tồn tại (userId: ${userId})`,
+            );
+          throw err;
+        });
+      }),
+    );
   }
 
   async removeAssignment(
     petitionId: string,
     userId: string,
-    _actorId: string,
+    actorId: string,
     dataScope?: DataScope | null,
   ) {
-    const petition = await this.prisma.petition.findFirst({
-      where: { id: petitionId, deletedAt: null },
-    });
-    if (!petition)
-      throw new NotFoundException(`Đơn thư không tồn tại (id: ${petitionId})`);
-    this.kiemPhamViPhanCong(petition, dataScope);
+    return orConflict(CHANGED_BY_ANOTHER, () =>
+      this.prisma.$transaction(async (tx) => {
+        await this.lockAssignable(tx, petitionId, actorId, dataScope);
 
-    const existing = await this.prisma.petitionAssignment.findUnique({
-      where: { petitionId_userId: { petitionId, userId } },
-    });
-    if (!existing)
-      throw new NotFoundException(`Cán bộ chưa được phân công cho đơn thư này`);
+      const existing = await tx.petitionAssignment.findUnique({
+        where: { petitionId_userId: { petitionId, userId } },
+      });
+      if (!existing)
+        throw new NotFoundException(
+          `Cán bộ chưa được phân công cho đơn thư này`,
+        );
 
-    await this.prisma.petitionAssignment.delete({
-      where: { petitionId_userId: { petitionId, userId } },
-    });
-    return { success: true };
+      await tx.petitionAssignment.delete({
+        where: { petitionId_userId: { petitionId, userId } },
+      });
+      return { success: true };
+      }),
+    );
   }
 
   async listAssignments(petitionId: string, dataScope?: DataScope | null) {

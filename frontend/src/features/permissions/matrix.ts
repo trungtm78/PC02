@@ -2,7 +2,7 @@
  * Pure rules of the permission matrix of a template. No React, no network.
  *
  * The one rule the server enforces (`WIDER_THAN_VIEW`): a person must be able to see whatever they may change, so
- * every permission of a resource reaches no further than the resource's "view" permission. Every function here keeps
+ * every permission of a resource lies within the reach of the resource's "view" permission. Every function here keeps
  * that true, so the screen cannot build a template the server would refuse for it.
  */
 import {
@@ -16,12 +16,33 @@ import {
   type ResourceGroup,
 } from './types';
 
+const PETITIONS = 'petitions';
+
 export const reachRank = (reach: Reach): number => REACH_ORDER.indexOf(reach);
-const narrower = (a: Reach, b: Reach): Reach => (reachRank(a) <= reachRank(b) ? a : b);
+
+/** What a reach is made of (the server's `DEPTH_PARTS`). */
+const REACH_PARTS: Readonly<Record<Reach, readonly string[]>> = {
+  OWN: ['own'],
+  TEAM_CREATED: ['own', 'created'],
+  TEAM: ['created', 'team'],
+  TEAM_OWN: ['own', 'created', 'team'],
+  TEAM_TREE: ['own', 'created', 'team', 'tree'],
+  ALL: ['own', 'created', 'team', 'tree', 'all'],
+};
+/** True when every record `inner` reaches is also reached by `outer` (the same person, the same team). */
+export const reachIncludes = (outer: Reach, inner: Reach): boolean => REACH_PARTS[inner].every((part) => REACH_PARTS[outer].includes(part));
+/**
+ * The reach left to something ticked when "view" becomes `view`: its own when "view" holds it, that of "view" when it
+ * reached further, none when neither holds the other (a person's own records, seen "exactly this team"): never wider.
+ */
+const within = (reach: Reach, view: Reach): Reach | null =>
+  reachIncludes(view, reach) ? reach : reachIncludes(reach, view) ? view : null;
 
 /** How far a permission of this resource may reach: all or nothing unless its records carry a team and an owner. */
 export function allowedReaches(resource: CatalogueResource): readonly Reach[] {
-  return resource.recordScoped ? REACH_ORDER : [REACH.ALL];
+  if (!resource.recordScoped) return [REACH.ALL];
+  // Only a petition remembers the unit it was entered for.
+  return resource.key === PETITIONS ? REACH_ORDER : REACH_ORDER.filter((reach) => reach !== REACH.TEAM_CREATED);
 }
 
 /** What a first tick gives: "the whole team" where that means something, plain "on" elsewhere. */
@@ -51,7 +72,7 @@ export function canTick(resource: CatalogueResource, entries: Entries): boolean 
 
 /**
  * Sets how far the resource is seen. Null removes "view" and with it everything else of the resource. Lowering it
- * lowers whatever reached further; raising it leaves the others where they were.
+ * lowers whatever reached further and removes what it no longer holds; raising it leaves the others where they were.
  */
 export function setView(resource: CatalogueResource, entries: Entries, reach: Reach | null): Entries {
   const view = viewKeyOf(resource);
@@ -65,7 +86,10 @@ export function setView(resource: CatalogueResource, entries: Entries, reach: Re
   if (!allowedReaches(resource).includes(reach)) return entries;
   next[view] = reach;
   for (const key of keys) {
-    if (key !== view && next[key]) next[key] = narrower(next[key], reach);
+    if (key === view || !next[key]) continue;
+    const kept = within(next[key], reach);
+    if (kept) next[key] = kept;
+    else delete next[key];
   }
   return next;
 }

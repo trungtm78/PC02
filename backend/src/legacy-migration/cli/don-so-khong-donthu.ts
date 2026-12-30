@@ -34,6 +34,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { banGocTuAnhEm, type KhoBang } from './ban-goc-anh-em';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { withoutPetitionResult } from '../../petitions/results/petition-result.service';
 import { laSoKhongDoChuyenNham } from '../don-so-khong.util';
 
 /** Cột số của Đơn thư và khoá gốc tương ứng ở hệ cũ. */
@@ -152,7 +153,11 @@ export async function donSoKhong(prisma: PrismaClient, dry: boolean): Promise<Ke
       }
       kq.hoSoSua++;
       if (dry) choBoQua.add(row.id);
-      else await prisma.petition.update({ where: { id: row.id }, data });
+      else
+        await prisma.petition.update({
+          where: { id: row.id },
+          data: withoutPetitionResult(data),
+        });
     }
 
     if (kq.quet % 5000 < BATCH) {

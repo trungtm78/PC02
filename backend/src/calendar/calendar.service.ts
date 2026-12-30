@@ -4,6 +4,11 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CalendarEventsService } from '../calendar-events/calendar-events.service';
 import { CaseType } from '@prisma/client';
+import type { DataScope } from '../auth/services/unit-scope.service';
+import {
+  buildPetitionScopeFilter,
+  buildScopeFilter,
+} from '../common/utils/scope-filter.util';
 
 export interface CalendarEvent {
   id: string;
@@ -41,8 +46,13 @@ export class CalendarService {
     private readonly calendarEventsService: CalendarEventsService,
   ) {}
 
-  // GET /api/v1/calendar/events?year=&month=
+  /**
+   * GET /api/v1/calendar/events?year=&month=
+   * The deadlines of the records the person may read (SPEC G-15), and the events of the calendar. `dataScope` comes
+   * first so that no caller can forget it.
+   */
   async getEvents(
+    dataScope: DataScope | null | undefined,
     year?: number,
     month?: number,
   ): Promise<{ success: boolean; data: CalendarEvent[] }> {
@@ -63,12 +73,16 @@ export class CalendarService {
 
     // PR 3: Holiday table removed — 25 holiday rows migrated to CalendarEvent
     // with scope=SYSTEM. Only query 3 deadline sources + the unified calendar_events.
+    const caseScope = buildScopeFilter(dataScope, 'read', 'Case');
+    const incidentScope = buildScopeFilter(dataScope, 'read', 'Incident');
+    const petitionScope = buildPetitionScopeFilter(dataScope);
     const [cases, incidents, petitions, calendarEvents] = await Promise.all([
       this.prisma.case.findMany({
         where: {
           deletedAt: null,
           caseType: CaseType.REGULAR, // v0.44: exclude UTDT (uses thoiHanUyThac, not deadline)
           deadline: { gte: fromDate, lte: toDate },
+          ...(caseScope && { AND: [caseScope] }),
         },
         select: { id: true, name: true, deadline: true, status: true },
       }),
@@ -76,6 +90,7 @@ export class CalendarService {
         where: {
           deletedAt: null,
           deadline: { gte: fromDate, lte: toDate },
+          ...(incidentScope && { AND: [incidentScope] }),
         },
         select: { id: true, name: true, deadline: true, status: true },
       }),
@@ -83,6 +98,7 @@ export class CalendarService {
         where: {
           deletedAt: null,
           deadline: { gte: fromDate, lte: toDate },
+          ...(petitionScope && { AND: [petitionScope] }),
         },
         select: {
           id: true,

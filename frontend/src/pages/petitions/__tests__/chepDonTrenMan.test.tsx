@@ -137,7 +137,9 @@ describe('Chép đơn: bấm nút ở màn SỬA → sang màn TẠO MỚI', () 
     // Mã hồ sơ cũ KHÔNG được còn ở bất cứ đâu trên màn tạo mới — hai đơn cùng một mã.
     // Mã hồ sơ cũ KHÔNG được còn ở bất cứ đâu trên màn tạo mới — hai đơn sẽ cùng một mã.
     expect(document.body.textContent).not.toContain('2024-00123');
-    expect(document.body.textContent).toContain('Đã chuyển Công an phường xử lý');
+    // The result is a report of the source petition: the new one starts without any (SPEC BR-11).
+    expect(document.body.textContent).not.toContain('Đã chuyển Công an phường xử lý');
+    expect(o('ketQuaXuLyKhac')).toBe('');
     expect(document.body.textContent).toContain('Nhận xét nghiệp vụ cần giữ nguyên');
     // Ngày của đơn MỚI là hôm nay (không chép ngày đơn cũ); hạn giải quyết để trống cho máy chủ tính lại.
     expect(o('receivedDate')).toBe(today());
@@ -149,6 +151,7 @@ describe('Chép đơn: bấm nút ở màn SỬA → sang màn TẠO MỚI', () 
     const payload = apiPost.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(payload.metadata).toMatchObject({ customLongTail: 'Giá trị metadata nghiệp vụ' });
     expect(payload.phanLoaiHoSoNoiBo).toBe('Nội bộ cần giữ');
+    expect(payload.ketQuaXuLyKhac).toBeNull();
     expect(payload.receivedDate).toBe(today());
     expect(payload.ngayDeXuat).toBe(today());
     // Hạn rỗng thì không gửi lên — máy chủ tính theo ngày tiếp nhận MỚI.

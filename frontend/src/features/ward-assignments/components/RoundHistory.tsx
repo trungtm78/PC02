@@ -32,6 +32,7 @@ const FIELD_LABEL: Record<SnapshotField, string> = {
   entryOfficerName: F.entryOfficerName,
   entryOfficerPhone: F.entryOfficerPhone,
   unitNote: F.unitNote,
+  ...L.contacts.fields,
 };
 
 /** Words a stored value for a field; return null to fall back to the default wording. */

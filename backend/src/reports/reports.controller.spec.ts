@@ -261,8 +261,9 @@ describe('ReportsController — delegation', () => {
 
   it('getOverdue() delegates to service.getOverdue with filter params', async () => {
     mockReportsService.getOverdue.mockResolvedValue({ data: [] });
-    await controller.getOverdue({ search: 'foo', recordType: 'CASE', priority: 'HIGH', minDaysOverdue: 7 });
+    await controller.getOverdue({ search: 'foo', recordType: 'CASE', priority: 'HIGH', minDaysOverdue: 7 }, { dataScope: null });
     expect(mockReportsService.getOverdue).toHaveBeenCalledWith(
+      null,
       'foo',
       'CASE',
       'HIGH',
@@ -274,8 +275,9 @@ describe('ReportsController — delegation', () => {
   // M6: thẻ tìm kiếm (`tk`) của màn Hồ sơ trễ hạn phải tới service.
   it('getOverdue() chuyển thẻ `tk` xuống service', async () => {
     mockReportsService.getOverdue.mockResolvedValue({ data: [] });
-    await controller.getOverdue({ tk: ['nguoiGui~an'] });
+    await controller.getOverdue({ tk: ['nguoiGui~an'] }, { dataScope: null });
     expect(mockReportsService.getOverdue).toHaveBeenCalledWith(
+      null,
       undefined,
       undefined,
       undefined,

@@ -1,11 +1,15 @@
 /** Shapes and constants of "permissions by team" (`/authz` on the server). Enum strings are declared once, here. */
 
-export const REACH = { OWN: 'OWN', TEAM: 'TEAM', TEAM_OWN: 'TEAM_OWN', TEAM_TREE: 'TEAM_TREE', ALL: 'ALL' } as const;
+export const REACH = { OWN: 'OWN', TEAM_CREATED: 'TEAM_CREATED', TEAM: 'TEAM', TEAM_OWN: 'TEAM_OWN', TEAM_TREE: 'TEAM_TREE', ALL: 'ALL' } as const;
 export type Reach = (typeof REACH)[keyof typeof REACH];
-/** Narrowest first (the server's `depthRank`): TEAM_OWN is TEAM and OWN together, TEAM_TREE reaches all of it. */
-export const REACH_ORDER: readonly Reach[] = [REACH.OWN, REACH.TEAM, REACH.TEAM_OWN, REACH.TEAM_TREE, REACH.ALL];
 /**
- * The three choices of the plain screen; "exactly this team" (TEAM) and "exactly this team + one's own" (TEAM_OWN) are
+ * Narrowest first (the server's `depthRank`): TEAM_OWN is TEAM and OWN together, TEAM_TREE reaches all of it.
+ * TEAM_CREATED (petitions only) is OWN and the petitions entered for the team. Whether one reach lies WITHIN another is
+ * asked of `reachIncludes` in `matrix.ts`: TEAM holds no record of one's own elsewhere.
+ */
+export const REACH_ORDER: readonly Reach[] = [REACH.OWN, REACH.TEAM_CREATED, REACH.TEAM, REACH.TEAM_OWN, REACH.TEAM_TREE, REACH.ALL];
+/**
+ * The three choices of the plain screen; "entered for this team" (TEAM_CREATED), "exactly this team" (TEAM) and "exactly this team + one's own" (TEAM_OWN) are
  * advanced ones (a saved one is always shown).
  */
 export const PLAIN_REACHES: readonly Reach[] = [REACH.OWN, REACH.TEAM_TREE, REACH.ALL];
@@ -49,6 +53,8 @@ export const GRANT_SOURCE = {
   TEMPLATE: 'TEMPLATE',
   TEAM_OVERRIDE: 'TEAM_OVERRIDE',
   USER_OVERRIDE: 'USER_OVERRIDE',
+  /** Lent by access given to another unit's data. */
+  DATA_GRANT: 'DATA_GRANT',
 } as const;
 export type GrantSource = (typeof GRANT_SOURCE)[keyof typeof GRANT_SOURCE];
 
@@ -286,7 +292,14 @@ export interface EffectivePermission {
   reach: Reach | null;
   grants: EffectiveGrant[];
   mutedBy: { source: GrantSource; teamId: string | null; teamName: string | null }[];
-  reaches: null | { all: boolean; own: boolean; teams: { id: string; name: string }[]; unassigned: boolean };
+  reaches: null | {
+    all: boolean;
+    own: boolean;
+    teams: { id: string; name: string }[];
+    /** Petitions entered for these teams, beyond `teams`. */
+    createdTeams?: { id: string; name: string }[];
+    unassigned: boolean;
+  };
 }
 export interface EffectiveView {
   userId: string;

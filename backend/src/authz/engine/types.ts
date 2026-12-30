@@ -32,7 +32,9 @@ export interface TeamConfigInput {
   mode: 'INHERIT' | 'EXPLICIT';
   memberTemplateId: string | null;
   leaderTemplateId: string | null;
-  overrides: readonly (OverrideInput & { audience: 'ALL' | 'MEMBER' | 'LEADER' })[];
+  overrides: readonly (OverrideInput & {
+    audience: 'ALL' | 'MEMBER' | 'LEADER';
+  })[];
 }
 
 export interface TemplateInput {
@@ -61,15 +63,27 @@ export interface UserInput {
   memberships: readonly { teamId: string; isLeader: boolean }[];
   overrides: readonly OverrideInput[];
   /** Data access grants: extra teams the person may read (READ) or read and change (WRITE). */
-  dataGrants: readonly { teamId: string; level: 'READ' | 'WRITE'; expiresAt: Date | null }[];
+  dataGrants: readonly {
+    teamId: string;
+    level: 'READ' | 'WRITE';
+    expiresAt: Date | null;
+  }[];
 }
 
 /** Why a person has a grant: the words of "Tra cứu quyền" are made from this. */
 export type GrantSource =
   | { kind: 'ROLE'; teamId: string | null }
-  | { kind: 'TEMPLATE'; teamId: string; configTeamId: string; templateId: string; asLeader: boolean }
+  | {
+      kind: 'TEMPLATE';
+      teamId: string;
+      configTeamId: string;
+      templateId: string;
+      asLeader: boolean;
+    }
   | { kind: 'TEAM_OVERRIDE'; teamId: string; configTeamId: string }
-  | { kind: 'USER_OVERRIDE' };
+  | { kind: 'USER_OVERRIDE' }
+  /** What a plain member of a unit has, lent to somebody given access to that unit's data (SPEC BR-15). */
+  | { kind: 'DATA_GRANT'; teamId: string; level: 'READ' | 'WRITE' };
 
 export interface Grant {
   reach: Reach;
@@ -78,7 +92,9 @@ export interface Grant {
   source: GrantSource;
 }
 
-export type MuteSource = { kind: 'TEAM_OVERRIDE'; teamId: string; configTeamId: string } | { kind: 'USER_OVERRIDE' };
+export type MuteSource =
+  | { kind: 'TEAM_OVERRIDE'; teamId: string; configTeamId: string }
+  | { kind: 'USER_OVERRIDE' };
 
 export interface EffectivePermissions {
   userId: string;
@@ -109,6 +125,17 @@ export type RecordScope =
       own: boolean;
       /** Records assigned to exactly these teams. */
       exactTeamIds: string[];
+      /** Petitions entered for exactly these teams (TEAM_CREATED). */
+      createdTeamIds: string[];
+      /**
+       * Records of these people that some unit holds: the people of a unit lent "as today" through a data access grant,
+       * without its unassigned records. Absent when there are none.
+       */
+      heldUserIds?: string[];
       /** "As today": records of these teams or of these people, and (unless a ward officer) unassigned records. */
-      tree: { teamIds: string[]; userIds: string[]; includeUnassigned: boolean } | null;
+      tree: {
+        teamIds: string[];
+        userIds: string[];
+        includeUnassigned: boolean;
+      } | null;
     };

@@ -73,6 +73,8 @@ const MIEN_TRU_THEO_MAN: Readonly<Record<string, string>> = {
     'ô của form đơn thư mới (khối "Nội dung phiếu đề xuất"), bố cục hệ cũ không có; đọc cột `deXuat`',
   'Đơn thư|Hướng xử lý':
     'ô của form đơn thư mới (chọn Giao đơn/Chuyển đơn/Trả-Lưu đơn), bố cục hệ cũ không có; đọc cột `huongXuLy`',
+  'Đơn thư|Thời điểm báo cáo':
+    'written by the server when a result is reported (`ketQuaBaoCaoLuc`, SPEC BR-14); no form has a cell for it',
   // 03/11/2026: the three prosecution fields of a petition have no column - the form keeps them in `metadata` JSON, so
   // the layout registry (which maps captions to COLUMNS) has no entry. The server lifts them onto the list row.
   'Đơn thư|Số Quyết định Khởi tố vụ án':

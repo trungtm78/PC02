@@ -37,6 +37,7 @@ import {
 } from '../common/utils/list-sort.util';
 import { dieuKienToPhuong } from '../common/utils/to-phuong.util';
 import { AuditService } from '../audit/audit.service';
+import { syncLinkedPetitionType } from '../petitions/linked-petition-type';
 import {
   validateIncidentProsecution,
   incidentSourceToCase,
@@ -56,7 +57,6 @@ import {
   CaseStatus,
   IncidentStatus,
   PetitionStatus,
-  LoaiDon,
   LyDoTamDinhChiVuAn,
   KetQuaPhucHoiVuAn,
   CaseProvenance,
@@ -95,6 +95,7 @@ import { TrangThaiPhanHoi } from './dto/query-cases.dto';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
   buildScopeFilter,
+  recordInActionScope,
   recordInScope,
   recordReadable,
 } from '../common/utils/scope-filter.util';
@@ -3916,6 +3917,16 @@ export class CasesService {
           );
         }
 
+        // v0.37.2.5: the type goes to an EXISTING linked petition only. A case never creates one as a side effect
+        // (BLTTHS Đ.143, provenance model v0.37.1): with no linked petition the value is ignored.
+        await syncLinkedPetitionType(tx, this.audit, {
+          caseId: id,
+          petitionType: dto.metadata?.petitionType,
+          actorId,
+          scope: dataScope,
+          meta,
+        });
+
         return saved;
       });
     } catch (e) {
@@ -3934,30 +3945,6 @@ export class CasesService {
     }
     // The edit may have opened the suspension entry of the case or moved its date (L9.1).
     await this.stayAlerts?.runAfterRecordCommand({ caseId: id });
-
-    // v0.37.2.5: Sync petitionType with EXISTING linked Petition only.
-    // Phantom Petition auto-create REMOVED (BLTTHS Đ.143 compliance — provenance
-    // model in v0.37.1 forbids creating Petition records as a side-effect of
-    // Case mutations). If a caller sends metadata.petitionType but no Petition
-    // is linked, the value is silently ignored.
-    const updatedMetadata = dto.metadata;
-    const newPetitionType = updatedMetadata?.petitionType as
-      | LoaiDon
-      | undefined;
-    if (newPetitionType !== undefined) {
-      const linkedPetition = await this.prisma.petition.findFirst({
-        where: { linkedCaseId: id, deletedAt: null },
-        orderBy: { createdAt: 'desc' },
-      });
-
-      if (linkedPetition) {
-        await this.prisma.petition.update({
-          where: { id: linkedPetition.id },
-          data: { petitionType: newPetitionType },
-        });
-      }
-      // else: silently ignore — no phantom Petition created.
-    }
 
     // v0.30: CASE_UPDATED audit moved into wrapUpdate above. KEEP CASE_STATUS_CHANGED + PETITION_AUTO_CREATED.
 
@@ -4083,7 +4070,7 @@ export class CasesService {
       );
     }
 
-    // 6. Write-scope check
+    // 6. Write-scope check, and the reach of the permission to delete
     this.checkWriteScope(existing, dataScope);
 
     // 7+8. ATOMIC transaction: re-check linked records (TOCTOU fix per codex P1)
@@ -4091,7 +4078,25 @@ export class CasesService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await this.lockCase(tx, id);
-        await this.governance.assertCaseWritable(tx, id, { actorId });
+        const locked = await this.governance.assertCaseWritable(tx, id, {
+          actorId,
+        });
+        // Enforced: deleting reaches as far as its own permission, on the locked record.
+        if (
+          dataScope?.precise &&
+          !recordInActionScope(
+            {
+              assignedTeamId: locked.assignedTeamId,
+              ownerId: locked.investigatorId,
+            },
+            dataScope,
+            'Case',
+            'delete',
+          )
+        )
+          throw new ForbiddenException(
+            'Bạn không có quyền chỉnh sửa bản ghi này',
+          );
         if (
           await tx.caseEvidenceHold.count({
             where: { caseId: id, releasedAt: null },

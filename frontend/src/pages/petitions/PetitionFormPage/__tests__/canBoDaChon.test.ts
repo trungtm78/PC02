@@ -71,3 +71,15 @@ describe('nhanCanBo', () => {
     expect(nhanCanBo(DS, 'u9', null)).toBe('u9');
   });
 });
+
+// A unit account may not read the list of people: "not in the list" then says nothing about the person.
+describe('giuCanBoDaChon: the list could not be read', () => {
+  it('names the person and does not say they have left', () => {
+    const [o] = giuCanBoDaChon([], 'u9', { id: 'u9', lastName: 'Tổng hợp', firstName: 'Đội 4 (Trưởng)' }, false);
+    expect(o).toEqual({ value: 'u9', label: 'Tổng hợp Đội 4 (Trưởng)', teams: [] });
+  });
+
+  it('without a name either, says only that somebody is chosen', () => {
+    expect(giuCanBoDaChon([], 'u9', null, false)[0].label).toBe('Cán bộ đã chọn');
+  });
+});

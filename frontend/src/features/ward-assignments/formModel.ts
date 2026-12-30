@@ -2,6 +2,7 @@
  * Block 1 of the form as the screen edits it (every text a string, the birth year as typed), and the conversions to
  * and from the wire. Pure.
  */
+import { contactValues, plainSpaces, type ContactValues } from './contacts';
 import { hoTen, type NguoiDungCoTen } from '@/lib/hoTen';
 import type { WardAssignmentDetail, WardCaseType, WardContentInput, WardInvestigator, WardKind, WardStatus } from './types';
 
@@ -12,7 +13,7 @@ export interface WardSubjectRow {
   address: string;
 }
 
-export interface WardFormState {
+export interface WardFormState extends ContactValues {
   assignedTeamId: string;
   caseType: WardCaseType;
   kind: WardKind;
@@ -54,6 +55,7 @@ export function emptyForm(user: (NguoiDungCoTen & { phone?: string | null }) | n
     entryOfficerName: user ? hoTen(user, '') : '',
     entryOfficerPhone: user?.phone ?? '',
     unitNote: '',
+    ...contactValues(null),
   };
 }
 
@@ -100,6 +102,7 @@ export function formFromDetail(d: WardAssignmentDetail): WardFormState {
     entryOfficerName: d.entryOfficerName,
     entryOfficerPhone: str(d.entryOfficerPhone),
     unitNote: str(d.unitNote),
+    ...contactValues(d),
   };
 }
 
@@ -149,6 +152,10 @@ export function toPayload(f: WardFormState): WardContentInput {
     entryOfficerName: f.entryOfficerName.trim(),
     entryOfficerPhone: orNull(f.entryOfficerPhone),
     unitNote: orNull(f.unitNote),
+    wardChiefName: orNull(f.wardChiefName),
+    wardChiefPhone: orNull(plainSpaces(f.wardChiefPhone)),
+    wardOfficerName: orNull(f.wardOfficerName),
+    wardOfficerPhone: orNull(plainSpaces(f.wardOfficerPhone)),
   };
 }
 

@@ -1,3 +1,4 @@
+import { isLent } from './compile';
 import { TEAM_TREE_MAX_DEPTH } from '../../teams/team-tree.constants';
 import type { EffectivePermissions, OrgSnapshot, RecordScope } from './types';
 
@@ -21,9 +22,13 @@ export function activeDescendants(org: OrgSnapshot, teamId: string): string[] {
   return out;
 }
 
-const membersOf = (org: OrgSnapshot, teamIds: Iterable<string>): Set<string> => {
+const membersOf = (
+  org: OrgSnapshot,
+  teamIds: Iterable<string>,
+): Set<string> => {
   const users = new Set<string>();
-  for (const id of teamIds) for (const u of org.members.get(id) ?? []) users.add(u);
+  for (const id of teamIds)
+    for (const u of org.members.get(id) ?? []) users.add(u);
   return users;
 };
 
@@ -35,8 +40,10 @@ const membersOf = (org: OrgSnapshot, teamIds: Iterable<string>): Set<string> => 
  * it visible to all of A, and unassigned records would leak to people limited to their own. TEAM_OWN is exactly OWN
  * and TEAM together: the person's own records and the granting team's, never its members' records elsewhere.
  *
- * `write` adds the data access grants that allow changing (WRITE); reading takes READ and WRITE grants. Grants and
- * the dispatcher flag are additions kept exactly as they work today.
+ * What a data access grant lends (`DATA_GRANT`, petitions, incidents and cases) is the reach of a plain member of the
+ * granted unit without what is that member's own: the unit, or the unit and those under it, never a record no unit
+ * holds. For every other subject a grant extends whatever the person may already do, exactly as before: `write` counts
+ * the grants that allow changing (WRITE), reading takes READ and WRITE grants.
  */
 export function recordScope(
   org: OrgSnapshot,
@@ -49,14 +56,35 @@ export function recordScope(
   if (grants.some((g) => g.reach === 'ALL')) return { all: true };
 
   const exact = new Set<string>();
+  const created = new Set<string>();
   const treeTeams = new Set<string>();
+  const held = new Set<string>();
   let own = false;
   let tree = false;
   for (const g of grants) {
     // A grant with no team of its own (a personal grant) is measured from every team of the person.
     const from = g.teamId ? [g.teamId] : effective.activeTeamIds;
-    if (g.reach === 'OWN' || g.reach === 'TEAM_OWN') own = true;
-    if (g.reach === 'TEAM' || g.reach === 'TEAM_OWN') for (const t of from) exact.add(t);
+    if (g.source.kind === 'DATA_GRANT') {
+      const lent =
+        g.reach === 'TEAM_TREE'
+          ? from.flatMap((t) => [t, ...activeDescendants(org, t)])
+          : from;
+      for (const t of lent)
+        (g.reach === 'TEAM_CREATED' ? created : exact).add(t);
+      if (g.reach === 'TEAM_TREE')
+        for (const u of membersOf(org, lent))
+          if (u !== effective.userId) held.add(u);
+      continue;
+    }
+    if (
+      g.reach === 'OWN' ||
+      g.reach === 'TEAM_OWN' ||
+      g.reach === 'TEAM_CREATED'
+    )
+      own = true;
+    if (g.reach === 'TEAM_CREATED') for (const t of from) created.add(t);
+    if (g.reach === 'TEAM' || g.reach === 'TEAM_OWN')
+      for (const t of from) exact.add(t);
     if (g.reach === 'TEAM_TREE') {
       tree = true;
       for (const t of from) {
@@ -65,14 +93,24 @@ export function recordScope(
       }
     }
   }
+  const heldUserIds = held.size > 0 ? { heldUserIds: [...held] } : {};
   // Data access grants extend whatever the person may do with records at all: the granted team's records and its
   // members' records. They give nothing to someone with no grant for the permission, and they never bring the
   // unassigned records with them: those come only with a TEAM_TREE grant.
   const granted = new Set<string>();
-  if (grants.length > 0) {
-    for (const g of effective.dataGrants) if (operation === 'read' || g.level === 'WRITE') granted.add(g.teamId);
+  if (grants.length > 0 && !isLent(permission)) {
+    for (const g of effective.dataGrants)
+      if (operation === 'read' || g.level === 'WRITE') granted.add(g.teamId);
   }
-  if (!tree && granted.size === 0) return { all: false, own, exactTeamIds: [...exact], tree: null };
+  if (!tree && granted.size === 0)
+    return {
+      all: false,
+      own,
+      exactTeamIds: [...exact],
+      createdTeamIds: [...created],
+      ...heldUserIds,
+      tree: null,
+    };
 
   const teams = new Set([...treeTeams, ...granted]);
   const users = membersOf(org, teams);
@@ -81,12 +119,15 @@ export function recordScope(
     all: false,
     own,
     exactTeamIds: [...exact].filter((t) => !teams.has(t)),
+    createdTeamIds: [...created],
+    ...heldUserIds,
     tree: {
       teamIds: [...teams],
       userIds: [...users],
       // Unassigned records: only "as today" brings them, never for a ward officer, and (as today) only for someone
       // who reaches at least one team.
-      includeUnassigned: tree && teams.size > 0 && effective.wardTeamId === null,
+      includeUnassigned:
+        tree && teams.size > 0 && effective.wardTeamId === null,
     },
   };
 }
@@ -97,7 +138,9 @@ export function recordScope(
  */
 export function operationOf(permission: string): 'read' | 'write' {
   const action = permission.slice(0, permission.indexOf(':'));
-  return ['read', 'read_sensitive', 'export_full', 'download'].includes(action) ? 'read' : 'write';
+  return ['read', 'read_sensitive', 'export_full', 'download'].includes(action)
+    ? 'read'
+    : 'write';
 }
 
 /** The shape today's filters take (`DataScope` of UnitScopeService). */
@@ -116,10 +159,24 @@ export interface LegacyScope {
  * "unrestricted". Only a scope made of "as today" parts can be said this way: one that has OWN or TEAM parts answers
  * `undefined`, and the caller must use the precise scope instead of silently widening it.
  */
-export function toLegacyScope(effective: EffectivePermissions, read: RecordScope, write: RecordScope): LegacyScope | null | undefined {
+export function toLegacyScope(
+  effective: EffectivePermissions,
+  read: RecordScope,
+  write: RecordScope,
+): LegacyScope | null | undefined {
   if (read.all && write.all) return null;
   if (read.all || write.all) return undefined;
-  if (read.own || write.own || read.exactTeamIds.length || write.exactTeamIds.length) return undefined;
+  if (
+    read.own ||
+    write.own ||
+    read.exactTeamIds.length ||
+    write.exactTeamIds.length ||
+    read.createdTeamIds.length ||
+    write.createdTeamIds.length ||
+    read.heldUserIds ||
+    write.heldUserIds
+  )
+    return undefined;
   return {
     teamIds: read.tree?.teamIds ?? [],
     userIds: read.tree?.userIds ?? [effective.userId],

@@ -28,6 +28,8 @@ import {
   resourceByKey,
   resourceOfPermission,
   scopeSubjectOf,
+  reachIncludes,
+  type PermissionDepth,
   type PermissionResource,
 } from '../../prisma/permission-resources';
 
@@ -110,6 +112,10 @@ function everyRoutePair(): { pairs: Set<string>; classes: number } {
   }
   return { pairs, classes };
 }
+
+const DEPTHS_WITHOUT_CREATED = PERMISSION_DEPTHS.filter(
+  (depth) => depth !== 'TEAM_CREATED',
+);
 
 const seeded = SEED_PERMISSIONS.map((p) => `${p.action}:${p.subject}`);
 const catalogued = PERMISSION_RESOURCES.flatMap((r) =>
@@ -248,7 +254,9 @@ describe('the catalogue is well formed', () => {
 
   it('record resources can be granted at every depth; the others are all or nothing', () => {
     expect(allowedDepths('read:Petition')).toEqual(PERMISSION_DEPTHS);
-    expect(allowedDepths('edit:Document')).toEqual(PERMISSION_DEPTHS);
+    // Only a petition remembers the unit it was entered for.
+    expect(allowedDepths('edit:Document')).toEqual(DEPTHS_WITHOUT_CREATED);
+    expect(DEPTHS_WITHOUT_CREATED).toHaveLength(PERMISSION_DEPTHS.length - 1);
     expect(allowedDepths('write:User')).toEqual(['NONE', 'ALL']);
     expect(allowedDepths('made:Up')).toEqual(['NONE', 'ALL']);
   });
@@ -299,7 +307,7 @@ describe('the catalogue is well formed', () => {
       });
       expect(pairsOf(resource)).toHaveLength(9);
       for (const pair of pairsOf(resource))
-        expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
+        expect(allowedDepths(pair)).toEqual(DEPTHS_WITHOUT_CREATED);
     }
   });
 
@@ -310,7 +318,9 @@ describe('the catalogue is well formed', () => {
     expect(declared.length).toBeGreaterThan(0);
     for (const pair of declared) {
       expect(resourceOfPermission(pair)).toBeDefined();
-      expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
+      expect(allowedDepths(pair)).toEqual(
+        pair.endsWith(':Petition') ? PERMISSION_DEPTHS : DEPTHS_WITHOUT_CREATED,
+      );
     }
   });
 
@@ -318,7 +328,7 @@ describe('the catalogue is well formed', () => {
     const ward = resourceByKey('wardAssignments') as PermissionResource;
     expect(scopeSubjectOf(ward)).toBe('WardAssignment');
     for (const pair of pairsOf(ward))
-      expect(allowedDepths(pair)).toEqual(PERMISSION_DEPTHS);
+      expect(allowedDepths(pair)).toEqual(DEPTHS_WITHOUT_CREATED);
     expect(isSensitivePermission('matchSubjects:WardAssignment')).toBe(true);
     expect(isSensitivePermission('review:WardAssignment')).toBe(false);
   });
@@ -352,16 +362,38 @@ describe('the catalogue is well formed', () => {
   });
 
   it('depths are ordered from none to all', () => {
-    expect(PERMISSION_DEPTHS.map(depthRank)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(PERMISSION_DEPTHS.map(depthRank)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     // "Exactly the team + one's own" reaches all of OWN and of TEAM, and the whole team reaches all of it.
     expect([...PERMISSION_DEPTHS]).toEqual([
       'NONE',
       'OWN',
+      'TEAM_CREATED',
       'TEAM',
       'TEAM_OWN',
       'TEAM_TREE',
       'ALL',
     ]);
+  });
+
+  it('one depth lies within another by what it reaches, not by its rank', () => {
+    const within = (narrower: PermissionDepth) =>
+      PERMISSION_DEPTHS.filter((wider) => reachIncludes(wider, narrower));
+    expect(within('OWN')).toEqual([
+      'OWN',
+      'TEAM_CREATED',
+      'TEAM_OWN',
+      'TEAM_TREE',
+      'ALL',
+    ]);
+    expect(within('TEAM_CREATED')).toEqual([
+      'TEAM_CREATED',
+      'TEAM_OWN',
+      'TEAM_TREE',
+      'ALL',
+    ]);
+    expect(within('TEAM')).toEqual(['TEAM', 'TEAM_OWN', 'TEAM_TREE', 'ALL']);
+    expect(within('TEAM_OWN')).toEqual(['TEAM_OWN', 'TEAM_TREE', 'ALL']);
+    expect(within('ALL')).toEqual(['ALL']);
   });
 
   it('knows which grants need a reason', () => {

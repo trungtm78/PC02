@@ -55,7 +55,7 @@ describe('DocumentsController — delegation', () => {
     );
     expect(response.setHeader).toHaveBeenCalledWith(
       'Content-Disposition',
-      'attachment; filename="reviewed%20public.pdf"',
+      `attachment; filename="reviewed%20public.pdf"; filename*=UTF-8''reviewed%20public.pdf`,
     );
     expect(mockService.openDownload).toHaveBeenCalledWith(
       'doc',

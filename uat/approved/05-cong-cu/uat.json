@@ -1,0 +1,579 @@
+{
+  "feature": "don-vi-xu-ly/05-cong-cu",
+  "title": "Công cụ nạp đơn vị và tài khoản",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 13,
+  "test_cases": [
+    {
+      "tc_id": "DVX-05-01",
+      "title": "Chạy thử công cụ nạp đơn vị không ghi gì",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "L6",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-36",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-36",
+      "catches_bug": "Chạy thử vẫn ghi",
+      "coverage_ids": [
+        "AC-36"
+      ],
+      "ac": [
+        "AC-36"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO đã chạy migration, đã chạy công cụ tài khoản. ",
+      "test_data": "Lệnh không có cờ ghi thật.",
+      "steps": "1. Chạy thử, giữ màn hình lệnh.\n2. So toàn bộ bảng đơn thư trước và sau.",
+      "expected": "- In số đơn từng đơn vị, 20 dòng mẫu, danh sách tên không xác định, số người và số đơn thấy thêm hoặc mất.\n- Không dòng nào đổi.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L6",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-02",
+      "title": "Biến thể tên nối đúng, tên mơ hồ để lại, chạy lại không đổi",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-24",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-37",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-37",
+      "catches_bug": "Khớp một phần tên, giao nhầm đơn vị",
+      "coverage_ids": [
+        "AC-37"
+      ],
+      "ac": [
+        "AC-37"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO đã chạy migration, đã chạy công cụ tài khoản. ",
+      "test_data": "\"BCH Đội 4\", \"Tổ Công tác số 5\", \"Cơ sở 1 - PC02 Công an TP. HCM\", \"PC02 Cơ sở 2 (Vũng Tàu)\"; mơ hồ: \"Đội 3, Thanh Tra PC02 (…)\", \"Lưu đơn (tổ 2 Đội 1)\", \"Tổ hình sự khu vực 3\".",
+      "steps": "1. Chạy thật với số lượng vừa đọc.\n2. Xem đơn vị của từng tên.\n3. Chạy thật với số lượng sai.\n4. Chạy lại.",
+      "expected": "- Có mã lô, số dòng đổi bằng số chạy thử.\n- Bốn tên đầu nối đúng; ba tên mơ hồ không nối và có trong danh sách.\n- Bị từ chối, không ghi.\n- Đổi 0 dòng.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-24",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-03",
+      "title": "Hoàn tác lô nạp đơn vị",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "L6",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-38",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-38",
+      "catches_bug": "Hoàn tác đè thay đổi của người dùng",
+      "coverage_ids": [
+        "AC-38"
+      ],
+      "ac": [
+        "AC-38"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO đã chạy migration, đã chạy công cụ tài khoản. Vừa chạy thật; sau đó 1 đơn được đổi đơn vị xử lý bằng tay.",
+      "test_data": "Mã lô.",
+      "steps": "1. Hoàn tác theo mã lô.\n2. Hoàn tác lần nữa.",
+      "expected": "- Mọi đơn khác về đúng giá trị trước; đơn sửa tay được bỏ qua và nêu tên.\n- Báo lô đã hoàn tác, không đổi gì.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L6",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-04",
+      "title": "Đơn vị tạo của đơn cũ",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-39",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-39",
+      "catches_bug": "Gán tổ gốc làm đơn vị tạo, cả PC02 thấy đơn chưa phân",
+      "coverage_ids": [
+        "AC-39"
+      ],
+      "ac": [
+        "AC-39"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO ở lược đồ production.",
+      "test_data": "Đơn do người Tổ 2 – Đội 1 nhập; do người tổ gốc nhập; do người hai đơn vị nhập.",
+      "steps": "1. Chạy migration.\n2. Đọc đơn vị tạo của ba nhóm.",
+      "expected": "- Thành công.\n- Nhóm 1 là Tổ 2 – Đội 1; nhóm 2 và 3 để trống.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-05",
+      "title": "Đủ 68 tài khoản đúng tên; chạy lại không tạo thêm, không đổi mật khẩu",
+      "type": "DATA",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-18",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-40",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-40",
+      "catches_bug": "Chạy lại đặt lại mật khẩu đã gửi đi",
+      "coverage_ids": [
+        "AC-40"
+      ],
+      "ac": [
+        "AC-40"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO đã chạy migration, 34 tài khoản có sẵn.",
+      "test_data": "17 đơn vị.",
+      "steps": "1. Chạy thử, rồi chạy thật.\n2. Đếm và đọc tên.\n3. Chạy thật lần hai.",
+      "expected": "- Báo dùng lại 34, tạo mới 34.\n- Mỗi đơn vị 4 tài khoản, 1 cờ trưởng, tên \"Tổng hợp Đội 2 (1)\", \"… (Trưởng)\"; không có \"(TT)\".\n- Tạo 0, đổi mật khẩu 0; tệp lô trước còn nguyên.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-18",
+      "status": "chưa chạy",
+      "db_assert": {
+        "query": "SELECT count(*) FROM users WHERE username ~ '^(doi[2-6]|cs[12]|tct([1-9]|10))\\.(truong|canbo|canbo2|canbo3)$'",
+        "expect": {
+          "value": "68"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-05-06",
+      "title": "Đăng nhập được bằng mật khẩu trong Excel và bị buộc đổi",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-19",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-41",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-41",
+      "catches_bug": "Excel lệch với mật khẩu trong hệ thống",
+      "coverage_ids": [
+        "AC-41"
+      ],
+      "ac": [
+        "AC-41"
+      ],
+      "quality_rules": [
+        "QR-05"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Vừa cấp tài khoản.",
+      "test_data": "Mọi dòng của tệp tổng.",
+      "steps": "1. Đăng nhập từng dòng có mật khẩu qua máy chủ.\n2. Trên trình duyệt, đăng nhập 1 tài khoản mỗi loại (Đội, Cơ sở, Tổ), đổi mật khẩu.",
+      "expected": "- Mọi dòng có mật khẩu đăng nhập được; dòng \"Giữ mật khẩu đang dùng\" không có mật khẩu.\n- Bị đưa tới màn đổi mật khẩu; đổi xong vào hệ thống, mật khẩu cũ hết dùng được.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-19",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-07",
+      "title": "Tệp tổng và 17 tệp riêng",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "L7",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-42",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-42",
+      "catches_bug": "Tệp riêng lộ mật khẩu đơn vị khác",
+      "coverage_ids": [
+        "AC-42"
+      ],
+      "ac": [
+        "AC-42"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Vừa cấp tài khoản vào thư mục ngoài kho mã.",
+      "test_data": "18 tệp.",
+      "steps": "1. Mở tệp tổng và 17 tệp riêng.\n2. Chạy với thư mục nằm trong kho mã.",
+      "expected": "- Tệp tổng 68 dòng; mỗi tệp riêng 4 dòng, chỉ của đơn vị đó; đủ 6 cột.\n- Bị từ chối, CSDL không đổi.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L7",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-08",
+      "title": "Mật khẩu không lọt ra ngoài Excel",
+      "type": "RED",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-19",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-43",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-43",
+      "catches_bug": "Lô công cụ lưu mật khẩu dạng đọc được",
+      "coverage_ids": [
+        "AC-43"
+      ],
+      "ac": [
+        "AC-43"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Vừa cấp tài khoản, giữ màn hình lệnh.",
+      "test_data": "Mọi mật khẩu trong tệp tổng.",
+      "steps": "1. Tìm từng mật khẩu trong màn hình lệnh, nhật ký máy chủ, mọi bảng CSDL, cây kho mã.",
+      "expected": "- 0 lần xuất hiện.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-19",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-09",
+      "title": "Cờ điều phối tắt, khoá riêng của Tổ 10 còn",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "don-vi (tct10.canbo, Tổ công tác Số 10)",
+      "journey_ref": "BR-20",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-44",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-44",
+      "catches_bug": "Tài khoản cũ còn đọc mọi đơn",
+      "coverage_ids": [
+        "AC-44"
+      ],
+      "ac": [
+        "AC-44"
+      ],
+      "quality_rules": [
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t10a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO sau hai công cụ.",
+      "test_data": "doi4, doi5 (tài khoản cũ), t10a.",
+      "steps": "1. Đăng nhập tài khoản cũ doi4, đếm đơn.\n2. t10a mở đơn được giao, nhập kết quả.\n3. t10a thử tạo đơn.",
+      "expected": "- Chỉ thấy đơn của Đội 4.\n- Lưu được.\n- Không có nút; gọi thẳng 403.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-20",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-10",
+      "title": "Hoàn tác lô tài khoản",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "L7",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-45",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-45",
+      "catches_bug": "Không có đường lùi",
+      "coverage_ids": [
+        "AC-45"
+      ],
+      "ac": [
+        "AC-45"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO sau công cụ tài khoản, chưa nạp đơn vị.",
+      "test_data": "Mã lô.",
+      "steps": "1. Hoàn tác.\n2. Đọc lại.",
+      "expected": "- In cảnh báo về mật khẩu.\n- 34 tài khoản mới bị khoá; tên, cờ điều phối, mẫu quyền như trước.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "L7",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-11",
+      "title": "Thứ tự hai công cụ được máy ép",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-27",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-57",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-57",
+      "catches_bug": "Đơn vị sửa, xoá được hàng nghìn đơn vừa nối",
+      "coverage_ids": [
+        "AC-57"
+      ],
+      "ac": [
+        "AC-57"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO đã chạy migration.",
+      "test_data": "Hai công cụ.",
+      "steps": "1. Chạy thật công cụ nạp đơn vị trước.\n2. Chạy công cụ tài khoản, rồi nạp đơn vị, rồi hoàn tác công cụ tài khoản.",
+      "expected": "- Bị từ chối, nêu đơn vị chưa có mẫu mới.\n- Hoàn tác bị từ chối vì lô nạp đơn vị còn hiệu lực.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-27",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-12",
+      "title": "Mẫu mới chỉ đổi phần Đơn thư",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "BR-27",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-58",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-58",
+      "catches_bug": "Mất quyền Vụ việc, Vụ án",
+      "coverage_ids": [
+        "AC-58"
+      ],
+      "ac": [
+        "AC-58"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO có mẫu quyền như production sau 22/12.",
+      "test_data": "Quyền hiệu lực của mọi tài khoản 17 đơn vị.",
+      "steps": "1. Xuất quyền hiệu lực trước và sau công cụ tài khoản.\n2. So sánh.\n3. Sửa tay mẫu mới rồi chạy lại công cụ.",
+      "expected": "- 17/17 đơn vị mang mẫu mới.\n- Khác biệt chỉ nằm ở quyền Đơn thư; chỉnh sửa ngày 22/12 của quản trị ở phần khác còn nguyên.\n- Dừng, báo mẫu lệch, không gán.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-27",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-05-13",
+      "title": "Tài khoản bị khoá và tên trùng",
+      "type": "GREEN",
+      "platform": "cli",
+      "persona": "nguoi-van-hanh (dòng lệnh)",
+      "journey_ref": "mục 6",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-62",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-62",
+      "catches_bug": "Chiếm tài khoản của người khác",
+      "coverage_ids": [
+        "AC-62"
+      ],
+      "ac": [
+        "AC-62"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "vh",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "BẢN-SAO: khoá `cs1.canbo`; hoặc tạo người lạ tên `doi2.canbo2`.",
+      "test_data": "Hai tình huống, chạy riêng.",
+      "steps": "1. Chạy thật với tình huống 1.\n2. Chạy thật với tình huống 2.",
+      "expected": "- Liệt kê `cs1.canbo` đang khoá, không mở; Excel ghi chú.\n- Dừng, nêu `doi2.canbo2`, không đổi gì.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "mục 6",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

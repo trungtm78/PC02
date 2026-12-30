@@ -46,6 +46,9 @@ function fixture() {
     assertCaseWritable: jest.fn(),
     assertCaseReadable: jest.fn(),
     hasCapability: jest.fn().mockResolvedValue(true),
+    // Holds the document permissions; does not report on petitions.
+    hasEntityPermission: (_tx: unknown, _actor: string, subject: string) =>
+      Promise.resolve(subject !== 'Petition'),
   };
   const evidence = {
     authorizeAsset: jest.fn(),

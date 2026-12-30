@@ -1,0 +1,202 @@
+{
+  "feature": "don-vi-xu-ly/03-cot-thoi-diem",
+  "title": "Cột Thời điểm báo cáo",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 4,
+  "test_cases": [
+    {
+      "tc_id": "DVX-03-01",
+      "title": "Cột Thời điểm báo cáo đứng ngay sau cột kết quả, kể cả với người đã tuỳ chỉnh cột",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "doi-1 (cán bộ Tổ 2 – Đội 1)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-24",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-24",
+      "catches_bug": "Bố cục đã lưu che mất cột mới",
+      "coverage_ids": [
+        "AC-24"
+      ],
+      "ac": [
+        "AC-24"
+      ],
+      "quality_rules": [
+        "QR-30",
+        "QR-31"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "d1b",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. d1b đã lưu bố cục cột từ trước khi có cột mới.",
+      "test_data": "D-T7-3, D-T7.",
+      "steps": "1. Mở danh sách ở cửa sổ 1366 × 768.\n2. Ẩn cột mới rồi tải lại trang.",
+      "expected": "- Cột ngay sau \"Kết quả xử lý, giải quyết khác\", dạng dd/MM/yyyy HH:mm; đơn chưa báo cáo hiện \"—\".\n- Lựa chọn ẩn được giữ.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-30, QR-31.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-03-02",
+      "title": "Sắp xếp theo thời điểm báo cáo",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-25",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-25",
+      "catches_bug": "Giá trị trống nổi lên đầu",
+      "coverage_ids": [
+        "AC-25"
+      ],
+      "ac": [
+        "AC-25"
+      ],
+      "quality_rules": [
+        "QR-22"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Toàn bộ đơn mẫu.",
+      "steps": "1. Bấm tiêu đề cột hai lần.\n2. Tới trang cuối ở mỗi chiều.",
+      "expected": "- Đúng thứ tự tăng, rồi giảm.\n- Đơn chưa có thời điểm ở cuối trong cả hai chiều.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-22.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-03-03",
+      "title": "Tìm theo ngày báo cáo đúng ở sát nửa đêm",
+      "type": "BOUNDARY",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-26",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-26",
+      "catches_bug": "Lọc theo giờ UTC, lệch 7 giờ",
+      "coverage_ids": [
+        "AC-26"
+      ],
+      "ac": [
+        "AC-26"
+      ],
+      "quality_rules": [
+        "QR-34"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Báo cáo lúc 31/12/2026 23:59, 01/01/2027 00:30, 01/01/2027 23:59.",
+      "steps": "1. Tìm khoảng 01/01/2027 đến 01/01/2027.\n2. Tìm 31/12/2026.",
+      "expected": "- Đúng 2 đơn có giờ 00:30 và 23:59 ngày 01/01.\n- Đúng 1 đơn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-34.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-03-04",
+      "title": "Excel danh sách có cột mới, giá trị trùng màn hình",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "don-vi (tct7.canbo, Tổ công tác Số 7)",
+      "journey_ref": "S-01",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-27",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-27",
+      "catches_bug": "Xuất thiếu cột hoặc lệch giờ",
+      "coverage_ids": [
+        "AC-27"
+      ],
+      "ac": [
+        "AC-27"
+      ],
+      "quality_rules": [
+        "QR-06"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "t7a",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Danh sách của t7a.",
+      "steps": "1. Xuất Excel danh sách.\n2. So 10 dòng với màn hình.",
+      "expected": "- Cột \"Thời điểm báo cáo\" ngay sau cột kết quả.\n- Giá trị trùng; số dòng bằng tổng trên màn hình.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-06.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-01",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

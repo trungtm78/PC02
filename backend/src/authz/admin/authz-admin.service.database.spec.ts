@@ -107,11 +107,11 @@ run('AuthzAdminService on PostgreSQL', () => {
   describe('templates', () => {
     it('is created with its entries, recorded with what it replaced (nothing), and audited by reference only', async () => {
       audit.log.mockClear();
-      const created = await controller.createTemplate({ name: `${tag} Cán bộ`, entries: { 'read:Case': 'TEAM', 'edit:Case': 'OWN' } }, actor(), req);
+      const created = await controller.createTemplate({ name: `${tag} Cán bộ`, entries: { 'read:Case': 'TEAM_OWN', 'edit:Case': 'OWN' } }, actor(), req);
       expect(created).toMatchObject({ changed: true, items: [{ type: 'template', id: created.id }] });
 
       expect(await controller.getTemplate(created.id)).toMatchObject({
-        name: `${tag} Cán bộ`, status: 'ACTIVE', revision: 1, entries: { 'read:Case': 'TEAM', 'edit:Case': 'OWN' },
+        name: `${tag} Cán bộ`, status: 'ACTIVE', revision: 1, entries: { 'read:Case': 'TEAM_OWN', 'edit:Case': 'OWN' },
       });
       const set = await db.permissionChangeSet.findUniqueOrThrow({ where: { id: created.changeSetId! } });
       expect(set).toMatchObject({ kind: 'TEMPLATE_CREATED', actorId: id.admin });

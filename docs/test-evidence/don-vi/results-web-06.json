@@ -1,0 +1,253 @@
+{
+ "at": "2026-12-30T19:33:04.475Z",
+ "count": {
+  "PASS": 6
+ },
+ "results": [
+  {
+   "id": "DVX-06-01",
+   "status": "PASS",
+   "seen": "four cells, none marked required | QR-31 layout ward form=ok | empty cells: draft saves | draft with chief saves | values still there | submitted=SUBMITTED | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "four cells, none marked required",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout ward form",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "empty cells: draft saves",
+     "ok": true
+    },
+    {
+     "what": "draft with chief saves",
+     "ok": true
+    },
+    {
+     "what": "values still there",
+     "ok": true
+    },
+    {
+     "what": "submitted",
+     "ok": true,
+     "seen": "SUBMITTED"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-02",
+   "status": "PASS",
+   "seen": "accepted 0903.123.456=200 | accepted 028 3838 1234=200 | accepted +84903123456=200 | accepted 12345678=200 | accepted 123456789012345=200 | refused abc next to the cell, text kept=SĐT không hợp lệ: 8 đến 15 chữ số, có thể có \"+\" ở đầu, dấu cách, chấm, gạch. | server 400 for abc=400 BAD_REQUEST | refused 1234567 next to the cell, text kept=SĐT không hợp lệ: 8 đến 15 chữ số, có thể có \"+\" ở đầu, dấu cách, chấm, gạch. | server 400 for 1234567=400 BAD_REQUEST | refused 1234567890123456 next to the cell, text kept=SĐT không hợp lệ: 8 đến 15 chữ số, có thể có \"+\" ở đầu, dấu cách, chấm, gạch. | server 400 for 1234567890123456=400 BAD_REQUEST | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "accepted 0903.123.456",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "accepted 028 3838 1234",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "accepted +84903123456",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "accepted 12345678",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "accepted 123456789012345",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "refused abc next to the cell, text kept",
+     "ok": true,
+     "seen": "SĐT không hợp lệ: 8 đến 15 chữ số, có thể có \"+\" ở đầu, dấu cách, chấm, gạch."
+    },
+    {
+     "what": "server 400 for abc",
+     "ok": true,
+     "seen": "400 BAD_REQUEST"
+    },
+    {
+     "what": "refused 1234567 next to the cell, text kept",
+     "ok": true,
+     "seen": "SĐT không hợp lệ: 8 đến 15 chữ số, có thể có \"+\" ở đầu, dấu cách, chấm, gạch."
+    },
+    {
+     "what": "server 400 for 1234567",
+     "ok": true,
+     "seen": "400 BAD_REQUEST"
+    },
+    {
+     "what": "refused 1234567890123456 next to the cell, text kept",
+     "ok": true,
+     "seen": "SĐT không hợp lệ: 8 đến 15 chữ số, có thể có \"+\" ở đầu, dấu cách, chấm, gạch."
+    },
+    {
+     "what": "server 400 for 1234567890123456",
+     "ok": true,
+     "seen": "400 BAD_REQUEST"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-03",
+   "status": "PASS",
+   "seen": "dialog prefilled | QR-31 layout contacts dialog=ok | QR-03 save disabled while saving | detail shows the new values | line says who, when, which=Liên hệ cập nhật bởi UATDV ph lúc 02:32:25 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công | PC02 saves the chief phone | ward clears a cell | another ward 403=404 WARD_ASSIGNMENT_NOT_FOUND | decision, slip, due date, status unchanged | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "dialog prefilled",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout contacts dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "QR-03 save disabled while saving",
+     "ok": true
+    },
+    {
+     "what": "detail shows the new values",
+     "ok": true
+    },
+    {
+     "what": "line says who, when, which",
+     "ok": true,
+     "seen": "Liên hệ cập nhật bởi UATDV ph lúc 02:32:25 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công"
+    },
+    {
+     "what": "PC02 saves the chief phone",
+     "ok": true
+    },
+    {
+     "what": "ward clears a cell",
+     "ok": true
+    },
+    {
+     "what": "another ward 403",
+     "ok": true,
+     "seen": "404 WARD_ASSIGNMENT_NOT_FOUND"
+    },
+    {
+     "what": "decision, slip, due date, status unchanged",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-04",
+   "status": "PASS",
+   "seen": "button disabled with reason and way out=Liên hệ của phường/xã Cập nhật liên hệ Hồ sơ đang chờ PC02 duyệt nên chưa cập nhật liên hệ được. Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT Chưa có ĐTV được phường phân công Họ tên Chưa có SĐT Chưa có | QR-31 layout submitted=ok | server refuses, value unchanged=409 WARD_CONTACTS_SUBMITTED | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "button disabled with reason and way out",
+     "ok": true,
+     "seen": "Liên hệ của phường/xã Cập nhật liên hệ Hồ sơ đang chờ PC02 duyệt nên chưa cập nhật liên hệ được. Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT Chưa có ĐTV được phường phân công Họ tên Chưa có SĐT Chưa có"
+    },
+    {
+     "what": "QR-31 layout submitted",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "server refuses, value unchanged",
+     "ok": true,
+     "seen": "409 WARD_CONTACTS_SUBMITTED"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-05",
+   "status": "PASS",
+   "seen": "\"Xuất Excel (đang xem)\" holds the visible columns only; checked in \"mọi trường\"; Excel columns: STT | Mã | Ngày trình | Đơn vị | Loại hồ sơ | Phân công | Tội danh | Trích yếu | Tình trạng | Lần trình | Hạn báo kết quả | Nơi xảy ra | Cán bộ nhập | Trưởng/Phó Công an phường | SĐT Trưởng/Phó Công an phường | ĐTV được phường phân công | SĐT ĐTV được phường phân công; four values with labels=Liên hệ của phường/xã Cập nhật liên hệ Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT 0903123456 ĐTV được phường phân công Họ tên Phạm Thị Giải Quyết  | phones are call links=tel:0903123456,tel:02838381234 | QR-31 layout approved detail, long name=ok | changed contact cell is in the difference between the two submissions=Đã sửa 1 ô Trước Sau Trưởng/Phó Công an phường Lê Văn Trưởng UATDV Người Mới UATDV | Excel row has the four values, leading zero kept=row found; 0 values missing | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "four values with labels",
+     "ok": true,
+     "seen": "Liên hệ của phường/xã Cập nhật liên hệ Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT 0903123456 ĐTV được phường phân công Họ tên Phạm Thị Giải Quyết "
+    },
+    {
+     "what": "phones are call links",
+     "ok": true,
+     "seen": "tel:0903123456,tel:02838381234"
+    },
+    {
+     "what": "QR-31 layout approved detail, long name",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "changed contact cell is in the difference between the two submissions",
+     "ok": true,
+     "seen": "Đã sửa 1 ô Trước Sau Trưởng/Phó Công an phường Lê Văn Trưởng UATDV Người Mới UATDV"
+    },
+    {
+     "what": "Excel row has the four values, leading zero kept",
+     "ok": true,
+     "seen": "row found; 0 values missing"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-06-06",
+   "status": "PASS",
+   "seen": "second is told, offered a reload=Hồ sơ vừa được người khác thay đổi sau khi anh/chị mở. Tải lại để xem bản mới nhất rồi thao tác lại. Tải lại | typing kept | after reload: typing kept, the other value shown | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "second is told, offered a reload",
+     "ok": true,
+     "seen": "Hồ sơ vừa được người khác thay đổi sau khi anh/chị mở. Tải lại để xem bản mới nhất rồi thao tác lại. Tải lại"
+    },
+    {
+     "what": "typing kept",
+     "ok": true
+    },
+    {
+     "what": "after reload: typing kept, the other value shown",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

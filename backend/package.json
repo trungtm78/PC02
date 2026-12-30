@@ -24,6 +24,8 @@
     "gen:processing-codes": "ts-node --transpile-only scripts/gen-processing-codes.ts",
     "proc:apply-flows": "ts-node --transpile-only src/processing-flow/cli/apply-flows-to-open-records.ts",
     "authz:so-do-pc02": "ts-node --transpile-only src/authz/cli/ap-so-do-pc02.ts",
+    "don-vi:tai-khoan": "ts-node --transpile-only src/authz/cli/cap-tai-khoan-don-vi.ts",
+    "don-vi:nap-don-thu": "ts-node --transpile-only src/petitions/cli/nap-don-vi-xu-ly-don-thu.ts",
     "stay:nap-so": "ts-node --transpile-only src/stay-register/cli/nap-so-tu-ho-so.ts",
     "gen:catalog": "node scripts/generate-catalog.cjs",
     "gen:dr-engine": "node scripts/gen-dr-engine.cjs",

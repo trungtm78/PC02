@@ -15,7 +15,10 @@ import {
   mutationHash,
 } from '../cases/governance/case-governance.contract';
 import { normalizeCanonicalCaseWrite } from '../cases/case-canonical-fields';
-import { assertSourceInScope } from '../common/utils/scope-filter.util';
+import {
+  assertSourceInScope,
+  teamInScope,
+} from '../common/utils/scope-filter.util';
 import type { DataScope } from '../auth/services/unit-scope.service';
 
 type Tx = Prisma.TransactionClient;
@@ -25,6 +28,10 @@ export interface SourceCreationCommand {
   expectedUpdatedAt?: string;
   requestKey?: string;
   payload: Record<string, unknown>;
+}
+interface CaseParent {
+  assignedTeamId: string | null;
+  investigatorId: string | null;
 }
 export interface SourceCreationContext {
   enabled: boolean;
@@ -40,6 +47,38 @@ export class CaseSourceCreationService {
     private readonly core: CaseGovernanceService,
     private readonly fields: CaseFieldSchemaService,
   ) {}
+
+  /**
+   * Where the new case goes: with the team and the person of its source, when this actor may create a case there.
+   * Refused, a petition still belongs to the unit it was entered for (SPEC BR-06, AC-08: a copied petition has no
+   * team, and one may have been assigned to another unit since): an actor who may put cases in that unit creates it
+   * there, with no investigator. Everybody who could already create it gets what they got before.
+   */
+  private async creationParent(
+    tx: Tx,
+    actorId: string,
+    sourceParent: CaseParent,
+    createdTeamId: string | null,
+    scope: DataScope | null,
+  ): Promise<CaseParent> {
+    try {
+      await this.core.assertCaseCreation(tx, { actorId }, sourceParent);
+      return sourceParent;
+    } catch (error) {
+      if (
+        !(error instanceof ForbiddenException) ||
+        !createdTeamId ||
+        !teamInScope(createdTeamId, scope, 'write', 'Case')
+      )
+        throw error;
+    }
+    const own: CaseParent = {
+      assignedTeamId: createdTeamId,
+      investigatorId: null,
+    };
+    await this.core.assertCaseCreation(tx, { actorId }, own);
+    return own;
+  }
 
   async execute(
     input: SourceCreationCommand,
@@ -111,7 +150,7 @@ export class CaseSourceCreationService {
           if (!source)
             throw new NotFoundException('Current source record not found');
           const scope = await this.core.currentActorScope(tx, actor);
-          const parent = {
+          const sourceParent: CaseParent = {
             assignedTeamId: source.assignedTeamId,
             investigatorId:
               input.kind === 'Incident'
@@ -120,17 +159,24 @@ export class CaseSourceCreationService {
           };
           assertSourceInScope(
             input.kind === 'Incident'
-              ? { kind: 'Incident', assignedTeamId: source.assignedTeamId, investigatorId: (source as Incident).investigatorId }
-              : {
-                  kind: 'Petition',
+              ? {
+                  kind: 'Incident',
                   assignedTeamId: source.assignedTeamId,
-                  assignedToId: (source as Petition).assignedToId,
-                  enteredById: (source as Petition).enteredById,
-                },
+                  investigatorId: (source as Incident).investigatorId,
+                }
+              : { ...(source as Petition), kind: 'Petition' },
             scope,
             'write',
           );
-          await this.core.assertCaseCreation(tx, actor, parent);
+          const parent = await this.creationParent(
+            tx,
+            actorId,
+            sourceParent,
+            input.kind === 'Petition'
+              ? (source as Petition).createdTeamId
+              : null,
+            scope,
+          );
           const enabled = !!(
             await tx.featureFlag.findUnique({
               where: { key: 'CASE_GOVERNANCE_V1' },

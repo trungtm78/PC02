@@ -29,6 +29,16 @@ function don(i: number, ten: string, over: Record<string, unknown> = {}) {
   };
 }
 
+/** Read when the team holds the petition, processes it or entered it; unassigned ones as today (not enforced). */
+const SCOPE_OF_TEAM_A = {
+  OR: [
+    { assignedTeamId: { in: ['to-a'] } },
+    { processingTeamId: { in: ['to-a'] } },
+    { createdTeamId: { in: ['to-a'] } },
+    { assignedTeamId: null },
+  ],
+};
+
 describe('goiYDonTheoTen', () => {
   const groupBy = jest.fn();
   const findMany = jest.fn();
@@ -195,7 +205,7 @@ describe('goiYDonTheoTen', () => {
     expect(groupBy.mock.calls[0][0].where).toEqual({
       deletedAt: null,
       senderNameBd: { contains: 'tran' },
-      AND: [{ OR: [{ assignedTeamId: { in: ['to-a'] } }, { assignedTeamId: null }] }],
+      AND: [SCOPE_OF_TEAM_A],
     });
   });
 
@@ -205,7 +215,7 @@ describe('goiYDonTheoTen', () => {
       expect(a.where).toEqual({
         deletedAt: null,
         senderName: expect.any(String),
-        AND: [{ OR: [{ assignedTeamId: { in: ['to-a'] } }, { assignedTeamId: null }] }],
+        AND: [SCOPE_OF_TEAM_A],
       });
     }
   });

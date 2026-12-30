@@ -7,6 +7,7 @@ import {
 import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { ngayVietDonHienThi } from '../common/utils/ngay-viet-don.util';
 import { LOAI_DON_LABEL_BE } from './petitions.constants';
+import { gioPhutVN, phanNgayVN } from '../common/utils/thoi-gian-vn.util';
 import type { DongDanhSachDonThu } from './petitions.service';
 
 /**
@@ -19,6 +20,14 @@ export function chuoiMetadata(metadata: unknown, key: string): string {
   }
   const v = (metadata as Record<string, unknown>)[key];
   return typeof v === 'string' ? v : '';
+}
+
+/** An instant as the list shows it: `dd/MM/yyyy HH:mm`, Vietnam time, and a dash for a result whose time is unknown (SPEC BR-14). */
+export function reportedAtText(at: Date | null | undefined): string {
+  const day = at ? phanNgayVN(at) : null;
+  if (!at || !day) return '—';
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(day.ngay)}/${two(day.thang)}/${day.nam} ${gioPhutVN(at)}`;
 }
 
 /**
@@ -76,6 +85,13 @@ export const KHAI_COT_XUAT_DON_THU: readonly KhaiCotXuat<DongDanhSachDonThu>[] =
       tieuDe: 'Kết quả xử lý, giải quyết khác',
       rong: 28,
       doc: (d) => d.ketQuaXuLyKhac ?? '',
+    },
+    {
+      key: 'ketQuaBaoCaoLuc',
+      tieuDe: 'Thời điểm báo cáo',
+      rong: 18,
+      // No result yet: an empty cell, as every empty cell of the file.
+      doc: (d) => (d.ketQuaXuLyKhac ? reportedAtText(d.ketQuaBaoCaoLuc) : ''),
     },
     {
       key: 'enteredBy',

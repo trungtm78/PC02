@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import UserManagementPage from '../UserManagementPage';
 import { permissions as L } from '@/locales/permissions.vi';
@@ -7,9 +7,9 @@ import { permissions as L } from '@/locales/permissions.vi';
 vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
-const held = vi.hoisted(() => ({ value: null as string[] | null }));
+const held = vi.hoisted(() => ({ value: null as string[] | null, mayWriteUsers: true }));
 vi.mock('@/hooks/usePermission', () => ({
-  usePermission: () => ({ canEdit: () => true, canDelete: () => true, canDispatch: true, permissions: held.value }),
+  usePermission: () => ({ canEdit: () => held.mayWriteUsers, canDelete: () => true, canDispatch: true, permissions: held.value }),
 }));
 
 import { api } from '@/lib/api';
@@ -53,5 +53,45 @@ describe('UserManagementPage: link to a person\'s effective permissions', () => 
     renderPage();
     await screen.findByText('@an.nguyen');
     expect(screen.queryByTestId('btn-effective-permissions-u1')).toBeNull();
+  });
+});
+
+describe('UserManagementPage: "Quyền dữ liệu"', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    held.value = ['read:User', 'write:User'];
+    held.mayWriteUsers = true;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/admin/users') return Promise.resolve({ data: { data: [USER], total: 1 } });
+      if (url === '/admin/users/u1/data-access')
+        return Promise.resolve({
+          data: {
+            user: { id: 'u1', name: 'Nguyễn Văn An', isAdmin: false },
+            ownUnits: [],
+            units: [{ id: 't4', name: 'Đội 4', view: false, update: false }],
+            version: 'v1',
+          },
+        });
+      return Promise.resolve({ data: [] });
+    });
+  });
+
+  it('opens the dialog of that person and says what was saved', async () => {
+    vi.mocked(api.put).mockResolvedValue({ data: {} });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Quyền dữ liệu của Nguyễn Văn An' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Xem Đội 4' }));
+    fireEvent.click(screen.getByTestId('data-access-save'));
+    expect(await screen.findByTestId('data-access-saved')).toHaveTextContent(
+      'Đã lưu quyền dữ liệu của Nguyễn Văn An: xem 1, cập nhật 0 đơn vị',
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('is not offered to who may not write users', async () => {
+    held.mayWriteUsers = false;
+    renderPage();
+    await screen.findByText('@an.nguyen');
+    expect(screen.queryByTestId('btn-data-access-u1')).toBeNull();
   });
 });

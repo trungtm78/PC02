@@ -10,6 +10,9 @@ export interface PetitionCreateCtx {
   computedDeadline?: Date | null;
   deadlineRuleVersionId?: string | null;
   effectiveAssignedTeamId?: string;
+  /** Decided by the server: the unit of the author, and the unit named by "Đơn vị xử lý" (SPEC BR-01, BR-02). */
+  createdTeamId?: string | null;
+  processingTeamId?: string | null;
 }
 
 function toDate(v?: string | null): Date | undefined {
@@ -50,6 +53,8 @@ export function buildPetitionCreateData(
     ...(ctx.effectiveAssignedTeamId !== undefined && {
       assignedTeamId: ctx.effectiveAssignedTeamId,
     }),
+    createdTeamId: ctx.createdTeamId ?? null,
+    processingTeamId: ctx.processingTeamId ?? null,
     notes: dto.notes,
     status: dto.status ?? PetitionStatus.MOI_TIEP_NHAN,
     // Đơn thư có thể được TẠO thẳng ở trạng thái kết thúc (biểu mẫu cho chọn). Coi đó là
@@ -106,7 +111,6 @@ export function buildPetitionCreateData(
     ngayGiaoDonViGiaiQuyet: toDate(dto.ngayGiaoDonViGiaiQuyet),
     laCongNgheCao: dto.laCongNgheCao ?? false,
     lanhDaoToTung: dto.lanhDaoToTung,
-    ketQuaXuLyKhac: dto.ketQuaXuLyKhac,
     // Field-parity bổ sung tab "Thông tin" form cũ /doi-1/Them (2026-06-26).
     // Cột "Ngày đề xuất" trên danh sách hiện trường này, và bộ lọc theo kỳ cũng lọc nó.
     // Cán bộ không điền thì rơi về ngày tiếp nhận — bỏ trống là hồ sơ biến mất khỏi mọi

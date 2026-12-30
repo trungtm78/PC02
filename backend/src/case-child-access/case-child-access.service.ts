@@ -14,7 +14,11 @@ import {
   NativeFieldPolicy,
   redactCaseFieldPolicies,
 } from '../cases/governance/case-native-field-policy';
-import { assertSourceInScope } from '../common/utils/scope-filter.util';
+import { PETITION_SCOPE_SELECT } from '../common/utils/precise-scope';
+import {
+  assertSourceInScope,
+  recordInActionScope,
+} from '../common/utils/scope-filter.util';
 
 type Tx = Prisma.TransactionClient;
 @Injectable()
@@ -206,9 +210,8 @@ export class CaseChildAccessService {
               where: { id },
               select: {
                 linkedCaseId: true,
-                assignedTeamId: true,
                 assignedToId: true,
-                enteredById: true,
+                ...PETITION_SCOPE_SELECT,
               },
             });
       const cases = await current.case.findMany({
@@ -231,18 +234,40 @@ export class CaseChildAccessService {
         async (scoped, parents) => {
           if (!source)
             throw new NotFoundException('Current source record not found');
-          assertSourceInScope(
-            'investigatorId' in source
-              ? { kind: 'Incident', assignedTeamId: source.assignedTeamId, investigatorId: source.investigatorId }
-              : {
-                  kind: 'Petition',
-                  assignedTeamId: source.assignedTeamId,
-                  assignedToId: source.assignedToId,
-                  enteredById: source.enteredById,
-                },
-            await this.scope(actorId, scoped),
-            'write',
-          );
+          const scope = await this.scope(actorId, scoped);
+          // Enforced, deleting reaches as far as the permission to delete; anything else as far as editing.
+          const own = { assignedTeamId: source.assignedTeamId };
+          if (scope?.precise && action === 'delete') {
+            const deletes =
+              'investigatorId' in source
+                ? recordInActionScope(
+                    { ...own, ownerId: source.investigatorId },
+                    scope,
+                    'Incident',
+                    'delete',
+                  )
+                : recordInActionScope(
+                    { ...source, ownerId: source.enteredById },
+                    scope,
+                    'Petition',
+                    'delete',
+                  );
+            if (!deletes)
+              throw new ForbiddenException(
+                'Bạn không có quyền chỉnh sửa bản ghi này',
+              );
+          } else
+            assertSourceInScope(
+              'investigatorId' in source
+                ? {
+                    kind: 'Incident',
+                    assignedTeamId: source.assignedTeamId,
+                    investigatorId: source.investigatorId,
+                  }
+                : { kind: 'Petition', ...source },
+              scope,
+              'write',
+            );
           for (const parent of parents) {
             if (
               parent.governanceRevision > 0 ||

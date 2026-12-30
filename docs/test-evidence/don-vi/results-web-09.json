@@ -1,0 +1,297 @@
+{
+ "at": "2026-12-30T19:58:21.786Z",
+ "count": {
+  "PASS": 4,
+  "FAIL": 1
+ },
+ "results": [
+  {
+   "id": "DVX-09-01",
+   "status": "PASS",
+   "seen": "menu offers no administration=Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆP VỤ CHÍNH Tổng hợp Quản lý vụ án Danh sách vụ án 17 Tiếp nhận và công việc vụ án Khởi tố vụ án mới Vụ án theo  | Đơn thư reached from the menu | QR-31 layout unit list=ok | the two petitions of the run for unit 7 | form locked with the explanation | popup of this petition | report 1 saved with the time=Đã lưu kết quả lúc 02:48 | file shows at once with its name | QR-31 layout popup with file=ok | asked before losing the text | discarded: still 3 entries=3 | newest on top, old lines without edit | search offers \"Thời điểm báo cáo\" | finds the petition reported today, not the one reported earlier=1,0 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "menu offers no administration",
+     "ok": true,
+     "seen": "Thu gọn Mở rộng YÊU THÍCH Bảng điều khiển Danh sách vụ án TỔNG QUAN Bảng điều khiển NGHIỆP VỤ CHÍNH Tổng hợp Quản lý vụ án Danh sách vụ án 17 Tiếp nhận và công việc vụ án Khởi tố vụ án mới Vụ án theo "
+    },
+    {
+     "what": "Đơn thư reached from the menu",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout unit list",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "the two petitions of the run for unit 7",
+     "ok": true
+    },
+    {
+     "what": "form locked with the explanation",
+     "ok": true
+    },
+    {
+     "what": "popup of this petition",
+     "ok": true
+    },
+    {
+     "what": "report 1 saved with the time",
+     "ok": true,
+     "seen": "Đã lưu kết quả lúc 02:48"
+    },
+    {
+     "what": "file shows at once with its name",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout popup with file",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "asked before losing the text",
+     "ok": true
+    },
+    {
+     "what": "discarded: still 3 entries",
+     "ok": true,
+     "seen": "3"
+    },
+    {
+     "what": "newest on top, old lines without edit",
+     "ok": true
+    },
+    {
+     "what": "search offers \"Thời điểm báo cáo\"",
+     "ok": true
+    },
+    {
+     "what": "finds the petition reported today, not the one reported earlier",
+     "ok": true,
+     "seen": "1,0"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-09-02",
+   "status": "PASS",
+   "seen": "d1b (the persona) can load the unit list of \"Đơn vị xử lý\"=200 | consequence sentence names the unit=Tổ công tác Số 7 sẽ thấy đơn này | QR-31 layout create form=ok | saved and back on the list= | petition stored | row has content and report time | history says who and which unit=31/12/2026 02:56 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7 Báo cáo của Tổ 7 cho Đội 1 UATDV | saved after the unit change= | search and sort kept (QR-24)=?petitions_q=3a2eb431&petitions_sort=ketQuaBaoCaoLuc&petitions_dir=desc / ?petitions_q=3a2eb431&petitions_sort=ketQuaBaoCaoLuc&petitions_dir=desc | d1b still sees it, unit 8 | Excel time column correct=31/12/2026 02:56 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "d1b (the persona) can load the unit list of \"Đơn vị xử lý\"",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "consequence sentence names the unit",
+     "ok": true,
+     "seen": "Tổ công tác Số 7 sẽ thấy đơn này"
+    },
+    {
+     "what": "QR-31 layout create form",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "saved and back on the list",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "petition stored",
+     "ok": true
+    },
+    {
+     "what": "row has content and report time",
+     "ok": true
+    },
+    {
+     "what": "history says who and which unit",
+     "ok": true,
+     "seen": "31/12/2026 02:56 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7 Báo cáo của Tổ 7 cho Đội 1 UATDV"
+    },
+    {
+     "what": "saved after the unit change",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "search and sort kept (QR-24)",
+     "ok": true,
+     "seen": "?petitions_q=3a2eb431&petitions_sort=ketQuaBaoCaoLuc&petitions_dir=desc / ?petitions_q=3a2eb431&petitions_sort=ketQuaBaoCaoLuc&petitions_dir=desc"
+    },
+    {
+     "what": "d1b still sees it, unit 8",
+     "ok": true
+    },
+    {
+     "what": "Excel time column correct",
+     "ok": true,
+     "seen": "31/12/2026 02:56"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-09-03",
+   "status": "FAIL",
+   "seen": "NOT MET: QR-30 the time shown is Vietnam time=09:57:41, 420 minutes from now",
+   "checks": [
+    {
+     "what": "user management reached from the menu",
+     "ok": true
+    },
+    {
+     "what": "own unit Đội 3 shown and not offered",
+     "ok": true,
+     "seen": "Đơn vị đang thuộc về: Đội 3 (TT)"
+    },
+    {
+     "what": "toast names the numbers",
+     "ok": true,
+     "seen": "Đã lưu quyền dữ liệu của UATDV cp: xem 26, cập nhật 1 đơn vị"
+    },
+    {
+     "what": "cp sees the Đội 4 petition and may report",
+     "ok": true
+    },
+    {
+     "what": "report button gone",
+     "ok": true
+    },
+    {
+     "what": "two audit rows stored",
+     "ok": true,
+     "seen": "2"
+    },
+    {
+     "what": "log screen shows the row with who did it and the person granted",
+     "ok": true,
+     "seen": "Chi tiết 09:57:41 31/12/2026 ql UATDV Đặt quyền dữ liệu của người dùng Đặt quyền dữ liệu của người dùng uatdv-u-cp Người dùng ::ffff:127.0.0.1"
+    },
+    {
+     "what": "QR-32 the action is named in Vietnamese",
+     "ok": true,
+     "seen": "Chi tiết 09:57:41 31/12/2026 ql UATDV Đặt quyền dữ liệu của người dùng Đặt quyền dữ liệu của người dùng uatdv-u-cp Người dùng ::ffff:127.0.0.1"
+    },
+    {
+     "what": "QR-30 the time shown is Vietnam time",
+     "ok": false,
+     "seen": "09:57:41, 420 minutes from now"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-09-04",
+   "status": "PASS",
+   "seen": "draft intact after signing in again | status submitted (badge \"Chờ duyệt\")=Chờ duyệt | reviewer sees chief and phone | approved=Đã duyệt | new value, who changed it, still approved=Liên hệ cập nhật bởi UATDV ph lúc 02:58:19 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công | number is a call link | QR-31 layout approved request=ok | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "draft intact after signing in again",
+     "ok": true
+    },
+    {
+     "what": "status submitted (badge \"Chờ duyệt\")",
+     "ok": true,
+     "seen": "Chờ duyệt"
+    },
+    {
+     "what": "reviewer sees chief and phone",
+     "ok": true
+    },
+    {
+     "what": "approved",
+     "ok": true,
+     "seen": "Đã duyệt"
+    },
+    {
+     "what": "new value, who changed it, still approved",
+     "ok": true,
+     "seen": "Liên hệ cập nhật bởi UATDV ph lúc 02:58:19 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công"
+    },
+    {
+     "what": "number is a call link",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout approved request",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-09-05",
+   "status": "PASS",
+   "seen": "created J5a= | created J5b= | new petitions in the list | edit saved= | result and time at once | confirmation names the petition=Xác nhận xóa Bạn có chắc muốn xóa 2027-1014? Hành động này không thể hoàn tác. Hủy Xóa | left the list | petition given by Đội 1: read-only with \"Nhập kết quả\" | d4a has \"Sửa\" on the first petition | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "created J5a",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "created J5b",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "new petitions in the list",
+     "ok": true
+    },
+    {
+     "what": "edit saved",
+     "ok": true,
+     "seen": ""
+    },
+    {
+     "what": "result and time at once",
+     "ok": true
+    },
+    {
+     "what": "confirmation names the petition",
+     "ok": true,
+     "seen": "Xác nhận xóa Bạn có chắc muốn xóa 2027-1014? Hành động này không thể hoàn tác. Hủy Xóa"
+    },
+    {
+     "what": "left the list",
+     "ok": true
+    },
+    {
+     "what": "petition given by Đội 1: read-only with \"Nhập kết quả\"",
+     "ok": true
+    },
+    {
+     "what": "d4a has \"Sửa\" on the first petition",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

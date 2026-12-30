@@ -72,6 +72,14 @@ export const KHAI_TIM_KIEM_DON_THU: KhaiThucThe = {
       kieu: 'chu',
       cot: 'ketQuaXuLyKhac',
     },
+    // An INSTANT, like `createdAt` and unlike the day-only columns: the date kind compares `[00:00, 24:00)` Vietnam
+    // time, so a report of 00:30 or 23:59 is found on its Vietnam day (SPEC AC-26).
+    {
+      key: 'ketQuaBaoCaoLuc',
+      nhan: 'Thời điểm báo cáo',
+      kieu: 'ngay',
+      cot: 'ketQuaBaoCaoLuc',
+    },
     {
       key: 'nguoiNhap',
       nhan: 'Người nhập',

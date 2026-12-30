@@ -7,7 +7,9 @@ import { MOVED_RECORD_TABLES } from './pc02-unit-chart';
  * the source team stays as it is, active, with its configuration, its ward requests, its calendar, its history. Only
  * these move:
  *   user_teams                 every membership of the source (the leader flag is kept);
- *   petitions/incidents/cases  every record assigned to the source that is not deleted;
+ *   petitions/incidents/cases  every record assigned to the source that is not deleted; for a petition also the unit
+ *                              that processes it and the unit it was entered for (the results keep the unit that
+ *                              reported them);
  *   proc_record_step_parties   "the unit holding the record" of a step of a moved record (it follows the record, as in
  *                              a merge); a unit a flow names by itself is not touched;
  *   case/incident_handoffs     hand-offs still PENDING to the source (they would otherwise wait for a team nobody
@@ -48,6 +50,16 @@ export const PENDING_HANDOFFS = [
   { table: 'incident_handoffs', state: `"state" = 'PENDING'::"IncidentHandoffState"` },
 ] as const;
 
+/** The columns of each kind of record that name a unit whose records it is among. */
+const UNIT_COLUMNS: Readonly<Record<(typeof MOVED_RECORD_TABLES)[number]['table'], readonly string[]>> = {
+  petitions: ['assignedTeamId', 'processingTeamId', 'createdTeamId'],
+  incidents: ['assignedTeamId'],
+  cases: ['assignedTeamId'],
+};
+/** SQL: an object of those of these columns that hold `source`, each with the value `source` (or `value`). */
+const unitsNaming = (columns: readonly string[], source: string, value = source) =>
+  `jsonb_strip_nulls(jsonb_build_object(${columns.map((c) => `'${c}', CASE WHEN "${c}" = ${source} THEN ${value}::text END`).join(', ')}))`;
+
 const ITEM = `INSERT INTO team_record_move_items (id, "moveId", "tableName", "recordKey", before, after)`;
 
 /** Inside the caller's transaction. Returns the id of the move, to undo it with. */
@@ -86,26 +98,32 @@ export async function moveTeamPeopleAndRecords(
   );
 
   for (const { table, kind } of MOVED_RECORD_TABLES) {
+    const columns = UNIT_COLUMNS[table];
     moved[table] = await int(
       tx,
       // `updatedAt` is stamped: a form opened before the move holds the old stamp, and its save is then refused as a
       // conflict (optimistic lock) instead of quietly writing the old team back.
-      `WITH m AS (UPDATE "${table}" SET "assignedTeamId" = $2, "updatedAt" = now() WHERE "assignedTeamId" = $1 AND "deletedAt" IS NULL RETURNING id, "updatedAt"),
+      // One row per record, whichever of its columns named the source: `was` and `became` hold only those.
+      `WITH s AS (SELECT id, ${unitsNaming(columns, '$1')} AS was, ${unitsNaming(columns, '$1', '$2')} AS became FROM "${table}"
+                   WHERE (${columns.map((c) => `"${c}" = $1`).join(' OR ')}) AND "deletedAt" IS NULL FOR UPDATE),
+            m AS (UPDATE "${table}" x SET ${columns.map((c) => `"${c}" = CASE WHEN x."${c}" = $1 THEN $2 ELSE x."${c}" END`).join(', ')}, "updatedAt" = now()
+                    FROM s WHERE x.id = s.id RETURNING x.id, x."updatedAt", s.was, s.became),
             i AS (${ITEM}
                   SELECT gen_random_uuid()::text, $3, '${table}', jsonb_build_object('id', id),
-                         jsonb_build_object('assignedTeamId', $1::text), jsonb_build_object('assignedTeamId', $2::text, 'updatedAt', to_jsonb("updatedAt")) FROM m RETURNING 1)
+                         was, became || jsonb_build_object('updatedAt', to_jsonb("updatedAt")) FROM m RETURNING 1)
        SELECT count(*)::int AS n FROM i`,
       S,
       T,
       move.id,
     );
-    // The unit holding the record, on the steps of the records that just moved.
+    // The unit holding the record, on the steps of the records whose HOLDER just moved.
     moved[`proc_record_step_parties:${kind}`] = await int(
       tx,
       `WITH m AS (UPDATE proc_record_step_parties p SET "teamId" = $2
                     FROM proc_record_steps s, team_record_move_items r
                    WHERE p."recordStepId" = s.id AND p."partyKind" = 'RECORD_TEAM' AND p."teamId" = $1
                      AND s."recordKind" = '${kind}'::"ProcRecordKind" AND r."moveId" = $3 AND r."tableName" = '${table}' AND r."recordKey"->>'id' = s."recordId"
+                     AND r.before->>'assignedTeamId' = $1
                   RETURNING p.id, s."recordId"),
             i AS (${ITEM}
                   SELECT gen_random_uuid()::text, $3, 'proc_record_step_parties',
@@ -174,13 +192,13 @@ export async function undoTeamRecordMove(db: PrismaClient, moveId: string, actor
     for (const { table } of MOVED_RECORD_TABLES) {
       restored[table] = await int(
         tx,
-        `WITH r AS (UPDATE "${table}" x SET "assignedTeamId" = $3, "updatedAt" = now()
+        // Only the columns the move changed (`before` has them), and only while the record is exactly as the move left it.
+        `WITH r AS (UPDATE "${table}" x SET ${UNIT_COLUMNS[table].map((c) => `"${c}" = CASE WHEN i.before->>'${c}' IS NOT NULL THEN $2 ELSE x."${c}" END`).join(', ')}, "updatedAt" = now()
                       FROM team_record_move_items i
                      WHERE i."moveId" = $1 AND i."tableName" = '${table}' AND x.id = i."recordKey"->>'id'
-                       AND x."assignedTeamId" = $2 AND to_jsonb(x."updatedAt") = i.after->'updatedAt'
+                       AND to_jsonb(x) @> (i.after - 'updatedAt') AND to_jsonb(x."updatedAt") = i.after->'updatedAt'
                     RETURNING 1) SELECT count(*)::int AS n FROM r`,
         moveId,
-        T,
         S,
       );
     }
@@ -223,7 +241,7 @@ export async function undoTeamRecordMove(db: PrismaClient, moveId: string, actor
         WHERE i."moveId" = $1 AND NOT (
           CASE i."tableName"
             WHEN 'user_teams' THEN EXISTS (SELECT 1 FROM user_teams x WHERE x."userId" = i."recordKey"->>'userId' AND x."teamId" = $2)
-            WHEN 'petitions' THEN EXISTS (SELECT 1 FROM petitions x WHERE x.id = i."recordKey"->>'id' AND x."assignedTeamId" = $2)
+            WHEN 'petitions' THEN EXISTS (SELECT 1 FROM petitions x WHERE x.id = i."recordKey"->>'id' AND to_jsonb(x) @> i.before)
             WHEN 'incidents' THEN EXISTS (SELECT 1 FROM incidents x WHERE x.id = i."recordKey"->>'id' AND x."assignedTeamId" = $2)
             WHEN 'cases' THEN EXISTS (SELECT 1 FROM cases x WHERE x.id = i."recordKey"->>'id' AND x."assignedTeamId" = $2)
             WHEN 'proc_record_step_parties' THEN EXISTS (SELECT 1 FROM proc_record_step_parties x WHERE x.id = i."recordKey"->>'id' AND x."teamId" = $2)

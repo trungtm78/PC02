@@ -62,7 +62,7 @@ describe('PetitionsController — delegation', () => {
     mockService.getList.mockResolvedValue({ data: [] });
     const req = makeReq();
     await controller.getList({} as any, req);
-    expect(mockService.getList).toHaveBeenCalledWith({}, req.dataScope);
+    expect(mockService.getList).toHaveBeenCalledWith({}, req.dataScope, mockUser.id);
   });
 
   it('duplicateReview() delegates with the caller data scope', async () => {
@@ -122,6 +122,7 @@ describe('PetitionsController — delegation', () => {
       { officerId: 'off-1' },
       mockUser.id,
       expect.objectContaining({ ipAddress: '127.0.0.1' }),
+      req.dataScope,
     );
   });
 

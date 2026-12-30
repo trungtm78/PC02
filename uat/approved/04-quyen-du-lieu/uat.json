@@ -1,0 +1,455 @@
+{
+  "feature": "don-vi-xu-ly/04-quyen-du-lieu",
+  "title": "Quyền quản lý dữ liệu",
+  "generated_at": "2026-12-31",
+  "spec": "docs/spec/SPEC.md",
+  "quality_rules": "docs/quality-rules.md",
+  "data_set": "uat/approved/_bo-du-lieu-mau.md",
+  "coverage_ledger": "uat/approved/_coverage-ledger.md",
+  "evidence_profile": "signoff",
+  "tc_count": 9,
+  "test_cases": [
+    {
+      "tc_id": "DVX-04-01",
+      "title": "Cấp Xem Đội 4: thấy trong 5 giây, không có nút ghi",
+      "type": "E2E",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "L5; S-04",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-28",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-28",
+      "catches_bug": "Phải đăng nhập lại mới có quyền",
+      "coverage_ids": [
+        "AC-28"
+      ],
+      "ac": [
+        "AC-28"
+      ],
+      "quality_rules": [
+        "QR-01",
+        "QR-08",
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. cp đang đăng nhập ở trình duyệt khác.",
+      "test_data": "cp; Xem Đội 4.",
+      "steps": "1. ql mở Quản lý người dùng, bấm \"Quyền dữ liệu\" ở dòng cp, tích Xem Đội 4, lưu.\n2. Sau 5 giây cp tải lại danh sách.",
+      "expected": "- Thông báo \"Đã lưu quyền dữ liệu của …: xem 1, cập nhật 0 đơn vị\".\n- cp thấy D-G4, D-4TAO; hai đơn không có nút sửa hay nhập.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01, QR-08, QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "L5; S-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-04-02",
+      "title": "Cấp Cập nhật Đội 4: đúng bằng quyền thành viên",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "nguoi-duoc-cap (cán bộ Đội 3)",
+      "journey_ref": "BR-15",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-29",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-29",
+      "catches_bug": "Người được cấp có quyền rộng hơn thành viên",
+      "coverage_ids": [
+        "AC-29"
+      ],
+      "ac": [
+        "AC-29"
+      ],
+      "quality_rules": [
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cp",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. cp có Cập nhật Đội 4.",
+      "test_data": "D-G4, D-4TAO.",
+      "steps": "1. cp nhập kết quả D-G4.\n2. cp sửa tên người gửi D-G4.\n3. cp sửa D-4TAO.\n4. Lặp lại cả ba bằng d4a.",
+      "expected": "- Được.\n- Không có đường sửa; gọi thẳng 403.\n- Được.\n- Kết quả của cp trùng d4a ở mọi bước.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-15",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/petitions/{petition:D-G4}/results",
+        "method": "POST",
+        "allow": [
+          "cp",
+          "d4a",
+          "d4t",
+          "d1a",
+          "d1b",
+          "ql",
+          "ql2"
+        ],
+        "deny_status": [
+          403
+        ],
+        "body": {
+          "content": "Kiểm quyền"
+        }
+      }
+    },
+    {
+      "tc_id": "DVX-04-03",
+      "title": "Quyền cấp áp cho Vụ việc, Vụ án",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "nguoi-duoc-cap (cán bộ Đội 3)",
+      "journey_ref": "BR-15",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-30",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-30",
+      "catches_bug": "Chỉ Đơn thư theo quyền cấp",
+      "coverage_ids": [
+        "AC-30"
+      ],
+      "ac": [
+        "AC-30"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "cp",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. Đội 4 có 2 vụ việc, 1 vụ án; Đội 1 có 1 vụ việc chưa có tổ.",
+      "test_data": "Xem Đội 4, rồi Cập nhật Đội 4, rồi Xem Đội 1.",
+      "steps": "1. Ở mỗi mức, cp hỏi danh sách và thử sửa một vụ việc của Đội 4.\n2. Với Đội 1, cp hỏi vụ việc chưa có tổ.",
+      "expected": "- Xem: thấy, sửa bị 403. Cập nhật: thấy và sửa được như d4a.\n- Không thấy vụ việc chưa có tổ.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-15",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-04-04",
+      "title": "Danh sách đơn vị đúng người đúng loại; máy chủ chặn mã bị cấm",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "BR-16; S-04",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-31",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-31",
+      "catches_bug": "API cũ lách được luật mới",
+      "coverage_ids": [
+        "AC-31"
+      ],
+      "ac": [
+        "AC-31"
+      ],
+      "quality_rules": [
+        "QR-20",
+        "QR-23"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Người dùng cp (Đội 3); mã Đội 3, một phường, tổ gốc, một quận đã ngừng.",
+      "steps": "1. Mở hộp thoại của cp.\n2. Gửi thẳng từng mã bị cấm tới API mới và API từng dòng.",
+      "expected": "- Có Đội 1, 7, 8, 9 và 16 đơn vị còn lại; không có Đội 3, phường/xã, tổ gốc, đơn vị ngừng; Đội 3 hiện ở phần \"đang thuộc về\".\n- Mọi lệnh 400, quyền không đổi.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-20, QR-23.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-16; S-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-04-05",
+      "title": "Chọn tất cả và quan hệ hai ô",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "S-04",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-32",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-32",
+      "catches_bug": "Chọn tất cả chỉ tác động dòng đang lọc mà không báo",
+      "coverage_ids": [
+        "AC-32"
+      ],
+      "ac": [
+        "AC-32"
+      ],
+      "quality_rules": [
+        "QR-21",
+        "QR-31"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "Hộp thoại của cp.",
+      "steps": "1. Bấm Chọn tất cả ở cột Cập nhật.\n2. Bỏ Xem Đội 4.\n3. Gõ \"to cong tac so 1\".\n4. Đi hết hộp thoại bằng bàn phím.",
+      "expected": "- Cả hai cột tích hết, số đang chọn bằng số đơn vị.\n- Cập nhật Đội 4 tự bỏ; số giảm 1.\n- Còn Tổ công tác Số 1 và Số 10; lựa chọn của dòng bị ẩn không mất.\n- Tới được mọi ô và nút.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-21, QR-31.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "S-04",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-04-06",
+      "title": "Bỏ hết quyền thì về phạm vi ban đầu",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "BR-17",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-33",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-33",
+      "catches_bug": "Còn sót dòng quyền cũ",
+      "coverage_ids": [
+        "AC-33"
+      ],
+      "ac": [
+        "AC-33"
+      ],
+      "quality_rules": [
+        "QR-01"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. cp đang có Xem tất cả, Cập nhật Đội 4.",
+      "test_data": "Bỏ hết.",
+      "steps": "1. Ghi số đơn của cp trước khi cấp.\n2. Bỏ hết, lưu.\n3. Sau 5 giây hỏi lại.",
+      "expected": "- Có số để so.\n- Thông báo xem 0, cập nhật 0.\n- Số đơn bằng đúng số ban đầu.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-01.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-17",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-04-07",
+      "title": "Hai quản trị cùng sửa",
+      "type": "GREEN",
+      "platform": "web",
+      "persona": "quan-tri thứ hai (ADMIN)",
+      "journey_ref": "BR-17",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-34",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-34",
+      "catches_bug": "Người sau đè người trước",
+      "coverage_ids": [
+        "AC-34"
+      ],
+      "ac": [
+        "AC-34"
+      ],
+      "quality_rules": [
+        "QR-05",
+        "QR-11"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql2",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "ql và ql2 cùng mở hộp thoại của cp.",
+      "steps": "1. ql lưu Xem Đội 4.\n2. ql2 lưu Xem Đội 5.\n3. Lặp lại, ql dùng API từng dòng.",
+      "expected": "- Thành công.\n- ql2 bị báo có người vừa sửa và thấy giá trị mới; Đội 4 không bị mất.\n- ql2 cũng bị báo như trên.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-05, QR-11.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-17",
+      "status": "chưa chạy"
+    },
+    {
+      "tc_id": "DVX-04-08",
+      "title": "Chỉ quản trị dùng được; mở cho ADMIN chỉ có lời giải thích",
+      "type": "PERMISSIONS",
+      "platform": "web",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "BR-16",
+      "priority": "P0",
+      "severity_if_fail": "S1",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-35",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-35",
+      "catches_bug": "Trưởng đơn vị tự cấp quyền",
+      "coverage_ids": [
+        "AC-35"
+      ],
+      "ac": [
+        "AC-35"
+      ],
+      "quality_rules": [
+        "QR-27"
+      ],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. ",
+      "test_data": "cp, d4t, d1a; người dùng ql2.",
+      "steps": "1. Các tài khoản không phải ADMIN mở Quản lý người dùng và gọi API.\n2. ql mở hộp thoại của ql2.",
+      "expected": "- Không thấy nút; API 403.\n- Câu \"Quản trị viên đã thấy toàn bộ\", không có ô chọn.\nQuy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rules.md): QR-27.",
+      "evidence_required": [
+        "screenshot-final",
+        "trace"
+      ],
+      "screens": "BR-16",
+      "status": "chưa chạy",
+      "access": {
+        "url": "/api/v1/admin/users/{user:cp}/data-access",
+        "method": "GET",
+        "allow": [
+          "ql",
+          "ql2"
+        ],
+        "deny_status": [
+          403
+        ]
+      }
+    },
+    {
+      "tc_id": "DVX-04-09",
+      "title": "Đơn vị ngừng hoạt động thì quyền cấp hết hiệu lực",
+      "type": "GREEN",
+      "platform": "api",
+      "persona": "quan-tri (ADMIN)",
+      "journey_ref": "BR-16",
+      "priority": "P1",
+      "severity_if_fail": "S2",
+      "oracle_type": "Claim",
+      "rule_ref": "AC-61",
+      "oracle_source": "docs/spec/SPEC.md mục 5 AC-61",
+      "catches_bug": "Quyền treo trên đơn vị đã đóng",
+      "coverage_ids": [
+        "AC-61"
+      ],
+      "ac": [
+        "AC-61"
+      ],
+      "quality_rules": [],
+      "regression": false,
+      "backend_policy": "live",
+      "determinism": {
+        "auth_role": "ql",
+        "clock_freeze": null,
+        "network_stubs": [],
+        "serial": true
+      },
+      "seeding_method": "api",
+      "data_required": [
+        "bo-du-lieu-mau-7"
+      ],
+      "preconditions": "Bộ dữ liệu mẫu vừa nạp. cp được Xem một tổ thử có 2 đơn.",
+      "test_data": "Ngừng hoạt động tổ thử.",
+      "steps": "1. ql ngừng tổ thử.\n2. Sau 5 giây cp hỏi danh sách.",
+      "expected": "- Thành công.\n- cp không còn thấy 2 đơn.",
+      "evidence_required": [
+        "request-response-log"
+      ],
+      "screens": "BR-16",
+      "status": "chưa chạy"
+    }
+  ],
+  "data_fixtures": [
+    {
+      "id": "bo-du-lieu-mau-7",
+      "description": "Bộ dữ liệu mẫu SPEC mục 7; các dòng được đặt tên ở uat/approved/_bo-du-lieu-mau.md",
+      "setup_recipe": "Nạp qua công cụ gieo dữ liệu thử của dự án trên cơ sở dữ liệu thử; nạp lại trước mỗi kịch bản trừ kịch bản ghi \"Tiếp theo DVX-…\"",
+      "cleanup_recipe": "Bỏ cơ sở dữ liệu thử sau lượt chạy"
+    }
+  ]
+}

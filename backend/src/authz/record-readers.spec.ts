@@ -8,6 +8,7 @@ const NONE: PreciseScope = {
   all: false,
   own: false,
   exactTeamIds: [],
+  createdTeamIds: [],
   tree: null,
 };
 /** A scope that reaches petitions as given, and nothing else. */
@@ -46,7 +47,12 @@ function enforce(
 }
 
 // A petition of team T, entered by `author`.
-const RECORD = { assignedTeamId: 'T', ownerId: 'author' };
+const RECORD = {
+  assignedTeamId: 'T',
+  processingTeamId: null,
+  createdTeamId: null,
+  ownerId: 'author',
+};
 
 describe('readersOf: who may be told about a record', () => {
   afterEach(() => setEnforcement(null));
@@ -147,7 +153,12 @@ describe('readersOf: a ward assignment is told only to those who may open it', (
   afterEach(() => setEnforcement(null));
 
   it('nothing enforced: nobody is told (no earlier rule to keep, and the lists of a role cannot tell wards apart)', () => {
-    const W_RECORD = { assignedTeamId: 'W', ownerId: 'wardy' };
+    const W_RECORD = {
+      assignedTeamId: 'W',
+      processingTeamId: null,
+      createdTeamId: null,
+      ownerId: 'wardy',
+    };
     expect(
       readersOf(['wardy', 'stranger'], 'WardAssignment', W_RECORD),
     ).toEqual([]);

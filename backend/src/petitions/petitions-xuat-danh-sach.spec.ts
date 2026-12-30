@@ -196,6 +196,20 @@ describe('Xuất Đơn thư — ngày viết đơn THIẾU thành phần', () =>
     expect(ra).toContain('15/12/2026');
   });
 
+  it('AC-27: the time of the report is written dd/MM/yyyy HH:mm, Vietnam time; a result without one is a dash', () => {
+    const column = KHAI_COT_XUAT_DON_THU.find(
+      (c) => c.key === 'ketQuaBaoCaoLuc',
+    )!;
+    const cell = (at: string | null) =>
+      column.doc({
+        ketQuaXuLyKhac: 'x',
+        ketQuaBaoCaoLuc: at && new Date(at),
+      } as never);
+    expect(cell('2026-12-31T01:05:00Z')).toBe('31/12/2026 08:05');
+    expect(cell('2026-01-04T17:30:00Z')).toBe('05/01/2026 00:30');
+    expect(cell(null)).toBe('—');
+  });
+
   /**
    * Đơn thư THIẾU ca kiểm danh mục khoá xuất, trong khi Vụ án và Vụ việc đều có — nên sáu cột
    * xuất mới của đợt này từng là 0 ca kiểm, gồm đúng cột dính lỗi trên.
@@ -211,6 +225,8 @@ describe('Xuất Đơn thư — ngày viết đơn THIẾU thành phần', () =>
       'detailContent',
       'donViGiaiQuyet',
       'ketQuaXuLyKhac',
+      // Right after the result it dates (31/12/2026).
+      'ketQuaBaoCaoLuc',
       'enteredBy',
       'status',
       'suspectedPerson',

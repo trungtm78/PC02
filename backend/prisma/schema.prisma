@@ -171,6 +171,7 @@ model User {
   bulkOperationsInitiated         BulkOperation[]
   cases                           Case[]
   petitionsEntered                Petition[]                @relation("PetitionEnteredBy")
+  petitionResultEntries           PetitionResultEntry[]     // processing results this person reported
   petitionsAssigned               Petition[]                @relation("PetitionAssignedTo")
   petitionsCanBoDeXuat            Petition[]                @relation("PetitionCanBoDeXuat")
   incidentsAssigned               Incident[]                @relation("IncidentInvestigator")
@@ -260,6 +261,7 @@ model User {
   wardAssignmentsEntered            WardAssignment[]             @relation("WardAssignmentEnteredBy")
   wardAssignmentsFollowed           WardAssignment[]             @relation("WardAssignmentFollowUpUser")
   wardAssignmentsArchived           WardAssignment[]             @relation("WardAssignmentArchivedBy")
+  wardAssignmentContactsUpdated     WardAssignment[]             @relation("WardAssignmentContactsUpdatedBy")
   wardRoundsSubmitted               WardAssignmentRound[]        @relation("WardRoundSubmittedBy")
   wardRoundsWithdrawn               WardAssignmentRound[]        @relation("WardRoundWithdrawnBy")
   wardDecisionsMade                 WardAssignmentDecision[]     @relation("WardDecisionDecidedBy")
@@ -1321,6 +1323,16 @@ model Petition {
   sourceForCases Case[]    @relation("CaseSourcePetition")
   assignedTeamId String?
   assignedTeam   Team?     @relation("PetitionTeam", fields: [assignedTeamId], references: [id], onDelete: SetNull)
+  /// The PC02 unit named in "Đơn vị xử lý" (`donViGiaiQuyet`), linked by the server when that text changes; null when
+  /// the text names no unit of PC02 (SPEC BR-02). Read for scope only through `precise-scope.ts`.
+  processingTeamId String?
+  processingTeam   Team?   @relation("PetitionProcessingTeam", fields: [processingTeamId], references: [id], onDelete: SetNull)
+  /// The unit of the person who entered the petition, set by the server at creation and never changed (SPEC BR-01).
+  createdTeamId    String?
+  createdTeam      Team?   @relation("PetitionCreatedTeam", fields: [createdTeamId], references: [id], onDelete: SetNull)
+  /// When `ketQuaXuLyKhac` was reported (the latest entry); null = no result, or one from before the history existed.
+  ketQuaBaoCaoLuc  DateTime?
+  resultEntries    PetitionResultEntry[]
 
   // Deadline Rule Versioning snapshot — rule used to compute initial deadline at creation
   deadlineRuleVersionId String?
@@ -1453,7 +1465,59 @@ model Petition {
   @@index([sttCu])
   @@index([legacyId, legacyCollection])
   @@index([ngayGiaiQuyet])
+  @@index([processingTeamId])
+  @@index([createdTeamId])
+  @@index([ketQuaBaoCaoLuc])
   @@map("petitions")
+}
+
+enum PetitionResultSource {
+  POPUP // reported from the petition list or the read-only form
+  FORM // changed in the petition form
+  CREATE // entered together with the petition
+  IMPORT // brought by the update from the old system
+  LEGACY // written before the history existed: no time, no author
+}
+
+/// One report of a petition's processing result ("Kết quả xử lý, giải quyết khác"). APPEND-ONLY: a trigger refuses every
+/// UPDATE and DELETE (migration 20261231000000). Written only by `PetitionResultService`, which also puts the latest
+/// content and time on the petition.
+model PetitionResultEntry {
+  id            String               @id @default(cuid())
+  petitionId    String
+  petition      Petition             @relation(fields: [petitionId], references: [id], onDelete: Restrict)
+  /// 1, 2, 3... within the petition, in the order the server received them.
+  seq           Int
+  content       String
+  reportedAt    DateTime?
+  source        PetitionResultSource
+  enteredById   String?
+  enteredBy     User?                @relation(fields: [enteredById], references: [id], onDelete: SetNull)
+  enteredTeamId String?
+  enteredTeam   Team?                @relation(fields: [enteredTeamId], references: [id], onDelete: SetNull)
+  /// Made by the client once per intended save: the same key again adds nothing.
+  requestKey    String?
+  createdAt     DateTime             @default(now())
+
+  @@unique([petitionId, seq])
+  @@unique([petitionId, requestKey])
+  @@index([enteredById])
+  @@index([enteredTeamId])
+  @@map("petition_result_entries")
+}
+
+/// One real run of a command-line tool over units (linking petitions to units, issuing unit accounts): what it changed,
+/// so that it can be undone. Never a password.
+model UnitToolBatch {
+  id         String    @id @default(cuid())
+  kind       String
+  actorId    String
+  items      Json
+  createdAt  DateTime  @default(now())
+  revertedAt DateTime?
+
+  @@index([kind, createdAt])
+  @@map("unit_tool_batches")
 }
 
 // ─────────────────────────────────────────────
@@ -2437,6 +2501,9 @@ model Team {
   members                  UserTeam[]
   casesAssigned            Case[]            @relation("CaseTeam")
   petitionsAssigned        Petition[]        @relation("PetitionTeam")
+  petitionsProcessed       Petition[]        @relation("PetitionProcessingTeam") // named in "Đơn vị xử lý"
+  petitionsCreated         Petition[]        @relation("PetitionCreatedTeam") // entered by this unit
+  petitionResultEntries    PetitionResultEntry[] // unit of the author when the result was reported
   incidentsAssigned        Incident[]        @relation("IncidentTeam")
   incidentHandoffsReceived IncidentHandoff[] @relation("IncidentHandoffTarget")
   grantsForUnit            DataAccessGrant[] @relation("GrantUnit")
@@ -5098,6 +5165,7 @@ model OcrFieldOutcome {
 /// How far a grant reaches over records (see prisma/permission-resources.ts). "Not granted" is the absence of a row.
 enum PermissionReach {
   OWN
+  TEAM_CREATED
   TEAM
   TEAM_OWN
   TEAM_TREE
@@ -6040,6 +6108,16 @@ model WardAssignment {
   resultDueOn          DateTime?            @db.Date // "Hạn báo kết quả"
   completedOn          DateTime?            @db.Date // "Ngày hoàn thành"
   resultText           String? // "Kết quả"
+  // ── contacts of the ward unit (optional; may be changed after approval, SPEC BR-21, BR-22) ──
+  wardChiefName        String? // "Trưởng/Phó Công an phường"
+  wardChiefPhone       String?
+  wardOfficerName      String? // "ĐTV được phường phân công"
+  wardOfficerPhone     String?
+  contactsUpdatedAt    DateTime?
+  contactsUpdatedById  String?
+  contactsUpdatedBy    User?                @relation("WardAssignmentContactsUpdatedBy", fields: [contactsUpdatedById], references: [id], onDelete: SetNull)
+  /// Which of the four fields the last change after approval touched (names only, never the values).
+  contactsChangedFields String[]            @default([])
   /// "Mã" as a number (year * 100000 + number), kept by a trigger: the list orders by it (as text, 2026-8 > 2026-21).
   codeSort             Int?
   /// Read-only shadow columns of the tag search (accent-free), kept by a trigger; never written by the application.

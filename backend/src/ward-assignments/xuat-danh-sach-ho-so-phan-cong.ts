@@ -15,6 +15,10 @@ export interface WardExportRow {
   summary: string;
   place: string | null;
   entryOfficerName: string;
+  wardChiefName: string | null;
+  wardChiefPhone: string | null;
+  wardOfficerName: string | null;
+  wardOfficerPhone: string | null;
   resultDueOn: Date | null;
   assignedTeam: { name: string } | null;
   crime: { name: string } | null;
@@ -46,6 +50,10 @@ export const WARD_EXPORT_SELECT = {
   summary: true,
   place: true,
   entryOfficerName: true,
+  wardChiefName: true,
+  wardChiefPhone: true,
+  wardOfficerName: true,
+  wardOfficerPhone: true,
   resultDueOn: true,
   assignedTeam: { select: { name: true } },
   crime: { select: { name: true } },
@@ -68,4 +76,8 @@ export const KHAI_COT_XUAT_HO_SO_PHAN_CONG: readonly KhaiCotXuat<WardExportRow>[
   { key: 'resultDueOn', tieuDe: 'Hạn báo kết quả', rong: 15, doc: (d) => ngayVN(d.resultDueOn) },
   { key: 'place', tieuDe: 'Nơi xảy ra', rong: 28, doc: (d) => d.place ?? '' },
   { key: 'entryOfficerName', tieuDe: 'Cán bộ nhập', rong: 22, doc: (d) => d.entryOfficerName },
+  { key: 'wardChiefName', tieuDe: 'Trưởng/Phó Công an phường', rong: 24, doc: (d) => d.wardChiefName ?? '' },
+  { key: 'wardChiefPhone', tieuDe: 'SĐT Trưởng/Phó Công an phường', rong: 18, doc: (d) => d.wardChiefPhone ?? '' },
+  { key: 'wardOfficerName', tieuDe: 'ĐTV được phường phân công', rong: 24, doc: (d) => d.wardOfficerName ?? '' },
+  { key: 'wardOfficerPhone', tieuDe: 'SĐT ĐTV được phường phân công', rong: 18, doc: (d) => d.wardOfficerPhone ?? '' },
 ];

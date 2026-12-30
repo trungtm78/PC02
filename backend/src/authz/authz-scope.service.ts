@@ -24,7 +24,7 @@ const READ = (subject: RecordSubject) => `read:${subject}`;
 const WRITE = (subject: RecordSubject) => `edit:${subject}`;
 /** The marker of the shared desk at PC02 (`PreciseScopes.wardIntake`). An administrator has no scope, so never carries it. */
 const WARD_INTAKE = 'intake:WardAssignment';
-/** The scoped actions of a subject (`SCOPED_ACTIONS`); the old subjects have none. */
+/** The scoped actions of a subject (`SCOPED_ACTIONS`); deleting has a reach of its own. */
 const actionsOf = (subject: RecordSubject): readonly ScopedAction[] =>
   (SCOPED_ACTIONS as Partial<Record<RecordSubject, readonly ScopedAction[]>>)[
     subject
@@ -32,11 +32,19 @@ const actionsOf = (subject: RecordSubject): readonly ScopedAction[] =>
 
 const toPrecise = (scope: RecordScope): PreciseScope =>
   scope.all
-    ? { all: true, own: false, exactTeamIds: [], tree: null }
+    ? {
+        all: true,
+        own: false,
+        exactTeamIds: [],
+        createdTeamIds: [],
+        tree: null,
+      }
     : {
         all: false,
         own: scope.own,
         exactTeamIds: [...scope.exactTeamIds],
+        createdTeamIds: [...scope.createdTeamIds],
+        ...(scope.heldUserIds && { heldUserIds: [...scope.heldUserIds] }),
         tree: scope.tree ? { ...scope.tree } : null,
       };
 
@@ -52,7 +60,7 @@ const teamsOf = (scope: PreciseScope): string[] => [
  * Nothing here reads the database: it works on the snapshot `AuthzService` keeps in memory. The mode is the
  * snapshot's own, so a scope is never computed from one moment's mode and another moment's configuration.
  *
- * Reaching records for changing follows the "edit" permission of the subject: deleting, restoring and assigning
+ * Reaching records for changing follows the "edit" permission of the subject: restoring and assigning
  * reach as far as editing does (each can still be switched off on its own by its permission). A scoped action of a
  * subject (`SCOPED_ACTIONS`: reviewing a ward unit's request, restoring the record of a stay register entry...) reaches
  * as far as its OWN permission does: it is

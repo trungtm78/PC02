@@ -18,6 +18,7 @@ import {
   KeyRound,
   Upload,
   ShieldAlert,
+  Building2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
@@ -28,6 +29,8 @@ import { usePermission } from '@/hooks/usePermission';
 import { Link } from 'react-router-dom';
 import { permissions as PL } from '@/locales/permissions.vi';
 import { PAGE_PATH, PAGE_TAB, SCREEN_PERMISSION } from '@/features/permissions/types';
+import { DataAccessDialog } from '@/features/permissions/DataAccessDialog';
+import { dataAccess as DA } from '@/locales/dataAccess.vi';
 import { TempPasswordHandoverModal } from '@/components/TempPasswordHandoverModal';
 import { EnrollmentLinkModal, type EnrollmentHandover } from '@/components/EnrollmentLinkModal';
 import { BulkImportWizard } from '@/components/BulkImportWizard';
@@ -212,6 +215,10 @@ export default function UserManagementPage() {
     user: { fullName: string; workId?: string | null; phone?: string | null; email?: string | null };
     enrollment: EnrollmentHandover;
   } | null>(null);
+
+  // What a person may see and update of other units.
+  const [dataAccessUser, setDataAccessUser] = useState<User | null>(null);
+  const [dataAccessSaved, setDataAccessSaved] = useState('');
 
   // v0.25 bulk import wizard
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -736,6 +743,22 @@ export default function UserManagementPage() {
                               <Shield className="w-4 h-4 text-slate-600" />
                             </Link>
                           )}
+                          {canEditRow && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDataAccessSaved('');
+                                setDataAccessUser(user);
+                              }}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              data-testid={`btn-data-access-${user.id}`}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-[#003973] transition-colors hover:bg-slate-100"
+                              aria-label={DA.buttonFor(user.fullName ?? user.username)}
+                            >
+                              <Building2 className="h-4 w-4" aria-hidden="true" />
+                              {DA.button}
+                            </button>
+                          )}
                           {dangBiKhoa(user) && (
                             <button
                               onClick={() => void handleMoKhoa(user)}
@@ -1164,6 +1187,29 @@ export default function UserManagementPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {dataAccessUser && (
+        <DataAccessDialog
+          userId={dataAccessUser.id}
+          userName={dataAccessUser.fullName ?? dataAccessUser.username}
+          onClose={() => setDataAccessUser(null)}
+          onSaved={setDataAccessSaved}
+        />
+      )}
+      {/* Fixed: the row the dialog was opened from may be far down the page. */}
+      {dataAccessSaved && (
+        <div
+          role="status"
+          data-testid="data-access-saved"
+          className="fixed bottom-6 right-6 z-40 flex max-w-md items-start gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900 shadow-lg"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+          <span>{dataAccessSaved}</span>
+          <button type="button" onClick={() => setDataAccessSaved('')} aria-label={DA.dismiss} className="rounded p-0.5 hover:bg-green-100">
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 

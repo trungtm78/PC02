@@ -37,7 +37,10 @@ describe('CG-R03 hydration rechecks before transmitting verified bytes', () => {
       caseAssetVersion: { findUnique: jest.fn().mockResolvedValue(asset) },
       caseEvidenceHold: { findFirst: jest.fn().mockResolvedValue(null) },
     };
-    const core = { assertCaseReadable: jest.fn() };
+    const core = {
+      assertCaseReadable: jest.fn(),
+      hasEntityPermission: () => Promise.resolve(true),
+    };
     const evidence = {
       authorizeLegacyDocumentRead: jest.fn().mockResolvedValue({
         scope: null,

@@ -22,7 +22,12 @@ import { assertDeadlineNotManaged } from '../../processing-flow/records/deadline
 import { CaseEvidenceGovernanceService } from '../evidence-governance/evidence-governance.service';
 import { machMocGiaiQuyet } from '../../common/trang-thai/trang-thai-ket-thuc';
 import { CaseGovernanceService } from './case-governance.service';
-import { teamInScope, userInScope } from '../../common/utils/scope-filter.util';
+import type { PetitionUnits } from '../../common/utils/precise-scope';
+import {
+  recordInScope,
+  teamInScope,
+  userInScope,
+} from '../../common/utils/scope-filter.util';
 import { holdsPermission } from '../../authz/enforcement';
 import {
   ActorContext,
@@ -1758,7 +1763,12 @@ export class LegalWorkflowService {
         where: { id, deletedAt: null, updatedAt: expected },
       });
       if (!source) throw new ConflictException('Source changed');
-      await this.assertSourceScope(tx, source, actor, 'Petition');
+      await this.assertSourceScope(
+        tx,
+        { ...source, petition: source },
+        actor,
+        'Petition',
+      );
       if (source.linkedCaseId && source.linkedCaseId !== record.id)
         throw new ConflictException('Source already linked');
       await tx.petition.update({
@@ -1777,6 +1787,8 @@ export class LegalWorkflowService {
       createdById?: string | null;
       assignedTeamId?: string | null;
       investigatorId?: string | null;
+      /** Of a petition: its units and who entered it, what its scope is measured on. */
+      petition?: PetitionUnits & { enteredById: string | null };
     },
     actor: ActorContext,
     subject: 'Incident' | 'Petition',
@@ -1808,6 +1820,20 @@ export class LegalWorkflowService {
         'Explicit source read/edit permission required',
       );
     const scope = await this.core.currentScope(tx, user);
+    if (scope?.precise && source.petition) {
+      // Enforced: the rule of every other check of a petition (three units, or the person who entered it).
+      const { petition } = source;
+      if (
+        !recordInScope(
+          { ...petition, ownerId: petition.enteredById },
+          scope,
+          'write',
+          'Petition',
+        )
+      )
+        throw new ForbiddenException('Source outside writable scope');
+      return;
+    }
     if (
       scope &&
       !(

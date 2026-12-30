@@ -6,8 +6,9 @@ import { DocumentNumbersService } from '../document-numbers/document-numbers.ser
 import { PrismaService } from '../prisma/prisma.service';
 import { WARD_ASSIGNMENT_NUMBER_SERIES, WARD_AUDIT, WARD_ERROR } from './ward-assignment.codes';
 import { wardBody } from './ward-errors';
-import { isIntake, lockedForChange, lockedForReview, lockedWardTeam, mayEnterFor } from './ward-locks';
+import { isIntake, lockedForChange, lockedForContacts, lockedForReview, lockedWardTeam, mayEnterFor } from './ward-locks';
 import { WardNotifier } from './ward-notifier';
+import { changedContacts, CONTACT_FIELDS, contactsOf, type ContactsInput } from './ward-contacts';
 import {
   afterWithdrawal,
   editableByUnit,
@@ -26,7 +27,7 @@ export interface Actor {
 }
 
 /** Block 1 of a request ("Thông tin trình"), as the screen sends it. */
-export interface WardAssignmentInput {
+export interface WardAssignmentInput extends ContactsInput {
   /** The ward unit; a ward officer's own when left out. Fixed once the request exists. */
   assignedTeamId?: string | null;
   caseType: 'INCIDENT' | 'CASE';
@@ -125,15 +126,47 @@ export class WardAssignmentCommandService {
       const row = await lockedForChange(tx, scope, id, input.expectedUpdatedAt);
       if (!editableByUnit(row.status)) throw new ConflictException(wardBody(WARD_ERROR.NOT_EDITABLE, { status: row.status }));
       const content = await this.checkedContent(tx, row.assignedTeamId, input, row.id);
+      // The "updated by" line describes a change made after approval: a form save that changes a contact outdates it.
+      const outdated = changedContacts(row, content.fields as ContactsInput).length > 0;
       await tx.wardAssignmentSubject.deleteMany({ where: { assignmentId: row.id } });
       const updated = await tx.wardAssignment.update({
         where: { id: row.id },
-        data: { ...content.fields, subjects: { create: content.subjects } },
+        data: {
+          ...content.fields,
+          ...(outdated ? { contactsUpdatedAt: null, contactsUpdatedById: null, contactsChangedFields: [] } : {}),
+          subjects: { create: content.subjects },
+        },
       });
       await this.audit.log(
         { userId: actor.id, action: WARD_AUDIT.UPDATED, subject: 'WardAssignment', subjectId: row.id, metadata: { status: row.status, subjectCount: content.subjects.length } },
         tx,
       );
+      return updated;
+    });
+  }
+
+  /**
+   * "Cập nhật liên hệ": the four contacts of an approved request (completed too). Nothing else of the request moves;
+   * the audit line names the fields changed, never a name or a phone. A save that changes nothing writes nothing.
+   */
+  async updateContacts(
+    actor: Actor,
+    scope: DataScope | null | undefined,
+    id: string,
+    input: ContactsInput & { expectedUpdatedAt: string },
+  ): Promise<WardAssignment> {
+    const contacts = contactsOf(input);
+    return this.prisma.$transaction(async (tx) => {
+      const row = await lockedForContacts(tx, scope, id, input.expectedUpdatedAt);
+      if (row.status === 'SUBMITTED') throw new ConflictException(wardBody(WARD_ERROR.CONTACTS_SUBMITTED));
+      if (row.status !== 'APPROVED') throw new ConflictException(wardBody(WARD_ERROR.NOT_APPROVED, { status: row.status }));
+      const fields = changedContacts(row, contacts);
+      if (fields.length === 0) return row;
+      const updated = await tx.wardAssignment.update({
+        where: { id: row.id },
+        data: { ...contacts, contactsUpdatedAt: new Date(), contactsUpdatedById: actor.id, contactsChangedFields: fields },
+      });
+      await this.audit.log({ userId: actor.id, action: WARD_AUDIT.CONTACTS_UPDATED, subject: 'WardAssignment', subjectId: row.id, metadata: { fields } }, tx);
       return updated;
     });
   }
@@ -286,6 +319,7 @@ export class WardAssignmentCommandService {
         entryOfficerName: (input.entryOfficerName ?? '').trim(),
         entryOfficerPhone: blank(input.entryOfficerPhone),
         unitNote: blank(input.unitNote),
+        ...contactsOf(input),
       },
       subjects,
     };
@@ -338,6 +372,7 @@ export class WardAssignmentCommandService {
       entryOfficerName: row.entryOfficerName,
       entryOfficerPhone: row.entryOfficerPhone,
       unitNote: row.unitNote,
+      ...Object.fromEntries(CONTACT_FIELDS.map((field) => [field, row[field]])),
       subjects: subjects.map((s) => ({ fullName: s.fullName, birthYear: s.birthYear, idNumber: s.idNumber, address: s.address })),
     };
   }

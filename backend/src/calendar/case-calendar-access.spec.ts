@@ -10,7 +10,7 @@ describe('Calendar Case query authorization', () => {
       case: { findMany: cases }, incident: { findMany: jest.fn().mockResolvedValue([]) }, petition: { findMany: jest.fn().mockResolvedValue([]) }, calendarEvent: { findMany: jest.fn().mockResolvedValue([]) } };
     const access=new CaseGraphAccessService(db as never);
     const service = new CalendarService(access.wrap(), { expandOccurrences: () => [] } as never);
-    await access.run('reader',()=>service.getEvents(2026, 10));
+    await access.run('reader',()=>service.getEvents(null, 2026, 10));
     expect(JSON.stringify(cases.mock.calls[0])).toContain('sensitivity');
     expect(JSON.stringify(db.incident.findMany.mock.calls[0])).not.toContain('sensitivity');
   });

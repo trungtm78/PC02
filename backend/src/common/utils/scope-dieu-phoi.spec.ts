@@ -7,6 +7,13 @@ import {
   buildScopeFilter,
 } from './scope-filter.util';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
 /**
  * Quyền ĐIỀU PHỐI (canDispatch) — quyết định của anh 19/09/2026: ngoài phạm vi của mình, điều phối viên chỉ được
  * XEM và PHÂN CÔNG (giao/chuyển tổ, điều tra viên). Sửa nội dung, xoá, xoá hàng loạt, tạo bản ghi con chỉ trong
@@ -82,7 +89,11 @@ describe('assert*InScope — điều phối viên chỉ được bỏ qua phạm
     expect(() => assertParentInScope(NGOAI, DIEU_PHOI, 'write')).toThrow(
       ForbiddenException,
     );
-    const donNgoai = { enteredById: 'u-khac', assignedTeamId: 't-khac' };
+    const donNgoai = {
+      ...NO_UNITS,
+      enteredById: 'u-khac',
+      assignedTeamId: 't-khac',
+    };
     expect(() =>
       assertPetitionParentInScope(donNgoai, DIEU_PHOI, 'read'),
     ).not.toThrow();

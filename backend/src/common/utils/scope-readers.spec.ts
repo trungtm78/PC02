@@ -17,6 +17,13 @@ import {
   userInScope,
 } from './scope-filter.util';
 
+/** A petition with no unit at all; a test names the ones it is about. */
+const NO_UNITS = {
+  assignedTeamId: null,
+  processingTeamId: null,
+  createdTeamId: null,
+};
+
 const ME = 'me';
 const legacy = (over: Partial<DataScope> = {}): DataScope => ({
   teamIds: ['A', 'G'],
@@ -117,6 +124,8 @@ describe('scopeConditions: the same rule as the filters, for callers that compos
     ]);
     expect(scopeConditions(scope, 'read', 'Petition')).toEqual([
       { assignedTeamId: { in: ['A'] } },
+      { processingTeamId: { in: ['A'] } },
+      { createdTeamId: { in: ['A'] } },
     ]);
     expect(scopeConditions(scope, 'write', 'Incident')).toBeNull();
   });
@@ -143,11 +152,11 @@ describe('recordInScope', () => {
       recordInScope({ assignedTeamId: 'G' }, scope, 'write', 'Incident'),
     ).toBe(false);
     expect(
-      recordInScope({ assignedTeamId: null }, scope, 'write', 'Petition'),
+      recordInScope({ ...NO_UNITS, ownerId: null }, scope, 'write', 'Petition'),
     ).toBe(true);
     expect(
       recordInScope(
-        { assignedTeamId: null },
+        { ...NO_UNITS, ownerId: null },
         legacy({ isWardOfficer: true }),
         'read',
         'Petition',
@@ -223,7 +232,7 @@ describe('recordInScope', () => {
     ).toBe(false);
     expect(
       recordInScope(
-        { assignedTeamId: 'Z', ownerId: 'stranger' },
+        { ...NO_UNITS, assignedTeamId: 'Z', ownerId: 'stranger' },
         scope,
         'read',
         'Petition',
@@ -231,7 +240,7 @@ describe('recordInScope', () => {
     ).toBe(false);
     expect(
       recordInScope(
-        { assignedTeamId: 'Z' },
+        { ...NO_UNITS, assignedTeamId: 'Z', ownerId: null },
         precise({}, { canDispatch: true }),
         'read',
         'Petition',

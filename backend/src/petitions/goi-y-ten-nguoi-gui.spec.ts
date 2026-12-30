@@ -17,6 +17,16 @@ const PHAM_VI_TO_A: DataScope = {
   writableUserIds: [],
 };
 
+/** Read when the team holds the petition, processes it or entered it; unassigned ones as today (not enforced). */
+const SCOPE_OF_TEAM_A = {
+  OR: [
+    { assignedTeamId: { in: ['to-a'] } },
+    { processingTeamId: { in: ['to-a'] } },
+    { createdTeamId: { in: ['to-a'] } },
+    { assignedTeamId: null },
+  ],
+};
+
 describe('goiYTenNguoiGui', () => {
   const groupBy = jest.fn();
   /*
@@ -93,9 +103,7 @@ describe('goiYTenNguoiGui', () => {
     expect(groupBy.mock.calls[0][0].where).toEqual({
       deletedAt: null,
       senderNameBd: { contains: 'tran' },
-      AND: [
-        { OR: [{ assignedTeamId: { in: ['to-a'] } }, { assignedTeamId: null }] },
-      ],
+      AND: [SCOPE_OF_TEAM_A],
     });
   });
 

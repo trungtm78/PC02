@@ -49,7 +49,9 @@ const connection = process.env.CASE_GOVERNANCE_UAT_DATABASE_URL;
     await grant(businessRole.id,'CaseGovernance','review');
     const user = async (suffix: string, roleId: string) => (await db.user.create({ data: { username: prefix + suffix, passwordHash: 'synthetic-not-a-login', roleId, workId: prefix + suffix } })).id;
     actorId = await user('-actor',actorRole.id); managerId = await user('-manager',managerRole.id); businessId = await user('-business',businessRole.id); ordinaryId = await user('-ordinary',ordinaryRole.id);
-    teamId = (await db.team.create({ data: { name: prefix, code: prefix } })).id;
+    // Access is given to a unit under the root, never to the root itself (SPEC BR-16).
+    const rootId = (await db.team.create({ data: { name: prefix + '-root', code: prefix + '-root' } })).id;
+    teamId = (await db.team.create({ data: { name: prefix, code: prefix, parentId: rootId } })).id;
     otherTeamId = (await db.team.create({ data: { name: prefix + '-foreign', code: prefix + '-foreign' } })).id;
     for (const userId of [actorId,managerId,businessId]) await db.userTeam.create({ data: { userId, teamId } });
     const core = new CaseGovernanceService(db as never);

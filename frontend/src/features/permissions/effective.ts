@@ -32,6 +32,8 @@ export function grantWhy(grant: EffectiveGrant): string {
       return W.role;
     case GRANT_SOURCE.USER_OVERRIDE:
       return W.userOverride;
+    case GRANT_SOURCE.DATA_GRANT:
+      return W.dataGrant(grant.teamName ?? '');
     case GRANT_SOURCE.TEAM_OVERRIDE:
       return W.teamOverride(grant.configTeamName ?? grant.teamName ?? '');
     case GRANT_SOURCE.TEMPLATE: {
@@ -64,6 +66,7 @@ export function reachesDetail(reaches: EffectivePermission['reaches']): string |
   const parts = [
     reaches.own ? L.lookup.reachesOwn : '',
     reaches.teams.map((t) => t.name).join(', '),
+    reaches.createdTeams?.length ? L.lookup.reachesCreated(reaches.createdTeams.map((t) => t.name).join(', ')) : '',
     reaches.unassigned ? L.lookup.reachesUnassigned : '',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join('; ') : null;

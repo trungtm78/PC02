@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import type { DataScope } from '../auth/services/unit-scope.service';
 import { DeadlineRulesService } from './deadline-rules.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -87,8 +88,8 @@ export class DeadlineRulesController {
 
   @Get('version/:id/impact')
   @RequirePermissions({ action: 'read', subject: 'DeadlineRuleVersion' })
-  previewImpact(@Param('id') id: string) {
-    return this.service.previewImpact(id);
+  previewImpact(@Param('id') id: string, @Req() req: { dataScope?: DataScope | null }) {
+    return this.service.previewImpact(id, req.dataScope);
   }
 
   // ─── WRITE ───────────────────────────────────────────────────────────────

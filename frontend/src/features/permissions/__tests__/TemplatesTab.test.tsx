@@ -187,7 +187,7 @@ describe('TemplatesTab', () => {
     expect(screen.getByTestId('perm-view-petitions-TEAM')).toBeInTheDocument();
     // "Exactly this team + one's own" sits between "exactly this team" and "the whole team", in rank order.
     const order = screen.getAllByRole('radio').filter((r) => r.getAttribute('name') === 'perm-view-petitions').map((r) => r.getAttribute('data-testid'));
-    expect(order).toEqual(['NONE', 'OWN', 'TEAM', 'TEAM_OWN', 'TEAM_TREE', 'ALL'].map((reach) => `perm-view-petitions-${reach}`));
+    expect(order).toEqual(['NONE', 'OWN', 'TEAM_CREATED', 'TEAM', 'TEAM_OWN', 'TEAM_TREE', 'ALL'].map((reach) => `perm-view-petitions-${reach}`));
     expect(screen.getByTestId('perm-view-petitions-TEAM_OWN').closest('label')).toHaveTextContent('Đúng tổ + của mình');
   });
 

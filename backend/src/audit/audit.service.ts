@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  omitFields,
   sanitizePII,
   computeFieldDiff,
   ChangedField,
@@ -120,13 +121,20 @@ export class AuditService {
     subjectId: string;
     userId: string;
     meta?: { ipAddress?: string; userAgent?: string };
+    /** Fields left out of both snapshots: their content must not be in the log. */
+    withhold?: readonly string[];
     tx?: Prisma.TransactionClient;
   }): Promise<T> {
     const before = await opts.fetchFn();
     const after = await opts.updateFn();
     // v0.29: sanitize PII before storing
-    const sanitizedBefore = sanitizePII(before as Record<string, unknown>);
-    const sanitizedAfter = sanitizePII(after as Record<string, unknown>);
+    const snapshot = (row: T) =>
+      omitFields(
+        sanitizePII(row as Record<string, unknown>),
+        opts.withhold ?? [],
+      );
+    const sanitizedBefore = snapshot(before);
+    const sanitizedAfter = snapshot(after);
     await this.log(
       {
         userId: opts.userId,
@@ -253,9 +261,11 @@ export class AuditService {
       failed: number;
       status?: 'COMPLETED' | 'FAILED';
     },
+    /** For a batch that is one transaction: its outcome is on record only when it is committed. */
+    tx?: Prisma.TransactionClient,
   ): Promise<void> {
     const status = counts.status ?? 'COMPLETED';
-    await this.prisma.$executeRaw`
+    await (tx ?? this.prisma).$executeRaw`
       UPDATE "bulk_operations"
       SET status = ${status}::"BulkOperationStatus",
           "succeededCount" = ${counts.succeeded},

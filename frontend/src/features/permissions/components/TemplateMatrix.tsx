@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef } from 'react';
 import { permissions as L } from '@/locales/permissions.vi';
 import { capabilityLabel, extraLabel, groupLabel, reachLabel, resourceLabel } from '../labels';
 import {
+  allowedReaches,
   canTick,
   columnState,
   groupState,
@@ -17,7 +18,6 @@ import {
   ACTION_CAPABILITIES,
   PLAIN_REACHES,
   REACH,
-  REACH_ORDER,
   RESOURCE_GROUPS,
   type CatalogueResource,
   type Entries,
@@ -75,7 +75,7 @@ export function TemplateMatrix({ resources, entries, onChange, advanced, readOnl
       );
     }
     // "Exactly this team" (and "+ one's own") are advanced choices, but one already saved is never hidden.
-    const reaches: (Reach | null)[] = [null, ...REACH_ORDER.filter((reach) => advanced || PLAIN_REACHES.includes(reach) || current === reach)];
+    const reaches: (Reach | null)[] = [null, ...allowedReaches(resource).filter((reach) => advanced || PLAIN_REACHES.includes(reach) || current === reach)];
     return (
       <span role="radiogroup" aria-label={M.viewOf(resourceLabel(resource.key))} className="inline-flex flex-wrap gap-x-3 gap-y-1">
         {reaches.map((reach) => (

@@ -434,6 +434,38 @@ export default function WardAssignmentListPage() {
       cellClassName: 'px-3 py-3',
       render: (r) => r.entryOfficerName ?? '',
     },
+    {
+      key: 'wardChiefName',
+      header: L.contacts.fields.wardChiefName,
+      width: '12rem',
+      optional: 'hide',
+      cellClassName: 'px-3 py-3',
+      render: (r) => r.wardChiefName ?? '',
+    },
+    {
+      key: 'wardChiefPhone',
+      header: L.contacts.fields.wardChiefPhone,
+      width: '10rem',
+      optional: 'hide',
+      cellClassName: 'px-3 py-3 tabular-nums',
+      render: (r) => r.wardChiefPhone ?? '',
+    },
+    {
+      key: 'wardOfficerName',
+      header: L.contacts.fields.wardOfficerName,
+      width: '12rem',
+      optional: 'hide',
+      cellClassName: 'px-3 py-3',
+      render: (r) => r.wardOfficerName ?? '',
+    },
+    {
+      key: 'wardOfficerPhone',
+      header: L.contacts.fields.wardOfficerPhone,
+      width: '10rem',
+      optional: 'hide',
+      cellClassName: 'px-3 py-3 tabular-nums',
+      render: (r) => r.wardOfficerPhone ?? '',
+    },
   ];
   const { coGhiDeBeRong, visibleColumns, toggleableColumns, isVisible, batTat, datBeRong, xoaBeRong, doiCho, datLai } = useBoCucCot('ward-assignments', columns);
   const [matDo, datMatDo] = useMatDoDong('ward-assignments');

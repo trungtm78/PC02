@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { mayWrite, type PetitionRights } from '@/features/petitions/petitionRights';
 import { usePermission } from '@/hooks/usePermission';
 import { useBamDong } from '@/hooks/useBamDong';
 import {
@@ -58,7 +59,7 @@ import { laGiaTriNgay } from '@/shared/tim-kiem/the';
 import { nhanKyApDung, TRUONG_NGAY_DE_XUAT } from '@/constants/thongKeSettings';
 import { TABLE_SECTION_CARD } from '@/constants/styles';
 
-interface PetitionRow {
+interface PetitionRow extends PetitionRights {
   id: string;
   stt: string;
   senderName: string;
@@ -125,10 +126,10 @@ const GIA_TRI_CHON_DON_THU_PHUONG = {
 export default function WardPetitionsPage() {
   const navigate = useNavigate();
   const { canEdit } = usePermission();
-  const bamDong = useBamDong<{ id: string }>('DON_THU_PHUONG', {
+  const bamDong = useBamDong<{ id: string } & PetitionRights>('DON_THU_PHUONG', {
     hrefXem: (p) => `/petitions/${p.id}`,
     hrefSua: (p) => `/petitions/${p.id}/edit`,
-    coQuyenSua: () => canEdit('petitions'),
+    coQuyenSua: (p) => mayWrite(p, canEdit('petitions')),
   });
   const [rows, setRows] = useState<PetitionRow[]>([]);
   const [loading, setLoading] = useState(true);

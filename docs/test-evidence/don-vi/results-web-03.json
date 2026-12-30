@@ -1,0 +1,124 @@
+{
+ "at": "2026-12-30T19:30:18.850Z",
+ "count": {
+  "PASS": 4
+ },
+ "results": [
+  {
+   "id": "DVX-03-01",
+   "status": "PASS",
+   "seen": "column right after the result column= | Thao tác | STT | Ngày đề xuất | Loại thông tin | Nguồn đơn/Đơn vị giao | Tên cá nhân, cơ quan, tổ chức cung cấp, bị hại | Tóm tắt nội dung | Đơn vị giải quyết | Kết quả xử lý, giải quyết khác | Thờ | dd/MM/yyyy HH:mm=31/12/2026 02:29 | not reported: \"—\" | QR-31 layout list with the column=ok | hidden stays hidden after reload | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "column right after the result column",
+     "ok": true,
+     "seen": " | Thao tác | STT | Ngày đề xuất | Loại thông tin | Nguồn đơn/Đơn vị giao | Tên cá nhân, cơ quan, tổ chức cung cấp, bị hại | Tóm tắt nội dung | Đơn vị giải quyết | Kết quả xử lý, giải quyết khác | Thờ"
+    },
+    {
+     "what": "dd/MM/yyyy HH:mm",
+     "ok": true,
+     "seen": "31/12/2026 02:29"
+    },
+    {
+     "what": "not reported: \"—\"",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout list with the column",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "hidden stays hidden after reload",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-02",
+   "status": "PASS",
+   "seen": "both directions order by the moment=1,0,3 / 1,2,4 | without a moment last in both directions=1,0,3 / 1,2,4 | asc: the last page of all petitions has no moment=total 51405 | desc: the last page of all petitions has no moment=total 51405 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "both directions order by the moment",
+     "ok": true,
+     "seen": "1,0,3 / 1,2,4"
+    },
+    {
+     "what": "without a moment last in both directions",
+     "ok": true,
+     "seen": "1,0,3 / 1,2,4"
+    },
+    {
+     "what": "asc: the last page of all petitions has no moment",
+     "ok": true,
+     "seen": "total 51405"
+    },
+    {
+     "what": "desc: the last page of all petitions has no moment",
+     "ok": true,
+     "seen": "total 51405"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-03",
+   "status": "PASS",
+   "seen": "report moments set by SQL (the server clock cannot be moved); 01/01/2027 finds 00:30 and 23:59=011 chips: Thời điểm báo cáo: 31/12/2026 | 31/12/2026 finds only 23:59 of that day=100 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "01/01/2027 finds 00:30 and 23:59",
+     "ok": true,
+     "seen": "011 chips: Thời điểm báo cáo: 31/12/2026"
+    },
+    {
+     "what": "31/12/2026 finds only 23:59 of that day",
+     "ok": true,
+     "seen": "100"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-03-04",
+   "status": "PASS",
+   "seen": "Excel column right after the result column=Đơn vị giải quyết | Kết quả xử lý, giải quyết khác | Thời điểm báo cáo | row count equals the total on screen=1096 / 1096 then 1096 | first rows: same values=10/10 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "Excel column right after the result column",
+     "ok": true,
+     "seen": "Đơn vị giải quyết | Kết quả xử lý, giải quyết khác | Thời điểm báo cáo"
+    },
+    {
+     "what": "row count equals the total on screen",
+     "ok": true,
+     "seen": "1096 / 1096 then 1096"
+    },
+    {
+     "what": "first rows: same values",
+     "ok": true,
+     "seen": "10/10"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

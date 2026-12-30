@@ -31,7 +31,7 @@ import { MergeTeamDto } from './dto/merge-team.dto';
 import { SetTeamStatusDto } from './dto/set-team-status.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { RequireAnyPermissions, RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateTeamDto } from './dto/create-team.dto';
 import { UpdateTeamDto } from './dto/update-team.dto';
@@ -58,9 +58,16 @@ export class TeamsController {
     return this.teamsService.getList(status as TeamStatus | 'ALL' | undefined);
   }
 
-  /** Picker list: active teams only. Declared before `:id` so the path is not read as an id. */
+  /**
+   * Picker list: names and places in the tree of the active teams, no members. Whoever fills in a petition needs it for
+   * "Đơn vị xử lý", also without the right to read teams. Declared before `:id` so the path is not read as an id.
+   */
   @Get('options')
-  @RequirePermissions({ action: 'read', subject: 'Team' })
+  @RequireAnyPermissions(
+    { action: 'read', subject: 'Team' },
+    { action: 'write', subject: 'Petition' },
+    { action: 'edit', subject: 'Petition' },
+  )
   getOptions() {
     return this.teamsService.options();
   }

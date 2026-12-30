@@ -17,6 +17,11 @@ import {
   type KieuSoSanh,
   type Ky,
 } from './so-sanh-ky';
+import type { DataScope } from '../auth/services/unit-scope.service';
+import {
+  buildPetitionScopeFilter,
+  buildScopeFilter,
+} from '../common/utils/scope-filter.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CaseStatus, IncidentStatus, PetitionStatus } from '@prisma/client';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
@@ -688,7 +693,9 @@ export class ReportsService {
   // ─────────────────────────────────────────────
   // GET /api/v1/reports/overdue
   // ─────────────────────────────────────────────
+  /** Overdue records the person may read (SPEC G-15): `dataScope` comes first so that no caller can forget it. */
   async getOverdue(
+    dataScope: DataScope | null | undefined,
     search?: string,
     recordType?: string,
     priority?: string,
@@ -713,6 +720,8 @@ export class ReportsService {
       this.timKiemDonThu.dieuKien(thamSoTim),
     ]);
 
+    const within = (filter: Record<string, unknown> | null) =>
+      filter ? [filter] : [];
     const overdueCases =
       loai && loai !== 'case'
         ? []
@@ -727,7 +736,10 @@ export class ReportsService {
                   CaseStatus.DINH_CHI,
                 ],
               },
-              AND: timVuAn,
+              AND: [
+                ...timVuAn,
+                ...within(buildScopeFilter(dataScope, 'read', 'Case')),
+              ],
             },
             select: {
               id: true,
@@ -757,7 +769,10 @@ export class ReportsService {
                   IncidentStatus.DA_CHUYEN_VU_AN,
                 ],
               },
-              AND: timVuViec,
+              AND: [
+                ...timVuViec,
+                ...within(buildScopeFilter(dataScope, 'read', 'Incident')),
+              ],
             },
             select: {
               id: true,
@@ -788,7 +803,10 @@ export class ReportsService {
                   PetitionStatus.DA_CHUYEN_VU_VIEC,
                 ],
               },
-              AND: timDonThu,
+              AND: [
+                ...timDonThu,
+                ...within(buildPetitionScopeFilter(dataScope)),
+              ],
             },
             select: {
               id: true,

@@ -150,6 +150,32 @@ describe('planChart after a successful run: nothing left to do', () => {
     onSource: { petitions: 0, incidents: 0, cases: 0, deleted: 4, stepParties: 0, pendingHandoffs: 0 },
   });
 
+  it('a unit made a processing unit since keeps that template and its own locks', () => {
+    const doc = {
+      ...chartTeamDoc('tpl-processing'),
+      overrides: [
+        { permission: 'write:Petition', effect: 'MUTE' as const, reach: null, audience: 'ALL' as const, reason: 'x', expiresAt: null },
+      ],
+    };
+    const plan = planChart({
+      ...done,
+      templates: new Map([
+        ['STARTER_AS_TODAY', { id: 'tpl-today', status: 'ACTIVE' as const }],
+        ['STARTER_TEAM_ONLY', { id: 'tpl-team', status: 'ACTIVE' as const }],
+        ['STARTER_PROCESSING_UNIT', { id: 'tpl-processing', status: 'ACTIVE' as const }],
+      ]),
+      teamConfigs: new Map([...configs, ['team_ct10_pc02', { doc, revision: 4 }]]),
+    });
+    expect(plan.configs.find((c) => c.teamId === 'team_ct10_pc02')).toMatchObject({
+      templateCode: 'STARTER_PROCESSING_UNIT',
+      copied: doc,
+      revision: 4,
+      change: 'SAME',
+    });
+    // The others are judged as before.
+    expect(plan.configs.filter((c) => c.templateCode === 'STARTER_TEAM_ONLY')).toHaveLength(19);
+  });
+
   it('creates, moves, configures nothing and says the move was done', () => {
     expect(after.blockers).toEqual([]);
     expect(after.teamsToCreate).toEqual([]);

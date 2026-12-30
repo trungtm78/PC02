@@ -51,7 +51,6 @@ describe('Tạo đơn mới từ đơn này — hợp đồng trường', () => 
     expect(cloned.legacyExtra).not.toBe(source.legacyExtra);
     expect(cloned.ngayVietDonEdtf).toBe(source.ngayVietDonEdtf);
     expect(cloned.nhanThay).toBe(source.nhanThay);
-    expect(cloned.ketQuaXuLyKhac).toBe(source.ketQuaXuLyKhac);
   });
 
   it('chỉ đặt lại định danh, phân công, xác nhận trùng và hạn giải quyết', () => {
@@ -123,10 +122,14 @@ describe('Tạo đơn mới từ đơn này — hợp đồng trường', () => 
       expect(DAT_LAI_MOC_HO_SO).toContain('deadline');
     });
 
-    it('phần còn lại giữ đúng quy tắc 29/09: kết quả xử lý, ngày viết đơn, nhận xét vẫn được chép', () => {
+    it('does not carry the processing result over: the new petition has no report yet (SPEC BR-11)', () => {
+      expect(chepSangDonMoi(sourceWithDistinctValues()).ketQuaXuLyKhac).toBe('');
+      expect(DAT_LAI_MOC_HO_SO).toContain('ketQuaXuLyKhac');
+    });
+
+    it('phần còn lại giữ đúng quy tắc 29/09: ngày viết đơn, nhận xét vẫn được chép', () => {
       const source = sourceWithDistinctValues();
       const cloned = chepSangDonMoi(source);
-      expect(cloned.ketQuaXuLyKhac).toBe(source.ketQuaXuLyKhac);
       expect(cloned.petitionDate).toBe(source.petitionDate);
       expect(cloned.ngayVietDonChu).toBe(source.ngayVietDonChu);
       expect(cloned.nhanThay).toBe(source.nhanThay);

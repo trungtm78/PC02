@@ -10,7 +10,12 @@ import {
 } from '../../stay-register/stay-record-delete-guard';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
-import { buildScopeFilter } from '../../common/utils/scope-filter.util';
+import {
+  actionConditions,
+  buildScopeFilter,
+  conditionsFilter,
+  recordInActionScope,
+} from '../../common/utils/scope-filter.util';
 import { BcaExcelHelper } from '../../common/bca-excel.helper';
 import { CASE_STATUS_LABEL } from '../../common/constants/status-labels.constants';
 import { ROLE_NAMES } from '../../common/constants/role.constants';
@@ -584,7 +589,9 @@ export class CasesBulkService {
             id: { in: ids },
             deletedAt: null,
             AND: [visibility],
-            ...buildScopeFilter(input.dataScope, 'write', 'Case'),
+            ...conditionsFilter(
+              actionConditions(input.dataScope, 'Case', 'delete'),
+            ),
           },
           include: {
             subjects: { where: { deletedAt: null }, select: { id: true } },
@@ -675,6 +682,22 @@ export class CasesBulkService {
         const snapshot = await new CaseGovernanceService(
           this.prisma,
         ).assertCaseWritable(tx, id, { actorId: input.actorId });
+        // Enforced: deleting reaches as far as its own permission, on the locked record.
+        if (
+          input.dataScope?.precise &&
+          !recordInActionScope(
+            {
+              assignedTeamId: snapshot.assignedTeamId,
+              ownerId: snapshot.investigatorId,
+            },
+            input.dataScope,
+            'Case',
+            'delete',
+          )
+        )
+          throw new ForbiddenException(
+            'Bạn không có quyền chỉnh sửa bản ghi này',
+          );
         if (
           await tx.caseEvidenceHold.count({
             where: { caseId: id, releasedAt: null },

@@ -16,7 +16,11 @@ import {
 } from '../../stay-register/stay-record-delete-guard';
 import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
-import { buildScopeFilter } from '../../common/utils/scope-filter.util';
+import {
+  actionConditions,
+  buildScopeFilter,
+  conditionsFilter,
+} from '../../common/utils/scope-filter.util';
 import { BcaExcelHelper } from '../../common/bca-excel.helper';
 import { INCIDENT_STATUS_LABEL } from '../../common/constants/status-labels.constants';
 import {
@@ -411,7 +415,9 @@ export class IncidentsBulkService {
           where: {
             id: { in: ids },
             deletedAt: null,
-            ...buildScopeFilter(input.dataScope, 'write', 'Incident'),
+            ...conditionsFilter(
+              actionConditions(input.dataScope, 'Incident', 'delete'),
+            ),
           },
           include: {
             petitions: { where: { deletedAt: null }, select: { id: true } },

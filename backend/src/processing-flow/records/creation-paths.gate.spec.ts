@@ -30,6 +30,8 @@ const ALLOWLIST: Record<string, string> = {
     'Migration command line: writes sample migrated records; flows are applied to open records on purpose by a later command.',
   'legacy-migration/cli/verify-backfill-parity.ts':
     'Migration command line: creates a throwaway record to check the backfill; it must not queue work for a worker.',
+  'petitions/testing/petition-units.fixture.ts':
+    'Test fixture on a scratch database: its records are deleted by the suite.',
   'reports/tdac/__fixtures__/tdac-baseline.fixture.ts':
     'Test fixture pinning the TDAC report on a scratch database: its records exist only to be counted, then deleted.',
 };

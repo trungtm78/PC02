@@ -207,6 +207,9 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
         ...WARD_INTAKE_PERMISSIONS,
         ...STAY_OFFICER_PERMISSIONS,
         ...STAY_LEADER_PERMISSIONS,
+        // What STARTER_PROCESSING_UNIT adds to the officer's permissions.
+        'reportResult:Petition',
+        'delete:Petition',
         'write:Role',
         'read:Role',
       ]),
@@ -335,10 +338,8 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
     });
 
     unassignedBaseline = {
-      petitions: await counts(
-        'petitions',
-        `"assignedTeamId" IS NULL AND "deletedAt" IS NULL`,
-      ),
+      // A petition no unit holds is nobody's but the person's who entered it (SPEC BR-04).
+      petitions: 0,
       incidents: await counts(
         'incidents',
         `"assignedTeamId" IS NULL AND "deletedAt" IS NULL`,
@@ -565,19 +566,19 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
   it('the dry run counts, before and after, what each person reads: equal to the counts by hand', () => {
     // BEFORE: every team as today (the team, the teams under it, its people's records, unassigned records).
     expect(person(dry, 'a-officer').before).toEqual(
-      plus({ petitions: 4, incidents: 2, cases: 1 }),
+      plus({ petitions: 2, incidents: 2, cases: 1 }),
     );
     expect(person(dry, 'b-officer').before).toEqual(
-      plus({ petitions: 5, incidents: 1, cases: 0 }),
+      plus({ petitions: 4, incidents: 1, cases: 0 }),
     );
     expect(person(dry, 'b-sub').before).toEqual(
-      plus({ petitions: 3, incidents: 1, cases: 0 }),
+      plus({ petitions: 1, incidents: 1, cases: 0 }),
     );
     expect(person(dry, 'c4-officer').before).toEqual(
-      plus({ petitions: 3, incidents: 1, cases: 0 }),
+      plus({ petitions: 1, incidents: 1, cases: 0 }),
     );
     expect(person(dry, 'd1-officer').before).toEqual(
-      plus({ petitions: 3, incidents: 1, cases: 0 }),
+      plus({ petitions: 1, incidents: 1, cases: 0 }),
     );
     expect(person(dry, 'a-admin').allBefore).toBe('ADMIN');
     // AFTER: exactly the own team plus one's own; Đội 1 as today over itself and Tổ 1/2/3; the team under Đội 2 kept.
@@ -598,7 +599,7 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
       cases: 0,
     });
     expect(person(dry, 'd1-officer').after).toEqual(
-      plus({ petitions: 5, incidents: 2, cases: 1 }),
+      plus({ petitions: 3, incidents: 2, cases: 1 }),
     );
     expect(person(dry, 'a-admin').allAfter).toBe('ADMIN');
     expect(person(dry, 'tct2.canbo').after).toEqual(none);
@@ -617,8 +618,8 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
   it('somebody outside the chart who reaches Tổ công tác Số 2 through a data access grant is counted and listed', () => {
     const g = person(dry, 'g-outsider');
     expect(g).toBeDefined();
-    expect(g.before).toEqual(plus({ petitions: 4, incidents: 2, cases: 1 }));
-    expect(g.after).toEqual(plus({ petitions: 2, incidents: 1, cases: 0 }));
+    expect(g.before).toEqual(plus({ petitions: 2, incidents: 2, cases: 1 }));
+    expect(g.after).toEqual(plus({ petitions: 0, incidents: 1, cases: 0 }));
     expect(g.widening).toEqual(
       expect.arrayContaining([
         expect.stringMatching(

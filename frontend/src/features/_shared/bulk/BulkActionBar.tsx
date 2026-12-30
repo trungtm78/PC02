@@ -135,6 +135,11 @@ export function BulkActionBar<TRow = unknown>({
                 <span className="ml-1 text-xs text-slate-500">(tất cả khớp lọc)</span>
               )}
             </span>
+            {adapter.note && (
+              <span className="min-w-0 text-xs text-amber-800" data-testid="bulk-note">
+                {adapter.note}
+              </span>
+            )}
           </div>
 
           {/* Right: actions */}

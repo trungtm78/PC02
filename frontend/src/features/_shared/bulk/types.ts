@@ -96,6 +96,8 @@ export interface BulkAdapter<TRow = unknown> {
   /** Tên tiếng Việt số nhiều, vd "vụ án", "vụ việc", "đơn thư". */
   resourceLabel: string;
   actions: BulkAction<TRow>[];
+  /** Said next to the count: why an action the person expects is not offered for this selection. */
+  note?: string;
   /**
    * Optional: fetch tất cả ids khớp filter hiện tại (cho 'all-matching-filter' mode).
    * Caller list page implement và pass qua adapter.

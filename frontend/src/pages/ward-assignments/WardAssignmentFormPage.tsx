@@ -38,6 +38,9 @@ import {
 } from '@/features/ward-assignments/formModel';
 import type { WardAssignmentDetail, WardCaseType, WardInvestigator, WardKind } from '@/features/ward-assignments/types';
 import { WardStatusBadge } from '@/features/ward-assignments/components/WardStatusBadge';
+import { ContactsBlock } from '@/features/ward-assignments/components/ContactsBlock';
+import { ContactsDialog } from '@/features/ward-assignments/components/ContactsDialog';
+import { badPhones, CONTACT_TEST_ID, contactValues, type ContactField } from '@/features/ward-assignments/contacts';
 import { SubjectsTable } from '@/features/ward-assignments/components/SubjectsTable';
 import { ReviewBlock, type RunAction } from '@/features/ward-assignments/components/ReviewBlock';
 import { FollowUpBlock } from '@/features/ward-assignments/components/FollowUpBlock';
@@ -143,6 +146,8 @@ interface FormProps {
   /** Kept by the page for the same reason: the slip dialog opens after a decision, which starts the form again. */
   slipOpen: boolean;
   setSlipOpen: (open: boolean) => void;
+  /** Kept by the page: the dialog keeps what was typed while the request is read again under it. */
+  onEditContacts: () => void;
   /** The reader is the shared desk at PC02: it enters for any ward unit and loses sight of a request once submitted. */
   intake: boolean;
   /** The shared desk submitted this request (`code`: its code; null when the server says it was submitted already). */
@@ -172,7 +177,7 @@ function missingForSubmit(form: WardFormState, needsUnit: boolean, intake: boole
   return out;
 }
 
-function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, slipOpen, setSlipOpen, intake, onSubmittedAway }: FormProps) {
+function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, slipOpen, setSlipOpen, onEditContacts, intake, onSubmittedAway }: FormProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const isNew = !detail;
@@ -198,6 +203,8 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   /** The small dialog of the "ĐTV đề xuất" field: a new investigator (with the name typed) or the chosen one, corrected. */
   const [quick, setQuick] = useState<null | { investigator: WardInvestigator | null; suggestedName?: string }>(null);
   const [problems, setProblems] = useState<{ testId: string; label: string }[]>([]);
+  /** The contact phones refused (here or by the server), each said next to its field. */
+  const [badContacts, setBadContacts] = useState<ContactField[]>([]);
   // What the form started from: leaving is asked about only when something was typed since.
   const [startedFrom] = useState(() => JSON.stringify(form));
   // PC02's own typing (the review, the result) lives in its blocks: they say when something is not yet sent.
@@ -277,11 +284,22 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
       setBanner({ kind: 'error', text: L.errors.WARD_SUBJECT_BIRTH_YEAR_INVALID });
       return null;
     }
+    const wrong = badPhones(form);
+    setBadContacts(wrong);
+    if (wrong.length > 0) {
+      focusField(CONTACT_TEST_ID[wrong[0]]);
+      return null;
+    }
     const payload = toPayload(form);
     try {
       if (isNew) return await wardAssignmentsApi.create({ ...payload, ...(wardOfficer ? {} : { assignedTeamId: form.assignedTeamId || null }) });
       return await wardAssignmentsApi.update(detail.id, payload, detail.updatedAt);
     } catch (err) {
+      const refused = explainWardError(err).fields as ContactField[];
+      if (refused.length > 0) {
+        setBadContacts(refused);
+        focusField(CONTACT_TEST_ID[refused[0]]);
+      }
       fail(err);
       return null;
     }
@@ -781,6 +799,19 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         </section>
       </CheDoXemProvider>
 
+      <ContactsBlock
+        detail={detail}
+        editing={editing}
+        values={contactValues(form)}
+        errors={badContacts}
+        onChange={(field, value) => {
+          set(field, value);
+          setBadContacts((bad) => bad.filter((f) => f !== field));
+        }}
+        onUpdate={onEditContacts}
+        unsaved={reviewTyped || resultTyped}
+      />
+
       {submitted && detail && (
         <>
           {decidingNow && (pendingMatchesQ.data?.length ?? 0) > 0 && (
@@ -940,6 +971,7 @@ export default function WardAssignmentFormPage({ mode }: { mode: 'view' | 'edit'
   // A banner handed over by the page that moved here (a new draft saved, its submission refused).
   const [banner, setBanner] = useState<Banner>(() => (location.state as { banner?: Banner } | null)?.banner ?? null);
   const [slipOpen, setSlipOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
   const detailQ = useQuery({
     queryKey: WARD_QUERY_KEYS.detail(id ?? ''),
     queryFn: () => wardAssignmentsApi.get(id!),
@@ -989,22 +1021,38 @@ export default function WardAssignmentFormPage({ mode }: { mode: 'view' | 'edit'
   // A blank form after each submission of the shared desk, also when the address stays "new".
   const blank = (location.state as { blank?: number } | null)?.blank;
   return (
-    <WardAssignmentForm
-      // A new stamp (after an action, or a reload after a conflict) starts the form again from what is stored.
-      key={detail?.updatedAt ?? `new:${blank ?? ''}`}
-      intake={viewer.intake || detail?.intake === true}
-      onSubmittedAway={onSubmittedAway}
-      detail={detail}
-      mode={mode}
-      user={user}
-      banner={banner}
-      setBanner={setBanner}
-      slipOpen={slipOpen}
-      setSlipOpen={setSlipOpen}
-      reload={() => {
-        setBanner(null);
-        void detailQ.refetch();
-      }}
-    />
+    <>
+      <WardAssignmentForm
+        // A new stamp (after an action, or a reload after a conflict) starts the form again from what is stored.
+        key={detail?.updatedAt ?? `new:${blank ?? ''}`}
+        intake={viewer.intake || detail?.intake === true}
+        onSubmittedAway={onSubmittedAway}
+        detail={detail}
+        mode={mode}
+        user={user}
+        banner={banner}
+        setBanner={setBanner}
+        slipOpen={slipOpen}
+        setSlipOpen={setSlipOpen}
+        onEditContacts={() => {
+          setBanner(null);
+          setContactsOpen(true);
+        }}
+        reload={() => {
+          setBanner(null);
+          void detailQ.refetch();
+        }}
+      />
+      {contactsOpen && detail && (
+        <ContactsDialog
+          detail={detail}
+          onClose={() => setContactsOpen(false)}
+          onSaved={() => {
+            setContactsOpen(false);
+            setBanner({ kind: 'ok', text: L.contacts.saved });
+          }}
+        />
+      )}
+    </>
   );
 }

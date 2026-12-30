@@ -7,7 +7,7 @@ import { DashboardService } from './dashboard.service';
  * Nothing enforced: the whole organisation, as always. Permissions by team enforced (the scope is precise): only
  * what the person can open, per kind of record.
  */
-const NONE: PreciseScope = { all: false, own: false, exactTeamIds: [], tree: null };
+const NONE: PreciseScope = { all: false, own: false, exactTeamIds: [], createdTeamIds: [], tree: null };
 const precise = (subjects: Partial<Record<'Case' | 'Incident' | 'Petition', PreciseScope>>): DataScope =>
   ({
     teamIds: [],
@@ -61,7 +61,10 @@ describe('dashboard totals and charts follow the reach of permissions by team', 
     const caseQueries = [...wheres(prisma.case.count), ...wheres(prisma.case.groupBy)];
     expect(caseQueries).toHaveLength(4 + 12 + 1);
     for (const where of caseQueries) expect(where.AND).toEqual([{ OR: [{ investigatorId: 'me' }] }]);
-    for (const where of wheres(prisma.petition.count)) expect(where.AND).toEqual([{ OR: [{ assignedTeamId: { in: ['T'] } }] }]);
+    for (const where of wheres(prisma.petition.count)) 
+      expect(where.AND).toEqual([
+        { OR: [{ assignedTeamId: { in: ['T'] } }, { processingTeamId: { in: ['T'] } }, { createdTeamId: { in: ['T'] } }] },
+      ]);
     // No permission on incidents at all: a filter nothing passes, never the whole organisation.
     const incidentQueries = wheres(prisma.incident.count);
     expect(incidentQueries).toHaveLength(1 + 12);
