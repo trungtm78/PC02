@@ -1756,16 +1756,16 @@ export class PetitionsService {
     petition: Pick<Petition, 'assignedTeamId' | 'createdTeamId'>,
     investigatorId: string | undefined,
     dataScope: DataScope | null | undefined,
-  ): { assignedTeamId?: string } {
+  ): string | undefined {
     const asBefore = {
       assignedTeamId: null,
       investigatorId: investigatorId ?? null,
     };
-    if (recordReadable('Incident', asBefore, dataScope)) return {};
-    const unit = [petition.assignedTeamId, petition.createdTeamId].find(
-      (id) => !!id && teamInScope(id, dataScope, 'write', 'Incident'),
+    if (recordReadable('Incident', asBefore, dataScope)) return undefined;
+    return [petition.assignedTeamId, petition.createdTeamId].find(
+      (id): id is string =>
+        !!id && teamInScope(id, dataScope, 'write', 'Incident'),
     );
-    return unit ? { assignedTeamId: unit } : {};
   }
 
   async convertToIncident(
@@ -1824,7 +1824,11 @@ export class PetitionsService {
           incidentType: dto.incidentType,
           description: dto.description,
           investigatorId: dto.assignedToId,
-          ...this.unitOfNewIncident(petition, dto.assignedToId, dataScope),
+          assignedTeamId: this.unitOfNewIncident(
+            petition,
+            dto.assignedToId,
+            dataScope,
+          ),
           sourcePetitionId: petitionId,
           status: 'TIEP_NHAN',
           // Người chuyển là người tạo + Cán bộ nhập — thiếu thì cột "Người nhập" trắng, lọt bộ lọc.
