@@ -7,6 +7,17 @@ import type { ResolutionContext } from './types';
 import type { CreateTemplateDto } from './dto/create-template.dto';
 import type { UpdateTemplateDto } from './dto/update-template.dto';
 
+/**
+ * The year on the Vietnam calendar, the one the numbers are printed in. The CI machines run on UTC, where the year
+ * is still the old one from 00:00 to 07:00 on 1 January in Vietnam: `new Date().getFullYear()` made this spec fail
+ * in those hours and stopped a deploy (01/01/2027).
+ */
+const vietnamYear = (): string =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+  }).format(new Date());
+
 const TEMPLATE_ID = 'tpl-001';
 const USER_ID = 'user-001';
 
@@ -170,7 +181,7 @@ describe('DocumentNumbersService', () => {
     });
 
     it('returns changed=false when final number matches draft preview', async () => {
-      const year = new Date().getUTCFullYear();
+      const year = vietnamYear();
       const expectedNumber = `VV-${year}-00006`;
 
       mockPrisma.$transaction.mockImplementation(
@@ -346,7 +357,7 @@ describe('DocumentNumbersService', () => {
     });
 
     it('reserves a supplied current-period number under the shared counter lock', async () => {
-      const year = new Date().getFullYear();
+      const year = vietnamYear();
       const suppliedNumber = `${year}-42`;
       const mockTx = {
         $executeRaw: jest.fn().mockResolvedValue(1),
@@ -617,7 +628,7 @@ describe('DocumentNumbersService', () => {
         return params.filter((p): p is string => typeof p === 'string');
       }
 
-      const nam = new Date().getFullYear().toString();
+      const nam = vietnamYear();
 
       it.each(['PETITION', 'CASE', 'INCIDENT'])(
         '%s: mẫu tìm PHẢI khớp mã định dạng hiện hành `năm-stt`',
