@@ -569,19 +569,25 @@ async function listsPart() {
       };
       const [x, y] = [table(a), table(b)];
       // Since the trial findings a date is written 02/08/2026 where the base wrote 2/8/2026: the same day, so equal.
-      const padded = (v) => String(v ?? '').replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (_, dd, mm, yy) => `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${yy}`);
+      const padded = (v) => String(v ?? '').replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{1,4})\b/g, (_, dd, mm, yy) => `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${yy}`);
+      const same = (p, q) => String(p ?? '') === String(q ?? '') || padded(p) === String(q ?? '');
       const bad = x.head.filter((title, i) => {
         const j = y.head.indexOf(title);
-        return j < 0 || x.rows.length !== y.rows.length || x.rows.some((r, k) => padded(r[i]) !== String(y.rows[k]?.[j] ?? ''));
+        return j < 0 || x.rows.length !== y.rows.length || x.rows.some((r, k) => !same(r[i], y.rows[k]?.[j]));
       });
       // A difference is described without its content: how many rows, and what kind.
       const shape = bad.map((title) => {
         const i = x.head.indexOf(title);
         const j = y.head.indexOf(title);
-        const rows = x.rows.map((r, k) => [String(r[i] ?? ''), String(y.rows[k]?.[j] ?? '')]).filter(([p, q]) => padded(p) !== q);
+        const rows = x.rows.map((r, k) => [String(r[i] ?? ''), String(y.rows[k]?.[j] ?? '')]).filter(([p, q]) => !same(p, q));
         const trimmed = rows.filter(([p, q]) => p.replace(/\s+/g, '') === q.replace(/\s+/g, '')).length;
         const objects = rows.filter(([p, q]) => p === '[object Object]' || q === '[object Object]').length;
-        return `${title}: ${rows.length} rows, ${trimmed} by white space only, ${objects} rich-text cells, lengths ${rows.slice(0, 5).map(([p, q]) => `${p.length}/${q.length}`).join(' ')}`;
+        // Codes of the first differing character on each side, never the text.
+        const codes = [...new Set(rows.map(([p, q]) => {
+          const at = [...padded(p)].findIndex((c, n) => c !== q[n]);
+          return `${padded(p).charCodeAt(at)}>${q.charCodeAt(at)}`;
+        }))].slice(0, 6).join(',');
+        return `${title}: codes ${codes}; ${rows.length} rows, ${trimmed} by white space only, ${objects} rich-text cells, lengths ${rows.slice(0, 5).map(([p, q]) => `${p.length}/${q.length}`).join(' ')}`;
       });
       if (shape.length) t.note(shape.join('; '));
       t.ok('workbook: old columns identical', a.file === 200 && b.file === 200 && x.head.length > 0 && bad.length === 0, `${x.rows.length}/${y.rows.length} rows, ${x.head.length} columns${bad.length ? `, differ: ${bad.join(';').slice(0, 120)}` : ''}`);

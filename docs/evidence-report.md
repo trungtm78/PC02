@@ -136,3 +136,31 @@ Không thấy lỗ rò mức cao trên các đường của Đơn thư. Phiên c
 **Hành vi chưa ghi trong SPEC hay `docs/decisions.md`:** đầu trang hiện họ tên thay e-mail; xoá Vụ việc, Vụ án đo theo quyền xoá riêng; vụ việc chuyển từ đơn tự tạo thuộc về đơn vị; lần báo cáo nhập từ hệ cũ mang giờ và tên người chạy công cụ; chạy lại công cụ tài khoản sẽ mở khoá tài khoản do lần hoàn tác khoá. Mục "Bổ sung khi thực thi" không có dòng nào của lượt này.
 
 **Chấm 10 tiêu chí:** đạt 4 (6, 7, 9, 10), không đạt 6 (1, 2, 3, 4, 5, 8), theo các điểm trên.
+
+## Chạy lại trên bản đã sửa (nhánh `fix/trial-findings`, 31/12/2026, 09:30–12:40)
+
+Mã chạy: máy chủ như `7dc00bd4`; giao diện thêm phân trang màn Hồ sơ trễ hạn (`fc19a57e`). Cùng bản sao dữ liệu 51.571 đơn.
+
+| Phần | Đạt | Không đạt | Chưa đi hết |
+| --- | --- | --- | --- |
+| Máy chủ (`workflow.cjs`, gồm DVX-BS-01..05) | 62 | 0 | 0 |
+| Dòng lệnh (`cli.cjs`) | 19 | 0 | 0 |
+| Màn hình 01–06, 09 (`browser.cjs`) | 37 | 0 | 3: DVX-01-11, DVX-05-06, DVX-05-09, đạt ở máy chủ và dòng lệnh |
+| Tốc độ (`perf.cjs`) | 3 | 0 | 0 |
+
+Kịch bản đã đổi cách đọc, không đổi điều phải đúng: DVX-09-03 (tên hiện họ trước, tên sau); DVX-05-12 (17 đơn vị có thêm quyền Hồ sơ phân công theo yêu cầu 31/12); DVX-07-03 (đủ bước lùi); DVX-08-04 (ngày `02/08/2026` coi bằng `2/8/2026`).
+
+**Lỗi tìm ra trong lượt này và đã sửa:** Nhật ký mở 7 giây, nay 1,4 giây; Hoàn tác bị ô số điện thoại phát lại giá trị cũ; màn Hồ sơ trễ hạn vẽ 3.290 dòng một lúc làm trình duyệt đứng, nay 50 dòng một trang; hướng dẫn lùi bản thiếu ba bước.
+
+**Thử ngẫu nhiên (monkey), 11 hồ sơ, Chromium và WebKit, tài khoản quản trị.** Ngoài màn Hồ sơ trễ hạn, các phát hiện còn lại:
+
+| Phát hiện | Kết luận |
+| --- | --- |
+| Màn trắng sau phím Backspace, chỉ trên WebKit | Bộ thử quay về `about:blank`; không phải sản phẩm |
+| 503 khi đọc lại ảnh | Bản sao chưa cấu hình nhà cung cấp; màn hình có câu báo |
+| 400 khi xuất đầy đủ | Quá giới hạn 5.000 dòng; có câu báo |
+| 24 dòng gợi ý tên | Bộ thử đếm mỗi dòng hai lần |
+| Màn chỉ xem gọi `document-numbers/draft` | Lời gọi xem trước số, không ghi dữ liệu |
+| Điện thoại: một lần thấy 5 nút trong ô, một lần ⋮ không mở | Không tái hiện: mở lại 24/24 dòng đều đúng. Chưa rõ nguyên nhân |
+
+Chưa thử ngẫu nhiên được: màn chi tiết Hồ sơ phân công, Sổ tạm đình chỉ, Báo cáo động, vì bộ thử không tìm được bản ghi mẫu trong bản sao.

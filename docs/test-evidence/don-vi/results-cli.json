@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T22:42:58.796Z",
+ "at": "2026-12-31T05:19:51.277Z",
  "count": {
   "PASS": 19
  },
@@ -153,12 +153,12 @@
   {
    "id": "DVX-05-03",
    "status": "PASS",
-   "seen": "undo: the hand-changed petition skipped and named=exit 0 ĐÃ HOÀN TÁC lô cmyapncex0000uwm7h3e0cbrg: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>. | every other petition back to its value | second undo says it was undone, changes nothing=exit 1 DỪNG: lô cmyapncex0000uwm7h3e0cbrg đã hoàn tác rồi.",
+   "seen": "undo: the hand-changed petition skipped and named=exit 0 ĐÃ HOÀN TÁC lô cmyb3gpzo0000ukm79xq4xixf: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>. | every other petition back to its value | second undo says it was undone, changes nothing=exit 1 DỪNG: lô cmyb3gpzo0000ukm79xq4xixf đã hoàn tác rồi.",
    "checks": [
     {
      "what": "undo: the hand-changed petition skipped and named",
      "ok": true,
-     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyapncex0000uwm7h3e0cbrg: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>."
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyb3gpzo0000ukm79xq4xixf: 33470 đơn. Giữ nguyên 1 đơn đã đổi đơn vị sau lô này: <stt>."
     },
     {
      "what": "every other petition back to its value",
@@ -167,7 +167,7 @@
     {
      "what": "second undo says it was undone, changes nothing",
      "ok": true,
-     "seen": "exit 1 DỪNG: lô cmyapncex0000uwm7h3e0cbrg đã hoàn tác rồi."
+     "seen": "exit 1 DỪNG: lô cmyb3gpzo0000ukm79xq4xixf đã hoàn tác rồi."
     }
    ]
   },
@@ -346,12 +346,12 @@
   {
    "id": "DVX-05-10",
    "status": "PASS",
-   "seen": "undo runs and warns about passwords=exit 0 ĐÃ HOÀN TÁC lô cmyapg2v90012ukm72bf8vpm8: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | 34 new accounts locked=34, active 0 | names, flags as before=identical | permission templates as before | set-up: account tool runs again for what follows=exit 0 ĐÃ GHI: tạo 0, cập nhật 70 tài khoản.  | BR-18 name of cs1.canbo once unlocked=Tổng hợp Cơ sở 1 (1)",
+   "seen": "undo runs and warns about passwords=exit 0 ĐÃ HOÀN TÁC lô cmyb3cl3n0012kgm7obm2n3tv: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | 34 new accounts locked=34, active 0 | names, flags as before=identical | permission templates as before | set-up: account tool runs again for what follows=exit 0 ĐÃ GHI: tạo 0, cập nhật 70 tài khoản.  | BR-18 name of cs1.canbo once unlocked=Tổng hợp Cơ sở 1 (1)",
    "checks": [
     {
      "what": "undo runs and warns about passwords",
      "ok": true,
-     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyapg2v90012ukm72bf8vpm8: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyb3cl3n0012kgm7obm2n3tv: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
     },
     {
      "what": "34 new accounts locked",
@@ -394,7 +394,7 @@
   {
    "id": "DVX-05-11",
    "status": "PASS",
-   "seen": "after the account tool the link tool runs=exit 0 ĐÃ NỐI 33471 đơn.  | account undo refused while the link batch is in effect=exit 1 DỪNG: lô nạp đơn vị xử lý cmyapwi6v0000wkm72et8g997 còn hiệu lực: hoàn tác lô đó trước.",
+   "seen": "after the account tool the link tool runs=exit 0 ĐÃ NỐI 33471 đơn.  | account undo refused while the link batch is in effect=exit 1 DỪNG: lô nạp đơn vị xử lý cmyb3m0k00000psm7tr84at0r còn hiệu lực: hoàn tác lô đó trước.",
    "checks": [
     {
      "what": "after the account tool the link tool runs",
@@ -404,14 +404,14 @@
     {
      "what": "account undo refused while the link batch is in effect",
      "ok": true,
-     "seen": "exit 1 DỪNG: lô nạp đơn vị xử lý cmyapwi6v0000wkm72et8g997 còn hiệu lực: hoàn tác lô đó trước."
+     "seen": "exit 1 DỪNG: lô nạp đơn vị xử lý cmyb3m0k00000psm7tr84at0r còn hiệu lực: hoàn tác lô đó trước."
     }
    ]
   },
   {
    "id": "DVX-05-12",
    "status": "PASS",
-   "seen": "17/17 carry the new template=17 | nothing outside petitions changed, overrides kept=identical | petition part as BR-06/BR-27=delete:Petition@TEAM_CREATED edit:Petition@TEAM_CREATED read:Petition@TEAM_OWN reportResult:Petition@TEAM_OWN write:Petition@TEAM_CREATED | template edited by hand: run stops, nothing assigned=exit 1 DỪNG: mẫu \"Đơn vị xử lý: chỉ nhập kết quả\" đã có nhưng nội dung khác bản sẽ gán: kiểm tra lại mẫu ở màn Phân quyền.",
+   "seen": "17/17 carry the new template=17 | nothing outside petitions and ward requests changed, overrides kept=identical | ward requests: enter, own only=17/17 | petition part as BR-06/BR-27=delete:Petition@TEAM_CREATED edit:Petition@TEAM_CREATED read:Petition@TEAM_OWN reportResult:Petition@TEAM_OWN write:Petition@TEAM_CREATED | template edited by hand: run stops, nothing assigned=exit 1 DỪNG: mẫu \"Đơn vị xử lý: chỉ nhập kết quả\" đã có nhưng nội dung khác bản sẽ gán: kiểm tra lại mẫu ở màn Phân quyền.",
    "checks": [
     {
      "what": "17/17 carry the new template",
@@ -419,9 +419,14 @@
      "seen": "17"
     },
     {
-     "what": "nothing outside petitions changed, overrides kept",
+     "what": "nothing outside petitions and ward requests changed, overrides kept",
      "ok": true,
      "seen": "identical"
+    },
+    {
+     "what": "ward requests: enter, own only",
+     "ok": true,
+     "seen": "17/17"
     },
     {
      "what": "petition part as BR-06/BR-27",
@@ -470,12 +475,12 @@
   {
    "id": "DVX-07-03",
    "status": "PASS",
-   "seen": "the old code ran from source with the installed (new) database client, not from its own build; migration <= 180 s=40 s (with prisma start) | account tool=exit 0 ĐÃ GHI: tạo 34, cập nhật 36 tài khoản.  | link tool=exit 0 ĐÃ NỐI 33467 đơn.  | steps 1, 2: undo link, undo accounts=exit 0 ĐÃ HOÀN TÁC lô cmyapgepe0000twm7yeopee49: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyapfzyi0012ekm7gtxscwp5: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | step 3: new reach cleared | step 4: the old code serves the list in ENFORCE=200 ENFORCE | a unit account is served too (GET /petitions)=200 | latest results intact | optional down script, then migrate again=exit 0 in 16 s",
+   "seen": "the old code ran from source with the installed (new) database client, not from its own build; migration <= 180 s=146 s (with prisma start) | account tool=exit 0 ĐÃ GHI: tạo 34, cập nhật 36 tài khoản.  | link tool=exit 0 ĐÃ NỐI 33467 đơn.  | steps 1, 2: undo link, undo accounts=exit 0 ĐÃ HOÀN TÁC lô cmyb2r38h000090m7hlixg05q: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyb2qp5900121sm7eg58ppbw: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền. | step 3: new reach cleared | step 4: the old code serves the list in ENFORCE=200 ENFORCE | the old code still reads a bell that holds a notice of the new type=200 | a unit account is served too (GET /petitions)=200 | latest results intact | optional down script, then migrate again=exit 0 in 126 s",
    "checks": [
     {
      "what": "migration <= 180 s",
      "ok": true,
-     "seen": "40 s (with prisma start)"
+     "seen": "146 s (with prisma start)"
     },
     {
      "what": "account tool",
@@ -490,7 +495,7 @@
     {
      "what": "steps 1, 2: undo link, undo accounts",
      "ok": true,
-     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyapgepe0000twm7yeopee49: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyapfzyi0012ekm7gtxscwp5: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
+     "seen": "exit 0 ĐÃ HOÀN TÁC lô cmyb2r38h000090m7hlixg05q: 33467 đơn. Giữ nguyên 0 đơn đã đổi đơn vị sau lô này. / exit 0 ĐÃ HOÀN TÁC lô cmyb2qp5900121sm7eg58ppbw: khoá tài khoản đã tạo, trả lại tên, cờ và mẫu quyền."
     },
     {
      "what": "step 3: new reach cleared",
@@ -500,6 +505,11 @@
      "what": "step 4: the old code serves the list in ENFORCE",
      "ok": true,
      "seen": "200 ENFORCE"
+    },
+    {
+     "what": "the old code still reads a bell that holds a notice of the new type",
+     "ok": true,
+     "seen": "200"
     },
     {
      "what": "a unit account is served too (GET /petitions)",
@@ -513,7 +523,7 @@
     {
      "what": "optional down script, then migrate again",
      "ok": true,
-     "seen": "exit 0 in 16 s"
+     "seen": "exit 0 in 126 s"
     }
    ]
   },
