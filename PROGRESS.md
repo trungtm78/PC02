@@ -75,6 +75,7 @@ Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn v�
 | --- | --- | --- | --- | --- | --- | --- |
 | QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
 | QĐ-2 | `npm run check:quick` đỏ ở bước lint: cổng tính cả nợ cũ của mọi tệp đã chạm | Đối chiếu từng lỗi với các dòng của nhánh. Giao diện: 0 lỗi mới, 11 cũ. Máy chủ: 1.517 lỗi cũ; trên dòng mới có 132 lỗi định dạng và 19 lỗi kiểu `any`, theo đúng lối viết của tệp chứa chúng, không có lỗi thực chất | Lượt sửa BH-60..62: 0 lỗi lint trên dòng mới, cổng vẫn đỏ vì nợ cũ (`auth.service.ts` 46, `auth.service.spec.ts` 155). Không sửa nợ lint cũ trong đợt này; kiểm thử chạy đủ trên CI thay cho bước test của cổng | `/sdlc fix` | Không ảnh hưởng người dùng | Chạy `eslint --fix` thành một PR riêng |
+| QĐ-3 | (31/12/2026): dừng giữa lượt `/sdlc fix BH-126, 127, 128, 148, 149, 150` theo lệnh của chủ dự án (tắt máy). `check:quick` đỏ: nợ lint cũ (QĐ-2) và 18 dòng mới ở 4 tệp `backend/src/ward-assignments` chưa đúng prettier; sửa đầu tiên khi làm tiếp. | | | | | |
 
 ## Trạng thái test
 Full suite: xanh trên CI của `main` (`7942f4ce`) | `tsc` hai phía sạch
