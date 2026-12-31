@@ -44,6 +44,8 @@ const BANG: Man[] = [
       'quyenGhi',
       'quyenNhapKetQua',
       'quyenXoa',
+      // Who reported last, read from the history after the query (`reporters`).
+      'reportedBy',
     ],
   },
   {

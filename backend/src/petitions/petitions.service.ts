@@ -1923,13 +1923,42 @@ export class PetitionsService {
       // Generate incident code: VV-{YEAR}-{SEQ}
       const year = new Date().getFullYear();
       const count = await tx.incident.count();
+      // Column by column: the gate over the writers of a status reads every column of a write and refuses a spread.
+      const carried = incidentFromPetition(petition);
       const created = await tx.incident.create({
         data: {
-          ...incidentFromPetition(petition),
+          crimeChinhId: carried.crimeChinhId,
+          toiDanhBanDau: carried.toiDanhBanDau,
+          loaiThongTin: carried.loaiThongTin,
+          ngayXayRa: carried.ngayXayRa,
+          phanLoaiToiPhamLinhVuc: carried.phanLoaiToiPhamLinhVuc,
+          soPhieuChuyen: carried.soPhieuChuyen,
+          ngayPhieuChuyen: carried.ngayPhieuChuyen,
+          doVatTaiLieuKemTheo: carried.doVatTaiLieuKemTheo,
+          ngayVietDon: carried.ngayVietDon,
+          ngayVietDonEdtf: carried.ngayVietDonEdtf,
+          ngayVietDonChu: carried.ngayVietDonChu,
+          phanLoaiNguonTinBanDau: carried.phanLoaiNguonTinBanDau,
+          ngayCapCccd: carried.ngayCapCccd,
+          noiCapCccd: carried.noiCapCccd,
+          nhanXet: carried.nhanXet,
+          ngayDeXuat: carried.ngayDeXuat,
+          benVu: carried.benVu,
+          sdtNguoiToGiac: carried.sdtNguoiToGiac,
+          diaChiNguoiToGiac: carried.diaChiNguoiToGiac,
+          cmndNguoiToGiac: carried.cmndNguoiToGiac,
+          sinhNamNguoiToGiac: carried.sinhNamNguoiToGiac,
+          doiTuongCaNhan: carried.doiTuongCaNhan,
+          diaChiXayRa: carried.diaChiXayRa,
+          chuyenTuDonVi: carried.chuyenTuDonVi,
+          ngayTiepNhanNguonTin: carried.ngayTiepNhanNguonTin,
+          laCongNgheCaoVV: carried.laCongNgheCaoVV,
           code: `VV-${year}-${String(count + 1).padStart(5, '0')}`,
           name: dto.incidentName,
           incidentType: dto.incidentType,
-          ...(dto.description?.trim() && { description: dto.description }),
+          description: dto.description?.trim()
+            ? dto.description
+            : carried.description,
           investigatorId: dto.assignedToId,
           assignedTeamId: this.unitOfNewIncident(
             petition,

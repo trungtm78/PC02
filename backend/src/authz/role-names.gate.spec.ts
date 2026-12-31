@@ -51,6 +51,8 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   "authz/cli/unit-accounts.ts::a.roleName !== 'ADMIN' &&",
   // Whose view the dry run counts: everybody but the administrators, who see every petition anyway.
   'petitions/cli/nap-don-vi-xu-ly-don-thu.ts::const counted = { isActive: true, role: { name: { not: ROLE_NAMES.ADMIN } } };',
+  // An administrator is never limited by the template of a unit, so the check of what a unit allows passes them over.
+  'petitions/cli/nap-don-vi-xu-ly-don-thu.ts::if (!user || user.roleName === ROLE_NAMES.ADMIN) continue;',
   'petitions/cli/nap-don-vi-xu-ly-don-thu.ts::(!actor?.isActive || actor.role.name !== ROLE_NAMES.ADMIN)',
   "cases/governance/case-governance.service.ts::(user.canDispatch || user.role.name === 'ADMIN'),",
   "cases/governance/case-governance.service.ts::internal && (user.canDispatch || user.role.name === 'ADMIN'),",
