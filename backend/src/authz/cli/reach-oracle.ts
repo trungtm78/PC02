@@ -17,7 +17,8 @@ import { MOVED_RECORD_TABLES } from './pc02-unit-chart';
  *   TEAM_OWN    TEAM and OWN together
  *   TEAM_TREE   the team and its active teams below (3 levels), records owned by any member of those teams or by the
  *               person, and unassigned records unless the person sits in a ward unit
- *   ALL         every record
+ *   ALL         every record; of petitions, every one a unit holds, OWN, and those entered for the person's teams
+ * The root team is no unit: a petition is neither held by it nor reached through it.
  * A petition is reached through neither the people of a tree nor "unassigned": its units and who entered it decide.
  * A team with no configuration of its own follows the nearest team above it that has one; with none up the line, a
  * person keeps what their role holds, at TEAM_TREE. A person in no active team keeps the role over their own records.
@@ -67,8 +68,10 @@ export type Readable =
       /** Teams whose entered petitions are reached, whatever unit has them now. */
       creators: string[];
       unassigned: boolean;
-      /** Every record a unit holds (a dispatcher, over petitions). */
+      /** Every record a unit holds (a dispatcher or the reach ALL, over petitions). */
       held: boolean;
+      /** Teams that are no unit (petitions only): what is given to them is held by nobody. */
+      roots: string[];
     };
 
 const alive = (expiresAt: Date | null, now: Date) => expiresAt === null || expiresAt.getTime() > now.getTime();
@@ -132,7 +135,8 @@ export function readableBy(state: OracleState, userId: string, permission: strin
     .filter((g) => alive(g.expiresAt, now) && state.teams.get(g.teamId)?.active)
     .map((g) => ({ teamId: g.teamId, reach: reachOfMembership(state, userId, { teamId: g.teamId, isLeader: false }, permission, now, 'TEAM') }));
   if (personal.some((o) => o.effect === 'MUTE')) given.length = lent.length = 0;
-  if (given.some((g) => g.reach === 'ALL')) return { all: true, why: 'ALL' };
+  const everyUnit = given.some((g) => g.reach === 'ALL');
+  if (everyUnit && !aboutPetitions) return { all: true, why: 'ALL' };
 
   const owners = new Set<string>();
   const heldOwners = new Set<string>();
@@ -141,6 +145,10 @@ export function readableBy(state: OracleState, userId: string, permission: strin
   const treeTeams = new Set<string>();
   const membersOf = (ids: ReadonlySet<string>) => state.memberships.filter((m) => ids.has(m.teamId)).map((m) => m.userId);
   let tree = false;
+  if (everyUnit) {
+    owners.add(userId);
+    for (const m of memberships) creators.add(m.teamId);
+  }
   for (const g of given) {
     if (['OWN', 'TEAM_OWN', 'TEAM_CREATED'].includes(g.reach)) owners.add(userId);
     if (g.reach === 'TEAM_CREATED') for (const t of g.from) creators.add(t);
@@ -166,6 +174,8 @@ export function readableBy(state: OracleState, userId: string, permission: strin
     }
   }
   if (aboutPetitions) for (const t of teams) creators.add(t);
+  const roots = aboutPetitions ? [...state.teams].filter(([, t]) => t.parentId === null && t.wardId === null).map(([id]) => id) : [];
+  for (const id of roots) for (const reached of [teams, creators]) reached.delete(id);
   const inWard = memberships.some((m) => state.teams.get(m.teamId)?.wardId != null);
   return {
     all: false,
@@ -174,7 +184,8 @@ export function readableBy(state: OracleState, userId: string, permission: strin
     teams: [...teams].sort(),
     creators: [...creators].sort(),
     unassigned: !aboutPetitions && tree && treeTeams.size > 0 && !inWard,
-    held: user.canDispatch,
+    held: user.canDispatch || everyUnit,
+    roots: roots.sort(),
   };
 }
 
@@ -190,7 +201,7 @@ export async function countReadable(db: PrismaClient, subject: OracleSubject, re
   }
   const moved = (column: string) => `CASE WHEN r."${column}" = $3::text THEN $4::text ELSE r."${column}" END`;
   const petitions = subject === 'petitions';
-  const heldBy = petitions ? `(r."assignedTeamId" IS NOT NULL OR r."processingTeamId" IS NOT NULL)` : `r."assignedTeamId" IS NOT NULL`;
+  const heldBy = petitions ? `(r."assignedTeamId" <> ALL($9::text[]) OR r."processingTeamId" <> ALL($9::text[]))` : `(r."assignedTeamId" IS NOT NULL AND $9::text[] IS NOT NULL)`;
   const rows = await db.$queryRawUnsafe<{ n: number }[]>(
     `SELECT count(*)::int AS n FROM "${table.table}" r
       WHERE r."deletedAt" IS NULL
@@ -207,6 +218,7 @@ export async function countReadable(db: PrismaClient, subject: OracleSubject, re
     readable.heldOwners,
     readable.held,
     readable.creators,
+    readable.roots,
   );
   return Number(rows[0].n);
 }
@@ -221,7 +233,7 @@ export async function readCounts(db: PrismaClient, state: OracleState, userId: s
     const r = readableBy(state, userId, s.permission, now);
     if (!r) return null;
     if (r.all) all = r.why;
-    else if (r.held) all = 'DISPATCH';
+    else if (r.held) all = state.users.get(userId)!.canDispatch ? 'DISPATCH' : 'ALL';
     counts[s.key] = await countReadable(db, s.key, r, remap);
   }
   return { counts, all };

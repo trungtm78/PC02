@@ -31,7 +31,7 @@ function snapshot(
   },
 ): AuthzSnapshot {
   const teams: OrgTeam[] = [
-    { id: 'A', parentId: null, active: true, wardId: null },
+    { id: 'A', parentId: 'PC02', active: true, wardId: null },
     { id: 'A1', parentId: 'A', active: true, wardId: null },
     { id: 'W', parentId: null, active: true, wardId: 'ward-1' },
   ];

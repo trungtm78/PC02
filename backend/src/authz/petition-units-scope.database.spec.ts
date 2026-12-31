@@ -25,7 +25,7 @@ import type { OrgTeam, Reach, UserInput } from './engine/types';
  * `expected` restates the SPEC and never asks the code; for each person the LIST (the `where`, run by the database)
  * and the check of ONE petition in hand must both give exactly that.
  *
- * T has T1 under it, U is another unit. `me` and `mate` sit in T, `kid` in T1, `stranger` in U.
+ * R is the root team "PC02", which is no unit; T and U are the units under it, T has T1 under it. `me` and `mate` sit in T, `kid` in T1, `stranger` in U.
  */
 const url = process.env.DYN_REPORTS_DATABASE_URL;
 const run = url ? describe : describe.skip;
@@ -36,7 +36,7 @@ if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
   });
 }
 
-const UNITS = [null, 'T', 'T1', 'U'] as const;
+const UNITS = [null, 'R', 'T', 'T1', 'U'] as const;
 const PEOPLE = ['me', 'mate', 'kid', 'stranger'] as const;
 type Unit = (typeof UNITS)[number];
 type Person = (typeof PEOPLE)[number];
@@ -71,8 +71,8 @@ const REACHES: Reach[] = [
 
 /** What somebody of T with `reach` gets, from the SPEC. */
 function expected(reach: Reach | null, row: Row, dispatcher: boolean): boolean {
-  if (reach === 'ALL') return true;
-  const held = row.assigned !== null || row.processing !== null;
+  const isUnit = (unit: Unit) => unit !== null && unit !== 'R';
+  const held = isUnit(row.assigned) || isUnit(row.processing);
   if (dispatcher && held) return true;
   if (reach === null) return false;
   const mine = row.by === 'me';
@@ -81,6 +81,9 @@ function expected(reach: Reach | null, row: Row, dispatcher: boolean): boolean {
       (unit) => unit !== null && teams.includes(unit),
     );
   switch (reach) {
+    case 'ALL':
+      // Everything a unit holds; what no unit holds stays with its author, its creating unit and administrators.
+      return held || mine || row.created === 'T';
     case 'OWN':
       return mine;
     case 'TEAM_CREATED':
@@ -156,12 +159,17 @@ run('the units of a petition and the reach of a person, on PostgreSQL', () => {
       mode: 'ENFORCE',
       org: {
         teams: new Map(
-          [team('T', null), team('T1', 'T'), team('U', null)].map((t) => [
-            t.id,
-            t,
-          ]),
+          [
+            team('R', null),
+            team('T', 'R'),
+            team('T1', 'T'),
+            team('U', 'R'),
+          ].map((t) => [t.id, t]),
         ),
-        children: new Map([[id.T, [id.T1]]]),
+        children: new Map([
+          [id.R, [id.T, id.U]],
+          [id.T, [id.T1]],
+        ]),
         members: new Map([
           [id.T, [id.me, id.mate]],
           [id.T1, [id.kid]],
@@ -211,9 +219,10 @@ run('the units of a petition and the reach of a person, on PostgreSQL', () => {
     db = scratch.db;
     id.role = (await db.role.create({ data: { name: `${tag}-role` } })).id;
     for (const [key, parent] of [
-      ['T', null],
+      ['R', null],
+      ['T', 'R'],
       ['T1', 'T'],
-      ['U', null],
+      ['U', 'R'],
     ] as const)
       id[key] = (
         await db.team.create({
@@ -280,16 +289,14 @@ run('the units of a petition and the reach of a person, on PostgreSQL', () => {
     });
     await db.case.deleteMany({ where: { name: { startsWith: `${tag}:` } } });
     await db.user.deleteMany({ where: { username: { startsWith: tag } } });
-    await db.team.deleteMany({
-      where: { code: { startsWith: tag }, parentId: { not: null } },
-    });
-    await db.team.deleteMany({ where: { code: { startsWith: tag } } });
+    for (const key of ['T1', 'T', 'U', 'R'])
+      await db.team.deleteMany({ where: { code: `${tag}-${key}` } });
     await db.role.deleteMany({ where: { name: { startsWith: tag } } });
     await scratch.close();
   });
 
   it('the table holds every combination of units and people, each once', async () => {
-    expect(ROWS).toHaveLength(256);
+    expect(ROWS).toHaveLength(500);
     await decides(null, 'write', () => true);
   });
 
@@ -350,6 +357,7 @@ run('the units of a petition and the reach of a person, on PostgreSQL', () => {
           '-/-/T/mate',
           '-/-/T/me',
           '-/-/T/stranger',
+          '-/-/R/me',
           '-/-/U/me',
           '-/-/T1/me',
           ...(tree ? ['-/-/T1/kid', '-/-/T1/mate', '-/-/T1/stranger'] : []),

@@ -153,7 +153,8 @@ export class AdminService {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        // Accounts made by one import share an instant: the id keeps each on one page.
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit,
         skip: offset,
       }),

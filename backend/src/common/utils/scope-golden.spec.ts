@@ -342,9 +342,9 @@ function snapshotOf(
   templates: Record<string, Record<string, Reach>>,
 ): AuthzSnapshot {
   const teams: OrgTeam[] = [
-    { id: 'A', parentId: null, active: true, wardId: null },
+    { id: 'A', parentId: 'PC02', active: true, wardId: null },
     { id: 'A1', parentId: 'A', active: true, wardId: null },
-    { id: 'B', parentId: null, active: true, wardId: null },
+    { id: 'B', parentId: 'PC02', active: true, wardId: null },
     { id: 'W', parentId: null, active: true, wardId: 'ward-1' },
   ];
   return {
@@ -533,9 +533,11 @@ const isTeamBound = (subject: MatrixSubject): boolean =>
 /** Teams: T has T1 under it; U is another team. People: the five holders and `mate` sit in T, `kid` in T1, `stranger` in U. */
 function matrixSnapshot(): AuthzSnapshot {
   const teams: OrgTeam[] = [
-    { id: 'T', parentId: null, active: true, wardId: null },
+    // The root team: no unit, so no petition is reached through it.
+    { id: 'PC02', parentId: null, active: true, wardId: null },
+    { id: 'T', parentId: 'PC02', active: true, wardId: null },
     { id: 'T1', parentId: 'T', active: true, wardId: null },
-    { id: 'U', parentId: null, active: true, wardId: null },
+    { id: 'U', parentId: 'PC02', active: true, wardId: null },
   ];
   // The role holds nothing and no team is configured: what a person has is exactly the personal grants below.
   const bare = (
@@ -653,7 +655,10 @@ function expectedLabels(
               'none-by-stranger',
             ];
     case 'ALL':
-      return gridOf(subject).map((r) => r.label);
+      // A petition no unit holds stays with its author (BR-04): ALL does not open it.
+      return subject === 'Petition'
+        ? [...ASSIGNED_GRID.map((r) => r.label), `none-by-${holder}`]
+        : gridOf(subject).map((r) => r.label);
   }
 }
 
@@ -679,8 +684,15 @@ function expectedPetitionConditions(
       return [mine, ...ofTeams(['T'])];
     case 'TEAM_TREE':
       return [mine, ...ofTeams(['T', 'T1'])];
-    case 'ALL':
-      return null;
+    case 'ALL': {
+      const aUnit = { not: null, notIn: ['PC02'] };
+      return [
+        mine,
+        { assignedTeamId: aUnit },
+        { processingTeamId: aUnit },
+        { createdTeamId: { in: ['T'] } },
+      ];
+    }
   }
 }
 
