@@ -2,6 +2,10 @@
 
 Chạy ngày 31/12/2026, 16:05–17:10. Mã sản phẩm: `6bb500c4` (PR #721), đúng bản lên production lúc 16:25. Lượt này chỉ báo cáo, không sửa mã. Hai lượt trước trong ngày: `git log -- docs/evidence-report.md`.
 
+## Lên production (01/01/2027, 00:43)
+
+Bản `b11c21a6` (#722 và #723). CI trên `main` 5/5 xanh. Kiểm chỉ đọc: `/health` trả `ok` và đúng mã bản; dịch vụ chạy, 0 lần khởi động lại, 0 dòng lỗi; đường dẫn danh sách cán bộ và thu hồi gia hạn đòi đăng nhập (401); trang web tải được. Chưa đăng nhập bằng tài khoản đơn vị thật trên production.
+
 ## Lượt sửa BH-126, 127, 128, 148, 149, 150 (31/12/2026, 21:22–22:50)
 
 Nhánh `fix/bh-126-150`, PR #722, mã `e96bccf3` (commit sau đó chỉ sửa một tệp kiểm thử). Chưa lên production.

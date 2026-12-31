@@ -8,9 +8,9 @@ Năm người thử mới, mỗi người một hành trình, không đọc mã 
 
 | Mã | Màn hình hoặc hành trình | Điều người dùng gặp | Quy tắc bị trái, hoặc lý do | Mức | Ảnh hoặc phép đo | Trạng thái |
 | --- | --- | --- | --- | --- | --- | --- |
-| BH-126 | Đơn thư, Vụ việc, Vụ án: ô chọn cán bộ | "Chưa có dữ liệu để chọn": trưởng đơn vị không phân công được ai. Máy chủ từ chối danh sách người dùng (403) mà màn hình không báo | QR-17, QR-20, QR-26; SPEC mục 2 | cao | J-05 051, 028, 076; đo production: 92 người mắc (83 của 17 đơn vị, 9 của Đội 1) | Đã sửa 31/12 (DVX-BS-09); chưa lên production |
-| BH-127 | Form Vụ việc, ô Loại thông tin | Gõ đúng "Tố giác" rồi Enter hoặc Tab: không chọn gì, không báo; lưu xong ô rỗng. Phải bấm mũi tên xuống | QR-01, QR-17 | cao | J-01 32a, 32b; đo lại 2/2 | Đã sửa 31/12 (DVX-BS-10); chưa lên production |
-| BH-128 | Hồ sơ phân công, Gia hạn | Gõ nhầm 31/12/2099 vẫn lưu ngay, không hỏi; không có đường rút, chỉ gia hạn về sau | QR-19, QR-04 | cao | J-04 td-36 | Đã sửa 31/12 (DVX-BS-11); chưa lên production |
+| BH-126 | Đơn thư, Vụ việc, Vụ án: ô chọn cán bộ | "Chưa có dữ liệu để chọn": trưởng đơn vị không phân công được ai. Máy chủ từ chối danh sách người dùng (403) mà màn hình không báo | QR-17, QR-20, QR-26; SPEC mục 2 | cao | J-05 051, 028, 076; đo production: 92 người mắc (83 của 17 đơn vị, 9 của Đội 1) | Đã sửa 31/12 (DVX-BS-09); lên production 01/01/2027 (#722) |
+| BH-127 | Form Vụ việc, ô Loại thông tin | Gõ đúng "Tố giác" rồi Enter hoặc Tab: không chọn gì, không báo; lưu xong ô rỗng. Phải bấm mũi tên xuống | QR-01, QR-17 | cao | J-01 32a, 32b; đo lại 2/2 | Đã sửa 31/12 (DVX-BS-10); lên production 01/01/2027 (#722) |
+| BH-128 | Hồ sơ phân công, Gia hạn | Gõ nhầm 31/12/2099 vẫn lưu ngay, không hỏi; không có đường rút, chỉ gia hạn về sau | QR-19, QR-04 | cao | J-04 td-36 | Đã sửa 31/12 (DVX-BS-11); lên production 01/01/2027 (#722) |
 | BH-129 | Đổi mật khẩu ở góc phải | Đổi xong bị đưa về đăng nhập với câu "Phiên đăng nhập đã hết hạn", không nói đã đổi thành công | QR-01 | vừa | J-01 25a, 25b | Mở |
 | BH-130 | Form Vụ án | Số điện thoại nhận `abc12`, năm sinh 1790; "Điều tra viên chính *" để trống vẫn lưu | QR-18, QR-19 | vừa | J-01 39a, 44a; J-05 076 | Mở |
 | BH-131 | Hồ sơ phân công | SĐT cán bộ nhập `abc`, CCCD `12ab` vẫn lưu và trình được | QR-19 | vừa | J-01 51b; J-04 td-22 | Mở |
@@ -30,9 +30,9 @@ Năm người thử mới, mỗi người một hành trình, không đọc mã 
 | BH-145 | Sau khi chuyển | Tên và Loại vụ việc bắt nhập nhưng không hiện ở đâu; Thẩm quyền thành cột "Đơn vị giải quyết" | QR-09, QR-29 | vừa | J-05 055, 063, 075 | Mở |
 | BH-146 | Đơn đã chuyển | Không có đường từ đơn tới vụ việc, vụ án mới | QR-14 | vừa | J-05 066 | Mở |
 | BH-147 | Sửa Vụ án | "Chọn Đơn thư gốc" treo ở "Đang tải…" | QR-09 | vừa | J-05 071 | Mở |
-| BH-148 | Phân công lại đơn (F2) | Tổ cũ vẫn xem và báo cáo được; đơn không vào "chưa báo cáo" của tổ mới | AC-06, QR-16 | vừa | Review; chạy thật | Đã sửa 31/12 (DVX-BS-12); chưa lên production |
-| BH-149 | Gộp đơn vị (F1) | Đơn tổ cũ đã báo cáo thành "chưa báo cáo" của tổ mới | QR-06 | vừa | Review; đọc mã; do #721 | Đã sửa 31/12 (DVX-BS-13); chưa lên production |
-| BH-150 | Rời form Vụ việc, Vụ án (F3) | Chỉ đổi ô chọn tự dựng rồi bấm menu thì mất lựa chọn, không được hỏi | QR-15 | vừa | Review; chạy thật 2/2; do #720 | Đã sửa 31/12 (DVX-BS-14); chưa lên production |
+| BH-148 | Phân công lại đơn (F2) | Tổ cũ vẫn xem và báo cáo được; đơn không vào "chưa báo cáo" của tổ mới | AC-06, QR-16 | vừa | Review; chạy thật | Đã sửa 31/12 (DVX-BS-12); lên production 01/01/2027 (#722) |
+| BH-149 | Gộp đơn vị (F1) | Đơn tổ cũ đã báo cáo thành "chưa báo cáo" của tổ mới | QR-06 | vừa | Review; đọc mã; do #721 | Đã sửa 31/12 (DVX-BS-13); lên production 01/01/2027 (#722) |
+| BH-150 | Rời form Vụ việc, Vụ án (F3) | Chỉ đổi ô chọn tự dựng rồi bấm menu thì mất lựa chọn, không được hỏi | QR-15 | vừa | Review; chạy thật 2/2; do #720 | Đã sửa 31/12 (DVX-BS-14); lên production 01/01/2027 (#722) |
 | BH-151 | Đơn thư của người vừa bị thu quyền | Màn đang mở giữ số cũ tới khi tải lại | QR-08 | thấp | J-03 58 | Mở |
 | BH-152 | Hộp Quyền dữ liệu | Không cho biết sẽ thấy thêm bao nhiêu đơn; đang lọc mà Chọn tất cả thì chọn cả 26 | QR-21 | thấp | J-03 17 | Mở |
 | BH-153 | Tìm người dùng | "Chưa có người dùng nào" đi cùng "Không tìm thấy với" | QR-26 | thấp | J-03 12 | Mở |
