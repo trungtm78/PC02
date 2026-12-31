@@ -119,3 +119,29 @@ describe('the round history', () => {
     expect(screen.getByText(L.rounds.none)).toBeInTheDocument();
   });
 });
+
+describe('what the trial of 31/12 found (BH-30, BH-58)', () => {
+  it('a submission taken back and the next one do not both read "Lần 1"', () => {
+    render(<RoundHistory rounds={[round(1, 1, 'WITHDRAWN', snap), round(2, 1, 'PENDING', snap)]} />);
+    expect(screen.getAllByText(L.rounds.round(1))).toHaveLength(1);
+    expect(screen.getByTestId('ward-round-r2')).toHaveTextContent(L.rounds.round(1));
+    expect(screen.getByTestId('ward-round-r1')).toHaveTextContent(L.rounds.withdrawnRound);
+  });
+
+  it('the last round that stands shows the contacts it was submitted with, once they were changed; nothing otherwise', () => {
+    const contacts = { wardChiefName: 'Trần Văn T', wardChiefPhone: '0900 000 123', wardOfficerName: null, wardOfficerPhone: null };
+    const list = [round(1, 1, 'WITHDRAWN', { ...snap, ...contacts }), round(2, 1, 'DECIDED', { ...snap, ...contacts })];
+    const now = { wardChiefName: 'Trần Văn T', wardChiefPhone: '', wardOfficerName: 'Lê Thị M', wardOfficerPhone: '' };
+    const { rerender } = render(<RoundHistory rounds={list} contactsNow={now} />);
+    const box = screen.getByTestId('ward-round-contacts-r2');
+    expect(box).toHaveTextContent('0900 000 123');
+    // Neither the one unchanged nor the one added since (it is on the request).
+    expect(box).not.toHaveTextContent('Trần Văn T');
+    expect(box).not.toHaveTextContent('Lê Thị M');
+    expect(screen.queryByTestId('ward-round-contacts-r1')).not.toBeInTheDocument();
+    rerender(<RoundHistory rounds={list} contactsNow={{ ...now, wardChiefPhone: '0900 000 123' }} />);
+    expect(screen.queryByTestId('ward-round-contacts-r2')).not.toBeInTheDocument();
+    rerender(<RoundHistory rounds={list} />);
+    expect(screen.queryByTestId('ward-round-contacts-r2')).not.toBeInTheDocument();
+  });
+});

@@ -6,9 +6,10 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Modal } from '@/components/shared/Modal';
+import { ConfirmModal, Modal } from '@/components/shared/Modal';
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE, TEXTAREA_BASE } from '@/constants/styles';
 import { FKSelect } from '@/components/FKSelect';
+import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 import { wardAssignmentsApi, WARD_QUERY_KEYS } from '../api';
 import { explainWardError } from '../errors';
@@ -22,7 +23,8 @@ import { RequirementsEditor } from './RequirementsEditor';
 
 const R = L.review;
 
-export type RunAction = (fn: () => Promise<unknown>, done?: string) => Promise<boolean>;
+/** Runs one write; `done`: what to say when it went through; `onRefused`: told why not (a dialog says it over the page). */
+export type RunAction = (fn: () => Promise<unknown>, done?: string, onRefused?: (why: string) => void) => Promise<boolean>;
 
 export interface ReviewBlockProps {
   detail: WardAssignmentDetail;
@@ -35,7 +37,18 @@ export interface ReviewBlockProps {
   /** Told whether PC02 has typed something not yet sent (requirements, a reason, a note): leaving asks first. */
   onDirtyChange?: (dirty: boolean) => void;
   busy: boolean;
+  /** What became of the last action of this block, said next to its buttons. */
+  notice?: ReactNode;
 }
+
+type ReviewField = 'requirements' | 'reason' | 'investigator' | 'follower' | 'team';
+const FIELD_TEST_ID: Record<ReviewField, string> = {
+  requirements: 'ward-requirements',
+  reason: 'ward-return-reason',
+  investigator: 'ward-assigned-investigator',
+  follower: 'ward-follow-up-user',
+  team: 'ward-follow-up-team',
+};
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -46,7 +59,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run, busy, onDecided, onDirtyChange }: ReviewBlockProps) {
+export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run, busy, onDecided, onDirtyChange, notice }: ReviewBlockProps) {
   const can = detail.can;
   const deciding = detail.status === 'SUBMITTED' && !!(can.returnIt || can.approve);
   const reviewer = deciding || !!can.review;
@@ -71,7 +84,17 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
   const [followUpUserId, setFollowUpUserId] = useState(detail.viewerId ?? '');
   const [followUpTeamId, setFollowUpTeamId] = useState(defaultFollowUpTeamId ?? '');
   const [pc02Note, setPc02Note] = useState(detail.pc02Note ?? '');
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblemState] = useState<{ field: ReviewField; text: string } | null>(null);
+  const { focusField } = useFormErrorNavigation(() => []);
+  /** Said beside its field and next to the button pressed; the field is brought into view. */
+  const refuse = (field: ReviewField, text: string) => {
+    setProblemState({ field, text });
+    focusField(FIELD_TEST_ID[field]);
+  };
+  const clearProblem = () => setProblemState(null);
+  const errorOf = (field: ReviewField) => (problem?.field === field ? problem.text : undefined);
+  /** A decision checked and waiting for the person's yes. */
+  const [asking, setAsking] = useState<'return' | 'approve' | null>(null);
   // What PC02 TYPED and would lose (the choices that default from the request are not typing).
   const typed = requirements.some((r) => r.trim() !== '') || reasonText.trim() !== '' || pc02Note !== (detail.pc02Note ?? '');
   useEffect(() => {
@@ -80,7 +103,12 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
     // The parent's function is a new one on every render of the parent: only the answer is followed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
-  const [dialog, setDialog] = useState<'revokeReturn' | 'cancelApproval' | null>(null);
+  const [dialog, setDialogState] = useState<'revokeReturn' | 'cancelApproval' | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const setDialog = (which: typeof dialog) => {
+    setDialogError(null);
+    setDialogState(which);
+  };
   const qc = useQueryClient();
   // The two small dialogs of "Tạo mới": a reason for the catalogue, an investigator for the unit's directory.
   const [newReason, setNewReason] = useState<{ name: string; busy: boolean; error: string | null } | null>(null);
@@ -128,11 +156,12 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
   };
   const active = investigators.filter((i) => i.isActive || i.id === assignedId);
   const stamp = detail.updatedAt;
+  const unitName = detail.assignedTeam?.name ?? '';
 
   const blanks = blankLines(requirements);
   const checkRequirements = () => {
     if (blanks.length > 0) {
-      setProblem(L.errors.WARD_REQUIREMENT_EMPTY);
+      refuse('requirements', L.errors.WARD_REQUIREMENT_EMPTY);
       return false;
     }
     return true;
@@ -141,10 +170,14 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
   const onReturn = () => {
     if (!checkRequirements()) return;
     if (!reasonCode && !reasonText.trim()) {
-      setProblem(L.errors.WARD_RETURN_REASON_REQUIRED);
+      refuse('reason', L.errors.WARD_RETURN_REASON_REQUIRED);
       return;
     }
-    setProblem(null);
+    clearProblem();
+    setAsking('return');
+  };
+  const sendReturn = () => {
+    setAsking(null);
     void run(
       () => wardAssignmentsApi.returnIt(detail.id, { reasonCode: reasonCode || null, reasonText: reasonText.trim() || null, requirements: trimLines(requirements) }, stamp),
       R.returned,
@@ -154,18 +187,22 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
   const onApprove = () => {
     if (!checkRequirements()) return;
     if (!assignedId) {
-      setProblem(L.errors.WARD_ASSIGNMENT_INVESTIGATOR_UNKNOWN);
+      refuse('investigator', L.form.required(R.assignedInvestigator));
       return;
     }
     if (!followUpUserId) {
-      setProblem(L.errors.WARD_FOLLOW_UP_USER_REQUIRED);
+      refuse('follower', L.errors.WARD_FOLLOW_UP_USER_REQUIRED);
       return;
     }
     if (!followUpTeamId) {
-      setProblem(L.errors.WARD_FOLLOW_UP_TEAM_REQUIRED);
+      refuse('team', L.errors.WARD_FOLLOW_UP_TEAM_REQUIRED);
       return;
     }
-    setProblem(null);
+    clearProblem();
+    setAsking('approve');
+  };
+  const sendApproval = () => {
+    setAsking(null);
     void run(
       () =>
         wardAssignmentsApi.approve(
@@ -199,6 +236,7 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
         <div className="space-y-4">
           <Field label={`${R.requirements} — ${R.requirementsHint}`}>
             <RequirementsEditor lines={requirements} onChange={setRequirements} previous={previousRequirements} />
+            {errorOf('requirements') && <p className={FIELD_ERROR_TEXT}>{errorOf('requirements')}</p>}
           </Field>
           <div className="grid gap-4 md:grid-cols-2">
             {/* Type to find; a reason the catalogue does not have: Enter (or "Tạo mới") opens the small dialog with the
@@ -206,6 +244,7 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
             <FKSelect
               label={R.returnReason}
               testId="ward-return-reason"
+              error={reasonCode || reasonText.trim() ? undefined : errorOf('reason')}
               value={reasonCode}
               options={(reasons.data ?? []).map((r) => ({ value: r.code, label: r.name }))}
               loading={reasons.isLoading}
@@ -220,9 +259,11 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
             </Field>
             {/* The three choices of an approval are type-to-find fields, as every choice of a person or a unit on these
                 screens: the lists are long (every PC02 officer), and a plain list has to be scrolled through. */}
+            <div>
             <FKSelect
               label={R.assignedInvestigator}
               testId="ward-assigned-investigator"
+              error={assignedId ? undefined : errorOf('investigator')}
               value={assignedId}
               options={active.map((i) => ({ value: i.id, label: `${investigatorLabel(i)}${i.id === detail.proposedInvestigatorId ? ` ${R.proposedMark}` : ''}` }))}
               placeholder={R.assignedInvestigatorPick}
@@ -232,9 +273,12 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
               canCreate
               onCreateNew={(typedName) => setNewInvestigator(typedName ?? '')}
             />
+            <p className="mt-1 text-xs text-slate-500">{R.assignedInvestigatorHint}</p>
+            </div>
             <FKSelect
               label={R.followUpUser}
               testId="ward-follow-up-user"
+              error={followUpUserId ? undefined : errorOf('follower')}
               value={followUpUserId}
               options={pc02Officers}
               loading={choices.isLoading}
@@ -246,6 +290,7 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
             <FKSelect
               label={R.followUpTeam}
               testId="ward-follow-up-team"
+              error={followUpTeamId ? undefined : errorOf('team')}
               value={followUpTeamId}
               options={teamsForFollower.map((t) => ({ value: t.id, label: t.name }))}
               loading={choices.isLoading}
@@ -259,7 +304,7 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
           </div>
           {problem && (
             <p role="alert" data-testid="ward-review-problem" className={FIELD_ERROR_TEXT}>
-              {problem}
+              {problem.text}
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
@@ -335,6 +380,20 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
         </div>
       )}
 
+      {notice && <div className="mt-3">{notice}</div>}
+      <ConfirmModal
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        onConfirm={asking === 'return' ? sendReturn : sendApproval}
+        title={asking === 'return' ? R.confirmReturn.title : R.confirmApprove.title}
+        message={
+          asking === 'return'
+            ? R.confirmReturn.text(detail.code ?? '', unitName, requirements.length)
+            : R.confirmApprove.text(detail.code ?? '', unitName, investigatorLabel(investigators.find((i) => i.id === assignedId)))
+        }
+        confirmLabel={asking === 'return' ? R.actions.returnIt : R.actions.approve}
+        cancelLabel={L.form.confirm.cancel}
+      />
       {newReason && (
         <Modal
           open
@@ -394,16 +453,18 @@ export function ReviewBlock({ detail, investigators, defaultFollowUpTeamId, run,
         title={R.dialogs.revokeReturn}
         testId="ward-dialog-revoke-return"
         busy={busy}
+        error={dialogError}
         onClose={() => setDialog(null)}
-        onConfirm={(reason) => void run(() => wardAssignmentsApi.revokeReturn(detail.id, reason, stamp)).then((ok) => ok && setDialog(null))}
+        onConfirm={(reason) => void run(() => wardAssignmentsApi.revokeReturn(detail.id, reason, stamp), R.returnRevoked, setDialogError).then((ok) => ok && setDialog(null))}
       />
       <ReasonDialog
         open={dialog === 'cancelApproval'}
         title={R.dialogs.cancelApproval}
         testId="ward-dialog-cancel-approval"
         busy={busy}
+        error={dialogError}
         onClose={() => setDialog(null)}
-        onConfirm={(reason) => void run(() => wardAssignmentsApi.cancelApproval(detail.id, reason, stamp)).then((ok) => ok && setDialog(null))}
+        onConfirm={(reason) => void run(() => wardAssignmentsApi.cancelApproval(detail.id, reason, stamp), R.approvalCancelled, setDialogError).then((ok) => ok && setDialog(null))}
       />
     </section>
   );

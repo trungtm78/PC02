@@ -2,6 +2,7 @@ import { boDau } from '@/lib/bo-dau';
 
 /** A team as `GET /teams/options` lists it (active teams only). */
 export interface TeamChoice {
+  id?: string;
   name: string;
   parentId?: string | null;
   wardId?: string | null;
@@ -44,4 +45,36 @@ export function findInternalUnit<T extends TeamChoice>(text: string, teams: read
   if (!key) return null;
   const found = teams.filter((t) => t.parentId != null && t.wardId == null && unitNameKey(t.name) === key);
   return found.length === 1 ? found[0] : null;
+}
+
+/** The units of the petition as it is stored. */
+export interface StoredUnits {
+  /** The text of "Đơn vị xử lý". */
+  text: string;
+  processingTeamId: string | null;
+  assignedTeamId: string | null;
+  createdTeamId: string | null;
+}
+
+/**
+ * Which units lose sight of the petition if it is saved with this processing unit, and which one keeps it because it
+ * entered the petition (SPEC BR-05, the server's `unitsAfterProcessingChange`). Nothing while the text is unchanged.
+ */
+export function unitsAfterChange(
+  text: string,
+  stored: StoredUnits,
+  teams: readonly TeamChoice[],
+): { losing: string[]; keeping: string | null } {
+  if (text.trim() === stored.text.trim()) return { losing: [], keeping: null };
+  const { processingTeamId, assignedTeamId, createdTeamId } = stored;
+  const next = findInternalUnit(text, teams)?.id ?? null;
+  const assignedStays = assignedTeamId !== null && assignedTeamId === createdTeamId;
+  const after = new Set([next, assignedStays ? assignedTeamId : next, createdTeamId]);
+  // The root team counts as no unit.
+  const nameOf = (id: string | null) => teams.find((t) => t.id === id && t.parentId != null)?.name;
+  const before = [...new Set([processingTeamId, assignedTeamId])];
+  return {
+    losing: before.filter((id) => id !== null && !after.has(id)).flatMap((id) => nameOf(id) ?? []),
+    keeping: (processingTeamId !== next && processingTeamId === createdTeamId && nameOf(processingTeamId)) || null,
+  };
 }

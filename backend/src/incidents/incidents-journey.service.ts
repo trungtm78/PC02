@@ -1,3 +1,4 @@
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { Injectable } from '@nestjs/common';
 import { IncidentsService } from './incidents.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -72,7 +73,7 @@ export class IncidentsJourneyService {
       investigatorId?: string | null;
     };
 
-    const entityLabel = `Vụ án ${incidentRecord.code ?? incidentId}`;
+    const entityLabel = `Vụ án ${maHoSoNgan(incidentRecord.code) || incidentId}`;
 
     // Parallel fetch: status history + audit logs
     const [statusHistoryResult, auditResult] = await Promise.allSettled([

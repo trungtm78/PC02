@@ -7,7 +7,10 @@ import { DynamicExportService } from '../document-templates/dynamic-export.servi
 import { PetitionsJourneyService } from './petitions-journey.service';
 import { PetitionsController } from './petitions.controller';
 import { PetitionsService } from './petitions.service';
-import { PetitionUnitsFixture, type Who } from './testing/petition-units.fixture';
+import {
+  PetitionUnitsFixture,
+  type Who,
+} from './testing/petition-units.fixture';
 
 /**
  * Reach ALL on petitions, given by a template to a person who is not an administrator (Đội 1, the advisory unit): every
@@ -82,7 +85,9 @@ run('reach ALL over petitions, on PostgreSQL', () => {
         { provide: PetitionsService, useValue: f.petitions },
         {
           provide: CaseChildAccessService,
-          useValue: { redactCaseLinks: (result: unknown) => Promise.resolve(result) },
+          useValue: {
+            redactCaseLinks: (result: unknown) => Promise.resolve(result),
+          },
         },
         { provide: PetitionsJourneyService, useValue: {} },
         { provide: DynamicExportService, useValue: {} },
@@ -130,9 +135,10 @@ run('reach ALL over petitions, on PostgreSQL', () => {
       await book.xlsx.load(file.body as never);
       const cells = JSON.stringify(book.worksheets[0].getSheetValues());
       for (const key of EVERY)
-        expect([key, cells.includes(`"${(await f.row(id[key])).stt}"`)]).toEqual(
-          [key, reached.includes(key)],
-        );
+        expect([
+          key,
+          cells.includes(`"${(await f.row(id[key])).stt}"`),
+        ]).toEqual([key, reached.includes(key)]);
       for (const key of EVERY) {
         const { status } = await http()
           .get(`/petitions/${id[key]}`)
@@ -157,7 +163,11 @@ run('reach ALL over petitions, on PostgreSQL', () => {
           summary: `${f.tag} edited`,
           expectedUpdatedAt: row.updatedAt.toISOString(),
         });
-      expect([key, answer.status, answer.status === status ? '' : answer.text]).toEqual([key, status, '']);
+      expect([
+        key,
+        answer.status,
+        answer.status === status ? '' : answer.text,
+      ]).toEqual([key, status, '']);
       expect((await f.row(id[key])).summary === `${f.tag} edited`).toBe(
         status === 200,
       );

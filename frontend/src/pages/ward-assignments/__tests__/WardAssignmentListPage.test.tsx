@@ -6,6 +6,7 @@ import WardAssignmentListPage from '../WardAssignmentListPage';
 import { wardAssignmentsApi } from '@/features/ward-assignments/api';
 import { saveDownloadedFile, wardDocsApi } from '@/features/ward-assignments/api/docs';
 import type { WardAssignmentRow, WardListQuery } from '@/features/ward-assignments/types';
+import { wardListPath } from '@/features/ward-assignments/listAddress';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 
 vi.mock('@/features/ward-assignments/api', async (orig) => {
@@ -55,7 +56,7 @@ function Where() {
   return <output data-testid="where">{useLocation().pathname}</output>;
 }
 
-function renderPage(entry = '/ho-so-phan-cong') {
+function renderPage(entry: string | { pathname: string; search?: string; state?: unknown } = '/ho-so-phan-cong') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[entry]}>
@@ -110,6 +111,13 @@ describe('the list of ward assignment requests', () => {
     expect(within(screen.getByTestId('ward-row-w2')).getByText('Trộm xe')).toBeInTheDocument();
     expect(within(screen.getByTestId('ward-row-w2')).getByText(L.resubmitted)).toBeInTheDocument();
     expect(within(screen.getByTestId('ward-row-w4')).getByText(L.kind.REASSIGN)).toBeInTheDocument();
+  });
+
+  it('BH-32: says once what the form has just done, and keeps its address for the way back', async () => {
+    renderPage({ pathname: '/ho-so-phan-cong', search: '?hspc_the=APPROVED', state: { notice: { kind: 'ok', text: L.form.savedNotSubmitted } } });
+    expect(await screen.findByTestId('ward-list-notice')).toHaveTextContent(L.form.savedNotSubmitted);
+    await screen.findByTestId('ward-row-w4');
+    expect(wardListPath()).toBe('/ho-so-phan-cong?hspc_the=APPROVED');
   });
 
   it('renders the plain due date in the deadline cell, and nothing when there is none', async () => {

@@ -1,4 +1,6 @@
-import { mayBeToldAbout } from '../authz/record-readers';
+import { mayBeToldAbout, readersOf } from '../authz/record-readers';
+import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { Optional } from '@nestjs/common';
 import { CaseNotificationPolicyService } from './case-notification-policy.service';
 import { Injectable, Logger } from '@nestjs/common';
@@ -22,6 +24,7 @@ import {
   IncidentCreatedEvent,
   PetitionAssignedEvent,
   PetitionReceivedEvent,
+  PetitionResultReportedEvent,
   UydtAssignedEvent,
 } from './events/notification.events';
 
@@ -38,6 +41,17 @@ export interface PreparedNotice {
   notice: InAppNotice;
   push: boolean;
 }
+
+/** What a notice about a petition and its processing unit needs: its code, and who may read it. */
+const PETITION_TOLD = {
+  id: true,
+  stt: true,
+  enteredById: true,
+  assignedTeamId: true,
+  processingTeamId: true,
+  createdTeamId: true,
+} satisfies Prisma.PetitionSelect;
+type PetitionTold = Prisma.PetitionGetPayload<{ select: typeof PETITION_TOLD }>;
 
 @Injectable()
 export class NotificationEventService {
@@ -98,6 +112,116 @@ export class NotificationEventService {
     } catch (err) {
       this.logger.error('onPetitionAssigned failed', err);
     }
+  }
+
+  @OnEvent('petition.received', { async: true })
+  async onPetitionReceived(event: PetitionReceivedEvent): Promise<void> {
+    try {
+      if (!(await this.unitNoticesOn())) return;
+      const petition = await this.prisma.petition.findFirst({
+        // Given to another unit meanwhile: that one has its own event.
+        where: {
+          id: event.petitionId,
+          deletedAt: null,
+          processingTeamId: event.unitId,
+        },
+        select: PETITION_TOLD,
+      });
+      if (!petition) return;
+      await this.tellAboutPetition(
+        petition,
+        await this.recipients.getTeamRecipients(event.unitId, null),
+        event.byUserId,
+        {
+          type: NotificationType.PETITION_RECEIVED,
+          title: 'Đơn vị bạn được giao xử lý đơn thư',
+          message: `Đơn thư ${maHoSoNgan(petition.stt)} vừa được giao cho đơn vị bạn`,
+        },
+      );
+    } catch (err) {
+      this.logger.error('onPetitionReceived failed', err);
+    }
+  }
+
+  @OnEvent('petition.result_reported', { async: true })
+  async onPetitionResultReported(
+    event: PetitionResultReportedEvent,
+  ): Promise<void> {
+    try {
+      if (!(await this.unitNoticesOn())) return;
+      const entry = await this.prisma.petitionResultEntry.findUnique({
+        where: { id: event.entryId },
+        select: {
+          enteredById: true,
+          enteredTeamId: true,
+          petition: { select: { ...PETITION_TOLD, deletedAt: true } },
+        },
+      });
+      if (!entry || entry.petition.deletedAt) return;
+      const { petition } = entry;
+      // Only a report of the processing unit: a result the sender side writes itself is no news to it.
+      if (
+        !entry.enteredTeamId ||
+        entry.enteredTeamId !== petition.processingTeamId
+      )
+        return;
+      await this.tellAboutPetition(
+        petition,
+        await this.recipients.getTeamRecipients(
+          petition.createdTeamId,
+          petition.enteredById,
+        ),
+        entry.enteredById,
+        {
+          type: NotificationType.PETITION_RESULT_REPORTED,
+          title: 'Đơn thư có báo cáo kết quả',
+          message: `Đơn vị xử lý vừa báo cáo kết quả đơn thư ${maHoSoNgan(petition.stt)}`,
+        },
+      );
+    } catch (err) {
+      this.logger.error('onPetitionResultReported failed', err);
+    }
+  }
+
+  /** The switch an administrator has over both notices above. A missing row reads as on. */
+  private async unitNoticesOn(): Promise<boolean> {
+    const row = await this.prisma.systemSetting.findUnique({
+      where: { key: SETTINGS_KEY.THONG_BAO_DON_VI_XU_LY },
+      select: { value: true },
+    });
+    return row?.value !== 'false';
+  }
+
+  /**
+   * Tells people about a petition: never of their own act, and only those who may open it. The notice stays readable
+   * after its reader has lost the petition, so it holds the code and nothing else of it.
+   */
+  private async tellAboutPetition(
+    petition: PetitionTold,
+    userIds: readonly string[],
+    byUserId: string | null,
+    notice: Pick<InAppNotice, 'type' | 'title' | 'message'>,
+  ): Promise<void> {
+    const told = readersOf(
+      userIds.filter((id) => id !== byUserId),
+      'Petition',
+      {
+        assignedTeamId: petition.assignedTeamId,
+        processingTeamId: petition.processingTeamId,
+        createdTeamId: petition.createdTeamId,
+        ownerId: petition.enteredById,
+      },
+    );
+    await Promise.all(
+      told.map((toUserId) =>
+        this.sendInApp({
+          ...notice,
+          toUserId,
+          link: `/petitions/${petition.id}`,
+          metadata: { petitionId: petition.id },
+        }),
+      ),
+    );
   }
 
   @OnEvent('utdt.assigned', { async: true })
@@ -279,11 +403,6 @@ export class NotificationEventService {
   @OnEvent('case.status_changed', { async: true })
   async onCaseStatusChanged(event: CaseStatusChangedEvent): Promise<void> {
     this.logger.debug(`case.status_changed stub: ${event.caseCode}`);
-  }
-
-  @OnEvent('petition.received', { async: true })
-  async onPetitionReceived(event: PetitionReceivedEvent): Promise<void> {
-    this.logger.debug(`petition.received stub: ${event.petitionId}`);
   }
 
   @OnEvent('incident.created', { async: true })

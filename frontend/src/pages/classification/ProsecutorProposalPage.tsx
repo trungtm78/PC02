@@ -295,7 +295,7 @@ export default function ProsecutorProposalPage() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `KienNghiVKS_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `KienNghiVKS_${today()}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getRoleLabel } from '@/shared/enums/role-labels';
 import { api } from '@/lib/api';
 import {
   Users,
@@ -144,7 +145,7 @@ function PermissionsModule() {
           className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           {roles.map((role) => (
-            <option key={role.id} value={role.id}>{role.name}</option>
+            <option key={role.id} value={role.id}>{getRoleLabel(role.name)}</option>
           ))}
         </select>
         <Button variant="outline">Thêm vai trò mới</Button>

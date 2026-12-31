@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { Modal } from '@/components/shared/Modal';
@@ -38,7 +39,7 @@ export function MatchPreviewDialog({ assignmentId, match, onClose }: { assignmen
     gcTime: 0,
     refetchOnMount: 'always',
   });
-  const title = `${t.matches.source[match.source] ?? match.source}${match.code ? ` ${match.code}` : ''}`;
+  const title = `${t.matches.source[match.source] ?? match.source}${match.code ? ` ${formatHoSoCode(match.code)}` : ''}`;
   return (
     <Modal
       open

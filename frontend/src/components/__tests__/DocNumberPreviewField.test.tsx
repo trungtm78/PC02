@@ -1,8 +1,21 @@
+import { CheDoXemProvider } from '@/components/form/CheDoXem';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DocNumberPreviewField } from '../DocNumberPreviewField';
 
 describe('DocNumberPreviewField', () => {
+  it('BH-47: shows the code as the lists do, and lets the stored one be edited', () => {
+    const field = (xem: boolean) => (
+      <CheDoXemProvider xem={xem}>
+        <DocNumberPreviewField inputMode="MANUAL" value="2027-686" onChange={() => {}} />
+      </CheDoXemProvider>
+    );
+    const { rerender } = render(field(true));
+    expect(screen.getByRole('textbox')).toHaveValue('27-686');
+    rerender(field(false));
+    expect(screen.getByRole('textbox')).toHaveValue('2027-686');
+  });
+
   describe('AUTO mode', () => {
     it('renders the generated number in a readonly display', () => {
       render(

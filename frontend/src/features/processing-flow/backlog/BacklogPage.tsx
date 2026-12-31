@@ -17,6 +17,7 @@
  *
  * The filters, the roll-up and the chosen cell live in the address; the instant does not.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -613,7 +614,7 @@ export default function BacklogPage() {
                         </thead>
                         <tbody>
                           {noFlowList.items.map((record) => {
-                            const code = record.recordCode ?? L.tracking.noCode;
+                            const code = formatHoSoCode(record.recordCode) || L.tracking.noCode;
                             return (
                               <tr key={record.recordId} data-testid={`backlog-unapplied-row-${record.recordId}`} className="border-t border-slate-200">
                                 <td className={`${TD} text-left`}>

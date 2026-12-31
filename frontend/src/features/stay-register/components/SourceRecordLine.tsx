@@ -1,4 +1,5 @@
 /** The incident or case an entry is about: named and linked, or said to be deleted (BR-18, AC-103). */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import type { MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { stayRegister as L } from '@/locales/stayRegister.vi';
@@ -20,7 +21,7 @@ interface Props {
 export function SourceRecordLine({ record, masked, onFollow }: Props) {
   const kind = L.list.kinds[record.kind];
   // A case may hide either from this person: what remains is shown, and that something is hidden.
-  const parts = [record.code, record.name].filter(Boolean);
+  const parts = [formatHoSoCode(record.code), record.name].filter(Boolean);
   const hidden = masked.includes('sourceCode') || masked.includes('sourceName') ? [L.restricted] : [];
   const named = [...parts, ...hidden].join(' · ');
   const linkText = [...(parts.length > 0 ? parts : [L.form.sourceRecord.open(kind)]), ...hidden].join(' · ');

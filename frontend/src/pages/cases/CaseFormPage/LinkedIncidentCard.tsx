@@ -12,6 +12,7 @@
  * trực tiếp ở module /vu-viec/:id.
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useState } from 'react';
 import { ExternalLink, RotateCw, AlertCircle, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -128,7 +129,7 @@ export function LinkedIncidentCard({ incidentId, onUnlink, canUnlink = true }: L
       <div className="bg-white border border-slate-200 rounded-md p-5 space-y-3">
         <div className="flex items-baseline justify-between gap-3">
           <h3 className="text-lg font-semibold text-slate-900" data-testid="linked-incident-code">
-            📋 {incident.code}
+            📋 {formatHoSoCode(incident.code)}
           </h3>
           {incident.status && (
             <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">

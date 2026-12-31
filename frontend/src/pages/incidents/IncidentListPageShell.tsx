@@ -30,6 +30,7 @@ import {
   PauseCircle,
 } from 'lucide-react';
 import axios from 'axios';
+import { isPastDay } from '@/lib/dates';
 import { api } from '@/lib/api';
 import {
   ListPageShell,
@@ -305,11 +306,6 @@ function buildIncidentsCards(stats: IncidentsStatsResponse | null): StatCard[] {
       valueColorClass: 'text-slate-600',
     },
   ];
-}
-
-function isOverdue(deadline?: string | null): boolean {
-  if (!deadline) return false;
-  return new Date(deadline) < new Date(new Date().setHours(0, 0, 0, 0));
 }
 
 export function IncidentListPageShell({
@@ -827,7 +823,7 @@ export function IncidentListPageShell({
           <OSuaNhanh
             giaTri={r.ketQuaXuLy}
             nhanThem="Nhập kết quả"
-            moTa={`kết quả xử lý vụ việc ${r.code}`}
+            moTa={`kết quả xử lý vụ việc ${formatHoSoCode(r.code)}`}
             chiXem={!canEdit('incidents') || r.quyenGhi === false}
             onSua={() =>
               setResultModal({
@@ -894,7 +890,7 @@ export function IncidentListPageShell({
         render: (r) => (
           <DateCell
             value={r.deadline}
-            quaHan={!!r.deadline && isOverdue(r.deadline)}
+            quaHan={!!r.deadline && isPastDay(r.deadline)}
           />
         ),
       },
@@ -1329,11 +1325,11 @@ export function IncidentListPageShell({
         onRowDoubleClick={bamDong.onRowDoubleClick}
         rowHref={bamDong.rowHref}
         getRowClassName={(r) =>
-          isOverdue(r.deadline) ? OVERDUE_ROW_HIGHLIGHT : ''
+          isPastDay(r.deadline) ? OVERDUE_ROW_HIGHLIGHT : ''
         }
         bulkSelection={selection}
         bulkRowsLabel="vụ việc"
-        bulkRowLabel={(r) => `vụ việc ${r.code}`}
+        bulkRowLabel={(r) => `vụ việc ${formatHoSoCode(r.code)}`}
       />
       <ListPageShell.Pagination
         page={page}

@@ -108,7 +108,7 @@ describe('AttachRecordDialog: finding the record (AC-18)', () => {
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith('/stay-register/entries/e-1/attachable-records', { params: { q: 'trộm' } }),
     );
-    expect(screen.getByTestId('attach-pick-inc-1')).toHaveAccessibleName('Chọn hồ sơ 2026-00042');
+    expect(screen.getByTestId('attach-pick-inc-1')).toHaveAccessibleName('Chọn hồ sơ 26-00042');
     // A record that has an entry in force says it will be merged, before it is chosen.
     expect(within(screen.getByTestId('attach-list')).getByText(/TDC-0003/)).toBeInTheDocument();
   });
@@ -151,7 +151,7 @@ describe('AttachRecordDialog: a record with no entry in force is attached to (AC
     });
     const props = renderDialog();
     fireEvent.click(await screen.findByTestId('attach-pick-inc-1'));
-    expect(screen.getByTestId('attach-sentence')).toHaveTextContent('Gắn bản ghi TDC-0007 vào hồ sơ 2026-00042');
+    expect(screen.getByTestId('attach-sentence')).toHaveTextContent('Gắn bản ghi TDC-0007 vào hồ sơ 26-00042');
     // Nothing is written by choosing.
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('attach-confirm'));
@@ -160,7 +160,7 @@ describe('AttachRecordDialog: a record with no entry in force is attached to (AC
       recordId: 'inc-1',
       expectedUpdatedAt: ENTRY.updatedAt,
     });
-    expect(screen.getByTestId('attach-done')).toHaveTextContent('Đã gắn bản ghi TDC-0007 vào hồ sơ 2026-00042.');
+    expect(screen.getByTestId('attach-done')).toHaveTextContent('Đã gắn bản ghi TDC-0007 vào hồ sơ 26-00042.');
     expect(screen.getByTestId('banner-incident')).toHaveTextContent('inc-1');
     expect(props.onDone).toHaveBeenCalledWith({
       kind: 'ATTACHED',

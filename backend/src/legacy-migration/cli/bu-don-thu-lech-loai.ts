@@ -16,6 +16,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { AuditService } from '../../audit/audit.service';
 import { LegacyMigrationService } from '../legacy-migration.service';
 import { laLoaiDonThu, type LegacyRecord } from '../legacy-mapper';
 import { buMaHoSo } from './backfill-ma-ho-so';
@@ -58,7 +59,7 @@ async function main(): Promise<void> {
 
     const service = new LegacyMigrationService(
       prisma as never,
-      { log: () => Promise.resolve() } as never,
+      new AuditService(prisma as never),
     );
     const kq = await service.ganDonThuKemChoHoSoDaCo(records, !that);
 

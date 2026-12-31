@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ROLE_LABEL, getRoleLabel } from '../role-labels';
+import { ROLE_LABEL, getRoleDescription, getRoleLabel } from '../role-labels';
 
 describe('ROLE_LABEL', () => {
   it('maps ADMIN to "Quản trị viên"', () => {
@@ -24,6 +24,15 @@ describe('ROLE_LABEL', () => {
 
   it('maps DEADLINE_APPROVER to "Người phê duyệt thời hạn" (real seed role)', () => {
     expect(ROLE_LABEL.DEADLINE_APPROVER).toBe('Người phê duyệt thời hạn');
+  });
+});
+
+describe('getRoleDescription', () => {
+  it('says in Vietnamese what a seeded role is for, and keeps the words written for any other', () => {
+    expect(getRoleDescription({ name: 'OFFICER', description: 'Case officer - read/write own cases' })).toBe(
+      'Nhập và xử lý hồ sơ trong phạm vi được giao',
+    );
+    expect(getRoleDescription({ name: 'VAN_THU', description: 'Văn thư' })).toBe('Văn thư');
   });
 });
 

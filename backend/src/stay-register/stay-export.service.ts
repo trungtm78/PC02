@@ -1,3 +1,4 @@
+import { homNayVN } from '../common/utils/thoi-gian-vn.util';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   StayEntryStatus,
@@ -289,7 +290,7 @@ export class StayExportService {
   private fileOf(query: StayListQuery, kind: string, now: Date) {
     const title = `${REGISTER_TITLE[query.register]} - ${RECORD_KIND_TITLE[query.recordKind]}`;
     return {
-      tenTep: `${REGISTER_FILE[query.register]}-${query.recordKind === 'CASE' ? 'vu-an' : 'vu-viec'}-${kind}-${now.toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `${REGISTER_FILE[query.register]}-${query.recordKind === 'CASE' ? 'vu-an' : 'vu-viec'}-${kind}-${homNayVN(now)}.xlsx`,
       tenSheet: RECORD_KIND_SHEET[query.recordKind],
       tieuDe: title,
       phuDe: `Xuất ngày ${ngayVN(now)}`,

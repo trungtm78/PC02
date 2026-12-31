@@ -1,13 +1,15 @@
 /**
  * "Cập nhật liên hệ" of an approved request. Only the fields typed in are sent, with the stamp the dialog read. A
  * conflict keeps what was typed; "Tải lại" reads the request again: a field not typed in takes the newer value, a field
- * typed in keeps the typing and says the newer value under it. Closing with something typed asks first.
+ * typed in keeps the typing and says the newer value under it. Closing with something typed asks first; so does clearing a
+ * stored value, which nothing else keeps (BR-23: neither the audit log nor the "updated by" line holds it).
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE } from '@/constants/styles';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 import { wardAssignmentsApi, WARD_QUERY_KEYS } from '../api';
 import { badPhones, CONTACT_FIELDS, CONTACT_PEOPLE, contactValues, plainSpaces, type ContactField, type ContactValues } from '../contacts';
@@ -35,6 +37,7 @@ export function ContactsDialog({ detail, onClose, onSaved }: ContactsDialogProps
   const typed = CONTACT_FIELDS.filter((f) => values[f].trim() !== base.values[f].trim());
 
   useDauHieuDangSua(typed.length > 0);
+  useLeaveGuard(typed.length > 0, C.discard);
 
   const close = () => {
     if (typed.length > 0 && !window.confirm(C.discard)) return;
@@ -50,6 +53,8 @@ export function ContactsDialog({ detail, onClose, onSaved }: ContactsDialogProps
       onClose();
       return;
     }
+    const cleared = typed.filter((f) => plainSpaces(values[f]) === '' && base.values[f].trim() !== '');
+    if (cleared.length > 0 && !window.confirm(C.clearConfirm(cleared.map((f) => C.fields[f]).join(', ')))) return;
     const body: WardContactsInput = Object.fromEntries(typed.map((f) => [f, plainSpaces(values[f]) || null]));
     setBusy(true);
     try {
@@ -138,6 +143,7 @@ export function ContactsDialog({ detail, onClose, onSaved }: ContactsDialogProps
         {CONTACT_PEOPLE.map((p) => (
           <fieldset key={p.who}>
             <legend className="mb-1 text-sm font-medium text-slate-700">{C[p.who]}</legend>
+            {p.who === 'officer' && <p className="mb-1 text-xs text-slate-500">{C.officerHint}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {cell(p.name, C.name, false)}
               {cell(p.phone, C.phone, true)}

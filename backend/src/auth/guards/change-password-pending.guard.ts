@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import {
   CanActivate,
   ExecutionContext,
@@ -70,11 +71,11 @@ export class ChangePasswordPendingGuard implements CanActivate {
         publicKey: this.publicKey,
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired changePasswordToken');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     if (payload.type !== TOKEN_TYPE.CHANGE_PASSWORD_PENDING) {
-      throw new UnauthorizedException('Invalid token type');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     const user = await this.prisma.user.findUnique({
@@ -87,7 +88,7 @@ export class ChangePasswordPendingGuard implements CanActivate {
       },
     });
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+      throw new UnauthorizedException(AUTH_MESSAGE.ACCOUNT_OFF);
     }
 
     // H1: state-derived single-use. Once the user completes the forced change
@@ -103,9 +104,7 @@ export class ChangePasswordPendingGuard implements CanActivate {
     // E.g. admin reset T1 → user has tokenVersion=N; admin re-reset T2 →
     // tokenVersion=N+1. T1's payload.tokenVersion=N is stale → reject.
     if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
-      throw new UnauthorizedException(
-        'Token superseded by a newer reset — please use the latest temp password',
-      );
+      throw new UnauthorizedException(AUTH_MESSAGE.PASSWORD_REPLACED);
     }
 
     // Set req.user so UserThrottlerGuard tracks per-user, not per-IP.

@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
 import type { JwtPayload } from './jwt.strategy';
@@ -53,7 +54,7 @@ describe('JwtStrategy', () => {
         UnauthorizedException,
       );
       await expect(strategy.validate(refreshPayload)).rejects.toThrow(
-        'Refresh tokens cannot be used for API access',
+        AUTH_MESSAGE.SESSION_ENDED,
       );
       // Should NOT query database at all
       expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
@@ -129,7 +130,7 @@ describe('JwtStrategy', () => {
         UnauthorizedException,
       );
       await expect(strategy.validate(pendingPayload)).rejects.toThrow(
-        'Pending tokens cannot be used for API access',
+        AUTH_MESSAGE.STEP_EXPIRED,
       );
       expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
     });
@@ -144,7 +145,7 @@ describe('JwtStrategy', () => {
         UnauthorizedException,
       );
       await expect(strategy.validate(pendingPayload)).rejects.toThrow(
-        'Pending tokens cannot be used for API access',
+        AUTH_MESSAGE.STEP_EXPIRED,
       );
       expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
     });

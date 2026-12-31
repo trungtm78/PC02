@@ -95,6 +95,10 @@ export const SETTINGS_KEY = {
   // Read by `document-numbers/numbering-year-setting.ts` for the 14 document-number series and the register codes.
   // Numbers only: the statistics periods stay on the calendar (owner's decision, 16/12/2026).
   NAM_DANH_SO_BAT_DAU: 'NAM_DANH_SO_BAT_DAU',
+
+  // The one switch of the two bells about a petition and its processing unit: given to the unit, result reported.
+  // 'true' | 'false'; a missing row reads as on. Read by `notifications/notification-event.service.ts`.
+  THONG_BAO_DON_VI_XU_LY: 'THONG_BAO_DON_VI_XU_LY',
 } as const;
 
 export type SettingsKey = (typeof SETTINGS_KEY)[keyof typeof SETTINGS_KEY];

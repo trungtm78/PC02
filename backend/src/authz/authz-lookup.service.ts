@@ -106,27 +106,28 @@ export class AuthzLookupService {
             permission,
             operationOf(permission),
           );
-          reaches = scope.all || scope.everyUnit
-            ? {
-                all: true,
-                own: true,
-                teams: [],
-                createdTeams: [],
-                unassigned: scope.all,
-              }
-            : {
-                all: false,
-                own: scope.own || !!scope.tree,
-                teams: named([
-                  ...scope.exactTeamIds,
-                  ...(scope.tree?.teamIds ?? []),
-                ]),
-                createdTeams: named(scope.createdTeamIds),
-                // A petition no unit holds is nobody's but the person's who entered it and its creating unit's.
-                unassigned:
-                  resource.key !== 'petitions' &&
-                  (scope.tree?.includeUnassigned ?? false),
-              };
+          reaches =
+            scope.all || scope.everyUnit
+              ? {
+                  all: true,
+                  own: true,
+                  teams: [],
+                  createdTeams: [],
+                  unassigned: scope.all,
+                }
+              : {
+                  all: false,
+                  own: scope.own || !!scope.tree,
+                  teams: named([
+                    ...scope.exactTeamIds,
+                    ...(scope.tree?.teamIds ?? []),
+                  ]),
+                  createdTeams: named(scope.createdTeamIds),
+                  // A petition no unit holds is nobody's but the person's who entered it and its creating unit's.
+                  unassigned:
+                    resource.key !== 'petitions' &&
+                    (scope.tree?.includeUnassigned ?? false),
+                };
         }
         permissions.push({
           permission,

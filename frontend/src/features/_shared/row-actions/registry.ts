@@ -77,6 +77,8 @@ export interface ActionContext {
   statusTransition?: { open: (args: StatusTransitionOpenArgs) => void };
   prosecute?: { open: (args: ProsecuteOpenArgs) => void };
   mergeIncident?: { open: (args: MergeIncidentOpenArgs) => void };
+  /** Petitions only: opens the popup of processing results of that row. */
+  petitionResults?: { open: (recordId: string) => void };
 }
 
 export interface RowAction<TRow> {

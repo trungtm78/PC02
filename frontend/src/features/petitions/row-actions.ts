@@ -1,10 +1,11 @@
-import { UserCheck, Printer } from 'lucide-react';
+import { ClipboardPen, UserCheck, Printer } from 'lucide-react';
 import {
   createRowActionRegistry,
   type RowAction,
 } from '@/features/_shared/row-actions/registry';
 import { commonResourceActions } from '@/features/_shared/row-actions/commonResourceActions';
-import { mayDelete, mayWrite, type PetitionRights } from './petitionRights';
+import { petitionResults } from '@/locales/petitionResults.vi';
+import { mayDelete, mayReport, mayWrite, type PetitionRights } from './petitionRights';
 
 /**
  * v0.65 PR3 — Petitions per-row actions registration.
@@ -30,6 +31,7 @@ export interface PetitionRowForActions {
   /** The server's answer for THIS petition; absent = decided by the role's permission alone. */
   quyenGhi?: boolean;
   quyenXoa?: boolean;
+  quyenNhapKetQua?: boolean;
 }
 
 const petitions = createRowActionRegistry<PetitionRowForActions>();
@@ -44,6 +46,28 @@ const inChungTu: RowAction<PetitionRowForActions> = {
   execute: (row, ctx) => ctx.printModal.open({ entity: 'petitions', entityId: row.id }),
   testid: 'btn-print',
 };
+
+/**
+ * Report a result from the pinned column: the result column itself is past the edge of a 1366 px screen and of a phone
+ * (BH-22). A quick button where reporting is all the person does with the petition; with Edit and Delete on the row too,
+ * a line of the "⋮" menu, since the column is measured for five buttons (`cotThaoTac.ts`).
+ */
+const reportAction = (
+  key: string,
+  position: 'inline' | 'menu',
+  onRow: (editable: boolean) => boolean,
+): RowAction<PetitionRowForActions> => ({
+  key,
+  label: petitionResults.list.add,
+  icon: ClipboardPen,
+  position,
+  visible: (row, ctx) => {
+    const holdsEdit = ctx.perms.canEdit === true;
+    return ctx.petitionResults !== undefined && mayReport(row, holdsEdit) && onRow(mayWrite(row, holdsEdit));
+  },
+  execute: (row, ctx) => ctx.petitionResults?.open(row.id),
+  testid: 'btn-report',
+});
 
 const menuActions: RowAction<PetitionRowForActions>[] = [
   {
@@ -80,6 +104,8 @@ petitions.registerMany([
   }
   ),
   inChungTu,
+  reportAction('report', 'inline', (editable) => !editable),
+  reportAction('report-more', 'menu', (editable) => editable),
   ...menuActions,
 ]);
 

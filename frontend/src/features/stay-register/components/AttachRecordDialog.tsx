@@ -9,6 +9,7 @@
  * The entry as the screen read it is sent (BR-20): of two people acting on it, the second is told it changed and
  * offered to read it again; nothing is written by a refused request.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -176,7 +177,7 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
           <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
           <p className="font-medium">
             {done.kind === 'ATTACHED'
-              ? T.attached(entry.code, done.record.code)
+              ? T.attached(entry.code, formatHoSoCode(done.record.code))
               : T.merged(entry.code, done.target.code)}
           </p>
         </div>
@@ -208,7 +209,7 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
     body = (
       <div className="space-y-3 text-sm">
         <p className="font-medium text-slate-900" data-testid="attach-chosen">
-          {chosen.code}
+          {formatHoSoCode(chosen.code)}
           {chosen.name ? ` · ${chosen.name}` : ''}
           <span className="font-normal text-slate-600"> — {statusName(chosen)}</span>
         </p>
@@ -230,7 +231,7 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
                   {T.compare.intro(
                     comparison.data.source.code,
                     comparison.data.target.code,
-                    comparison.data.record.code,
+                    formatHoSoCode(comparison.data.record.code),
                   )}
                 </p>
                 <MergeCompareTable comparison={comparison.data} register={entry.register as StayRegisterKind} />
@@ -243,7 +244,7 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
           </>
         ) : (
           <p data-testid="attach-sentence" className="rounded-md bg-blue-50 px-3 py-2 text-blue-900">
-            {T.attachSentence(entry.code, chosen.code)} {T.noEntry}
+            {T.attachSentence(entry.code, formatHoSoCode(chosen.code))} {T.noEntry}
           </p>
         )}
       </div>
@@ -322,7 +323,7 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
               <li key={`${record.kind}-${record.id}`} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">
-                    {record.code}
+                    {formatHoSoCode(record.code)}
                     {record.name ? ` · ${record.name}` : ''}
                   </p>
                   <p className="text-xs text-slate-600">
@@ -334,7 +335,7 @@ export function AttachRecordDialog({ entry, onClose, onDone, onReload }: AttachR
                   type="button"
                   data-testid={`attach-pick-${record.id}`}
                   className={BTN_SECONDARY}
-                  aria-label={T.pick(record.code)}
+                  aria-label={T.pick(formatHoSoCode(record.code))}
                   onClick={() => choose(record)}
                 >
                   {T.choose}

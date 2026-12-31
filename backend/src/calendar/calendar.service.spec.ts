@@ -125,6 +125,26 @@ describe('CalendarService', () => {
       expect(petitionEv.petitionId).toBe('p1');
     });
 
+    it('BH-18: puts a deadline on its day in Vietnam however it is stored, and asks for the month as it is in Vietnam', async () => {
+      mockPrisma.petition.findMany.mockResolvedValue([
+        makePetition('utc', new Date('2026-12-03T00:00:00.000Z')),
+        makePetition('vn', new Date('2026-12-02T17:00:00.000Z')),
+        makePetition('before', new Date('2026-12-02T16:59:59.000Z')),
+      ]);
+      const { data } = await service.getEvents(null, 2026, 12);
+      expect(data.map((e) => [e.petitionId, e.date])).toEqual([
+        ['before', '2026-12-02'],
+        ['utc', '2026-12-03'],
+        ['vn', '2026-12-03'],
+      ]);
+      expect(
+        mockPrisma.petition.findMany.mock.calls[0][0].where.deadline,
+      ).toEqual({
+        gte: new Date('2026-11-30T17:00:00.000Z'),
+        lte: new Date('2026-12-31T16:59:59.999Z'),
+      });
+    });
+
     it('skips cases with null deadline (no event emitted)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([
         {
@@ -158,9 +178,13 @@ describe('CalendarService', () => {
       await service.getEvents(null, 2026);
 
       const caseCall = mockPrisma.case.findMany.mock.calls[0][0];
-      // From 2026-01-01 to 2026-12-31
-      expect(caseCall.where.deadline.gte.getFullYear()).toBe(2026);
-      expect(caseCall.where.deadline.gte.getMonth()).toBe(0); // January
+      // From the first to the last instant of 2026 in Vietnam, whatever the time zone of the machine.
+      expect(caseCall.where.deadline.gte.toISOString()).toBe(
+        '2025-12-31T17:00:00.000Z',
+      );
+      expect(caseCall.where.deadline.lte.toISOString()).toBe(
+        '2026-12-31T16:59:59.999Z',
+      );
     });
 
     // ── PR 3: Holiday table dropped. CalendarEvent is the only source. ──

@@ -97,19 +97,37 @@ export function setView(resource: CatalogueResource, entries: Entries, reach: Re
 /**
  * Ticks or unticks one permission of a resource. A tick takes the reach of "view" (never further); without "view"
  * nothing can be ticked. Ticking the "view" key itself is `setView` at the default reach.
+ *
+ * `saved`: the entries as the server has them. What was saved at a reach of its own comes back at that reach: unticking
+ * and ticking again is no way to widen it (a unit that edits only the petitions entered for it must not end up editing
+ * every petition given to it). Only when "view" no longer holds that reach at all does the tick take the one of "view".
  */
-export function setPermission(resource: CatalogueResource, entries: Entries, key: string, on: boolean): Entries {
+export function setPermission(resource: CatalogueResource, entries: Entries, key: string, on: boolean, saved: Entries = {}): Entries {
   if (!permissionKeysOf(resource).includes(key)) return entries;
   const view = viewKeyOf(resource);
-  if (key === view) return setView(resource, entries, on ? (entries[key] ?? defaultReach(resource)) : null);
+  if (key === view) return setView(resource, entries, on ? (entries[key] ?? saved[key] ?? defaultReach(resource)) : null);
   const next: Record<string, Reach> = { ...entries };
   if (!on) {
     delete next[key];
     return next;
   }
   if (!canTick(resource, entries)) return entries;
-  next[key] = view ? (viewReachOf(resource, entries) as Reach) : defaultReach(resource);
+  const viewReach = viewReachOf(resource, entries);
+  const before = saved[key];
+  next[key] = viewReach ? ((before && within(before, viewReach)) ?? viewReach) : (before ?? defaultReach(resource));
   return next;
+}
+
+/** The reaches a ticked permission may be given: those of its resource that "view" holds. */
+export function reachesWithinView(resource: CatalogueResource, entries: Entries): readonly Reach[] {
+  const view = viewReachOf(resource, entries);
+  return view ? allowedReaches(resource).filter((reach) => reachIncludes(view, reach)) : [];
+}
+
+/** Gives a ticked permission another reach, never one that "view" does not hold. */
+export function setReach(resource: CatalogueResource, entries: Entries, key: string, reach: Reach): Entries {
+  if (!entries[key] || key === viewKeyOf(resource) || !reachesWithinView(resource, entries).includes(reach)) return entries;
+  return { ...entries, [key]: reach };
 }
 
 export type TickState = 'all' | 'some' | 'none';
@@ -124,14 +142,14 @@ export function groupState(resources: readonly CatalogueResource[], entries: Ent
 }
 
 /**
- * The tick on a group heading. On: every resource of the group becomes visible (at the default reach; one already
- * visible keeps its reach). Off: everything of the group is removed.
+ * The tick on a group heading. On: every resource of the group becomes visible (at the reach it was saved with, else the
+ * default one; one already visible keeps its reach). Off: everything of the group is removed.
  */
-export function tickGroup(resources: readonly CatalogueResource[], entries: Entries, group: ResourceGroup, on: boolean): Entries {
+export function tickGroup(resources: readonly CatalogueResource[], entries: Entries, group: ResourceGroup, on: boolean, saved: Entries = {}): Entries {
   let next: Entries = entries;
   for (const resource of inGroup(resources, group)) {
     if (on) {
-      if (viewKeyOf(resource) && viewReachOf(resource, next) === null) next = setView(resource, next, defaultReach(resource));
+      if (viewKeyOf(resource) && viewReachOf(resource, next) === null) next = setView(resource, next, viewReachOf(resource, saved) ?? defaultReach(resource));
     } else {
       const cleared: Record<string, Reach> = { ...next };
       for (const key of permissionKeysOf(resource)) delete cleared[key];
@@ -155,10 +173,10 @@ export function columnState(resources: readonly CatalogueResource[], entries: En
 }
 
 /** The tick on a column heading (Thêm / Sửa / Xoá): every row that is visible gets it, or loses it. */
-export function tickColumn(resources: readonly CatalogueResource[], entries: Entries, capability: Capability, on: boolean): Entries {
+export function tickColumn(resources: readonly CatalogueResource[], entries: Entries, capability: Capability, on: boolean, saved: Entries = {}): Entries {
   let next: Entries = entries;
   for (const resource of columnRows(resources, entries, capability)) {
-    next = setPermission(resource, next, resource.basic[capability] as string, on);
+    next = setPermission(resource, next, resource.basic[capability] as string, on, saved);
   }
   return next;
 }

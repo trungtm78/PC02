@@ -90,9 +90,11 @@ describe('Thực thể có nhãn Trạng thái cho "*"', () => {
     'vu-viec.khai.ts',
     'vu-an.khai.ts',
     'so-tam-dinh-chi.khai.ts',
+    // The activity log shows actions as words, never as the codes it stores.
+    'nhat-ky.khai.ts',
   ];
 
-  it('the three main screens and the stay registers, no more and no less', () => {
+  it('the three main screens, the stay registers and the activity log, no more and no less', () => {
     const that = readdirSync(THU_MUC)
       .filter((t) => t.endsWith('.khai.ts'))
       .filter((t) =>

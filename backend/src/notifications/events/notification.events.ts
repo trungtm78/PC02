@@ -47,14 +47,21 @@ export class CaseCreatedEvent {
   ) {}
 }
 
-// Stub events — handlers deferred to next sprint (D12)
+/** `petition.received`: a petition now has this unit as its processing unit, and had not before. After the commit. */
 export class PetitionReceivedEvent {
   constructor(
     public readonly petitionId: string,
-    public readonly petitionTitle: string,
+    public readonly unitId: string,
     public readonly byUserId: string,
   ) {}
 }
+
+/** `petition.result_reported`: a result was added to the history of a petition. After the commit. */
+export class PetitionResultReportedEvent {
+  constructor(public readonly entryId: string) {}
+}
+
+// Stub events — handlers deferred to next sprint (D12)
 
 export class CaseStatusChangedEvent {
   constructor(

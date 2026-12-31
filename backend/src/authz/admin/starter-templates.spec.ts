@@ -74,7 +74,7 @@ describe('starter templates', () => {
     });
   });
 
-  it('the processing unit: every entry but the petition ones as the unit has them now, petitions only reported on', () => {
+  it('the processing unit: petitions only reported on, ward requests entered on its own records, every other entry as the unit has it now', () => {
     const petitions = {
       'read:Petition': 'TEAM_OWN',
       'reportResult:Petition': 'TEAM_OWN',
@@ -90,9 +90,14 @@ describe('starter templates', () => {
       'edit:Case': 'OWN',
       'read:Directory': 'ALL',
     };
-    const made = processingUnitTemplate(current);
+    const made = processingUnitTemplate({
+      ...current,
+      'read:WardAssignment': 'ALL',
+      'review:WardAssignment': 'ALL',
+    });
     expect(made).toEqual({
       ...petitions,
+      ...starterTemplates([]).STARTER_WARD_INTAKE.entries,
       'read:Case': 'TEAM_OWN',
       'edit:Case': 'OWN',
       'read:Directory': 'ALL',

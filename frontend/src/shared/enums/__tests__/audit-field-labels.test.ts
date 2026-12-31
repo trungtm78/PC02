@@ -3,11 +3,11 @@ import { AUDIT_FIELD_LABELS, getFieldLabel } from '../audit-field-labels';
 
 describe('audit-field-labels — Vietnamese field label map', () => {
   describe('User fields', () => {
-    it('translates firstName → "Họ"', () => {
-      expect(getFieldLabel('firstName')).toBe('Họ');
+    it('translates firstName → "Tên" (the given name)', () => {
+      expect(getFieldLabel('firstName')).toBe('Tên');
     });
-    it('translates lastName → "Tên"', () => {
-      expect(getFieldLabel('lastName')).toBe('Tên');
+    it('translates lastName → "Họ và tên đệm"', () => {
+      expect(getFieldLabel('lastName')).toBe('Họ và tên đệm');
     });
     it('translates email → "Email"', () => {
       expect(getFieldLabel('email')).toBe('Email');

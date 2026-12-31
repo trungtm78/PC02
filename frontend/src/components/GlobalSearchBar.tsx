@@ -15,6 +15,7 @@
  * - Empty state khi không có kết quả
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -93,16 +94,16 @@ interface IncidentItem {
 const nhan = (bang: Record<string, string>, ma?: string) => (ma ? (bang[ma] ?? ma) : '');
 
 function caseLabel(c: CaseItem): string {
-  return [c.caseCode, c.name].filter(Boolean).join(' — ') || c.id;
+  return [formatHoSoCode(c.caseCode), c.name].filter(Boolean).join(' — ') || c.id;
 }
 function petitionLabel(p: PetitionItem): string {
-  return [p.stt, p.senderName].filter(Boolean).join(' — ') || p.id;
+  return [formatHoSoCode(p.stt), p.senderName].filter(Boolean).join(' — ') || p.id;
 }
 function subjectLabel(s: SubjectItem): string {
   return s.fullName || s.id;
 }
 function incidentLabel(i: IncidentItem): string {
-  return [i.code, i.name].filter(Boolean).join(' — ') || i.id;
+  return [formatHoSoCode(i.code), i.name].filter(Boolean).join(' — ') || i.id;
 }
 
 // ── Đường tới danh sách — khoá URL mà màn ấy đọc ─────────────────────────────

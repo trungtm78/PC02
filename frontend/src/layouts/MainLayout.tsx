@@ -6,6 +6,7 @@ import { NotificationDropdown } from '@/components/NotificationDropdown';
 import { GlobalSearchBar } from '@/components/GlobalSearchBar';
 import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 import { TwoFaSetupModal } from '@/components/TwoFaSetupModal';
+import { FlashMessageBar } from '@/components/shared/FlashMessageBar';
 import { useAbbreviationExpander } from '@/hooks/useAbbreviationExpander';
 import { useAddressConverter } from '@/hooks/useAddressConverter';
 import { AddressConversionDialog } from '@/components/AddressConversionDialog';
@@ -17,7 +18,9 @@ import { authStore } from '@/stores/auth.store';
 import { forgetReturnPath } from '@/lib/returnPath';
 import { forgetResultDrafts } from '@/features/petitions/resultDraft';
 import { api } from '@/lib/api';
+import { getRoleLabel } from '@/shared/enums/role-labels';
 import { displayName } from './displayName';
+import { ScreenAccess } from './ScreenAccess';
 import logoCA from '@/assets/logo-cong-an.png';
 
 function LoadingFallback() {
@@ -137,6 +140,7 @@ export function MainLayout() {
 
   return (
     <div className="h-screen flex flex-col bg-[#F7F6F2]">
+      <FlashMessageBar />
       {/* Header */}
       <header
         data-testid="main-header"
@@ -212,7 +216,7 @@ export function MainLayout() {
               </div>
               <div className="hidden md:block text-left">
                 <p className="text-sm font-semibold text-slate-800">{displayName(user)}</p>
-                <p className="text-xs text-slate-600">{user?.role ?? 'Người dùng'}</p>
+                <p className="text-xs text-slate-600">{getRoleLabel(user?.role) || 'Người dùng'}</p>
               </div>
               <ChevronDown className="w-4 h-4 text-slate-400 hidden md:block" />
             </button>
@@ -293,7 +297,9 @@ export function MainLayout() {
 
         <main className="flex-1 overflow-y-auto">
           <Suspense fallback={<LoadingFallback />}>
-            <Outlet />
+            <ScreenAccess>
+              <Outlet />
+            </ScreenAccess>
           </Suspense>
         </main>
       </div>

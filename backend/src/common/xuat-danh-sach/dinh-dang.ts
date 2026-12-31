@@ -5,7 +5,13 @@ export function ngayVN(d: Date | string | null | undefined): string {
   if (!d) return '';
   const ngay = d instanceof Date ? d : new Date(d);
   if (Number.isNaN(ngay.getTime())) return '';
-  return ngay.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  // Two digits, as every screen prints a day (`formatVNDate`): without them 05/01/2026 came out as 5/1/2026.
+  return ngay.toLocaleDateString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
 }
 
 /** Number in Vietnamese notation (`1.500,5`) as shown on screen. No value means a blank cell, never `0` or `NaN`. */

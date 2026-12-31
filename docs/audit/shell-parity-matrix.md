@@ -1351,3 +1351,16 @@ Rollout: the migration only creates columns, triggers and indexes. Existing rows
 | Column "Thời điểm báo cáo", right after the result, sortable, searchable by date, exported | Not applicable | Not applicable | Added, shown by default, also for saved column layouts | `boCucCot.test.ts`, `khaiCotXuat` and `timKiemCotKhai` gates |
 | "Tạo mới" only with the permission to create | Unchanged | Unchanged | Added | `PetitionListPageShell.rights.test.tsx` |
 | Empty list says whether the unit has none yet, the filter finds none, or loading failed | Unchanged | Unchanged | Added | same |
+
+## Lists after the trial of 31/12 - 2026-12-31
+
+| Capability | Cases | Incidents | Petitions | Evidence |
+|---|---|---|---|---|
+| Export buttons stand beside "Cột", outside the filter panel, and are hidden from who may not export | Changed | Changed | Changed | `NutXuatTheoBoLoc`, `PetitionListPageShell.rights.test.tsx` |
+| A period whose end is before its start is refused at the field | Added (shared filter) | Added (shared filter) | Added | `useListFilters` tests |
+| Filter "Báo cáo kết quả" (reported, not yet) and period counted by the moment of the report | Not applicable | Not applicable | Added | `query-petitions.dto.ts`, `PetitionListPageShell.rights.test.tsx` |
+| Who reported last, under the moment | Not applicable | Not applicable | Added | same |
+| Records are named by the short code everywhere | Changed | Changed | Changed | `hoSoCode.gate.test.ts` |
+| Menu badge counts what the default list shows | Unchanged | Changed | Changed | `record-counts.database.spec.ts` |
+| Cards of the case list say what they count ("Đang giải quyết") | Changed | Unchanged | Unchanged | `record-counts.database.spec.ts` |
+| A dangling report is refused while the list is stale: the list reloads | Not applicable | Not applicable | Added | `resultPopupFiles.test.tsx` |

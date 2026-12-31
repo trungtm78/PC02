@@ -1,5 +1,6 @@
 import { NumericFormat } from 'react-number-format';
 import { useCheDoXem } from '../form/CheDoXem';
+import { isPropEcho } from './propEcho';
 
 export interface CurrencyInputProps {
   value: string;
@@ -25,7 +26,9 @@ export function CurrencyInput({
   return (
     <NumericFormat
       value={value}
-      onValueChange={(v) => onValueChange(v.value)}
+      onValueChange={(v, info) => {
+        if (!isPropEcho(v.value, value, info)) onValueChange(v.value);
+      }}
       thousandSeparator="."
       decimalSeparator=","
       decimalScale={0}

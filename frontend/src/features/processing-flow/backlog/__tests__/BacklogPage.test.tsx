@@ -220,7 +220,7 @@ describe('the rows behind a number', () => {
     expect(screen.getByTestId('backlog-cell-panel')).toHaveTextContent('Tổ 1 · Quá hạn');
     // The rows are the tracking screen's rows, and a row opens the record on the assignment tab.
     const row = screen.getByTestId('tracking-row-party-1');
-    expect(within(row).getByRole('link', { name: T_OPEN('2026-11940') })).toHaveAttribute('href', '/petitions/pet-1?tab=phan-cong-xu-ly');
+    expect(within(row).getByRole('link', { name: T_OPEN('26-11940') })).toHaveAttribute('href', '/petitions/pet-1?tab=phan-cong-xu-ly');
     // The number equals its rows: nothing to say.
     expect(screen.queryByTestId('backlog-changed')).not.toBeInTheDocument();
   });
@@ -305,7 +305,7 @@ describe('the records with no flow yet ("Chưa áp quy trình")', () => {
     const panel = within(await screen.findByTestId('backlog-unapplied-panel'));
     await waitFor(() => expect(panel.getByTestId('backlog-unapplied-count')).toHaveTextContent(T.unapplied.count(2)));
     expect(panel.getByRole('heading')).toHaveTextContent(T.unapplied.title('Tổ 1'));
-    expect(panel.getByRole('link', { name: T.unapplied.open('2026-00001') })).toHaveAttribute('href', '/petitions/PETITION-1?tab=phan-cong-xu-ly');
+    expect(panel.getByRole('link', { name: T.unapplied.open('26-00001') })).toHaveAttribute('href', '/petitions/PETITION-1?tab=phan-cong-xu-ly');
     expect(panel.getByTestId('backlog-unapplied-row-PETITION-1')).toHaveTextContent('20/12/2026');
     expect(panel.getByTestId('backlog-unapplied-row-PETITION-2')).toHaveTextContent(T.unapplied.noDeadline);
     // The number was 2 and the list has 2: nothing changed.

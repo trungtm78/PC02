@@ -251,6 +251,8 @@ export interface TableProps<TRow, TId extends string | number = string> {
    * Bảng luôn chặn khi người dùng đang bôi chữ trong dòng và khi bấm vào nút/liên kết con (xem `bamDong.ts`).
    */
   onRowClick?(row: TRow, event?: MouseEvent<HTMLElement>): void;
+  /** With `onRowClick`: the rows it does something on. Left out = every row. */
+  rowClickable?(row: TRow): boolean;
   /** Bấm đúp vào dòng (cấu hình "2 cú bấm"). */
   onRowDoubleClick?(row: TRow, event?: MouseEvent<HTMLElement>): void;
   /** Đích mở ở TAB MỚI khi Ctrl/⌘+bấm hoặc bấm nút giữa. Trả rỗng = dòng này không có đích. */
@@ -428,6 +430,7 @@ export function Table<TRow, TId extends string | number = string>({
   emptyState,
   emptyFilteredState,
   onRowClick,
+  rowClickable,
   onRowDoubleClick,
   rowHref,
   getRowClassName,
@@ -611,22 +614,23 @@ export function Table<TRow, TId extends string | number = string>({
                 : isSelected
                   ? 'bg-blue-50'
                   : 'bg-white';
+              const clickable = onRowClick !== undefined && (rowClickable?.(row) ?? true);
               return (
                 <tr
                   key={key}
                   data-testid={rowTestId?.(row)}
                   onClick={
-                    onRowClick || rowHref
+                    clickable || rowHref
                       ? (e) =>
                           xuLyClickDong(e, {
-                            mo: onRowClick ? () => onRowClick(row, e) : undefined,
+                            mo: clickable ? () => onRowClick(row, e) : undefined,
                             href: rowHref ? () => rowHref(row) : undefined,
                           })
                       : undefined
                   }
                   onDoubleClick={onRowDoubleClick ? (e) => xuLyDoubleClickDong(e, () => onRowDoubleClick(row, e)) : undefined}
                   onAuxClick={rowHref ? (e) => xuLyAuxClickDong(e, () => rowHref(row)) : undefined}
-                  className={`${rowHover} ${onRowClick || onRowDoubleClick ? 'cursor-pointer' : ''} ${
+                  className={`${rowHover} ${clickable || onRowDoubleClick ? 'cursor-pointer' : ''} ${
                     nenHang
                   } ${customClass}`.trim()}
                 >

@@ -1,4 +1,5 @@
-import { laThoiDiemTuongLai } from '../common/utils/thoi-gian-vn.util';
+import { overdueBefore } from '../common/utils/qua-han.util';
+import { homNayVN, laThoiDiemTuongLai } from '../common/utils/thoi-gian-vn.util';
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import type { Petition } from '@prisma/client';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
@@ -44,6 +45,9 @@ import {
   mayReportResult,
   type PetitionInHand,
 } from './petition-rights';
+import { awaitingReport, NOT_REPORTED } from './awaiting-report';
+import { caseFromPetition, incidentFromPetition } from './petition-carry-over';
+import { assertSenderIdentity } from './sender-identity.rule';
 import {
   PROCESSING_UNIT_WHERE,
   resolveProcessingTeam,
@@ -100,6 +104,7 @@ import { dieuKienSttCu } from '../common/utils/stt-cu.util';
 import {
   apDungKyVaoWhere,
   phuDeKyXuat,
+  TRUONG_NGAY_THONG_KE,
   type KyDaGiai,
 } from '../common/utils/thong-ke-ky.util';
 import { SettingsService } from '../settings/settings.service';
@@ -121,7 +126,8 @@ import {
 } from './xuat-danh-sach-don-thu';
 import { PETITION_STATUS_LABEL } from '../common/constants/status-labels.constants';
 import { resolveGroup, countByGroup } from '../common/status-groups.util';
-import { PETITION_STATUS_GROUPS } from './petitions.constants';
+import { hoTenCanBo } from '../common/xuat-danh-sach/dinh-dang';
+import { PERIOD_OF_REPORT, PETITION_STATUS_GROUPS } from './petitions.constants';
 import { hoSoCodeVariants, maHoSoNgan } from '../common/utils/ho-so-code.util';
 import {
   buildListOrderBy,
@@ -129,7 +135,10 @@ import {
 } from '../common/utils/list-sort.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CaseCreatedEvent } from '../notifications/events/notification.events';
-import { PetitionAssignedEvent } from '../notifications/events/notification.events';
+import {
+  PetitionAssignedEvent,
+  PetitionReceivedEvent,
+} from '../notifications/events/notification.events';
 import { CHON_CAN_BO_IN } from '../document-templates/chon-can-bo-in';
 import {
   suyThuocThamQuyen,
@@ -372,6 +381,10 @@ const AUDIT_WITHHELD = [
 /** The root team is no unit: a petition is not assigned to it (SPEC BR-04). WIRE FORMAT. */
 export const ASSIGN_ROOT_TEAM = 'PETITION_ASSIGN_ROOT_TEAM';
 
+/** What the period columns are called in the heading of an exported list. */
+const nameOfPeriodDate = (field: string | undefined): string =>
+  field === PERIOD_OF_REPORT ? 'Thời điểm báo cáo' : 'Ngày đề xuất';
+
 const MSG_GIO_TUONG_LAI = 'Giờ tiếp nhận không được ở tương lai (ngày hôm nay, giờ Việt Nam)';
 
 @Injectable()
@@ -399,7 +412,8 @@ export class PetitionsService {
   /** The one writer of a petition's result. Built here when the service itself was built by hand. */
   private get results(): PetitionResultService {
     return (
-      this.injectedResults ?? new PetitionResultService(this.prisma, this.audit)
+      this.injectedResults ??
+      new PetitionResultService(this.prisma, this.audit, this.eventEmitter)
     );
   }
 
@@ -485,23 +499,55 @@ export class PetitionsService {
 
     // Kỳ thống kê: nếu người dùng không tự đặt ngày thì áp mặc định admin cấu hình. Cùng
     // một hàm với thẻ số và badge menu, nên ba chỗ không thể lệch nhau.
-    const ky = this.timKiem.kyApDung(
-      await this.settings.getKyThongKe({ truong: q.thongKeTruongNgay }),
+    // "Tính theo: Thời điểm báo cáo" (BH-23) belongs to petitions alone, so it never reaches the shared setting.
+    const byReport = q.thongKeTruongNgay === PERIOD_OF_REPORT;
+    const kyChung = this.timKiem.kyApDung(
+      await this.settings.getKyThongKe({
+        truong: byReport ? undefined : q.thongKeTruongNgay,
+      }),
       q.tk,
     );
+    const ky = byReport
+      ? { ...kyChung, truong: TRUONG_NGAY_THONG_KE.NGAY_TIEP_NHAN }
+      : kyChung;
     // Lọc theo ĐÚNG cột mà cột ngày trên danh sách đang hiện. Lọc `receivedDate` (ngày TIẾP
     // NHẬN) trong khi bảng hiện `ngayDeXuat` thì hồ sơ có ngày hiện nằm trong khoảng vẫn bị
     // loại — hai ngày lệch nhau ở 29.026 hồ sơ. Vụ việc và Vụ án vốn đã lọc `ngayDeXuat`.
-    apDungKyVaoWhere(
-      where as Record<string, unknown>,
-      ky,
-      q.fromDate,
-      q.toDate,
-      'ngayDeXuat',
-    );
+    if (byReport) {
+      // An instant, so its day is the Vietnam day, wherever the server runs (as the tag of the same column).
+      const from = q.fromDate || ky.tuNgay;
+      const to = q.toDate || ky.denNgay;
+      noiVaoWhere(where as Record<string, unknown>, [
+        {
+          ketQuaBaoCaoLuc: {
+            not: null,
+            ...(from && { gte: new Date(`${from}T00:00:00+07:00`) }),
+            ...(to && { lte: new Date(`${to}T23:59:59.999+07:00`) }),
+          },
+        },
+      ]);
+    } else if (q.reported !== 'WAITING' || q.fromDate || q.toDate)
+      apDungKyVaoWhere(
+        where as Record<string, unknown>,
+        ky,
+        q.fromDate,
+        q.toDate,
+        'ngayDeXuat',
+      );
+
+    // Reported or not yet (BH-23), or what the reader's own units still owe (BH-25).
+    if (q.reported) {
+      noiVaoWhere(where as Record<string, unknown>, [
+        q.reported === 'WAITING'
+          ? await awaitingReport(this.prisma, dataScope)
+          : q.reported === 'NO'
+            ? NOT_REPORTED
+            : { NOT: NOT_REPORTED },
+      ]);
+    }
 
     if (q.overdue) {
-      where.deadline = { lt: new Date() };
+      where.deadline = { lt: overdueBefore(new Date()) };
       // Guard `if (!status)` cũ KHÔNG chặn statusGroup → bấm thẻ khi đang lọc quá hạn sẽ
       // mất điều kiện nhóm. Gộp bằng notIn thay vì gán đè (Prisma cho phép in + notIn).
       const notTerminal = TRANG_THAI_KET_THUC.petition;
@@ -624,6 +670,40 @@ export class PetitionsService {
     }));
   }
 
+  /**
+   * Who made the latest report of each petition of a page: the unit, or the person when they had none (BH-24). One
+   * query for the page, none when nothing on it was reported. The petition mirrors the time of its latest entry, which
+   * is what picks that entry.
+   */
+  private async lastReporters(
+    rows: { id: string; ketQuaBaoCaoLuc: Date | null }[],
+  ): Promise<Map<string, string>> {
+    const reported = rows.filter((row) => row.ketQuaBaoCaoLuc);
+    if (reported.length === 0) return new Map();
+    const entries = await this.prisma.petitionResultEntry.findMany({
+      where: {
+        OR: reported.map((row) => ({
+          petitionId: row.id,
+          reportedAt: row.ketQuaBaoCaoLuc,
+        })),
+      },
+      orderBy: { seq: 'asc' },
+      select: {
+        petitionId: true,
+        enteredTeam: { select: { name: true } },
+        enteredBy: {
+          select: { firstName: true, lastName: true, username: true },
+        },
+      },
+    });
+    const names = new Map<string, string>();
+    for (const { petitionId, enteredTeam, enteredBy } of entries) {
+      const name = enteredTeam?.name ?? (enteredBy && hoTenCanBo(enteredBy));
+      if (name) names.set(petitionId, name);
+    }
+    return names;
+  }
+
   /** What the routes that report on and delete a petition ask of a person: asked once per request, not per row. */
   private async heldBy(
     readerId: string | undefined,
@@ -669,8 +749,10 @@ export class PetitionsService {
       this.prisma.petition.count({ where }),
     ]);
     const held = await this.heldBy(readerId);
+    const reporters = await this.lastReporters(rows);
     const plain = (await this.gonTruongKhoiTo(rows)).map((row) => ({
       ...row,
+      reportedBy: reporters.get(row.id) ?? null,
       ...rightsOf(row, dataScope, held),
     }));
     const data =
@@ -856,6 +938,8 @@ export class PetitionsService {
         linkedIncident: {
           select: { id: true, code: true, name: true, status: true },
         },
+        // Offered as the crime of the case the petition becomes.
+        crimeChinh: { select: { id: true, name: true } },
       },
     });
 
@@ -958,6 +1042,7 @@ export class PetitionsService {
     if (laThoiDiemTuongLai(dto.receivedDate, dto.gioTiepNhan)) {
       throw new BadRequestException(MSG_GIO_TUONG_LAI);
     }
+    assertSenderIdentity(dto);
 
     // Check manual stt uniqueness OUTSIDE tx (read-only, safe)
     if (dto.stt) {
@@ -1175,12 +1260,27 @@ export class PetitionsService {
       userAgent: meta?.userAgent,
     });
 
+    this.announceUnit(record.id, record.processingTeamId, actorId);
+
     return { success: true, data: record, message: 'Tạo đơn thư thành công' };
   }
 
   // ─────────────────────────────────────────────
   // UPDATE
   // ─────────────────────────────────────────────
+  /** Tells a unit it has been given a petition. Called after the commit, and only when it had not that petition. */
+  private announceUnit(
+    petitionId: string,
+    unitId: string | null | undefined,
+    actorId: string,
+  ): void {
+    if (unitId)
+      this.eventEmitter.emit(
+        'petition.received',
+        new PetitionReceivedEvent(petitionId, unitId, actorId),
+      );
+  }
+
   /** The unit of PC02 the text of "Đơn vị xử lý" names, or null. */
   private async processingTeamOf(
     tx: Prisma.TransactionClient,
@@ -1263,6 +1363,7 @@ export class PetitionsService {
         throw new BadRequestException(MSG_GIO_TUONG_LAI);
       }
     }
+    assertSenderIdentity(dto, existing);
 
     // Check stt uniqueness if changing
     if (dto.stt && dto.stt !== existing.stt) {
@@ -1530,6 +1631,8 @@ export class PetitionsService {
     } as const;
 
     let record;
+    let newUnitId: string | null | undefined;
+    let newEntryId: string | undefined;
     try {
       record = await this.prisma.$transaction(async (tx) => {
         await takeWriteLocks(tx, { actorId, petitionIds: [id] });
@@ -1568,13 +1671,14 @@ export class PetitionsService {
               include: petitionInclude,
             });
             if (newResult === null) return updated;
-            await this.results.append(tx, {
+            const entry = await this.results.append(tx, {
               petitionId: id,
               content: newResult,
               source: 'FORM',
               actorId,
               meta,
             });
+            newEntryId = entry.id;
             return tx.petition.findUnique({
               where: { id },
               include: petitionInclude,
@@ -1591,7 +1695,8 @@ export class PetitionsService {
         if (
           units.processingTeamId !== undefined &&
           units.processingTeamId !== locked.processingTeamId
-        )
+        ) {
+          newUnitId = units.processingTeamId;
           await this.audit.log(
             {
               userId: actorId,
@@ -1609,6 +1714,7 @@ export class PetitionsService {
             },
             tx,
           );
+        }
         return saved;
       });
     } catch (e) {
@@ -1616,6 +1722,8 @@ export class PetitionsService {
         throw new ConflictException(CHANGED_BY_ANOTHER);
       throw e;
     }
+    this.announceUnit(id, newUnitId, actorId);
+    if (newEntryId) this.results.announce(newEntryId);
 
     if (reviewedDuplicateIds.length > 0) {
       await this.audit.log({
@@ -1817,12 +1925,42 @@ export class PetitionsService {
       // Generate incident code: VV-{YEAR}-{SEQ}
       const year = new Date().getFullYear();
       const count = await tx.incident.count();
+      // Column by column: the gate over the writers of a status reads every column of a write and refuses a spread.
+      const carried = incidentFromPetition(petition);
       const created = await tx.incident.create({
         data: {
+          crimeChinhId: carried.crimeChinhId,
+          toiDanhBanDau: carried.toiDanhBanDau,
+          loaiThongTin: carried.loaiThongTin,
+          ngayXayRa: carried.ngayXayRa,
+          phanLoaiToiPhamLinhVuc: carried.phanLoaiToiPhamLinhVuc,
+          soPhieuChuyen: carried.soPhieuChuyen,
+          ngayPhieuChuyen: carried.ngayPhieuChuyen,
+          doVatTaiLieuKemTheo: carried.doVatTaiLieuKemTheo,
+          ngayVietDon: carried.ngayVietDon,
+          ngayVietDonEdtf: carried.ngayVietDonEdtf,
+          ngayVietDonChu: carried.ngayVietDonChu,
+          phanLoaiNguonTinBanDau: carried.phanLoaiNguonTinBanDau,
+          ngayCapCccd: carried.ngayCapCccd,
+          noiCapCccd: carried.noiCapCccd,
+          nhanXet: carried.nhanXet,
+          ngayDeXuat: carried.ngayDeXuat,
+          benVu: carried.benVu,
+          sdtNguoiToGiac: carried.sdtNguoiToGiac,
+          diaChiNguoiToGiac: carried.diaChiNguoiToGiac,
+          cmndNguoiToGiac: carried.cmndNguoiToGiac,
+          sinhNamNguoiToGiac: carried.sinhNamNguoiToGiac,
+          doiTuongCaNhan: carried.doiTuongCaNhan,
+          diaChiXayRa: carried.diaChiXayRa,
+          chuyenTuDonVi: carried.chuyenTuDonVi,
+          ngayTiepNhanNguonTin: carried.ngayTiepNhanNguonTin,
+          laCongNgheCaoVV: carried.laCongNgheCaoVV,
           code: `VV-${year}-${String(count + 1).padStart(5, '0')}`,
           name: dto.incidentName,
           incidentType: dto.incidentType,
-          description: dto.description,
+          description: dto.description?.trim()
+            ? dto.description
+            : carried.description,
           investigatorId: dto.assignedToId,
           assignedTeamId: this.unitOfNewIncident(
             petition,
@@ -1943,6 +2081,12 @@ export class PetitionsService {
           // trước đây vụ án chuyển từ đơn thư không có mã: chìm cuối danh sách, rơi khỏi tìm theo mã, bản in trống số).
           const { number: caseCode, logId: caseCodeLogId } =
             await this.docNums.commitWithTx('CASE', { userId: actorId }, tx);
+          const crimeOfPetition = petition.crimeChinhId
+            ? await tx.crime.findUnique({
+                where: { id: petition.crimeChinhId },
+                select: { name: true },
+              })
+            : null;
           const newCase = await tx.case.create({
             data: await context.prepare({
               caseCode,
@@ -1954,7 +2098,12 @@ export class PetitionsService {
               // without caseProvenance, which would fail NOT NULL contract in PR-PROV-2.
               caseProvenance: 'FROM_PETITION' as const,
               linkedPetitionId: petitionId,
-            }),
+            },
+            caseFromPetition(petition, {
+              suspect: dto.suspect,
+              crime: dto.crime,
+              crimeOfPetition: crimeOfPetition?.name,
+            })),
           });
           await tx.documentNumberLog.update({
             where: { id: caseCodeLogId },
@@ -2388,7 +2537,7 @@ export class PetitionsService {
       });
     }
 
-    const filename = `DanhSachDonThu_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `DanhSachDonThu_${homNayVN()}.xlsx`;
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -2616,10 +2765,15 @@ export class PetitionsService {
     );
     const soDong = await xuatDanhSachExcel<DongDanhSachDonThu>({
       res,
-      tenTep: `danh-sach-don-thu-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `danh-sach-don-thu-${homNayVN()}.xlsx`,
       tenSheet: 'Đơn thư',
       tieuDe: TIEU_DE_XUAT_DON_THU,
-      phuDe: phuDeKyXuat(ky, query.fromDate, query.toDate, 'Ngày đề xuất'),
+      phuDe: phuDeKyXuat(
+        ky,
+        query.fromDate,
+        query.toDate,
+        nameOfPeriodDate(query.thongKeTruongNgay),
+      ),
       cot,
       demTong: () => this.prisma.petition.count({ where }),
       layIdTheoThuTu: async (toiDa) =>
@@ -2677,10 +2831,15 @@ export class PetitionsService {
     );
     await xuatDanhSachExcel<DongDanhSachDonThu>({
       res,
-      tenTep: `DonThuPhuongXa_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `DonThuPhuongXa_${homNayVN()}.xlsx`,
       tenSheet: 'Đơn thư theo phường xã',
       tieuDe: 'DANH SÁCH ĐƠN THƯ THEO PHƯỜNG/XÃ',
-      phuDe: phuDeKyXuat(ky, query.fromDate, query.toDate, 'Ngày đề xuất'),
+      phuDe: phuDeKyXuat(
+        ky,
+        query.fromDate,
+        query.toDate,
+        nameOfPeriodDate(query.thongKeTruongNgay),
+      ),
       cot: KHAI_COT_XUAT_DON_THU_PHUONG,
       demTong: () => this.prisma.petition.count({ where }),
       layIdTheoThuTu: async (toiDa) =>
@@ -2734,7 +2893,7 @@ export class PetitionsService {
 
     const soDong = await xuatDanhSachExcel<DongXuatDayDu>({
       res,
-      tenTep: `don-thu-day-du-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `don-thu-day-du-${homNayVN()}.xlsx`,
       tenSheet: 'Đơn thư (đầy đủ)',
       /*
         CÙNG tên văn bản với nút xuất thường — anh yêu cầu 23/09/2026.
@@ -2746,7 +2905,12 @@ export class PetitionsService {
         văn bản.
       */
       tieuDe: TIEU_DE_XUAT_DON_THU,
-      phuDe: phuDeKyXuat(ky, query.fromDate, query.toDate, 'Ngày đề xuất'),
+      phuDe: phuDeKyXuat(
+        ky,
+        query.fromDate,
+        query.toDate,
+        nameOfPeriodDate(query.thongKeTruongNgay),
+      ),
       cot: KHAI_COT_XUAT_DON_THU_DAY_DU,
       tran: TRAN_XUAT_DAY_DU,
       demTong: () => this.prisma.petition.count({ where }),
@@ -2856,7 +3020,7 @@ export class PetitionsService {
     );
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="DonTrungLap_${new Date().toISOString().slice(0, 10)}.xlsx"`,
+      `attachment; filename="DonTrungLap_${homNayVN()}.xlsx"`,
     );
     try {
       await workbook.xlsx.write(res);

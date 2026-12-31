@@ -80,7 +80,8 @@ export class GuidanceService {
       this.prisma.guidanceRecord.findMany({
         where,
         select: CHON_DONG_DANH_SACH,
-        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        // `id` last: records loaded together share both dates, and pages of an unstable order repeat and miss rows.
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: limit,
         skip: offset,
       }),

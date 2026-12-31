@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -49,7 +50,7 @@ export function IncidentResultModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="incident-result-title">
       <div className="w-full max-w-2xl rounded-lg bg-white shadow-xl">
         <header className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 id="incident-result-title" className="font-bold text-slate-800">{incidentResult.title(code)}</h2>
+          <h2 id="incident-result-title" className="font-bold text-slate-800">{incidentResult.title(formatHoSoCode(code))}</h2>
           <button type="button" onClick={onClose} aria-label={incidentResult.close} className="p-2 text-slate-500 hover:text-slate-800">
             <X className="h-5 w-5" />
           </button>

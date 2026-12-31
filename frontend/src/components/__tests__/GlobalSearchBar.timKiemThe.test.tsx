@@ -99,8 +99,8 @@ describe('GlobalSearchBar — thẻ tìm kiếm', () => {
     const o = dung();
     await goVaCho(o, 'nguyen');
     const menu = screen.getByTestId('search-dropdown');
-    expect(menu).toHaveTextContent('2026-15 — Trộm cắp tài sản');
-    expect(menu).toHaveTextContent('2026-3 — Mất xe máy');
+    expect(menu).toHaveTextContent('26-15 — Trộm cắp tài sản');
+    expect(menu).toHaveTextContent('26-3 — Mất xe máy');
     expect(menu).toHaveTextContent('Bị hại');
   });
 

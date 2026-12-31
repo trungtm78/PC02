@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { api } from '@/lib/api';
 import { recordReview } from '@/locales/vi';
@@ -173,9 +174,9 @@ export const RecordDuplicateReview = forwardRef<
         type="button"
         onClick={() => setOpenCandidateId(candidate.id)}
         className="font-semibold text-blue-700 underline-offset-2 hover:underline"
-        aria-label={`${recordReview.candidateDetails}: ${candidate.caseCode ?? candidate.code ?? candidate.stt ?? candidate.name}`}
+        aria-label={`${recordReview.candidateDetails}: ${formatHoSoCode(candidate.caseCode ?? candidate.code ?? candidate.stt) || candidate.name}`}
       >
-        {candidate.caseCode ?? candidate.code ?? candidate.stt}
+        {formatHoSoCode(candidate.caseCode ?? candidate.code ?? candidate.stt)}
       </button>
       <span className="ml-2">{candidate.name}</span>
       <span className="ml-2 text-slate-500">
@@ -276,7 +277,7 @@ export const RecordDuplicateReview = forwardRef<
               </div>
             </div>
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              <dt className="font-medium text-slate-600">{recordReview.recordNumber}</dt><dd>{selectedCandidate.stt ?? selectedCandidate.caseCode ?? selectedCandidate.code ?? '—'}</dd>
+              <dt className="font-medium text-slate-600">{recordReview.recordNumber}</dt><dd>{formatHoSoCode(selectedCandidate.stt ?? selectedCandidate.caseCode ?? selectedCandidate.code) || '—'}</dd>
               <dt className="font-medium text-slate-600">{recordReview.candidateName}</dt><dd>{selectedCandidate.name}</dd>
               <dt className="font-medium text-slate-600">{recordReview.confidence}</dt><dd>{selectedCandidate.confidence === 'HIGH' ? recordReview.highConfidence : recordReview.possibleMatch}</dd>
               <dt className="font-medium text-slate-600">{recordReview.reason}</dt><dd>{selectedCandidate.reasons.map(reasonLabel).join(', ') || recordReview.reasons.OTHER}</dd>

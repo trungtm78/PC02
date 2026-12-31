@@ -26,14 +26,19 @@ Bước 4–5 phải xong trước bước 6–7. Nối trước thì các đơn
 | 1. Bỏ nối đơn | `node dist/src/petitions/cli/nap-don-vi-xu-ly-don-thu.js --hoan-tac <mã lô> --nguoi-thuc-hien <admin>` |
 | 2. Bỏ tài khoản | `node dist/src/authz/cli/cap-tai-khoan-don-vi.js --hoan-tac <mã lô> --nguoi-thuc-hien <admin>` |
 | 3. Dọn mức quyền mới | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/unit-processing-reach-down.sql` |
-| 4. Lùi mã | `bash /home/pc02/bin/rollback.sh` |
-| 5. Gỡ bảng, cột (không bắt buộc) | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/unit-processing-down.sql` |
+| 4. Đổi loại thông báo mới | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/petition-unit-notices-down.sql` |
+| 5. Lùi mã | `bash /home/pc02/bin/rollback.sh` |
+| 6. Trả giờ nhật ký về giờ địa phương | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/audit-log-times-in-utc-down.sql` |
+| 7. Gỡ tìm kiếm liên hệ phường (chỉ khi làm bước 8) | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/ward-contacts-search-down.sql` |
+| 8. Gỡ bảng, cột (không bắt buộc) | `psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -f scripts/rollback/unit-processing-down.sql` |
 
 **Không được bỏ bước 3.** Bản mã cũ gặp mức quyền `TEAM_CREATED` sẽ từ chối mọi yêu cầu của mọi người.
 
+**Không được bỏ bước 4** khi lùi về bản trước PR #720: bản cũ không đọc được loại thông báo mới, chuông của người đã nhận sẽ báo lỗi. Nếu chỉ lùi từ PR #720 về bản liền trước thì làm bước 4, 5, 6; giữ nguyên tài khoản, đơn đã nối và mức quyền.
+
 Bước 2 bị từ chối nếu sau đó có người sửa quyền của một trong 17 đơn vị: hoàn tác lần sửa ấy ở Phân quyền → Lịch sử trước.
 
-Không khôi phục được: mật khẩu cũ của tài khoản dùng lại (đặt lại ở Quản lý người dùng); lịch sử kết quả nếu chạy bước 5 (kết quả mới nhất vẫn còn trên đơn).
+Không khôi phục được: mật khẩu cũ của tài khoản dùng lại (đặt lại ở Quản lý người dùng); lịch sử kết quả nếu chạy bước 8 (kết quả mới nhất vẫn còn trên đơn).
 
 ## Việc thường gặp
 

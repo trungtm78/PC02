@@ -1,3 +1,4 @@
+import { today } from '@/lib/dates';
 import { api } from '@/lib/api';
 import { resolveFilename } from '@/features/document-templates/export.api';
 import { fullExportMessages } from '@/features/_shared/list-filters/fullExportMessages';
@@ -35,7 +36,7 @@ const exportAction: BulkAction<IncidentRow> = {
     link.href = url;
     link.download = resolveFilename(
       response.headers as Record<string, unknown>,
-      `VuViec_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `VuViec_${today()}.xlsx`,
     );
     document.body.appendChild(link);
     link.click();

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { FilterInput, ListFilterRegistry } from './registry';
+import { filterProblem, type FilterInput, type ListFilterRegistry } from './registry';
 
 /**
  * v0.62 PR1a — Filter state hook with URL round-trip.
@@ -72,6 +72,7 @@ export function useListFilters<TValue extends object>({
   );
 
   const apply = useCallback(() => {
+    if (filterProblem(draft)) return;
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);

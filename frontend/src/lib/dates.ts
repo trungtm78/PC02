@@ -36,6 +36,15 @@ export function toDateInput(value: string | Date | null | undefined): string {
 }
 
 /**
+ * Whether a deadline has passed: its day in Vietnam is before today in Vietnam. The day itself is still in time.
+ * The one rule of the lists, in step with `overdueBefore` of the server.
+ */
+export function isPastDay(deadline: string | Date | null | undefined): boolean {
+  const day = toDateInput(deadline);
+  return day !== '' && day < today();
+}
+
+/**
  * Formats a UTC timestamp as Vietnam local datetime: "25/05/2026 19:01:34"
  * Always uses Asia/Ho_Chi_Minh regardless of browser OS timezone.
  * Returns '—' for null/undefined/invalid (use '' for form inputs — see toDateInput).

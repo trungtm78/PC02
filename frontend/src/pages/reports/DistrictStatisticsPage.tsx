@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { today } from '@/lib/dates';
 import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -202,7 +203,7 @@ export default function DistrictStatisticsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ThongKePhuongXa_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `ThongKePhuongXa_${today()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

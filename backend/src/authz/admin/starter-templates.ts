@@ -29,7 +29,8 @@ import type { TemplateDoc } from './documents';
  *                      visible to them. Never the teams under it, never another person's unassigned records.
  *
  *   STARTER_PROCESSING_UNIT a unit that processes petitions: `processingUnitTemplate` of STARTER_TEAM_ONLY. It sees the
- *                      petitions of its team, reports their results, and changes only those entered for the team.
+ *                      petitions of its team, reports their results, and changes only those entered for the team. It
+ *                      enters ward requests as the shared desk does (STARTER_WARD_INTAKE).
  *
  *   STARTER_STAY_OFFICER the custody officer of the suspension and discontinuation registers ("Sổ: cán bộ"): sees, adds,
  *                      changes, restores and rates entries across the team tree, deletes only what is theirs; no Excel
@@ -95,7 +96,7 @@ export const STARTER_TEMPLATES = [
     code: 'STARTER_PROCESSING_UNIT',
     name: 'Đơn vị xử lý: chỉ nhập kết quả',
     description:
-      'Đơn thư: xem đơn được giao, đơn xử lý và đơn do đơn vị tạo; nhập kết quả xử lý; chỉ sửa, xoá, chuyển đổi đơn do đơn vị tạo hoặc do chính mình nhập. Các quyền khác như mẫu mà đơn vị đang dùng.',
+      'Đơn thư: xem đơn được giao, đơn xử lý và đơn do đơn vị tạo; nhập kết quả xử lý; chỉ sửa, xoá, chuyển đổi đơn do đơn vị tạo hoặc do chính mình nhập. Hồ sơ phân công phường/xã: nhập thay phường/xã, chỉ thấy hồ sơ do chính mình nhập. Các quyền khác như mẫu mà đơn vị đang dùng.',
   },
   {
     code: 'STARTER_STAY_OFFICER',
@@ -226,8 +227,9 @@ const PROCESSING_UNIT_PETITIONS: Readonly<Record<string, Reach>> = {
 };
 
 /**
- * The template of a processing unit, from the entries of the template the unit uses now: everything that is not about
- * petitions is copied as it is (administrators may have changed it), the petition part is replaced (SPEC BR-06, BR-27).
+ * The template of a processing unit, from the entries of the template the unit uses now: the petition part is replaced
+ * (SPEC BR-06, BR-27), the ward part becomes that of the shared desk (a unit enters ward requests and reaches its own
+ * only: owner, 31/12/2026), and everything else is copied as it is (administrators may have changed it).
  */
 export function processingUnitTemplate(
   current: Readonly<Record<string, Reach>>,
@@ -235,10 +237,14 @@ export function processingUnitTemplate(
   return {
     ...Object.fromEntries(
       Object.entries(current).filter(
-        ([permission]) => resourceOfPermission(permission)?.key !== 'petitions',
+        ([permission]) =>
+          !['petitions', 'wardAssignments'].includes(
+            resourceOfPermission(permission)?.key ?? '',
+          ),
       ),
     ),
     ...PROCESSING_UNIT_PETITIONS,
+    ...fixed(WARD_INTAKE_PERMISSIONS, 'OWN'),
   };
 }
 

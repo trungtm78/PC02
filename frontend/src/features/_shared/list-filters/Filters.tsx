@@ -10,7 +10,7 @@ import {
   INPUT_BASE,
   LABEL_BASE,
 } from '@/constants/styles';
-import type { ListFilterRegistry, FilterField, FilterInput, EnumOption } from './registry';
+import { filterProblem, type ListFilterRegistry, type FilterField, type FilterInput, type EnumOption } from './registry';
 
 interface FiltersProps<TValue extends object> {
   registry: ListFilterRegistry<TValue>;
@@ -65,6 +65,7 @@ export function Filters<TValue extends object>({
 }: FiltersProps<TValue>) {
   const fields = hiddenKeys?.length ? registry.all().filter((field) => !hiddenKeys.includes(field.key)) : registry.all();
   const v = value as Record<string, FilterInput | undefined>;
+  const problem = filterProblem(value);
   return (
     <div className={FILTER_PANEL}>
       <div className={FILTER_GRID}>
@@ -78,6 +79,11 @@ export function Filters<TValue extends object>({
           />
         ))}
       </div>
+      {problem && (
+        <p role="alert" className="mt-2 text-sm text-red-700" data-testid="filter-problem">
+          {problem}
+        </p>
+      )}
       {children}
       {/*
         `flex-wrap`: hàng này nay có thể mang tới bốn nút cộng một dòng chữ (màn Đơn thư), và
@@ -97,7 +103,7 @@ export function Filters<TValue extends object>({
         <button
           type="button"
           data-testid="btn-apply-filters"
-          disabled={!hasUnappliedChanges}
+          disabled={!hasUnappliedChanges || problem !== null}
           className={`${BTN_PRIMARY} ${A11Y_FOCUS_RING}`}
           onClick={onApply}
         >

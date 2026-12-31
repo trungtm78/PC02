@@ -38,6 +38,13 @@ interface GrantRow {
   expiresAt: Date | null;
 }
 
+/** How many units one person may see and update besides their own. Updating includes seeing. */
+export interface DataAccessHolder {
+  userId: string;
+  view: number;
+  update: number;
+}
+
 const versionOf = (rows: readonly GrantRow[]): string =>
   createHash('sha256')
     .update(
@@ -111,6 +118,38 @@ export class UserDataAccessService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
   ) {}
+
+  /** Everybody who holds access to other units now, and over how many: the mark in the list of people. */
+  async holders(): Promise<DataAccessHolder[]> {
+    const rows = await this.prisma.dataAccessGrant.findMany({
+      where: {
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        // An administrator sees everything: what is left from before says nothing about them.
+        grantee: { role: { name: { not: ROLE_NAMES.ADMIN } } },
+        // Units that no longer count give nothing (the engine skips them).
+        team: { status: 'ACTIVE' },
+      },
+      select: { granteeId: true, teamId: true, accessLevel: true },
+    });
+    const byPerson = new Map<
+      string,
+      { view: Set<string>; update: Set<string> }
+    >();
+    for (const row of rows) {
+      const held = byPerson.get(row.granteeId) ?? {
+        view: new Set<string>(),
+        update: new Set<string>(),
+      };
+      byPerson.set(row.granteeId, held);
+      held.view.add(row.teamId);
+      if (row.accessLevel === 'WRITE') held.update.add(row.teamId);
+    }
+    return [...byPerson].map(([userId, held]) => ({
+      userId,
+      view: held.view.size,
+      update: held.update.size,
+    }));
+  }
 
   async read(userId: string, db: Tx = this.prisma): Promise<UserDataAccess> {
     const person = await personOf(db, userId);

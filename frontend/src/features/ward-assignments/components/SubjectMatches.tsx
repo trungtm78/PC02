@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { extractApiError } from '@/lib/api-errors';
 import { wardAssignmentAlerts as t } from '@/locales/wardAssignmentAlerts.vi';
@@ -102,7 +103,7 @@ export function SubjectMatches({ assignmentId, canConclude, onLoaded }: SubjectM
             {matches
               .filter((m) => m.subjectPosition === position)
               .map((m) => {
-                const label = `${t.matches.source[m.source] ?? m.source}${m.code ? ` ${m.code}` : ''}`;
+                const label = `${t.matches.source[m.source] ?? m.source}${m.code ? ` ${formatHoSoCode(m.code)}` : ''}`;
                 const key = keyOf(m);
                 return (
                   <li key={key} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm" data-testid="ward-match-row">

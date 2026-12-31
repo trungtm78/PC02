@@ -63,6 +63,43 @@ describe('AuditController — delegation', () => {
     );
   });
 
+  it('a day on the screen is a day in Vietnam (BH-14)', async () => {
+    mockService.findAll.mockResolvedValue({ data: [] });
+    await controller.findAll(
+      { dateFrom: '2026-12-31', dateTo: '2026-12-31' },
+      actorRequest,
+    );
+    expect(mockService.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dateFrom: new Date('2026-12-30T17:00:00.000Z'),
+        dateTo: new Date('2026-12-31T16:59:59.999Z'),
+      }),
+      'audit-reader',
+    );
+  });
+
+  it('exportCsv() writes Vietnam time, names and words, not codes (BH-29)', async () => {
+    mockService.findAll.mockResolvedValue({
+      data: [
+        {
+          createdAt: new Date('2026-12-30T23:06:24Z'),
+          user: { lastName: 'Trần Văn', firstName: 'Mẫu', username: 'm' },
+          action: 'USER_DATA_ACCESS_SAVED',
+          subject: 'User',
+          subjectId: 'user-7',
+          subjectName: 'Lê Thị Thử',
+          changedFields: [],
+          ipAddress: null,
+        },
+      ],
+    });
+    const res = { setHeader: jest.fn(), write: jest.fn(), end: jest.fn() };
+    await controller.exportCsv({}, actorRequest, res as never);
+    expect(res.write).toHaveBeenLastCalledWith(
+      '31/12/2026 06:06:24,Trần Văn Mẫu,Đặt quyền dữ liệu của người dùng,Người dùng,Lê Thị Thử,0,\n',
+    );
+  });
+
   it('exportCsv() áp cùng thẻ `tk` như danh sách', async () => {
     mockService.findAll.mockResolvedValue({ data: [] });
     const req = { user: { id: 'audit-reader' }, ip: '127.0.0.1', headers: {} };

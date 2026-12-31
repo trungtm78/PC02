@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T19:33:04.475Z",
+ "at": "2026-12-31T02:42:02.212Z",
  "count": {
   "PASS": 6
  },
@@ -112,7 +112,7 @@
   {
    "id": "DVX-06-03",
    "status": "PASS",
-   "seen": "dialog prefilled | QR-31 layout contacts dialog=ok | QR-03 save disabled while saving | detail shows the new values | line says who, when, which=Liên hệ cập nhật bởi UATDV ph lúc 02:32:25 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công | PC02 saves the chief phone | ward clears a cell | another ward 403=404 WARD_ASSIGNMENT_NOT_FOUND | decision, slip, due date, status unchanged | no console error or 5xx=none",
+   "seen": "dialog prefilled | QR-31 layout contacts dialog=ok | QR-03 save disabled while saving | detail shows the new values | line says who, when, which=Liên hệ cập nhật bởi UATDV ph lúc 09:41:30 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công | PC02 saves the chief phone | ward clears a cell | another ward 403=404 WARD_ASSIGNMENT_NOT_FOUND | decision, slip, due date, status unchanged | no console error or 5xx=none",
    "checks": [
     {
      "what": "dialog prefilled",
@@ -134,7 +134,7 @@
     {
      "what": "line says who, when, which",
      "ok": true,
-     "seen": "Liên hệ cập nhật bởi UATDV ph lúc 02:32:25 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công"
+     "seen": "Liên hệ cập nhật bởi UATDV ph lúc 09:41:30 31/12/2026: ĐTV được phường phân công, SĐT ĐTV được phường phân công"
     },
     {
      "what": "PC02 saves the chief phone",
@@ -163,12 +163,12 @@
   {
    "id": "DVX-06-04",
    "status": "PASS",
-   "seen": "button disabled with reason and way out=Liên hệ của phường/xã Cập nhật liên hệ Hồ sơ đang chờ PC02 duyệt nên chưa cập nhật liên hệ được. Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT Chưa có ĐTV được phường phân công Họ tên Chưa có SĐT Chưa có | QR-31 layout submitted=ok | server refuses, value unchanged=409 WARD_CONTACTS_SUBMITTED | no console error or 5xx=none",
+   "seen": "button disabled with reason and way out=Liên hệ của phường/xã Cập nhật liên hệ Hồ sơ đang chờ PC02 duyệt nên chưa cập nhật liên hệ được. Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT Chưa có ĐTV được phường phân công Người của phường/xã trực tiếp là | QR-31 layout submitted=ok | server refuses, value unchanged=409 WARD_CONTACTS_SUBMITTED | no console error or 5xx=none",
    "checks": [
     {
      "what": "button disabled with reason and way out",
      "ok": true,
-     "seen": "Liên hệ của phường/xã Cập nhật liên hệ Hồ sơ đang chờ PC02 duyệt nên chưa cập nhật liên hệ được. Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT Chưa có ĐTV được phường phân công Họ tên Chưa có SĐT Chưa có"
+     "seen": "Liên hệ của phường/xã Cập nhật liên hệ Hồ sơ đang chờ PC02 duyệt nên chưa cập nhật liên hệ được. Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT Chưa có ĐTV được phường phân công Người của phường/xã trực tiếp là"
     },
     {
      "what": "QR-31 layout submitted",
@@ -190,12 +190,12 @@
   {
    "id": "DVX-06-05",
    "status": "PASS",
-   "seen": "\"Xuất Excel (đang xem)\" holds the visible columns only; checked in \"mọi trường\"; Excel columns: STT | Mã | Ngày trình | Đơn vị | Loại hồ sơ | Phân công | Tội danh | Trích yếu | Tình trạng | Lần trình | Hạn báo kết quả | Nơi xảy ra | Cán bộ nhập | Trưởng/Phó Công an phường | SĐT Trưởng/Phó Công an phường | ĐTV được phường phân công | SĐT ĐTV được phường phân công; four values with labels=Liên hệ của phường/xã Cập nhật liên hệ Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT 0903123456 ĐTV được phường phân công Họ tên Phạm Thị Giải Quyết  | phones are call links=tel:0903123456,tel:02838381234 | QR-31 layout approved detail, long name=ok | changed contact cell is in the difference between the two submissions=Đã sửa 1 ô Trước Sau Trưởng/Phó Công an phường Lê Văn Trưởng UATDV Người Mới UATDV | Excel row has the four values, leading zero kept=row found; 0 values missing | no console error or 5xx=none",
+   "seen": "\"Xuất Excel (đang xem)\" holds the visible columns only; checked in \"mọi trường\"; Excel columns: STT | Mã | Ngày trình | Đơn vị | Loại hồ sơ | Phân công | Tội danh | Trích yếu | Tình trạng | Lần trình | Hạn báo kết quả | Nơi xảy ra | Cán bộ nhập | Trưởng/Phó Công an phường | SĐT Trưởng/Phó Công an phường | ĐTV được phường phân công | SĐT ĐTV được phường phân công; four values with labels=Liên hệ của phường/xã Cập nhật liên hệ Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT 0903123456 ĐTV được phường phân công Người của phường/xã trực ti | phones are call links=tel:0903123456,tel:02838381234 | QR-31 layout approved detail, long name=ok | changed contact cell is in the difference between the two submissions=Đã sửa 1 ô Trước Sau Trưởng/Phó Công an phường Lê Văn Trưởng UATDV Người Mới UATDV | Excel row has the four values, leading zero kept=row found; 0 values missing | no console error or 5xx=none",
    "checks": [
     {
      "what": "four values with labels",
      "ok": true,
-     "seen": "Liên hệ của phường/xã Cập nhật liên hệ Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT 0903123456 ĐTV được phường phân công Họ tên Phạm Thị Giải Quyết "
+     "seen": "Liên hệ của phường/xã Cập nhật liên hệ Trưởng/Phó Công an phường Họ tên Lê Văn Trưởng UATDV SĐT 0903123456 ĐTV được phường phân công Người của phường/xã trực ti"
     },
     {
      "what": "phones are call links",

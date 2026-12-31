@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Notification, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
 import { CaseFieldSchemaService } from '../cases/governance/case-field-schema.service';
 import { CaseEvidenceGovernanceService } from '../cases/evidence-governance/evidence-governance.service';
@@ -180,7 +181,7 @@ export class CaseNotificationPolicyService {
         ...notice,
         title: 'Cập nhật hồ sơ',
         message: identity.caseCode
-          ? `Hồ sơ ${identity.caseCode} có cập nhật`
+          ? `Hồ sơ ${maHoSoNgan(identity.caseCode)} có cập nhật`
           : 'Hồ sơ có cập nhật',
         link: caseNoticeLink(caseId, notice.link),
         metadata: { caseId },

@@ -12,6 +12,7 @@
  * Esc behave như "Quay lại sửa".
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect } from 'react';
 import { X, CheckCircle2, Loader2, FileText } from 'lucide-react';
 import type { CaseFormData, Subject, Evidence, MediaFile } from './types';
@@ -94,7 +95,7 @@ export function PreSaveSummaryModal({
                 <div className="flex gap-2">
                   <dt className="text-slate-500 min-w-[130px]">Mã hồ sơ:</dt>
                   <dd className="text-slate-900 font-medium" data-testid="summary-case-code">
-                    {formData.caseCode}
+                    {formatHoSoCode(formData.caseCode)}
                   </dd>
                 </div>
               )}

@@ -92,7 +92,7 @@ const profile: AuthUser = {
   canDispatch: true,
   teams: [{ teamId: 'team-1', teamName: 'Tổ 1', isLeader: false }],
   primaryTeam: { teamId: 'team-1', teamName: 'Tổ 1' },
-  permissions: ['read:Incident', 'edit:Incident', 'read:ProcessingStep', 'assign:ProcessingStep'],
+  permissions: ['read:Incident', 'edit:Incident', 'write:Document', 'read:ProcessingStep', 'assign:ProcessingStep'],
 };
 
 const flag = (key: string) => [

@@ -3,6 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { FormActionBar } from '../FormActionBar';
 
 describe('FormActionBar', () => {
+  it('BH-50: a read-only form says "Quay lại", not "Hủy"', () => {
+    const onCancel = vi.fn();
+    render(<FormActionBar actionsOnly onCancel={onCancel} cancelLabel="Quay lại" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Hủy')).toBeNull();
+  });
+
   it('keeps the canonical cancel, clone, print, save order', () => {
     render(
       <FormActionBar

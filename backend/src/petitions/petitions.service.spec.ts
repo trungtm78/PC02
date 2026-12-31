@@ -226,6 +226,21 @@ describe('PetitionsService', () => {
     mockPrisma.directory.findMany.mockResolvedValue([]);
   });
 
+  // BH-33: the rules are in sender-identity.rule.spec.ts; here, that both ways of saving ask them.
+  describe('a sender that cannot exist', () => {
+    it('is refused on create, and on an update that changes the value', async () => {
+      jest.spyOn(service, 'findDuplicateCandidates').mockResolvedValue([]);
+      const wrong = { senderBirthYear: '3000', receivedDate: '2026-01-05' } as CreatePetitionDto;
+      await expect(service.create(wrong, 'actor')).rejects.toThrow(/Năm sinh/);
+      mockPrisma.petition.findFirst.mockResolvedValue({ ...mockPetition, senderBirthYear: '1980' });
+      await expect(
+        service.update('petition-001', { senderBirthYear: '3000' }, 'actor'),
+      ).rejects.toThrow(/Năm sinh/);
+      expect(mockPrisma.petition.create).not.toHaveBeenCalled();
+      expect(mockPrisma.petition.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('duplicate review before saving', () => {
     it('returns scoped candidates with STT and reasons, excluding the current petition', async () => {
       mockPrisma.petition.findMany.mockResolvedValue([{

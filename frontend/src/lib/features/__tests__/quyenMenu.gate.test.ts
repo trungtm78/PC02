@@ -42,9 +42,8 @@ describe('CỔNG quyền thanh bên', () => {
     // Mở cho mọi người đã đăng nhập theo đúng máy chủ (không @RequirePermissions) hoặc chặn theo VAI TRÒ trong mã.
     const KHONG_KHAI = new Set([
       '/don-vi-hanh-chinh',
-      '/admin/di-tru-du-lieu',
     ]);
-    const sot = coDuong.filter((m) => !m.quyen?.length && !KHONG_KHAI.has(m.path!)).map((m) => `${m.id} ${m.path}`);
+    const sot = coDuong.filter((m) => !m.quyen?.length && !m.vaiTro?.length && !KHONG_KHAI.has(m.path!)).map((m) => `${m.id} ${m.path}`);
     expect(sot).toEqual([]);
   });
 });

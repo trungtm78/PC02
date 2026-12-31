@@ -37,6 +37,9 @@ export function readResultDraft(petitionId: string): ResultDraft | null {
   }
 }
 
+/** Whether something typed for this petition was never saved, for the mark on its row. */
+export const hasResultDraft = (petitionId: string): boolean => readResultDraft(petitionId) !== null;
+
 /** Blank text is no draft: it removes the one there is. */
 export function writeResultDraft(petitionId: string, draft: ResultDraft): void {
   try {

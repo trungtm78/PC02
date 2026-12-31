@@ -39,6 +39,15 @@ const HAND_MADE = {
   'read:Report': 'ALL',
 } as const;
 
+/** Entering ward requests for a ward unit, one's own only: the fourth thing a unit enters (owner, 31/12/2026). */
+const WARD_INTAKE = {
+  'read:WardAssignment': 'OWN',
+  'write:WardAssignment': 'OWN',
+  'edit:WardAssignment': 'OWN',
+  'delete:WardAssignment': 'OWN',
+  'intake:WardAssignment': 'OWN',
+} as const;
+
 run('issuing the accounts of the processing units', () => {
   jest.setTimeout(120_000);
   let scratch: ScratchDatabase;
@@ -322,7 +331,7 @@ run('issuing the accounts of the processing units', () => {
     ).toHaveLength(1);
   });
 
-  it('copies the template in use, replaces only its petition part and keeps the overrides of a unit', async () => {
+  it('copies the template in use, replaces only its petition and ward part and keeps the overrides of a unit', async () => {
     await scratch.db.teamPermissionOverride.create({
       data: {
         teamId: 'team_ct10_pc02',
@@ -349,6 +358,7 @@ run('issuing the accounts of the processing units', () => {
     );
     expect(entries).toEqual({
       ...HAND_MADE,
+      ...WARD_INTAKE,
       'reportResult:Petition': 'TEAM_OWN',
       'write:Petition': 'TEAM_CREATED',
       'edit:Petition': 'TEAM_CREATED',
@@ -470,6 +480,91 @@ run('issuing the accounts of the processing units', () => {
     expect(result.refused).toContain(message);
     expect(await scratch.db.user.count()).toBe(before);
     expect(readdirSync(folder)).toEqual([]);
+  });
+
+  describe('on a database whose template was given the ward part by hand after the first run', () => {
+    /** Production on 31/12/2026: the batch and its change set hold the template without the ward part. */
+    const asOnProduction = async () => {
+      const { batchId } = await real();
+      const { db } = scratch;
+      const template = await db.permissionTemplate.findUniqueOrThrow({
+        where: { code: PROCESSING_TEMPLATE_CODE },
+      });
+      const batch = await db.unitToolBatch.findUniqueOrThrow({
+        where: { id: batchId! },
+      });
+      const items = batch.items as unknown as {
+        changeSetId: string;
+        templateEntries: Record<string, string>;
+      };
+      const set = await db.permissionChangeSet.findUniqueOrThrow({
+        where: { id: items.changeSetId },
+      });
+      const changes = set.changes as unknown as {
+        id: string;
+        after: { entries: Record<string, string> };
+      }[];
+      const made = changes.find((c) => c.id === template.id)!.after.entries;
+      for (const key of Object.keys(WARD_INTAKE)) {
+        delete items.templateEntries[key];
+        delete made[key];
+      }
+      await db.unitToolBatch.update({
+        where: { id: batch.id },
+        data: { items: items as never },
+      });
+      await db.permissionChangeSet.update({
+        where: { id: set.id },
+        data: { changes: changes as never },
+      });
+      return batchId!;
+    };
+
+    it('a run has nothing to change', async () => {
+      await asOnProduction();
+      lines.length = 0;
+      expect((await go()).refused).toBeNull();
+      expect(lines.join('\n')).toContain('các đơn vị đã mang mẫu này');
+      expect((await real()).refused).toBeNull();
+      expect(lines.join('\n')).toContain('không có gì để ghi');
+    });
+
+    it('the first run can still be undone', async () => {
+      const batchId = await asOnProduction();
+      const undone = await go(
+        '--hoan-tac',
+        batchId,
+        '--nguoi-thuc-hien',
+        admin,
+      );
+      expect(undone.refused).toBeNull();
+      expect(
+        await scratch.db.permissionTemplate.count({
+          where: { code: PROCESSING_TEMPLATE_CODE },
+        }),
+      ).toBe(0);
+      const configs = await scratch.db.teamPermissionConfig.findMany({
+        where: { teamId: { in: PROCESSING_UNITS.map((u) => u.teamId) } },
+      });
+      expect(new Set(configs.map((c) => c.memberTemplateId))).toEqual(
+        new Set([sourceTemplate]),
+      );
+    });
+
+    it('any other change of the template since still stops the undo', async () => {
+      const batchId = await asOnProduction();
+      const { id: templateId } =
+        await scratch.db.permissionTemplate.findUniqueOrThrow({
+          where: { code: PROCESSING_TEMPLATE_CODE },
+        });
+      await scratch.db.permissionTemplateEntry.deleteMany({
+        where: { templateId, permissionId: permissions.ids['read:Report'] },
+      });
+      await expect(
+        go('--hoan-tac', batchId, '--nguoi-thuc-hien', admin),
+      ).rejects.toThrow();
+      expect((await user('doi2.canbo2')).isActive).toBe(true);
+    });
   });
 
   it('refuses a folder inside the repository', async () => {

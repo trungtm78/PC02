@@ -63,4 +63,6 @@ export interface FeatureMenuEntry {
    * `@RequirePermissions` của lệnh GET chính mà trang gọi khi mở.
    */
   quyen?: readonly string[];
+  /** Role names that may use the screen, for the few whose server code asks for the role itself; everybody else: not shown. */
+  vaiTro?: readonly string[];
 }

@@ -1,3 +1,4 @@
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { Injectable } from '@nestjs/common';
 import { PetitionsService } from './petitions.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -87,7 +88,7 @@ export class PetitionsJourneyService {
           })
         : [];
 
-    const entityLabel = `Đơn thư ${petitionRecord.stt ?? petitionId}`;
+    const entityLabel = `Đơn thư ${maHoSoNgan(petitionRecord.stt) || petitionId}`;
 
     const events: TimelineEventDto[] = (auditLogs as any[]).map((log) => {
       const eventType: TimelineEventType = ACTION_TO_EVENT[log.action as string] ?? 'FIELD_UPDATE';

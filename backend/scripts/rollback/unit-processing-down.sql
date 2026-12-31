@@ -1,5 +1,6 @@
 -- Removes what migration 20261231000000_unit_processing_and_results added. Optional: the old code runs with it in place.
--- Run after the old code is live and after unit-processing-reach-down.sql.
+-- Run after the old code is live and after unit-processing-reach-down.sql. When ward-contacts-search-down.sql applies, run
+-- it first: the search trigger names the contact columns dropped here.
 --
 -- LOSES the result history and the ward contacts. The latest result of every petition stays in "ketQuaXuLyKhac". Take a
 -- dump first. One DO block, so everything or nothing. The migration's record is removed: the next `prisma migrate

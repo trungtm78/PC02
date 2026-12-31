@@ -40,7 +40,8 @@ module.exports = async (k) => {
     await list(page);
     const names = await headers(page);
     t.ok('column right after the result column', after(names), names.join(' | ').slice(0, 200));
-    const shown = await cell(page, done, 'Thời điểm báo cáo');
+    // The reporting unit stands on a second line of the cell (BH-24).
+    const shown = (await cell(page, done, 'Thời điểm báo cáo')).slice(0, 16);
     t.ok('dd/MM/yyyy HH:mm', /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(shown), shown);
     t.ok('not reported: "—"', (await cell(page, none, 'Thời điểm báo cáo')) === '—');
     await layout(t, page, 'list with the column');
@@ -126,7 +127,7 @@ module.exports = async (k) => {
     const onScreen = [];
     for (const row of (await page.locator('tbody tr').all()).slice(0, 10)) {
       const tds = await row.locator('td').allInnerTexts();
-      onScreen.push(tds[column].trim());
+      onScreen.push(tds[column].trim().split('\n')[0].trim());
     }
     const rows = await k.exported(page, page.getByRole('button', { name: /Xuất Excel \(đang xem\)/ }));
     const head = rows.findIndex((r) => r.some((c) => /^Thời điểm báo cáo/i.test(c)));

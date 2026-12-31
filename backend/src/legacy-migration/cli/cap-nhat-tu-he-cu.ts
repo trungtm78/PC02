@@ -19,6 +19,7 @@
 import { MongoClient } from 'mongodb';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { AuditService } from '../../audit/audit.service';
 import { LegacyMigrationService } from '../legacy-migration.service';
 import type { LegacyRecord } from '../legacy-mapper';
 import { loadLookups, attachOwnership, attachInferredClass } from './import';
@@ -206,9 +207,10 @@ async function main(): Promise<void> {
 
     const actorId = opts.actorId || (await timNguoiChayDiTru(prisma));
     const lk = await loadLookups(prisma);
-    const service = new LegacyMigrationService(prisma as never, {
-      log: async () => undefined,
-    } as never);
+    const service = new LegacyMigrationService(
+      prisma as never,
+      new AuditService(prisma as never),
+    );
 
     for (let i = 0; i < can.length; i += opts.batchSize) {
       const lo = can.slice(i, i + opts.batchSize);

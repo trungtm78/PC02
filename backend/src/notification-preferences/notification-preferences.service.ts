@@ -7,6 +7,7 @@ export const ALL_PREF_TYPES: NotificationType[] = [
   NotificationType.CASE_STATUS_CHANGED,
   NotificationType.PETITION_ASSIGNED,
   NotificationType.PETITION_RECEIVED,
+  NotificationType.PETITION_RESULT_REPORTED,
   NotificationType.INCIDENT_ASSIGNED,
   NotificationType.INCIDENT_CREATED,
   NotificationType.UTDT_ASSIGNED,

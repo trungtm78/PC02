@@ -30,11 +30,14 @@ import { Link } from 'react-router-dom';
 import { permissions as PL } from '@/locales/permissions.vi';
 import { PAGE_PATH, PAGE_TAB, SCREEN_PERMISSION } from '@/features/permissions/types';
 import { DataAccessDialog } from '@/features/permissions/DataAccessDialog';
+import { dataAccessApi, type DataAccessHolder } from '@/features/permissions/dataAccess';
 import { dataAccess as DA } from '@/locales/dataAccess.vi';
+import { userDetail as UD } from '@/locales/users.vi';
+import { UserDetailDialog, type UserDetail } from './UserDetailDialog';
 import { TempPasswordHandoverModal } from '@/components/TempPasswordHandoverModal';
 import { EnrollmentLinkModal, type EnrollmentHandover } from '@/components/EnrollmentLinkModal';
 import { BulkImportWizard } from '@/components/BulkImportWizard';
-import { getRoleLabel } from '@/shared/enums/role-labels';
+import { getRoleDescription, getRoleLabel } from '@/shared/enums/role-labels';
 import { hoTen, tachHoTen } from '@/lib/hoTen';
 import { thamSoDanhSachNguoiDung, USERS_PER_PAGE, USERS_PER_REQUEST } from './thamSoDanhSachNguoiDung';
 import {
@@ -85,6 +88,7 @@ type User = {
   department: { id: string; name: string } | null;
   isActive: boolean;
   canDispatch?: boolean;
+  teams?: UserDetail['teams'];
   lastLoginAt: string | null;
   totpEnabled?: boolean;
   /** Mốc hết khoá. Có và còn ở tương lai = đang bị khoá vì đăng nhập sai nhiều lần. */
@@ -230,6 +234,9 @@ export default function UserManagementPage() {
   // What a person may see and update of other units.
   const [dataAccessUser, setDataAccessUser] = useState<User | null>(null);
   const [dataAccessSaved, setDataAccessSaved] = useState('');
+  // Who holds access to other units: the mark beside a name. Asked again after each save.
+  const [holders, setHolders] = useState<ReadonlyMap<string, DataAccessHolder>>(new Map());
+  const [detailUser, setDetailUser] = useState<User | null>(null);
 
   // v0.25 bulk import wizard
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -385,6 +392,21 @@ export default function UserManagementPage() {
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    if (!canEditRow) return undefined;
+    let current = true;
+    dataAccessApi
+      .holders()
+      .then((list) => {
+        if (current && Array.isArray(list)) setHolders(new Map(list.map((h) => [h.userId, h])));
+      })
+      // Without the marks the list still says everything it said before; the dialog of a person gives the real answer.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [canEditRow, dataAccessSaved]);
 
   // Load roles on mount (needed for user creation form dropdown)
   useEffect(() => {
@@ -779,8 +801,13 @@ export default function UserManagementPage() {
                       >
                         <div className="flex items-center gap-2">
                           <button
+                            type="button"
+                            onClick={() => setDetailUser(user)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            data-testid={`btn-user-detail-${user.id}`}
                             className="p-1.5 hover:bg-slate-100 rounded transition-colors"
-                            title="Xem chi tiết"
+                            title={UD.open}
+                            aria-label={UD.open}
                           >
                             <Eye className="w-4 h-4 text-slate-600" />
                           </button>
@@ -863,6 +890,15 @@ export default function UserManagementPage() {
                       <td className="py-4 px-6">
                         <div className="font-medium text-slate-800">{user.fullName}</div>
                         <div className="text-xs text-slate-500">@{user.username}</div>
+                        {holders.has(user.id) && (
+                          <div
+                            data-testid={`data-access-held-${user.id}`}
+                            className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"
+                          >
+                            <Building2 className="h-3 w-3" aria-hidden="true" />
+                            {DA.held(holders.get(user.id)!.view, holders.get(user.id)!.update)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-6">
                         <div className="text-sm text-slate-600">{user.email}</div>
@@ -870,7 +906,7 @@ export default function UserManagementPage() {
                       </td>
                       <td className="py-4 px-6">
                         {user.role ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
                             <Shield className="w-3 h-3" />
                             {getRoleLabel(user.role.name)}
                           </span>
@@ -880,12 +916,12 @@ export default function UserManagementPage() {
                       </td>
                       <td className="py-4 px-6">
                         {user.isActive ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
                             <CheckCircle2 className="w-3 h-3" />
                             Hoạt động
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium">
                             <XCircle className="w-3 h-3" />
                             Tạm khóa
                           </span>
@@ -958,7 +994,7 @@ export default function UserManagementPage() {
                           {role._count?.users ?? 0} người
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600">{role.description}</p>
+                      <p className="text-xs text-slate-600">{getRoleDescription(role)}</p>
                     </button>
                   ))}
                 </div>
@@ -1263,6 +1299,14 @@ export default function UserManagementPage() {
           userName={dataAccessUser.fullName ?? dataAccessUser.username}
           onClose={() => setDataAccessUser(null)}
           onSaved={setDataAccessSaved}
+        />
+      )}
+      {detailUser && (
+        <UserDetailDialog
+          user={detailUser}
+          locked={dangBiKhoa(detailUser)}
+          access={holders.get(detailUser.id)}
+          onClose={() => setDetailUser(null)}
         />
       )}
       {/* Fixed: the row the dialog was opened from may be far down the page. */}

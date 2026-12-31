@@ -35,7 +35,10 @@ import { conditionsFilter } from '../common/utils/scope-filter.util';
 import { recordScope } from '../authz/engine/scope';
 import { TeamsService } from '../teams/teams.service';
 import { AdminService } from './admin.service';
-import { UserDataAccessController } from './user-data-access.controller';
+import {
+  DataAccessHoldersController,
+  UserDataAccessController,
+} from './user-data-access.controller';
 import {
   DATA_ACCESS_ERROR,
   UserDataAccessService,
@@ -462,6 +465,23 @@ run('access to the data of other units, on PostgreSQL', () => {
       expect(
         await db.dataAccessGrant.count({ where: { granteeId: id.guest } }),
       ).toBe(0);
+    });
+
+    it('the list of people says who holds access, and over how many units (BH-28)', async () => {
+      expect(
+        Reflect.getMetadata(PERMISSIONS_KEY, DataAccessHoldersController),
+      ).toEqual([{ action: 'write', subject: 'User' }]);
+      const held = async () =>
+        (await access.holders()).filter((h) => h.userId === id.guest);
+      await save(['d4'], ['d1']);
+      expect(await held()).toEqual([{ userId: id.guest, view: 2, update: 1 }]);
+      await db.dataAccessGrant.updateMany({
+        where: { granteeId: id.guest, teamId: id.d4 },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(await held()).toEqual([{ userId: id.guest, view: 1, update: 1 }]);
+      await db.dataAccessGrant.deleteMany({ where: { granteeId: id.guest } });
+      expect(await held()).toEqual([]);
     });
 
     it('a grant left as it was keeps who gave it and until when; an ended one is given anew', async () => {

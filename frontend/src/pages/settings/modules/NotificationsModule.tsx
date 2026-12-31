@@ -10,6 +10,7 @@ type NotificationEventType =
   | 'CASE_STATUS_CHANGED'
   | 'PETITION_ASSIGNED'
   | 'PETITION_RECEIVED'
+  | 'PETITION_RESULT_REPORTED'
   | 'INCIDENT_ASSIGNED'
   | 'INCIDENT_CREATED'
   | 'UTDT_ASSIGNED';
@@ -45,7 +46,8 @@ const GROUPS: Array<{
     badge: 'bg-violet-100 text-violet-700',
     items: [
       { type: 'PETITION_ASSIGNED', label: 'Được phân công đơn thư' },
-      { type: 'PETITION_RECEIVED', label: 'Đơn thư mới tiếp nhận' },
+      { type: 'PETITION_RECEIVED', label: 'Đơn vị được giao xử lý đơn thư' },
+      { type: 'PETITION_RESULT_REPORTED', label: 'Đơn vị xử lý báo cáo kết quả' },
     ],
   },
   {

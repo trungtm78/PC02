@@ -21,6 +21,8 @@ import {
   Cell,
   Legend,
 } from 'recharts';
+import { Link } from 'react-router-dom';
+import { getRoleLabel } from '@/shared/enums/role-labels';
 import { Button } from '@/components/ui/button';
 import { authStore } from '@/stores/auth.store';
 import { api } from '@/lib/api';
@@ -37,8 +39,11 @@ const COLORS = {
 interface DashboardStats {
   totalCases: number;
   newCases: number;
-  overdueCases: number;
+  /** Cases, incidents and petitions past their deadline: the rows of the overdue screen. */
+  overdueRecords: number;
   processedCases: number;
+  /** Petitions given to the person's units and not reported yet; absent or `null` = the question does not apply. */
+  awaitingReport?: number | null;
   totalIncidents: number;
   totalPetitions: number;
 }
@@ -71,10 +76,12 @@ interface StatCardProps {
   color: string;
   testId: string;
   loading?: boolean;
+  /** The list the number counts. */
+  to?: string;
 }
 
-function StatCard({ title, value, icon, color, testId, loading }: StatCardProps) {
-  return (
+function StatCard({ title, value, icon, color, testId, loading, to }: StatCardProps) {
+  const card = (
     <div
       className="bg-white rounded-lg border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow"
       data-testid={testId}
@@ -96,6 +103,7 @@ function StatCard({ title, value, icon, color, testId, loading }: StatCardProps)
       </div>
     </div>
   );
+  return to ? <Link to={to} className="block rounded-lg">{card}</Link> : card;
 }
 
 // Empty State Component for Charts
@@ -143,28 +151,29 @@ export default function DashboardPage() {
 
   const statCards = [
     {
-      title: 'Tổng hồ sơ',
+      title: 'Tổng vụ án',
       value: stats?.totalCases ?? null,
       icon: <FolderOpen className="w-6 h-6" />,
       color: COLORS.navy,
       testId: 'stat-total-cases',
     },
     {
-      title: 'Hồ sơ mới',
+      title: 'Vụ án mới trong tháng',
       value: stats?.newCases ?? null,
       icon: <FilePlus className="w-6 h-6" />,
       color: COLORS.gold,
       testId: 'stat-new-cases',
     },
     {
-      title: 'Quá hạn',
-      value: stats?.overdueCases ?? null,
+      title: 'Hồ sơ quá hạn',
+      value: stats?.overdueRecords ?? null,
+      to: '/settings/overdue-records',
       icon: <AlertCircle className="w-6 h-6" />,
       color: '#EF4444',
-      testId: 'stat-overdue-cases',
+      testId: 'stat-overdue-records',
     },
     {
-      title: 'Đã xử lý',
+      title: 'Vụ án đã xử lý',
       value: stats?.processedCases ?? null,
       icon: <CheckCircle2 className="w-6 h-6" />,
       color: '#10B981',
@@ -188,7 +197,7 @@ export default function DashboardPage() {
                 className="ml-1 inline-block px-2 py-0.5 text-xs rounded-full font-medium"
                 style={{ backgroundColor: `${COLORS.gold}20`, color: COLORS.navy }}
               >
-                {user.role}
+                {getRoleLabel(user.role)}
               </span>
             </span>
           )}
@@ -232,6 +241,18 @@ export default function DashboardPage() {
         <div className="mb-6 empty:hidden">
           <PendingReviewsCard />
         </div>
+        {!!stats?.awaitingReport && (
+          <div className="mb-6 max-w-md">
+            <StatCard
+              title="Đơn giao đơn vị bạn, chưa báo cáo kết quả"
+              value={stats.awaitingReport}
+              icon={<AlertCircle className="w-6 h-6" />}
+              color="#F59E0B"
+              testId="stat-awaiting-report"
+              to="/petitions?petitions_reported=WAITING"
+            />
+          </div>
+        )}
 
         {/* Statistics Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
@@ -244,6 +265,7 @@ export default function DashboardPage() {
               color={card.color}
               testId={card.testId}
               loading={loading}
+              to={card.to}
             />
           ))}
         </div>

@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CalendarPage from '../CalendarPage';
+import { today } from '@/lib/dates';
+import { api } from '@/lib/api';
 import { authStore } from '@/stores/auth.store';
 
 // Mock auth store
@@ -10,10 +13,12 @@ vi.mock('@/stores/auth.store', () => ({
   },
 }));
 
+const rights = vi.hoisted(() => ({ create: true }));
+
 // Mock usePermission hook
 vi.mock('@/hooks/usePermission', () => ({
   usePermission: () => ({
-    canCreate: () => true,
+    canCreate: () => rights.create,
     canDelete: () => true,
   }),
 }));
@@ -27,22 +32,20 @@ vi.mock('@/lib/api', () => ({
       Promise.resolve({
         data: {
           success: true,
-          // Both dates must be strictly in the future because
-          // UpcomingEvents filters with `date >= new Date()` and the
-          // comparison happens milliseconds after the mock runs.
+          // `YYYY-MM-DD`, as the server answers; far enough ahead to be "coming" at any hour of the run.
           data: [
             {
               id: 'evt-1',
               title: 'Họp phân công điều tra',
               type: 'meeting',
-              date: new Date(Date.now() + 3600_000).toISOString(), // +1h
+              date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
               description: '',
             },
             {
               id: 'evt-2',
               title: 'Hạn nộp hồ sơ',
               type: 'deadline',
-              date: new Date(Date.now() + 86_400_000).toISOString(), // +1d
+              date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
               description: '',
             },
           ],
@@ -85,27 +88,39 @@ vi.mock('@/components/shared/Modal', () => ({
     ) : null,
 }));
 
+function open() {
+  return render(
+    <MemoryRouter initialEntries={['/calendar']}>
+      <Routes>
+        <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/petitions/:id" element={<div>PETITION SCREEN</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 describe('CalendarPage', () => {
   beforeEach(() => {
+    rights.create = true;
     vi.clearAllMocks();
     vi.mocked(authStore.getUser).mockReturnValue({ email: 'test@pc02.gov.vn', role: 'investigator' });
   });
 
   it('should render calendar page with title', () => {
-    render(<CalendarPage />);
+    open();
     
     expect(screen.getByText('Lịch làm việc')).toBeInTheDocument();
   });
 
   it('should render month navigation buttons', () => {
-    render(<CalendarPage />);
+    open();
     
     expect(screen.getByTestId('prev-month-btn')).toBeInTheDocument();
     expect(screen.getByTestId('next-month-btn')).toBeInTheDocument();
   });
 
   it('should render weekday headers', () => {
-    render(<CalendarPage />);
+    open();
     
     const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     weekdays.forEach(day => {
@@ -114,7 +129,7 @@ describe('CalendarPage', () => {
   });
 
   it('should render add event button when user has permission', () => {
-    render(<CalendarPage />);
+    open();
 
     // PR 2b: header button reroutes to API-backed CreateEventModal.
     expect(screen.getByTestId('create-event-api-btn')).toBeInTheDocument();
@@ -122,7 +137,7 @@ describe('CalendarPage', () => {
   });
 
   it('should open API-backed create modal when clicking add event button', async () => {
-    render(<CalendarPage />);
+    open();
 
     fireEvent.click(screen.getByTestId('create-event-api-btn'));
 
@@ -135,23 +150,23 @@ describe('CalendarPage', () => {
   });
 
   it('should render upcoming events section', () => {
-    render(<CalendarPage />);
+    open();
     
     expect(screen.getByText('Sự kiện sắp tới')).toBeInTheDocument();
   });
 
   it('should display mock events in upcoming list', async () => {
-    render(<CalendarPage />);
+    open();
 
     // Events are fetched via useEffect, so wait for them to appear.
     await waitFor(() => {
-      expect(screen.getByText('Họp phân công điều tra')).toBeInTheDocument();
-      expect(screen.getByText('Hạn nộp hồ sơ')).toBeInTheDocument();
+      expect(screen.getByTestId('upcoming-event-evt-1')).toHaveTextContent('Họp phân công điều tra');
+      expect(screen.getByTestId('upcoming-event-evt-2')).toHaveTextContent('Hạn nộp hồ sơ');
     });
   });
 
   it('should navigate to previous month', () => {
-    render(<CalendarPage />);
+    open();
     
     const prevButton = screen.getByTestId('prev-month-btn');
     fireEvent.click(prevButton);
@@ -161,7 +176,7 @@ describe('CalendarPage', () => {
   });
 
   it('should navigate to next month', () => {
-    render(<CalendarPage />);
+    open();
     
     const nextButton = screen.getByTestId('next-month-btn');
     fireEvent.click(nextButton);
@@ -169,19 +184,55 @@ describe('CalendarPage', () => {
     expect(nextButton).toBeInTheDocument();
   });
 
-  it('should open modal with pre-filled date when clicking a day cell', async () => {
-    render(<CalendarPage />);
-    
-    // Click on a day cell (today's cell)
-    const today = new Date();
-    const dateStr = today.toISOString().split('T')[0];
-    const dayCell = screen.getByTestId(`calendar-day-${dateStr}`);
-    
-    fireEvent.click(dayCell);
-    
-    await waitFor(() => {
-      expect(screen.getByTestId('modal')).toBeInTheDocument();
-      expect(screen.getByTestId('modal-title')).toHaveTextContent('Thêm sự kiện mới');
+  it('clicking a day opens the form that saves, with that day filled in', async () => {
+    open();
+    fireEvent.click(screen.getByTestId(`calendar-day-${today()}`));
+    expect(await screen.findByText('Tạo sự kiện mới')).toBeInTheDocument();
+    expect(screen.getByDisplayValue(today())).toBeInTheDocument();
+  });
+
+  describe('a day with more events than its cell shows (BH-18, BH-42)', () => {
+    beforeEach(() => {
+      vi.mocked(api.get).mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: Array.from({ length: 5 }, (_, i) => ({
+            id: `petition-p${i}`,
+            petitionId: `p${i}`,
+            title: `[Đơn thư] ${i}`,
+            type: 'deadline',
+            date: today(),
+          })),
+        },
+      });
+    });
+
+    it('puts them in the cell of their own day and counts what is due today as coming', async () => {
+      open();
+      const more = await screen.findByTestId(`calendar-more-${today()}`);
+      expect(more).toHaveTextContent('+2 sự kiện khác');
+      const cell = screen.getByTestId(`calendar-day-${today()}`);
+      expect(cell).toContainElement(more);
+      // The number written in the cell is the day itself, not the day after.
+      expect(cell).toHaveTextContent(new RegExp(`^${Number(today().slice(8))}5`));
+      expect(screen.getByTestId('upcoming-event-petition-p4')).toBeInTheDocument();
+    });
+
+    it('"+2 sự kiện khác" lists the whole day, never the form of a new event, and a row opens its record', async () => {
+      open();
+      fireEvent.click(await screen.findByTestId(`calendar-more-${today()}`));
+      expect(screen.getByTestId('modal-title')).toHaveTextContent('5 sự kiện');
+      expect(screen.queryByText('Tạo sự kiện mới')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('day-event-petition-p4'));
+      expect(await screen.findByText('PETITION SCREEN')).toBeInTheDocument();
+    });
+
+    it('somebody who may not add events is shown the day', async () => {
+      rights.create = false;
+      open();
+      await screen.findByTestId(`calendar-more-${today()}`);
+      fireEvent.click(screen.getByTestId(`calendar-day-${today()}`));
+      expect(screen.getByTestId('day-event-petition-p3')).toBeInTheDocument();
     });
   });
 });

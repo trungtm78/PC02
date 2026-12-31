@@ -150,7 +150,7 @@ describe('IncidentsService.xuatDanhSach', () => {
     );
     expect(doc('capDoToiPham', { capDoToiPham: null })).toBe('');
     expect(doc('ngayXayRa', { ngayXayRa: new Date('2018-03-08') })).toBe(
-      '8/3/2018',
+      '08/03/2018',
     );
     expect(doc('ngayXayRa', { ngayXayRa: null })).toBe('');
   });

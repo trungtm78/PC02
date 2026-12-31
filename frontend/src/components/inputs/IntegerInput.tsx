@@ -1,5 +1,6 @@
 import { NumericFormat } from 'react-number-format';
 import { useCheDoXem } from '../form/CheDoXem';
+import { isPropEcho } from './propEcho';
 
 export interface IntegerInputProps {
   value: string;
@@ -29,7 +30,7 @@ export function IntegerInput({
   return (
     <NumericFormat
       value={value}
-      onValueChange={(v) => {
+      onValueChange={(v, info) => {
         let raw = v.value;
         if (raw !== '' && max !== undefined) {
           const num = Number(raw);
@@ -39,7 +40,7 @@ export function IntegerInput({
           const num = Number(raw);
           if (num < min) raw = String(min);
         }
-        onValueChange(raw);
+        if (!isPropEcho(raw, value, info)) onValueChange(raw);
       }}
       thousandSeparator=""
       decimalScale={0}

@@ -39,6 +39,8 @@ import { useOfficerOptions } from "@/hooks/useOfficerOptions";
 import { usePermission } from "@/hooks/usePermission";
 import { PERMISSION_RESOURCE } from "@/shared/enums/permissions";
 import { caseForm as caseFormLabels } from "@/locales/vi";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
+import { useTyped } from "@/hooks/useTyped";
 import { cloneCaseState, hasUnchangedClonedDecisionNumber, mapPersistedCaseChildren } from "./clone-case";
 import type { CaseCloneState, PersistedEvidence, PersistedSubject } from "./clone-case";
 import {
@@ -215,6 +217,9 @@ function CaseFormPage() {
   const savingRef = useRef(false);
 
   const [formData, setFormData] = useState<CaseFormData>(INITIAL_FORM_DATA);
+  // Reload, back and menu clicks ask before typed cells are lost (BH-13). A person who may only read types nothing.
+  const typing = useTyped();
+  useLeaveGuard(typing.typed && !chiXem, caseFormLabels.leave);
   const manualCaseCodeInput = manualCaseCode || (isEditMode && !!formData.caseCode && !/^\d{4}-\d+$/.test(formData.caseCode));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
@@ -433,7 +438,7 @@ function CaseFormPage() {
     const errs: Record<string, string> = {};
     const order: string[] = [];
     const add = (key: string, msg: string) => { if (!nativeFieldAllowed(nativePolicies, key, 'writable')) return; errs[key] = msg; order.push(key); };
-    if (!formData.receiveDate) add("receiveDate", "Vui lòng chọn ngày tiếp nhận");
+    if (!formData.receiveDate) add("receiveDate", "Vui lòng chọn Ngày tiếp nhận hồ sơ (khác với Ngày tiếp nhận nguồn tin)");
     else if (formData.receiveDate > today()) add("receiveDate", "Ngày tiếp nhận không được ở tương lai");
     // v0.37.1 Decision 7A 10/10 — validation 10/10 (multi-channel error display)
     if (!formData.caseProvenance) add("caseProvenance", "Vui lòng chọn Nguồn vụ án (BLTTHS Đ.143)");
@@ -494,7 +499,11 @@ function CaseFormPage() {
         });
         return;
       }
-      if (!focusFirstError()) window.scrollTo({ top: 0, behavior: "smooth" });
+      // Every other required cell stands on the first tab: open it, then lead to the cell.
+      setActiveTab('info');
+      setTimeout(() => {
+        if (!focusFirstError()) window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 0);
       return;
     }
     // Reuse the saved record when an upload needs another attempt.
@@ -570,6 +579,7 @@ function CaseFormPage() {
       // Refresh optimistic-lock baseline từ response → lưu lần 2 (sau "Lưu và xuất file" ở lại form)
       // không gửi recordUpdatedAt cũ gây 409 "đã được chỉnh sửa bởi người dùng khác".
       if (savedUpdatedAt) setRecordUpdatedAt(savedUpdatedAt);
+      typing.forget();
       const documentUploadFailed = savedId && documentStageRef.current?.hasStaged()
         ? (await documentStageRef.current.uploadAll(savedId)).failed.length
         : 0;
@@ -691,7 +701,7 @@ function CaseFormPage() {
   };
 
   const handleCancel = () => {
-    if (confirm("Bạn có chắc muốn hủy? Các thay đổi sẽ không được lưu.")) {
+    if (chiXem || confirm("Bạn có chắc muốn hủy? Các thay đổi sẽ không được lưu.")) {
       navigate(safeReturn);
     }
   };
@@ -707,7 +717,7 @@ function CaseFormPage() {
     },
     onDelete: () => {
       if (id && deleteModal) {
-        deleteModal.open({ resourceType: "cases", recordId: id, onSuccess: () => navigate("/cases") });
+        deleteModal.open({ resourceType: "cases", recordId: id, recordLabel: formatHoSoCode(formData.caseCode) || formData.caseTitle || undefined, onSuccess: () => navigate("/cases") });
       }
     },
     // Đồng bộ rule với danh sách: chỉ xóa khi trạng thái = Tiếp nhận (cases/row-actions.ts).
@@ -853,7 +863,7 @@ function CaseFormPage() {
   }
 
   return (
-    <CaseFieldPolicyProvider policies={nativePolicies}><div className="h-full flex flex-col bg-slate-50" data-testid="case-form-page" onKeyDown={handleFormKeyDown}>
+    <CaseFieldPolicyProvider policies={nativePolicies}><div className="h-full flex flex-col bg-slate-50" data-testid="case-form-page" onKeyDown={handleFormKeyDown} {...typing.watch}>
       {cloneInput && !isEditMode && (
         <div role="status" className="bg-amber-50 border-b border-amber-200 px-6 py-3 text-sm text-amber-800" data-testid="case-clone-review">
           {caseFormLabels.clone.reviewNotice}
@@ -876,7 +886,7 @@ function CaseFormPage() {
           ? (isEditMode ? `Cập nhật thông tin ủy thác điều tra${formData.caseCode ? ` · STT ${formatHoSoCode(formData.caseCode)}` : ""}` : "Nhập thông tin theo Điều 171 BLTTHS 2015")
           : (isEditMode ? `Cập nhật thông tin vụ án${formData.caseCode ? ` · STT ${formatHoSoCode(formData.caseCode)}` : ""}` : "Nhập đầy đủ thông tin vụ án — chọn Nguồn vụ án (BLTTHS Đ.143) trước")}
         onBack={handleCancel}
-        onCancel={handleCancel}
+        onCancel={chiXem ? undefined : handleCancel}
         cancelTestId="btn-cancel"
         cloneAction={isEditMode && canCreate(PERMISSION_RESOURCE.CASES) && governanceAccess.capabilities.canClone !== false ? {
           label: caseFormLabels.clone.action,

@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from './auth-messages';
 import { UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import * as bcrypt from 'bcrypt';
@@ -1038,7 +1039,7 @@ describe('AuthService.login (account lockout — Sprint 1 S1.2)', () => {
     // Verify: response message phải KHÔNG chứa từ "khoá" hoặc "locked"
     await expect(
       service.login({ username: 'cb@pc02.local', password: 'correct' } as any, META),
-    ).rejects.toThrow('Invalid credentials');
+    ).rejects.toThrow(AUTH_MESSAGE.SIGN_IN_REFUSED);
 
     // Skip bcrypt khi locked để tránh slow-down attacker (rate-limit per-account đã handle).
     expect(bcryptCompare).not.toHaveBeenCalled();
@@ -1053,7 +1054,7 @@ describe('AuthService.login (account lockout — Sprint 1 S1.2)', () => {
 
     await expect(
       service.login({ username: 'nonexistent@pc02.local', password: 'attempt' } as any, META),
-    ).rejects.toThrow('Invalid credentials');
+    ).rejects.toThrow(AUTH_MESSAGE.SIGN_IN_REFUSED);
 
     // Dummy bcrypt phải được gọi để equalize timing
     expect(bcryptCompare).toHaveBeenCalled();
@@ -1069,7 +1070,7 @@ describe('AuthService.login (account lockout — Sprint 1 S1.2)', () => {
 
     await expect(
       service.login({ username: '277-794', password: 'wrong' } as any, META),
-    ).rejects.toThrow('Invalid credentials');
+    ).rejects.toThrow(AUTH_MESSAGE.SIGN_IN_REFUSED);
 
     expect(mockAudit.log).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1456,7 +1457,7 @@ describe('AuthService.login (multi-field identifier — post-/autoplan)', () => 
 
     await expect(
       service.login({ username: 'admin@pc02.local', password: 'pw' } as any, META),
-    ).rejects.toThrow('Invalid credentials');
+    ).rejects.toThrow(AUTH_MESSAGE.SIGN_IN_REFUSED);
 
     // Chỉ 1 call (primary email), không fallback workId.
     expect(mockPrisma.user.findUnique).toHaveBeenCalledTimes(1);

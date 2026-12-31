@@ -298,10 +298,8 @@ describe('CasesService — màn Vụ án phường/xã', () => {
         'Nguyễn A, Trần B (+3)',
         'Phường Bến Nghé',
         'Lê Văn C',
-        // Same formatter as the old file (ICU output differs across Node builds).
-        vuAn.ngayDeXuat.toLocaleDateString('vi-VN', {
-          timeZone: 'Asia/Ho_Chi_Minh',
-        }),
+        // Two digits, as on the screens (BH-51).
+        '01/09/2026',
         CASE_STATUS_LABEL[CaseStatus.TIEP_NHAN],
       ]);
     });

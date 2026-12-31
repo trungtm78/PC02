@@ -12,9 +12,9 @@ const row = (action: string, subject: string) => ({
 
 describe('activity log rows of the stay registers', () => {
   it('names the object after its register, never as a case', () => {
-    expect(auditLogToEntry(row('STAY_ENTRY_UPDATED', 'SuspensionEntry')).objectType).toBe('suspensionEntry');
-    expect(auditLogToEntry(row('STAY_ENTRY_UPDATED', 'DiscontinuationEntry')).objectType).toBe('discontinuationEntry');
-    expect(auditLogToEntry(row('STAY_IMPORT_CONFIRMED', 'StayImportBatch')).objectType).toBe('stayImport');
+    expect(auditLogToEntry(row('STAY_ENTRY_UPDATED', 'SuspensionEntry')).objectType).toBe('Sổ tạm đình chỉ');
+    expect(auditLogToEntry(row('STAY_ENTRY_UPDATED', 'DiscontinuationEntry')).objectType).toBe('Sổ đình chỉ');
+    expect(auditLogToEntry(row('STAY_IMPORT_CONFIRMED', 'StayImportBatch')).objectType).toBe('Lượt nhập sổ');
   });
 
   it('gives each action its kind', () => {

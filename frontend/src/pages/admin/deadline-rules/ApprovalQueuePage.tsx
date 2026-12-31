@@ -62,7 +62,7 @@ export default function ApprovalQueuePage() {
         <ClipboardCheck className="w-6 h-6 text-slate-700" />
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Hàng đợi duyệt quy tắc</h1>
-          <p className="text-slate-600 text-sm mt-1">Đề xuất đang chờ duyệt — chỉ DEADLINE_APPROVER / ADMIN xử lý được</p>
+          <p className="text-slate-600 text-sm mt-1">Đề xuất đang chờ duyệt — chỉ người phê duyệt thời hạn và quản trị viên xử lý được</p>
         </div>
       </div>
 

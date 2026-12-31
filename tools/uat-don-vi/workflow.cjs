@@ -1,5 +1,5 @@
 /**
- * HTTP UAT of the approved scenarios (folders 01, 02, 03, 04, 06, 07-01, 08) on pc02_uat_dvx_run.
+ * HTTP UAT of the approved scenarios (folders 01, 02, 03, 04, 06, 07-01, 08; BS = uat/added) on pc02_uat_dvx_run.
  *
  *   node tools/uat-don-vi/seed.cjs                 once
  *   node tools/uat-don-vi/workflow.cjs [01 02 …]   folders to run (default all); UAT_ONLY=DVX-01-03 for single ids
@@ -9,7 +9,7 @@
  */
 const L = require('./lib.cjs');
 
-const FOLDERS = { '01': './cases/f01.cjs', '02': './cases/f02.cjs', '04': './cases/f04.cjs', '06': './cases/f06.cjs', '07': './cases/f07.cjs', '08': './cases/f08.cjs' };
+const FOLDERS = { '01': './cases/f01.cjs', '02': './cases/f02.cjs', '04': './cases/f04.cjs', '06': './cases/f06.cjs', '07': './cases/f07.cjs', '08': './cases/f08.cjs', BS: './cases/fbs.cjs' };
 // Folder 03 lives with 02.
 const ALIAS = { '03': '02' };
 

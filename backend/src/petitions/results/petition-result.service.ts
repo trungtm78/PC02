@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   Prisma,
   type PetitionResultEntry,
@@ -8,6 +9,7 @@ import { AuditService } from '../../audit/audit.service';
 import type { DataScope } from '../../auth/services/unit-scope.service';
 import { stripHtmlTags } from '../../common/utils/sanitize.util';
 import { hoTenCanBo } from '../../common/xuat-danh-sach/dinh-dang';
+import { PetitionResultReportedEvent } from '../../notifications/events/notification.events';
 import { PrismaService } from '../../prisma/prisma.service';
 import { unitOfPerson } from '../author-unit';
 import { mayReportResult } from '../petition-rights';
@@ -89,13 +91,29 @@ export class PetitionResultService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
+
+  /** Tells who waits for it that a result was reported. Called AFTER the commit, once per entry added. */
+  announce(entryId: string): void {
+    this.events?.emit(
+      'petition.result_reported',
+      new PetitionResultReportedEvent(entryId),
+    );
+  }
 
   /**
    * Adds one entry and mirrors it on the petition, in the caller's transaction. The caller has decided that the
    * person may do it. The same `requestKey` again returns the first entry and adds nothing.
    */
   async append(tx: Tx, input: AppendResultInput): Promise<PetitionResultEntry> {
+    return (await this.appendOnce(tx, input)).entry;
+  }
+
+  private async appendOnce(
+    tx: Tx,
+    input: AppendResultInput,
+  ): Promise<{ entry: PetitionResultEntry; added: boolean }> {
     const { petitionId, source, actorId, requestKey } = input;
     const content = input.content.trim();
     if (!content) throw new PetitionResultError(PETITION_RESULT_ERROR.EMPTY);
@@ -117,7 +135,7 @@ export class PetitionResultService {
       const first = await tx.petitionResultEntry.findUnique({
         where: { petitionId_requestKey: { petitionId, requestKey } },
       });
-      if (first) return first;
+      if (first) return { entry: first, added: false };
     }
 
     const last = await tx.petitionResultEntry.findFirst({
@@ -167,7 +185,7 @@ export class PetitionResultService {
       },
       tx,
     );
-    return entry;
+    return { entry, added: true };
   }
 
   /** The history, newest first. Whether the person may read the petition is the caller's question. */
@@ -203,7 +221,7 @@ export class PetitionResultService {
     scope: DataScope | null | undefined,
     meta?: { ipAddress?: string; userAgent?: string },
   ) {
-    return orConflict(CHANGED_BY_ANOTHER, () =>
+    const { added, ...saved } = await orConflict(CHANGED_BY_ANOTHER, () =>
       this.prisma.$transaction(async (tx) => {
         await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
         const petition = await tx.petition.findFirst({
@@ -221,7 +239,7 @@ export class PetitionResultService {
           );
         if (!mayReportResult(petition, scope))
           throw new PetitionResultError(PETITION_RESULT_ERROR.FORBIDDEN);
-        const { id } = await this.append(tx, {
+        const { entry, added } = await this.appendOnce(tx, {
           petitionId,
           content: input.content ?? '',
           source: 'POPUP',
@@ -230,9 +248,10 @@ export class PetitionResultService {
           meta,
         });
         return {
+          added,
           data: shown(
             await tx.petitionResultEntry.findUniqueOrThrow({
-              where: { id },
+              where: { id: entry.id },
               select: ENTRY_SHAPE,
             }),
           ),
@@ -248,5 +267,7 @@ export class PetitionResultService {
         };
       }),
     );
+    if (added) this.announce(saved.data.id);
+    return saved;
   }
 }

@@ -157,6 +157,20 @@ describe('ComprehensiveListPageShell — initial mount + 3-entity fan-out', () =
     expect(donThuChip.textContent).toContain('5');
   });
 
+  it('BH-41: says how many of the records it shows, and nothing when it shows them all', async () => {
+    renderWithRouter();
+    expect(await screen.findByTestId('comprehensive-capped')).toHaveTextContent(/Đang hiện 3 .* tổng số 35/);
+  });
+
+  it('BH-41: no notice on a list that is complete', async () => {
+    (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((path: string) =>
+      Promise.resolve({ data: path === '/cases' ? { data: [caseRow], total: 1 } : { data: [], total: 0 } }),
+    );
+    renderWithRouter();
+    await waitFor(() => screen.getByText('Vụ án XYZ'));
+    expect(screen.queryByTestId('comprehensive-capped')).not.toBeInTheDocument();
+  });
+
   it('merged rows sorted desc by createdAt', async () => {
     renderWithRouter();
     await waitFor(() => screen.getByText('Vụ án XYZ'));

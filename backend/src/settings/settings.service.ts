@@ -307,6 +307,14 @@ export class SettingsService {
         legalBasis: null,
       },
       {
+        key: SETTINGS_KEY.THONG_BAO_DON_VI_XU_LY,
+        value: 'true',
+        label:
+          'Thông báo chuông cho đơn vị xử lý khi được giao đơn, và cho người nhập, đơn vị tạo khi có báo cáo kết quả',
+        unit: null,
+        legalBasis: null,
+      },
+      {
         key: SETTINGS_KEY.TWO_FA_ENABLED,
         value: 'false',
         label: 'Bật xác thực 2 lớp (2FA)',

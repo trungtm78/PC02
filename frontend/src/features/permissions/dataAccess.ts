@@ -18,7 +18,15 @@ export interface DataAccess {
 
 const path = (userId: string) => `/admin/users/${encodeURIComponent(userId)}/data-access`;
 
+/** One person who holds access to other units, and to how many. */
+export interface DataAccessHolder {
+  userId: string;
+  view: number;
+  update: number;
+}
+
 export const dataAccessApi = {
+  holders: () => api.get<DataAccessHolder[]>('/admin/data-access-holders').then((r) => r.data),
   read: (userId: string) => api.get<DataAccess>(path(userId)).then((r) => r.data),
   /** Replaces the whole set; `version` is the one read, and another one meanwhile is refused. */
   save: (userId: string, body: { version: string; view: string[]; update: string[] }) =>
@@ -31,12 +39,15 @@ export type AccessColumn = 'view' | 'update';
 export interface AccessChoice {
   view: ReadonlySet<string>;
   update: ReadonlySet<string>;
+  /** Units ticked "view" only because "update" was ticked here: unticking "update" takes that back too. */
+  implied: ReadonlySet<string>;
 }
 
 export function choiceOf(units: readonly DataAccessUnit[]): AccessChoice {
   return {
     view: new Set(units.filter((u) => u.view || u.update).map((u) => u.id)),
     update: new Set(units.filter((u) => u.update).map((u) => u.id)),
+    implied: new Set(),
   };
 }
 
@@ -44,19 +55,28 @@ export function choiceOf(units: readonly DataAccessUnit[]): AccessChoice {
 export function withTicks(choice: AccessChoice, column: AccessColumn, ids: readonly string[], on: boolean): AccessChoice {
   const view = new Set(choice.view);
   const update = new Set(choice.update);
+  const implied = new Set(choice.implied);
   for (const id of ids) {
     if (column === 'update') {
       if (on) {
         update.add(id);
+        if (!view.has(id)) implied.add(id);
         view.add(id);
-      } else update.delete(id);
-    } else if (on) view.add(id);
-    else {
-      view.delete(id);
-      update.delete(id);
+      } else {
+        update.delete(id);
+        if (implied.delete(id)) view.delete(id);
+      }
+    } else {
+      // Said by the person themselves, either way.
+      implied.delete(id);
+      if (on) view.add(id);
+      else {
+        view.delete(id);
+        update.delete(id);
+      }
     }
   }
-  return { view, update };
+  return { view, update, implied };
 }
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));

@@ -239,7 +239,10 @@ async function planTemplate(
   )!;
   const entries = sources.length
     ? processingUnitTemplate((await admin.templateDoc(sources[0])).doc.entries)
-    : contentOf(lastBatch?.items ?? { templateEntries: {} }).templateEntries;
+    : processingUnitTemplate(
+        // The last run may be older than a part of the template that was added since (the ward part, 31/12/2026).
+        contentOf(lastBatch?.items ?? { templateEntries: {} }).templateEntries,
+      );
   const doc: TemplateDoc = {
     code: meta.code,
     name: meta.name,
@@ -602,6 +605,40 @@ export async function runUnitAccounts(
     ];
   }
 
+  /**
+   * The undo of a change set refuses when its template has changed since. The one change that is ours, the part of the
+   * template added after that run, is taken back first; with any other change the undo still refuses.
+   */
+  async function dropAddedPart(
+    tx: Prisma.TransactionClient,
+    changeSetId: string,
+    actorId: string,
+  ): Promise<void> {
+    const set = await tx.permissionChangeSet.findUnique({
+      where: { id: changeSetId },
+    });
+    for (const item of (set?.changes ?? []) as unknown as WantedItem[]) {
+      if (item.type !== 'template' || !item.after) continue;
+      const row = await tx.permissionTemplate.findUnique({
+        where: { id: item.id },
+        select: { id: true },
+      });
+      if (!row) continue;
+      const stored = (await adminIn(tx).templateDoc(item.id)).doc;
+      const withPart = {
+        ...item.after,
+        entries: processingUnitTemplate(item.after.entries),
+      };
+      if (sameDoc(stored, item.after) || !sameDoc(stored, withPart)) continue;
+      await adminIn(tx).commit(
+        actorId,
+        'TEMPLATE_UPDATED',
+        [{ type: 'template', id: item.id, after: item.after }],
+        { reason: REASON },
+      );
+    }
+  }
+
   async function undo(
     batchId: string,
     actorId: string,
@@ -622,6 +659,7 @@ export async function runUnitAccounts(
       );
     const content = contentOf(batch.items);
     await db.$transaction(async (tx) => {
+      if (content.changeSetId) await dropAddedPart(tx, content.changeSetId, actorId);
       if (content.changeSetId)
         await adminIn(tx).undo(content.changeSetId, actorId, {
           reason: `${REASON}: hoàn tác lô ${batchId}`,

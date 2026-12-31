@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import { UnauthorizedException, ExecutionContext } from '@nestjs/common';
 import { TwoFaSetupTokenGuard } from './two-fa-setup-token.guard';
 import { TOKEN_TYPE } from '../../common/constants/token-types.constants';
@@ -88,7 +89,7 @@ describe('TwoFaSetupTokenGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/Invalid or expired twoFaSetupToken/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   // Ca kiểm QUAN TRỌNG NHẤT: access token thật không mang claim `type`.
@@ -96,7 +97,7 @@ describe('TwoFaSetupTokenGuard', () => {
     mockJwt.verify.mockReturnValue({ ...REAL_ACCESS_PAYLOAD });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer access' }).ctx),
-    ).rejects.toThrow(/Invalid token type/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
     // Chặn ngay ở kiểm kiểu, không đi tới tầng dữ liệu.
     expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
   });
@@ -108,7 +109,7 @@ describe('TwoFaSetupTokenGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/Invalid token type/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('từ chối token chờ đổi mật khẩu — không được dùng chéo cổng', async () => {
@@ -118,7 +119,7 @@ describe('TwoFaSetupTokenGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/Invalid token type/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('từ chối token thiếu claim jti', async () => {
@@ -126,7 +127,7 @@ describe('TwoFaSetupTokenGuard', () => {
     mockJwt.verify.mockReturnValue(noJti);
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/Missing jti claim/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('từ chối khi tài khoản đã bị vô hiệu hoá', async () => {
@@ -134,7 +135,7 @@ describe('TwoFaSetupTokenGuard', () => {
     mockPrisma.user.findUnique.mockResolvedValue({ ...ACTIVE_USER, isActive: false });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/User not found or inactive/);
+    ).rejects.toThrow(AUTH_MESSAGE.ACCOUNT_OFF);
   });
 
   it('từ chối khi tài khoản không còn tồn tại', async () => {
@@ -142,7 +143,7 @@ describe('TwoFaSetupTokenGuard', () => {
     mockPrisma.user.findUnique.mockResolvedValue(null);
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/User not found or inactive/);
+    ).rejects.toThrow(AUTH_MESSAGE.ACCOUNT_OFF);
   });
 
   // Quản trị đặt lại mật khẩu sẽ tăng tokenVersion. Token thiết lập đang bay
@@ -152,7 +153,7 @@ describe('TwoFaSetupTokenGuard', () => {
     mockPrisma.user.findUnique.mockResolvedValue({ ...ACTIVE_USER, tokenVersion: 1 });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/invalidated by admin reset/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('token thiếu hẳn tokenVersion không được coi là khớp phiên bản khác 0', async () => {
@@ -161,7 +162,7 @@ describe('TwoFaSetupTokenGuard', () => {
     mockPrisma.user.findUnique.mockResolvedValue({ ...ACTIVE_USER, tokenVersion: 2 });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' }).ctx),
-    ).rejects.toThrow(/invalidated by admin reset/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('mọi lối từ chối đều là UnauthorizedException, không rò lỗi nội bộ', async () => {

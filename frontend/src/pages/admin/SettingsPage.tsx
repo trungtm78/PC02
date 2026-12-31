@@ -1,6 +1,7 @@
 import { Fragment, useContext, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
+import { extractApiError } from '@/lib/api-errors';
 import { Settings, Edit, Save, X, Loader2, AlertCircle, ArrowRight, ShieldAlert, RotateCcw } from 'lucide-react';
 import {
   LUA_CHON_THEO_KHOA,
@@ -62,9 +63,13 @@ export function SettingsPage() {
       // Máy chủ sắp theo TÊN KHOÁ nên bốn khoá kỳ thống kê nằm rải rác: "đến ngày" đứng
       // trước "kỳ thống kê", "từ ngày" rơi xuống cuối. Sắp lại theo thứ tự đọc hợp lý.
       setSettings(sapXepCaiDat((res.data.data ?? []).filter((s) => !KHOA_SO_TDC.has(s.key))));
-    } catch {
-      setError('Không thể tải cấu hình');
-      setLoadError('Không thể tải cấu hình');
+    } catch (e) {
+      const message =
+        extractApiError(e, '').status === 403
+          ? 'Bạn không có quyền xem cấu hình này. Liên hệ quản trị viên nếu cần.'
+          : 'Không thể tải cấu hình';
+      setError(message);
+      setLoadError(message);
     } finally {
       setIsLoading(false);
     }

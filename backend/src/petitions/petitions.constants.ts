@@ -20,6 +20,12 @@ export const PETITION_STATUS_GROUPS: StatusGroups<PetitionStatus> = {
 
 export const PETITION_STATUS_GROUP_KEYS = Object.keys(PETITION_STATUS_GROUPS);
 
+/**
+ * `thongKeTruongNgay` of the petition list: the period is measured on the moment of the latest report. WIRE FORMAT (the
+ * filter "Tính theo" of `frontend/src/features/petitions/list-filters.ts` sends it). Not a value of the shared setting.
+ */
+export const PERIOD_OF_REPORT = 'THOI_DIEM_BAO_CAO';
+
 // Vietnamese labels for LoaiDon — Excel display consistency with PETITION_STATUS_LABEL.
 // Mirror frontend LOAI_DON_LABEL exactly (no drift). FE source:
 // frontend/src/shared/enums/status-labels.ts → LOAI_DON_LABEL.

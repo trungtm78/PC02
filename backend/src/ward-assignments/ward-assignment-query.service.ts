@@ -6,18 +6,20 @@ import { KHOA_TAT_CA } from '../common/tim-kiem/dieu-kien';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
 import { KHAI_TIM_KIEM_HO_SO_PHAN_CONG } from '../common/tim-kiem/khai/ho-so-phan-cong.khai';
 import { noiVaoWhere } from '../common/tim-kiem/dieu-kien';
+import { homNayVN } from '../common/utils/thoi-gian-vn.util';
 import { buildListOrderBy } from '../common/utils/list-sort.util';
 import { tachCotXuat } from '../common/xuat-danh-sach/cot-xuat.dto';
 import { chonCotXuat, xuatDanhSachExcel } from '../common/xuat-danh-sach/xuat-danh-sach';
 import { KHAI_COT_XUAT_HO_SO_PHAN_CONG, WARD_EXPORT_SELECT, type WardExportRow } from './xuat-danh-sach-ho-so-phan-cong';
 import type { DataScope } from '../auth/services/unit-scope.service';
-import { recordInActionScope, recordInScope } from '../common/utils/scope-filter.util';
+import { actionConditions, recordInActionScope, recordInScope } from '../common/utils/scope-filter.util';
 import { isIntake, mayEnterFor, mayKeepContacts, wardReadConditions, wardReadable } from './ward-locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { WARD_ERROR } from './ward-assignment.codes';
 import { alertOf, alertWhere, firstSubmittedWhere, type AlertLevel } from './ward-alerts';
 import { periodDay } from './ward-stats.service';
 import { editableByUnit, submittable } from './ward-assignment.rules';
+import { withPhones } from './ward-phone-search';
 import { decisionInForce, returnRevocable, timeliness, vnDay } from './ward-review.rules';
 import { wardBody } from './ward-errors';
 
@@ -48,8 +50,22 @@ export interface WardAssignmentListQuery {
 }
 
 const PAGE_SIZE_MAX = 200;
+/** Whether the person reviews requests (PC02): the list then opens on what waits for them, not on the units' drafts. */
+const reviewsRequests = (scope: DataScope | null | undefined): boolean => {
+  if (scope?.isWardOfficer || isIntake(scope)) return false;
+  const reach = actionConditions(scope, 'WardAssignment', 'review');
+  return reach === null || reach.length > 0;
+};
+/** A calendar day of the filter (`YYYY-MM-DD`) as the screens print it. */
+const dayVN = (day: string | undefined): string => (day ? day.split('-').reverse().join('/') : '…');
 /** The old `q` opens as the tag "every column". */
 const OLD_PARAMETERS = { q: KHOA_TAT_CA } as const;
+/** The filters as the audit line keeps them: which columns were searched, never what was typed (a phone, a name: BR-23). */
+const auditedFilters = ({ tk, q, ...filters }: WardAssignmentListQuery & { cot?: string }) => ({
+  ...filters,
+  cot: undefined,
+  ...(tk?.length || q ? { searched: [...new Set([...(tk ?? []).map((tag) => tag.split('~')[0]), ...(q ? [KHOA_TAT_CA] : [])])] } : {}),
+});
 /** The columns the list sorts by (the keys the screen sends). */
 const SORTABLE = ['code', 'submittedAt', 'resultDueOn', 'status', 'submissionCount', 'caseType', 'kind', 'summary', 'createdAt'] as const;
 
@@ -99,14 +115,15 @@ export class WardAssignmentQueryService {
         firstSubmittedWhere(periodDay(query.from), periodDay(query.to)),
       ],
     };
-    noiVaoWhere(where as Record<string, unknown>, await this.search.dieuKien(query));
+    noiVaoWhere(where as Record<string, unknown>, await withPhones(this.prisma, this.search, query));
     return where;
   }
 
-  /** The order of the list, of its pages and of its export. Nothing asked: the newest submission first, drafts on top. */
-  private order(query: Pick<WardAssignmentListQuery, 'sortBy' | 'sortOrder'>): Prisma.WardAssignmentOrderByWithRelationInput[] {
+  /** The order of the list, of its pages and of its export. Nothing asked: the newest submission first; the
+   * requests not submitted yet on top for the ward unit, which writes them, and last for PC02, which reviews the others. */
+  private order(query: Pick<WardAssignmentListQuery, 'sortBy' | 'sortOrder'>, scope: DataScope | null | undefined): Prisma.WardAssignmentOrderByWithRelationInput[] {
     if (!query.sortBy || !(SORTABLE as readonly string[]).includes(query.sortBy)) {
-      return [{ submittedAt: { sort: 'desc', nulls: 'first' } }, { createdAt: 'desc' }, { id: 'desc' }];
+      return [{ submittedAt: { sort: 'desc', nulls: reviewsRequests(scope) ? 'last' : 'first' } }, { createdAt: 'desc' }, { id: 'desc' }];
     }
     return buildListOrderBy({
       sortBy: query.sortBy,
@@ -151,13 +168,13 @@ export class WardAssignmentQueryService {
   ): Promise<void> {
     const columns = chonCotXuat(KHAI_COT_XUAT_HO_SO_PHAN_CONG, tachCotXuat(query.cot));
     const where = (await this.where(scope, query, vnDay(now), { archived: query.archived === true, status: query.status })) ?? { id: { in: [] } };
-    const orderBy = this.order(query);
+    const orderBy = this.order(query, scope);
     const rows = await xuatDanhSachExcel<WardExportRow>({
       res,
-      tenTep: `ho-so-phan-cong-${now.toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `ho-so-phan-cong-${homNayVN(now)}.xlsx`,
       tenSheet: 'Hồ sơ phân công',
       tieuDe: 'DANH SÁCH HỒ SƠ PHÂN CÔNG CÔNG AN CẤP PHƯỜNG/XÃ',
-      phuDe: query.from || query.to ? `Trình lần đầu: ${query.from ?? '…'} đến ${query.to ?? '…'}` : '',
+      phuDe: query.from || query.to ? `Trình lần đầu: ${dayVN(query.from)} đến ${dayVN(query.to)}` : '',
       cot: columns,
       demTong: () => this.prisma.wardAssignment.count({ where }),
       layIdTheoThuTu: async (max) => (await this.prisma.wardAssignment.findMany({ where, orderBy, select: { id: true }, take: max })).map((r) => r.id),
@@ -168,7 +185,7 @@ export class WardAssignmentQueryService {
       userId: actor.userId,
       action: 'WARD_ASSIGNMENT_LIST_EXPORTED',
       subject: 'WardAssignment',
-      metadata: { format: 'xlsx', filters: { ...query, cot: undefined }, columns: columns.map((c) => c.key), rows },
+      metadata: { format: 'xlsx', filters: auditedFilters(query), columns: columns.map((c) => c.key), rows },
       ipAddress: actor.ipAddress,
       userAgent: actor.userAgent,
     });
@@ -184,7 +201,7 @@ export class WardAssignmentQueryService {
     const [data, total] = await Promise.all([
       this.prisma.wardAssignment.findMany({
         where,
-        orderBy: this.order(query),
+        orderBy: this.order(query, scope),
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {

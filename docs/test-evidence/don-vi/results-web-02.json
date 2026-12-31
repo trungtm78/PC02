@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T19:31:34.650Z",
+ "at": "2026-12-31T02:43:41.068Z",
  "count": {
   "PASS": 8
  },
@@ -7,7 +7,7 @@
   {
    "id": "DVX-02-01",
    "status": "PASS",
-   "seen": "popup opens from \"Nhập kết quả\" | popup names the code and sender | input empty | \"Chưa có lần báo cáo nào\" | note \"Đã lưu thì không sửa, không xoá được\" | QR-31 layout result popup=ok | QR-03 save disabled and busy while saving | \"Đã lưu kết quả lúc HH:mm\"=Đã lưu kết quả lúc 02:27 | history line: date time, content, person, unit=31/12/2026 02:27 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7 Đã mời làm việc ngày 05/01/2027 | input empty again, popup still open | row behind already shows the result and the time | second report saved | two entries, newest first, line breaks kept | no edit or delete control on an entry (BR-08) | column shows the latest | no console error or 5xx=none",
+   "seen": "popup opens from \"Nhập kết quả\" | popup names the code and sender | input empty | \"Chưa có lần báo cáo nào\" | note \"Đã lưu thì không sửa, không xoá được\" | QR-31 layout result popup=ok | QR-03 save disabled and busy while saving | \"Đã lưu kết quả lúc HH:mm\"=Đã lưu kết quả lúc 09:34 | history line: date time, content, person, unit=Lần 1 · 31/12/2026 09:34 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7Mới nhất Đã mời làm việc ngày 05/01/2027 | input empty again, popup still open | row behind already shows the result and the time | second report saved | two entries, newest first, line breaks kept | no edit or delete control on an entry (BR-08) | column shows the latest | no console error or 5xx=none",
    "checks": [
     {
      "what": "popup opens from \"Nhập kết quả\"",
@@ -41,12 +41,12 @@
     {
      "what": "\"Đã lưu kết quả lúc HH:mm\"",
      "ok": true,
-     "seen": "Đã lưu kết quả lúc 02:27"
+     "seen": "Đã lưu kết quả lúc 09:34"
     },
     {
      "what": "history line: date time, content, person, unit",
      "ok": true,
-     "seen": "31/12/2026 02:27 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7 Đã mời làm việc ngày 05/01/2027"
+     "seen": "Lần 1 · 31/12/2026 09:34 · Tổng hợp Tổ công tác Số 7 (1), Tổ công tác Số 7Mới nhất Đã mời làm việc ngày 05/01/2027"
     },
     {
      "what": "input empty again, popup still open",
@@ -236,7 +236,7 @@
   {
    "id": "DVX-02-10",
    "status": "PASS",
-   "seen": "set-up: cp may view unit 7=200 | list shows the result text=row \"27-990 29/12/2026 — — R10 1 UATDV 6b191f\", API list has it true, units viewed 1 | no report button on the row | history readable, no input, no save | QR-31 layout history read-only=ok | \"Bạn chỉ được xem đơn này\" | no report button on the form | direct POST 403=403 PETITION_RESULT_FORBIDDEN | no console error or 5xx=none",
+   "seen": "set-up: cp may view unit 7=200 | list shows the result text=row \"27-762 30/12/2026 — — R10 8 UATDV 3f6895\", API list has it true, units viewed 1 | no report button on the row | history readable, no input, no save | QR-31 layout history read-only=ok | \"Bạn chỉ được xem đơn này\" | no report button on the form | direct POST 403=403 PETITION_RESULT_FORBIDDEN | no console error or 5xx=none",
    "checks": [
     {
      "what": "set-up: cp may view unit 7",
@@ -246,7 +246,7 @@
     {
      "what": "list shows the result text",
      "ok": true,
-     "seen": "row \"27-990 29/12/2026 — — R10 1 UATDV 6b191f\", API list has it true, units viewed 1"
+     "seen": "row \"27-762 30/12/2026 — — R10 8 UATDV 3f6895\", API list has it true, units viewed 1"
     },
     {
      "what": "no report button on the row",
@@ -284,12 +284,12 @@
   {
    "id": "DVX-02-11",
    "status": "PASS",
-   "seen": "first page 20 entries within 1 s=20 entries in 105 ms | all entries, none twice=200/200 | QR-31 layout long history=ok | no console error or 5xx=none",
+   "seen": "first page 20 entries within 1 s=20 entries in 92 ms | all entries, none twice=200/200 | QR-31 layout long history=ok | no console error or 5xx=none",
    "checks": [
     {
      "what": "first page 20 entries within 1 s",
      "ok": true,
-     "seen": "20 entries in 105 ms"
+     "seen": "20 entries in 92 ms"
     },
     {
      "what": "all entries, none twice",
@@ -311,12 +311,12 @@
   {
    "id": "DVX-02-13",
    "status": "PASS",
-   "seen": "told the petition was changed by someone else=Vui lòng kiểm tra các lỗi sau: Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại. | typed text kept | unit 7 result intact | no console error or 5xx=none",
+   "seen": "told the petition was changed by someone else=Chưa lưu: đơn vừa được người khác cập nhật Nội dung bạn đã nhập vẫn còn trên màn hình. Có báo cáo kết quả xử lý mới lúc 31/12/2026 09:43. Báo cáo này được giữ nguyên trong lịch sử. Nội dung báo cáo mới: Tổ 7 báo cáo tron | typed text kept | unit 7 result intact | no console error or 5xx=none",
    "checks": [
     {
      "what": "told the petition was changed by someone else",
      "ok": true,
-     "seen": "Vui lòng kiểm tra các lỗi sau: Đơn thư đã được chỉnh sửa bởi người dùng khác. Vui lòng tải lại trang và thử lại."
+     "seen": "Chưa lưu: đơn vừa được người khác cập nhật Nội dung bạn đã nhập vẫn còn trên màn hình. Có báo cáo kết quả xử lý mới lúc 31/12/2026 09:43. Báo cáo này được giữ nguyên trong lịch sử. Nội dung báo cáo mới: Tổ 7 báo cáo tron"
     },
     {
      "what": "typed text kept",

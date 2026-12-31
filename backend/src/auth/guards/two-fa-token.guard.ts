@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import {
   CanActivate,
   ExecutionContext,
@@ -58,17 +59,17 @@ export class TwoFaTokenGuard implements CanActivate {
         publicKey: this.publicKey,
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired twoFaToken');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     // OV-001: strict type check — access tokens and refresh tokens are rejected
     if (payload.type !== '2fa_pending') {
-      throw new UnauthorizedException('Invalid token type');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     // OV-001: jti is required for single-use enforcement
     if (!payload.jti) {
-      throw new UnauthorizedException('Missing jti claim');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     // OV-002: DB-persisted single-use check — survives process restarts (Render redeploys)
@@ -79,7 +80,7 @@ export class TwoFaTokenGuard implements CanActivate {
       select: { id: true, isActive: true, twoFaUsedAt: true, tokenVersion: true },
     });
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+      throw new UnauthorizedException(AUTH_MESSAGE.ACCOUNT_OFF);
     }
     if (user.twoFaUsedAt && user.twoFaUsedAt.getTime() > payload.iat * 1000) {
       throw new UnauthorizedException('twoFaToken already used');
@@ -88,7 +89,7 @@ export class TwoFaTokenGuard implements CanActivate {
     // (or any tokenVersion bump) must invalidate in-flight twoFaTokens.
     if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
       throw new UnauthorizedException(
-        'twoFaToken invalidated by admin reset — please log in again',
+        AUTH_MESSAGE.STEP_EXPIRED,
       );
     }
 

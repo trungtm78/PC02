@@ -20,9 +20,9 @@ describe('DashboardController — delegation', () => {
   it('getStats() delegates to service.getStats', async () => {
     mockService.getStats.mockResolvedValue({ data: {} });
     const scope = { teamIds: ['t1'], userIds: ['u1'] };
-    await controller.getStats({ dataScope: scope } as never);
+    await controller.getStats({ dataScope: scope } as never, { id: 'me' } as never);
     // The totals count within the person's reach once permissions by team are enforced: the scope must arrive.
-    expect(mockService.getStats).toHaveBeenCalledWith(scope);
+    expect(mockService.getStats).toHaveBeenCalledWith(scope, 'me');
   });
 
   it('getCharts() delegates to service.getCharts', async () => {
@@ -39,13 +39,13 @@ describe('DashboardController — delegation', () => {
   it('getBadgeCounts() chuyển req.dataScope xuống dịch vụ', async () => {
     mockService.getBadgeCounts.mockResolvedValue({ data: {} });
     const scope = { teamIds: ['t1'], userIds: ['u1'] };
-    await controller.getBadgeCounts({ dataScope: scope } as never);
-    expect(mockService.getBadgeCounts).toHaveBeenCalledWith(scope);
+    await controller.getBadgeCounts({ dataScope: scope } as never, { id: 'me' } as never);
+    expect(mockService.getBadgeCounts).toHaveBeenCalledWith(scope, 'me');
   });
 
   it('getBadgeCounts() quản trị (dataScope null) → truyền null', async () => {
     mockService.getBadgeCounts.mockResolvedValue({ data: {} });
-    await controller.getBadgeCounts({ dataScope: null } as never);
-    expect(mockService.getBadgeCounts).toHaveBeenCalledWith(null);
+    await controller.getBadgeCounts({ dataScope: null } as never, { id: 'me' } as never);
+    expect(mockService.getBadgeCounts).toHaveBeenCalledWith(null, 'me');
   });
 });

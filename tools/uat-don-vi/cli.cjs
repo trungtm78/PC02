@@ -195,6 +195,9 @@ async function migrationPart() {
       t.ok('steps 1, 2: undo link, undo accounts', u1.code === 0 && u2.code === 0, `${verdict(u1)} / ${verdict(u2)}`);
       const sql = (file) => pg.query(fs.readFileSync(path.join(L.BACKEND, 'scripts/rollback', file), 'utf8'));
       await sql('unit-processing-reach-down.sql');
+      const reader = (await one(pg, `SELECT "id" FROM "users" WHERE "username" = 'uatdv.ql'`)).id;
+      await pg.query(`INSERT INTO "notifications" ("id", "userId", "type", "title", "message") VALUES ('uatdv-new-notice', $1, 'PETITION_RESULT_REPORTED', 'UATDV', 'UATDV')`, [reader]);
+      await sql('petition-unit-notices-down.sql');
       t.ok('step 3: new reach cleared', (await one(pg, `SELECT count(*)::int AS n FROM "permission_template_entries" WHERE "reach" = 'TEAM_CREATED'`)).n === 0);
       await addUser(pg, 'm7', [UNIT.t7]);
       server = await L.baseServer(name);
@@ -203,6 +206,8 @@ async function migrationPart() {
         const list = await api.call('ql', 'GET', `/petitions?${WIDE}&limit=20`);
         const mode = d(await api.call('ql', 'GET', '/authz/mode'));
         t.ok('step 4: the old code serves the list in ENFORCE', list.status === 200 && rowsOf(list.body).length === 20 && mode?.mode === 'ENFORCE', `${list.status} ${mode?.mode}`);
+        const bell = await api.call('ql', 'GET', '/notifications');
+        t.ok('the old code still reads a bell that holds a notice of the new type', bell.status === 200 && JSON.stringify(bell.body).includes('uatdv-new-notice'), brief(bell));
         const unit = await api.call('m7', 'GET', `/petitions?${WIDE}&limit=5`);
         t.ok('a unit account is served too (GET /petitions)', unit.status === 200, brief(unit));
       } finally {
@@ -210,6 +215,7 @@ async function migrationPart() {
         server = null;
       }
       t.ok('latest results intact', before === (await latest()));
+      await sql('ward-contacts-search-down.sql');
       await sql('unit-processing-down.sql');
       const again = migrate(name);
       t.ok('optional down script, then migrate again', again.code === 0, `exit ${again.code} in ${again.seconds} s`);
@@ -248,7 +254,7 @@ async function toolsPart() {
           `SELECT p."action" || ':' || p."subject" || '@' || e."reach" AS k, p."subject" FROM "team_permission_configs" c JOIN "permission_template_entries" e ON e."templateId" = c."memberTemplateId" JOIN "permissions" p ON p."id" = e."permissionId" WHERE c."teamId" = $1 ORDER BY 1`, [team])).rows;
         const own = (await pg.query(
           `SELECT o."effect" || ' ' || p."action" || ':' || p."subject" AS k FROM "team_permission_overrides" o JOIN "permissions" p ON p."id" = o."permissionId" WHERE o."teamId" = $1 ORDER BY 1`, [team])).rows;
-        out[slug] = { other: template.filter((r) => r.subject !== 'Petition').map((r) => r.k).join(), petition: template.filter((r) => r.subject === 'Petition').map((r) => r.k).join(' '), own: own.map((r) => r.k).join() };
+        out[slug] = { other: template.filter((r) => !['Petition', 'WardAssignment'].includes(r.subject)).map((r) => r.k).join(), petition: template.filter((r) => r.subject === 'Petition').map((r) => r.k).join(' '), ward: template.filter((r) => r.subject === 'WardAssignment').map((r) => r.k).join(' '), own: own.map((r) => r.k).join() };
       }
       return out;
     };
@@ -341,7 +347,10 @@ async function toolsPart() {
       const carried = (await one(pg, `SELECT count(*)::int AS n FROM "team_permission_configs" c JOIN "permission_templates" p ON p."id" = c."memberTemplateId" WHERE p."code" = 'STARTER_PROCESSING_UNIT' AND c."teamId" = ANY($1)`, [SEVENTEEN.map(teamOf)])).n;
       t.ok('17/17 carry the new template', carried === 17, carried);
       const changed = SEVENTEEN.filter((u) => after[u].other !== s0.rights[u].other || after[u].own !== s0.rights[u].own);
-      t.ok('nothing outside petitions changed, overrides kept', changed.length === 0, changed.join() || 'identical');
+      t.ok('nothing outside petitions and ward requests changed, overrides kept', changed.length === 0, changed.join() || 'identical');
+      // The owner's request of 31/12/2026: the units enter ward requests too, their own only.
+      const ward = SEVENTEEN.filter((u) => after[u].ward !== 'delete:WardAssignment@OWN edit:WardAssignment@OWN intake:WardAssignment@OWN read:WardAssignment@OWN write:WardAssignment@OWN');
+      t.ok('ward requests: enter, own only', ward.length === 0, ward.length ? after[ward[0]].ward : '17/17');
       const want = 'delete:Petition@TEAM_CREATED edit:Petition@TEAM_CREATED read:Petition@TEAM_OWN reportResult:Petition@TEAM_OWN write:Petition@TEAM_CREATED';
       t.ok('petition part as BR-06/BR-27', after.tct7.petition === want, after.tct7.petition);
       const entry = await one(pg, `SELECT e."templateId" AS t, e."permissionId" AS p, e."reach"::text AS r FROM "permission_template_entries" e JOIN "permission_templates" x ON x."id" = e."templateId" JOIN "permissions" q ON q."id" = e."permissionId" WHERE x."code" = 'STARTER_PROCESSING_UNIT' AND q."subject" = 'Petition' AND q."action" = 'edit'`);
@@ -559,18 +568,26 @@ async function listsPart() {
         return { head: x.cells[h] ?? [], rows: footer < 0 ? rows : rows.slice(0, footer) };
       };
       const [x, y] = [table(a), table(b)];
+      // Since the trial findings a date is written 02/08/2026 where the base wrote 2/8/2026: the same day, so equal.
+      const padded = (v) => String(v ?? '').replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{1,4})\b/g, (_, dd, mm, yy) => `${dd.padStart(2, '0')}/${mm.padStart(2, '0')}/${yy}`);
+      const same = (p, q) => String(p ?? '') === String(q ?? '') || padded(p) === String(q ?? '');
       const bad = x.head.filter((title, i) => {
         const j = y.head.indexOf(title);
-        return j < 0 || x.rows.length !== y.rows.length || x.rows.some((r, k) => (r[i] ?? '') !== (y.rows[k]?.[j] ?? ''));
+        return j < 0 || x.rows.length !== y.rows.length || x.rows.some((r, k) => !same(r[i], y.rows[k]?.[j]));
       });
       // A difference is described without its content: how many rows, and what kind.
       const shape = bad.map((title) => {
         const i = x.head.indexOf(title);
         const j = y.head.indexOf(title);
-        const rows = x.rows.map((r, k) => [String(r[i] ?? ''), String(y.rows[k]?.[j] ?? '')]).filter(([p, q]) => p !== q);
+        const rows = x.rows.map((r, k) => [String(r[i] ?? ''), String(y.rows[k]?.[j] ?? '')]).filter(([p, q]) => !same(p, q));
         const trimmed = rows.filter(([p, q]) => p.replace(/\s+/g, '') === q.replace(/\s+/g, '')).length;
         const objects = rows.filter(([p, q]) => p === '[object Object]' || q === '[object Object]').length;
-        return `${title}: ${rows.length} rows, ${trimmed} by white space only, ${objects} rich-text cells, lengths ${rows.slice(0, 5).map(([p, q]) => `${p.length}/${q.length}`).join(' ')}`;
+        // Codes of the first differing character on each side, never the text.
+        const codes = [...new Set(rows.map(([p, q]) => {
+          const at = [...padded(p)].findIndex((c, n) => c !== q[n]);
+          return `${padded(p).charCodeAt(at)}>${q.charCodeAt(at)}`;
+        }))].slice(0, 6).join(',');
+        return `${title}: codes ${codes}; ${rows.length} rows, ${trimmed} by white space only, ${objects} rich-text cells, lengths ${rows.slice(0, 5).map(([p, q]) => `${p.length}/${q.length}`).join(' ')}`;
       });
       if (shape.length) t.note(shape.join('; '));
       t.ok('workbook: old columns identical', a.file === 200 && b.file === 200 && x.head.length > 0 && bad.length === 0, `${x.rows.length}/${y.rows.length} rows, ${x.head.length} columns${bad.length ? `, differ: ${bad.join(';').slice(0, 120)}` : ''}`);

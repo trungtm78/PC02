@@ -28,6 +28,9 @@ import { PAGE_PATH, PAGE_TAB, SCREEN_PERMISSION } from '@/features/permissions/t
 /* ─── Types ──────────────────────────────────────────── */
 
 type TeamStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+/** The matches offered when adding a member; the server's own default of 20 cut the rest in silence. */
+const MEMBER_SEARCH_LIMIT = 100;
+
 const TAB_ORDER: TeamStatus[] = ['ACTIVE', 'INACTIVE', 'ARCHIVED'];
 
 interface Team {
@@ -239,7 +242,7 @@ export default function TeamsPage() {
     queryKey: ['admin-users-search', debouncedSearch],
     queryFn: () =>
       api
-        .get('/admin/users', { params: { search: debouncedSearch } })
+        .get('/admin/users', { params: { search: debouncedSearch, limit: MEMBER_SEARCH_LIMIT } })
         .then((r) => {
           const data = r.data;
           return Array.isArray(data) ? data : data.data ?? [];

@@ -1,4 +1,4 @@
-import { isLent } from './compile';
+import { isExtendedByGrant } from './compile';
 import { resourceOfPermission } from '../../../prisma/permission-resources';
 import { TEAM_TREE_MAX_DEPTH } from '../../teams/team-tree.constants';
 import type { EffectivePermissions, OrgSnapshot, RecordScope } from './types';
@@ -55,8 +55,9 @@ const membersOf = (
  *
  * What a data access grant lends (`DATA_GRANT`, petitions, incidents and cases) is the reach of a plain member of the
  * granted unit without what is that member's own: the unit, or the unit and those under it, never a record no unit
- * holds. For every other subject a grant extends whatever the person may already do, exactly as before: `write` counts
- * the grants that allow changing (WRITE), reading takes READ and WRITE grants.
+ * holds. What hangs off those records (documents, suspects) is extended by a grant when the person may already do it:
+ * `write` counts the grants that allow changing (WRITE), reading takes READ and WRITE grants. The two stay registers and
+ * the ward requests have rights of their own: a grant says nothing about them (SPEC G-07).
  */
 export function recordScope(
   org: OrgSnapshot,
@@ -114,11 +115,11 @@ export function recordScope(
     ...(roots.length > 0 && { rootTeamIds: roots }),
   };
   const heldUserIds = held.size > 0 ? { heldUserIds: [...held] } : {};
-  // Data access grants extend whatever the person may do with records at all: the granted team's records and its
+  // A data access grant extends what the person may do with what hangs off a record: the granted team's and its
   // members' records. They give nothing to someone with no grant for the permission, and they never bring the
   // unassigned records with them: those come only with a TEAM_TREE grant.
   const granted = new Set<string>();
-  if (grants.length > 0 && !isLent(permission)) {
+  if (grants.length > 0 && isExtendedByGrant(permission)) {
     for (const g of effective.dataGrants)
       if (operation === 'read' || g.level === 'WRITE') granted.add(g.teamId);
   }

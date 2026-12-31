@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -109,7 +110,7 @@ export default function IncidentInboxPage() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t">
-                  <td className="p-3">{r.incident.code}</td>
+                  <td className="p-3">{formatHoSoCode(r.incident.code)}</td>
                   <td>
                     <strong>{r.incident.name}</strong>
                     <p className="max-w-xl whitespace-pre-wrap">

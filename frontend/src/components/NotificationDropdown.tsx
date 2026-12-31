@@ -20,6 +20,7 @@ import {
   Trash2,
   AlertTriangle,
   FileText,
+  FileCheck,
   Scale,
   Clock,
   Upload,
@@ -48,6 +49,7 @@ type NotificationType =
   | 'CASE_ASSIGNED'
   | 'PETITION_RECEIVED'
   | 'PETITION_ASSIGNED'
+  | 'PETITION_RESULT_REPORTED'
   | 'PETITION_DEADLINE_NEAR'
   | 'INCIDENT_ASSIGNED'
   | 'INCIDENT_CREATED'
@@ -123,6 +125,11 @@ const TYPE_CONFIG: Record<
     icon: <Mail className="w-4 h-4" />,
     bg: 'bg-violet-100',
     text: 'text-violet-600',
+  },
+  PETITION_RESULT_REPORTED: {
+    icon: <FileCheck className="w-4 h-4" />,
+    bg: 'bg-green-100',
+    text: 'text-green-600',
   },
   INCIDENT_ASSIGNED: {
     icon: <AlertTriangle className="w-4 h-4" />,

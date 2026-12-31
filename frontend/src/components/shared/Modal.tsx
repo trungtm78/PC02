@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import {
   MODAL_OVERLAY,
@@ -67,7 +67,8 @@ export function Modal({
   // Read through a ref: a caller's `onClose` made anew on each draw must not re-run the effect below, which would
   // take the focus back to the first cell while the person is in another one.
   const closeRef = useRef(onClose);
-  useEffect(() => {
+  // Before anybody can press a key on what was just drawn: an older `onClose` would skip the question of the newer.
+  useLayoutEffect(() => {
     closeRef.current = onClose;
   }, [onClose]);
 

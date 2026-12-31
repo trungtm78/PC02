@@ -2,7 +2,7 @@
 // Extracted từ CaseFormPage/tabs.tsx TabBusinessFiles (v0.52, Cycle 7).
 // Parameterize entity key (caseId / incidentId / petitionId) + copy theo kind.
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { FileText, Plus, Eye, Download, Upload, Trash2, FolderOpen, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
@@ -10,11 +10,27 @@ import { formatVNDate } from "@/lib/dates";
 import { Card, CardHeader } from "@/components/shared";
 import { useCatalog } from "@/hooks/useCatalog";
 import { BTN_SECONDARY } from "@/constants/styles";
+import { hoTen, type NguoiDungCoTen } from "@/lib/hoTen";
+import { LOAI_TEP_KET_QUA } from "@/features/petitions/loai-tep.def";
 import { petitionResults } from "@/locales/petitionResults.vi";
+import { useDocumentRights } from "./documentRights";
+import { UPLOAD_EXTENSIONS, titleFromName, whyNotUploadable } from "./uploadRules";
 
 const DOCS = petitionResults.documents;
 
 export type EntityKind = "case" | "incident" | "petition";
+
+export interface UploadOutcome {
+  uploaded: number;
+  /** One line per file that was not uploaded; those files are still chosen. */
+  failed: string[];
+}
+
+/** For a screen that saves something else together with the files chosen here. */
+export interface EntityDocumentsHandle {
+  /** Uploads what is chosen; while an upload runs, the outcome of that one. Nothing chosen: nothing is sent. */
+  uploadPending: () => Promise<UploadOutcome>;
+}
 
 interface EntityDocument {
   id: string;
@@ -25,6 +41,7 @@ interface EntityDocument {
   size?: number | null;
   createdAt?: string | null;
   description?: string | null;
+  uploadedBy?: NguoiDungCoTen | null;
   /** Có giá trị khi tệp là tệp đính kèm của một báo cáo bước xử lý: gỡ ở tab "Kết quả xử lý", không gỡ ở đây. */
   procStepReportId?: string | null;
   /** The server's answer to "may this person delete this file". Absent = decided by `chiXem` alone. */
@@ -73,6 +90,8 @@ export function EntityDocumentsTab({
   chiLoai,
   loaiMacDinh,
   tieuDe,
+  handle,
+  onPendingChange,
 }: {
   entityKind: EntityKind;
   entityId?: string;
@@ -92,25 +111,35 @@ export function EntityDocumentsTab({
   loaiMacDinh?: string;
   /** Đổi tiêu đề thẻ — khu tệp chuyên đề cần nói rõ nó chứa gì. */
   tieuDe?: string;
+  handle?: Ref<EntityDocumentsHandle>;
+  /** How many files are chosen and not uploaded yet: a screen must not close or say "saved" over them unasked. */
+  onPendingChange?: (count: number) => void;
 }) {
   const copy = ENTITY_COPY[entityKind];
   // Danh mục ĐỘNG: loại tài liệu lấy từ Catalog Registry (DOCUMENT_TYPE → Directory, admin thêm runtime).
   const { options: moiLoai } = useCatalog("DOCUMENT_TYPE");
   // Ô chọn loại chỉ bày những loại khu này phụ trách. Nhãn thì vẫn tra trên TOÀN danh mục —
   // tệp cũ mang loại ngoài `chiLoai` phải hiện đúng tên, không hiện mã trần.
+  const rights = useDocumentRights(entityKind === "petition", chiLoai);
+  const offered = rights.resultFilesOnly ? [LOAI_TEP_KET_QUA] : chiLoai;
   const docTypeOptions =
-    chiLoai && chiLoai.length ? moiLoai.filter((o) => chiLoai.includes(o.code)) : moiLoai;
+    offered && offered.length ? moiLoai.filter((o) => offered.includes(o.code)) : moiLoai;
   const docTypeLabel = Object.fromEntries(moiLoai.map((o) => [o.code, o.label]));
   const [docs, setDocs] = useState<EntityDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said these files are not for this person: asking again changes nothing (QR-26). */
+  const [refused, setRefused] = useState(false);
+  const mayUpload = !chiXem && !refused && rights.mayUpload;
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState("");
-  const loaiBanDau = loaiMacDinh ?? chiLoai?.[0] ?? "VAN_BAN";
+  const loaiBanDau = rights.resultFilesOnly ? LOAI_TEP_KET_QUA : (loaiMacDinh ?? chiLoai?.[0] ?? "VAN_BAN");
   const [docType, setDocType] = useState(loaiBanDau);
+  // The permissions may arrive after the first draw: a type chosen before that and not offered any more is not sent.
+  const sentType = offered?.length && !offered.includes(docType) ? offered[0] : docType;
   const [description, setDescription] = useState("");
   const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -127,9 +156,12 @@ export function EntityDocumentsTab({
       const res = await api.get<{ data: EntityDocument[] }>(`/documents?${copy.idKey}=${entityId}&limit=100${loc}`);
       setDocs(res.data.data ?? []);
       setLoadFailed(false);
-    } catch {
+      setRefused(false);
+    } catch (e: unknown) {
+      const isRefusal = extractApiError(e, DOCS.loadFailed).status === 403;
       setDocs([]);
-      setLoadFailed(true);
+      setRefused(isRefusal);
+      setLoadFailed(!isRefusal);
     } finally {
       setLoading(false);
     }
@@ -155,14 +187,21 @@ export function EntityDocumentsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chiXem]);
 
+  const pending = queuedFiles.length;
+  useEffect(() => onPendingChange?.(pending), [pending, onPendingChange]);
+
   const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (chiXem) return;
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    const chosen = Array.from(e.target.files ?? []);
+    // The queue holds the files from here on; the picker is emptied, so the same file can be chosen again after a removal.
+    e.target.value = "";
+    if (chosen.length === 0) return;
+    const problems = chosen.map((f) => whyNotUploadable(f, sentType));
+    const refusals = problems.filter((p): p is string => p !== null);
+    setError(refusals.length > 0 ? DOCS.notAdded(refusals) : "");
     setQueuedFiles((prev) => {
       const existing = new Set(prev.map((f) => f.name + f.size));
-      const incoming = Array.from(files).filter((f) => !existing.has(f.name + f.size));
-      return [...prev, ...incoming];
+      return [...prev, ...chosen.filter((f, i) => problems[i] === null && !existing.has(f.name + f.size))];
     });
   };
 
@@ -170,70 +209,72 @@ export function EntityDocumentsTab({
     setQueuedFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUpload = async () => {
-    // Lớp phòng thủ thứ hai sau việc ẩn form: chế độ xem không bao giờ gửi POST.
-    if (chiXem) return;
-    if (!title.trim()) {
-      setError("Vui lòng nhập tiêu đề tài liệu");
-      return;
+  const sendFile = async (file: File, fileTitle: string): Promise<string | null> => {
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("title", fileTitle);
+      fd.append("documentType", sentType);
+      fd.append(copy.idKey, entityId!);
+      if (description) fd.append("description", description);
+      await api.post("/documents", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      return null;
+    } catch (e: unknown) {
+      const { status, message } = extractApiError(e, DOCS.uploadFailed);
+      const why = status === 403 ? DOCS.uploadRefused : status === 429 ? DOCS.tooManyAtOnce : message;
+      return `${file.name}: ${why}`;
     }
-    const filesToUpload = queuedFiles.length > 0
-      ? queuedFiles
-      : fileRef.current?.files
-        ? Array.from(fileRef.current.files)
-        : [];
-    if (filesToUpload.length === 0) {
-      setError("Vui lòng chọn file");
-      return;
-    }
-    if (!entityId) {
-      setError(copy.guardMessage);
-      return;
-    }
+  };
+
+  /** The upload under way: a second request for one (the button, a screen that saves) joins it instead of sending twice. */
+  const running = useRef<Promise<UploadOutcome> | null>(null);
+
+  const uploadQueue = async (): Promise<UploadOutcome> => {
+    const files = queuedFiles;
     setError("");
     setUploading(true);
     const failed: string[] = [];
-    for (let i = 0; i < filesToUpload.length; i++) {
-      setUploadProgress({ current: i + 1, total: filesToUpload.length });
-      const file = filesToUpload[i];
-      const fileTitle = filesToUpload.length === 1 ? title : `${title} (${i + 1})`;
-      try {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("title", fileTitle);
-        fd.append("documentType", docType);
-        fd.append(copy.idKey, entityId);
-        if (description) fd.append("description", description);
-        await api.post("/documents", fd, { headers: { "Content-Type": "multipart/form-data" } });
-      } catch (e: unknown) {
-        failed.push(`${file.name}: ${extractApiError(e, "Upload thất bại").message}`);
-      }
+    const done = new Set<File>();
+    for (let i = 0; i < files.length; i++) {
+      setUploadProgress({ current: i + 1, total: files.length });
+      const given = title.trim();
+      const fileTitle = !given ? titleFromName(files[i].name) : files.length === 1 ? given : `${given} (${i + 1})`;
+      const problem = await sendFile(files[i], fileTitle);
+      if (problem) failed.push(problem);
+      else done.add(files[i]);
     }
     setUploading(false);
     setUploadProgress(null);
-    setQueuedFiles([]);
-    if (fileRef.current) fileRef.current.value = "";
-    if (folderRef.current) folderRef.current.value = "";
-    if (failed.length === filesToUpload.length) {
-      setError(failed[0]);
-    } else {
+    // A file that was not taken stays chosen: the person sees which, and tries again without choosing it a second time.
+    setQueuedFiles((prev) => prev.filter((f) => !done.has(f)));
+    if (failed.length > 0) setError(DOCS.notUploaded(failed));
+    else {
       setTitle("");
-      /*
-        Về loại của KHU NÀY, không về "Văn bản".
-
-        Nói thẳng: dòng này THỪA — tải lên xong thì biểu mẫu đóng lại, và lần mở sau đã đặt lại
-        đúng loại rồi. Gieo lỗi chứng minh: đổi nó thành "VAN_BAN" mà không ca kiểm nào đỏ
-        được, vì trạng thái ấy không bao giờ quan sát được từ bên ngoài.
-
-        Giữ lại vì để nguyên "VAN_BAN" ở đây là một câu nói dối nằm sẵn trong mã, chờ ngày ai đó
-        bỏ phép đặt lại lúc mở biểu mẫu. Không giả vờ rằng nó có cổng canh.
-      */
+      // Loại của KHU NÀY, không phải "Văn bản" (xem `loaiBanDau`).
       setDocType(loaiBanDau);
       setDescription("");
       setShowForm(false);
-      if (failed.length > 0) setError(`${failed.length} file thất bại: ${failed[0]}`);
-      await fetchDocs();
     }
+    if (done.size > 0) await fetchDocs();
+    return { uploaded: done.size, failed };
+  };
+
+  const startUpload = (): Promise<UploadOutcome> => {
+    if (running.current) return running.current;
+    // Lớp phòng thủ thứ hai sau việc ẩn form: chế độ xem không bao giờ gửi POST.
+    if (!mayUpload || !entityId || queuedFiles.length === 0) return Promise.resolve({ uploaded: 0, failed: [] });
+    running.current = uploadQueue().finally(() => {
+      running.current = null;
+    });
+    return running.current;
+  };
+  useImperativeHandle(handle, () => ({ uploadPending: startUpload }));
+
+  const handleUpload = () => {
+    if (!mayUpload) return;
+    if (!entityId) setError(copy.guardMessage);
+    else if (queuedFiles.length === 0) setError(DOCS.notChosen);
+    else void startUpload();
   };
 
   const handleOpen = async (doc: EntityDocument) => {
@@ -277,7 +318,7 @@ export function EntityDocumentsTab({
       <CardHeader
         title={(tieuDe ?? copy.cardTitle)}
         actions={
-          entityId && !chiXem ? (
+          entityId && mayUpload ? (
             <button
               type="button"
               onClick={() => {
@@ -306,15 +347,16 @@ export function EntityDocumentsTab({
         }
       />
 
-      {showForm && !chiXem && (
+      {showForm && mayUpload && (
         <div className="mb-5 p-4 border border-blue-200 bg-blue-50 rounded-lg space-y-3">
           <p className="text-sm font-semibold text-blue-800">Thêm tài liệu mới</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Tiêu đề <span className="text-red-500">*</span>
+              <label htmlFor={`${copy.testId}-title`} className="block text-xs font-medium text-slate-700 mb-1">
+                {DOCS.title}
               </label>
               <input
+                id={`${copy.testId}-title`}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
@@ -325,7 +367,7 @@ export function EntityDocumentsTab({
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Loại tài liệu</label>
               <select
-                value={docType}
+                value={sentType}
                 onChange={(e) => setDocType(e.target.value)}
                 data-testid="doc-type-select"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -357,7 +399,7 @@ export function EntityDocumentsTab({
                     ref={fileRef}
                     type="file"
                     multiple
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.mp4,.mp3,.txt"
+                    accept={UPLOAD_EXTENSIONS.join(",")}
                     className="hidden"
                     onChange={handleFilesChange}
                   />
@@ -405,7 +447,7 @@ export function EntityDocumentsTab({
               )}
             </div>
           </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-600" data-testid="loi-tai-len">{error}</p>}
           <div className="flex gap-2 justify-end">
             <button
               type="button"
@@ -443,6 +485,10 @@ export function EntityDocumentsTab({
         <div className="flex items-center justify-center py-10">
           <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-blue-500" />
         </div>
+      ) : refused ? (
+        <p role="status" className="py-3 text-sm text-slate-600" data-testid="documents-refused">
+          {DOCS.refused}
+        </p>
       ) : loadFailed ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 py-3 text-sm text-red-700" data-testid="documents-load-failed">
           <span>{DOCS.loadFailed}</span>
@@ -473,6 +519,7 @@ export function EntityDocumentsTab({
                     {docTypeLabel[doc.documentType] ?? doc.documentType}
                     {doc.size ? ` · ${formatBytes(doc.size)}` : ""}
                     {doc.createdAt ? ` · ${formatVNDate(doc.createdAt)}` : ""}
+                    {hoTen(doc.uploadedBy) ? ` · ${DOCS.uploadedBy(hoTen(doc.uploadedBy))}` : ""}
                   </p>
                   {doc.description && <p className="text-xs text-slate-400 truncate">{doc.description}</p>}
                 </div>
@@ -503,7 +550,7 @@ export function EntityDocumentsTab({
                     Tệp của báo cáo bước
                   </span>
                 )}
-                {!chiXem && !doc.procStepReportId && doc.quyenXoa !== false && <button
+                {!chiXem && !doc.procStepReportId && (doc.quyenXoa ?? rights.mayDelete) && <button
                   type="button"
                   onClick={() => handleDelete(doc)}
                   className="p-1.5 text-red-500 hover:bg-red-50 rounded transition-colors"

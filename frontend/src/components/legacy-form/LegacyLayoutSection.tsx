@@ -78,6 +78,11 @@ interface Props<TForm, TTab extends string, TField extends string> {
    * Lọc ở tầng dựng thì dữ liệu cũ vẫn nằm nguyên trong payload, vẫn in, vẫn tìm được.
    */
   oAn?: readonly string[];
+  /**
+   * The fields that must be filled NOW, when that depends on the record (an anonymous petition has no sender). Given,
+   * it replaces the `required` of the shared layout, which is one answer for three forms.
+   */
+  requiredFields?: readonly string[];
   /** Khóa từng ô nhập; tiêu đề nhóm gập vẫn hoạt động ở chế độ xem. */
   disabled?: boolean;
 }
@@ -94,8 +99,11 @@ export function LegacyLayoutSection<TForm, TTab extends string, TField extends s
   nhom,
   oDangLoi,
   oAn,
+  requiredFields,
   disabled = false,
 }: Props<TForm, TTab, TField>) {
+  const isRequired = (item: { field: string; required?: boolean }): boolean =>
+    requiredFields ? requiredFields.includes(item.field) : item.required === true;
   /*
     Lọc TRƯỚC mọi thứ khác: nhóm gập, khối chèn `sauO` và phép dò "lần xuất hiện đầu" đều đếm
     trên `items`, nên lọc sau sẽ để lại một khối trống hoặc một ô lẻ lệch cột.
@@ -127,7 +135,7 @@ export function LegacyLayoutSection<TForm, TTab extends string, TField extends s
       </div>
     ) : (
       <LegacyField
-        item={item as LegacyLayoutItem}
+        item={{ ...item, required: isRequired(item) } as LegacyLayoutItem}
         label={legacyCaptionOf(item, spec.tabLabel)}
         value={spec.read(formData, item.field)}
         error={errorFor?.(item.field)}
@@ -177,7 +185,7 @@ export function LegacyLayoutSection<TForm, TTab extends string, TField extends s
             nhan={n.nhan}
             soO={k.o.length}
             soODaNhap={k.o.filter((x) => coGiaTri(x.item.field)).length}
-            coOBatBuoc={k.o.some((x) => x.item.required === true)}
+            coOBatBuoc={k.o.some((x) => isRequired(x.item))}
             coLoi={coLoi}
             /*
               Ba điều kiện HOẶC. Ô đã có giá trị và ô đang báo lỗi là hai lưới an toàn: giấu

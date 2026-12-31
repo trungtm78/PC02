@@ -260,6 +260,7 @@ export const permissions = {
     columnTick: (capability: string) => `${capability} cho mọi dòng đang được xem`,
     narrower: (reach: string) => `(${reach})`,
     viewOf: (resource: string) => `Được xem ${resource}`,
+    reachOf: (permission: string) => `Phạm vi của ${permission}`,
   },
   teams: {
     what: 'danh sách tổ',

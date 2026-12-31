@@ -218,7 +218,8 @@ module.exports = async (k) => {
     const r = await data.report(p, 't7a', 'Tổ 7 báo cáo trong lúc mở form UATDV');
     await (await k.show(page, 'field-notes')).fill('Ghi chú của Đội 1 UATDV');
     await id(page, 'btn-save-top-main').click();
-    const said = (await appears(id(page, 'validation-errors'))) ? await textOf(id(page, 'validation-errors')) : '';
+    const told = id(page, 'petition-conflict').or(id(page, 'validation-errors')).first();
+    const said = (await appears(told)) ? await textOf(told) : '';
     t.ok('told the petition was changed by someone else', r.status === 201 && /người (dùng )?khác|đã được (chỉnh sửa|thay đổi|cập nhật)/.test(said), said || `report ${r.status}`);
     t.ok('typed text kept', (await (await k.show(page, 'field-notes')).inputValue()) === 'Ghi chú của Đội 1 UATDV');
     t.ok('unit 7 result intact', (await data.detail(p)).ketQuaXuLyKhac === 'Tổ 7 báo cáo trong lúc mở form UATDV');

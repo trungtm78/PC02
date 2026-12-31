@@ -7,6 +7,7 @@
  * (sync với 3 màn hình ward đồng bộ).
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { mayWrite, type PetitionRights } from '@/features/petitions/petitionRights';
@@ -33,7 +34,7 @@ import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
-import { formatVNDate } from '../../lib/dates';
+import { today, formatVNDate } from '../../lib/dates';
 import { PetitionStatus, LoaiDon } from '@/shared/enums/generated';
 import {
   PETITION_STATUS_LABEL,
@@ -258,7 +259,7 @@ export default function WardPetitionsPage() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `DonThuPhuongXa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `DonThuPhuongXa_${today()}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -582,7 +583,7 @@ export default function WardPetitionsPage() {
                           <Eye className="w-4 h-4" />
                         </button>
                       </td>
-                      <td className="px-4 py-3"><span className="text-sm font-mono font-bold text-[#003973]">{p.stt}</span></td>
+                      <td className="px-4 py-3"><span className="text-sm font-mono font-bold text-[#003973]">{formatHoSoCode(p.stt)}</span></td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-slate-400" />

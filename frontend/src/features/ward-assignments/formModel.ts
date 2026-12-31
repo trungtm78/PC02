@@ -114,13 +114,18 @@ function birthYearOf(v: string): number | null {
   return t === '' ? null : Number(t);
 }
 
+/** The server's bound (`ward-assignment.rules.ts`). */
+const BIRTH_YEAR_MIN = 1900;
+
 /**
- * The rows whose birth year is not a whole number (1-based): the form refuses to send them. JSON has no NaN, so a
+ * The rows whose birth year is not a year a person can be born in (1-based): the form refuses to send them. JSON has no NaN, so a
  * typo sent as a number would arrive as null and silently erase what was typed.
  */
 export function badBirthYearRows(f: WardFormState): number[] {
   if (f.subjectsUnknown) return [];
-  return f.subjects.flatMap((s, i) => (s.birthYear.trim() !== '' && !/^\d{4}$/.test(s.birthYear.trim()) ? [i + 1] : []));
+  const thisYear = Number(vnDayOf(new Date()).slice(0, 4));
+  const bad = (v: string) => v !== '' && (!/^\d{4}$/.test(v) || Number(v) < BIRTH_YEAR_MIN || Number(v) > thisYear);
+  return f.subjects.flatMap((s, i) => (bad(s.birthYear.trim()) ? [i + 1] : []));
 }
 
 export function toPayload(f: WardFormState): WardContentInput {

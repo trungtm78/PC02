@@ -1,3 +1,4 @@
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { Injectable } from '@nestjs/common';
 import { CasesService } from './cases.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -243,7 +244,7 @@ export class CasesJourneyService {
         id: `case-sh-${h.id}`,
         entityType: 'CASE',
         entityId: caseId,
-        entityLabel: `Vụ việc ${caseRecord.stt ?? caseId}`,
+        entityLabel: `Vụ việc ${maHoSoNgan(caseRecord.stt) || caseId}`,
         eventType: 'STATUS_CHANGE',
         title: `${from} → ${to}`,
         detail: null,
@@ -268,7 +269,7 @@ export class CasesJourneyService {
             id: `incident-sh-${h.id}`,
             entityType: 'INCIDENT' as TimelineEntityType,
             entityId: incidentId,
-            entityLabel: `Vụ án ${incident?.code ?? incidentId}`,
+            entityLabel: `Vụ án ${maHoSoNgan(incident?.code) || incidentId}`,
             eventType: 'STATUS_CHANGE' as TimelineEventType,
             title: `${from} → ${to}`,
             detail: null,
@@ -310,12 +311,12 @@ export class CasesJourneyService {
         // Determine which petition this belongs to (for label)
         let entityLabel = `${ENTITY_LABEL[entityType]}`;
         if (entityType === 'CASE') {
-          entityLabel = `Vụ việc ${caseRecord.stt ?? caseId}`;
+          entityLabel = `Vụ việc ${maHoSoNgan(caseRecord.stt) || caseId}`;
         } else if (entityType === 'INCIDENT') {
-          entityLabel = `Vụ án ${incident?.code ?? incidentId}`;
+          entityLabel = `Vụ án ${maHoSoNgan(incident?.code) || incidentId}`;
         } else {
           const petStt = petitionMap.get(log.subjectId);
-          entityLabel = `Đơn thư ${petStt ?? log.subjectId}`;
+          entityLabel = `Đơn thư ${maHoSoNgan(petStt) || log.subjectId}`;
         }
 
         const meta = log.metadata as Record<string, unknown> | null;
@@ -355,7 +356,7 @@ export class CasesJourneyService {
         id: `case-created-${caseId}`,
         entityType: 'CASE',
         entityId: caseId,
-        entityLabel: `Vụ việc ${caseRecord.stt ?? caseId}`,
+        entityLabel: `Vụ việc ${maHoSoNgan(caseRecord.stt) || caseId}`,
         eventType: 'CREATED',
         title: 'Được tạo',
         detail: null,

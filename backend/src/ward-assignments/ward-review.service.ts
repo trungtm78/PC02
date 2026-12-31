@@ -278,7 +278,7 @@ export class WardReviewService {
    * Block 3 after approval: when the unit received the file back (the deadline follows it while it was never extended),
    * the result, PC02's note.
    */
-  async followUp(actor: Actor, scope: Scope, id: string, input: FollowUpInput): Promise<WardAssignment> {
+  async followUp(actor: Actor, scope: Scope, id: string, input: FollowUpInput, now: Date = new Date()): Promise<WardAssignment> {
     return this.prisma.$transaction(async (tx) => {
       const row = await lockedForDecision(tx, scope, actor.id, id, input.expectedUpdatedAt);
       if (row.status !== 'APPROVED') throw new ConflictException(wardBody(WARD_ERROR.NOT_APPROVED));
@@ -288,6 +288,7 @@ export class WardReviewService {
       if (input.receivedOn !== undefined) {
         const receivedOn = dayOf(input.receivedOn, 'receivedOn');
         if (!receivedOn) throw new BadRequestException(wardBody(WARD_ERROR.DATE_INVALID, { field: 'receivedOn' }));
+        if (receivedOn.getTime() > vnDay(now).getTime()) throw new BadRequestException(wardBody(WARD_ERROR.RECEIVED_IN_FUTURE, { field: 'receivedOn' }));
         data.receivedOn = receivedOn;
         const extended = await this.extendedSinceApproval(tx, row.id);
         if (!extended) data.resultDueOn = resultDueFrom(receivedOn);

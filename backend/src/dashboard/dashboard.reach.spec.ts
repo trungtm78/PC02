@@ -31,10 +31,15 @@ function build() {
     case: { count: jest.fn().mockResolvedValue(0), groupBy: jest.fn().mockResolvedValue([]) },
     incident: { count: jest.fn().mockResolvedValue(0) },
     petition: { count: jest.fn().mockResolvedValue(0) },
+    // Whose unit a petition waits on (see record-counts.database.spec).
+    userTeam: { findMany: jest.fn().mockResolvedValue([{ teamId: 'T' }]) },
   };
-  const service = new DashboardService(prisma as never, {} as never);
+  // The overdue records are counted by the reports service, always within the reach (see record-counts.database.spec).
+  const reports = { countOverdue: jest.fn().mockResolvedValue(433) };
+  const graph = { run: (_actorId: string, call: () => unknown) => call() };
+  const service = new DashboardService(prisma as never, {} as never, reports as never, graph as never);
   const wheres = (mock: jest.Mock) => mock.mock.calls.map(([args]) => (args as { where: Record<string, unknown> }).where);
-  return { service, prisma, wheres };
+  return { service, prisma, wheres, reports };
 }
 
 describe('dashboard totals and charts follow the reach of permissions by team', () => {
@@ -43,7 +48,7 @@ describe('dashboard totals and charts follow the reach of permissions by team', 
     ['a scope from the role path', LEGACY],
   ])('%s: every query counts the whole organisation, as before', async (_name, scope) => {
     const { service, prisma, wheres } = build();
-    await service.getStats(scope);
+    await service.getStats(scope, 'me');
     await service.getCharts(scope);
     const all = [...wheres(prisma.case.count), ...wheres(prisma.case.groupBy), ...wheres(prisma.incident.count), ...wheres(prisma.petition.count)];
     // 4 + 1 + 1 totals, 12 months x 3, and the status breakdown.
@@ -56,7 +61,7 @@ describe('dashboard totals and charts follow the reach of permissions by team', 
   it('enforced, own records only: every query of each kind carries that kind\'s own filter', async () => {
     const { service, prisma, wheres } = build();
     const scope = precise({ Case: { ...NONE, own: true }, Petition: { ...NONE, exactTeamIds: ['T'] } });
-    await service.getStats(scope);
+    await service.getStats(scope, 'me');
     await service.getCharts(scope);
     const caseQueries = [...wheres(prisma.case.count), ...wheres(prisma.case.groupBy)];
     expect(caseQueries).toHaveLength(4 + 12 + 1);
@@ -73,10 +78,17 @@ describe('dashboard totals and charts follow the reach of permissions by team', 
     expect(wheres(prisma.case.count)[0]).toMatchObject({ deletedAt: null, caseType: 'REGULAR' });
   });
 
+  it('BH-41: the overdue figure counts the three kinds within the reach of the reader, as the overdue screen lists them', async () => {
+    const { service, reports } = build();
+    const { data } = await service.getStats(LEGACY, 'me');
+    expect(data.overdueRecords).toBe(433);
+    expect(reports.countOverdue).toHaveBeenCalledWith(LEGACY);
+  });
+
   it('enforced and reaching everything: no filter is added', async () => {
     const { service, prisma, wheres } = build();
     const everything: PreciseScope = { ...NONE, all: true };
-    await service.getStats(precise({ Case: everything, Incident: everything, Petition: everything }));
+    await service.getStats(precise({ Case: everything, Incident: everything, Petition: everything }), 'me');
     for (const where of [...wheres(prisma.case.count), ...wheres(prisma.incident.count), ...wheres(prisma.petition.count)]) {
       expect(where).not.toHaveProperty('AND');
     }

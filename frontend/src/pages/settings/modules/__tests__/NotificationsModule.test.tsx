@@ -19,6 +19,7 @@ const DEFAULT_PREFS = [
   { eventType: 'CASE_STATUS_CHANGED', inApp: true, push: true },
   { eventType: 'PETITION_ASSIGNED', inApp: true, push: true },
   { eventType: 'PETITION_RECEIVED', inApp: true, push: true },
+  { eventType: 'PETITION_RESULT_REPORTED', inApp: true, push: true },
   { eventType: 'INCIDENT_ASSIGNED', inApp: true, push: true },
   { eventType: 'INCIDENT_CREATED', inApp: true, push: true },
   { eventType: 'UTDT_ASSIGNED', inApp: true, push: true },
@@ -53,12 +54,12 @@ describe('NotificationsModule', () => {
     });
   });
 
-  it('renders checkboxes checked by default for all 7 event types', async () => {
+  it('renders checkboxes checked by default for all 8 event types', async () => {
     renderModule();
     await waitFor(() => {
       const checkboxes = screen.getAllByRole('checkbox');
-      // 7 types × 2 channels = 14 checkboxes total
-      expect(checkboxes.length).toBe(14);
+      // 8 types × 2 channels = 16 checkboxes total
+      expect(checkboxes.length).toBe(16);
       checkboxes.forEach((cb) => expect(cb).toBeChecked());
     });
   });
@@ -140,7 +141,7 @@ describe('NotificationsModule', () => {
       },
     });
     renderModule();
-    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBe(14));
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBe(16));
     expect(screen.getByText(stayText.alerts.alwaysOn)).toBeInTheDocument();
     for (const box of screen.getAllByRole('checkbox')) {
       expect(box.getAttribute('aria-label') ?? '').not.toMatch(/STAY_ALERT|thời hiệu/i);

@@ -6,8 +6,9 @@
  * petitions each unit sees before and after. It writes nothing.
  *
  * `--that --xac-nhan <N>` writes, N being the number the dry run printed: another number means the data moved since, and
- * the run is refused. Refused as well while one of the 17 units does not yet carry the "only report results" template:
- * those units would get petitions they may edit and delete.
+ * the run is refused. Refused as well while one of the 17 units does not yet carry the "only report results" template, or
+ * while what it really gives (the content of the template, a leader's own template, the exceptions of the unit or of one
+ * of its people) lets anybody do more with a petition: those units would get petitions they may edit and delete.
  * The petitions are written in groups of 1,000, each its own transaction (about 3.5 ms a row: nobody waits long) that
  * also puts the petitions it REALLY changed on the batch: one a person linked meanwhile is theirs, and an undo leaves it
  * alone. A run that dies half-way is continued by running again and undone like any other.
@@ -22,12 +23,20 @@
  */
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import {
+  reachIncludes,
+  resourceOfPermission,
+} from '../../../prisma/permission-resources';
 import { AuditService } from '../../audit/audit.service';
+import { processingUnitTemplate } from '../../authz/admin/starter-templates';
+import { AuthzService } from '../../authz/authz.service';
 import {
   LINK_BATCH_KIND,
   PROCESSING_TEMPLATE_CODE,
   PROCESSING_UNITS,
 } from '../../authz/cli/unit-accounts';
+import { compile } from '../../authz/engine/compile';
+import type { EffectivePermissions } from '../../authz/engine/types';
 import { ROLE_NAMES } from '../../common/constants/role.constants';
 import { boDauTiengViet } from '../../common/utils/chuan-hoa-ten.util';
 import {
@@ -80,6 +89,81 @@ function argOf(argv: readonly string[], name: string): string | null {
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')
     ? argv[i + 1]
     : null;
+}
+
+/** What a processing unit may do with petitions (SPEC BR-06, BR-07): each permission and how far it may reach. */
+const ALLOWED = processingUnitTemplate({});
+
+/** The petition permissions a person has through this unit or in their own name that go further than allowed. */
+function beyondAllowed(rights: EffectivePermissions, unitId: string): string[] {
+  return [...rights.grants]
+    .filter(
+      ([permission, grants]) =>
+        resourceOfPermission(permission)?.key === 'petitions' &&
+        grants.some(
+          (g) =>
+            (g.teamId === unitId || g.teamId === null) &&
+            g.source.kind !== 'DATA_GRANT' &&
+            !(
+              ALLOWED[permission] &&
+              reachIncludes(ALLOWED[permission], g.reach)
+            ),
+        ),
+    )
+    .map(([permission]) => permission)
+    .sort();
+}
+
+/**
+ * Why a unit cannot be given petitions yet, one line per unit and cause; empty when all 17 may only report results. The
+ * answer is the permission engine's own, for a plain member, for a leader, and for each person of the unit; people are
+ * counted, never named.
+ */
+async function unitsAllowedTooMuch(db: PrismaClient): Promise<string[]> {
+  const now = new Date();
+  const { org, config, users } = await new AuthzService(db as never).snapshot();
+  return PROCESSING_UNITS.flatMap(({ teamId, label }) => {
+    const as = (isLeader: boolean) =>
+      beyondAllowed(
+        compile(
+          org,
+          config,
+          {
+            id: '',
+            roleName: '',
+            rolePermissions: [],
+            canDispatch: false,
+            memberships: [{ teamId, isLeader }],
+            overrides: [],
+            dataGrants: [],
+          },
+          now,
+        ),
+        teamId,
+      );
+    const member = as(false);
+    const leader = as(true).filter((p) => !member.includes(p));
+    const personal = new Set<string>();
+    let people = 0;
+    for (const userId of org.members.get(teamId) ?? []) {
+      const user = users.get(userId);
+      if (!user || user.roleName === ROLE_NAMES.ADMIN) continue;
+      const own = beyondAllowed(compile(org, config, user, now), teamId).filter(
+        (p) => !member.includes(p) && !leader.includes(p),
+      );
+      if (own.length) people += 1;
+      own.forEach((p) => personal.add(p));
+    }
+    const line = (who: string, permissions: readonly string[]) =>
+      permissions.length
+        ? [`${label}: ${who} được quá mức ở ${permissions.join(', ')}`]
+        : [];
+    return [
+      ...line('thành viên', member),
+      ...line('trưởng đơn vị', leader),
+      ...line(`quyền riêng của ${people} người`, [...personal].sort()),
+    ];
+  });
 }
 
 /** Petitions each unit sees now and once linked: the three columns of SPEC BR-03, counted in SQL. */
@@ -184,7 +268,9 @@ export async function linkProcessingUnits(
     0,
   );
   await report();
+  const tooMuch = await unitsAllowedTooMuch(db);
   if (!options.apply) {
+    tooMuch.forEach((line) => print(`LƯU Ý, chạy thật sẽ bị từ chối: ${line}`));
     print(
       `CHẠY THỬ: chưa ghi gì. Ghi thật: --that --xac-nhan ${total} --nguoi-thuc-hien <admin>.`,
     );
@@ -201,6 +287,10 @@ export async function linkProcessingUnits(
   if (ready < PROCESSING_UNITS.length)
     return refuse(
       `mới có ${ready}/${PROCESSING_UNITS.length} đơn vị mang mẫu "chỉ nhập kết quả": chạy cap-tai-khoan-don-vi trước.`,
+    );
+  if (tooMuch.length)
+    return refuse(
+      `có đơn vị được làm nhiều hơn "chỉ nhập kết quả" với Đơn thư. ${tooMuch.join('; ')}. Sửa ở màn Phân quyền theo tổ rồi chạy lại.`,
     );
   if (options.confirmed !== total)
     return refuse(

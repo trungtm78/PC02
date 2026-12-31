@@ -109,9 +109,11 @@ export class CreatePetitionDto {
   @IsString()
   enteredById?: string;
 
+  // The shape is judged by `sender-identity.rule.ts`, and only when the value changes: old records hold notes here
+  // ("1980 và 1985", up to 81 characters) and must stay savable for their other fields.
   @IsOptional()
   @IsString()
-  @MaxLength(4)
+  @MaxLength(100)
   senderBirthYear?: string;
 
   @IsOptional()
@@ -314,9 +316,10 @@ export class CreatePetitionDto {
   lyDoTraDon?: string;
 
   // ── Field-parity hệ thống cũ (giai đoạn tiếp nhận) ──
+  // Same as `senderBirthYear`: judged by `sender-identity.rule.ts` when it changes.
   @IsOptional()
   @IsString()
-  @MaxLength(20)
+  @MaxLength(100)
   senderIdNumber?: string;
 
   @IsOptional()

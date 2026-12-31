@@ -734,6 +734,13 @@ describe('PetitionListPageShell — một mặt lọc duy nhất', () => {
    * đúng lỗi hai ô "Từ ngày" không đồng bộ đã phải gỡ (#233).
    */
   it('STT / STT cũ tìm qua ô thẻ, không còn ô chữ riêng; Cán bộ nhập vẫn ở mặt lọc', async () => {
+    // The box is offered while there is somebody to choose (BH-57).
+    (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url === '/petitions') return Promise.resolve({ data: { data: [sampleRow], total: 1 } });
+      if (url === '/petitions/stats') return Promise.resolve({ data: sampleStats });
+      if (url === '/admin/users') return Promise.resolve({ data: { data: [{ id: 'u9', lastName: 'Trần', firstName: 'B' }], total: 1 } });
+      return Promise.resolve({ data: { data: [], total: 0 } });
+    });
     renderWithRouter();
     await waitFor(() => screen.getByText('Nguyễn Văn A'));
     const nutLoc = screen.queryByRole('button', { name: /bộ lọc/i });
@@ -1012,7 +1019,8 @@ describe('PetitionListPageShell — hàng nút Bộ lọc căn thẳng', () => {
     });
   });
 
-  it('số dòng và hai nút xuất là ANH EM RUỘT của Xóa lọc / Áp dụng', async () => {
+  // 31/12/2026 (BH-49): the two export buttons moved beside "Cột"; the same rule holds in their new row.
+  it('số dòng là anh em ruột của Xóa lọc / Áp dụng; hai nút xuất là anh em ruột trong hàng nút "Cột", ngoài bộ lọc', async () => {
     renderWithRouter();
     await waitFor(() =>
       expect(screen.queryByTestId('list-page-shell-table-loading')).not.toBeInTheDocument(),
@@ -1031,8 +1039,10 @@ describe('PetitionListPageShell — hàng nút Bộ lọc căn thẳng', () => {
     expect(soDong.parentElement).toBe(hang);
     // Hai nút nằm trong khối bọc riêng của chính chúng (nơi chứa thông báo lỗi), và khối ấy
     // phải là con TRỰC TIẾP của hàng — không có tầng `flex-col` nào chen giữa.
-    expect(xuatThuong.parentElement?.parentElement).toBe(hang);
-    expect(xuatDayDu.parentElement?.parentElement).toBe(hang);
+    const rowOfColumns = screen.getByRole('button', { name: /^Cột/ }).closest('.flex-wrap');
+    expect(xuatThuong.parentElement?.parentElement).toBe(rowOfColumns);
+    expect(xuatDayDu.parentElement?.parentElement).toBe(rowOfColumns);
+    expect(xuatThuong.closest('[inert]')).toBeNull();
   });
 
   it('hàng nút cho xuống dòng khi màn hẹp', async () => {

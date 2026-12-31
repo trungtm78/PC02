@@ -49,6 +49,8 @@ describe('định dạng ô dùng chung', () => {
     expect(ngayVN(NGAY.toISOString())).toMatch(NGAY_VN);
     expect(ngayVN(null)).toBe('');
     expect(ngayVN(undefined)).toBe('');
+    // Two digits, as the screens print it; the day is Viet Nam's (06:30 on 05/01).
+    expect(ngayVN('2027-01-04T23:30:00.000Z')).toBe('05/01/2027');
     expect(ngayVN('không phải ngày')).toBe('');
   });
 

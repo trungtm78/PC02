@@ -7,6 +7,7 @@
  * EC-01: File đính kèm > 10MB validation.
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search,
@@ -30,7 +31,7 @@ import {
 import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
-import { formatVNDate, formatVNTime, formatVNDateTime } from '../../lib/dates';
+import { today, formatVNDate, formatVNTime, formatVNDateTime } from '../../lib/dates';
 import { authStore } from '@/stores/auth.store';
 import { downloadCsv } from '@/lib/csv';
 import { OTimKiemThe, DanhSachThe, useTheTimKiem } from '@/components/shared/ListPageShell';
@@ -292,7 +293,7 @@ export default function CaseExchangePage() {
         e.stt, e.recordCode, e.recordType, e.senderUnit, e.receiverUnit,
         e.createdDate, e.status, e.messageCount,
       ]);
-      downloadCsv(rows, headers, `TraoDoiChuyenAn_${new Date().toISOString().slice(0, 10)}.csv`);
+      downloadCsv(rows, headers, `TraoDoiChuyenAn_${today()}.csv`);
     } catch {
       alert('Xuất Excel thất bại. Vui lòng thử lại.');
     } finally {
@@ -559,7 +560,7 @@ export default function CaseExchangePage() {
                         }`}>
                           {exchange.recordType}
                         </span>
-                        <span className="text-sm font-medium text-blue-600">{exchange.recordCode}</span>
+                        <span className="text-sm font-medium text-blue-600">{formatHoSoCode(exchange.recordCode)}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-700">{exchange.senderUnit}</td>
@@ -892,7 +893,7 @@ function ThreadModal({
         {/* Header */}
         <div className="border-b border-slate-200 px-6 py-4 flex items-center justify-between flex-shrink-0">
           <div>
-            <h2 className="font-bold text-slate-800">Trao đổi: {exchange.recordCode}</h2>
+            <h2 className="font-bold text-slate-800">Trao đổi: {formatHoSoCode(exchange.recordCode)}</h2>
             <div className="flex items-center gap-4 mt-1 text-sm text-slate-600">
               <span className="flex items-center gap-1"><Building2 className="w-4 h-4" />{exchange.senderUnit}</span>
               <ArrowRight className="w-4 h-4 text-slate-400" />

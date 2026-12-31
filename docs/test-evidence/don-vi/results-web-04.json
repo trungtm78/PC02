@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T19:37:20.424Z",
+ "at": "2026-12-31T02:43:08.732Z",
  "count": {
   "PASS": 7
  },
@@ -106,7 +106,7 @@
   {
    "id": "DVX-04-04",
    "status": "PASS",
-   "seen": "units listed: 26; lists Đội 1 and Tổ 7, 8, 9=26 units | no Đội 3, ward or root unit | Đội 3 shown as the unit the person belongs to=Đơn vị đang thuộc về: Đội 3 (TT) | no inactive unit | new API refuses Đội 3 with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses ward with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses root with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses inactive with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | rights unchanged | per-row API refuses a forbidden code with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | no console error or 5xx=none",
+   "seen": "units listed: 26; lists Đội 1 and Tổ 7, 8, 9=26 units | no Đội 3, ward or root unit | Đội 3 shown as the unit the person belongs to=Đơn vị đang thuộc về (đã có quyền, không cần chọn): Đội 3 (TT) | no inactive unit | new API refuses Đội 3 with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses ward with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses root with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses inactive with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | rights unchanged | per-row API refuses a forbidden code with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | no console error or 5xx=none",
    "checks": [
     {
      "what": "lists Đội 1 and Tổ 7, 8, 9",
@@ -120,7 +120,7 @@
     {
      "what": "Đội 3 shown as the unit the person belongs to",
      "ok": true,
-     "seen": "Đơn vị đang thuộc về: Đội 3 (TT)"
+     "seen": "Đơn vị đang thuộc về (đã có quyền, không cần chọn): Đội 3 (TT)"
     },
     {
      "what": "no inactive unit",
@@ -206,12 +206,12 @@
   {
    "id": "DVX-04-06",
    "status": "PASS",
-   "seen": "set-up: view all, update Đội 4=848 then 34407 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
+   "seen": "set-up: view all, update Đội 4=848 then 34295 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
    "checks": [
     {
      "what": "set-up: view all, update Đội 4",
      "ok": true,
-     "seen": "848 then 34407"
+     "seen": "848 then 34295"
     },
     {
      "what": "saved",

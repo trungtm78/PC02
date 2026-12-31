@@ -7,6 +7,7 @@
  *
  * Frontend gating: defense in depth. Backend @RequirePermissions guards API.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
@@ -72,14 +73,14 @@ const TAB_META: Record<TabKey, {
     label: 'Vụ việc',
     apiPath: '/incidents',
     entityLabel: 'vụ việc',
-    identifier: (r) => r.code ?? r.id.slice(0, 12) + '…',
+    identifier: (r) => formatHoSoCode(r.code) || r.id.slice(0, 12) + '…',
     display: (r) => r.name ?? '(không tên)',
   },
   petitions: {
     label: 'Đơn thư',
     apiPath: '/petitions',
     entityLabel: 'đơn thư',
-    identifier: (r) => r.stt ?? r.id.slice(0, 12) + '…',
+    identifier: (r) => formatHoSoCode(r.stt) || r.id.slice(0, 12) + '…',
     display: (r) => r.senderName ?? '(không người gửi)',
   },
 };

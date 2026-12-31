@@ -1,3 +1,4 @@
+import { today } from '@/lib/dates';
 import { api } from '@/lib/api';
 import { resolveFilename } from '@/features/document-templates/export.api';
 import type { BulkAdapter, BulkAction, BulkResult } from '../types';
@@ -33,7 +34,7 @@ const exportAction: BulkAction<PetitionRow> = {
     link.href = url;
     link.download = resolveFilename(
       response.headers as Record<string, unknown>,
-      `DonThu_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `DonThu_${today()}.xlsx`,
     );
     document.body.appendChild(link);
     link.click();

@@ -3,10 +3,10 @@
  * the result deadline (shown; changed only by "Gia hạn" with a reason, kept in a history), the result in words, the
  * completion day with "on time / late N days", and "Mở lại" (with a reason) to undo a completion.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ResultFiles } from './ResultFiles';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT_BASE, LABEL_BASE, TEXTAREA_BASE } from '@/constants/styles';
-import { formatVNDateTime } from '@/lib/dates';
+import { BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE, TEXTAREA_BASE } from '@/constants/styles';
+import { formatVNDateTime, today } from '@/lib/dates';
 import { hoTen } from '@/lib/hoTen';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 import { wardAssignmentsApi } from '../api';
@@ -26,9 +26,11 @@ export interface FollowUpBlockProps {
   onFilesChanged?: () => void;
   /** Told whether a result is typed and not yet saved: leaving asks first. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** What became of the last action of this block, said next to its buttons. */
+  notice?: ReactNode;
 }
 
-export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange }: FollowUpBlockProps) {
+export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange, notice }: FollowUpBlockProps) {
   const can = detail.can;
   const approved = detail.status === 'APPROVED';
   const approval = [...detail.rounds].sort((a, b) => b.sequence - a.sequence).map((r) => decisionInForce(r.decisions)).find((d) => d?.kind === 'APPROVE');
@@ -36,7 +38,15 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
   const [resultText, setResultText] = useState(detail.resultText ?? '');
   const [completedOn, setCompletedOn] = useState(dayOf(detail.completedOn));
   const [newDueOn, setNewDueOn] = useState('');
-  const [dialog, setDialog] = useState<'extend' | 'reopen' | null>(null);
+  const [dialog, setDialogState] = useState<'extend' | 'reopen' | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const setDialog = (which: typeof dialog) => {
+    setDialogError(null);
+    setDialogState(which);
+  };
+  // Neither day can be one that has not come (the server refuses the same).
+  const receivedLater = receivedOn > today();
+  const completedLater = completedOn > today();
   const stamp = detail.updatedAt;
   const editable = approved && !!can.followUp;
   const completed = !!detail.completedOn;
@@ -64,7 +74,8 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
           <div className="grid gap-4 md:grid-cols-3">
             <label className="block">
               <span className={LABEL_BASE}>{F.receivedOn}</span>
-              <input type="date" data-testid="ward-received-on" className={DATE_INPUT} readOnly={!editable || completed} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
+              <input type="date" data-testid="ward-received-on" max={today()} aria-invalid={receivedLater || undefined} className={DATE_INPUT} readOnly={!editable || completed} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
+              {receivedLater && <span role="alert" data-testid="ward-received-on-error" className={`block ${FIELD_ERROR_TEXT}`}>{L.errors.WARD_RECEIVED_IN_FUTURE}</span>}
               <span className="mt-1 block text-xs text-slate-500">{F.receivedOnHint}</span>
             </label>
             <div>
@@ -92,20 +103,21 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
                 </p>
               ) : (
                 <div className="flex items-center gap-2">
-                  <input type="date" data-testid="ward-completed-on-input" className={DATE_INPUT} readOnly={!can.complete} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} />
+                  <input type="date" data-testid="ward-completed-on-input" max={today()} aria-invalid={completedLater || undefined} className={DATE_INPUT} readOnly={!can.complete} value={completedOn} onChange={(e) => setCompletedOn(e.target.value)} />
                   {can.complete && (
                     <button
                       type="button"
                       data-testid="ward-complete"
                       className={BTN_SECONDARY}
-                      disabled={held || !completedOn}
-                      onClick={() => void run(() => wardAssignmentsApi.complete(detail.id, completedOn, stamp))}
+                      disabled={held || !completedOn || completedLater}
+                      onClick={() => void run(() => wardAssignmentsApi.complete(detail.id, completedOn, stamp), F.completed)}
                     >
                       {F.complete}
                     </button>
                   )}
                 </div>
               )}
+              {!completed && completedLater && <p role="alert" data-testid="ward-completed-on-error" className={FIELD_ERROR_TEXT}>{L.errors.WARD_COMPLETED_IN_FUTURE}</p>}
               {completed && can.reopen && (
                 <button type="button" data-testid="ward-reopen" className={`${BTN_SECONDARY} mt-2 text-sm`} disabled={held} onClick={() => setDialog('reopen')}>
                   {F.reopen}
@@ -129,13 +141,14 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
                 type="button"
                 data-testid="ward-follow-up-save"
                 className={BTN_PRIMARY}
-                disabled={busy}
+                disabled={busy || receivedLater}
                 onClick={() => void run(() => wardAssignmentsApi.followUp(detail.id, { receivedOn: receivedOn || null, resultText: resultText.trim() || null }, stamp), L.form.saved)}
               >
                 {F.save}
               </button>
             </div>
           )}
+          {notice}
           {changes.length > 0 && (
             <div data-testid="ward-deadline-history">
               <h3 className="mb-1 text-sm font-semibold text-slate-700">{F.history}</h3>
@@ -158,13 +171,14 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
         reasonLabel={F.extendReason}
         testId="ward-dialog-extend"
         busy={busy}
+        error={dialogError}
         ready={!!newDueOn}
         onClose={() => {
           setNewDueOn('');
           setDialog(null);
         }}
         onConfirm={(reason) =>
-          void run(() => wardAssignmentsApi.extendDeadline(detail.id, newDueOn, reason, stamp)).then((ok) => {
+          void run(() => wardAssignmentsApi.extendDeadline(detail.id, newDueOn, reason, stamp), F.extended, setDialogError).then((ok) => {
             if (ok) {
               setNewDueOn('');
               setDialog(null);
@@ -182,8 +196,9 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
         title={L.review.dialogs.reopen}
         testId="ward-dialog-reopen"
         busy={busy}
+        error={dialogError}
         onClose={() => setDialog(null)}
-        onConfirm={(reason) => void run(() => wardAssignmentsApi.reopen(detail.id, reason, stamp)).then((ok) => ok && setDialog(null))}
+        onConfirm={(reason) => void run(() => wardAssignmentsApi.reopen(detail.id, reason, stamp), F.reopened, setDialogError).then((ok) => ok && setDialog(null))}
       />
     </section>
   );

@@ -887,6 +887,109 @@ run('units and results of a petition, on PostgreSQL', () => {
       await load('c', { donViGiaiQuyet: 'PC01' });
       expect(await units(id)).toEqual([null, null, f.team.d1]);
     });
+
+    it('never takes a petition from the unit somebody gave it here, by the form or by assigning it', async () => {
+      const moved = await load('d', { donViGiaiQuyet: f.unitName.t7 });
+      await edit('desk', moved, { donViGiaiQuyet: f.unitName.t8 });
+      const kept = await units(moved);
+      await load('d', {
+        donViGiaiQuyet: f.unitName.t7,
+        assignedTeamId: f.team.t7,
+      });
+      expect(await units(moved)).toEqual(kept);
+      expect((await f.row(moved)).donViGiaiQuyet).toBe(f.unitName.t8);
+
+      const assigned = await load('e', { donViGiaiQuyet: f.unitName.t7 });
+      await f.petitions.assignPetition(
+        assigned,
+        { assignedTeamId: f.team.t8 },
+        f.user.admin,
+        undefined,
+        await f.scopeOf('admin'),
+      );
+      await load('e', {
+        donViGiaiQuyet: f.unitName.t7,
+        assignedTeamId: f.team.t7,
+      });
+      expect((await units(assigned))[0]).toBe(f.team.t8);
+    });
+
+    it('its own earlier change does not count as somebody choosing', async () => {
+      const id = await load('f', { donViGiaiQuyet: f.unitName.t7 });
+      await load('f', { donViGiaiQuyet: f.unitName.t8 });
+      await load('f', { donViGiaiQuyet: f.unitName.t7 });
+      expect((await units(id))[1]).toBe(f.team.t7);
+    });
+
+    it('writes one audit line per unit change and per result, without their content (BR-23)', async () => {
+      const id = await load('g', { donViGiaiQuyet: f.unitName.t7 });
+      await load('g', {
+        donViGiaiQuyet: f.unitName.t8,
+        ketQuaXuLyKhac: 'secret result',
+      });
+      const rows = await f.auditOf(id);
+      expect(rows.map((r) => r.action).sort()).toEqual([
+        'PETITION_PROCESSING_UNIT_CHANGED',
+        'PETITION_RESULT_ADDED',
+      ]);
+      expect(
+        rows.find((r) => r.action === 'PETITION_PROCESSING_UNIT_CHANGED'),
+      ).toMatchObject({
+        userId: f.user.admin,
+        metadata: {
+          fromTeamId: f.team.t7,
+          toTeamId: f.team.t8,
+          source: 'IMPORT',
+        },
+      });
+      expect(JSON.stringify(rows)).not.toContain('secret');
+    });
+  });
+
+  describe('who has reported (BH-23, BH-24)', () => {
+    it('lists what a unit still has to report on, and what it has; the cards count the same', async () => {
+      const given = { processingTeamId: f.team.t7 };
+      const waiting = await f.petition(given);
+      const blank = await f.petition({ ...given, ketQuaXuLyKhac: '' });
+      const old = await f.petition({ ...given, ketQuaXuLyKhac: 'from before' });
+      const elsewhere = await f.petition({ processingTeamId: f.team.t8 });
+      const ids = async (reported: string) =>
+        (await list('t7', { reported })).map((row) => row.id);
+      const no = await ids('NO');
+      const yes = await ids('YES');
+      expect(no).toEqual(expect.arrayContaining([waiting, blank]));
+      expect(no).not.toContain(old);
+      expect(no).not.toContain(elsewhere);
+      expect(yes).toContain(old);
+      expect(yes).not.toContain(waiting);
+      const stats = await f.petitions.getStats(
+        {
+          fromDate: '1990-01-01',
+          toDate: '2100-12-31',
+          search: f.tag,
+          reported: 'NO',
+        } as never,
+        await f.scopeOf('t7'),
+      );
+      expect(stats.total).toBe(no.length);
+    });
+
+    it('names the unit of the latest report, the person when they had no unit, nobody when it is not known', async () => {
+      const results = new PetitionResultService(f.db as never, f.audit);
+      const report = async (id: string, who: Who, content: string) =>
+        results.report(id, { content }, f.user[who], await f.scopeOf(who));
+      const twice = await f.petition({ processingTeamId: f.team.t7 });
+      await report(twice, 't7', 'first');
+      await report(twice, 'desk', 'second');
+      const alone = await f.petition({ processingTeamId: f.team.t7 });
+      await report(alone, 'admin', 'by the administrator');
+      const old = await f.petition({ ketQuaXuLyKhac: 'from before' });
+      const rows = await list('admin');
+      const by = (id: string) => rows.find((row) => row.id === id)?.reportedBy;
+      expect(by(twice)).toBe(f.unitName.d1);
+      expect(by(alone)).toBe('Nguyễn admin');
+      expect(by(old)).toBeNull();
+    });
   });
 
   describe('Thời điểm báo cáo (AC-25, AC-26)', () => {
@@ -912,6 +1015,19 @@ run('units and results of a petition, on PostgreSQL', () => {
         tk: ['ketQuaBaoCaoLuc~10/03/2031'],
       });
       expect(mine(found).sort()).toEqual(['early', 'late']);
+    });
+
+    it('BH-23: "Tính theo: Thời điểm báo cáo" takes the period on the Vietnam day of the report, and only reported ones', async () => {
+      const found = await list('admin', {
+        thongKeTruongNgay: 'THOI_DIEM_BAO_CAO',
+        fromDate: '2031-03-10',
+        toDate: '2031-03-10',
+      });
+      expect(mine(found).sort()).toEqual(['early', 'late']);
+      const any = await list('admin', {
+        thongKeTruongNgay: 'THOI_DIEM_BAO_CAO',
+      });
+      expect(mine(any)).not.toContain('none');
     });
 
     it('sorts both ways with the petitions without a time at the end', async () => {

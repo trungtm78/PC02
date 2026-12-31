@@ -1,5 +1,9 @@
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { Inject } from '@nestjs/common';
-import { GRAPH_PRISMA } from './graph-access/case-graph-access.service';
+import {
+  GRAPH_PRISMA,
+  withCaseGraphInputs,
+} from './graph-access/case-graph-access.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { TRANG_THAI_KET_THUC } from '../common/trang-thai/trang-thai-ket-thuc';
 import {
@@ -22,8 +26,9 @@ import {
   buildPetitionScopeFilter,
   buildScopeFilter,
 } from '../common/utils/scope-filter.util';
+import { daysLate, overdueWhere } from '../common/utils/qua-han.util';
 import { PrismaService } from '../prisma/prisma.service';
-import { CaseStatus, IncidentStatus, PetitionStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { BoTimKiem } from '../common/tim-kiem/bo-tim-kiem';
 import { KHOA_TAT_CA } from '../common/tim-kiem/dieu-kien';
 import { kiemTheChung } from '../common/tim-kiem/khoa-chung';
@@ -39,6 +44,22 @@ const KHAI_HO_SO_TRE_HAN = [
 ] as const;
 /** `search` cũ → thẻ "tất cả các cột" của từng khai. */
 const THAM_SO_CU_TRE_HAN = { search: KHOA_TAT_CA } as const;
+
+const OVERDUE_CASE_SELECT = {
+  id: true,
+  caseCode: true,
+  name: true,
+  deadline: true,
+  createdAt: true,
+  unit: true,
+  status: true,
+  investigator: {
+    select: { id: true, firstName: true, lastName: true },
+  },
+} satisfies Prisma.CaseSelect;
+
+/** The columns of a `select`; what it takes from a relation counts as the relation. */
+const selectedFields = (select: Record<string, unknown>) => Object.keys(select);
 
 interface NguonSoHoSo {
   id: string;
@@ -701,9 +722,8 @@ export class ReportsService {
     priority?: string,
     minDaysOverdue?: number,
     tk?: string[],
+    now: Date = new Date(),
   ) {
-    const now = new Date();
-
     // Thẻ tìm kiếm: MỘT ô cho ba loại hồ sơ → chỉ nhận "*" và khoá CHUNG ba khai (cùng nghĩa trên cả
     // ba bảng); khoá khác 400 trước khi hỏi CSDL. Mỗi bảng dựng điều kiện bằng BoTimKiem của CHÍNH
     // khai ấy (cột bóng riêng). Trước đây ba khối OR chép tay, `contains` thường, vụ việc còn so
@@ -727,32 +747,13 @@ export class ReportsService {
         ? []
         : await this.prisma.case.findMany({
             where: {
-              deletedAt: null,
-              deadline: { lt: now },
-              status: {
-                notIn: [
-                  CaseStatus.DA_KET_LUAN,
-                  CaseStatus.DA_LUU_TRU,
-                  CaseStatus.DINH_CHI,
-                ],
-              },
+              ...overdueWhere('case', now),
               AND: [
                 ...timVuAn,
                 ...within(buildScopeFilter(dataScope, 'read', 'Case')),
               ],
             },
-            select: {
-              id: true,
-              caseCode: true,
-              name: true,
-              deadline: true,
-              createdAt: true,
-              unit: true,
-              status: true,
-              investigator: {
-                select: { id: true, firstName: true, lastName: true },
-              },
-            },
+            select: OVERDUE_CASE_SELECT,
             orderBy: { deadline: 'asc' },
           });
 
@@ -761,14 +762,7 @@ export class ReportsService {
         ? []
         : await this.prisma.incident.findMany({
             where: {
-              deletedAt: null,
-              deadline: { lt: now },
-              status: {
-                notIn: [
-                  IncidentStatus.DA_GIAI_QUYET,
-                  IncidentStatus.DA_CHUYEN_VU_AN,
-                ],
-              },
+              ...overdueWhere('incident', now),
               AND: [
                 ...timVuViec,
                 ...within(buildScopeFilter(dataScope, 'read', 'Incident')),
@@ -794,15 +788,7 @@ export class ReportsService {
         ? []
         : await this.prisma.petition.findMany({
             where: {
-              deletedAt: null,
-              deadline: { lt: now },
-              status: {
-                notIn: [
-                  PetitionStatus.DA_GIAI_QUYET,
-                  PetitionStatus.DA_CHUYEN_VU_AN,
-                  PetitionStatus.DA_CHUYEN_VU_VIEC,
-                ],
-              },
+              ...overdueWhere('petition', now),
               AND: [
                 ...timDonThu,
                 ...within(buildPetitionScopeFilter(dataScope)),
@@ -816,7 +802,6 @@ export class ReportsService {
               receivedDate: true,
               unit: true,
               status: true,
-              priority: true,
               assignedTo: {
                 select: { id: true, firstName: true, lastName: true },
               },
@@ -826,17 +811,13 @@ export class ReportsService {
 
     const toOverdueRecord = (item: any, type: string) => {
       const deadline = new Date(item.deadline);
-      const daysOverdue = Math.floor(
-        (now.getTime() - deadline.getTime()) / (1000 * 60 * 60 * 24),
-      );
-      const computedPriority =
-        daysOverdue > 30 ? 'critical' : daysOverdue > 14 ? 'high' : 'medium';
+      const daysOverdue = daysLate(deadline, now);
 
       return {
         id: item.id,
         recordType: type,
         recordNumber: soHoSo(item as NguonSoHoSo),
-        title: item.name ?? item.summary ?? `Đơn thư ${item.stt}`,
+        title: item.name ?? item.summary ?? `Đơn thư ${maHoSoNgan(item.stt)}`,
         assignedTo: item.investigator
           ? `${item.investigator.firstName ?? ''} ${item.investigator.lastName ?? ''}`.trim()
           : item.assignedTo
@@ -851,7 +832,10 @@ export class ReportsService {
         ).toISOString(),
         daysOverdue,
         status: item.status,
-        priority: item.priority ?? computedPriority,
+        // The level is about lateness, with the limits the cards of the screen name. The priority somebody typed on a
+        // petition ("Cao") is another thing: it matched no level, so the row had no badge and no filter found it.
+        priority:
+          daysOverdue >= 7 ? 'critical' : daysOverdue >= 3 ? 'high' : 'medium',
       };
     };
 
@@ -881,6 +865,42 @@ export class ReportsService {
       data: records,
       total: records.length,
     };
+  }
+
+  /**
+   * How many rows `getOverdue` answers this person, without loading them: the number on the dashboard and on the menu.
+   * Runs inside the graph actor of the person, like the list; the case part declares the fields the list shows, so
+   * that a case whose deadline this reader may not see is left out of both.
+   */
+  async countOverdue(
+    dataScope: DataScope | null | undefined,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const within = (filter: Record<string, unknown> | null) =>
+      filter ? { AND: [filter] } : {};
+    const [cases, incidents, petitions] = await Promise.all([
+      withCaseGraphInputs(selectedFields(OVERDUE_CASE_SELECT), () =>
+        this.prisma.case.count({
+          where: {
+            ...overdueWhere('case', now),
+            ...within(buildScopeFilter(dataScope, 'read', 'Case')),
+          },
+        }),
+      ),
+      this.prisma.incident.count({
+        where: {
+          ...overdueWhere('incident', now),
+          ...within(buildScopeFilter(dataScope, 'read', 'Incident')),
+        },
+      }),
+      this.prisma.petition.count({
+        where: {
+          ...overdueWhere('petition', now),
+          ...within(buildPetitionScopeFilter(dataScope)),
+        },
+      }),
+    ]);
+    return cases + incidents + petitions;
   }
 
   // ─────────────────────────────────────────────

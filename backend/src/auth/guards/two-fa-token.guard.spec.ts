@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import { UnauthorizedException, ExecutionContext } from '@nestjs/common';
 import { TwoFaTokenGuard } from './two-fa-token.guard';
 
@@ -39,7 +40,7 @@ describe('TwoFaTokenGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/Invalid token type/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   // Codex review round 2 #B: twoFaToken MUST bind to user.tokenVersion at
@@ -64,7 +65,7 @@ describe('TwoFaTokenGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/invalidated|superseded|reset/i);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('accepts twoFaToken whose tokenVersion matches', async () => {
@@ -104,6 +105,6 @@ describe('TwoFaTokenGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/invalidated|superseded|reset/i);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 });

@@ -10,10 +10,12 @@
  * Mock endpoint until PR-PICK lands. Real endpoint: GET /petitions/linkable + GET /incidents/linkable.
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, RotateCw, AlertCircle, FilePlus2, FileEdit } from 'lucide-react';
 import { CaseProvenance } from '@/shared/enums/generated';
+import { SourcePetitionLine } from '@/features/petitions/components/SourcePetitionLine';
 import { api } from '@/lib/api';
 import { formatVNDate } from '../../../lib/dates';
 
@@ -167,6 +169,7 @@ export function CaseProvenancePicker(props: CaseProvenancePickerProps) {
   if (provenance === CaseProvenance.FROM_PETITION) {
     return (
       <>
+        {linkedPetitionId && <div className="mb-3"><SourcePetitionLine petitionId={linkedPetitionId} /></div>}
         <PetitionPicker
           value={linkedPetitionId}
           onPick={(row) => {
@@ -242,7 +245,7 @@ function PetitionPicker({
       error={error}
       renderRow={(r) => (
         <>
-          <span className="font-mono text-xs text-gray-500">{r.stt}</span>
+          <span className="font-mono text-xs text-gray-500">{formatHoSoCode(r.stt)}</span>
           {' — '}
           <span>{r.senderName}</span>
           {r.receivedDate && (
@@ -279,7 +282,7 @@ function IncidentPicker({
       error={error}
       renderRow={(r) => (
         <>
-          <span className="font-mono text-xs text-gray-500">{r.code}</span>
+          <span className="font-mono text-xs text-gray-500">{formatHoSoCode(r.code)}</span>
           {r.name && <span className="ml-2">— {r.name}</span>}
           {r.ngayDeXuat && (
             <span className="ml-2 text-xs text-gray-400">

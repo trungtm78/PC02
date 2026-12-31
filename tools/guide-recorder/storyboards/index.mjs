@@ -22,8 +22,22 @@ import b17 from './17-quan-tri-nguoi-dung.mjs';
 import b18 from './18-quan-tri-he-thong.mjs';
 import b98 from './98-bao-cao-dong-luoi.mjs';
 
+import demo01, { clip01a, clip01b, clip01c } from './demo-01-to-nhom-quyen-va-bao-cao-dong.mjs';
+import { clip02a } from './demo-02-quy-trinh-va-han-xu-ly.mjs';
+import { clip02b, clip02c } from './demo-02-ho-so-va-theo-doi.mjs';
+
+import { DON_VI_BOARDS } from './don-vi.mjs';
+
+export { DON_VI_BOARDS };
+
 export const BOARDS = [b01, b02, b03, b04, b05, b06, b07, b08, b09, b10, b11, b12, b13, b14, b15, b16, b17, b18, b98];
 
+/**
+ * Clips recorded on the local DEMO stack (they need its people and units, see docs/user-manual/video/README.md).
+ * Not part of BOARDS: a plain `run-all.mjs` must keep producing the same clips as before. Ask for them by --only.
+ */
+export const DEMO_BOARDS = [clip01a, clip01b, clip01c, clip02a, clip02b, clip02c, demo01];
+
 export function findBoard(slug) {
-  return BOARDS.find((b) => b.slug === slug || b.slug.startsWith(slug));
+  return [...BOARDS, ...DEMO_BOARDS, ...DON_VI_BOARDS].find((b) => b.slug === slug || b.slug.startsWith(slug));
 }

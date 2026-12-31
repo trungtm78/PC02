@@ -41,17 +41,23 @@ export function keepTyped<T extends object>(newer: T, held: T, current: T, shape
   return kept as T;
 }
 
-/** Whether a cell the person changed was also changed in the record, to something else. */
-export function changedOnBothSides<T extends object>(newer: T, held: T, current: T, shape: CellShape = {}): boolean {
+/** The cells the person changed that were also changed in the record, to something else. A nested one is `outer.inner`. */
+export function cellsChangedOnBothSides<T extends object>(newer: T, held: T, current: T, shape: CellShape = {}): string[] {
   const [is, was, typed] = [newer, held, current] as Cells[];
   const differ = (names: readonly string[], a: Cells, b: Cells) => names.some((name) => !sameValues(a[name], b[name]));
-  return (
-    cellsOf(was, typed, shape).some((names) => differ(names, typed, was) && differ(names, is, was) && differ(names, typed, is)) ||
-    (shape.nested ?? []).some((name) =>
-      changedOnBothSides(entriesOf(is[name]), entriesOf(was[name]), entriesOf(typed[name])),
-    )
-  );
+  return [
+    ...cellsOf(was, typed, shape)
+      .filter((names) => differ(names, typed, was) && differ(names, is, was) && differ(names, typed, is))
+      .flat(),
+    ...(shape.nested ?? []).flatMap((name) =>
+      cellsChangedOnBothSides(entriesOf(is[name]), entriesOf(was[name]), entriesOf(typed[name])).map((inner) => `${name}.${inner}`),
+    ),
+  ];
 }
+
+/** Whether a cell the person changed was also changed in the record, to something else. */
+export const changedOnBothSides = <T extends object>(newer: T, held: T, current: T, shape: CellShape = {}): boolean =>
+  cellsChangedOnBothSides(newer, held, current, shape).length > 0;
 
 /**
  * Whether a form holds something the record does not (BH-1). The screen says what the record holds: when it reads it

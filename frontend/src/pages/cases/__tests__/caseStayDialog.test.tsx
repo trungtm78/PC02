@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,12 @@ async function renderPage() {
     </QueryClientProvider>,
   );
   await screen.findByTestId('detail-tabs');
+  // The tabs do not wait for the capabilities; what each case below looks at does.
+  await waitFor(() => expect(vi.mocked(api.get).mock.calls.some(([url]) => url.endsWith('/capabilities'))).toBe(true));
+  await act(async () => {
+    await Promise.all(vi.mocked(api.get).mock.results.map((r) => r.value));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 async function chooseProgress(status: string) {

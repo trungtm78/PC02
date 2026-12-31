@@ -1,3 +1,4 @@
+import { homNayVN } from '../../common/utils/thoi-gian-vn.util';
 import { CaseChildAccessService } from '../../case-child-access/case-child-access.service';
 import {
   BadRequestException,
@@ -298,7 +299,7 @@ export class PetitionsBulkService {
     BcaExcelHelper.addFooter(sheet, lastDataRow + 2, COL_COUNT);
     BcaExcelHelper.setPrintSetup(sheet);
 
-    const filename = `DonThu_DaChon_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `DonThu_DaChon_${homNayVN()}.xlsx`;
     input.res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

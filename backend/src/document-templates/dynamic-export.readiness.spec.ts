@@ -44,4 +44,19 @@ describe('DynamicExportService.getExportReadiness', () => {
     expect(r.updatedAt).toBe('T');
     expect(r.items[0].ready).toBe(true);
   });
+
+  /** BH-39: a template whose cells were read from its file keeps the placeholder names as labels. */
+  it('names a missing cell by the caption of the catalogue, never by its key', async () => {
+    const byKey = (name: string, source: 'auto' | 'manual') => ({ name, source, label: name, required: true });
+    const templates = [{
+      id: 't1', code: 'PDX', variables: [
+        byKey('loaiDon', 'auto'), byKey('nhanThay', 'auto'), byKey('tenTruongPhong', 'manual'),
+        byKey('ho_ten_ls', 'manual'), { ...byKey('noiDung', 'auto'), label: 'Named by the administrator' },
+      ],
+    }];
+    const { items } = await makeService(templates).getExportReadiness('DON_THU', {});
+    expect(items[0].missing.map((m) => m.label)).toEqual([
+      'Loại đơn', 'Nhận thấy', 'Trưởng phòng', 'Ô chưa đặt tên trong mẫu ("ho_ten_ls")', 'Named by the administrator',
+    ]);
+  });
 });

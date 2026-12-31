@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { X, ArrowRight, FileSearch, Scale } from 'lucide-react';
 import { SourceCaseFields } from '@/features/cases/SourceCaseFields';
+import { petitionForm } from '@/locales/petitionForm.vi';
 import { extractApiError } from '@/lib/api-errors';
 import { sourceCaseFieldErrors, type SourceCaseFieldState } from '@/features/cases/source-case-fields';
 
@@ -31,6 +32,8 @@ export interface ConvertToCasePayload {
 
 interface Props {
   petitionUpdatedAt: string | null;
+  /** What the petition already says of these cells: offered, and free to be changed (BH-36). */
+  known?: { crime?: string; suspect?: string; content?: string };
   onClose: () => void;
   onSubmitIncident: (payload: ConvertToIncidentPayload) => Promise<void>;
   onSubmitCase: (payload: ConvertToCasePayload) => Promise<void>;
@@ -38,6 +41,7 @@ interface Props {
 
 export function ConvertPetitionModal({
   petitionUpdatedAt,
+  known = {},
   onClose,
   onSubmitIncident,
   onSubmitCase,
@@ -49,13 +53,13 @@ export function ConvertPetitionModal({
   // Incident form state
   const [incidentName, setIncidentName] = useState('');
   const [incidentType, setIncidentType] = useState('');
-  const [incidentDesc, setIncidentDesc] = useState('');
+  const [incidentDesc, setIncidentDesc] = useState(known.content ?? '');
 
   // Case form state
   const [caseName, setCaseName] = useState('');
-  const [crime, setCrime] = useState('');
+  const [crime, setCrime] = useState(known.crime ?? '');
   const [jurisdiction, setJurisdiction] = useState('');
-  const [suspect, setSuspect] = useState('');
+  const [suspect, setSuspect] = useState(known.suspect ?? '');
   const [caseCustomFields, setCaseCustomFields] = useState<Record<string, unknown>>({});
   const [fieldState, setFieldState] = useState<SourceCaseFieldState>({ schema: null, loading: true, error: '' });
 
@@ -168,6 +172,8 @@ export function ConvertPetitionModal({
             </div>
           </div>
         )}
+
+        {target && <p className="mb-3 text-sm text-slate-600">{petitionForm.convert.carried}</p>}
 
         {/* Step 2a: Form Vụ việc */}
         {target === 'incident' && (

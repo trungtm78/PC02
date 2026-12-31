@@ -1,7 +1,7 @@
 {
- "at": "2026-12-30T20:35:50.572Z",
+ "at": "2026-12-31T03:27:57.418Z",
  "count": {
-  "PASS": 57
+  "PASS": 62
  },
  "results": [
   {
@@ -86,7 +86,7 @@
   {
    "id": "DVX-01-03",
    "status": "PASS",
-   "seen": "set-up file by d1b=201 | list=200 | export list=200 | export full=403 | duplicates=200 | duplicate search=200 | suggest by name=200 | linkable=200 | dashboard stats=200 | dashboard badges=200 | overdue records=200 | calendar 2026-12=200 | calendar 2026-12=200 | card total = list total of t7a=1216/1216 | detail 403=403 | print 403=403 | word 403=403 | file download 403=403 | result history 403=403 | access GET walked 17 accounts, allow=t8a,d1a,d1b,dp,ql,ql2=as listed",
+   "seen": "set-up file by d1b=201 | list=200 | export list=200 | export full=403 | duplicates=200 | duplicate search=200 | suggest by name=200 | linkable=200 | dashboard stats=200 | dashboard badges=200 | overdue records=200 | calendar 2026-12=200 | calendar 2026-12=200 | card total = list total of t7a=967/967 | detail 403=403 | print 403=403 | word 403=403 | file download 403=403 | result history 403=403 | access GET walked 17 accounts, allow=t8a,d1a,d1b,dp,ql,ql2=as listed",
    "checks": [
     {
      "what": "set-up file by d1b",
@@ -156,7 +156,7 @@
     {
      "what": "card total = list total of t7a",
      "ok": true,
-     "seen": "1216/1216"
+     "seen": "967/967"
     },
     {
      "what": "detail 403",
@@ -413,7 +413,7 @@
   {
    "id": "DVX-01-11",
    "status": "PASS",
-   "seen": "server side: merge and record move through the API; the record-move tool of step 4 is run by cli.cjs (not repeated here); set-up report by A=201 | merge=200 preview 200 | B sees 3=3 | old report still names A=Tổ thử A d7d6cccc | undo merge=200 | the 3 petitions are on A again=3",
+   "seen": "server side: merge and record move through the API; the record-move tool of step 4 is run by cli.cjs (not repeated here); set-up report by A=201 | merge=200 preview 200 | B sees 3=3 | old report still names A=Tổ thử A 916f6596 | undo merge=200 | the 3 petitions are on A again=3",
    "checks": [
     {
      "what": "set-up report by A",
@@ -433,7 +433,7 @@
     {
      "what": "old report still names A",
      "ok": true,
-     "seen": "Tổ thử A d7d6cccc"
+     "seen": "Tổ thử A 916f6596"
     },
     {
      "what": "undo merge",
@@ -522,7 +522,7 @@
   {
    "id": "DVX-02-01",
    "status": "PASS",
-   "seen": "server side; real clock (popup sentences and no-reload are screen checks); empty history first=200 | two saves 201=201 201 | 2 entries, newest first, line break kept=2 | entry has time, person, unit=Tổ công tác Số 7 | list column = latest and its time=2026-12-30T20:33:45.452Z",
+   "seen": "server side; real clock (popup sentences and no-reload are screen checks); empty history first=200 | two saves 201=201 201 | 2 entries, newest first, line break kept=2 | entry has time, person, unit=Tổ công tác Số 7 | list column = latest and its time=2026-12-31T02:32:07.565Z",
    "checks": [
     {
      "what": "empty history first",
@@ -547,7 +547,7 @@
     {
      "what": "list column = latest and its time",
      "ok": true,
-     "seen": "2026-12-30T20:33:45.452Z"
+     "seen": "2026-12-31T02:32:07.565Z"
     }
    ]
   },
@@ -703,7 +703,7 @@
   {
    "id": "DVX-02-07",
    "status": "PASS",
-   "seen": "1 LEGACY entry without time=1 LEGACY | list time empty=null | every petition with a result has its entry, nothing cut=legacy 11634, missing 0, different 0",
+   "seen": "1 LEGACY entry without time=1 LEGACY | list time empty=null | every petition with a result has its entry, nothing cut=legacy 11581, missing 0, different 0",
    "checks": [
     {
      "what": "1 LEGACY entry without time",
@@ -718,7 +718,7 @@
     {
      "what": "every petition with a result has its entry, nothing cut",
      "ok": true,
-     "seen": "legacy 11634, missing 0, different 0"
+     "seen": "legacy 11581, missing 0, different 0"
     }
    ]
   },
@@ -821,12 +821,12 @@
   {
    "id": "DVX-02-11",
    "status": "PASS",
-   "seen": "server side; p95 of 20 calls <= 1000 ms=7 ms | first page 20 rows=20 | 200 entries, no repeat, none missing=200 in 10 pages",
+   "seen": "server side; p95 of 20 calls <= 1000 ms=9 ms | first page 20 rows=20 | 200 entries, no repeat, none missing=200 in 10 pages",
    "checks": [
     {
      "what": "p95 of 20 calls <= 1000 ms",
      "ok": true,
-     "seen": "7 ms"
+     "seen": "9 ms"
     },
     {
      "what": "first page 20 rows",
@@ -1127,12 +1127,12 @@
   {
    "id": "DVX-04-06",
    "status": "PASS",
-   "seen": "server side; cleared: back to the starting count=848 -> 34685 -> 848 | no grant row left=0",
+   "seen": "server side; cleared: back to the starting count=848 -> 34249 -> 848 | no grant row left=0",
    "checks": [
     {
      "what": "cleared: back to the starting count",
      "ok": true,
-     "seen": "848 -> 34685 -> 848"
+     "seen": "848 -> 34249 -> 848"
     },
     {
      "what": "no grant row left",
@@ -1367,12 +1367,12 @@
   {
    "id": "DVX-06-06",
    "status": "PASS",
-   "seen": "server side; first saves, second 409=200 409 WARD_ASSIGNMENT_CHANGED [{\"updatedAt\":\"2026-12-30T20:35:29.685Z\"}] | first value stays",
+   "seen": "server side; first saves, second 409=200 409 WARD_ASSIGNMENT_CHANGED [{\"updatedAt\":\"2026-12-31T02:33:54.787Z\"}] | first value stays",
    "checks": [
     {
      "what": "first saves, second 409",
      "ok": true,
-     "seen": "200 409 WARD_ASSIGNMENT_CHANGED [{\"updatedAt\":\"2026-12-30T20:35:29.685Z\"}]"
+     "seen": "200 409 WARD_ASSIGNMENT_CHANGED [{\"updatedAt\":\"2026-12-31T02:33:54.787Z\"}]"
     },
     {
      "what": "first value stays",
@@ -1475,12 +1475,12 @@
   {
    "id": "DVX-08-02",
    "status": "PASS",
-   "seen": "list total = database=51737/51737 (with a received date 51737) | ql edits D-T7=200 | ql edits D-TRONG=200",
+   "seen": "list total = database=51275/51275 (with a received date 51275) | ql edits D-T7=200 | ql edits D-TRONG=200",
    "checks": [
     {
      "what": "list total = database",
      "ok": true,
-     "seen": "51737/51737 (with a received date 51737)"
+     "seen": "51275/51275 (with a received date 51275)"
     },
     {
      "what": "ql edits D-T7",
@@ -1653,6 +1653,187 @@
      "what": "d1b downloads (identical) and deletes the other person’s",
      "ok": true,
      "seen": "200/200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-01",
+   "status": "PASS",
+   "seen": "server side (opening the petition from the bell is a screen check); one notice at the unit=1 | edit of another field saved=200 | still one notice after that edit=1 | names no sender and no content=Đơn vị bạn được giao xử lý đơn thư Đơn thư 27-795 vừa được giao cho đơn vị bạn | nothing to the person who assigned it=0",
+   "checks": [
+    {
+     "what": "one notice at the unit",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "edit of another field saved",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "still one notice after that edit",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "names no sender and no content",
+     "ok": true,
+     "seen": "Đơn vị bạn được giao xử lý đơn thư Đơn thư 27-795 vừa được giao cho đơn vị bạn"
+    },
+    {
+     "what": "nothing to the person who assigned it",
+     "ok": true,
+     "seen": "0"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-02",
+   "status": "PASS",
+   "seen": "report saved=201 | sender side has 1 notice=1 | it does not carry the content=checked | nothing new at the one who reported=1 | administrator turns it off=200 | second report saved | no new notice when off=1 | switch put back=200",
+   "checks": [
+    {
+     "what": "report saved",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "sender side has 1 notice",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "it does not carry the content",
+     "ok": true,
+     "seen": "checked"
+    },
+    {
+     "what": "nothing new at the one who reported",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "administrator turns it off",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "second report saved",
+     "ok": true
+    },
+    {
+     "what": "no new notice when off",
+     "ok": true,
+     "seen": "1"
+    },
+    {
+     "what": "switch put back",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-03",
+   "status": "PASS",
+   "seen": "the two filters add up to the list=4+1/5 | the reported one moved=3+2/5 | they still add up | home tile = its list=889/889",
+   "checks": [
+    {
+     "what": "the two filters add up to the list",
+     "ok": true,
+     "seen": "4+1/5"
+    },
+    {
+     "what": "the reported one moved",
+     "ok": true,
+     "seen": "3+2/5"
+    },
+    {
+     "what": "they still add up",
+     "ok": true
+    },
+    {
+     "what": "home tile = its list",
+     "ok": true,
+     "seen": "889/889"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-04",
+   "status": "PASS",
+   "seen": "unit saves a draft for a ward=201 | its author opens it=200 | a colleague does not=404 | submitted=200 | after that the author no longer sees it=404 | PC02 sees it=200",
+   "checks": [
+    {
+     "what": "unit saves a draft for a ward",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "its author opens it",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "a colleague does not",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "submitted",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "after that the author no longer sees it",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "PC02 sees it",
+     "ok": true,
+     "seen": "200"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-05",
+   "status": "PASS",
+   "seen": "d1b is given the reach the template of Tổ 2 carries on production, and gets its own rights back at the end; reach given | opens an old petition of Tổ 7=200 | edits it=200 | refused the one no unit holds=403 | t1a refused=403 | t8a refused=403 | rights put back",
+   "checks": [
+    {
+     "what": "reach given",
+     "ok": true
+    },
+    {
+     "what": "opens an old petition of Tổ 7",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "edits it",
+     "ok": true,
+     "seen": "200"
+    },
+    {
+     "what": "refused the one no unit holds",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "t1a refused",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "t8a refused",
+     "ok": true,
+     "seen": "403"
+    },
+    {
+     "what": "rights put back",
+     "ok": true
     }
    ]
   }

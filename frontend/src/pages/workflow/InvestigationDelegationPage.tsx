@@ -304,7 +304,7 @@ export default function InvestigationDelegationPage() {
         i + 1, d.delegationNumber, d.delegationDate, d.receivingUnit,
         d.statusLabel, d.content, d.createdBy,
       ]);
-      downloadCsv(rows, headers, `UyThacDieuTra_${new Date().toISOString().slice(0, 10)}.csv`);
+      downloadCsv(rows, headers, `UyThacDieuTra_${today()}.csv`);
     } catch {
       alert('Xuất Excel thất bại. Vui lòng thử lại.');
     } finally {

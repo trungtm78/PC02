@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import { UnauthorizedException, ExecutionContext } from '@nestjs/common';
 import { ChangePasswordPendingGuard } from './change-password-pending.guard';
 
@@ -58,7 +59,7 @@ describe('ChangePasswordPendingGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/Invalid token type/);
+    ).rejects.toThrow(AUTH_MESSAGE.STEP_EXPIRED);
   });
 
   it('rejects when user not found or inactive', async () => {
@@ -72,7 +73,7 @@ describe('ChangePasswordPendingGuard', () => {
     mockPrisma.user.findUnique.mockResolvedValue(null);
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/User not found/);
+    ).rejects.toThrow(AUTH_MESSAGE.ACCOUNT_OFF);
   });
 
   // H1: state-derived single-use — token is rejected if mustChangePassword
@@ -166,7 +167,7 @@ describe('ChangePasswordPendingGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/superseded|invalidated|newer token/i);
+    ).rejects.toThrow(AUTH_MESSAGE.PASSWORD_REPLACED);
   });
 
   it('treats a payload missing tokenVersion (legacy/buggy issuer) as 0 and rejects when user.tokenVersion > 0', async () => {
@@ -186,6 +187,6 @@ describe('ChangePasswordPendingGuard', () => {
     });
     await expect(
       guard.canActivate(makeCtx({ authorization: 'Bearer x' })),
-    ).rejects.toThrow(/superseded|invalidated|newer token/i);
+    ).rejects.toThrow(AUTH_MESSAGE.PASSWORD_REPLACED);
   });
 });

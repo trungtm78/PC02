@@ -14,6 +14,8 @@ describe('AuditService', () => {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+      team: { findMany: jest.fn().mockResolvedValue([]) },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -100,7 +102,9 @@ describe('AuditService', () => {
     it('orderBy createdAt DESC (newest first, fix v0.28 bug)', async () => {
       await service.findAll({});
       expect(mockPrisma.auditLog.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ orderBy: { createdAt: 'desc' } }),
+        expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
       );
     });
 
@@ -205,6 +209,16 @@ describe('AuditService', () => {
         );
       });
 
+      it('the words of an action find its code, with or without accents (BH-29)', async () => {
+        await service.findAll({ search: 'quyền dữ liệu' });
+        await service.findAll({ tk: ['thaoTac~quyen du lieu'] });
+        for (const [args] of mockPrisma.auditLog.findMany.mock.calls) {
+          const and = JSON.stringify(args.where.AND);
+          expect(and).toMatch(/"action":\{"in":\[[^\]]*"USER_DATA_ACCESS_SAVED"/);
+          expect(and).not.toContain('"CASE_CREATED"');
+        }
+      });
+
       it('thẻ không đè lọc action/ngày có sẵn', async () => {
         const dateFrom = new Date('2026-05-01');
         await service.findAll({
@@ -224,6 +238,37 @@ describe('AuditService', () => {
         );
       });
     });
+  });
+
+  it('puts the names of people and units beside their ids (BH-29)', async () => {
+    mockPrisma.auditLog.findMany.mockResolvedValue([
+      {
+        id: 'log-1',
+        action: 'USER_DATA_ACCESS_SAVED',
+        subject: 'User',
+        subjectId: 'user-7',
+        metadata: { before: { view: [] }, after: { view: ['team_doi1'] } },
+      },
+      {
+        id: 'log-2',
+        action: 'BACKUP_RUN_STARTED',
+        subject: null,
+        subjectId: null,
+        metadata: { kind: 'NIGHTLY RUN' },
+      },
+    ]);
+    mockPrisma.user.findMany.mockResolvedValue([
+      { id: 'user-7', lastName: 'Trần Văn', firstName: 'Mẫu', username: 'm' },
+    ]);
+    mockPrisma.team.findMany.mockResolvedValue([
+      { id: 'team_doi1', name: 'Đội 1' },
+    ]);
+    const { data } = await service.findAll({});
+    expect(data[0]).toMatchObject({
+      subjectName: 'Trần Văn Mẫu',
+      names: { 'user-7': 'Trần Văn Mẫu', team_doi1: 'Đội 1' },
+    });
+    expect(data[1]).toMatchObject({ subjectName: null, names: {} });
   });
 
   // ───────────────────────────────────────────────

@@ -16,6 +16,7 @@
  *
  * KHÔNG thay thế production ComprehensiveListPage — feature-flag swap ở PR3.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { BE_RONG_COT_THAO_TAC } from '@/components/shared/ListPageShell/cotThaoTac';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -602,7 +603,7 @@ export function ComprehensiveListPageShell() {
               name: r.name,
             }}
             ctx={actionCtx}
-            tieuDe={r.caseNumber ?? r.name}
+            tieuDe={formatHoSoCode(r.caseNumber) || r.name}
           />
         ),
       },
@@ -623,7 +624,7 @@ export function ComprehensiveListPageShell() {
         timKiem: ['stt', 'sttCu'],
         width: '8rem',
         optional: 'show',
-        render: (r) => <span className="font-mono text-xs text-slate-700">{r.caseNumber}</span>,
+        render: (r) => <span className="font-mono text-xs text-slate-700">{formatHoSoCode(r.caseNumber)}</span>,
       },
       {
         key: 'name',
@@ -825,6 +826,12 @@ export function ComprehensiveListPageShell() {
           hasUnappliedChanges={listFilters.hasUnappliedChanges}
         />
       </ListPageShell.Toolbar>
+      {typeFilter == null && tableState === 'ready' && totalChipCount != null && totalChipCount > totalCount && (
+        <p role="status" data-testid="comprehensive-capped" className="px-6 py-2 text-sm text-amber-800 bg-amber-50 border-b border-amber-200">
+          Đang hiện {totalCount.toLocaleString('vi-VN')} hồ sơ mới nhất (tối đa {MERGE_PREVIEW_PER_ENTITY} hồ sơ mỗi loại)
+          trong tổng số {totalChipCount.toLocaleString('vi-VN')}. Chọn Vụ án, Vụ việc hoặc Đơn thư ở trên để xem đủ.
+        </p>
+      )}
       <ListPageShell.Table<UnifiedRow>
         state={tableState}
         fixedLayout

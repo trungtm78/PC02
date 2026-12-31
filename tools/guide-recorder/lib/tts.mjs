@@ -7,7 +7,7 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { TTS, FFMPEG } from '../guide.config.mjs';
+import { TTS, FFMPEG, WORK_DIR } from '../guide.config.mjs';
 
 /** Đo duration (giây) của file audio bằng ffmpeg (parse stderr). */
 export function probeDuration(file) {
@@ -40,13 +40,40 @@ async function newClient() {
   return tts;
 }
 
+/**
+ * Second way to the SAME Microsoft Edge neural voices: the Python package `edge-tts` (`python -m edge_tts`).
+ * Used when msedge-tts is refused by the service (it answers 403 when the package's client token is out of date).
+ * Returns the mp3 path, or null when Python or the package is not there or the call fails.
+ */
+function synthWithPython(text, segDir) {
+  try {
+    fs.mkdirSync(segDir, { recursive: true });
+    const textFile = path.join(segDir, 'text.txt');
+    const out = path.join(segDir, 'audio.mp3');
+    fs.writeFileSync(textFile, text, 'utf-8');
+    const signed = (v, unit) => (/^[+-]/.test(v) ? v : `+${v}`).replace(/%$/, unit === 'Hz' ? 'Hz' : '%');
+    const args = ['-m', 'edge_tts', '--voice', TTS.voice, '--file', textFile, '--write-media', out];
+    if (TTS.rate) args.push(`--rate=${signed(TTS.rate, '%')}`);
+    if (TTS.pitch && !/^[+-]?0/.test(TTS.pitch)) args.push(`--pitch=${signed(TTS.pitch, 'Hz')}`);
+    // A copy of the package kept beside the recorder wins over the one of the machine (an old one is refused, 403):
+    //   python -m pip install --target tools/guide-recorder/.work/pydeps "edge-tts>=7.3.1"
+    const own = process.env.GUIDE_EDGE_TTS_PATH || path.join(WORK_DIR, 'pydeps');
+    const env = { ...process.env, PYTHONUTF8: '1' };
+    if (fs.existsSync(own)) env.PYTHONPATH = [own, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+    execFileSync(process.env.GUIDE_PYTHON || 'python', args, { stdio: ['ignore', 'ignore', 'pipe'], timeout: 60000, env });
+    return fs.existsSync(out) && fs.statSync(out).size > 0 ? out : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
 export async function synthSentences(sentences, outDir, maxRetry = 3) {
   fs.mkdirSync(outDir, { recursive: true });
   let tts = null;
   try {
     tts = await newClient();
   } catch (e) {
-    console.warn(`[tts] Không khởi tạo được Edge TTS (${e.message}) — dùng duration ước lượng, clip sẽ KHÔNG có tiếng.`);
+    console.warn(`[tts] Không khởi tạo được Edge TTS qua msedge-tts (${e.message}) — thử qua python -m edge_tts.`);
     tts = null;
   }
 
@@ -59,7 +86,16 @@ export async function synthSentences(sentences, outDir, maxRetry = 3) {
     const text = sentences[i];
     // toFile() coi tham số là THƯ MỤC và ghi ra <dir>/audio.mp3 — phải tạo dir trước.
     if (!tts) {
-      results.push({ file: null, dur: estimateDuration(text), tts: false });
+      let viaPython = null;
+      for (let attempt = 1; attempt <= maxRetry && !viaPython; attempt++) {
+        viaPython = synthWithPython(text, path.join(outDir, `seg_${String(i).padStart(3, '0')}_py${attempt}`));
+        if (!viaPython && attempt < maxRetry) await sleep(800 * attempt);
+      }
+      if (viaPython) results.push({ file: viaPython, dur: probeDuration(viaPython) ?? estimateDuration(text), tts: true });
+      else {
+        if (i === 0) console.warn('[tts] python -m edge_tts cũng không dùng được — dùng duration ước lượng, clip sẽ KHÔNG có tiếng.');
+        results.push({ file: null, dur: estimateDuration(text), tts: false });
+      }
       continue;
     }
     let ok = null;

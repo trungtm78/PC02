@@ -9,8 +9,9 @@
  */
 export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // ── User ──────────────────────────────────────────────────────────
-  firstName: 'Họ',
-  lastName: 'Tên',
+  // The columns follow the English order: `lastName` is the family name with the middle one, `firstName` the given name.
+  firstName: 'Tên',
+  lastName: 'Họ và tên đệm',
   fullName: 'Họ và tên',
   email: 'Email',
   phone: 'Số điện thoại',
@@ -23,6 +24,9 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   twoFaEnabled: 'Xác thực 2 lớp',
   mustChangePassword: 'Bắt buộc đổi mật khẩu',
   lastLoginAt: 'Lần đăng nhập gần nhất',
+  // Access to the data of other units
+  view: 'Đơn vị được xem',
+  update: 'Đơn vị được cập nhật',
 
   // ── Case ──────────────────────────────────────────────────────────
   status: 'Trạng thái',

@@ -1080,7 +1080,39 @@ describe('data access grants', () => {
     expect(silenced.keys).toContain('edit:Petition');
   });
 
-  it('of any other subject a grant extends what the person holds, as before', () => {
+  it.each([
+    ['read:SuspensionEntry', false],
+    ['edit:SuspensionEntry', false],
+    ['read:DiscontinuationEntry', false],
+    ['edit:DiscontinuationEntry', false],
+    ['read:WardAssignment', false],
+    ['review:WardAssignment', false],
+    ['read:Petition', true],
+    ['read:Incident', true],
+    ['read:Case', true],
+  ])(
+    '%s: a grant applies to petitions, incidents and cases only (G-07): %s',
+    (permission, applies) => {
+      const everybody = template('t', { [permission]: 'TEAM' });
+      const cfg = config(
+        [
+          { teamId: 'A', memberTemplateId: 't' },
+          { teamId: 'G', memberTemplateId: 't' },
+        ],
+        [everybody],
+      );
+      const scope = partial(
+        grantee({ dataGrants: [to('G', 'WRITE')] }),
+        cfg,
+        permission,
+        'write',
+      );
+      expect(scope.exactTeamIds.includes('G')).toBe(applies);
+      expect(scope.tree).toBeNull();
+    },
+  );
+
+  it('of what hangs off a record a grant extends what the person holds, as before', () => {
     const cfg = config(
       [{ teamId: 'A', memberTemplateId: 't' }],
       [template('t', { 'read:Document': 'OWN' })],
@@ -1224,9 +1256,15 @@ describe("the shape today's filters take", () => {
         }),
       ],
     );
-    const root = org([{ id: 'R', parentId: null }, { id: 'A', parentId: 'R' }], {
-      A: ['u1'],
-    });
+    const root = org(
+      [
+        { id: 'R', parentId: null },
+        { id: 'A', parentId: 'R' },
+      ],
+      {
+        A: ['u1'],
+      },
+    );
     const memberships = [{ teamId: 'A', isLeader: false }];
     const e = compile(root, cfg, user({ memberships }), NOW);
     const read = recordScope(root, e, 'read:Petition', 'read');

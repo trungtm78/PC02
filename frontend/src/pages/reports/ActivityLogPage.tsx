@@ -1,12 +1,13 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
 import { LoadErrorBanner } from "@/components/shared/LoadErrorBanner";
 import { soLieuHienThi } from "@/lib/soLieuHienThi";
-import { auditLogToEntry, formatAuditValue, type ActionType, type LogEntry, type ObjectType } from "./activity-log-entry";
+import { auditLogToEntry, formatAuditValue, type ActionType, type LogEntry } from "./activity-log-entry";
 import { getFieldLabel } from "@/shared/enums/audit-field-labels";
-import { today, toDateInput, formatVNDateTime } from "../../lib/dates";
-import { OTimKiemThe, DanhSachThe, useTheTimKiem } from "@/components/shared/ListPageShell";
+import { getAuditActionLabel, getAuditSubjectLabel } from "@/shared/enums/audit-action-labels";
+import { today, formatVNDateTime } from "../../lib/dates";
+import { ListPageShell, OTimKiemThe, DanhSachThe, useListPageUrlState, useTheTimKiem } from "@/components/shared/ListPageShell";
 import { useFeatureBatMacDinh } from "@/lib/features/useFeature";
 import { TIM_KIEM_NHAT_KY } from "@/shared/tim-kiem/generated";
 
@@ -36,43 +37,55 @@ import {
   Info,
 } from "lucide-react";
 
-const OBJECT_TYPE_LABELS: Record<ObjectType, string> = {
-  complaint: "Khiếu nại",
-  denunciation: "Tố cáo",
-  case: "Vụ án",
-  document: "Tài liệu",
-  user: "Người dùng",
-  suspensionEntry: "Sổ tạm đình chỉ",
-  discontinuationEntry: "Sổ đình chỉ",
-  stayImport: "Lượt nhập sổ",
-};
+/** Rows on one page. */
+const PAGE_SIZE = 50;
+const NO_FILTERS: FilterData = { quickSearch: "", fromDate: "", toDate: "", user: "", action: "", subject: "" };
+
+/** What the server answered, and to which question: an answer to another question means the list is still loading. */
+interface Answer {
+  asked: string;
+  rows: LogEntry[];
+  total: number;
+  error: string;
+}
+
+/** The codes of a filter with their words, in the order of the words. */
+const choices = (codes: readonly string[], label: (code: string) => string) =>
+  codes.map((code) => ({ code, label: label(code) })).sort((x, y) => x.label.localeCompare(y.label, "vi"));
 
 interface FilterData {
   quickSearch: string;
   fromDate: string;
   toDate: string;
   user: string;
-  actionType: string;
-  objectType: string;
+  /** Code of the action, as the server stores it. */
+  action: string;
+  /** Code of the kind of object. */
+  subject: string;
 }
 
 export default function ActivityLogPage() {
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [showDetailDrawer, setShowDetailDrawer] = useState(false);
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
-  const [allData, setAllData] = useState<LogEntry[]>([]);
-  const [loadError, setLoadError] = useState("");
-  const [page] = useState(1);
-  const PAGE_SIZE = 50;
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [todayCount, setTodayCount] = useState<number | null>(null);
+  const [actionCodes, setActionCodes] = useState<string[]>([]);
+  const [subjectCodes, setSubjectCodes] = useState<string[]>([]);
+  /** Counts the presses of "Làm mới": the same question, asked again. */
+  const [round, setRound] = useState(0);
+  const [filters, setFilters] = useState<FilterData>(NO_FILTERS);
+  /** The name being typed; it becomes a filter with Enter or on leaving the box. */
+  const [typedUser, setTypedUser] = useState("");
 
-  const [filters, setFilters] = useState<FilterData>({
-    quickSearch: "",
-    fromDate: "",
-    toDate: "",
-    user: "",
-    actionType: "",
-    objectType: "",
-  });
+  // The page lives in the address (`activityLog_page`); a new search tag drops it, and so does every filter below.
+  const { getNumberParam, setParam } = useListPageUrlState("activityLog");
+  const page = Math.max(1, getNumberParam("page", 1));
+  const goToPage = useCallback((n: number) => setParam("page", n > 1 ? String(n) : null), [setParam]);
+  const changeFilters = (change: Partial<FilterData>) => {
+    setFilters((prev) => ({ ...prev, ...change }));
+    goToPage(1);
+  };
 
   // Ô tìm dạng thẻ — tìm ở MÁY CHỦ (bỏ dấu, chọn cột; "*" ra cả tên người thực hiện). Thẻ trên URL
   // `activityLog_tk`. Cờ tắt → ô chữ cũ.
@@ -86,72 +99,94 @@ export default function ActivityLogPage() {
   // Khoá theo GIÁ TRỊ: `tkGui` đổi tham chiếu mỗi lần URL đổi.
   const tkKey = JSON.stringify(timKiem.tkGui);
 
-  /** Tham số tìm chung cho danh sách và xuất CSV — xuất phải áp đúng thứ màn đang lọc. */
-  const ganThamSoTim = useCallback(
-    (params: URLSearchParams) => {
-      if (theBat) {
-        for (const t of JSON.parse(tkKey) as string[]) params.append("tk", t);
-      } else if (filters.quickSearch) {
-        params.set("search", filters.quickSearch);
-      }
-    },
-    [theBat, tkKey, filters.quickSearch],
-  );
-
-  const fetchLogs = useCallback(() => {
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE),
-      offset: String((page - 1) * PAGE_SIZE),
-    });
-    // v0.29: backend uses dateFrom/dateTo (ISO 8601) — fix mismatch with v0.28
+  /** The filters, the same for the list and for the exported file. */
+  const filterParams = useMemo(() => {
+    const params = new URLSearchParams();
     if (filters.fromDate) params.set("dateFrom", filters.fromDate);
     if (filters.toDate) params.set("dateTo", filters.toDate);
-    if (filters.actionType) params.set("action", filters.actionType.toUpperCase());
-    // Tìm ở máy chủ: thẻ (cờ bật) hoặc `search` cũ.
-    ganThamSoTim(params);
-    // State is set only once the server has answered: nothing is set while the effect below runs.
-    return api
-      .get(`/audit-logs?${params}`)
+    if (filters.action) params.set("action", filters.action);
+    if (filters.subject) params.set("subject", filters.subject);
+    if (theBat) for (const t of JSON.parse(tkKey) as string[]) params.append("tk", t);
+    else if (filters.quickSearch) params.set("search", filters.quickSearch);
+    if (filters.user) params.append("tk", `nguoiThucHien~${filters.user}`);
+    return params.toString();
+  }, [theBat, tkKey, filters]);
+
+  // The figures and the choices that do not depend on the filters. One that fails leaves "—", or a list to type in.
+  useEffect(() => {
+    let current = true;
+    const day = today();
+    api
+      .get(`/audit-logs?limit=1&dateFrom=${day}&dateTo=${day}`)
       .then((res) => {
-        setLoadError("");
+        if (current) setTodayCount(typeof res.data?.total === "number" ? res.data.total : null);
+      })
+      .catch(() => {
+        if (current) setTodayCount(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [round]);
+  useEffect(() => {
+    let current = true;
+    const load = (path: string, set: (codes: string[]) => void) =>
+      api
+        .get(path)
+        .then((res) => {
+          if (current && Array.isArray(res.data)) set(res.data);
+        })
+        .catch(() => undefined);
+    void load("/audit-logs/actions", setActionCodes);
+    void load("/audit-logs/subjects", setSubjectCodes);
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  const question = `limit=${PAGE_SIZE}&offset=${(page - 1) * PAGE_SIZE}${filterParams ? `&${filterParams}` : ""}`;
+  const asked = `${round}|${question}`;
+  useEffect(() => {
+    let current = true;
+    api
+      .get(`/audit-logs?${question}`)
+      .then((res) => {
+        if (!current) return;
         const data = res.data.data ?? res.data ?? [];
-        setAllData(Array.isArray(data) ? data.map(auditLogToEntry) : []);
+        const rows = Array.isArray(data) ? data.map(auditLogToEntry) : [];
+        const total = typeof res.data.total === "number" ? res.data.total : rows.length;
+        // The address asks for a page that is no longer there: the last one instead.
+        if (rows.length === 0 && total > 0 && page > 1) goToPage(Math.ceil(total / PAGE_SIZE));
+        else setAnswer({ asked, rows, total, error: "" });
       })
       .catch((e: unknown) => {
+        if (!current) return;
         // KHÔNG biến "không hỏi được máy chủ" thành "không có gì cả": mảng rỗng làm mọi thẻ thống
         // kê ra số 0, và số 0 đọc như một câu trả lời. Giữ lỗi lại để giao diện nói ra.
-        setAllData([]);
-        setLoadError(extractApiError(e, "Không tải được dữ liệu. Vui lòng thử lại.").messages.join(", "));
+        const error = extractApiError(e, "Không tải được dữ liệu. Vui lòng thử lại.").messages.join(", ");
+        setAnswer({ asked, rows: [], total: 0, error });
       });
-  }, [page, filters.fromDate, filters.toDate, filters.actionType, ganThamSoTim]);
+    return () => {
+      current = false;
+    };
+  }, [asked, question, page, goToPage]);
 
-  useEffect(() => {
-    void fetchLogs();
-  }, [fetchLogs]);
+  const loading = answer?.asked !== asked;
+  const loadError = loading ? "" : (answer?.error ?? "");
+  const rows = answer?.rows ?? [];
+  const total = answer?.total ?? 0;
+  /** No figure to show: nothing answered yet, or the question failed. */
+  const unknown = answer === null || !!answer.error;
 
-  // Lọc trên trang đã tải chỉ còn cho hai ô chọn nâng cao (người/loại đối tượng). Ô tìm KHÔNG lọc lại
-  // ở đây: máy chủ đã tìm (bỏ dấu, gồm tên người) — lọc lại theo chữ có dấu từng giấu đúng dòng máy
-  // chủ trả về (gõ "nguyen" không ra "Nguyễn").
-  const filteredData = allData.filter((log) => {
-    if (filters.user && log.user !== filters.user) return false;
-    if (filters.objectType && log.objectType !== filters.objectType) return false;
-    return true;
-  });
-
-  // Số 7 ở đây từng là hằng số viết thẳng trong JSX — nó không đổi dù dữ liệu có gì.
-  // Đếm từ chính các bản ghi đang hiện thì con số mới nói đúng thứ nó xưng.
-  const soLoaiThaoTac = new Set(filteredData.map((r) => r.actionType)).size;
+  // Đếm từ chính các bản ghi đang hiện (một trang), và nhãn nói đúng như vậy.
+  const soLoaiThaoTac = new Set(rows.map((r) => r.actionLabel)).size;
+  const soNguoi = new Set(rows.map((r) => r.user)).size;
 
   const handleResetFilters = () => {
     timKiem.xoaHet();
-    setFilters({
-      quickSearch: "",
-      fromDate: "",
-      toDate: "",
-      user: "",
-      actionType: "",
-      objectType: "",
-    });
+    setTypedUser("");
+    changeFilters(NO_FILTERS);
+    setRound((n) => n + 1);
   };
 
   const handleViewDetail = (log: LogEntry) => {
@@ -164,26 +199,20 @@ export default function ActivityLogPage() {
     // backend đã sanitize formula injection (=/+/-/@/tab/CR), apply same filters,
     // cap 10k rows, audit-of-export, streaming. KHÔNG client-side generate (bypass sanitize).
     try {
-      const params = new URLSearchParams();
-      if (filters.fromDate) params.set('dateFrom', filters.fromDate);
-      if (filters.toDate) params.set('dateTo', filters.toDate);
-      if (filters.actionType) params.set('action', filters.actionType.toUpperCase());
-      ganThamSoTim(params);
-
-      const res = await api.get(`/audit-logs/export.csv?${params}`, {
+      const res = await api.get(`/audit-logs/export.csv?${filterParams}`, {
         responseType: 'blob',
       });
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `NhatKy_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `NhatKy_${today()}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch {
-      alert('Không thể xuất audit log. Vui lòng thử lại.');
+      alert('Không xuất được nhật ký. Vui lòng thử lại.');
     }
   };
 
@@ -219,16 +248,14 @@ export default function ActivityLogPage() {
     );
   };
 
-  const getObjectTypeBadge = (objectType: ObjectType) => {
+  const getObjectTypeBadge = (objectType: string) => {
+    if (!objectType) return null;
     return (
       <span className="inline-flex items-center px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs">
-        {OBJECT_TYPE_LABELS[objectType]}
+        {objectType}
       </span>
     );
   };
-
-  // Unique users for filter (client-side from loaded data)
-  const uniqueUsers = Array.from(new Set(allData.map((log) => log.user)));
 
   return (
     <div className="p-6 space-y-6">
@@ -248,7 +275,7 @@ export default function ActivityLogPage() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-slate-600 mb-1">Tổng bản ghi</p>
-              <p className="text-3xl font-bold text-slate-800">{soLieuHienThi(filteredData.length, !!loadError)}</p>
+              <p className="text-3xl font-bold text-slate-800">{soLieuHienThi(total, unknown)}</p>
             </div>
             <div className="w-12 h-12 bg-slate-100 rounded-lg flex items-center justify-center">
               <Activity className="w-6 h-6 text-slate-600" />
@@ -261,10 +288,7 @@ export default function ActivityLogPage() {
             <div>
               <p className="text-sm text-slate-600 mb-1">Hôm nay</p>
               <p className="text-3xl font-bold text-blue-600">
-                {soLieuHienThi(
-                  allData.filter((log) => toDateInput(log.timestamp) === today()).length,
-                  !!loadError,
-                )}
+                {soLieuHienThi(todayCount, unknown)}
               </p>
             </div>
             <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
@@ -276,8 +300,8 @@ export default function ActivityLogPage() {
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-slate-600 mb-1">Người dùng</p>
-              <p className="text-3xl font-bold text-slate-800">{soLieuHienThi(uniqueUsers.length, !!loadError)}</p>
+              <p className="text-sm text-slate-600 mb-1">Người thực hiện (trang này)</p>
+              <p className="text-3xl font-bold text-slate-800">{soLieuHienThi(soNguoi, unknown)}</p>
             </div>
             <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
               <User className="w-6 h-6 text-green-600" />
@@ -288,8 +312,8 @@ export default function ActivityLogPage() {
         <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-5">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-slate-600 mb-1">Loại thao tác</p>
-              <p className="text-3xl font-bold text-slate-800">{soLieuHienThi(soLoaiThaoTac, !!loadError)}</p>
+              <p className="text-sm text-slate-600 mb-1">Loại thao tác (trang này)</p>
+              <p className="text-3xl font-bold text-slate-800">{soLieuHienThi(soLoaiThaoTac, unknown)}</p>
             </div>
             <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
               <FileText className="w-6 h-6 text-purple-600" />
@@ -300,8 +324,15 @@ export default function ActivityLogPage() {
 
       {/* Thanh hành động */}
       <div className="flex items-center justify-between gap-3">
-        <div className="text-sm text-slate-600">
-          Hiển thị <span className="font-medium text-slate-800">{filteredData.length}</span> bản ghi
+        <div className="text-sm text-slate-600" role="status" data-testid="activity-log-count">
+          {loading ? (
+            "Đang tải nhật ký..."
+          ) : unknown ? null : (
+            <>
+              Hiển thị <span className="font-medium text-slate-800">{rows.length}</span> trên{" "}
+              <span className="font-medium text-slate-800">{total.toLocaleString("vi-VN")}</span> bản ghi
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
@@ -360,7 +391,7 @@ export default function ActivityLogPage() {
             <input
               type="text"
               value={filters.quickSearch}
-              onChange={(e) => setFilters({ ...filters, quickSearch: e.target.value })}
+              onChange={(e) => changeFilters({ quickSearch: e.target.value })}
               placeholder="Tìm kiếm theo người thực hiện, đối tượng, mô tả..."
               className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
@@ -379,7 +410,7 @@ export default function ActivityLogPage() {
                   <input
                     type="date"
                     value={filters.fromDate}
-                    onChange={(e) => setFilters({ ...filters, fromDate: e.target.value })}
+                    onChange={(e) => changeFilters({ fromDate: e.target.value })}
                     className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -393,7 +424,7 @@ export default function ActivityLogPage() {
                   <input
                     type="date"
                     value={filters.toDate}
-                    onChange={(e) => setFilters({ ...filters, toDate: e.target.value })}
+                    onChange={(e) => changeFilters({ toDate: e.target.value })}
                     className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -406,39 +437,38 @@ export default function ActivityLogPage() {
                 </label>
                 <div className="relative">
                   <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <select
-                    value={filters.user}
-                    onChange={(e) => setFilters({ ...filters, user: e.target.value })}
-                    className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                  >
-                    <option value="">Tất cả</option>
-                    {uniqueUsers.map((user) => (
-                      <option key={user} value={user}>
-                        {user}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="text"
+                    aria-label="Người thực hiện"
+                    placeholder="Gõ tên rồi Enter"
+                    value={typedUser}
+                    onChange={(e) => setTypedUser(e.target.value)}
+                    onBlur={() => typedUser.trim() !== filters.user && changeFilters({ user: typedUser.trim() })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") changeFilters({ user: typedUser.trim() });
+                    }}
+                    className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
                 </div>
               </div>
 
               {/* Loại thao tác */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-2">
-                  Loại thao tác
+                  Thao tác
                 </label>
                 <select
-                  value={filters.actionType}
-                  onChange={(e) => setFilters({ ...filters, actionType: e.target.value })}
+                  aria-label="Thao tác"
+                  value={filters.action}
+                  onChange={(e) => changeFilters({ action: e.target.value })}
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
                   <option value="">Tất cả</option>
-                  <option value="create">Tạo mới</option>
-                  <option value="update">Cập nhật</option>
-                  <option value="delete">Xóa</option>
-                  <option value="export">Xuất báo cáo</option>
-                  <option value="approve">Phê duyệt</option>
-                  <option value="transfer">Chuyển hồ sơ</option>
-                  <option value="view">Xem</option>
+                  {choices(actionCodes, getAuditActionLabel).map(({ code, label }) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -448,13 +478,14 @@ export default function ActivityLogPage() {
                   Đối tượng tác động
                 </label>
                 <select
-                  value={filters.objectType}
-                  onChange={(e) => setFilters({ ...filters, objectType: e.target.value })}
+                  aria-label="Loại đối tượng"
+                  value={filters.subject}
+                  onChange={(e) => changeFilters({ subject: e.target.value })}
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
                   <option value="">Tất cả</option>
-                  {Object.entries(OBJECT_TYPE_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
+                  {choices(subjectCodes, getAuditSubjectLabel).map(({ code, label }) => (
+                    <option key={code} value={code}>
                       {label}
                     </option>
                   ))}
@@ -494,8 +525,14 @@ export default function ActivityLogPage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
-              {filteredData.length === 0 ? (
+            <tbody className={`divide-y divide-slate-200 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+              {rows.length === 0 && loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-16 text-center text-slate-500">
+                    Đang tải nhật ký...
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-16 text-center">
                     <Activity className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -516,7 +553,7 @@ export default function ActivityLogPage() {
                   </td>
                 </tr>
               ) : (
-                filteredData.map((log) => (
+                rows.map((log) => (
                   <tr
                     key={log.id}
                     onClick={() => handleViewDetail(log)}
@@ -580,6 +617,14 @@ export default function ActivityLogPage() {
             </tbody>
           </table>
         </div>
+        <ListPageShell className="">
+          <ListPageShell.Pagination
+            page={page}
+            totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
+            totalCount={total}
+            onPageChange={goToPage}
+          />
+        </ListPageShell>
       </div>
 
       {/* Drawer chi tiết */}
@@ -631,9 +676,7 @@ export default function ActivityLogPage() {
                     <div className="flex-1">
                       <p className="text-xs text-slate-600">Người thực hiện</p>
                       <p className="text-sm font-medium text-slate-800">{selectedLog.user}</p>
-                      <p className="text-xs text-slate-500">
-                        {selectedLog.userRole} • ID: {selectedLog.userId}
-                      </p>
+                      {selectedLog.userRole && <p className="text-xs text-slate-500">{selectedLog.userRole}</p>}
                     </div>
                   </div>
 
@@ -652,7 +695,6 @@ export default function ActivityLogPage() {
                     <div className="flex-1">
                       <p className="text-xs text-slate-600">Đối tượng tác động</p>
                       <p className="text-sm font-bold text-blue-600 mt-1">{selectedLog.objectId}</p>
-                      <p className="text-xs text-slate-600 mt-0.5">{selectedLog.objectLabel}</p>
                       <div className="mt-1">{getObjectTypeBadge(selectedLog.objectType)}</div>
                     </div>
                   </div>

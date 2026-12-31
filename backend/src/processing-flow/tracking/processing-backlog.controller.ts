@@ -1,3 +1,4 @@
+import { homNayVN } from '../../common/utils/thoi-gian-vn.util';
 import { BadRequestException, Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -45,7 +46,7 @@ export class ProcessingBacklogController {
   async exportUnits(@Query() query: BacklogQueryDto, @CurrentUser() user: AuthenticatedUser, @Res() res: Response): Promise<void> {
     const { buffer, asOf } = await this.backlog.unitsWorkbook(gatewayUser(user), query);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename="ton-dong-theo-don-vi-${asOf.slice(0, 10)}.xlsx"`);
+    res.setHeader('Content-Disposition', `attachment; filename="ton-dong-theo-don-vi-${homNayVN(new Date(asOf))}.xlsx"`);
     res.send(buffer);
   }
 

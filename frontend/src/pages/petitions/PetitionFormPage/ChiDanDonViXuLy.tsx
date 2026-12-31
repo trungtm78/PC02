@@ -1,7 +1,8 @@
 import { HuongXuLyDon } from "@/shared/enums/generated";
 import { laHuongNoiBo } from "@/shared/enums/huong-xu-ly";
 import { petitionResults } from "@/locales/petitionResults.vi";
-import { findInternalUnit, type TeamChoice } from "@/features/petitions/internalUnit";
+import { petitionForm } from "@/locales/petitionForm.vi";
+import { findInternalUnit, unitsAfterChange, type StoredUnits, type TeamChoice } from "@/features/petitions/internalUnit";
 
 /**
  * Câu chỉ đường khi ô "Đơn vị xử lý" đang ở nguồn NỘI BỘ.
@@ -30,15 +31,19 @@ export function ChiDanDonViXuLy({
   huong,
   donVi = "",
   teams,
+  stored,
 }: {
   huong: HuongXuLyDon | "" | undefined;
   /** What the cell holds now. */
   donVi?: string;
   /** Every active team; `undefined` while they load or could not be loaded, and then no consequence is claimed. */
   teams?: readonly TeamChoice[];
+  /** The units of the saved petition: with them the cell also says who will no longer see it (BH-55). */
+  stored?: StoredUnits | null;
 }) {
   const chosen = donVi.trim();
   const unit = teams && chosen ? findInternalUnit(chosen, teams) : null;
+  const change = teams && stored ? unitsAfterChange(donVi, stored, teams) : null;
   return (
     <>
       {teams && chosen && (
@@ -48,6 +53,16 @@ export function ChiDanDonViXuLy({
           data-testid="he-qua-don-vi-xu-ly"
         >
           {unit ? petitionResults.form.unitWillSee(unit.name) : petitionResults.form.notInternal}
+        </p>
+      )}
+      {change?.losing.map((name) => (
+        <p key={name} role="status" className="mt-1 text-sm font-medium text-amber-800" data-testid="don-vi-mat-quyen-xem">
+          {petitionForm.unit.noLonger(name)}
+        </p>
+      ))}
+      {change?.keeping && (
+        <p role="status" className="mt-1 text-sm text-slate-700" data-testid="don-vi-tao-van-thay">
+          {petitionForm.unit.keepsAsCreator(change.keeping)}
         </p>
       )}
       {laHuongNoiBo(huong) && (

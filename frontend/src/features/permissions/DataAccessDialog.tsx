@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { extractApiError } from '@/lib/api-errors';
 import { khopKhongDau } from '@/lib/bo-dau';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { dataAccess as L } from '@/locales/dataAccess.vi';
 import {
   choiceOf,
@@ -18,7 +19,7 @@ const COLUMNS: readonly { key: AccessColumn; label: string }[] = [
   { key: 'view', label: L.view },
   { key: 'update', label: L.update },
 ];
-const NONE: AccessChoice = { view: new Set(), update: new Set() };
+const NONE: AccessChoice = { view: new Set(), update: new Set(), implied: new Set() };
 
 export interface DataAccessDialogProps {
   userId: string;
@@ -42,7 +43,8 @@ function SelectAll({
   onChange: (on: boolean) => void;
 }) {
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => {
+  // Before the paint: the box never shows "none" for a moment while some units are ticked.
+  useLayoutEffect(() => {
     if (box.current) box.current.indeterminate = count > 0 && count < total;
   }, [count, total]);
   return (
@@ -96,6 +98,8 @@ export function DataAccessDialog({ userId, userName, onClose, onSaved }: DataAcc
   const shown = useMemo(() => units.filter((u) => khopKhongDau(u.name, search)), [units, search]);
   const editable = access !== null && !access.user.isAdmin;
   const dirty = editable && !sameChoice(choice, choiceOf(units));
+  // Reloading, closing the tab, going back: the ways out that are not a button of this dialog.
+  useLeaveGuard(dirty, L.confirmDiscard);
 
   const tick = (column: AccessColumn, ids: readonly string[], on: boolean) => {
     setChoice((prev) => withTicks(prev, column, ids, on));

@@ -427,7 +427,13 @@ function nhanhNgoaiCotGhep(khai: KhaiThucThe, giaTri: string): DieuKien[] {
       ra.push(...dieuKienNgay(t, t.cot, giaTri));
     // `giaTriCot` nghĩa là cột KHÔNG phải chuỗi (boolean…). `BoolFilter` của Prisma chỉ có
     // `equals`/`not` — gửi `{ in: [...] }` là Prisma từ chối tham số và CẢ danh sách 500.
-    else if (t.kieu === 'chon' && t.cot && t.nhanGiaTri && !t.giaTriCot) {
+    // A plain code with words for it (the actions of the activity log) is found by its words as well.
+    else if (
+      (t.kieu === 'chon' || t.kieu === 'ma-thuong') &&
+      t.cot &&
+      t.nhanGiaTri &&
+      !t.giaTriCot
+    ) {
       const ma = maKhopNhan(t, giaTri);
       if (ma.length) ra.push({ [t.cot]: { in: ma } });
     }
@@ -520,7 +526,15 @@ function dieuKienMotThe(
     case 'ma-thuong':
       // Mã danh mục / mã cán bộ / IP / thao tác: CHỨA chuỗi gõ ("T0" ra "T01", "192.168" ra IP
       // "192.168.1.10"). Không đi biến thể mã hồ sơ.
-      return hoac(the.giaTri.map((v) => chuaMa(cot, v)));
+      // A field with words for its codes is found by those words too.
+      return hoac(
+        the.giaTri.flatMap((v) => {
+          const ma = maKhopNhan(truong, v);
+          return ma.length
+            ? [chuaMa(cot, v), { [cot]: { in: ma } }]
+            : [chuaMa(cot, v)];
+        }),
+      );
     case 'ma':
       // STT hồ sơ: CHỨA chuỗi gõ. Trước 17/09/2026 so ĐÚNG NGUYÊN mã (`in`) nên anh gõ thẻ "STT: 78"
       // ra "Không tìm thấy". KHÔNG sinh biến thể năm 2↔4 số: đo prod 17/09 có 0 mã lưu dạng ngắn ở cả

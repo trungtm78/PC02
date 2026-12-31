@@ -875,6 +875,8 @@ run('stay register schema on PostgreSQL', () => {
       '20261213120000_stay_register_directories': 'kept',
       // Team shadow columns, trigger and functions the script drops.
       '20261213130000_tim_kiem_stay_register': 'forgotten',
+      // Re-creates the search of every table, the registers' included: forgotten with the search migrations from there on.
+      '20261231120000_tim_kiem_ward_contacts': 'forgotten',
     };
     const epicFolders = () =>
       fs

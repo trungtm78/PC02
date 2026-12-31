@@ -1,6 +1,7 @@
 import type { FeatureMenuEntry } from '@/lib/features/moduleTypes';
 import { permissions } from '@/locales/permissions.vi';
 import { PAGE_PATH, SCREEN_PERMISSION } from '@/features/permissions/types';
+import { ROLE_NAMES } from '@/shared/enums/roles';
 
 export const adminMenu: FeatureMenuEntry[] = [
   {
@@ -8,7 +9,9 @@ export const adminMenu: FeatureMenuEntry[] = [
     id: 'users',
     label: 'Người dùng',
     path: '/nguoi-dung',
-    quyen: ['read:User'],
+    // Managing accounts, or the roles of its second tab. `read:User` alone is what every officer holds to pick a colleague
+    // in a form: with it this screen is a list one can do nothing with, and a tab the server refuses.
+    quyen: ['write:User', SCREEN_PERMISSION.READ],
     icon: 'User',
   },
   {
@@ -33,6 +36,8 @@ export const adminMenu: FeatureMenuEntry[] = [
     id: 'legacy-migration',
     label: 'Di trú dữ liệu cũ',
     path: '/admin/di-tru-du-lieu',
+    // `legacy-migration.controller.ts` asks for the role itself, not for a permission.
+    vaiTro: [ROLE_NAMES.ADMIN],
     icon: 'Database',
   },
   {

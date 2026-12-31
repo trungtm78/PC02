@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import type { ColumnDef } from "@/components/shared/ListPageShell";
 import type { CaseStatus } from "@/shared/enums/generated";
 import { CASE_STATUS_LABEL } from "@/shared/enums/status-labels";
@@ -13,7 +14,7 @@ export function caseSummaryColumns<T extends CaseSummary>(): ColumnDef<T>[] {
     {
       key: "caseCode",
       header: "Mã hồ sơ",
-      render: (row) => row.caseCode ?? "Thông tin hạn chế",
+      render: (row) => formatHoSoCode(row.caseCode) || "Thông tin hạn chế",
     },
     {
       key: "name",

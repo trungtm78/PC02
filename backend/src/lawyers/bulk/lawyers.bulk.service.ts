@@ -1,3 +1,4 @@
+import { homNayVN } from '../../common/utils/thoi-gian-vn.util';
 import { CaseChildAccessService } from '../../case-child-access/case-child-access.service';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -264,11 +265,11 @@ export class LawyersBulkService {
         caseCode: rec.case?.caseCode ?? '',
         caseName: rec.case?.name ?? '',
         subjectName: rec.subject?.fullName ?? '',
-        createdAt: rec.createdAt.toISOString().slice(0, 10),
+        createdAt: homNayVN(rec.createdAt),
       });
     });
 
-    const filename = `LuatSu_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `LuatSu_${homNayVN()}.xlsx`;
     input.res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

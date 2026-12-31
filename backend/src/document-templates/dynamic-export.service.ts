@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { homNayVN } from '../common/utils/thoi-gian-vn.util';
 import { Response } from 'express';
 import { createHash } from 'crypto';
 import archiver from 'archiver';
@@ -21,7 +22,7 @@ import {
   DYNAMIC_EXPORT_SAVABLE,
   TemplateVariable,
 } from './entity-placeholders';
-import { ResolveContext, resolveField } from './field-catalog';
+import { ResolveContext, listCatalog, resolveField } from './field-catalog';
 import { resolveRenderer } from './renderers';
 import { laMauHeCu } from './document-template.constants';
 import { SETTINGS_KEY } from '../common/constants/settings-keys.constants';
@@ -95,6 +96,18 @@ export class DynamicExportService {
     private readonly docNums: DocumentNumbersService,
     private readonly docxMerge: DocxMergeService,
   ) {}
+
+  /**
+   * How a missing cell is named to the person. A template whose cells were read from its file stores the NAME of the
+   * placeholder as its label (`autoVariablesFromDetected`), so the catalogue's caption is used instead.
+   */
+  private captionOf(entityType: EntityType, variable: TemplateVariable): string {
+    const label = variable.label?.trim();
+    if (label && label !== variable.name) return label;
+    const key = variable.field ?? variable.name;
+    const known = listCatalog(entityType).find((field) => field.key === key);
+    return known?.label ?? `Ô chưa đặt tên trong mẫu ("${variable.name}")`;
+  }
 
   private policyRecord(original: unknown, safe: unknown): unknown {
     if (
@@ -224,7 +237,7 @@ export class DynamicExportService {
             const savable = entityType === 'DON_THU' && !!sav;
             missing.push({
               field: v.name,
-              label: v.label || v.name,
+              label: this.captionOf(entityType, v),
               type: sav?.type ?? 'text',
               savable,
               ...(savable && sav ? { column: sav.column } : {}),
@@ -266,7 +279,7 @@ export class DynamicExportService {
         const manual = String(manualValues[v.name] ?? '').trim();
         if (manual) continue; // người dùng đã nhập tại popup
         if (v.source === 'manual') {
-          missing.add(v.label || v.name);
+          missing.add(this.captionOf(entityType, v));
           continue;
         }
         const auto = resolveField(
@@ -275,7 +288,7 @@ export class DynamicExportService {
           record,
           ctx,
         ).trim();
-        if (!auto) missing.add(v.label || v.name);
+        if (!auto) missing.add(this.captionOf(entityType, v));
       }
     }
     if (missing.size > 0) {
@@ -917,11 +930,8 @@ export class DynamicExportService {
     );
   }
 
+  /** The day in Vietnam, whatever the clock of the server is set to. */
   private dateStamp(now: Date = new Date()): string {
-    return (
-      String(now.getFullYear()) +
-      String(now.getMonth() + 1).padStart(2, '0') +
-      String(now.getDate()).padStart(2, '0')
-    );
+    return homNayVN(now).replace(/-/g, '');
   }
 }
