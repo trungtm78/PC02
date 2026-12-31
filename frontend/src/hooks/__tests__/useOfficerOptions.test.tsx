@@ -14,11 +14,8 @@ function boc({ children }: { children: ReactNode }) {
 }
 
 /**
- * Ô lọc cán bộ gọi `GET /admin/users`. Máy chủ khai `QueryUsersDto` với khoá `status` và bật
- * `forbidNonWhitelisted`, nên gửi khoá lạ là 400 và danh sách RỖNG — im lặng, không ai báo.
- *
- * Bản trước gửi `isActive: true`: ô lọc cán bộ rỗng trên cả ba trang danh sách suốt từ khi
- * viết. Monkey test bắt được ngày 09/09/2026 nhờ đọc lỗi console 400.
+ * BH-126: the boxes that name an officer read a list every unit may read. `/admin/users` is the management list: it
+ * refused 92 people on production, and their boxes were empty without a word.
  */
 describe('useOfficerOptions', () => {
   beforeEach(() => {
@@ -26,36 +23,24 @@ describe('useOfficerOptions', () => {
     get.mockResolvedValue({ data: [] });
   });
 
-  it('lọc theo `status: active` — khoá máy chủ khai, KHÔNG phải `isActive`', async () => {
+  it('BH-126: asks for the options, never for the management list, and without a page to cut it short', async () => {
     renderHook(() => useOfficerOptions(true), { wrapper: boc });
-
     await waitFor(() => expect(get).toHaveBeenCalled());
-
-    const [duong, cauHinh] = get.mock.calls[0] as [string, { params: Record<string, unknown> }];
-    expect(duong).toBe('/admin/users');
-    expect(cauHinh.params).toEqual({ limit: 500, offset: 0, status: 'active' });
-    expect(cauHinh.params).not.toHaveProperty('isActive');
+    expect(get.mock.calls).toEqual([['/admin/users/options']]);
   });
 
-  /**
-   * UAT prod 19/09/2026: prod có 245 tài khoản đang hoạt động mà ô chọn chỉ tải 200 → ~45 cán bộ KHÔNG chọn được để
-   * lọc. Tải theo trang tới khi đủ `total` — không giả định số người dùng luôn dưới một ngưỡng.
-   */
-  it('tải ĐỦ mọi cán bộ qua nhiều trang (không cắt ở một ngưỡng)', async () => {
-    const trang1 = Array.from({ length: 500 }, (_, i) => ({ id: `a${i}`, username: `cb${String(i).padStart(3, '0')}` }));
-    get.mockReset();
-    get
-      .mockResolvedValueOnce({ data: { data: trang1, total: 501 } })
-      .mockResolvedValueOnce({ data: { data: [{ id: 'cuoi', firstName: 'Cuối', lastName: 'Cán Bộ' }], total: 501 } });
+  it('gives every person of the reply', async () => {
+    const people = Array.from({ length: 501 }, (_, i) => ({ id: `a${i}`, username: `cb${i}` }));
+    get.mockResolvedValue({ data: { data: people, total: 501 } });
     const { result } = renderHook(() => useOfficerOptions(true), { wrapper: boc });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-    expect(result.current.data).toHaveLength(501);
-    expect(result.current.data?.some((o) => o.value === 'cuoi')).toBe(true);
-    expect((get.mock.calls[1] as [string, { params: Record<string, unknown> }])[1].params).toEqual({
-      limit: 500,
-      offset: 500,
-      status: 'active',
-    });
+    await waitFor(() => expect(result.current.data).toHaveLength(501));
+  });
+
+  it('a refused list is an error the boxes can tell, not an empty list', async () => {
+    get.mockRejectedValue(new Error('403'));
+    const { result } = renderHook(() => useOfficerOptions(true), { wrapper: boc });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
   });
 
   /**
@@ -82,30 +67,10 @@ describe('useOfficerOptions', () => {
     ]);
   });
 
-  /** Sắp theo `createdAt` không có khoá phụ → giữa hai trang có thể lặp một người; loại trùng theo id. */
-  it('người lặp giữa hai trang chỉ hiện một lần; trùng tên mà thiếu tên đăng nhập thì kèm id', async () => {
-    const trang1 = Array.from({ length: 500 }, (_, i) => ({ id: `a${i}`, username: `cb${String(i).padStart(3, '0')}` }));
-    get.mockReset();
-    get
-      .mockResolvedValueOnce({ data: { data: trang1, total: 502 } })
-      .mockResolvedValueOnce({
-        data: {
-          data: [
-            { id: 'a499', username: 'cb499' },
-            { id: 'x1', firstName: 'Bình', lastName: 'Lê' },
-            { id: 'x2', firstName: 'Bình', lastName: 'Lê' },
-          ],
-          total: 502,
-        },
-      });
+  it('trùng tên mà thiếu tên đăng nhập thì kèm id', async () => {
+    get.mockResolvedValue({ data: [{ id: 'x1', firstName: 'Bình', lastName: 'Lê' }, { id: 'x2', firstName: 'Bình', lastName: 'Lê' }] });
     const { result } = renderHook(() => useOfficerOptions(true), { wrapper: boc });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-    const ds = result.current.data ?? [];
-    expect(ds.filter((o) => o.value === 'a499')).toHaveLength(1);
-    expect(ds.filter((o) => o.label.startsWith('Lê Bình')).map((o) => o.label).sort()).toEqual([
-      'Lê Bình (x1)',
-      'Lê Bình (x2)',
-    ]);
+    await waitFor(() => expect(result.current.data?.map((o) => o.label)).toEqual(['Lê Bình (x1)', 'Lê Bình (x2)']));
   });
 
   it('dựng nhãn từ họ tên, lùi về tên đăng nhập khi thiếu', async () => {

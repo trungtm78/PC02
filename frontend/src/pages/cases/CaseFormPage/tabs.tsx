@@ -1891,6 +1891,7 @@ export function TabInfo(props: TabProps) {
                 onChange={(v) => update("handler", v)}
                 groups={handlerGroups}
                 loading={props.handlerLoading ?? false}
+                  loadFailed={props.handlerFailed}
                 searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                 error={props.errors.handler}
                 placeholder="Tìm kiếm ĐTV..."

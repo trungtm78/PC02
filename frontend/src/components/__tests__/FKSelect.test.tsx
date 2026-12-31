@@ -145,6 +145,42 @@ describe('FKSelect - Keyboard Navigation', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  describe('BH-127: Enter and Tab after typing', () => {
+    const named = [{ value: 'x', label: 'Tố giác' }, { value: 'y', label: 'Tố giác về tội phạm' }, { value: 'z', label: 'Tin báo' }];
+    const typed = (text: string, key: string, options = named) => {
+      const { onChange } = renderFKSelect({ options });
+      openDropdown();
+      fireEvent.change(getSearchInput(), { target: { value: text } });
+      fireEvent.keyDown(getSearchInput(), { key });
+      return onChange;
+    };
+
+    it.each(['Enter', 'Tab'])('%s takes the option whose whole name was typed, whatever the case, spacing or composition', (key) => {
+      expect(typed(' tố  GIÁC '.normalize('NFD'), key)).toHaveBeenCalledWith('x');
+      expect(screen.queryByTestId('fk-test-dropdown')).not.toBeInTheDocument();
+    });
+
+    it.each(['Tố', 'to giac'])('part of a name, or one without its accents (%s), is never guessed: Enter says how to choose', (text) => {
+      const onChange = typed(text, 'Enter');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByTestId('fk-test-enter-hint')).toHaveTextContent('↓');
+      fireEvent.keyDown(getSearchInput(), { key: 'ArrowDown' });
+      expect(screen.queryByTestId('fk-test-enter-hint')).not.toBeInTheDocument();
+    });
+
+    it('two options of the very same name are not told apart by typing it', () => {
+      expect(typed('An', 'Enter', [{ value: '1', label: 'An' }, { value: '2', label: 'An' }])).not.toHaveBeenCalled();
+      expect(screen.getByTestId('fk-test-enter-hint')).toBeInTheDocument();
+    });
+  });
+
+  it('BH-126: a list that could not be read is said so, not "nothing to choose"', () => {
+    renderFKSelect({ options: [], loadFailed: true });
+    openDropdown();
+    expect(screen.getByRole('alert')).toHaveTextContent('Không tải được danh sách');
+    expect(screen.queryByText('Chưa có dữ liệu để chọn')).not.toBeInTheDocument();
+  });
+
   it('Escape closes the dropdown', () => {
     renderFKSelect();
     openDropdown();

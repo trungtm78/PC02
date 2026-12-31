@@ -164,6 +164,27 @@ export class AdminService {
     return { data: data.map(withTeams), total, limit, offset };
   }
 
+  /** Every active account as an option of an officer box. Whole: a page cut short would hide people silently. */
+  async getUserOptions() {
+    const data = await this.prisma.user.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        username: true,
+        firstName: true,
+        lastName: true,
+        userTeams: {
+          select: {
+            isLeader: true,
+            team: { select: { id: true, name: true, wardId: true } },
+          },
+        },
+      },
+      orderBy: { id: 'asc' },
+    });
+    return { data: data.map(withTeams), total: data.length };
+  }
+
   async getUserById(id: string) {
     const user = await this.prisma.user.findUnique({
       where: { id },

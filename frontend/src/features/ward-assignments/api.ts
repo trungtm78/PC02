@@ -102,6 +102,8 @@ export const wardAssignmentsApi = {
     api.patch(`${at(id)}/follow-up`, { ...body, expectedUpdatedAt }).then(data),
   extendDeadline: (id: string, newDueOn: string, reason: string, expectedUpdatedAt: string) =>
     api.post(`${at(id)}/deadline/extend`, { newDueOn, reason, expectedUpdatedAt }).then(data),
+  withdrawExtension: (id: string, reason: string, expectedUpdatedAt: string) =>
+    api.post(`${at(id)}/deadline/withdraw`, { reason, expectedUpdatedAt }).then(data),
   complete: (id: string, completedOn: string, expectedUpdatedAt: string) =>
     api.post(`${at(id)}/complete`, { completedOn, expectedUpdatedAt }).then(data),
   reopen: (id: string, reason: string, expectedUpdatedAt: string) =>

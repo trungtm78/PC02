@@ -7,7 +7,9 @@ import { LABEL_BASE, FIELD_ERROR_TEXT } from "@/constants/styles";
 import { useDirectoryOptions } from "@/hooks/useDirectoryOptions";
 import { useMasterClassOptions } from "@/hooks/useMasterClassOptions";
 
-import { smartMatch } from "@/components/fk-match";
+import { sameName, smartMatch } from "@/components/fk-match";
+import { announceChoice } from "@/hooks/useTyped";
+import { fkSelect as T } from "@/locales/fkSelect.vi";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -40,6 +42,8 @@ interface FKSelectProps {
   /** Nhận chữ vừa gõ để điền sẵn vào màn tạo mới. */
   onCreateNew?: (tenGoiY?: string) => void;
   loading?: boolean;
+  /** The list could not be read: said as such, never as "nothing to choose" (BH-126). */
+  loadFailed?: boolean;
   testId?: string;
   "data-testid"?: string;
   resource?: string;
@@ -75,6 +79,7 @@ export function FKSelect({
   canCreate = false,
   onCreateNew,
   loading: loadingProp = false,
+  loadFailed = false,
   testId,
   "data-testid": dataTestId,
   searchPlaceholder,
@@ -245,26 +250,40 @@ export function FKSelect({
     }
   }, [isOpen]);
 
+  /** The search for which Enter chose nothing: the list then says how to choose. */
+  const [enterMissed, setEnterMissed] = useState<string | null>(null);
+
+  // A value made in the "create new" window is a choice too, though it comes from outside this box.
+  const creating = useRef(false);
+  useEffect(() => {
+    if (!creating.current || !value) return;
+    creating.current = false;
+    announceChoice(containerRef.current);
+  }, [value]);
+
   const handleSelect = useCallback(
     (optionValue: string) => {
       if (khoa) return;
       onChange(optionValue);
+      if (optionValue !== value) announceChoice(containerRef.current);
       setIsOpen(false);
       setSearchQuery("");
     },
-    [onChange, khoa],
+    [onChange, khoa, value],
   );
 
   const handleClear = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
       onChange("");
+      announceChoice(containerRef.current);
       setSearchQuery("");
     },
     [onChange],
   );
 
   const toggleDropdown = useCallback(() => {
+    setEnterMissed(null);
     setIsOpen((prev) => !prev);
     if (isOpen) {
       setSearchQuery("");
@@ -275,6 +294,7 @@ export function FKSelect({
   const handleTriggerKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
       e.preventDefault();
+      setEnterMissed(null);
       setIsOpen(true);
     } else if (e.key === "Escape") {
       setIsOpen(false);
@@ -313,13 +333,28 @@ export function FKSelect({
         const ten = searchQuery.trim();
         setIsOpen(false);
         setSearchQuery("");
+        creating.current = true;
         onCreateNew(ten);
         return;
       }
 
+      // Typing the whole name of one option names it as surely as pointing at it (BH-127). Anything less is never
+      // guessed: Enter then says how to choose instead of doing nothing in silence.
+      if ((e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) && nav.activeIndex < 0 && !loading) {
+        const named = new Set(
+          dsPhang.filter((o) => sameName(o.label, searchQuery)).map((o) => o.value),
+        );
+        if (named.size === 1) {
+          if (e.key === "Enter") e.preventDefault();
+          handleSelect([...named][0]);
+          return;
+        }
+        if (e.key === "Enter" && dsPhang.length > 0) setEnterMissed(searchQuery);
+      }
+
       nav.onKeyDown(e);
     },
-    [khongCoKetQua, canCreate, onCreateNew, searchQuery, nav],
+    [khongCoKetQua, canCreate, onCreateNew, searchQuery, nav, loading, dsPhang, handleSelect],
   );
 
   /** Mã DOM của một mục theo chỉ số phẳng — `aria-activedescendant` trỏ vào đây. */
@@ -444,7 +479,10 @@ export function FKSelect({
                 ref={inputRef}
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  e.stopPropagation(); // looking for something changes no cell of the form around (BH-150)
+                  setSearchQuery(e.target.value);
+                }}
                 onKeyDown={handleKeyDown}
                 className="w-full pl-8 pr-3 py-2 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
                 placeholder={searchPlaceholder ?? "Nhập để tìm kiếm..."}
@@ -455,6 +493,25 @@ export function FKSelect({
               />
             </div>
           </div>
+
+          {enterMissed === searchQuery && nav.activeIndex < 0 && dsPhang.length > 0 && (
+            <p
+              role="status"
+              className="px-4 py-2 text-xs text-amber-800 bg-amber-50 border-b border-amber-100"
+              data-testid={testId ? `${testId}-enter-hint` : undefined}
+            >
+              {T.enterHint}
+            </p>
+          )}
+          {loadFailed && (
+            <p
+              role="alert"
+              className="px-4 py-3 text-sm text-red-700 bg-red-50"
+              data-testid={testId ? `${testId}-load-failed` : undefined}
+            >
+              {T.loadFailed}
+            </p>
+          )}
 
           {/* Options list */}
           <div
@@ -469,7 +526,7 @@ export function FKSelect({
                 <Loader2 className="w-5 h-5 text-blue-500 animate-spin" />
                 <span className="ml-2 text-sm text-slate-500">Đang tải...</span>
               </div>
-            ) : dsPhang.length === 0 && !searchQuery.trim() ? (
+            ) : loadFailed && dsPhang.length === 0 ? null : dsPhang.length === 0 && !searchQuery.trim() ? (
               /**
                * Chưa gõ gì mà danh sách rỗng KHÔNG phải "không tìm thấy kết quả" — nó nghĩa là
                * nguồn dữ liệu rỗng hoặc hỏng. Nói nhầm hai thứ này là bảo cán bộ "không có cán
@@ -531,6 +588,7 @@ export function FKSelect({
                   setIsOpen(false);
                   setSearchQuery("");
                   const ten = searchQuery.trim();
+                  creating.current = true;
                   onCreateNew(ten);
                 }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-sm text-blue-600 hover:bg-blue-50 rounded-md transition-colors font-medium"

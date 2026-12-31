@@ -68,7 +68,7 @@ describe('Form Đơn thư — ô "Nguồn đơn/Đơn vị giao" chọn từ dan
       if (typeof duong === 'string' && duong.startsWith('/directories')) {
         return Promise.resolve({ data: { data: NGUON_DON } });
       }
-      if (duong === '/admin/users') return Promise.resolve({ data: { data: [], total: 0 } });
+      if (duong === '/admin/users/options') return Promise.resolve({ data: { data: [], total: 0 } });
       return Promise.resolve({ data: { success: true, data: [] } });
     });
     authStore.setProfile(TOI);

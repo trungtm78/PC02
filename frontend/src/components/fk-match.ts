@@ -40,3 +40,10 @@ export function smartMatch(text: string, query: string): boolean {
   if (matchesWordsInOrder(text, query)) return true;
   return false;
 }
+
+const plain = (s: string): string => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+
+/** The very same name, accents included; case and spacing aside. Nothing typed names nothing. */
+export function sameName(text: string, typed: string): boolean {
+  return plain(typed) !== '' && plain(text) === plain(typed);
+}

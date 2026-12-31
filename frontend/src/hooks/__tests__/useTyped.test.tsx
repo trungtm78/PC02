@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
+import { FKSelect } from '@/components/FKSelect';
 import { useTyped } from '../useTyped';
 
 function Form() {
@@ -27,6 +29,21 @@ function HeldForm() {
       <select aria-label="kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>a</option><option>b</option></select>
       <output>{`${name}|${kind}|${typed}`}</output>
     </div>
+  );
+}
+
+/** A select drawn by hand: no cell of its own, so no `change` from the browser. */
+function SelectForm({ first = '' }: { first?: string }) {
+  const { typed, watch } = useTyped();
+  const [kind, setKind] = useState(first);
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <div {...watch}>
+        <FKSelect label="Kind" testId="k" value={kind} onChange={setKind} options={[{ value: 'a', label: 'An' }, { value: 'b', label: 'Ba' }]} canCreate onCreateNew={() => setKind('made')} />
+        <button onClick={() => setKind('b')}>filled by the form</button>
+        <output>{`${kind}|${typed}`}</output>
+      </div>
+    </QueryClientProvider>
   );
 }
 
@@ -63,5 +80,39 @@ describe('useTyped: whether the person changed a cell of a form since it was ope
     fireEvent.input(screen.getByLabelText('kind'), { target: { value: 'b' } });
     fireEvent.change(screen.getByLabelText('kind'));
     expect(screen.getByRole('status')).toHaveTextContent('|b|true');
+  });
+
+  describe('BH-150: a select drawn by hand', () => {
+    const open = () => fireEvent.click(screen.getByTestId('k-trigger'));
+    const says = (text: string) => expect(screen.getByRole('status')).toHaveTextContent(text);
+
+    it('choosing in it is a change', () => {
+      render(<SelectForm />);
+      open();
+      fireEvent.click(screen.getByTestId('k-option-a'));
+      says('a|true');
+    });
+
+    it('so is emptying it, and a value made in "create new"', () => {
+      const { unmount } = render(<SelectForm first="a" />);
+      fireEvent.click(screen.getByTestId('k-clear'));
+      says('|true');
+      unmount();
+      render(<SelectForm />);
+      open();
+      fireEvent.click(screen.getByTestId('k-create-new'));
+      says('made|true');
+    });
+
+    it('looking for something in it, choosing what it already holds, or the form filling it is none', () => {
+      render(<SelectForm first="a" />);
+      open();
+      fireEvent.change(screen.getByTestId('k-search'), { target: { value: 'An' } });
+      says('a|false');
+      fireEvent.click(screen.getByTestId('k-option-a'));
+      says('a|false');
+      fireEvent.click(screen.getByText('filled by the form'));
+      says('b|false');
+    });
   });
 });

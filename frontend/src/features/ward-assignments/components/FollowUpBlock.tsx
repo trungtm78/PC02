@@ -38,7 +38,7 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
   const [resultText, setResultText] = useState(detail.resultText ?? '');
   const [completedOn, setCompletedOn] = useState(dayOf(detail.completedOn));
   const [newDueOn, setNewDueOn] = useState('');
-  const [dialog, setDialogState] = useState<'extend' | 'reopen' | null>(null);
+  const [dialog, setDialogState] = useState<'extend' | 'withdraw' | 'reopen' | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const setDialog = (which: typeof dialog) => {
     setDialogError(null);
@@ -59,6 +59,9 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty]);
   const held = busy || dirty;
+  const dueOn = dayOf(detail.resultDueOn);
+  const addedDays = dueOn && newDueOn ? Math.round((Date.parse(newDueOn) - Date.parse(dueOn)) / 86_400_000) : null;
+  const notLater = addedDays !== null && addedDays <= 0;
   const changes = [...(detail.deadlineChanges ?? [])].sort((a, b) => b.changedAt.localeCompare(a.changedAt));
 
   return (
@@ -87,6 +90,11 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
               {can.extend && (
                 <button type="button" data-testid="ward-extend" className={`${BTN_SECONDARY} mt-2 text-sm`} disabled={held} onClick={() => setDialog('extend')}>
                   {F.extend}
+                </button>
+              )}
+              {can.withdrawExtension && detail.beforeExtension && (
+                <button type="button" data-testid="ward-withdraw-extension" className={`${BTN_SECONDARY} ml-2 mt-2 text-sm`} disabled={held} onClick={() => setDialog('withdraw')}>
+                  {F.withdrawExtension}
                 </button>
               )}
             </div>
@@ -172,7 +180,7 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
         testId="ward-dialog-extend"
         busy={busy}
         error={dialogError}
-        ready={!!newDueOn}
+        ready={!!newDueOn && !notLater}
         onClose={() => {
           setNewDueOn('');
           setDialog(null);
@@ -190,6 +198,24 @@ export function FollowUpBlock({ detail, run, busy, onFilesChanged, onDirtyChange
           <span className={LABEL_BASE}>{F.newDueOn}</span>
           <input type="date" data-testid="ward-dialog-extend-date" className={DATE_INPUT} value={newDueOn} onChange={(e) => setNewDueOn(e.target.value)} />
         </label>
+        {addedDays !== null &&
+          (notLater ? (
+            <p role="alert" data-testid="ward-dialog-extend-effect" className={FIELD_ERROR_TEXT}>{F.extendNotLater(formatDay(dueOn))}</p>
+          ) : (
+            <p role="status" data-testid="ward-dialog-extend-effect" className="text-sm text-slate-700">{F.extendEffect(formatDay(dueOn), formatDay(newDueOn), addedDays)}</p>
+          ))}
+      </ReasonDialog>
+      <ReasonDialog
+        open={dialog === 'withdraw'}
+        title={F.withdrawExtensionTitle}
+        reasonLabel={F.withdrawExtensionReason}
+        testId="ward-dialog-withdraw-extension"
+        busy={busy}
+        error={dialogError}
+        onClose={() => setDialog(null)}
+        onConfirm={(reason) => void run(() => wardAssignmentsApi.withdrawExtension(detail.id, reason, stamp), F.extensionWithdrawn, setDialogError).then((ok) => ok && setDialog(null))}
+      >
+        <p className="text-sm text-slate-700">{F.withdrawExtensionEffect(formatDay(dueOn), formatDay(detail.beforeExtension))}</p>
       </ReasonDialog>
       <ReasonDialog
         open={dialog === 'reopen'}

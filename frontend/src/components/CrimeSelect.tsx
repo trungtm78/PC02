@@ -5,6 +5,7 @@ import { LABEL_BASE, FIELD_ERROR_TEXT } from '@/constants/styles';
 import { useCrimeOptions } from '@/hooks/useCrimeOptions';
 import { useListboxNav } from '@/hooks/useListboxNav';
 import { useCheDoXem } from '@/components/form/CheDoXem';
+import { announceChoice } from '@/hooks/useTyped';
 import { crimeLabel, visibleCrimes, type CrimeOption } from './crime-select-utils';
 
 interface CrimeSelectProps {
@@ -80,11 +81,12 @@ export function CrimeSelect({
     (id: string) => {
       onChange(id);
       onChangeCrime?.(all.find((c) => c.id === id) ?? null);
+      if (id !== value) announceChoice(containerRef.current);
       dong();
       // Ô tìm biến mất cùng hộp; không trả tiêu điểm thì nó rơi về <body> và người dùng bàn phím mất chỗ.
       triggerRef.current?.focus();
     },
-    [onChange, onChangeCrime, all, dong],
+    [onChange, onChangeCrime, all, dong, value],
   );
 
   // Khoá nhận dạng danh sách đang hiện: đổi khoá (gõ lọc, bật "hiện tất cả") thì bỏ tô.
@@ -182,6 +184,7 @@ export function CrimeSelect({
             onClick={() => {
               onChange('');
               onChangeCrime?.(null);
+              announceChoice(containerRef.current);
             }}
             className="absolute right-8 top-1/2 -translate-y-1/2 p-0.5 hover:bg-slate-100 rounded"
             data-testid={`${testId}-clear`}
@@ -214,6 +217,7 @@ export function CrimeSelect({
                 type="text"
                 value={search}
                 onChange={(e) => {
+                  e.stopPropagation(); // looking for something changes no cell of the form around
                   setSearch(e.target.value);
                   nav.reset();
                 }}

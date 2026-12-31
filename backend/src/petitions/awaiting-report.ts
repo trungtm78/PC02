@@ -12,25 +12,56 @@ export const NOT_REPORTED: Prisma.PetitionWhereInput = {
  * the petition was moved here (BH-61). A report without a unit (from before the history, or brought by the import) does
  * not say whose it is: it counts, so that nobody is asked again for what may be theirs.
  */
-const owedBy = (teamId: string): Prisma.PetitionWhereInput => ({
+const owedBy = (
+  teamId: string,
+  reporters: readonly string[],
+): Prisma.PetitionWhereInput => ({
   processingTeamId: teamId,
   OR: [
     NOT_REPORTED,
     {
       resultEntries: {
         some: {},
-        none: { OR: [{ enteredTeamId: teamId }, { enteredTeamId: null }] },
+        none: {
+          OR: [
+            { enteredTeamId: { in: [...reporters] } },
+            { enteredTeamId: null },
+          ],
+        },
       },
     },
   ],
 });
 
 /**
+ * The unit and every unit merged into it, however many merges ago. A merge moves the petitions to the target and leaves
+ * each report under the unit it was made by (SPEC BR-26), so what those units reported is the target's (BH-149). An
+ * undone merge no longer counts.
+ */
+async function withMergedUnits(
+  db: Pick<PrismaClient, 'teamMergeOperation'>,
+  teamId: string,
+): Promise<string[]> {
+  const units = new Set([teamId]);
+  for (let latest = [teamId]; latest.length > 0; ) {
+    const merges = await db.teamMergeOperation.findMany({
+      where: { targetTeamId: { in: latest }, status: 'APPLIED' },
+      select: { sourceTeamId: true },
+    });
+    latest = merges
+      .map((merge) => merge.sourceTeamId)
+      .filter((source) => !units.has(source));
+    latest.forEach((source) => units.add(source));
+  }
+  return [...units];
+}
+
+/**
  * The petitions that wait for a report of the person's own units: given to one of them to process, not finished, not
  * reported on by that unit (BH-25). Without a precise scope (an administrator) there is no "own unit": those given to any unit.
  */
 export async function awaitingReport(
-  db: Pick<PrismaClient, 'userTeam'>,
+  db: Pick<PrismaClient, 'userTeam' | 'teamMergeOperation'>,
   scope: DataScope | null | undefined,
 ): Promise<Prisma.PetitionWhereInput> {
   const userId = scope?.precise?.userId;
@@ -41,7 +72,16 @@ export async function awaitingReport(
       select: { teamId: true },
     }));
   const status = { notIn: [...TRANG_THAI_KET_THUC.petition] };
-  return units
-    ? { status, OR: units.map((unit) => owedBy(unit.teamId)) }
-    : { status, processingTeamId: { not: null }, ...NOT_REPORTED };
+  if (!units)
+    return { status, processingTeamId: { not: null }, ...NOT_REPORTED };
+  // Somebody of no unit owes nothing. An empty OR inside the AND of a list would be read as "no condition".
+  if (units.length === 0) return { id: { in: [] } };
+  return {
+    status,
+    OR: await Promise.all(
+      units.map(async ({ teamId }) =>
+        owedBy(teamId, await withMergedUnits(db, teamId)),
+      ),
+    ),
+  };
 }

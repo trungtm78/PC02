@@ -4,6 +4,7 @@ import { extractApiError } from '@/lib/api-errors';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { useOfficerOptions } from '@/hooks/useOfficerOptions';
+import { fkSelect } from '@/locales/fkSelect.vi';
 
 export type AssignResourceType = 'cases' | 'incidents' | 'petitions';
 
@@ -42,7 +43,7 @@ export function AssignModal({
    * Đúng lớp lỗi `isActive` bắt được ngày 09/09/2026. Lời gọi ấy còn dựa vào `limit` mặc định
    * 20, nên kể cả có chạy thì tổ đông hơn 20 người vẫn bị cắt.
    */
-  const { data: dsCanBo = [] } = useOfficerOptions(open);
+  const { data: dsCanBo = [], isError: officersFailed } = useOfficerOptions(open);
   const [selectedTeamId, setSelectedTeamId] = useState(currentTeamId ?? '');
   const [selectedUserId, setSelectedUserId] = useState(currentInvestigatorId ?? '');
   const [deadline, setDeadline] = useState('');
@@ -158,6 +159,7 @@ export function AssignModal({
               </option>
             ))}
           </select>
+          {officersFailed && <p role="alert" className="mt-1 text-xs text-red-600">{fkSelect.loadFailed}</p>}
         </div>
 
         {resourceType === 'petitions' && (

@@ -20,6 +20,7 @@ import { alertOf, alertWhere, firstSubmittedWhere, type AlertLevel } from './war
 import { periodDay } from './ward-stats.service';
 import { editableByUnit, submittable } from './ward-assignment.rules';
 import { withPhones } from './ward-phone-search';
+import { standingExtensions } from './ward-extensions';
 import { decisionInForce, returnRevocable, timeliness, vnDay } from './ward-review.rules';
 import { wardBody } from './ward-errors';
 
@@ -301,7 +302,7 @@ export class WardAssignmentQueryService {
         assignedInvestigator: true,
         subjects: { orderBy: { position: 'asc' } },
         rounds: { orderBy: { sequence: 'asc' }, include: { decisions: { orderBy: { decidedAt: 'asc' } } } },
-        deadlineChanges: { orderBy: { changedAt: 'asc' } },
+        deadlineChanges: { orderBy: [{ changedAt: 'asc' }, { id: 'asc' }] },
         reopenings: { orderBy: { reopenedAt: 'asc' } },
         // Named on the request: whoever may read it reads who follows it, without a list of users or teams.
         followUpUser: { select: { id: true, firstName: true, lastName: true, username: true } },
@@ -328,8 +329,13 @@ export class WardAssignmentQueryService {
     const contacts = !row.archivedAt && mayKeepContacts(reach, scope);
     // The same predicate as the command: a result file (an active document that is not an issued slip) keeps the approval.
     const resultFiles = approved ? await this.prisma.document.count({ where: { wardAssignmentId: row.id, deletedAt: null, wardSlipOf: null } }) : 0;
+    // The day the deadline goes back to when its last extension since the approval is taken back; none to take: null.
+    const beforeExtension = inForce
+      ? (standingExtensions(row.deadlineChanges.filter((change) => change.changedAt >= inForce.decidedAt)).at(-1)?.oldDueOn ?? null)
+      : null;
     return {
       ...row,
+      beforeExtension,
       viewerId: actorId,
       // The shared desk at PC02: the form opens a blank request after a submission, and asks who is entering.
       intake: isIntake(scope),
@@ -341,6 +347,7 @@ export class WardAssignmentQueryService {
         cancelApproval: decides && approved && !row.resultText?.trim() && !row.completedOn && resultFiles === 0,
         followUp: decides && approved && !row.completedOn,
         extend: decides && approved && !row.completedOn,
+        withdrawExtension: decides && approved && !row.completedOn && !!beforeExtension,
         complete: decides && approved && !row.completedOn && !!row.resultText,
         reopen: decides && approved && !!row.completedOn,
         // The request slip of a decision: PC02 deciding this request (the slip service checks the same).

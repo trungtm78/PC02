@@ -65,7 +65,7 @@ describe('Form Đơn thư — ô chọn cán bộ gom nhóm theo Tổ', () => {
     localStorage.clear();
     apiGet.mockReset();
     apiGet.mockImplementation((duong: string) => {
-      if (duong === '/admin/users') return Promise.resolve({ data: { data: CAN_BO, total: CAN_BO.length } });
+      if (duong === '/admin/users/options') return Promise.resolve({ data: { data: CAN_BO, total: CAN_BO.length } });
       return Promise.resolve({ data: { success: true, data: [] } });
     });
     authStore.setProfile(TOI);

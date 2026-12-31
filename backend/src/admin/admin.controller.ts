@@ -16,7 +16,10 @@ import type { Request } from 'express';
 import { AdminService } from './admin.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+} from '../auth/decorators/permissions.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -37,6 +40,22 @@ export class AdminController {
   @RequirePermissions({ action: 'read', subject: 'User' })
   getUsers(@Query() query: QueryUsersDto) {
     return this.adminService.getUsers(query);
+  }
+
+  /**
+   * Picker list: the active accounts by name and unit, nothing of how to reach them or of their access. Whoever fills in
+   * a petition, an incident or a case names an officer in it, also without the right to manage accounts (BH-126).
+   * Declared before `:id` so the path is not read as an id.
+   */
+  @Get('users/options')
+  @RequireAnyPermissions(
+    { action: 'read', subject: 'User' },
+    { action: 'read', subject: 'Petition' },
+    { action: 'read', subject: 'Incident' },
+    { action: 'read', subject: 'Case' },
+  )
+  getUserOptions() {
+    return this.adminService.getUserOptions();
   }
 
   @Get('users/:id')

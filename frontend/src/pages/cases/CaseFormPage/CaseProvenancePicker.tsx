@@ -16,6 +16,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, RotateCw, AlertCircle, FilePlus2, FileEdit } from 'lucide-react';
 import { CaseProvenance } from '@/shared/enums/generated';
 import { SourcePetitionLine } from '@/features/petitions/components/SourcePetitionLine';
+import { announceChoice } from '@/hooks/useTyped';
 import { api } from '@/lib/api';
 import { formatVNDate } from '../../../lib/dates';
 
@@ -417,7 +418,10 @@ function LinkableEntityPicker<T extends { id: string; updatedAt: string }>({
           className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           placeholder={placeholder}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            e.stopPropagation(); // looking for something changes no cell of the form around
+            setSearch(e.target.value);
+          }}
           data-testid={`${testIdPrefix}-search`}
         />
       </div>
@@ -465,7 +469,10 @@ function LinkableEntityPicker<T extends { id: string; updatedAt: string }>({
                 className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 ${
                   isSelected ? 'bg-blue-100' : ''
                 }`}
-                onClick={() => onPick(row)}
+                onClick={(e) => {
+                  onPick(row);
+                  if (!isSelected) announceChoice(e.currentTarget);
+                }}
                 data-testid={`${testIdPrefix}-row-${row.id}`}
               >
                 {renderRow(row)}
