@@ -19,7 +19,8 @@ run('the code of a ward assignment request, on PostgreSQL', () => {
   let scratch: ScratchDatabase;
   const tag = `wan-${randomUUID().slice(0, 8)}`;
   const id: Record<string, string> = {};
-  const year = new Date().getFullYear();
+  // The Vietnam calendar, not the clock of the machine: CI runs on UTC, a year behind until 07:00 on 1 January.
+  const year = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric' }).format(new Date());
 
   beforeAll(async () => {
     scratch = await openScratchDatabase(url!);
