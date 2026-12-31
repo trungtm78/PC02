@@ -124,6 +124,17 @@ run('processing results of a petition, on PostgreSQL', () => {
     );
   });
 
+  it('BH-9: a result with "<" and ">" is stored and answered exactly as typed', async () => {
+    const id = await given();
+    const content = 'vay <5 triệu, lãi >10%\ngửi <nguoi.nhan@example.com>';
+    const answer = await post(id, 't7', { content });
+    expect((answer.body as { data: { content: string } }).data.content).toBe(
+      content,
+    );
+    expect((await f.row(id)).ketQuaXuLyKhac).toBe(content);
+    expect((await f.entries(id))[0].content).toBe(content);
+  });
+
   it.each<[Who, number]>([
     ['t7', 201],
     ['desk', 201],

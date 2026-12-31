@@ -1,3 +1,8 @@
+/** People on one page of the list. Always sent: without it the server answers its default of 20 and says nothing. */
+export const USERS_PER_PAGE = 50;
+/** The most the server gives in one answer (`QueryUsersDto`): what the export asks for at a time. */
+export const USERS_PER_REQUEST = 500;
+
 /**
  * Tham số `GET /admin/users` từ các ô lọc của màn Quản lý người dùng.
  *

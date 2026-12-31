@@ -39,6 +39,7 @@ const OFFICER_PERMS = [
   'read:Directory',
 ];
 
+/** A team without a parent of its own in a test sits under "PC02", as every unit does: only the root team has none. */
 function org(
   teams: (Partial<OrgTeam> & { id: string })[],
   members: Record<string, readonly string[]> = {},
@@ -46,7 +47,7 @@ function org(
   const map = new Map<string, OrgTeam>(
     teams.map((t) => [
       t.id,
-      { parentId: null, active: true, wardId: null, ...t },
+      { parentId: 'PC02', active: true, wardId: null, ...t },
     ]),
   );
   const children = new Map<string, string[]>();
@@ -704,8 +705,8 @@ describe('compile: overrides', () => {
       'read:Incident',
     ]);
     expect(e.muted.get('read:Case')).toEqual([{ kind: 'USER_OVERRIDE' }]);
-    expect(recordScope(o, e, 'export_full:Petition', 'read')).toEqual({
-      all: true,
+    expect(recordScope(o, e, 'export_full:Petition', 'read')).toMatchObject({
+      everyUnit: true,
     });
     // A personal grant has no team of its own: it is measured from the person's teams.
     expect(recordScope(o, e, 'read:Incident', 'read')).toMatchObject({
@@ -1139,6 +1140,10 @@ describe('data access grants', () => {
               continue;
             }
             if (mine.all) throw new Error('unrestricted');
+            if (theirs.everyUnit) {
+              expect(mine.everyUnit).toBeUndefined();
+              continue;
+            }
             expect({ own: mine.own, tree: mine.tree }).toEqual({
               own: false,
               tree: null,
@@ -1208,6 +1213,47 @@ describe("the shape today's filters take", () => {
     expect(toLegacyScope(e, { all: true }, { all: true })).toBeNull();
   });
 
+  it('ALL over petitions is not "no scope at all": one no unit holds stays out of it (BR-04)', () => {
+    const cfg = config(
+      [{ teamId: 'A', memberTemplateId: 't' }],
+      [
+        template('t', {
+          'read:Petition': 'ALL',
+          'edit:Petition': 'ALL',
+          'read:Case': 'ALL',
+        }),
+      ],
+    );
+    const root = org([{ id: 'R', parentId: null }, { id: 'A', parentId: 'R' }], {
+      A: ['u1'],
+    });
+    const memberships = [{ teamId: 'A', isLeader: false }];
+    const e = compile(root, cfg, user({ memberships }), NOW);
+    const read = recordScope(root, e, 'read:Petition', 'read');
+    expect(read).toEqual({
+      all: false,
+      own: true,
+      exactTeamIds: [],
+      createdTeamIds: ['A'],
+      everyUnit: true,
+      rootTeamIds: ['R'],
+      tree: null,
+    });
+    expect(
+      toLegacyScope(e, read, recordScope(root, e, 'edit:Petition', 'write')),
+    ).toBeUndefined();
+    expect(recordScope(root, e, 'read:Case', 'read')).toEqual({ all: true });
+    const admin = compile(
+      root,
+      cfg,
+      user({ roleName: 'ADMIN', rolePermissions: ['read:Petition'] }),
+      NOW,
+    );
+    expect(recordScope(root, admin, 'read:Petition', 'read')).toEqual({
+      all: true,
+    });
+  });
+
   it('nothing at all is said as "only me, no team"', () => {
     const e = compile(
       o,
@@ -1263,7 +1309,7 @@ const arbOrg = (allActive: boolean) =>
       org(
         TEAM_IDS.map((id, i) => ({
           id,
-          parentId: parents[i] === null ? null : TEAM_IDS[parents[i]],
+          parentId: parents[i] === null ? 'PC02' : TEAM_IDS[parents[i]],
           active: active[i],
           wardId: ward[i] ? `w${i}` : null,
         })),

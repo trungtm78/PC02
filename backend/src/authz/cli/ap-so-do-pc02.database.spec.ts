@@ -60,7 +60,7 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
   let lines: string[] = [];
   const print = (l: string) => lines.push(l);
   const repoRoot = join(__dirname, '../../../..');
-  const extraTeamIds = [`${tag}-sub2`, `${tag}-other`];
+  const extraTeamIds = [`${tag}-sub2`, `${tag}-other`, `${tag}-root`];
   const chartTeamIds = CHART_UNITS.map((u) => u.teamId);
   const allTeamIds = [...chartTeamIds, ...extraTeamIds];
   const accountNames = CHART_UNITS.flatMap((u) => [
@@ -262,10 +262,15 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
       }
     }
 
+    // The units sit under the root team "PC02": a team under nothing is no unit (SPEC BR-04).
+    await db.team.create({
+      data: { id: `${tag}-root`, code: `${tag}-root`, name: `${tag} root` },
+    });
     for (const unit of CHART_UNITS.filter((x) => !x.create)) {
       await db.team.create({
         data: {
           id: unit.teamId,
+          parentId: `${tag}-root`,
           code: `${tag}-${unit.slug}`,
           name: `${tag} ${unit.label}`,
           level: 1,
@@ -286,6 +291,7 @@ run('ap-so-do-pc02 end to end on PostgreSQL', () => {
         id: `${tag}-other`,
         code: `${tag}-other`,
         name: `${tag} Tổ ngoài sơ đồ`,
+        parentId: `${tag}-root`,
         level: 1,
       },
     });

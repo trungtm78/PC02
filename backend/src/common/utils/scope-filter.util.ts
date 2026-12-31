@@ -726,7 +726,7 @@ export function scopeTeamIds(
   if (!scope) return null;
   if (scope.precise) {
     const p = scope.precise.subjects[subject][op];
-    return p.all
+    return p.all || p.everyUnit
       ? null
       : [...new Set([...p.exactTeamIds, ...(p.tree?.teamIds ?? [])])];
   }
@@ -761,7 +761,7 @@ export function userInScope(
   if (!scope) return true;
   if (scope.precise) {
     const p = subjectScope(scope, subject, op);
-    if (p.all) return true;
+    if (p.all || p.everyUnit) return true;
     if (p.own && userId === scope.precise.userId) return true;
     return p.tree?.userIds.includes(userId) ?? false;
   }

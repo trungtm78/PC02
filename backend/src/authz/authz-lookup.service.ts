@@ -106,13 +106,13 @@ export class AuthzLookupService {
             permission,
             operationOf(permission),
           );
-          reaches = scope.all
+          reaches = scope.all || scope.everyUnit
             ? {
                 all: true,
                 own: true,
                 teams: [],
                 createdTeams: [],
-                unassigned: true,
+                unassigned: scope.all,
               }
             : {
                 all: false,
