@@ -1,7 +1,7 @@
 STATUS: DONE
 
 # PROGRESS
-Cập nhật: 2026-12-31T21:50+07:00 | `/sdlc fix` BH-126, 127, 128, 148, 149, 150: đã sửa, có kịch bản DVX-BS-09..14 | Chờ chủ dự án cho gộp vào `main`
+Cập nhật: 2026-12-31T22:50+07:00 | `/sdlc fix` BH-126, 127, 128, 148, 149, 150: PR #722, CI xanh, UAT không ca nào hỏng | Chờ chủ dự án cho gộp vào `main`
 Quyết định thay blocker chờ duyệt: 2 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.

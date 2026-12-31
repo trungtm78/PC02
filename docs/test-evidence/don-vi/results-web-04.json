@@ -1,5 +1,5 @@
 {
- "at": "2026-12-31T02:43:08.732Z",
+ "at": "2026-12-31T15:09:27.187Z",
  "count": {
   "PASS": 7
  },
@@ -206,12 +206,12 @@
   {
    "id": "DVX-04-06",
    "status": "PASS",
-   "seen": "set-up: view all, update Đội 4=848 then 34295 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
+   "seen": "set-up: view all, update Đội 4=848 then 34464 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
    "checks": [
     {
      "what": "set-up: view all, update Đội 4",
      "ok": true,
-     "seen": "848 then 34295"
+     "seen": "848 then 34464"
     },
     {
      "what": "saved",

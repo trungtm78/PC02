@@ -2,6 +2,21 @@
 
 Chạy ngày 31/12/2026, 16:05–17:10. Mã sản phẩm: `6bb500c4` (PR #721), đúng bản lên production lúc 16:25. Lượt này chỉ báo cáo, không sửa mã. Hai lượt trước trong ngày: `git log -- docs/evidence-report.md`.
 
+## Lượt sửa BH-126, 127, 128, 148, 149, 150 (31/12/2026, 21:22–22:50)
+
+Nhánh `fix/bh-126-150`, PR #722, mã `e96bccf3` (commit sau đó chỉ sửa một tệp kiểm thử). Chưa lên production.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| CI của PR (máy chủ, giao diện, PostgreSQL, hai trình duyệt, monkey) | 5/5 xanh |
+| Kịch bản UAT phần máy chủ | 68/68 đạt, gồm DVX-BS-09, 11, 12, 13 |
+| Kịch bản UAT trên trình duyệt | 42 đạt, 0 hỏng, 3 chưa trọn trên màn hình (DVX-01-11, 05-06, 05-09: có bước thuộc phần dòng lệnh hoặc cần mật khẩu tài khoản cũ), như các lượt trước |
+| Công cụ dòng lệnh | 19/19 đạt |
+| Tốc độ (DVX-07-02, lưu kết quả p95 không quá 500 ms) | Bốn lần đo lúc máy đang chạy việc khác: 606, 517, 403, 531 ms (ba lần vượt). Ba lần lúc máy rảnh: 402, 240, 256 ms, đạt |
+| Ca mới chạy trên mã cũ | 12 ca giao diện đều đỏ, chứng tỏ bắt được lỗi |
+
+Review độc lập nêu 10 điểm. Đã sửa: phân công trong cùng tổ làm đổi đơn vị xử lý; hạn sau khi rút gia hạn không theo ngày nhận lại đã sửa; Enter bấm trước khi danh mục lớn tải xong; ba nút ở form Vụ án không tính là đã sửa; danh mục tải hỏng vẫn báo "chưa có dữ liệu". Còn mở, mức thấp: BH-163, BH-164, BH-165.
+
 ## 1. Môi trường thử nghiệm
 
 Dự án không có máy chủ thử riêng nên dựng tại máy.

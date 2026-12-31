@@ -1,7 +1,7 @@
 {
- "at": "2026-12-31T08:17:06.900Z",
+ "at": "2026-12-31T15:02:20.853Z",
  "count": {
-  "PASS": 1
+  "PASS": 5
  },
  "results": [
   {
@@ -80,6 +80,188 @@
     {
      "what": "webkit Vụ án: the first choice stays",
      "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-09",
+   "status": "PASS",
+   "seen": "Đơn thư: people to choose=332 | Đơn thư: a colleague is found by name | Đơn thư: and chosen | Vụ việc: people to choose=332 | Vụ việc: a colleague is found by name | Vụ việc: and chosen | Vụ án: people to choose=332 | Vụ án: a colleague is found by name | Vụ án: and chosen | a list that did not load is said so | not \"nothing to choose\" | QR-31 layout load failed=ok | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "Đơn thư: people to choose",
+     "ok": true,
+     "seen": "332"
+    },
+    {
+     "what": "Đơn thư: a colleague is found by name",
+     "ok": true
+    },
+    {
+     "what": "Đơn thư: and chosen",
+     "ok": true
+    },
+    {
+     "what": "Vụ việc: people to choose",
+     "ok": true,
+     "seen": "332"
+    },
+    {
+     "what": "Vụ việc: a colleague is found by name",
+     "ok": true
+    },
+    {
+     "what": "Vụ việc: and chosen",
+     "ok": true
+    },
+    {
+     "what": "Vụ án: people to choose",
+     "ok": true,
+     "seen": "332"
+    },
+    {
+     "what": "Vụ án: a colleague is found by name",
+     "ok": true
+    },
+    {
+     "what": "Vụ án: and chosen",
+     "ok": true
+    },
+    {
+     "what": "a list that did not load is said so",
+     "ok": true
+    },
+    {
+     "what": "not \"nothing to choose\"",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout load failed",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-10",
+   "status": "PASS",
+   "seen": "the name, then Enter: chosen=Tố giác | the name, then Tab: chosen=Tố giác | the keyboard goes on in the form=INPUT | half a name: says how to choose | and chooses nothing | QR-31 layout hint=ok | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "the name, then Enter: chosen",
+     "ok": true,
+     "seen": "Tố giác"
+    },
+    {
+     "what": "the name, then Tab: chosen",
+     "ok": true,
+     "seen": "Tố giác"
+    },
+    {
+     "what": "the keyboard goes on in the form",
+     "ok": true,
+     "seen": "INPUT"
+    },
+    {
+     "what": "half a name: says how to choose",
+     "ok": true
+    },
+    {
+     "what": "and chooses nothing",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout hint",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-11",
+   "status": "PASS",
+   "seen": "old day, new day and days added before confirming=Hạn đổi từ 28/02/2027 sang 31/12/2099: thêm 26.604 ngày. | refused, naming the limit | QR-31 layout extend dialog=ok | extended by a month | names the day it returns to | the first deadline again | nothing left to take back | both changes in the history | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "old day, new day and days added before confirming",
+     "ok": true,
+     "seen": "Hạn đổi từ 28/02/2027 sang 31/12/2099: thêm 26.604 ngày."
+    },
+    {
+     "what": "refused, naming the limit",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout extend dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "extended by a month",
+     "ok": true
+    },
+    {
+     "what": "names the day it returns to",
+     "ok": true
+    },
+    {
+     "what": "the first deadline again",
+     "ok": true
+    },
+    {
+     "what": "nothing left to take back",
+     "ok": true
+    },
+    {
+     "what": "both changes in the history",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-14",
+   "status": "PASS",
+   "seen": "Vụ việc: only a hand-drawn select changed, asks before leaving=Vụ việc đang sửa chưa được lưu. Rời trang này thì mất phần vừa nhập. Vẫn rời? | Vụ việc: only searched in it, leaves at once=/dashboard | Vụ án: only a hand-drawn select changed, asks before leaving=Vụ án đang nhập chưa được lưu. Rời trang này thì mất phần vừa nhập. Vẫn rời? | Vụ án: only searched in it, leaves at once=/dashboard | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "Vụ việc: only a hand-drawn select changed, asks before leaving",
+     "ok": true,
+     "seen": "Vụ việc đang sửa chưa được lưu. Rời trang này thì mất phần vừa nhập. Vẫn rời?"
+    },
+    {
+     "what": "Vụ việc: only searched in it, leaves at once",
+     "ok": true,
+     "seen": "/dashboard"
+    },
+    {
+     "what": "Vụ án: only a hand-drawn select changed, asks before leaving",
+     "ok": true,
+     "seen": "Vụ án đang nhập chưa được lưu. Rời trang này thì mất phần vừa nhập. Vẫn rời?"
+    },
+    {
+     "what": "Vụ án: only searched in it, leaves at once",
+     "ok": true,
+     "seen": "/dashboard"
     },
     {
      "what": "no console error or 5xx",

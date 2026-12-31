@@ -591,3 +591,9 @@ Nguồn: `docs/spec/SPEC.md`; kịch bản: `uat/approved/`. Tài liệu của l
 | DVX-BS-06 | BH-60 | Chữ đầu tiên gõ vào form Vụ việc, Vụ án mới không mất | có | đạt (31/12, 16:11–16:55) | uat/added |
 | DVX-BS-07 | BH-61 | Đơn chuyển sang đơn vị khác chờ đơn vị mới báo cáo | có | đạt (31/12, 16:11–16:55) | uat/added |
 | DVX-BS-08 | BH-62 | 17 đơn vị tự đổi được mật khẩu; bàn nhập dùng chung thì không | có | đạt (31/12, 16:11–16:55) | uat/added |
+| DVX-BS-09 | BH-126 | Người của đơn vị chọn được cán bộ ở ba form; tải hỏng thì báo | có | đạt (31/12, 21:55–22:12) | uat/added |
+| DVX-BS-10 | BH-127 | Gõ đúng tên mục rồi Enter hoặc Tab là chọn | có | đạt (31/12, 21:55–22:12) | uat/added |
+| DVX-BS-11 | BH-128 | Gia hạn nhầm năm bị chặn; rút được gia hạn | có | đạt (31/12, 21:55–22:12) | uat/added |
+| DVX-BS-12 | BH-148 | Phân công lại thì tổ mới xử lý và nợ báo cáo | có | đạt (31/12, 21:55–22:12) | uat/added |
+| DVX-BS-13 | BH-149 | Gộp đơn vị giữ kết quả đã báo cáo | có | đạt (31/12, 21:55–22:12) | uat/added |
+| DVX-BS-14 | BH-150 | Chỉ đổi ô chọn tự dựng rồi rời form thì được hỏi | có | đạt (31/12, 21:55–22:12) | uat/added |
