@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Map } from 'lucide-react';
@@ -44,7 +45,7 @@ export default function JourneyPage() {
 
   function handleSelect(c: CaseOption) {
     setSelectedCase(c);
-    setSearchQuery(`${c.stt} — ${c.name}`);
+    setSearchQuery(`${formatHoSoCode(c.stt)} — ${c.name}`);
     setShowDropdown(false);
   }
 
@@ -100,7 +101,7 @@ export default function JourneyPage() {
                 onClick={() => handleSelect(c)}
                 className="w-full text-left px-4 py-2.5 hover:bg-blue-50 transition-colors"
               >
-                <span className="font-medium text-sm text-gray-900">{c.stt}</span>
+                <span className="font-medium text-sm text-gray-900">{formatHoSoCode(c.stt)}</span>
                 <span className="text-gray-500 text-sm ml-2">— {c.name}</span>
               </button>
             ))}

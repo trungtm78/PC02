@@ -7,6 +7,7 @@ import TwoFaSetupPage from '@/pages/auth/TwoFaSetupPage';
 import ForgotPasswordPage from '@/pages/auth/ForgotPasswordPage';
 import FirstLoginChangePasswordPage from '@/pages/auth/FirstLoginChangePasswordPage';
 import EnrollPage from '@/pages/auth/EnrollPage';
+import NotFoundPage from '@/pages/NotFoundPage';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { MainLayout } from '@/layouts/MainLayout';
 import { FeatureFlagsProvider, FEATURE_MODULES } from '@/lib/features';
@@ -71,11 +72,12 @@ function App() {
             }
           >
             {featureRouteElements}
+            {/* Unknown address: say so inside the layout. Signed out, ProtectedRoute still leads to the sign-in page. */}
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
 
           {/* Redirects */}
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

@@ -17,6 +17,7 @@
  * said above the buttons; a case changed meanwhile is read again here on "Tải lại": what was typed stays and the newer
  * stamp is the one sent.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -425,7 +426,7 @@ export function StayCaseDialog({
     if (cellsShown) firstRef.current?.focus();
   }, [cellsShown]);
   const record = filledFrom;
-  const code = record?.caseCode || record?.name || caseId;
+  const code = formatHoSoCode(record?.caseCode) || record?.name || caseId;
   const canOpenRegister = useCanOpenRegister(move?.opens ?? StayRegisterKind.SUSPENSION);
 
   const { container: cellsRef, reveal } = useRevealRefusal();

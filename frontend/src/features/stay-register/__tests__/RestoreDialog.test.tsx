@@ -132,7 +132,7 @@ describe('RestoreDialog: before confirming (AC-37)', () => {
     renderDialog();
     await loaded();
     expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent(
-      'Hồ sơ 2026-00042 sẽ trở về trạng thái Đang xác minh.',
+      'Hồ sơ 26-00042 sẽ trở về trạng thái Đang xác minh.',
     );
     for (const testId of ['restore-decision-number', 'restore-decision-date', 'restore-basis'])
       expect(screen.getByTestId(testId)).toHaveAttribute('aria-required', 'true');
@@ -150,7 +150,7 @@ describe('RestoreDialog: before confirming (AC-37)', () => {
     serveIncident({ ...INCIDENT, investigatorId: null });
     renderDialog({ previousStatus: null });
     await fillValid();
-    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent('Không rõ trạng thái của hồ sơ 2026-00042');
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent('Không rõ trạng thái của hồ sơ 26-00042');
     await confirm();
     expect(screen.getByTestId('restore-target-field')).toHaveTextContent('Chọn trạng thái hồ sơ sẽ trở về.');
     expect(api.post).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe('RestoreDialog: confirming', () => {
       restoreResult: 'QUYET_DINH_KHOI_TO',
     });
     expect(screen.getByTestId('restore-done')).toHaveTextContent(
-      'Đã phục hồi, hồ sơ 2026-00042 trở về trạng thái Đang xác minh.',
+      'Đã phục hồi, hồ sơ 26-00042 trở về trạng thái Đang xác minh.',
     );
     expect(onRestored).toHaveBeenCalledWith(RESTORED);
     fireEvent.click(screen.getByTestId('restore-record-link'));
@@ -617,7 +617,7 @@ describe('RestoreDialog: an entry that has no record (BR-17, AC-39, V-10)', () =
     });
     expect(body).not.toHaveProperty('chosenStatus');
     expect(screen.getByTestId('restore-done-new')).toHaveTextContent(
-      'Đã tạo hồ sơ 2026-00100 và phục hồi, hồ sơ trở về trạng thái Đang xác minh.',
+      'Đã tạo hồ sơ 26-00100 và phục hồi, hồ sơ trở về trạng thái Đang xác minh.',
     );
     expect(screen.getByTestId('restore-record-link')).toHaveAttribute('href', '/vu-viec/inc-new');
     expect(props.onRestoredNew).toHaveBeenCalledTimes(1);
@@ -693,7 +693,7 @@ describe('RestoreDialog: an incident entry whose status before is unknown (AC-38
   it('forces the choice of the status to return to, and sends it', async () => {
     renderDialog({ previousStatus: null });
     await loaded();
-    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent(L.restore.unknownBefore('2026-00042'));
+    expect(screen.getByTestId('restore-target-sentence')).toHaveTextContent(L.restore.unknownBefore('26-00042'));
     expect(screen.getByTestId('restore-target-field')).toBeInTheDocument();
     await fillValid();
     await confirm();

@@ -226,6 +226,8 @@ BEGIN
   NEW."crime_other_bd" := NULL;
   NEW."place_bd" := NULL;
   NEW."entry_officer_name_bd" := NULL;
+  NEW."ward_chief_name_bd" := NULL;
+  NEW."ward_officer_name_bd" := NULL;
   NEW."tim_kiem_bd" := NULL;
   RETURN NEW;
 END $$;

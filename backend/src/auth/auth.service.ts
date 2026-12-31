@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from './auth-messages';
 import { Injectable, UnauthorizedException, BadRequestException, ConflictException, ForbiddenException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -124,7 +125,7 @@ export class AuthService {
       // v0.27 timing oracle defense: run dummy bcrypt.compare để equalize timing với
       // valid-user-wrong-password path (~80ms). Prevents username enumeration via timing.
       await bcrypt.compare(dto.password, DUMMY_BCRYPT_HASH);
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException(AUTH_MESSAGE.SIGN_IN_REFUSED);
     }
 
     // S1.2 account lockout — reject early nếu đang lock.
@@ -139,7 +140,7 @@ export class AuthService {
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       });
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException(AUTH_MESSAGE.SIGN_IN_REFUSED);
     }
 
     const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
@@ -166,7 +167,7 @@ export class AuthService {
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       });
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException(AUTH_MESSAGE.SIGN_IN_REFUSED);
     }
 
     // 2FA check — if enabled, return pending token instead of full TokenPair
@@ -490,7 +491,7 @@ export class AuthService {
         publicKey,
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException(AUTH_MESSAGE.SESSION_ENDED);
     }
 
     const user = await this.prisma.user.findUnique({
@@ -499,7 +500,7 @@ export class AuthService {
     });
 
     if (!user || !user.isActive || !user.refreshTokenHash) {
-      throw new UnauthorizedException('Token revoked or user inactive');
+      throw new UnauthorizedException(AUTH_MESSAGE.SESSION_ENDED);
     }
 
     // Codex challenge #4 fix: enforce tokenVersion on refresh path. Without
@@ -510,7 +511,7 @@ export class AuthService {
     // treated as version 0, matching JwtStrategy behavior.
     if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
       throw new UnauthorizedException(
-        'Refresh token invalidated — please log in again',
+        AUTH_MESSAGE.SESSION_ENDED,
       );
     }
 
@@ -524,7 +525,7 @@ export class AuthService {
         where: { id: user.id },
         data: { refreshTokenHash: null },
       });
-      throw new UnauthorizedException('Refresh token reuse detected');
+      throw new UnauthorizedException(AUTH_MESSAGE.SESSION_ENDED);
     }
 
     const tokens = await this.generateTokens(
@@ -691,7 +692,7 @@ export class AuthService {
     });
 
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+      throw new UnauthorizedException(AUTH_MESSAGE.ACCOUNT_OFF);
     }
 
     const teams = user.userTeams.map((ut) => ({

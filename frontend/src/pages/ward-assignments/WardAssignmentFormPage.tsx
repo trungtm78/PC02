@@ -16,16 +16,19 @@ import { CrimeSelect } from '@/components/CrimeSelect';
 import { FKSelect } from '@/components/FKSelect';
 import { FormActionBar } from '@/components/shared/FormActionBar';
 import { ConfirmModal, Modal } from '@/components/shared/Modal';
-import { BTN_DANGER, BTN_ICON_BLUE, BTN_PRIMARY, BTN_SECONDARY, INPUT_BASE, LABEL_BASE, LABEL_REQUIRED_MARKER, SELECT_BASE, TEXTAREA_BASE } from '@/constants/styles';
+import { BTN_DANGER, BTN_ICON_BLUE, BTN_PRIMARY, BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE, LABEL_REQUIRED_MARKER, SELECT_BASE, TEXTAREA_BASE } from '@/constants/styles';
 import { useFormShortcuts } from '@/hooks/useFormShortcuts';
 import { useFormErrorNavigation } from '@/hooks/useFormErrorNavigation';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
+import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { useCrimeOptions } from '@/hooks/useCrimeOptions';
-import { formatVNDate } from '@/lib/dates';
+import { formatVNDate, today } from '@/lib/dates';
 import { authStore } from '@/stores/auth.store';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 import { wardAssignmentsApi, WARD_QUERY_KEYS } from '@/features/ward-assignments/api';
 import { explainWardError } from '@/features/ward-assignments/errors';
+import { fieldProblems } from '@/features/ward-assignments/formProblems';
+import { wardListPath } from '@/features/ward-assignments/listAddress';
 import { WARD_PATHS } from '@/features/ward-assignments/menu';
 import {
   badBirthYearRows,
@@ -58,11 +61,13 @@ const F = L.form.fields;
 const A = L.form.actions;
 const I = L.intake;
 
-type Banner = { kind: 'error' | 'conflict' | 'ok'; text: string; missing?: string[] } | null;
+/** Where on this long page the outcome is said: beside what was pressed. */
+type Slot = 'top' | 'bottom' | 'contacts' | 'review' | 'result';
+type Banner = { kind: 'error' | 'conflict' | 'ok'; text: string; missing?: string[]; at?: Slot } | null;
 
-function bannerOf(err: unknown): Banner {
+function bannerOf(err: unknown, at: Slot): Banner {
   const e = explainWardError(err);
-  return { kind: e.conflict ? 'conflict' : 'error', text: e.conflict ? L.form.changed.text : e.message, missing: e.missing };
+  return { kind: e.conflict ? 'conflict' : 'error', text: e.conflict ? L.form.changed.text : e.message, missing: e.missing, at };
 }
 
 interface SignedIn {
@@ -76,7 +81,7 @@ interface SignedIn {
   teams?: { teamId: string; teamName: string }[];
 }
 
-function Labelled({ label, required, children, hint }: { label: string; required?: boolean; children: ReactNode; hint?: string }) {
+function Labelled({ label, required, children, hint, error }: { label: string; required?: boolean; children: ReactNode; hint?: string; error?: string }) {
   return (
     <label className="block">
       <span className={LABEL_BASE}>
@@ -85,6 +90,11 @@ function Labelled({ label, required, children, hint }: { label: string; required
         {hint && <span className="ml-1 font-normal text-slate-500">({hint})</span>}
       </span>
       {children}
+      {error && (
+        <span role="alert" className={`block ${FIELD_ERROR_TEXT}`}>
+          {error}
+        </span>
+      )}
     </label>
   );
 }
@@ -105,12 +115,17 @@ function Segmented<T extends string>({ name, value, options, onChange, testId }:
 }
 
 function BannerView({ banner, onReload }: { banner: Banner; onReload: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Said beside the button pressed, and brought into view in case that is not where the person looks (a shortcut).
+  useEffect(() => {
+    if (banner) ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [banner]);
   if (!banner) return null;
   const tone =
     banner.kind === 'ok' ? 'border-green-200 bg-green-50 text-green-800' : banner.kind === 'conflict' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-red-200 bg-red-50 text-red-700';
   const Icon = banner.kind === 'ok' ? CheckCircle : banner.kind === 'conflict' ? AlertTriangle : AlertCircle;
   return (
-    <div data-testid="ward-banner" role={banner.kind === 'ok' ? 'status' : 'alert'} className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${tone}`}>
+    <div ref={ref} data-testid="ward-banner" role={banner.kind === 'ok' ? 'status' : 'alert'} className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${tone}`}>
       <Icon className="mt-0.5 h-5 w-5 flex-shrink-0" aria-hidden="true" />
       <div className="flex-1">
         {banner.kind === 'conflict' && <p className="font-semibold">{L.form.changed.title}</p>}
@@ -154,29 +169,6 @@ interface FormProps {
   onSubmittedAway: (id: string, code: string | null) => Promise<void>;
 }
 
-/** What a submission needs, in the order of the screen: the field's `data-testid` and its label. */
-function missingForSubmit(form: WardFormState, needsUnit: boolean, intake: boolean): { testId: string; label: string }[] {
-  const out: { testId: string; label: string }[] = [];
-  const need = (missing: boolean, testId: string, label: string) => {
-    if (missing) out.push({ testId, label });
-  };
-  need(needsUnit && !form.assignedTeamId, 'ward-unit', F.unit);
-  if (form.kind === 'REASSIGN') {
-    need(!form.previousAssignmentId, intake ? 'ward-previous-code' : 'ward-previous', F.previous);
-    need(!form.reassignReason.trim(), 'ward-reassign-reason', F.reassignReason);
-  }
-  need(!form.crimeId && !form.crimeOther.trim(), 'ward-crime', F.crime);
-  need(!form.summary.trim(), 'ward-summary', F.summary);
-  need(!form.content.trim(), 'ward-content', F.content);
-  need(!form.place.trim(), 'ward-place', F.place);
-  need(!form.subjectsUnknown && form.subjects.every((s) => !s.fullName?.trim()), 'ward-subjects', F.subjects);
-  need(!form.proposedInvestigatorId, 'ward-proposed-investigator', F.proposedInvestigator);
-  need(!form.entryOfficerName.trim(), 'ward-entry-officer', F.entryOfficerName);
-  // The shared desk is nobody's own account: who entered the request is known by the name and the phone typed.
-  need(intake && !form.entryOfficerPhone.trim(), 'ward-entry-phone', F.entryOfficerPhone);
-  return out;
-}
-
 function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, slipOpen, setSlipOpen, onEditContacts, intake, onSubmittedAway }: FormProps) {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -197,12 +189,15 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   const [previousProblem, setPreviousProblem] = useState<string | null>(null);
   const [previousChecking, setPreviousChecking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'withdraw' | 'delete' | 'archive' | 'restore'>(null);
+  const [confirm, setConfirm] = useState<null | 'submit' | 'withdraw' | 'delete' | 'archive' | 'restore'>(null);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [purgeOpen, setPurgeOpen] = useState(false);
   /** The small dialog of the "ĐTV đề xuất" field: a new investigator (with the name typed) or the chosen one, corrected. */
   const [quick, setQuick] = useState<null | { investigator: WardInvestigator | null; suggestedName?: string }>(null);
-  const [problems, setProblems] = useState<{ testId: string; label: string }[]>([]);
+  /** What was last asked of block 1: from then on what is wrong for it is said beside each field, until corrected. */
+  const [attempt, setAttempt] = useState<null | 'save' | 'submit'>(null);
+  /** Which action bar was pressed: the outcome is said there. */
+  const pressed = useRef<'top' | 'bottom'>('top');
   /** The contact phones refused (here or by the server), each said next to its field. */
   const [badContacts, setBadContacts] = useState<ContactField[]>([]);
   // What the form started from: leaving is asked about only when something was typed since.
@@ -228,6 +223,9 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   }, [decidingNow, detail, unconcluded]);
   const matchesLoaded = (found: SubjectMatch[]) => qc.setQueryData(['ward-assignments', 'pending-matches', detail?.id ?? ''], found);
   const [resultTyped, setResultTyped] = useState(false);
+  const problemContext = { needsUnit: isNew && !wardOfficer, intake, today: today() };
+  const problems = editing && attempt ? fieldProblems(form, { to: attempt, ...problemContext }) : [];
+  const errorOf = (testId: string) => problems.find((p) => p.testId === testId)?.message;
   const dirty = (editing && JSON.stringify(form) !== startedFrom) || reviewTyped || resultTyped;
 
   const teamId = detail?.assignedTeamId ?? (wardOfficer ? user!.wardTeam!.id : form.assignedTeamId);
@@ -242,10 +240,10 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   /** A slip issued: the history shows its number. The banner stays (the dialog says what happened). */
   const reloadQuietly = () => void afterChange();
 
-  const fail = (err: unknown) => {
+  const fail = (err: unknown, at: Slot) => {
     // An approval refused for an unconcluded match of the same identity number: the review opens again, on top.
     if (explainWardError(err).code === 'WARD_MATCH_REVIEW_REQUIRED') setMatchReviewOpen(true);
-    setBanner(bannerOf(err));
+    setBanner(bannerOf(err, at));
   };
 
   // One write at a time: a second click or F2 while one runs would send it again with the same, soon stale, stamp
@@ -263,33 +261,33 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
     }
   };
 
-  const run: RunAction = async (fn, done) =>
+  const runAt = (at: Slot): RunAction => async (fn, done, onRefused) =>
     (await exclusive(async () => {
       setBanner(null);
       try {
         await fn();
         await afterChange();
-        if (done) setBanner({ kind: 'ok', text: done });
+        if (done) setBanner({ kind: 'ok', text: done, at });
         return true;
       } catch (err) {
-        fail(err);
+        fail(err, at);
+        onRefused?.(explainWardError(err).message);
         return false;
       }
     })) ?? false;
 
+  /** Says what is wrong beside each field and brings the first one into view; true when there is nothing. */
+  const checked = (to: 'save' | 'submit'): boolean => {
+    setAttempt(to);
+    const wrongPhones = badPhones(form);
+    setBadContacts(wrongPhones);
+    const first = fieldProblems(form, { to, ...problemContext })[0]?.testId ?? (wrongPhones.length > 0 ? CONTACT_TEST_ID[wrongPhones[0]] : undefined);
+    if (first) focusField(first);
+    return !first;
+  };
+
   /** Saves block 1 (create or update) and answers the stored record; null when refused (the banner says why). */
   const save = async (): Promise<{ id: string; updatedAt: string } | null> => {
-    const bad = badBirthYearRows(form);
-    if (bad.length > 0) {
-      setBanner({ kind: 'error', text: L.errors.WARD_SUBJECT_BIRTH_YEAR_INVALID });
-      return null;
-    }
-    const wrong = badPhones(form);
-    setBadContacts(wrong);
-    if (wrong.length > 0) {
-      focusField(CONTACT_TEST_ID[wrong[0]]);
-      return null;
-    }
     const payload = toPayload(form);
     try {
       if (isNew) return await wardAssignmentsApi.create({ ...payload, ...(wardOfficer ? {} : { assignedTeamId: form.assignedTeamId || null }) });
@@ -300,33 +298,35 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         setBadContacts(refused);
         focusField(CONTACT_TEST_ID[refused[0]]);
       }
-      fail(err);
+      fail(err, pressed.current);
       return null;
     }
   };
 
+  /** To the list, which says what was done. A new request goes to the whole list: the filters may not show it. */
+  const leave = (text: string) => navigate(isNew ? WARD_PATHS.list : wardListPath(), { state: { notice: { kind: 'ok', text } } });
+
   const onSaveDraft = () =>
     exclusive(async () => {
       setBanner(null);
-      setProblems([]);
+      if (!checked('save')) return;
       const saved = await save();
       if (!saved) return;
       await afterChange();
       // As the petition form does: saved, back to the list.
-      navigate(WARD_PATHS.list);
+      leave(L.form.savedNotSubmitted);
     });
+
+  /** "Trình duyệt": what is missing is said before anything is asked or sent (the server checks the same). */
+  const askSubmit = () => {
+    if (inFlight.current) return;
+    setBanner(null);
+    if (editing && !checked('submit')) return;
+    setConfirm('submit');
+  };
 
   const onSubmit = () =>
     exclusive(async () => {
-      setBanner(null);
-      // What a submission needs is said before anything is sent, each on its field (the server checks the same).
-      const missing = editing ? missingForSubmit(form, isNew && !wardOfficer, intake) : [];
-      setProblems(missing);
-      if (missing.length > 0) {
-        // By its test id, not through the list of problems: that list is the state just set, not yet the one read.
-        focusField(missing[0].testId);
-        return;
-      }
       const target = editing ? await save() : detail ? { id: detail.id, updatedAt: detail.updatedAt } : null;
       if (!target) return;
       let sent: { code?: string | null } | undefined;
@@ -340,7 +340,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
           await onSubmittedAway(target.id, null);
           return;
         }
-        const why = bannerOf(err);
+        const why = bannerOf(err, pressed.current);
         await afterChange();
         // The draft was saved: from here on it is the stored request that is shown and corrected, still saying why.
         if (isNew) navigate(WARD_PATHS.edit(target.id), { replace: true, state: { banner: why } });
@@ -353,22 +353,29 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         return;
       }
       await afterChange();
-      if (editing || isNew) navigate(WARD_PATHS.list);
-      else setBanner({ kind: 'ok', text: L.form.submitted });
+      const done = sent?.code ? I.submitted(sent.code) : L.form.submitted;
+      if (editing || isNew) leave(done);
+      else setBanner({ kind: 'ok', text: done, at: pressed.current });
     });
 
   const confirmed = async () => {
-    if (!detail || !confirm) return;
+    if (!confirm) return;
     const which = confirm;
     setConfirm(null);
+    if (which === 'submit') {
+      await onSubmit();
+      return;
+    }
+    if (!detail) return;
+    const run = runAt(pressed.current);
     const stamp = detail.updatedAt;
-    if (which === 'withdraw') await run(() => wardAssignmentsApi.withdraw(detail.id, stamp));
-    if (which === 'archive') await run(() => wardAssignmentsApi.archive(detail.id, stamp));
-    if (which === 'restore') await run(() => wardAssignmentsApi.restore(detail.id, stamp));
-    if (which === 'delete' && (await run(() => wardAssignmentsApi.remove(detail.id, stamp)))) navigate(WARD_PATHS.list);
+    if (which === 'withdraw') await run(() => wardAssignmentsApi.withdraw(detail.id, stamp), L.form.done.withdraw);
+    if (which === 'archive') await run(() => wardAssignmentsApi.archive(detail.id, stamp), L.form.done.archive);
+    if (which === 'restore') await run(() => wardAssignmentsApi.restore(detail.id, stamp), L.form.done.restore);
+    if (which === 'delete' && (await run(() => wardAssignmentsApi.remove(detail.id, stamp)))) leave(L.list.deleted);
   };
 
-  const goList = () => navigate(WARD_PATHS.list);
+  const goList = () => navigate(wardListPath());
   /** "Hủy": what was typed and not saved is lost, so it is asked about; nothing typed, nothing asked. */
   const onCancel = () => {
     if (dirty && !window.confirm(L.form.cancelConfirm)) return;
@@ -380,7 +387,8 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
     setPreviousCode('');
     setPreviousFound(null);
     setPreviousProblem(null);
-    setProblems([]);
+    setAttempt(null);
+    setBadContacts([]);
     setBanner(null);
   };
   /** "Kiểm tra": asks the server which approved request of the unit carries the code typed. */
@@ -420,6 +428,16 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   const printable = !!detail && !!latestDecision && (!!can?.issueSlip || !!latestDecision.slipNumber);
   const { focusField, handleFormKeyDown } = useFormErrorNavigation(() => problems.map((p) => p.testId));
   useDauHieuDangSua(dirty);
+  // The ways out this form does not own: the menu, the browser's Back, a reload, the tab closed.
+  useLeaveGuard(dirty, L.form.leaveConfirm);
+  /** "Tải lại" after a conflict starts the form again from what is stored: what was typed is lost, so it is asked. */
+  const onReload = () => {
+    if (dirty && !window.confirm(L.form.reloadConfirm)) return;
+    reload();
+  };
+  const bannerAt = (at: Slot) => ((banner?.at ?? 'top') === at ? <BannerView banner={banner} onReload={onReload} /> : null);
+  // "Hủy" is for something being written; a page only read is left by the arrow beside its title.
+  const cancel = editing || decidingNow || can?.followUp ? onCancel : undefined;
   useFormShortcuts({
     onSave: editing ? () => void onSaveDraft() : undefined,
     onCancel,
@@ -436,6 +454,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   };
 
   const resubmit = (detail?.submissionCount ?? 0) > 0;
+  const unitName = detail?.assignedTeam?.name ?? user?.wardTeam?.name ?? units.data.find((u) => u.id === form.assignedTeamId)?.name ?? '';
   const submitted = !!detail && detail.rounds.length > 0;
   const status = detail ? displayStatus(detail) : 'DRAFT';
   const returned = detail?.status === 'RETURNED';
@@ -444,26 +463,30 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
   const chosenInvestigator = investigators.find((i) => i.id === form.proposedInvestigatorId) ?? null;
   const defaultFollowUpTeamId = user?.teams?.find((t) => t.teamId !== user.wardTeam?.id)?.teamId ?? null;
 
+  const press = (at: '' | '-bottom', action: () => void) => {
+    pressed.current = at === '' ? 'top' : 'bottom';
+    action();
+  };
   /** The buttons of one action bar. The page has two (top and bottom, as the petition form): `at` keeps their test ids apart. */
   const actions = (at: '' | '-bottom') => (
     <>
       {can?.withdraw && (
-        <button type="button" data-testid={`ward-withdraw${at}`} className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirm('withdraw')}>
+        <button type="button" data-testid={`ward-withdraw${at}`} className={BTN_SECONDARY} disabled={busy} onClick={() => press(at, () => setConfirm('withdraw'))}>
           {A.withdraw}
         </button>
       )}
       {can?.archive && (
-        <button type="button" data-testid={`ward-archive${at}`} className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirm('archive')}>
+        <button type="button" data-testid={`ward-archive${at}`} className={BTN_SECONDARY} disabled={busy} onClick={() => press(at, () => setConfirm('archive'))}>
           {A.archive}
         </button>
       )}
       {can?.restore && (
-        <button type="button" data-testid={`ward-restore${at}`} className={BTN_SECONDARY} disabled={busy} onClick={() => setConfirm('restore')}>
+        <button type="button" data-testid={`ward-restore${at}`} className={BTN_SECONDARY} disabled={busy} onClick={() => press(at, () => setConfirm('restore'))}>
           {A.restore}
         </button>
       )}
       {can?.delete && (
-        <button type="button" data-testid={`ward-delete${at}`} className={BTN_DANGER} disabled={busy} onClick={() => setConfirm('delete')}>
+        <button type="button" data-testid={`ward-delete${at}`} className={BTN_DANGER} disabled={busy} onClick={() => press(at, () => setConfirm('delete'))}>
           {A.delete}
         </button>
       )}
@@ -473,7 +496,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         </button>
       )}
       {editing && (
-        <button type="button" data-testid={`ward-save-draft${at}`} className={`${BTN_PRIMARY} flex min-h-[44px] items-center gap-2 disabled:opacity-50`} disabled={busy} onClick={() => void onSaveDraft()}>
+        <button type="button" data-testid={`ward-save-draft${at}`} className={`${BTN_PRIMARY} flex min-h-[44px] items-center gap-2 disabled:opacity-50`} disabled={busy} onClick={() => press(at, () => void onSaveDraft())}>
           <Save className="h-4 w-4" aria-hidden="true" />
           {busy ? A.saving : isNew ? A.saveDraft : A.save}
         </button>
@@ -484,7 +507,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
           data-testid={`ward-submit${at}`}
           className="flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
           disabled={busy}
-          onClick={() => void onSubmit()}
+          onClick={() => press(at, askSubmit)}
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           {resubmit ? A.resubmit : A.submit}
@@ -508,7 +531,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         title={isNew ? L.form.titleNew : editing || (openedToEdit && pc02Writes) ? L.form.titleEdit : L.form.titleView}
         subtitle={isNew ? `${L.form.subtitleNew} · ${L.form.codeLater}` : `${editing || (openedToEdit && pc02Writes) ? L.form.subtitleEdit(detail.code) : L.form.subtitleView(detail.code)} · ${count}`}
         onBack={onCancel}
-        onCancel={onCancel}
+        onCancel={cancel}
         editAction={editAction('')}
         printAction={printAction('')}
         saveAction={actions('')}
@@ -527,13 +550,13 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
           {I.formNotice}
         </p>
       )}
-      <BannerView banner={banner} onReload={reload} />
+      {bannerAt('top')}
       {problems.length > 0 && (
         <div data-testid="validation-errors" role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <p className="font-semibold">{L.form.checkErrors}</p>
           <ul className="list-disc pl-5">
             {problems.map((p) => (
-              <li key={p.testId}>{L.form.required(p.label)}</li>
+              <li key={p.testId}>{p.message}</li>
             ))}
           </ul>
         </div>
@@ -584,6 +607,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
               <FKSelect
                 label={F.unit}
                 required
+                error={errorOf('ward-unit')}
                 testId="ward-unit"
                 value={form.assignedTeamId}
                 options={units.data.map((u) => ({ value: u.id, label: u.name }))}
@@ -675,6 +699,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
                         {I.previousFound(previousFound)}
                       </span>
                     )}
+                    {!previousProblem && errorOf('ward-previous-code') && <span className={`block ${FIELD_ERROR_TEXT}`}>{errorOf('ward-previous-code')}</span>}
                     {previousProblem && (
                       <span data-testid="ward-previous-problem" role="alert" className="mt-1 block text-xs text-red-700">
                         {previousProblem}
@@ -682,7 +707,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
                     )}
                   </div>
                 ) : (
-                  <Labelled label={F.previous} required>
+                  <Labelled label={F.previous} required error={errorOf('ward-previous')}>
                     <select data-testid="ward-previous" className={SELECT_BASE} disabled={!editing} value={form.previousAssignmentId} onChange={(e) => set('previousAssignmentId', e.target.value)}>
                       <option value="">{F.previousPick}</option>
                       {form.previousAssignmentId && !(approvedQ.data ?? []).some((r) => r.id === form.previousAssignmentId) && (
@@ -699,30 +724,30 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
                     {editing && approvedQ.isSuccess && approvedQ.data.length === 0 && <span className="mt-1 block text-xs text-slate-500">{F.previousNone}</span>}
                   </Labelled>
                 )}
-                <Labelled label={F.reassignReason} required>
+                <Labelled label={F.reassignReason} required error={errorOf('ward-reassign-reason')}>
                   <textarea data-testid="ward-reassign-reason" rows={2} className={TEXTAREA_BASE} readOnly={!editing} value={form.reassignReason} onChange={(e) => set('reassignReason', e.target.value)} />
                 </Labelled>
               </>
             )}
 
-            <CrimeSelect label={F.crime} required value={form.crimeId} onChange={(v) => set('crimeId', v)} testId="ward-crime" />
+            <CrimeSelect label={F.crime} required error={errorOf('ward-crime')} value={form.crimeId} onChange={(v) => set('crimeId', v)} testId="ward-crime" />
             <Labelled label={F.crimeOther}>
               <input data-testid="ward-crime-other" className={INPUT_BASE} readOnly={!editing} value={form.crimeOther} onChange={(e) => set('crimeOther', e.target.value)} />
             </Labelled>
             <div className="md:col-span-2">
-              <Labelled label={F.summary} required hint={F.summaryHint}>
+              <Labelled label={F.summary} required hint={F.summaryHint} error={errorOf('ward-summary')}>
                 <input data-testid="ward-summary" className={INPUT_BASE} readOnly={!editing} maxLength={500} value={form.summary} onChange={(e) => set('summary', e.target.value)} />
               </Labelled>
             </div>
             <div className="md:col-span-2">
-              <Labelled label={F.content} required>
+              <Labelled label={F.content} required error={errorOf('ward-content')}>
                 <textarea data-testid="ward-content" rows={5} className={TEXTAREA_BASE} readOnly={!editing} value={form.content} onChange={(e) => set('content', e.target.value)} />
               </Labelled>
             </div>
-            <Labelled label={F.discoveredOn}>
-              <input type="date" data-testid="ward-discovered-on" className={`${INPUT_BASE} max-w-[12rem]`} readOnly={!editing} value={form.discoveredOn} onChange={(e) => set('discoveredOn', e.target.value)} />
+            <Labelled label={F.discoveredOn} error={errorOf('ward-discovered-on')}>
+              <input type="date" data-testid="ward-discovered-on" max={problemContext.today} className={`${INPUT_BASE} max-w-[12rem]`} readOnly={!editing} value={form.discoveredOn} onChange={(e) => set('discoveredOn', e.target.value)} />
             </Labelled>
-            <Labelled label={F.place} required>
+            <Labelled label={F.place} required error={errorOf('ward-place')}>
               <input data-testid="ward-place" className={INPUT_BASE} readOnly={!editing} value={form.place} onChange={(e) => set('place', e.target.value)} />
             </Labelled>
           </div>
@@ -739,6 +764,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
               onRowsChange={(rows) => set('subjects', rows)}
               onUnknownChange={(v) => set('subjectsUnknown', v)}
             />
+            {errorOf('ward-subjects') && <p role="alert" className={FIELD_ERROR_TEXT}>{errorOf('ward-subjects')}</p>}
             {detail?.id && <SubjectMatches assignmentId={detail.id} canConclude={detail.can.review} />}
           </div>
 
@@ -750,6 +776,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
                   <FKSelect
                     label={F.proposedInvestigator}
                     required
+                    error={errorOf('ward-proposed-investigator')}
                     testId="ward-proposed-investigator"
                     value={form.proposedInvestigatorId}
                     options={activeInvestigators.map((i) => ({ value: i.id, label: investigatorLabel(i) }))}
@@ -776,6 +803,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
                   </button>
                 )}
               </div>
+              <p className="mt-1 text-xs text-slate-500">{F.proposedInvestigatorHint}</p>
               {(editing || !!can?.review) && !intake && (
                 <button type="button" data-testid="ward-open-directory" className="mt-1 text-sm text-blue-700 hover:underline disabled:text-slate-400" disabled={!teamId} onClick={() => setDirectoryOpen(true)}>
                   {L.investigators.open}
@@ -783,10 +811,10 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
               )}
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <Labelled label={F.entryOfficerName} required>
+              <Labelled label={F.entryOfficerName} required error={errorOf('ward-entry-officer')}>
                 <input data-testid="ward-entry-officer" className={INPUT_BASE} readOnly={!editing} value={form.entryOfficerName} onChange={(e) => set('entryOfficerName', e.target.value)} />
               </Labelled>
-              <Labelled label={F.entryOfficerPhone} required={intake}>
+              <Labelled label={F.entryOfficerPhone} required={intake} error={errorOf('ward-entry-phone')}>
                 <input data-testid="ward-entry-phone" className={INPUT_BASE} readOnly={!editing} value={form.entryOfficerPhone} onChange={(e) => set('entryOfficerPhone', e.target.value)} />
               </Labelled>
             </div>
@@ -810,6 +838,7 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         }}
         onUpdate={onEditContacts}
         unsaved={reviewTyped || resultTyped}
+        notice={bannerAt('contacts')}
       />
 
       {submitted && detail && (
@@ -827,24 +856,27 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
             detail={detail}
             investigators={investigators}
             defaultFollowUpTeamId={defaultFollowUpTeamId}
-            run={run}
+            run={runAt('review')}
+            notice={bannerAt('review')}
             busy={busy}
             // Returned or approved: the slip of that decision is what PC02 prints next.
             onDecided={() => setSlipOpen(true)}
             onDirtyChange={setReviewTyped}
           />
-          <FollowUpBlock key={`follow-${detail.updatedAt}`} detail={detail} run={run} busy={busy} onFilesChanged={reload} onDirtyChange={setResultTyped} />
+          <FollowUpBlock key={`follow-${detail.updatedAt}`} detail={detail} run={runAt('result')} notice={bannerAt('result')} busy={busy} onFilesChanged={reload} onDirtyChange={setResultTyped} />
         </>
       )}
       {detail && (
         <RoundHistory
           rounds={detail.rounds}
           describe={describe}
+          contactsNow={detail.status === 'APPROVED' ? contactValues(detail) : undefined}
           slip={{ assignmentId: detail.id, canIssue: !!detail.can.issueSlip, onChanged: reload }}
         />
       )}
 
-      <FormActionBar actionsOnly testId="form-action-bar-bottom" cancelTestId="form-action-cancel-bottom" onCancel={onCancel} editAction={editAction('-bottom')} printAction={printAction('-bottom')} saveAction={actions('-bottom')} />
+      {bannerAt('bottom')}
+      <FormActionBar actionsOnly testId="form-action-bar-bottom" cancelTestId="form-action-cancel-bottom" onCancel={cancel} editAction={editAction('-bottom')} printAction={printAction('-bottom')} saveAction={actions('-bottom')} />
 
       {quick && (
         <InvestigatorQuickDialog
@@ -881,13 +913,13 @@ function WardAssignmentForm({ detail, mode, user, reload, banner, setBanner, sli
         open={confirm !== null}
         onClose={() => setConfirm(null)}
         onConfirm={() => void confirmed()}
-        title={L.form.confirm.title}
-        message={confirm ? L.form.confirm[confirm] : ''}
-        confirmLabel={L.form.confirm.yes}
+        title={confirm === 'submit' ? L.form.confirm.submitTitle : L.form.confirm.title}
+        message={confirm === 'submit' ? L.form.confirm[intake ? 'submitIntake' : 'submit'](form.summary.trim(), unitName) : confirm ? L.form.confirm[confirm] : ''}
+        confirmLabel={confirm === 'submit' ? (resubmit ? A.resubmit : A.submit) : L.form.confirm.yes}
         cancelLabel={L.form.confirm.cancel}
         variant={confirm === 'delete' ? 'danger' : 'default'}
       />
-      {detail && purgeOpen && <DeleteWithDataDialog detail={detail} onClose={() => setPurgeOpen(false)} onDone={goList} />}
+      {detail && purgeOpen && <DeleteWithDataDialog detail={detail} onClose={() => setPurgeOpen(false)} onDone={() => leave(L.form.done.deletedWithData)} />}
     </div>
   );
 }
@@ -1006,13 +1038,23 @@ export default function WardAssignmentFormPage({ mode }: { mode: 'view' | 'edit'
     );
   }
   if (id && detailQ.isError) {
-    const e = explainWardError(detailQ.error);
+    const { status } = explainWardError(detailQ.error);
+    const absent = status === 404 || status === 403;
     return (
       <div data-testid="ward-form-error" role="alert" className="m-6 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
         <AlertCircle className="h-5 w-5 flex-shrink-0" aria-hidden="true" />
-        <p className="flex-1">{e.status === 404 ? L.form.notFound : L.form.loadFailed}</p>
-        <button type="button" className={BTN_SECONDARY} onClick={() => void detailQ.refetch()}>
-          {L.list.retry}
+        {/* One answer of the server for "does not exist" and "not yours to read" (it does not say which): both are said. */}
+        <div className="flex-1">
+          <p>{absent ? L.form.notFound : L.form.loadFailed}</p>
+          {absent && <p className="mt-1">{L.form.notFoundHint}</p>}
+        </div>
+        {!absent && (
+          <button type="button" className={BTN_SECONDARY} onClick={() => void detailQ.refetch()}>
+            {L.list.retry}
+          </button>
+        )}
+        <button type="button" data-testid="ward-back-to-list" className={BTN_SECONDARY} onClick={() => navigate(wardListPath())}>
+          {L.form.backToList}
         </button>
       </div>
     );
@@ -1049,7 +1091,7 @@ export default function WardAssignmentFormPage({ mode }: { mode: 'view' | 'edit'
           onClose={() => setContactsOpen(false)}
           onSaved={() => {
             setContactsOpen(false);
-            setBanner({ kind: 'ok', text: L.contacts.saved });
+            setBanner({ kind: 'ok', text: L.contacts.saved, at: 'contacts' });
           }}
         />
       )}

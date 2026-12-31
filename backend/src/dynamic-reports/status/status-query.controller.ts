@@ -1,3 +1,4 @@
+import { homNayVN } from '../../common/utils/thoi-gian-vn.util';
 import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import * as ExcelJS from 'exceljs';
@@ -163,7 +164,7 @@ export class StatusQueryController {
       },
     );
     const exportRows = rows.map(toExportRow);
-    const fileStamp = asOf.slice(0, 10);
+    const fileStamp = homNayVN(new Date(asOf));
 
     if (query.format === 'xlsx') {
       const workbook = new ExcelJS.Workbook();

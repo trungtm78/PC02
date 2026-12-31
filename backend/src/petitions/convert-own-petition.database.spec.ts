@@ -127,7 +127,10 @@ run('a unit converts its own petition, on PostgreSQL', () => {
       ],
     );
   });
-  afterAll(() => f.close());
+  afterAll(async () => {
+    await f.db?.crime.deleteMany({ where: { code: { startsWith: f.tag } } });
+    await f.close();
+  });
 
   const send = (
     who: Who,
@@ -142,9 +145,11 @@ run('a unit converts its own petition, on PostgreSQL', () => {
     expectedUpdatedAt: (await f.row(id)).updatedAt.toISOString(),
   });
   const incidentBody = { incidentName: `${f.tag} incident`, incidentType: 'x' };
+  let sender = 0;
   /** A petition entered for t7. */
   const own = (assignedTeamId: string | null, more: object = {}) =>
     f.petition({
+      senderName: `${f.tag} sender ${++sender}`,
       enteredById: f.user.t7b,
       createdTeamId: f.team.t7,
       assignedTeamId,
@@ -196,7 +201,8 @@ run('a unit converts its own petition, on PostgreSQL', () => {
         't7',
         'post',
         `/petitions/${forIncident}/convert-incident`,
-        incidentBody,
+        // Its own name: the duplicate review asks before an edit of two incidents that look the same.
+        { ...incidentBody, incidentName: `${f.tag} incident, ${assigned}` },
       );
       expect(incident.status).toBe(201);
       const incidentId = idIn(incident.body, 'incident');
@@ -206,13 +212,127 @@ run('a unit converts its own petition, on PostgreSQL', () => {
       expect(
         (
           await send('t7', 'put', `/incidents/${incidentId}`, {
-            description: 'edited',
+            description: `edited, ${assigned}`,
           })
         ).status,
       ).toBe(200);
       expect((await send('t8', 'get', `/incidents/${incidentId}`)).status).toBe(
         403,
       );
+    },
+  );
+
+  /** BH-36: the sender, the address and the crime had to be typed again on what the petition became. */
+  const known = {
+    senderPhone: '0900000001',
+    senderAddress: '1 Test Street',
+    senderIdNumber: '079000000001',
+    senderBirthYear: '1980',
+    suspectedPerson: 'Suspect of the petition',
+    detailContent: 'What happened, in full',
+    noiXayRa: 'Market',
+    ngayXayRa: new Date('2025-12-20T00:00:00Z'),
+    petitionDate: new Date('2025-12-25T00:00:00Z'),
+    attachmentsNote: '2 photos',
+  };
+  const newCrime = () =>
+    f.db.crime.create({
+      data: {
+        code: `${f.tag}-${Math.random().toString(36).slice(2)}`,
+        name: `${f.tag} crime`,
+        articleNo: 999,
+        chapter: 'XX',
+      },
+    });
+
+  it('the incident starts with what the petition knows, and with its source', async () => {
+    const crime = await newCrime();
+    const id = await own(f.team.t7, {
+      ...known,
+      senderName: `${f.tag} known sender`,
+      crimeChinhId: crime.id,
+    });
+    const made = await send(
+      't7',
+      'post',
+      `/petitions/${id}/convert-incident`,
+      incidentBody,
+    );
+    expect(made.status).toBe(201);
+    expect(
+      await f.db.incident.findUniqueOrThrow({
+        where: { id: idIn(made.body, 'incident') },
+      }),
+    ).toMatchObject({
+      benVu: `${f.tag} known sender`,
+      sdtNguoiToGiac: known.senderPhone,
+      diaChiNguoiToGiac: known.senderAddress,
+      cmndNguoiToGiac: known.senderIdNumber,
+      sinhNamNguoiToGiac: known.senderBirthYear,
+      doiTuongCaNhan: known.suspectedPerson,
+      description: known.detailContent,
+      diaChiXayRa: known.noiXayRa,
+      ngayXayRa: known.ngayXayRa,
+      ngayVietDon: known.petitionDate,
+      doVatTaiLieuKemTheo: known.attachmentsNote,
+      crimeChinhId: crime.id,
+      sourcePetitionId: id,
+      deadline: null,
+    });
+  });
+
+  it('what the dialog says wins over the petition', async () => {
+    const id = await own(f.team.t7, known);
+    const made = await send(
+      't7',
+      'post',
+      `/petitions/${id}/convert-incident`,
+      { ...incidentBody, description: 'typed in the dialog' },
+    );
+    expect(
+      (
+        await f.db.incident.findUniqueOrThrow({
+          where: { id: idIn(made.body, 'incident') },
+        })
+      ).description,
+    ).toBe('typed in the dialog');
+  });
+
+  it.each([
+    ['the crime of the petition', true],
+    ['another crime', false],
+  ] as const)(
+    'the case starts with what the petition knows; the dialog names %s',
+    async (_name, same) => {
+      const crime = await newCrime();
+      const id = await own(f.team.t7, {
+        ...known,
+        senderName: `${f.tag} known sender`,
+        crimeChinhId: crime.id,
+      });
+      const made = await send('t7', 'post', `/petitions/${id}/convert-case`, {
+        ...(await caseBody(id)),
+        crime: same ? crime.name : `${f.tag} something else`,
+      });
+      expect([made.status, made.body]).toEqual([201, made.body]);
+      expect(
+        await f.db.case.findUniqueOrThrow({
+          where: { id: idIn(made.body, 'case') },
+        }),
+      ).toMatchObject({
+        tenCungCap: `${f.tag} known sender`,
+        sdtCungCap: known.senderPhone,
+        diaChiCungCap: known.senderAddress,
+        cccdCungCap: known.senderIdNumber,
+        nghiVanDoiTuong: known.suspectedPerson,
+        moTaChiTiet: known.detailContent,
+        noiXayRa: known.noiXayRa,
+        ngayXayRa: known.ngayXayRa,
+        receiveDate: new Date('2026-01-05T00:00:00Z'),
+        crimeChinhId: same ? crime.id : null,
+        linkedPetitionId: id,
+        caseProvenance: 'FROM_PETITION',
+      });
     },
   );
 

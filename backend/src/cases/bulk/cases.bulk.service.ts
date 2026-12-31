@@ -1,3 +1,4 @@
+import { homNayVN } from '../../common/utils/thoi-gian-vn.util';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { noiVaoWhere } from '../../common/tim-kiem/dieu-kien';
 import type { Response } from 'express';
@@ -256,7 +257,7 @@ export class CasesBulkService {
     BcaExcelHelper.addFooter(sheet, lastDataRow + 2, COL_COUNT);
     BcaExcelHelper.setPrintSetup(sheet);
 
-    const filename = `VuAn_DaChon_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `VuAn_DaChon_${homNayVN()}.xlsx`;
     input.res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

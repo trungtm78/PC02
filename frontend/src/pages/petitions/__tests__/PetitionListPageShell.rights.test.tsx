@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
+import { writeResultDraft } from '@/features/petitions/resultDraft';
 import { authStore, type AuthUser } from '@/stores/auth.store';
 import { CompositeModalProvider } from '@/features/_shared/modals/CompositeModalProvider';
 import { DeleteResourceModalProvider } from '@/features/_shared/modals/DeleteResourceModalProvider';
@@ -249,4 +251,130 @@ it('remembers its filters for the way back from a petition', async () => {
   // Another person signing in on this tab after the session expired starts from the plain list.
   authStore.setProfile(person({ id: 'u2' }));
   expect(petitionsListPath()).toBe('/petitions');
+});
+
+describe('petition list: what the trial of 31/12/2026 found', () => {
+  const unit = (...more: string[]) => person({ permissions: ['read:Petition', 'edit:Petition', 'reportResult:Petition', ...more] });
+  const paramsOf = (url: string) => (get.mock.calls.filter(([u]) => u === url).at(-1)?.[1] as { params: Record<string, unknown> }).params;
+
+  it('BH-19: a click opens a petition the person can only read; one they can edit keeps the setting of the screen', async () => {
+    open();
+    const own = (await screen.findByText('Người gửi own')).closest('tr')!;
+    expect(own.className).not.toContain('cursor-pointer');
+    fireEvent.click(screen.getByText('Người gửi own'));
+    expect(screen.queryByText('elsewhere')).toBeNull();
+    expect(screen.getByText('Người gửi given').closest('tr')!.className).toContain('cursor-pointer');
+    fireEvent.click(screen.getByText('Người gửi given'));
+    expect(await screen.findByText('elsewhere')).toBeInTheDocument();
+  });
+
+  it('BH-22: a unit has its result columns before the summary and a report button in the pinned column', async () => {
+    authStore.setProfile(unit());
+    open();
+    fireEvent.click((await rowOf('given')).getByTestId('btn-report-given'));
+    expect(await screen.findByTestId('o-ket-qua-xu-ly')).toBeInTheDocument();
+    const at = headers().indexOf('Kết quả xử lý, giải quyết khác');
+    expect(headers()[at + 1]).toBe('Thời điểm báo cáo');
+    expect(at).toBeLessThan(headers().indexOf('Tóm tắt nội dung'));
+    expect((await rowOf('own')).queryByTestId('btn-report-own')).toBeNull();
+    expect((await rowOf('seen')).queryByTestId('btn-report-seen')).toBeNull();
+  });
+
+  it('BH-22: everybody else, and a unit that arranged its columns, keep their order', async () => {
+    const first = open();
+    await rowOf('own');
+    expect(headers().indexOf('Kết quả xử lý, giải quyết khác')).toBeGreaterThan(headers().indexOf('Tóm tắt nội dung'));
+    first.unmount();
+    authStore.setProfile(unit());
+    layout = {
+      petitions: Object.fromEntries(
+        ['ngayDeXuat', 'loaiThongTin', 'nguonDon', 'senderName', 'detailContent', 'donViGiaiQuyet', 'ketQuaXuLyKhac', 'ketQuaBaoCaoLuc', 'enteredBy', 'status']
+          .map((key, position) => [key, { position }]),
+      ),
+    };
+    open();
+    await rowOf('own');
+    await waitFor(() =>
+      expect(headers().indexOf('Kết quả xử lý, giải quyết khác')).toBeGreaterThan(headers().indexOf('Tóm tắt nội dung')),
+    );
+  });
+
+  it('BH-23: "Chưa báo cáo" and the period of the report reach the list, the cards and nothing else', async () => {
+    open('/petitions?petitions_reported=NO&petitions_tinh_theo=THOI_DIEM_BAO_CAO');
+    await rowOf('own');
+    for (const url of ['/petitions', '/petitions/stats'])
+      expect(paramsOf(url)).toMatchObject({ reported: 'NO', thongKeTruongNgay: 'THOI_DIEM_BAO_CAO' });
+  });
+
+  it('BH-24: the unit of the latest report stands under its time', async () => {
+    list = answers([{ ...SEEN, reportedBy: 'Tổ công tác Số 7' }]);
+    open();
+    expect((await rowOf('seen')).getByTestId('nguoi-bao-cao-seen')).toHaveTextContent('Tổ công tác Số 7');
+  });
+
+  it('BH-26: a petition with text typed and never saved carries a mark, gone once it is discarded', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    writeResultDraft('given', { text: 'dở dang', attempt: null });
+    open();
+    expect((await rowOf('given')).getByTestId('ban-nhap-ket-qua-given')).toBeInTheDocument();
+    expect((await rowOf('own')).queryByTestId('ban-nhap-ket-qua-own')).toBeNull();
+    fireEvent.click((await rowOf('given')).getByTestId('o-ket-qua-given'));
+    fireEvent.click(await screen.findByTestId('btn-dong-ket-qua'));
+    await waitFor(() => expect(screen.queryByTestId('ban-nhap-ket-qua-given')).toBeNull());
+  });
+
+  it('BH-38: the export of every field is offered only to whoever holds it', async () => {
+    const first = open();
+    await rowOf('own');
+    expect(screen.getByTestId('btn-xuat-excel-theo-bo-loc').closest('[inert]')).toBeNull();
+    expect(screen.queryByTestId('btn-xuat-day-du')).toBeNull();
+    first.unmount();
+    authStore.setProfile(unit('export_full:Petition'));
+    open();
+    await rowOf('own');
+    expect(screen.getByTestId('btn-xuat-day-du')).toBeInTheDocument();
+  });
+
+  it('BH-54: after a refusal the list is read again', async () => {
+    post.mockRejectedValue(new AxiosError('no', 'ERR', undefined, null, { status: 403, data: {} } as never));
+    open();
+    fireEvent.click((await rowOf('given')).getByTestId('o-ket-qua-given'));
+    fireEvent.change(await screen.findByTestId('o-ket-qua-xu-ly'), { target: { value: 'x' } });
+    list = answers([{ ...GIVEN, quyenNhapKetQua: false }]);
+    fireEvent.click(screen.getByTestId('btn-luu-ket-qua'));
+    await waitFor(() => expect(screen.queryByTestId('o-ket-qua-given')).toBeNull());
+    expect(screen.getByTestId<HTMLTextAreaElement>('o-ket-qua-xu-ly').value).toBe('x');
+  });
+
+  it('BH-57: a period that ends before it starts is not applied nor exported, and no empty list of people is offered', async () => {
+    open();
+    await rowOf('own');
+    await waitFor(() => expect(screen.queryByTestId('filter-can-bo-nhap')).toBeNull());
+    fireEvent.change(screen.getByTestId('filter-from-date'), { target: { value: '2026-12-31' } });
+    fireEvent.change(screen.getByTestId('filter-to-date'), { target: { value: '2026-12-01' } });
+    expect(screen.getByTestId('filter-problem')).toHaveTextContent('Từ ngày phải trước');
+    expect(screen.getByTestId('btn-apply-filters')).toBeDisabled();
+    expect(screen.getByTestId('btn-xuat-excel-theo-bo-loc')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('filter-to-date'), { target: { value: '2026-12-31' } });
+    expect(screen.getByTestId('btn-apply-filters')).toBeEnabled();
+  });
+
+  it('R6: a refused bulk delete names the petitions concerned and keeps the selection', async () => {
+    list = answers([OWN]);
+    post.mockRejectedValue(
+      new AxiosError('no', 'ERR', undefined, null, {
+        status: 403,
+        data: { error: { code: 'PETITION_BULK_DELETE_FORBIDDEN', message: 'x', details: [{ id: 'own', stt: '2026-11973' }, { id: 'z', stt: null }] } },
+      } as never),
+    );
+    open();
+    fireEvent.click((await rowOf('own')).getByRole('checkbox'));
+    const bar = within(screen.getByText(/Đã chọn/).closest('[role="status"]') as HTMLElement);
+    fireEvent.click(bar.getByRole('button', { name: 'Xóa' }));
+    fireEvent.change(await screen.findByPlaceholderText(/Phân công lại/), { target: { value: 'nhập nhầm hồ sơ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+    const banner = await screen.findByTestId('petitions-bulk-banner');
+    expect(banner).toHaveTextContent('đơn 26-11973 và 1 đơn ngoài phạm vi');
+    expect(screen.getByText(/Đã chọn/)).toBeInTheDocument();
+  });
 });

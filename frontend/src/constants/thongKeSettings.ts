@@ -36,6 +36,10 @@ export const LUA_CHON_THEO_KHOA: Record<string, readonly LuaChonCaiDat[]> = {
   THONG_KE_KY: KY_THONG_KE_OPTIONS,
   THONG_KE_TRUONG_NGAY: TRUONG_NGAY_OPTIONS,
   ...LUA_CHON_GIAO_DIEN,
+  THONG_BAO_DON_VI_XU_LY: [
+    { value: 'true', label: 'Bật' },
+    { value: 'false', label: 'Tắt' },
+  ],
 };
 
 /**
@@ -53,6 +57,7 @@ export const MAC_DINH_THEO_KHOA: Record<string, string> = {
   ...MAC_DINH_GIAO_DIEN,
   // Ngày bắt đầu năm đánh số của MỌI mã số (16/12/2026); khớp `NUMBERING_YEAR_START_DEFAULT` ở máy chủ.
   NAM_DANH_SO_BAT_DAU: '15/12',
+  THONG_BAO_DON_VI_XU_LY: 'true',
 };
 
 /** Nhãn kỳ để hiện trên thanh thẻ số, vd "Tháng 8/2026". */

@@ -8,6 +8,9 @@ import { Trash2, AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useDauHieuDangSua } from '@/lib/cap-nhat/formDoDang';
+import { flashSuccess } from '@/hooks/useFlashMessage';
+import { PetitionDeletionFacts } from '@/features/petitions/components/PetitionDeletionFacts';
+import { petitionForm } from '@/locales/petitionForm.vi';
 import { extractApiError } from '@/lib/api-errors';
 import { explainStayError } from '@/features/stay-register/errors';
 import { STAY_PATHS } from '@/features/stay-register/menu';
@@ -62,6 +65,10 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
   const [error, setError] = useState<string | null>(null);
   const [entry, setEntry] = useState<{ entryId: string; code: string } | null>(null);
   const [lyDo, setLyDo] = useState('');
+  // A petition is named, and what goes with it is said, before it can be confirmed (BH-37).
+  const [petition, setPetition] = useState<{ name: string } | null>(null);
+  const isPetition = args?.resourceType === 'petitions';
+  const label = (isPetition ? petition?.name : undefined) ?? args?.recordLabel ?? args?.recordId;
   // Ô lý do xoá đã gõ thì app không tự lên bản mới (tải lại sẽ cuốn mất chữ).
   useDauHieuDangSua(args !== null && lyDo.trim() !== '');
 
@@ -95,6 +102,8 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
       } else {
         await api.delete(duong);
       }
+      // An id says nothing to the person: without a name the record is only "the record".
+      flashSuccess(`Đã xóa ${(label !== args.recordId && label) || "hồ sơ"}.`);
       args.onSuccess?.();
       close();
     } catch (e) {
@@ -110,7 +119,7 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
     } finally {
       setLoading(false);
     }
-  }, [args, close, lyDo]);
+  }, [args, close, label, lyDo]);
 
   const apiObj = useMemo<DeleteResourceModalApi>(() => ({ open }), [open]);
 
@@ -131,12 +140,15 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
                 <h2 className="text-lg font-semibold text-slate-900">Xác nhận xóa</h2>
                 <p className="mt-1 text-sm text-slate-700">
                   Bạn có chắc muốn xóa{' '}
-                  <strong>{args.recordLabel ?? args.recordId}</strong>?
+                  <strong data-testid="xoa-ten-ban-ghi">{label}</strong>?
                 </p>
+                {isPetition && <PetitionDeletionFacts id={args.recordId} onReady={setPetition} />}
                 <p className="mt-2 text-xs text-red-600">
                   {canLyDo
                     ? 'Hồ sơ sẽ bị gỡ khỏi danh sách. Lý do được ghi vào nhật ký.'
-                    : 'Hành động này không thể hoàn tác.'}
+                    : isPetition
+                      ? petitionForm.remove.final
+                      : 'Hành động này không thể hoàn tác.'}
                 </p>
                 {canLyDo && (
                   <div className="mt-3">
@@ -191,7 +203,7 @@ export function DeleteResourceModalProvider({ children }: { children: ReactNode 
                 data-testid="btn-confirm-delete"
                 className={`${BTN_DANGER} ${A11Y_FOCUS_RING} inline-flex items-center gap-1.5`}
                 onClick={confirm}
-                disabled={loading || (canLyDo && !lyDoHopLe)}
+                disabled={loading || (canLyDo && !lyDoHopLe) || (isPetition && !petition)}
               >
                 <Trash2 className="w-4 h-4" />
                 {loading ? 'Đang xóa...' : 'Xóa'}

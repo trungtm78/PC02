@@ -5,6 +5,7 @@
  * the work, the same as from the record itself: the suspension dialog of an incident (S-10), the dialog of a case the
  * governed workflow has not taken over, or the legal action form of a case it has.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -141,7 +142,7 @@ export function AddFromRecordDialog({ register, recordKind, onClose, onChanged }
               <li key={`${record.kind}-${record.id}`} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">
-                    {record.code ?? T.restricted}
+                    {formatHoSoCode(record.code) || T.restricted}
                     {record.name ? ` · ${record.name}` : ''}
                   </p>
                   <p className="text-xs text-slate-600">
@@ -153,7 +154,7 @@ export function AddFromRecordDialog({ register, recordKind, onClose, onChanged }
                   type="button"
                   data-testid={`add-from-record-pick-${record.id}`}
                   className={BTN_SECONDARY}
-                  aria-label={T.pick(record.code ?? record.id)}
+                  aria-label={T.pick(formatHoSoCode(record.code) || record.id)}
                   onClick={() => choose(record)}
                 >
                   {T.choose}

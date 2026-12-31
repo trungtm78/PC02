@@ -29,6 +29,8 @@ interface Props {
   boQuaCot?: boolean;
   /** Words shown once the file has been handed to the browser; without it nothing is said. */
   doneMessage?: string;
+  /** Why nothing can be exported right now (the filter as typed cannot be applied): the button is off and says it. */
+  blocked?: string | null;
 }
 
 /**
@@ -48,6 +50,7 @@ export function NutXuatTheoBoLoc({
   goiY,
   boQuaCot,
   doneMessage,
+  blocked,
 }: Props) {
   const [dangXuat, setDangXuat] = useState(false);
   const [loi, setLoi] = useState('');
@@ -136,8 +139,8 @@ export function NutXuatTheoBoLoc({
         type="button"
         data-testid={testId ?? 'btn-xuat-excel-theo-bo-loc'}
         onClick={bam}
-        disabled={dangXuat || rong}
-        title={rong ? 'Không có dữ liệu để xuất' : goiY}
+        disabled={dangXuat || rong || !!blocked}
+        title={blocked || (rong ? 'Không có dữ liệu để xuất' : goiY)}
         className={`${BTN_OUTLINE_BLUE} ${A11Y_FOCUS_RING} inline-flex items-center gap-2`}
       >
         {dangXuat ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}

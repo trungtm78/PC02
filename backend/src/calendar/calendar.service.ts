@@ -2,8 +2,18 @@ import { Inject } from '@nestjs/common';
 import { GRAPH_PRISMA } from '../reports/graph-access/case-graph-access.service';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { CalendarEventsService } from '../calendar-events/calendar-events.service';
 import { CaseType } from '@prisma/client';
+import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import {
+  civilDayFromParts,
+  civilDayOf,
+  civilYearOf,
+  daysInMonth,
+  endOfCivilDay,
+  startOfCivilDay,
+} from '../processing-flow/engine/civil-day';
 import type { DataScope } from '../auth/services/unit-scope.service';
 import {
   buildPetitionScopeFilter,
@@ -56,20 +66,22 @@ export class CalendarService {
     year?: number,
     month?: number,
   ): Promise<{ success: boolean; data: CalendarEvent[] }> {
-    const now = new Date();
-    const targetYear = year ?? now.getFullYear();
+    const targetYear = year ?? civilYearOf(civilDayOf(new Date()));
     const targetMonth = month; // undefined = whole year
 
-    let fromDate: Date;
-    let toDate: Date;
-
-    if (targetMonth !== undefined) {
-      fromDate = new Date(targetYear, targetMonth - 1, 1);
-      toDate = new Date(targetYear, targetMonth, 0, 23, 59, 59, 999);
-    } else {
-      fromDate = new Date(targetYear, 0, 1);
-      toDate = new Date(targetYear, 11, 31, 23, 59, 59, 999);
-    }
+    // The first and the last instant of the month (or year) in Vietnam, whatever the time zone of the process.
+    const firstMonth = targetMonth ?? 1;
+    const lastMonth = targetMonth ?? 12;
+    const fromDate = startOfCivilDay(
+      civilDayFromParts(targetYear, firstMonth, 1),
+    );
+    const toDate = endOfCivilDay(
+      civilDayFromParts(
+        targetYear,
+        lastMonth,
+        daysInMonth(targetYear, lastMonth),
+      ),
+    );
 
     // PR 3: Holiday table removed — 25 holiday rows migrated to CalendarEvent
     // with scope=SYSTEM. Only query 3 deadline sources + the unified calendar_events.
@@ -130,7 +142,7 @@ export class CalendarService {
       events.push({
         id: `case-${c.id}`,
         title: `[Vụ án] ${c.name}`,
-        date: c.deadline.toISOString().slice(0, 10),
+        date: ngayVN(c.deadline),
         type: 'deadline',
         description: `Hạn xử lý vụ án: ${c.name}`,
         caseId: c.id,
@@ -142,7 +154,7 @@ export class CalendarService {
       events.push({
         id: `incident-${i.id}`,
         title: `[Vụ việc] ${i.name}`,
-        date: i.deadline.toISOString().slice(0, 10),
+        date: ngayVN(i.deadline),
         type: 'deadline',
         description: `Hạn xử lý vụ việc: ${i.name}`,
         incidentId: i.id,
@@ -153,8 +165,8 @@ export class CalendarService {
       if (!p.deadline) continue;
       events.push({
         id: `petition-${p.id}`,
-        title: `[Đơn thư] ${p.summary ?? p.stt}`,
-        date: p.deadline.toISOString().slice(0, 10),
+        title: `[Đơn thư] ${p.summary ?? maHoSoNgan(p.stt)}`,
+        date: ngayVN(p.deadline),
         type: 'deadline',
         description: `Hạn xử lý đơn thư: ${p.stt}`,
         petitionId: p.id,

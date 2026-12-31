@@ -1,3 +1,4 @@
+import { homNayVN } from '../common/utils/thoi-gian-vn.util';
 import { CaseOperationsService } from './governance/case-operations.service';
 import { OcrBinder } from '../ocr-import/binding/ocr-binder';
 import { ProcessingOutboxService } from '../processing-flow/records/processing-outbox.service';
@@ -4839,7 +4840,7 @@ export class CasesService {
     );
     const soDong = await xuatDanhSachExcel<DongDanhSachVuAn>({
       res,
-      tenTep: `${isDelegation ? 'danh-sach-uy-thac' : 'danh-sach-vu-an'}-${now.toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `${isDelegation ? 'danh-sach-uy-thac' : 'danh-sach-vu-an'}-${homNayVN(now)}.xlsx`,
       tenSheet: isDelegation ? 'Ủy thác điều tra' : 'Vụ án',
       tieuDe: isDelegation ? 'DANH SÁCH ỦY THÁC ĐIỀU TRA' : 'DANH SÁCH VỤ ÁN',
       phuDe: phuDeKyXuat(ky, query.fromDate, query.toDate, 'Ngày đề xuất'),
@@ -4909,7 +4910,7 @@ export class CasesService {
     );
     const soDong = await xuatDanhSachExcel<DongXuatDayDuModel>({
       res,
-      tenTep: `${caseType === CaseType.UY_THAC_DIEU_TRA ? 'uy-thac' : 'vu-an'}-day-du-${now.toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `${caseType === CaseType.UY_THAC_DIEU_TRA ? 'uy-thac' : 'vu-an'}-day-du-${homNayVN(now)}.xlsx`,
       tenSheet:
         caseType === CaseType.UY_THAC_DIEU_TRA ? 'Ủy thác điều tra' : 'Vụ án',
       tieuDe:
@@ -5042,7 +5043,7 @@ export class CasesService {
     );
     await xuatDanhSachExcel<DongDanhSachVuAn>({
       res,
-      tenTep: `VuAnPhuongXa_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `VuAnPhuongXa_${homNayVN()}.xlsx`,
       tenSheet: 'Danh sách vụ án',
       tieuDe: 'DANH SÁCH VỤ ÁN THEO PHƯỜNG/XÃ',
       phuDe: phuDeKyXuat(ky, query.fromDate, query.toDate, 'Ngày đề xuất'),
@@ -5083,7 +5084,7 @@ export class CasesService {
       dataScope,
       res,
       'PHÂN LOẠI KHÁC',
-      `PhanLoaiKhac_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `PhanLoaiKhac_${homNayVN()}.xlsx`,
       actorId,
     );
   }

@@ -39,6 +39,23 @@ const LENT_RESOURCES: ReadonlySet<string> = new Set([
 export const isLent = (permission: string): boolean =>
   LENT_RESOURCES.has(resourceOfPermission(permission)?.key ?? '');
 
+/** The records a data access grant is about: petitions, incidents, cases and what hangs off them (SPEC G-07). */
+const GRANTED_SUBJECTS: ReadonlySet<string> = new Set([
+  'Petition',
+  'Incident',
+  'Case',
+]);
+/**
+ * Whether a data access grant extends a permission the person holds themselves: the things measured on a petition, an
+ * incident or a case (a document, a suspect). The records themselves are LENT instead. Never the two stay registers nor
+ * the ward requests, which have rights of their own (SPEC G-07).
+ */
+export const isExtendedByGrant = (permission: string): boolean => {
+  const resource = resourceOfPermission(permission);
+  const subject = resource && scopeSubjectOf(resource);
+  return !!subject && GRANTED_SUBJECTS.has(subject) && !isLent(permission);
+};
+
 /**
  * Whether a data access grant of this level lends this permission of the unit's members. READ: seeing. WRITE: seeing
  * and changing the unit's records. Never CREATING (a new record is not one of the unit's: SPEC section 2) and never a

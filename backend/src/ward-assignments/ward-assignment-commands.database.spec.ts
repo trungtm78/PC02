@@ -898,6 +898,73 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
         ).toEqual((await mine()).data.map((r) => r.id));
       });
 
+      it('PC02 opens the list on what was submitted, the drafts last; the ward unit on its drafts', async () => {
+        const seen = (scopeOf: DataScope | null) =>
+          queries.list(scopeOf, { q: mark, teamId: id.W, pageSize: 200 });
+        for (const who of [scope.reviewer, null]) {
+          const rows = (await seen(who)).data;
+          expect(rows).toHaveLength(3);
+          expect(rows.at(-1)!.id).toBe(ids.draft);
+        }
+        expect((await seen(scope.wardy)).data[0].id).toBe(ids.draft);
+      });
+
+      it('the contacts are found: a name without accents, a phone however either side typed it', async () => {
+        await scratch.db.wardAssignment.update({
+          where: { id: ids.gambling },
+          data: {
+            wardChiefName: `Đỗ Thị Ánh ${tag}`,
+            wardChiefPhone: '+84 900.000.123',
+            wardOfficerName: `Lý Văn Ước ${tag}`,
+            wardOfficerPhone: '028 0000 4567',
+          },
+        });
+        // Without the mark of this suite: it is an "every column" tag too, and would be an alternative of theirs.
+        const by = async (tk: string[]) =>
+          (await queries.list(scope.wardy, { tk, pageSize: 200 })).data.map(
+            (r) => r.id,
+          );
+        for (const tags of [
+          ['truongPhoPhuong~do thi anh'],
+          ['dtvPhuong~ly van uoc'],
+          ['*~do thi anh'],
+          ['*~LY VAN UOC'],
+          ['sdtTruongPhoPhuong~0900000123'],
+          ['sdtTruongPhoPhuong~0900 000 123'],
+          ['sdtTruongPhoPhuong~+84900000123'],
+          ['sdtDtvPhuong~02800004567'],
+          ['sdtDtvPhuong~+84 28-0000-4567'],
+          ['sdtDtvPhuong~4567'],
+          ['*~0900.000.123'],
+          ['*~+84 28 0000 4567'],
+          // With another tag, both must hold.
+          ['sdtDtvPhuong~02800004567', 'trichYeu~danh bac'],
+        ])
+          expect({ tags, found: await by(tags) }).toEqual({
+            tags,
+            found: [ids.gambling],
+          });
+        // The old search box too.
+        expect((await mine({ q: '0900000123' })).data.map((r) => r.id)).toEqual([
+          ids.gambling,
+        ]);
+        // Each phone in its own column; a tag still narrows; another unit still finds nothing.
+        expect(await by(['sdtTruongPhoPhuong~02800004567'])).toEqual([]);
+        expect(await by(['*~0900000123', 'trichYeu~trom xe'])).toEqual([]);
+        expect(
+          (
+            await queries.list(scope.otherWard, {
+              tk: ['*~0900000123'],
+              pageSize: 200,
+            })
+          ).data,
+        ).toEqual([]);
+        // The cards count what the list shows.
+        expect(
+          (await queries.listStats(scope.wardy, { tk: ['*~0900000123'] })).all,
+        ).toBe(1);
+      });
+
       it('the cards: one answer, each number the number of rows the list shows under that card', async () => {
         const filters = { q: mark };
         const stats = await queries.listStats(scope.wardy, filters);
@@ -1050,6 +1117,35 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
           rows: 1,
         });
       });
+
+      it('Excel before 7 in the morning carries the day of Viet Nam; the audit line names the columns searched, never a phone', async () => {
+        const stream = new PassThrough();
+        stream.resume();
+        const setHeader = jest.fn();
+        const phone = '0900000123';
+        await queries.exportList(
+          scope.wardy,
+          { q: phone, tk: [`trichYeu~${mark}`], from: '2020-01-05' },
+          Object.assign(stream, { setHeader }) as never,
+          { userId: id.wardy },
+          // 06:30 on 05/01/2027 in Viet Nam.
+          new Date('2027-01-04T23:30:00.000Z'),
+        );
+        expect(JSON.stringify(setHeader.mock.calls)).toContain(
+          'ho-so-phan-cong-2027-01-05.xlsx',
+        );
+        const [last] = await scratch.db.auditLog.findMany({
+          where: { userId: id.wardy, action: 'WARD_ASSIGNMENT_LIST_EXPORTED' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        });
+        expect(last.metadata).toMatchObject({
+          filters: { searched: ['trichYeu', '*'], from: '2020-01-05' },
+          rows: 1,
+        });
+        expect(JSON.stringify(last.metadata)).not.toContain(phone);
+        expect(JSON.stringify(last.metadata)).not.toContain(mark);
+      });
     });
 
     it('the units offered for a new request are the ward units the person may enter for, and no PC02 unit', async () => {
@@ -1075,6 +1171,48 @@ run('ward assignment requests: the commands, on PostgreSQL', () => {
   });
 
   describe('submitting', () => {
+    it('a day of discovery that has not come is refused: on saving, and on submitting a draft saved with one', async () => {
+      const tomorrow = new Date(Date.now() + 2 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const code = 'WARD_DISCOVERED_IN_FUTURE';
+      expect(
+        await fails(
+          commands.create(
+            { id: id.wardy },
+            scope.wardy,
+            input({ discoveredOn: tomorrow }),
+          ),
+        ),
+      ).toMatchObject({ status: 400, body: { code } });
+      const made = await commands.create(
+        { id: id.wardy },
+        scope.wardy,
+        input(),
+      );
+      const old = await scratch.db.wardAssignment.update({
+        where: { id: made.id },
+        data: { discoveredOn: new Date(`${tomorrow}T00:00:00.000Z`) },
+      });
+      expect(
+        await fails(
+          commands.submit(
+            { id: id.wardy },
+            scope.wardy,
+            made.id,
+            old.updatedAt.toISOString(),
+          ),
+        ),
+      ).toMatchObject({ status: 400, body: { code } });
+      expect(
+        (
+          await scratch.db.wardAssignment.findUniqueOrThrow({
+            where: { id: made.id },
+          })
+        ).status,
+      ).toBe('DRAFT');
+    });
+
     it('an incomplete request names what is missing', async () => {
       const made = await commands.create(
         { id: id.wardy },

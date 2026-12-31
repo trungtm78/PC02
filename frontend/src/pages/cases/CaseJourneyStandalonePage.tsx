@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -30,7 +31,7 @@ export default function CaseJourneyStandalonePage() {
           className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
         >
           <ArrowLeft className="w-4 h-4" />
-          Quay lại vụ việc{caseData?.stt ? ` ${caseData.stt}` : ''}
+          Quay lại vụ việc{caseData?.stt ? ` ${formatHoSoCode(caseData.stt)}` : ''}
         </Link>
       </div>
 

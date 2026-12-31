@@ -1,8 +1,9 @@
 /** "Đối tượng": the people a request is about, one editable row each, or "not identified". */
 import { Trash2 } from 'lucide-react';
 import { useCheDoXem } from '@/components/form/CheDoXem';
-import { BTN_ICON_RED, BTN_SECONDARY } from '@/constants/styles';
+import { BTN_ICON_RED, BTN_SECONDARY, FIELD_ERROR_TEXT } from '@/constants/styles';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
+import { birthYearTestId } from '../formProblems';
 import { EMPTY_SUBJECT, type WardSubjectRow } from '../formModel';
 
 const CELL_INPUT = 'w-full rounded border border-slate-300 px-2 py-1.5 text-sm read-only:bg-slate-50';
@@ -59,6 +60,7 @@ export function SubjectsTable({ rows, unknown, onRowsChange, onUnknownChange, ba
                     <td className="px-2 py-1">
                       <input
                         aria-label={`${S.birthYear} ${i + 1}`}
+                        data-testid={birthYearTestId(i + 1)}
                         inputMode="numeric"
                         maxLength={4}
                         aria-invalid={badBirthYears.includes(i + 1) || undefined}
@@ -86,6 +88,11 @@ export function SubjectsTable({ rows, unknown, onRowsChange, onUnknownChange, ba
               </tbody>
             </table>
           )}
+          {badBirthYears.map((n) => (
+            <p key={n} role="alert" data-testid={`${birthYearTestId(n)}-error`} className={FIELD_ERROR_TEXT}>
+              {S.badBirthYear(n)}
+            </p>
+          ))}
           {!readOnly && (
             <button type="button" data-testid="ward-subject-add" className={`${BTN_SECONDARY} mt-2 text-sm`} onClick={() => onRowsChange([...rows, { ...EMPTY_SUBJECT }])}>
               {S.add}

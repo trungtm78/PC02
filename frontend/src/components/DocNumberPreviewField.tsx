@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState } from 'react';
 import { useCheDoXem } from '@/components/form/CheDoXem';
 
@@ -19,7 +20,7 @@ export function DocNumberPreviewField({ inputMode, value, onChange, loading, pla
       <input
         type="text"
         className="w-full px-3 py-2 text-sm font-mono border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-        value={value}
+        value={chiXem ? formatHoSoCode(value) : value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         readOnly={chiXem || undefined}
@@ -70,7 +71,7 @@ export function DocNumberPreviewField({ inputMode, value, onChange, loading, pla
             data-testid="docnum-preview-value"
             className="text-sm font-mono text-gray-800 flex-1 truncate"
           >
-            {value || '—'}
+            {formatHoSoCode(value) || '—'}
           </span>
         )}
         <span

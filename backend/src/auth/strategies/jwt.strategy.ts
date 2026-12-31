@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -41,13 +42,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload) {
     // Reject refresh tokens used as access tokens
     if (payload.type === TOKEN_TYPE.REFRESH) {
-      throw new UnauthorizedException('Refresh tokens cannot be used for API access');
+      throw new UnauthorizedException(AUTH_MESSAGE.SESSION_ENDED);
     }
     // C1 fix: reject any non-access typed token (2fa_pending, change_password_pending, etc.)
     // Pre-feature, only refresh was rejected; pending tokens slipped through and could
     // be presented as Authorization: Bearer to call business APIs.
     if (payload.type && payload.type !== TOKEN_TYPE.ACCESS) {
-      throw new UnauthorizedException('Pending tokens cannot be used for API access');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     const user = await this.prisma.user.findUnique({
@@ -56,12 +57,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
 
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+      throw new UnauthorizedException(AUTH_MESSAGE.ACCOUNT_OFF);
     }
 
     // Tokens issued before password change carry an old tokenVersion and are rejected
     if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
-      throw new UnauthorizedException('Token invalidated — please log in again');
+      throw new UnauthorizedException(AUTH_MESSAGE.SESSION_ENDED);
     }
 
     return {

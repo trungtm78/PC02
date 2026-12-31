@@ -12,6 +12,7 @@ import {
   reachIncludes,
   sameEntries,
   setPermission,
+  setReach,
   setView,
   tickColumn,
   tickGroup,
@@ -101,6 +102,29 @@ describe('setPermission', () => {
   it('a tick takes the reach of "view"', () => {
     const before: Entries = { 'read:Petition': REACH.OWN };
     expect(setPermission(petitions, before, 'edit:Petition', true)).toEqual({ 'read:Petition': REACH.OWN, 'edit:Petition': REACH.OWN });
+  });
+
+  it('a permission ticked again comes back at the reach it was saved with, whatever way it was unticked', () => {
+    const saved: Entries = { 'read:Petition': REACH.TEAM_OWN, 'edit:Petition': REACH.TEAM_CREATED };
+    const unticked = setPermission(petitions, saved, 'edit:Petition', false, saved);
+    expect(setPermission(petitions, unticked, 'edit:Petition', true, saved)).toEqual(saved);
+    const column = tickColumn(RESOURCES, saved, CAPABILITY.EDIT, false, saved);
+    expect(tickColumn(RESOURCES, column, CAPABILITY.EDIT, true, saved)).toEqual(saved);
+    const group = tickGroup(RESOURCES, tickGroup(RESOURCES, saved, RESOURCE_GROUP.BUSINESS, false, saved), RESOURCE_GROUP.BUSINESS, true, saved);
+    expect(group['read:Petition']).toBe(REACH.TEAM_OWN);
+    expect(setPermission(petitions, group, 'edit:Petition', true, saved)['edit:Petition']).toBe(REACH.TEAM_CREATED);
+  });
+
+  it('a saved reach that "view" no longer holds is cut to it', () => {
+    const saved: Entries = { 'read:Petition': REACH.TEAM_TREE, 'edit:Petition': REACH.TEAM_OWN };
+    expect(setPermission(petitions, { 'read:Petition': REACH.OWN }, 'edit:Petition', true, saved)['edit:Petition']).toBe(REACH.OWN);
+  });
+
+  it('a ticked permission is given another reach only within "view"', () => {
+    const before: Entries = { 'read:Petition': REACH.TEAM_OWN, 'edit:Petition': REACH.TEAM_OWN };
+    expect(setReach(petitions, before, 'edit:Petition', REACH.TEAM_CREATED)['edit:Petition']).toBe(REACH.TEAM_CREATED);
+    expect(setReach(petitions, before, 'edit:Petition', REACH.ALL)).toEqual(before);
+    expect(setReach(petitions, before, 'delete:Petition', REACH.OWN)).toEqual(before);
   });
 
   it('nothing can be ticked while the resource is not visible', () => {

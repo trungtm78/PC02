@@ -360,7 +360,7 @@ const NOTHING: Reached = { all: false, own: false, unassigned: false, exact: [],
 function reachedBy(org: OrgSnapshot, effective: ReturnType<typeof compile>, permission: string): Reached {
   if (!isRecordScoped(permission) || !effective.grants.has(permission)) return NOTHING;
   const scope = recordScope(org, effective, permission, operationOf(permission));
-  if (scope.all) return { ...NOTHING, all: true };
+  if (scope.all || scope.everyUnit) return { ...NOTHING, all: true };
   return {
     all: false,
     own: scope.own,

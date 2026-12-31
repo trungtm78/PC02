@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState, useEffect, useCallback, useRef } from "react";
 import { resolveFilename } from "@/features/document-templates/export.api";
 import {
@@ -23,7 +24,7 @@ import { api } from "@/lib/api";
 import { useLuotNap } from "@/hooks/useLuotNap";
 import { soLieuHienThi } from "@/lib/soLieuHienThi";
 import { LoadErrorBanner } from "@/components/shared/LoadErrorBanner";
-import { formatVNDate, toDateInput } from "@/lib/dates";
+import { formatVNDate, formatVNTime, toDateInput, today } from "@/lib/dates";
 import { OTimKiemThe, DanhSachThe, useTheTimKiem } from "@/components/shared/ListPageShell";
 import { useFeatureBatMacDinh } from "@/lib/features/useFeature";
 import { TIM_KIEM_DON_THU } from "@/shared/tim-kiem/generated";
@@ -236,7 +237,7 @@ export default function ExportReportsPage() {
       }
 
       const response = await api.get('/petitions/export', { params, responseType: 'blob' });
-      const timestamp = new Date().toISOString().replace(/[-:T]/g, '').substring(0, 14);
+      const timestamp = `${today()}${formatVNTime(new Date())}`.replace(/\D/g, '');
       const filename = `DonThu_${timestamp}.xlsx`;
       const url = URL.createObjectURL(new Blob([response.data]));
       const a = document.createElement('a');
@@ -267,7 +268,7 @@ export default function ExportReportsPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showNotification('success', `Đã xuất chi tiết ${doc.documentNumber} ra file Word`);
+      showNotification('success', `Đã xuất chi tiết ${formatHoSoCode(doc.documentNumber)} ra file Word`);
     } catch {
       showNotification('error', 'Xuất Word thất bại. Vui lòng thử lại.');
     } finally {
@@ -732,7 +733,7 @@ export default function ExportReportsPage() {
                       />
                     </td>
                     <td className="px-4 py-3">
-                      <span className="text-sm font-bold text-blue-600">{doc.documentNumber}</span>
+                      <span className="text-sm font-bold text-blue-600">{formatHoSoCode(doc.documentNumber)}</span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">

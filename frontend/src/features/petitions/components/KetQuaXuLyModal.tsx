@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Save } from 'lucide-react';
-import { EntityDocumentsTab } from '@/components/documents/EntityDocumentsTab';
+import { EntityDocumentsTab, type EntityDocumentsHandle } from '@/components/documents/EntityDocumentsTab';
 import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
@@ -11,6 +11,7 @@ import { randomUUID } from '@/lib/uuid';
 import { petitionResults } from '@/locales/petitionResults.vi';
 import {
   RESULT_MAX_LENGTH,
+  isRefused,
   isUnanswered,
   petitionResultsApi,
   resultErrorText,
@@ -34,6 +35,15 @@ export interface KetQuaXuLyModalProps {
   onClose: () => void;
   /** A result was saved: what the petition carries now, for the row or the form behind. */
   onSaved: (petition: PetitionAfterResult) => void;
+  /** The server refused the report: what the screen behind offers on this petition is out of date. */
+  onRefused?: () => void;
+}
+
+/** What the last save did, for the line above the buttons. `files`: uploaded with it; `left`: still to upload. */
+interface Saved {
+  at: string;
+  files: number;
+  left: number;
 }
 
 /**
@@ -51,13 +61,17 @@ export function KetQuaXuLyModal({
   readOnlyNote = petitionResults.form.viewOnly,
   onClose,
   onSaved,
+  onRefused,
 }: KetQuaXuLyModalProps) {
   const [draft] = useState(() => (canReport ? readResultDraft(petitionId) : null));
   const [text, setText] = useState(draft?.text ?? '');
   const [restored, setRestored] = useState(draft !== null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const files = useRef<EntityDocumentsHandle>(null);
+  const [filesChosen, setFilesChosen] = useState(0);
+  const [uploading, setUploading] = useState(false);
   const attempt = useRef<ResultAttempt | null>(draft?.attempt ?? null);
   /** Synchronous: two clicks in one tick both see the button enabled. */
   const busy = useRef(false);
@@ -66,12 +80,12 @@ export function KetQuaXuLyModal({
   const content = text.trim();
   const tooLong = content.length > RESULT_MAX_LENGTH;
   const dirty = canReport && content !== '';
-  useLeaveGuard(dirty, L.confirmLeave);
+  useLeaveGuard(dirty || filesChosen > 0, L.confirmLeave);
 
   const type = (value: string) => {
     setText(value);
     setError('');
-    setSavedAt(null);
+    setSaved(null);
     setRestored(false);
     writeResultDraft(petitionId, { text: value, attempt: attempt.current });
   };
@@ -81,7 +95,7 @@ export function KetQuaXuLyModal({
     busy.current = true;
     setSaving(true);
     setError('');
-    setSavedAt(null);
+    setSaved(null);
     // The same text again is the same intended save (its first answer may have been lost on the way back); a text that
     // was changed is a new one, and under the old key the server would answer the old entry and drop the change.
     if (attempt.current?.content !== content) attempt.current = { content, requestKey: randomUUID() };
@@ -92,21 +106,40 @@ export function KetQuaXuLyModal({
       clearResultDraft(petitionId);
       setText('');
       setRestored(false);
-      setSavedAt(answer.data.reportedAt ?? answer.petition.ketQuaBaoCaoLuc);
+      const at = answer.data.reportedAt ?? answer.petition.ketQuaBaoCaoLuc ?? '';
+      setSaved({ at, files: 0, left: 0 });
       history.add(answer.data);
       onSaved(answer.petition);
+      // The files chosen for this report go after it: the report is kept whatever becomes of them, and what is left is
+      // sent again on its own, never with a second report.
+      if (filesChosen > 0 && files.current) {
+        setUploading(true);
+        const { uploaded, failed } = await files.current.uploadPending();
+        setSaved({ at, files: uploaded, left: failed.length });
+      }
     } catch (err: unknown) {
-      setError(resultErrorText(err));
+      setError(filesChosen > 0 ? `${resultErrorText(err)} ${L.filesStillChosen}` : resultErrorText(err));
+      if (isRefused(err)) onRefused?.();
       // It may have been saved with the answer lost on the way: the history tells, before the person tries again.
       if (isUnanswered(err)) history.reload();
     } finally {
       busy.current = false;
       setSaving(false);
+      setUploading(false);
     }
   };
 
   const close = () => {
-    if (dirty && !window.confirm(saving ? L.confirmCloseWhileSaving : L.confirmDiscard)) return;
+    const question = saving
+      ? L.confirmCloseWhileSaving
+      : dirty && filesChosen > 0
+        ? L.confirmDiscardBoth(filesChosen)
+        : dirty
+          ? L.confirmDiscard
+          : filesChosen > 0
+            ? L.confirmDiscardFiles(filesChosen)
+            : null;
+    if (question && !window.confirm(question)) return;
     if (dirty) clearResultDraft(petitionId);
     onClose();
   };
@@ -115,9 +148,13 @@ export function KetQuaXuLyModal({
     <p role="alert" className="text-sm text-red-700" data-testid="loi-ket-qua-xu-ly">
       {error}
     </p>
-  ) : savedAt ? (
+  ) : saved && saved.left > 0 && filesChosen > 0 ? (
+    <p role="alert" className="text-sm text-amber-800" data-testid="con-tep-chua-tai">
+      {L.filesLeft(formatVNTime(saved.at), Math.min(saved.left, filesChosen))}
+    </p>
+  ) : saved ? (
     <p role="status" className="text-sm font-medium text-green-700" data-testid="da-luu-ket-qua">
-      {L.saved(formatVNTime(savedAt))}
+      {saved.files > 0 ? L.savedWithFiles(formatVNTime(saved.at), saved.files) : L.saved(formatVNTime(saved.at))}
     </p>
   ) : null;
 
@@ -139,11 +176,11 @@ export function KetQuaXuLyModal({
               type="button"
               onClick={() => void save()}
               disabled={saving || !dirty || tooLong}
-              className={`${BTN_PRIMARY} flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60`}
+              className={`${BTN_PRIMARY} flex flex-shrink-0 items-center gap-2 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60`}
               data-testid="btn-luu-ket-qua"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              {saving ? L.saving : L.save}
+              {uploading ? L.uploading : saving ? L.saving : L.save}
             </button>
           )}
         </>
@@ -190,7 +227,14 @@ export function KetQuaXuLyModal({
 
         <ResultHistory history={history} />
 
+        {canReport && filesChosen > 0 && !saving && !(saved && saved.left > 0) && (
+          <p role="status" className="text-sm text-amber-800" data-testid="tep-cho-tai-len">
+            {L.filesGoWithSave(filesChosen)}
+          </p>
+        )}
         <EntityDocumentsTab
+          handle={files}
+          onPendingChange={setFilesChosen}
           entityKind="petition"
           entityId={petitionId}
           chiXem={!canReport}

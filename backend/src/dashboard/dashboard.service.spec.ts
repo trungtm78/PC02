@@ -17,14 +17,19 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { DashboardService } from './dashboard.service';
+import { MANAGEMENT_VIEW } from '../incidents/incidents.constants';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { CaseGraphAccessService } from '../reports/graph-access/case-graph-access.service';
+import { ReportsService } from '../reports/reports.service';
 import { KY_THONG_KE, TRUONG_NGAY_THONG_KE } from '../common/utils/thong-ke-ky.util';
 
 // Kỳ thống kê: badge trên thanh menu phải đếm theo cùng kỳ với thẻ số và danh sách.
 const mockSettings = {
   getKyThongKe: jest.fn(),
 };
+
+const mockReports = { countOverdue: jest.fn().mockResolvedValue(0) };
 
 // ─── Mock Prisma ──────────────────────────────────────────────────────────────
 
@@ -55,6 +60,8 @@ describe('DashboardService', () => {
         DashboardService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: SettingsService, useValue: mockSettings },
+        { provide: ReportsService, useValue: mockReports },
+        { provide: CaseGraphAccessService, useValue: { run: (_actorId: string, call: () => unknown) => call() } },
       ],
     }).compile();
 
@@ -85,7 +92,7 @@ describe('DashboardService', () => {
       mockPrisma.incident.count.mockResolvedValue(7);
       mockPrisma.petition.count.mockResolvedValue(4);
 
-      const result = await service.getStats();
+      const result = await service.getStats(null, 'me');
 
       expect(result).toHaveProperty('success', true);
       expect(result.data).toHaveProperty('totalCases', 10);
@@ -97,7 +104,7 @@ describe('DashboardService', () => {
     });
 
     it('returns all-zero counts when DB is empty', async () => {
-      const result = await service.getStats();
+      const result = await service.getStats(null, 'me');
 
       expect(result.success).toBe(true);
       expect(result.data.totalCases).toBe(0);
@@ -109,7 +116,7 @@ describe('DashboardService', () => {
     });
 
     it('calls prisma.case.count at least 3 times (total, new, overdue, processed)', async () => {
-      await service.getStats();
+      await service.getStats(null, 'me');
       expect(mockPrisma.case.count.mock.calls.length).toBeGreaterThanOrEqual(3);
     });
   });
@@ -156,13 +163,12 @@ describe('DashboardService', () => {
   describe('getBadgeCounts', () => {
     it('returns { success: true, data } with all badge fields', async () => {
       mockPrisma.case.count
-        .mockResolvedValueOnce(10) // totalCases
-        .mockResolvedValueOnce(1); // overdueCasesCount
+        .mockResolvedValueOnce(10); // totalCases
       mockPrisma.subject.count.mockResolvedValue(4);
       mockPrisma.petition.count.mockResolvedValue(6);
       mockPrisma.incident.count.mockResolvedValue(8);
 
-      const result = await service.getBadgeCounts();
+      const result = await service.getBadgeCounts(null, 'me');
 
       expect(result).toHaveProperty('success', true);
       expect(result.data).toHaveProperty('cases');
@@ -187,6 +193,8 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
         DashboardService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: SettingsService, useValue: mockSettings },
+        { provide: ReportsService, useValue: mockReports },
+        { provide: CaseGraphAccessService, useValue: { run: (_actorId: string, call: () => unknown) => call() } },
       ],
     }).compile();
     service = module.get<DashboardService>(DashboardService);
@@ -205,12 +213,14 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
       denNgay: '2026-08-31',
     });
 
-    await service.getBadgeCounts();
+    await service.getBadgeCounts(null, 'me');
 
     const wherePetition = mockPrisma.petition.count.mock.calls[0][0].where;
-    expect(wherePetition.receivedDate).toEqual({
-      gte: new Date('2026-08-01'),
-      lte: new Date('2026-08-31'),
+    // The column and the bounds of the list: `ngayDeXuat`, the last day of the period included.
+    expect(wherePetition.receivedDate).toBeUndefined();
+    expect(wherePetition.ngayDeXuat).toEqual({
+      gte: new Date('2026-08-01T00:00:00'),
+      lte: new Date('2026-08-31T23:59:59.999'),
     });
 
     const whereIncident = mockPrisma.incident.count.mock.calls[0][0].where;
@@ -225,11 +235,11 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
       denNgay: '2026-12-31',
     });
 
-    await service.getBadgeCounts();
+    await service.getBadgeCounts(null, 'me');
 
     const wherePetition = mockPrisma.petition.count.mock.calls[0][0].where;
     expect(wherePetition.createdAt).toBeDefined();
-    expect(wherePetition.receivedDate).toBeUndefined();
+    expect(wherePetition.ngayDeXuat).toBeUndefined();
   });
 
   /**
@@ -246,23 +256,25 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
       denNgay: null,
     });
 
-    await service.getBadgeCounts();
+    await service.getBadgeCounts(null, 'me');
 
     const wherePetition = mockPrisma.petition.count.mock.calls[0][0].where;
-    expect(wherePetition.receivedDate).toBeUndefined();
+    expect(wherePetition.ngayDeXuat).toBeUndefined();
     expect(wherePetition.createdAt).toBeUndefined();
   });
 
   /**
-   * GIỮ NGUYÊN NGỮ NGHĨA CŨ của badge — ghi rõ để lần sau không ai "dọn cho đồng nhất".
-   * Vụ án đếm REGULAR (loại trừ uỷ thác); vụ việc và đơn thư đếm hồ sơ CHƯA GIẢI QUYẾT.
+   * BH-20: the badge is the total of the list it opens. It left out the petitions that are resolved or archived, so it
+   * read 962 beside a list of 965, and those two statuses are not even all the finished ones.
    */
-  it('giữ nguyên ngữ nghĩa: vụ án REGULAR, vụ việc/đơn thư chưa giải quyết', async () => {
-    await service.getBadgeCounts();
+  it('counts every status, as the lists do; cases stay REGULAR and incidents keep the default view', async () => {
+    await service.getBadgeCounts(null, 'me');
 
     expect(mockPrisma.case.count.mock.calls[0][0].where.caseType).toBe('REGULAR');
-    expect(mockPrisma.petition.count.mock.calls[0][0].where.status.notIn).toBeDefined();
-    expect(mockPrisma.incident.count.mock.calls[0][0].where.status.notIn).toBeDefined();
+    expect(mockPrisma.petition.count.mock.calls[0][0].where).not.toHaveProperty('status');
+    const incident = mockPrisma.incident.count.mock.calls[0][0].where;
+    expect(incident).not.toHaveProperty('status');
+    expect(incident).toMatchObject(MANAGEMENT_VIEW);
   });
 
   /**
@@ -282,7 +294,7 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
     };
 
     it('OFFICER có phạm vi → mỗi phép đếm mang điều kiện phạm vi', async () => {
-      await service.getBadgeCounts(scopeTo2);
+      await service.getBadgeCounts(scopeTo2, 'me');
 
       expect(mockPrisma.case.count.mock.calls[0][0].where.AND).toBeDefined();
       expect(mockPrisma.incident.count.mock.calls[0][0].where.AND).toBeDefined();
@@ -298,7 +310,7 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
 
     /** Bị can thuộc phạm vi qua VỤ ÁN cha, y như `SubjectsService.getList`. */
     it('bị can/bị cáo lọc qua vụ án cha, không đếm cả kho', async () => {
-      await service.getBadgeCounts(scopeTo2);
+      await service.getBadgeCounts(scopeTo2, 'me');
 
       const where = mockPrisma.subject.count.mock.calls[0][0].where;
       expect(JSON.stringify(where)).toContain('"case"');
@@ -306,9 +318,9 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
     });
 
     it('hồ sơ trễ hạn cũng theo phạm vi — không lọt phép đếm nào', async () => {
-      await service.getBadgeCounts(scopeTo2);
+      await service.getBadgeCounts(scopeTo2, 'me');
 
-      expect(mockPrisma.case.count.mock.calls[1][0].where.AND).toBeDefined();
+      expect(mockReports.countOverdue).toHaveBeenCalledWith(scopeTo2);
     });
 
     /** Gán đè `AND` là điều kiện của người sau biến mất mà không ai báo. */
@@ -328,7 +340,7 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
     });
 
     it('ADMIN (dataScope null) → đếm toàn kho, không thêm điều kiện phạm vi', async () => {
-      await service.getBadgeCounts(null);
+      await service.getBadgeCounts(null, 'me');
 
       expect(mockPrisma.case.count.mock.calls[0][0].where.AND).toBeUndefined();
       expect(
@@ -342,7 +354,7 @@ describe('DashboardService — badge theo kỳ thống kê', () => {
         userIds: [],
         writableTeamIds: [],
         writableUserIds: [],
-      });
+      }, 'me');
 
       expect(
         JSON.stringify(mockPrisma.case.count.mock.calls[0][0].where),

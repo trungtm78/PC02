@@ -42,6 +42,7 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   // Access to other units' data is never given to an administrator, who has it all (SPEC BR-16).
   'admin/user-data-access.service.ts::if (person.role.name === ROLE_NAMES.ADMIN)',
   'admin/user-data-access.service.ts::const isAdmin = person.role.name === ROLE_NAMES.ADMIN;',
+  'admin/user-data-access.service.ts::grantee: { role: { name: { not: ROLE_NAMES.ADMIN } } },',
   // Command-line tools: only an administrator may be named as the one who runs them; accounts are made with the
   // officer role and an administrator's account is left alone.
   'authz/cli/cap-tai-khoan-don-vi.ts::(!actor?.isActive || actor.role.name !== ROLE_NAMES.ADMIN)',

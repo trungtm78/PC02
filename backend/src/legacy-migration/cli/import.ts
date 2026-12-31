@@ -15,6 +15,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { AuditService } from '../../audit/audit.service';
 import { LegacyMigrationService } from '../legacy-migration.service';
 import type { LegacyRecord } from '../legacy-mapper';
 import { normalizeVi } from './org-mapper';
@@ -142,7 +143,10 @@ async function main(): Promise<void> {
     );
     console.log(`Sẽ nạp ${idRows.length} hồ sơ${opts.year ? ` của năm ${opts.year}` : ' (mới nhất trước)'}\n`);
 
-    const service = new LegacyMigrationService(prisma as never, { log: async () => undefined } as never);
+    const service = new LegacyMigrationService(
+      prisma as never,
+      new AuditService(prisma as never),
+    );
     const total = { petitions: 0, incidents: 0, cases: 0, guidance: 0, exchanges: 0, proposals: 0, lawyers: 0 };
     let skipped = 0;
     let errors = 0;

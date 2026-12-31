@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { LegacyRawPanel } from "@/components/LegacyRawPanel";
 import { CaseInformationTabs } from '@/features/cases/CaseInformationTabs';
 import { readCanonicalCaseField } from '@/features/cases/canonical-fields';
@@ -14,7 +15,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { api } from "@/lib/api";
 import { extractApiError } from "@/lib/api-errors";
-import { today, toDateInput, formatVNDate, formatVNDateTime, formatVNTime } from "@/lib/dates";
+import { today, toDateInput, formatVNDate, formatVNDateTime, formatVNTime, isPastDay } from "@/lib/dates";
 import { usePermission } from "@/hooks/usePermission";
 import { AssignModal } from "@/components/AssignModal";
 import { CrimeSelect } from "@/components/CrimeSelect";
@@ -330,7 +331,7 @@ function conclusionApiToLocal(c: ConclusionApi): Conclusion {
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
 function isOverdue(deadline: string): boolean {
-  return new Date(deadline) < new Date(new Date().toDateString());
+  return isPastDay(deadline);
 }
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -1272,7 +1273,7 @@ export default function CaseDetailPage() {
             <h3 className="font-semibold text-slate-800 text-sm uppercase tracking-wide">Thông tin cơ bản</h3>
             <div className="space-y-2 text-sm">
               {[
-                { label: "Mã vụ án", value: caseData?.caseCode || "(chưa cấp)", icon: <Hash className="w-4 h-4 text-slate-400" /> },
+                { label: "Mã vụ án", value: formatHoSoCode(caseData?.caseCode) || "(chưa cấp)", icon: <Hash className="w-4 h-4 text-slate-400" /> },
                 // Truy nguyên hệ cũ pc02hcm.com (chỉ hiện khi là bản ghi di trú)
                 ...((caseData as { soHoSoCu?: string; sttCu?: string; legacyId?: number } | undefined)?.soHoSoCu ||
                 (caseData as { sttCu?: string } | undefined)?.sttCu
@@ -1498,7 +1499,7 @@ export default function CaseDetailPage() {
                   <div className="flex items-center gap-3">
                     <FileText className="w-4 h-4 text-purple-600" />
                     <div>
-                      <span className="font-medium text-sm text-slate-800">{p.stt}</span>
+                      <span className="font-medium text-sm text-slate-800">{formatHoSoCode(p.stt)}</span>
                       {p.petitionType && (
                         <span className="ml-2 text-xs text-purple-600 bg-purple-100 px-2 py-0.5 rounded-full">{p.petitionType}</span>
                       )}
@@ -2011,7 +2012,7 @@ export default function CaseDetailPage() {
                 </span>
               )}
             </div>
-            <p className="text-slate-500 text-sm">Mã vụ án: <span className="font-semibold text-blue-600">{caseData?.caseCode || "(chưa cấp)"}</span></p>
+            <p className="text-slate-500 text-sm">Mã vụ án: <span className="font-semibold text-blue-600">{formatHoSoCode(caseData?.caseCode) || "(chưa cấp)"}</span></p>
           </div>
           <div className="flex gap-3">
             {canDispatch && (

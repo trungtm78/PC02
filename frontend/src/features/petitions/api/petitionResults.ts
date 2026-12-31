@@ -44,6 +44,8 @@ export interface PetitionAfterResult {
   ketQuaXuLyKhac: string | null;
   ketQuaBaoCaoLuc: string | null;
   updatedAt: string;
+  /** Who reported it, as the list names them: the unit, or the person when they had none. */
+  reportedBy?: string | null;
 }
 
 export const petitionResultsApi = {
@@ -58,8 +60,14 @@ export const petitionResultsApi = {
   add: (petitionId: string, body: { content: string; requestKey: string }) =>
     api
       .post<{ data: ResultEntry; petition: PetitionAfterResult }>(`/petitions/${petitionId}/results`, body)
-      .then((r) => r.data),
+      .then(({ data: { data, petition } }) => ({
+        data,
+        petition: { ...petition, reportedBy: data.enteredTeam?.name ?? data.enteredBy?.name ?? null },
+      })),
 };
+
+/** The petition is not this person's to report on any more (or is gone): the buttons that offer it are out of date. */
+export const isRefused = (err: unknown): boolean => [403, 404].includes(extractApiError(err).status ?? -1);
 
 /** The request got no answer: whether the server saved the result is unknown. */
 export const isUnanswered = (err: unknown): boolean => extractApiError(err).status === 0;

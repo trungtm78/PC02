@@ -18,6 +18,7 @@
  * Nothing typed is thrown away unasked (Escape, the close button, "Huỷ", "back", a reload), with the words of the
  * suspension dialog. A refusal is said above the buttons.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -480,10 +481,10 @@ export function RestoreDialog({
               <div className="space-y-1">
                 <p className="font-medium">
                   {doneNew.record.kind === StayRecordKind.INCIDENT
-                    ? U.doneNew(doneNew.record.code, statusLabel(doneNew.status ?? IncidentStatus.DANG_XAC_MINH))
+                    ? U.doneNew(formatHoSoCode(doneNew.record.code), statusLabel(doneNew.status ?? IncidentStatus.DANG_XAC_MINH))
                     : doneNew.outcome === 'ACTION_DRAFTED'
-                      ? U.doneNewDrafted(doneNew.record.code)
-                      : U.doneNewCase(doneNew.record.code)}
+                      ? U.doneNewDrafted(formatHoSoCode(doneNew.record.code))
+                      : U.doneNewCase(formatHoSoCode(doneNew.record.code))}
                 </p>
                 {/* As for a case already on file: a drafted action is opened itself, the person submits it there. */}
                 <Link
@@ -495,7 +496,7 @@ export function RestoreDialog({
                   data-testid="restore-record-link"
                   className="font-medium text-blue-700 hover:underline"
                 >
-                  {doneNew.outcome === 'ACTION_DRAFTED' ? D.restoreCase.openAction : T.openRecord(doneNew.record.code)}
+                  {doneNew.outcome === 'ACTION_DRAFTED' ? D.restoreCase.openAction : T.openRecord(formatHoSoCode(doneNew.record.code))}
                 </Link>
               </div>
             </div>
@@ -531,13 +532,13 @@ export function RestoreDialog({
             >
               <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
               <div className="space-y-1">
-                <p className="font-medium">{T.done(done.incident.code, statusLabel(done.status))}</p>
+                <p className="font-medium">{T.done(formatHoSoCode(done.incident.code), statusLabel(done.status))}</p>
                 <Link
                   to={`/vu-viec/${encodeURIComponent(done.incident.id)}`}
                   data-testid="restore-record-link"
                   className="font-medium text-blue-700 hover:underline"
                 >
-                  {T.openRecord(done.incident.code)}
+                  {T.openRecord(formatHoSoCode(done.incident.code))}
                 </Link>
               </div>
             </div>
@@ -625,7 +626,7 @@ export function RestoreDialog({
                   data-testid="restore-target-sentence"
                   className="rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-900"
                 >
-                  {target ? T.willReturn(incident.code, statusLabel(target)) : T.unknownBefore(incident.code)}
+                  {target ? T.willReturn(formatHoSoCode(incident.code), statusLabel(target)) : T.unknownBefore(formatHoSoCode(incident.code))}
                 </p>
               )}
               {isCase && !noLongerRestorable && (

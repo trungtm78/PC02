@@ -1,3 +1,4 @@
+import { maHoSoNgan } from '../common/utils/ho-so-code.util';
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { CaseSourceCreationService } from '../case-child-access/case-source-creation.service';
 import { OcrBinder } from '../ocr-import/binding/ocr-binder';
@@ -84,7 +85,8 @@ import {
   assertOccurredNotFuture,
   assertSanity,
 } from '../stay-register/stay-entry.rules';
-import { ngayVN } from '../common/utils/thoi-gian-vn.util';
+import { overdueBefore } from '../common/utils/qua-han.util';
+import { homNayVN, ngayVN } from '../common/utils/thoi-gian-vn.util';
 import {
   canProsecuteIncidentStatus,
   incidentSourceToCase,
@@ -95,6 +97,7 @@ import {
   VALID_TRANSITIONS,
   PHASE_STATUSES,
   BUSINESS_RESULT_STATUSES,
+  MANAGEMENT_VIEW,
   assignmentMovesToVerification,
 } from './incidents.constants';
 import { resolveGroup, countByGroup } from '../common/status-groups.util';
@@ -656,10 +659,7 @@ export class IncidentsService {
         ],
       });
     } else if (q.view === 'management') {
-      addViewCondition({
-        handledIncidentId: null,
-        OR: [{ intakeStage: null }, { intakeStage: 'DA_NHAN' }],
-      });
+      addViewCondition(MANAGEMENT_VIEW);
     }
     if (q.intakeStage) where.intakeStage = q.intakeStage;
     if (q.historyStatus)
@@ -748,7 +748,7 @@ export class IncidentsService {
 
     // Filter quá hạn — use TERMINAL_STATUSES constant
     if (overdue) {
-      where.deadline = { lt: new Date() };
+      where.deadline = { lt: overdueBefore(new Date()) };
       // KHÔNG gán đè: sẽ xoá sổ điều kiện `phase` đã đặt ở trên → bấm thẻ giai đoạn khi
       // đang lọc quá hạn sẽ trả về mọi hồ sơ quá hạn. Gộp in + notIn trong cùng filter.
       where.status =
@@ -2098,7 +2098,7 @@ export class IncidentsService {
 
     return {
       success: true,
-      message: `Đã xóa vụ việc ${existing.code}`,
+      message: `Đã xóa vụ việc ${maHoSoNgan(existing.code)}`,
     };
   }
 
@@ -2921,7 +2921,7 @@ export class IncidentsService {
           return target;
         },
       );
-      return { success: true, message: `Đã nhập vụ việc vào ${result.code}` };
+      return { success: true, message: `Đã nhập vụ việc vào ${maHoSoNgan(result.code)}` };
     } catch (e) {
       if ((e as { code?: string })?.code === 'P2025') {
         throw new ConflictException(
@@ -3463,7 +3463,7 @@ export class IncidentsService {
     );
     const soDong = await xuatDanhSachExcel<DongDanhSachVuViec>({
       res,
-      tenTep: `danh-sach-vu-viec-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `danh-sach-vu-viec-${homNayVN()}.xlsx`,
       tenSheet: 'Vụ việc',
       tieuDe: 'DANH SÁCH VỤ VIỆC',
       phuDe:
@@ -3515,7 +3515,7 @@ export class IncidentsService {
     );
     const soDong = await xuatDanhSachExcel<DongXuatDayDuModel>({
       res,
-      tenTep: `vu-viec-day-du-${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `vu-viec-day-du-${homNayVN()}.xlsx`,
       tenSheet: 'Vụ việc (đầy đủ)',
       tieuDe: 'DANH SÁCH VỤ VIỆC',
       phuDe:
@@ -3602,7 +3602,7 @@ export class IncidentsService {
     );
     await xuatDanhSachExcel<DongDanhSachVuViec>({
       res,
-      tenTep: `VuViecPhuongXa_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      tenTep: `VuViecPhuongXa_${homNayVN()}.xlsx`,
       tenSheet: 'Vụ việc theo phường xã',
       tieuDe: 'DANH SÁCH VỤ VIỆC THEO PHƯỜNG/XÃ',
       // Subtitle states EXACTLY the date range applied (empty date inputs → admin default period).

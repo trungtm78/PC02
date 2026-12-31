@@ -21,6 +21,7 @@ import { useListShortcuts } from '@/hooks/useListShortcuts';
 import { ShortcutHint } from '@/components/ShortcutCheatSheet';
 import { Mail, Plus, AlertCircle, X, Inbox, RefreshCw, CheckCircle, Archive } from 'lucide-react';
 import axios from 'axios';
+import { isPastDay } from '@/lib/dates';
 import { api } from '@/lib/api';
 import {
   ListPageShell,
@@ -70,6 +71,7 @@ import { RowActions } from '@/features/_shared/row-actions/RowActions';
 import { Filters } from '@/features/_shared/list-filters/Filters';
 import { nhanKyApDung } from '@/constants/thongKeSettings';
 import { useListFilters } from '@/features/_shared/list-filters/useListFilters';
+import { filterProblem } from '@/features/_shared/list-filters/registry';
 import {
   ALERT_SORT_KEY,
   effectiveFilters,
@@ -90,6 +92,7 @@ import { petitionsRowActions } from '@/features/petitions/row-actions';
 import { petitionsListFilters, type PetitionFilterValue } from '@/features/petitions/list-filters';
 import { mayDelete, mayReport, mayWrite, type PetitionRights } from '@/features/petitions/petitionRights';
 import { formatReportedAt } from '@/features/petitions/reportedAt';
+import { hasResultDraft } from '@/features/petitions/resultDraft';
 import { rememberPetitionsList } from '@/features/petitions/petitionsListPath';
 import type { PetitionAfterResult } from '@/features/petitions/api/petitionResults';
 import { petitionResults } from '@/locales/petitionResults.vi';
@@ -171,6 +174,8 @@ interface PetitionRow extends RowWithAlert, PetitionRights {
   ketQuaXuLyKhac?: string | null;
   /** When the latest result was reported; `null` = never, or a result from before results had a history. */
   ketQuaBaoCaoLuc?: string | null;
+  /** Who made that report: the unit, or the person when they had none. */
+  reportedBy?: string | null;
   sttCu?: string | null;
   enteredBy?: { id: string; firstName?: string | null; lastName?: string | null; username?: string } | null;
   /*
@@ -231,7 +236,30 @@ const withResult = (row: PetitionRow, saved: PetitionAfterResult): PetitionRow =
   ketQuaXuLyKhac: saved.ketQuaXuLyKhac,
   ketQuaBaoCaoLuc: saved.ketQuaBaoCaoLuc,
   updatedAt: saved.updatedAt,
+  reportedBy: saved.reportedBy ?? null,
 });
+
+const RESULT_COLUMNS: readonly string[] = ['ketQuaXuLyKhac', 'ketQuaBaoCaoLuc'];
+
+/**
+ * The order of the columns for a person of a processing unit, whose work on this list is the result: its two columns
+ * stand before the summary, in view on a 1366 px screen (BH-22). Everybody else keeps the order of the old system. This
+ * is the order of the code only: one the person arranged themselves is laid over it as before.
+ */
+function resultFirst<C extends { key: string }>(columns: C[]): C[] {
+  const rest = columns.filter((c) => !RESULT_COLUMNS.includes(c.key));
+  const at = rest.findIndex((c) => c.key === 'senderName') + 1;
+  return [...rest.slice(0, at), ...columns.filter((c) => RESULT_COLUMNS.includes(c.key)), ...rest.slice(at)];
+}
+
+/** The petitions a refused bulk delete names (BR-06): their numbers, and how many the person may not even see. */
+function refusedPetitions(err: unknown): { codes: string[]; hidden: number } | null {
+  if (!axios.isAxiosError(err)) return null;
+  const error = (err.response?.data as { error?: { code?: string; details?: { stt?: string | null }[] } } | undefined)?.error;
+  if (error?.code !== 'PETITION_BULK_DELETE_FORBIDDEN' || !error.details?.length) return null;
+  const codes = error.details.flatMap((p) => (p.stt ? [formatHoSoCode(p.stt)] : []));
+  return { codes, hidden: error.details.length - codes.length };
+}
 
 /** Short value in a hidden column: the text, or a muted dash when the record has none. */
 function VanBanNgan({ value }: { value?: string | null }) {
@@ -297,11 +325,6 @@ function buildPetitionsCards(stats: PetitionsStatsResponse | null): StatCard[] {
   ];
 }
 
-function isOverdue(deadline?: string | null): boolean {
-  if (!deadline) return false;
-  return new Date(deadline) < new Date(new Date().setHours(0, 0, 0, 0));
-}
-
 export function PetitionListPageShell() {
   const navigate = useNavigate();
   const { search } = useLocation();
@@ -362,7 +385,10 @@ export function PetitionListPageShell() {
     savedResults.current.set(petition.id, petition);
     setRows((prev) => prev.map((r) => (r.id === petition.id ? withResult(r, petition) : r)));
   }, []);
-  const { canDispatch, canCreate, canEdit, canDelete, userRole } = usePermission();
+  const { canDispatch, canCreate, canEdit, canDelete, hasPermission, permissions, userRole } = usePermission();
+  const isAdmin = userRole?.toUpperCase() === ROLE_NAMES.ADMIN;
+  // Held by the processing units alone; an administrator holds everything.
+  const reportsForUnit = !isAdmin && permissions?.includes('reportResult:Petition') === true;
   const mayCreate = canCreate('petitions');
   const holdsEdit = canEdit('petitions');
   const startNew = mayCreate ? () => navigate('/petitions/new') : undefined;
@@ -370,6 +396,8 @@ export function PetitionListPageShell() {
   const [transientBanner, setTransientBanner] = useState<{
     kind: 'success' | 'error';
     text: string;
+    /** Stays until it is closed: it names what the person has to act on. */
+    stays?: boolean;
   } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -380,9 +408,21 @@ export function PetitionListPageShell() {
     hrefSua: (r) => `/petitions/${r.id}/edit`,
     coQuyenSua: (r) => mayWrite(r, holdsEdit),
   });
+  // The setting of this screen leaves a click alone, so that text can be selected on the row. A petition the person can
+  // only read is opened by a click all the same (SPEC L3); selecting text in it still does not open it (`bamDong.ts`).
+  // Only where the server answered for this petition: while nothing is known the setting alone counts.
+  const opensOnClick = (r: PetitionRights) =>
+    bamDong.cauHinh === 'KHONG' && r.quyenGhi !== undefined && !mayWrite(r, holdsEdit);
   const assignModal = useAssignModal();
   const printModal = usePrintDocumentsModal();
   const deleteModal = useDeleteResourceModal();
+  // Read when the button is pressed, so the actions of the rows are not rebuilt with every list.
+  const rowsNow = useRef(rows);
+  rowsNow.current = rows;
+  const openResults = useCallback((id: string) => {
+    const row = rowsNow.current.find((r) => r.id === id);
+    if (row) setPopupKetQua({ id, stt: row.stt, senderName: row.senderName, canReport: true });
+  }, []);
   const actionCtx: ActionContext = useMemo(
     () => ({
       navigate,
@@ -393,6 +433,7 @@ export function PetitionListPageShell() {
       },
       assignModal,
       printModal,
+      petitionResults: { open: openResults },
       deleteModal: {
         open: (args) =>
           deleteModal.open({
@@ -404,7 +445,7 @@ export function PetitionListPageShell() {
           }),
       },
     }),
-    [navigate, canDispatch, holdsEdit, canDelete, assignModal, printModal, deleteModal],
+    [navigate, canDispatch, holdsEdit, canDelete, assignModal, printModal, deleteModal, openResults],
   );
   const listFilters = useListFilters<PetitionFilterValue>({
     prefix: 'petitions',
@@ -441,6 +482,7 @@ export function PetitionListPageShell() {
       // Thiếu dòng này thì ô lọc chỉ ghi vào địa chỉ trang mà KHÔNG đi xuống API — người dùng
       // thấy ô lọc đổi còn danh sách đứng yên.
       ...(appliedFilters.enteredById && { enteredById: appliedFilters.enteredById }),
+      ...(appliedFilters.reported && { reported: appliedFilters.reported }),
       // `fromDate`/`toDate` đã khai ở trên — hai ô ngày là MỘT, dùng chung khoá. Khai lại
       // lần nữa ở đây là tàn dư của lúc màn hình còn hai mặt lọc.
     }),
@@ -615,6 +657,13 @@ export function PetitionListPageShell() {
   );
   const handleBulkError = useCallback(
     (err: unknown, action: BulkAction<PetitionRow>) => {
+      const refused = action.key === 'delete' ? refusedPetitions(err) : null;
+      if (refused) {
+        setTransientBanner({ kind: 'error', text: L.deleteRefused(refused.codes, refused.hidden), stays: true });
+        // The rows offered a delete the server refuses: read again what may be done with each.
+        setRefetchCounter((c) => c + 1);
+        return;
+      }
       setTransientBanner({
         kind: 'error',
         text: `Thao tác "${action.label}" thất bại: ${getVietnameseErrorMessage(err)}`,
@@ -623,7 +672,7 @@ export function PetitionListPageShell() {
     [],
   );
   useEffect(() => {
-    if (!transientBanner) return;
+    if (!transientBanner || transientBanner.stays) return;
     const t = setTimeout(() => setTransientBanner(null), 5000);
     return () => clearTimeout(t);
   }, [transientBanner]);
@@ -664,9 +713,10 @@ export function PetitionListPageShell() {
               updatedAt: r.updatedAt,
               quyenGhi: r.quyenGhi,
               quyenXoa: r.quyenXoa,
+              quyenNhapKetQua: r.quyenNhapKetQua,
             }}
             ctx={actionCtx}
-            tieuDe={`Đơn thư ${r.stt}`}
+            tieuDe={`Đơn thư ${formatHoSoCode(r.stt)}`}
           />
         ),
       },
@@ -776,11 +826,12 @@ export function PetitionListPageShell() {
             `cotDanhSachPhaiTroDungCotForm` suy "cột này đọc gì" từ đó, và đã đỏ một lần vì
             `r.id` đứng trước (trong trình xử lý bấm).
           */
+          <>
           <OSuaNhanh
             giaTri={r.ketQuaXuLyKhac}
             nhanThem={L.add}
             nhanDaCo={L.addAnother}
-            moTa={L.about(r.stt)}
+            moTa={L.about(formatHoSoCode(r.stt))}
             chiXem={!mayReport(r, holdsEdit)}
             rutGon
             onSua={() => setPopupKetQua({ id: r.id, stt: r.stt, senderName: r.senderName, canReport: true })}
@@ -791,6 +842,12 @@ export function PetitionListPageShell() {
             }}
             testId={`o-ket-qua-${r.id}`}
           />
+          {mayReport(r, holdsEdit) && hasResultDraft(r.id) && (
+            <span className="mt-1 block text-xs font-medium text-amber-800" data-testid={`ban-nhap-ket-qua-${r.id}`}>
+              {L.draft}
+            </span>
+          )}
+          </>
         ),
       },
 
@@ -801,7 +858,16 @@ export function PetitionListPageShell() {
         width: '8rem',
         optional: 'show',
         sortKey: 'ketQuaBaoCaoLuc',
-        render: (r) => <VanBanNgan value={r.ketQuaBaoCaoLuc ? formatReportedAt(r.ketQuaBaoCaoLuc) : null} />,
+        render: (r) => (
+          <>
+            <VanBanNgan value={r.ketQuaBaoCaoLuc ? formatReportedAt(r.ketQuaBaoCaoLuc) : null} />
+            {r.ketQuaBaoCaoLuc && r.reportedBy && (
+              <span className="block text-xs text-slate-500" data-testid={`nguoi-bao-cao-${r.id}`}>
+                {r.reportedBy}
+              </span>
+            )}
+          </>
+        ),
       },
 
       {
@@ -848,7 +914,7 @@ export function PetitionListPageShell() {
         optional: 'hide',
         sortKey: 'deadline',
         render: (r) => (
-          <DateCell value={r.deadline} quaHan={!!r.deadline && isOverdue(r.deadline)} />
+          <DateCell value={r.deadline} quaHan={!!r.deadline && isPastDay(r.deadline)} />
         ),
       },
 
@@ -1209,7 +1275,10 @@ export function PetitionListPageShell() {
   // Trước đây ẩn/hiện lưu ở trình duyệt từng máy nên đổi máy là mất.
   // "Cảnh báo" sits right before "Trạng thái", and only while the server answers alerts. A saved layout that never
   // saw the column gets it at this place too (`sapXepCot` slots a new column next to its neighbour in the code).
-  const columns = useMemo(() => withAlertColumn(baseColumns, alerts.on, 'status'), [baseColumns, alerts.on]);
+  const columns = useMemo(
+    () => withAlertColumn(reportsForUnit ? resultFirst(baseColumns) : baseColumns, alerts.on, 'status'),
+    [baseColumns, alerts.on, reportsForUnit],
+  );
   const {
     coGhiDeBeRong,
     visibleColumns,
@@ -1252,7 +1321,11 @@ export function PetitionListPageShell() {
 
   // Danh sách cán bộ cho ô "Cán bộ nhập" — nạp lúc chạy nên truyền qua `dynamicOptions`
   // của mặt lọc chung, không khai cứng được trong registry.
-  const { data: officerOptions } = useOfficerOptions();
+  const { data: officerOptions, isFetched: officersAsked } = useOfficerOptions();
+  // Nobody to choose from (the list of people is not among this account's permissions): the box would only say "Tất cả".
+  const noOfficers = officersAsked && !officerOptions?.length && !appliedFilters.enteredById;
+  const hiddenFilterKeys = [...alerts.hiddenFilterKeys, ...(noOfficers ? ['enteredById'] : [])];
+  const unusableFilter = filterProblem(listFilters.draft);
 
   const handleResetFilters = useCallback(() => {
     // THỨ TỰ CÓ NGHĨA: `setSearchParams(prev => …)` của React Router 7 tính `prev` từ tham số
@@ -1269,6 +1342,15 @@ export function PetitionListPageShell() {
     (groupFilter ? 1 : 0) +
     (theBat ? timKiem.the.length : searchQuery ? 1 : 0) +
     appliedFilterCount;
+
+  /** ĐÚNG bộ tham số của bảng, cho cả hai nút xuất. */
+  const exportParams = {
+    ...baseQueryParams,
+    ...(statusFilter && { status: statusFilter }),
+    ...(groupFilter && { statusGroup: groupFilter }),
+    ...sort.params,
+    ...(alertClock && { alertAsOf: alertClock }),
+  };
 
   // Xuất Word đồng loạt — mẫu lấy ĐỘNG từ DB qua BatchExportDocumentsModal
   // (không còn dùng danh sách DOC_TYPES hardcode).
@@ -1405,7 +1487,7 @@ export function PetitionListPageShell() {
         onResetFilters={handleResetFilters}
         cardStyle
         columnPicker={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Mật độ dòng cạnh nút "Cột" (PR-F2, 18/09/2026) — nhớ theo cán bộ ở máy chủ. */}
             <ChonMatDo giaTri={matDo} onDoi={datMatDo} />
             <ColumnPicker
@@ -1415,64 +1497,30 @@ export function PetitionListPageShell() {
               onReset={resetColumns}
               onDoiCho={doiCho}
             />
-          </div>
-        }
-      >
-        <Filters<PetitionFilterValue>
-          registry={petitionsListFilters}
-          hiddenKeys={alerts.hiddenFilterKeys}
-          value={listFilters.draft}
-          onChange={listFilters.setField}
-          onApply={listFilters.apply}
-          onReset={listFilters.reset}
-          hasUnappliedChanges={listFilters.hasUnappliedChanges}
-          hanhDongPhu={
-            /*
-              ANH EM RUỘT của hàng nút, KHÔNG bọc thêm một khối `flex-col`.
-
-              Anh báo 23/09/2026 hai nút xuất "đang lệch". Hàng nút là `flex items-center`
-              (`Filters.tsx:73`); bọc dòng chữ + hai nút vào một khối dọc làm khối ấy CAO hơn
-              hai nút bên cạnh, và căn giữa xong thì hai nút xuất tụt xuống đúng nửa chiều cao
-              dòng chữ. Trả về anh em ruột thì mọi thứ cùng một đường căn.
-            */
-            <>
-              {tableState !== 'loading' && totalCount !== null && (
-                <span className="text-xs text-slate-500" data-testid="so-dong-khop-bo-loc">
-                  {totalCount.toLocaleString('vi-VN')} dòng khớp bộ lọc
-                </span>
-              )}
-              {/* Xuất ĐÚNG bộ tham số của bảng và các cột đang hiện. */}
-              <NutXuatTheoBoLoc
-                duongDan="/petitions/export/danh-sach"
-                thamSo={{
-                  ...baseQueryParams,
-                  ...(statusFilter && { status: statusFilter }),
-                  ...(groupFilter && { statusGroup: groupFilter }),
-                  ...sort.params,
-                  ...(alertClock && { alertAsOf: alertClock }),
-                }}
-                // The export has no alert column: asking for it is a 400.
-                cot={exportableColumnKeys(visibleColumns.map((c) => c.key).filter((k) => k !== 'actions'))}
-                tong={tableState === 'loading' ? null : totalCount}
-                hasUnappliedChanges={listFilters.hasUnappliedChanges}
-                onApply={listFilters.apply}
-                tenDuPhong="danh-sach-don-thu.xlsx"
-                nhanRieng="Xuất Excel (đang xem)"
-              />
-              {/*
-                Nút thứ hai — anh chốt 22/09 THÊM chứ không thay. Đường RIÊNG và quyền RIÊNG
-                `export_full`: tệp mang số định danh và số điện thoại. Ai không có quyền nhận
-                403 — nút vẫn hiện, vì giấu nút không phải là phân quyền.
-              */}
+            {/*
+              Beside "Cột", in view without opening the filter panel (BH-49). The buttons are direct children of this
+              row, so that they stand on one line with the others (23/09/2026: a column around them pushed them down).
+            */}
+            <NutXuatTheoBoLoc
+              duongDan="/petitions/export/danh-sach"
+              thamSo={exportParams}
+              // The export has no alert column: asking for it is a 400.
+              cot={exportableColumnKeys(visibleColumns.map((c) => c.key).filter((k) => k !== 'actions'))}
+              tong={tableState === 'loading' ? null : totalCount}
+              hasUnappliedChanges={listFilters.hasUnappliedChanges}
+              onApply={listFilters.apply}
+              tenDuPhong="danh-sach-don-thu.xlsx"
+              nhanRieng="Xuất Excel (đang xem)"
+              blocked={unusableFilter}
+            />
+            {/*
+              Nút thứ hai — anh chốt 22/09 THÊM chứ không thay. Đường RIÊNG và quyền RIÊNG `export_full`: tệp mang số
+              định danh và số điện thoại. The server refuses whoever does not hold it, so it is not offered to them (BH-38).
+            */}
+            {hasPermission('petitions', 'export_full') && (
               <NutXuatTheoBoLoc
                 duongDan="/petitions/export/day-du"
-                thamSo={{
-                  ...baseQueryParams,
-                  ...(statusFilter && { status: statusFilter }),
-                  ...(groupFilter && { statusGroup: groupFilter }),
-                  ...sort.params,
-                  ...(alertClock && { alertAsOf: alertClock }),
-                }}
+                thamSo={exportParams}
                 cot={[]}
                 boQuaCot
                 tong={tableState === 'loading' ? null : totalCount}
@@ -1482,7 +1530,27 @@ export function PetitionListPageShell() {
                 nhanRieng="Xuất Excel (mọi trường)"
                 testId="btn-xuat-day-du"
                 goiY="Xuất mọi trường đang đăng ký trên màn tạo/sửa đơn thư. Tệp chứa số định danh và số điện thoại — cần quyền riêng."
+                blocked={unusableFilter}
               />
+            )}
+          </div>
+        }
+      >
+        <Filters<PetitionFilterValue>
+          registry={petitionsListFilters}
+          hiddenKeys={hiddenFilterKeys}
+          value={listFilters.draft}
+          onChange={listFilters.setField}
+          onApply={listFilters.apply}
+          onReset={listFilters.reset}
+          hasUnappliedChanges={listFilters.hasUnappliedChanges}
+          hanhDongPhu={
+            <>
+              {tableState !== 'loading' && totalCount !== null && (
+                <span className="text-xs text-slate-500" data-testid="so-dong-khop-bo-loc">
+                  {totalCount.toLocaleString('vi-VN')} dòng khớp bộ lọc
+                </span>
+              )}
             </>
           }
           dynamicOptions={{
@@ -1548,7 +1616,7 @@ export function PetitionListPageShell() {
         emptyState={{
           // An administrator sees every petition, so for them empty means there is none; for anybody else it means none
           // of their unit.
-          ...(userRole?.toUpperCase() === ROLE_NAMES.ADMIN
+          ...(isAdmin
             ? { title: L.emptyAllTitle, description: L.emptyAllText }
             : { title: L.emptyUnitTitle, description: L.emptyUnitText }),
           actionLabel: startNew && L.create,
@@ -1569,13 +1637,14 @@ export function PetitionListPageShell() {
               </div>
             ) : undefined,
         }}
-        onRowClick={bamDong.onRowClick}
+        onRowClick={(r) => (opensOnClick(r) ? navigate(`/petitions/${r.id}`) : bamDong.onRowClick?.(r))}
+        rowClickable={(r) => opensOnClick(r) || bamDong.onRowClick !== undefined}
         onRowDoubleClick={bamDong.onRowDoubleClick}
-        rowHref={bamDong.rowHref}
-        getRowClassName={(r) => (isOverdue(r.deadline) ? OVERDUE_ROW_HIGHLIGHT : '')}
+        rowHref={(r) => (opensOnClick(r) ? `/petitions/${r.id}` : bamDong.rowHref?.(r))}
+        getRowClassName={(r) => (isPastDay(r.deadline) ? OVERDUE_ROW_HIGHLIGHT : '')}
         bulkSelection={selection}
         bulkRowsLabel="đơn thư"
-        bulkRowLabel={(r) => `đơn thư ${r.stt}`}
+        bulkRowLabel={(r) => `đơn thư ${formatHoSoCode(r.stt)}`}
       />
       <ListPageShell.Pagination
         page={page}
@@ -1607,6 +1676,7 @@ export function PetitionListPageShell() {
           canReport={popupKetQua.canReport}
           onClose={() => setPopupKetQua(null)}
           onSaved={applyResult}
+          onRefused={() => setRefetchCounter((n) => n + 1)}
         />
       )}
     </ListPageShell>

@@ -10,6 +10,7 @@
  * Permission gating: frontend resource 'objects' (Subjects use 'objects' resource
  * per shared/enums/permissions.ts) action 'delete' translates to backend gate.
  */
+import { today } from '@/lib/dates';
 import { api } from '@/lib/api';
 import { resolveFilename } from '@/features/document-templates/export.api';
 import type { BulkAdapter, BulkAction, BulkResult } from '../types';
@@ -46,7 +47,7 @@ const exportAction: BulkAction<SubjectRow> = {
     link.href = url;
     link.download = resolveFilename(
       response.headers as Record<string, unknown>,
-      `DoiTuong_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `DoiTuong_${today()}.xlsx`,
     );
     document.body.appendChild(link);
     link.click();

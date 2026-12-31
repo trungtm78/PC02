@@ -114,6 +114,11 @@ export const caseForm = {
 } as const;
 
 export const incidentForm = {
+  saved: {
+    created: 'Đã lưu vụ việc mới.',
+    updated: (code: string) => `Đã cập nhật vụ việc${code ? ` ${code}` : ''}.`,
+  },
+  leave: 'Vụ việc đang sửa chưa được lưu. Rời trang này thì mất phần vừa nhập. Vẫn rời?',
   clone: {
     action: 'Tạo mới từ vụ việc này',
     reviewNotice: 'Đã sao chép các ô đã nhập. Kiểm tra lại ngày, hạn xử lý, kết quả và phân công trước khi lưu.',

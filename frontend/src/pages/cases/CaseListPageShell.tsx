@@ -265,7 +265,8 @@ function buildCasesCards(stats: CasesStatsResponse | null): StatCard[] {
       valueColorClass: 'text-[#003973]',
     },
     {
-      label: 'Đang điều tra',
+      // Six statuses, from intake to trial: "Đang điều tra" is the name of ONE of them, whose chip has its own number.
+      label: 'Đang giải quyết',
       value: at('dang-dieu-tra'),
       filterValue: 'dang-dieu-tra',
       icon: Clock,
@@ -672,7 +673,7 @@ export function CaseListPageShell() {
               updatedAt: r.updatedAt,
             }}
             ctx={actionCtx}
-            tieuDe={`Vụ án ${r.caseCode ?? r.name}`}
+            tieuDe={`Vụ án ${formatHoSoCode(r.caseCode) || r.name}`}
           />
         ),
       },
@@ -1202,7 +1203,7 @@ export function CaseListPageShell() {
         rowHref={bamDong.rowHref}
         bulkSelection={representationOnly ? undefined : selection}
         bulkRowsLabel="vụ án"
-        bulkRowLabel={(r) => `vụ án ${r.caseCode ?? r.name}`}
+        bulkRowLabel={(r) => `vụ án ${formatHoSoCode(r.caseCode) || r.name}`}
       />
       <ListPageShell.Pagination
         page={page}

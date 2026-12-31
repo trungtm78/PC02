@@ -37,6 +37,8 @@ interface Props<TForm, TTab extends string, TField extends string> {
   oDangLoi?: readonly string[];
   /** Tên các ô KHÔNG dựng — xem LegacyLayoutSection. Mặc định `undefined` → không lọc gì. */
   oAn?: readonly string[];
+  /** The fields that must be filled now — xem LegacyLayoutSection. */
+  requiredFields?: readonly string[];
   /** Khối luôn hiện, đặt trên bố cục hệ cũ. Dùng cho ô bắt buộc của hệ mới. */
   pinnedTop?: ReactNode;
   /** Chèn giữa bố cục hệ cũ và khối gập — dùng cho bảng con của hệ cũ (vd ĐTBS). */
@@ -59,6 +61,7 @@ export function LegacyTabBody<TForm, TTab extends string, TField extends string>
   nhom,
   oDangLoi,
   oAn,
+  requiredFields,
   pinnedTop,
   afterLegacy,
   children,
@@ -86,6 +89,7 @@ export function LegacyTabBody<TForm, TTab extends string, TField extends string>
           nhom={nhom?.filter((n) => n.tab === undefined || n.tab === tabId)}
           oDangLoi={oDangLoi}
           oAn={oAn}
+          requiredFields={requiredFields}
           disabled={disabled}
         />
       </div>

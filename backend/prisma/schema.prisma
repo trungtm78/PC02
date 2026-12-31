@@ -2373,6 +2373,7 @@ enum NotificationType {
   // Notification Center v2 — assignment events
   INCIDENT_ASSIGNED
   PETITION_ASSIGNED
+  PETITION_RESULT_REPORTED
   UTDT_ASSIGNED
   INCIDENT_CREATED
   // Dynamic Report Builder (Báo cáo động)
@@ -6125,6 +6126,8 @@ model WardAssignment {
   crimeOtherBd         String?              @map("crime_other_bd")
   placeBd              String?              @map("place_bd")
   entryOfficerNameBd   String?              @map("entry_officer_name_bd")
+  wardChiefNameBd      String?              @map("ward_chief_name_bd")
+  wardOfficerNameBd    String?              @map("ward_officer_name_bd")
   timKiemBd            String?              @map("tim_kiem_bd")
   archivedAt           DateTime?
   archivedById         String?

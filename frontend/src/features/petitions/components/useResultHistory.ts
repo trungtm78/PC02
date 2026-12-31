@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { petitionResultsApi, type ResultEntry } from '../api/petitionResults';
+import { petitionResultsApi, type ResultEntry, type ResultPage } from '../api/petitionResults';
 
 type LoadStatus = 'loading' | 'ready' | 'failed';
 
@@ -19,6 +19,22 @@ interface Loaded {
   entries: ResultEntry[];
   total: number;
   nextCursor: number | null;
+}
+
+/** How often an open popup looks for the reports of others; two people of a unit often work on the same petition. */
+export const REFRESH_EVERY_MS = 15_000;
+
+/** The first page as it is now, over what is on screen: older pages already read stay, unless there is a gap between. */
+function withFirstPage(prev: Loaded, page: ResultPage): Loaded {
+  const fresh = page.data.filter((e) => !prev.entries.some((known) => known.id === e.id));
+  if (fresh.length === 0) return prev;
+  if (fresh.length === page.data.length && page.nextCursor !== null)
+    return { entries: page.data, total: page.total, nextCursor: page.nextCursor };
+  return {
+    entries: [...fresh, ...prev.entries].sort((a, b) => b.seq - a.seq),
+    total: Math.max(prev.total, page.total),
+    nextCursor: prev.nextCursor,
+  };
 }
 
 const NOTHING: Loaded = { entries: [], total: 0, nextCursor: null };
@@ -48,6 +64,28 @@ export function useResultHistory(petitionId: string): ResultHistoryState {
       current.current += 1;
     };
   }, [petitionId, round]);
+
+  // Somebody else may report while the popup is open: their entry shows, and "the latest" moves to it, without a word
+  // and without touching what is being typed. A failure is left for the next turn; the list on screen is still true.
+  useEffect(() => {
+    if (status !== 'ready') return undefined;
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      const mine = current.current;
+      petitionResultsApi
+        .list(petitionId)
+        .then((page) => {
+          if (current.current === mine) setLoaded((prev) => withFirstPage(prev, page));
+        })
+        .catch(() => {});
+    };
+    const timer = setInterval(refresh, REFRESH_EVERY_MS);
+    window.addEventListener('focus', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [petitionId, status]);
 
   const reload = useCallback(() => {
     setStatus('loading');

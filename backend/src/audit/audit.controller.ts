@@ -1,3 +1,4 @@
+import { homNayVN, MUI_GIO_VN } from '../common/utils/thoi-gian-vn.util';
 import type { AuthUser } from '../auth/interfaces/auth-user.interface';
 import {
   Controller,
@@ -10,7 +11,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuditService } from './audit.service';
+import { AUDIT_ACTION_LABEL, AUDIT_SUBJECT_LABEL } from './audit-labels';
+import { AuditService, personName } from './audit.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
@@ -99,29 +101,25 @@ export class AuditController {
       userAgent,
     });
 
-    const filename = `audit-logs-${new Date().toISOString().split('T')[0]}.csv`;
+    const filename = `audit-logs-${homNayVN()}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
     // Stream header + rows.
     res.write('﻿'); // BOM for Excel UTF-8
     res.write(
-      'Thời gian,Người dùng,Action,Subject,SubjectID,Số trường thay đổi,IP\n',
+      'Thời gian,Người thực hiện,Thao tác,Loại đối tượng,Đối tượng tác động,Số trường thay đổi,IP\n',
     );
     for (const row of data) {
       const user = row.user;
-      const userName = user
-        ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() ||
-          user.username ||
-          ''
-        : '';
+      const userName = user ? personName(user) : '';
       const changedCount = row.changedFields?.length ?? 0;
       const cols = [
-        new Date(row.createdAt).toISOString(),
+        VN_DATE_TIME.format(new Date(row.createdAt)).replace(',', ''),
         userName,
-        row.action,
-        row.subject ?? '',
-        row.subjectId ?? '',
+        AUDIT_ACTION_LABEL[row.action] ?? row.action,
+        AUDIT_SUBJECT_LABEL[row.subject ?? ''] ?? row.subject ?? '',
+        row.subjectName ?? row.subjectId ?? '',
         String(changedCount),
         row.ipAddress ?? '',
       ].map(sanitizeCsvCell);
@@ -142,27 +140,26 @@ export class AuditController {
   }
 }
 
+/** `31/12/2026 06:06:24`, in Vietnam whatever the server's time zone is: what the screen shows. */
+const VN_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: MUI_GIO_VN,
+  dateStyle: 'short',
+  timeStyle: 'medium',
+});
+
 /**
- * v0.29 fix: date-only input → ISO timestamp start-of-day (UTC).
- * Ex: "2026-05-20" → "2026-05-20T00:00:00.000Z"
+ * A day chosen on the screen is a day in Vietnam (UTC+7, no summer time): "2026-05-20" starts at
+ * "2026-05-19T17:00:00.000Z". A value that already has a time is kept.
  */
 function normalizeStartOfDay(input: string): Date {
-  const d = new Date(input);
-  // Nếu input đã có timezone/time → giữ nguyên. Date-only → set start of day.
-  if (input.length <= 10) {
-    return new Date(input + 'T00:00:00.000Z');
-  }
-  return d;
+  return new Date(input.length <= 10 ? `${input}T00:00:00.000+07:00` : input);
 }
 
 /**
- * v0.29 fix: date-only input → end-of-day (UTC). Khắc phục bug dateTo bỏ sót logs.
+ * The last moment of that day in Vietnam, so that "đến ngày" includes the whole day.
  */
 function normalizeEndOfDay(input: string): Date {
-  if (input.length <= 10) {
-    return new Date(input + 'T23:59:59.999Z');
-  }
-  return new Date(input);
+  return new Date(input.length <= 10 ? `${input}T23:59:59.999+07:00` : input);
 }
 
 /**

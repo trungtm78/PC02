@@ -144,7 +144,7 @@ describe('CaseExchangePage — tìm kiếm phía máy chủ', () => {
   it('cột Mã hồ sơ hiện mã năm-stt khi mã đang lưu rỗng; trạng thái hiện nhãn, không hiện mã', async () => {
     dung();
     const dong = (await screen.findByTestId('view-thread-e1')).closest('tr') as HTMLElement;
-    expect(within(dong).getByText('2025-586')).toBeInTheDocument();
+    expect(within(dong).getByText('25-586')).toBeInTheDocument();
     expect(within(dong).getByText('Đang trao đổi')).toBeInTheDocument();
     expect(within(dong).queryByText('open')).not.toBeInTheDocument();
   });

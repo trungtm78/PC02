@@ -33,7 +33,9 @@ describe('CG-AU01 Case audit privacy', () => {
         findMany: jest.fn(async () => [row]),
         count: jest.fn(async () => 1),
       },
+      team: { findMany: jest.fn(async () => []) },
     };
+    db.user = { ...db.user, findMany: jest.fn(async () => []) };
     db.$queryRaw = jest.fn(async (strings: TemplateStringsArray) =>
       strings.join('').includes('case_audit_links')
         ? [{ auditId: 'audit1', caseId: 'c1' }]

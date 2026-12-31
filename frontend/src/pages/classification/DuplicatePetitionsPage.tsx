@@ -29,7 +29,7 @@ import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
-import { formatVNDate } from '../../lib/dates';
+import { today, formatVNDate } from '../../lib/dates';
 import { OTimKiemThe, DanhSachThe, useTheTimKiem, formatHoSoCode } from '@/components/shared/ListPageShell';
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
 import { TIM_KIEM_DON_THU } from '@/shared/tim-kiem/generated';
@@ -236,7 +236,7 @@ export default function DuplicatePetitionsPage() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `DonTrungLap_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `DonTrungLap_${today()}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

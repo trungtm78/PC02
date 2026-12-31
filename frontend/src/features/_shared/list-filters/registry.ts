@@ -36,6 +36,12 @@ export interface FilterField<TValue> {
   directoryType?: string;
 }
 
+/** Why the fields as they stand cannot be applied, or `null`. The dates are `yyyy-mm-dd`, which sort as text. */
+export function filterProblem(value: object): string | null {
+  const { fromDate, toDate } = value as { fromDate?: string; toDate?: string };
+  return fromDate && toDate && fromDate > toDate ? 'Từ ngày phải trước hoặc bằng Đến ngày.' : null;
+}
+
 export interface ListFilterRegistry<TValue> {
   register: (field: FilterField<TValue>) => ListFilterRegistry<TValue>;
   registerMany: (fields: FilterField<TValue>[]) => ListFilterRegistry<TValue>;

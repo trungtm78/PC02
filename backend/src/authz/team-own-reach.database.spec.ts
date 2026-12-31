@@ -80,9 +80,11 @@ run('TEAM_OWN enforced, end to end on PostgreSQL', () => {
       id[name] = (await db.user.create({ data: { username: `${tag}-${name}`, passwordHash: 'x', roleId: id.role, isActive: true } })).id;
     }
     // A (TEAM_OWN for its members), A1 under A, B with nothing configured.
-    id.A = (await db.team.create({ data: { code: `${tag}-A`, name: `${tag} A` } })).id;
+    // The units sit under a root team, as they do in PC02: a team under nothing is no unit (SPEC BR-04).
+    id.root = (await db.team.create({ data: { code: `${tag}-root`, name: `${tag} root` } })).id;
+    id.A = (await db.team.create({ data: { code: `${tag}-A`, name: `${tag} A`, parentId: id.root } })).id;
     id.A1 = (await db.team.create({ data: { code: `${tag}-A1`, name: `${tag} A1`, parentId: id.A } })).id;
-    id.B = (await db.team.create({ data: { code: `${tag}-B`, name: `${tag} B` } })).id;
+    id.B = (await db.team.create({ data: { code: `${tag}-B`, name: `${tag} B`, parentId: id.root } })).id;
     await db.userTeam.createMany({
       data: [
         { userId: id.officer, teamId: id.A },

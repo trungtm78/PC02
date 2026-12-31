@@ -118,7 +118,7 @@ export function TemplateEditor({ resources, index, template, canWrite, onClose, 
         </label>
       </div>
 
-      <TemplateMatrix resources={resources} entries={entries} onChange={change} advanced={advanced} readOnly={!canWrite} />
+      <TemplateMatrix resources={resources} entries={entries} saved={initial} onChange={change} advanced={advanced} readOnly={!canWrite} />
       {advanced && <p className="mt-1 text-xs text-slate-500">{L.teamOnlyHint}</p>}
 
       <p className="mt-3 text-sm text-slate-600" data-testid="template-changes">

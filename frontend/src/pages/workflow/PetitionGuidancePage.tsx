@@ -6,6 +6,7 @@
  * data-testid added for E2E/UAT automation per OPENCODE_QA_GATE.
  */
 
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Search,
@@ -34,7 +35,8 @@ import { extractApiError } from '@/lib/api-errors';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
 import { useFormDefaults } from '@/hooks/useFormDefaults';
-import { formatVNDate } from '@/lib/dates';
+import { formatVNDate, today } from '@/lib/dates';
+import { downloadCsv } from '@/lib/csv';
 import { OTimKiemThe, DanhSachThe, useTheTimKiem } from '@/components/shared/ListPageShell';
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
 import { TIM_KIEM_HUONG_DAN } from '@/shared/tim-kiem/generated';
@@ -50,6 +52,8 @@ const GIA_TRI_CHON_HUONG_DAN = {
 };
 
 const PAGE_SIZE = 20;
+/** The most rows one request may ask for (`@Max(200)` of the DTO). */
+const EXPORT_BATCH = 200;
 
 interface ThongKe {
   total: number;
@@ -267,6 +271,37 @@ export default function PetitionGuidancePage() {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  // ── Export: every row that matches the filters, not only the page on the screen ─
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all: GuidanceRecord[] = [];
+      for (;;) {
+        const p = new URLSearchParams(thamSoLoc);
+        if (filters.status) p.set('status', filters.status);
+        p.set('limit', String(EXPORT_BATCH));
+        p.set('offset', String(all.length));
+        const { data } = await api.get<{ data?: DongApi[]; total?: number }>(`/guidance?${p}`);
+        const batch = (data.data ?? []).map(docDongApi);
+        all.push(...batch);
+        if (batch.length < EXPORT_BATCH || all.length >= Number(data.total ?? 0)) break;
+      }
+      downloadCsv(
+        all.map((g, i) => [
+          i + 1, g.maHoSo ?? '', formatVNDate(g.date), g.unit, g.guidedPerson, g.guidedPersonPhone,
+          g.subject, g.guidanceContent, g.statusLabel, g.createdBy, g.notes,
+        ]),
+        ['STT', 'Mã hồ sơ', 'Ngày', 'Đơn vị', 'Người được hướng dẫn', 'Số điện thoại', 'Vấn đề', 'Nội dung hướng dẫn', 'Trạng thái', 'Người tạo', 'Ghi chú'],
+        `HuongDanDon_${today()}.csv`,
+      );
+    } catch (e) {
+      alert(extractApiError(e, 'Xuất Excel thất bại. Vui lòng thử lại.').messages.join(', '));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   const handleResetFilters = () => {
@@ -473,10 +508,12 @@ export default function PetitionGuidancePage() {
 
           <button
             data-testid="export-excel-btn"
+            onClick={() => { void exportCsv(); }}
+            disabled={exporting}
             className="flex items-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
           >
             <Download className="w-4 h-4" />
-            Xuất Excel
+            {exporting ? 'Đang xuất...' : 'Xuất Excel'}
           </button>
 
           <button
@@ -643,7 +680,7 @@ export default function PetitionGuidancePage() {
                       </td>
                       <td className="px-4 py-3">
                         {guidance.maHoSo ? (
-                          <span className="text-sm font-bold text-blue-600">{guidance.maHoSo}</span>
+                          <span className="text-sm font-bold text-blue-600">{formatHoSoCode(guidance.maHoSo)}</span>
                         ) : (
                           <span className="text-sm text-slate-400">—</span>
                         )}
@@ -834,7 +871,7 @@ export default function PetitionGuidancePage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="p-3 bg-slate-50 rounded-lg">
                       <p className="text-xs text-slate-600 mb-1">Mã số</p>
-                      <p className="text-sm font-bold text-slate-800">{selectedGuidance.maHoSo ?? '—'}</p>
+                      <p className="text-sm font-bold text-slate-800">{formatHoSoCode(selectedGuidance.maHoSo) || '—'}</p>
                     </div>
                     <div className="p-3 bg-slate-50 rounded-lg">
                       <p className="text-xs text-slate-600 mb-1">Ngày tạo</p>

@@ -30,7 +30,7 @@ describe('GoiYDonThu', () => {
   it('hiện tên, STT, ngày tiếp nhận dạng ngày/tháng/năm, trạng thái bằng nhãn tiếng Việt', () => {
     render(<GoiYDonThu don={DON} dangTo={false} />);
     expect(screen.getByText('Trần Thị A')).toBeInTheDocument();
-    expect(screen.getByText(/2026-01234/)).toBeInTheDocument();
+    expect(screen.getByText(/^26-01234/)).toBeInTheDocument();
     expect(screen.getByText(/12\/03\/2026/)).toBeInTheDocument();
     expect(screen.getByText('Đang xử lý')).toBeInTheDocument();
   });

@@ -63,7 +63,15 @@ function detail(over: Partial<WardAssignmentDetail> = {}): WardAssignmentDetail 
 }
 
 function Where() {
-  return <output data-testid="where">{useLocation().pathname}</output>;
+  const { pathname, search, state } = useLocation();
+  const notice = (state as { notice?: { text: string } } | null)?.notice?.text;
+  return (
+    <>
+      <output data-testid="where">{pathname}</output>
+      <output data-testid="where-search">{search}</output>
+      <output data-testid="where-notice">{notice}</output>
+    </>
+  );
 }
 
 function renderAt(path: string) {
@@ -229,6 +237,7 @@ describe('a new request, by a ward officer', () => {
     renderAt('/ho-so-phan-cong/new');
     await fillRequired();
     fireEvent.click(screen.getByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(api.submit).toHaveBeenCalledWith('w9', '2026-11-16T05:00:00.000Z'));
     expect(api.create.mock.calls[0][0]).toMatchObject({ proposedInvestigatorId: 'i1', subjectsUnknown: true });
     // Submitted: back to the list, as after a save.
@@ -260,6 +269,7 @@ describe('a new request, by a ward officer', () => {
     renderAt('/ho-so-phan-cong/new');
     await fillRequired();
     fireEvent.click(screen.getByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     // The draft was saved: the page moves to it, and still says what is missing.
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/ho-so-phan-cong/w9/edit'));
     await screen.findByTestId('ward-summary');
@@ -274,7 +284,8 @@ describe('a new request, by a ward officer', () => {
     fireEvent.change(screen.getByLabelText(`${L.form.subjects.fullName} 1`), { target: { value: 'Trần Thị B' } });
     fireEvent.change(screen.getByLabelText(`${L.form.subjects.birthYear} 1`), { target: { value: '92' } });
     fireEvent.click(screen.getByTestId('ward-save-draft'));
-    expect(await screen.findByTestId('ward-banner')).toHaveTextContent(L.errors.WARD_SUBJECT_BIRTH_YEAR_INVALID);
+    expect(await screen.findByTestId('ward-subject-birth-1-error')).toHaveTextContent(L.form.subjects.badBirthYear(1));
+    await waitFor(() => expect(screen.getByTestId('ward-subject-birth-1')).toHaveFocus());
     expect(api.create).not.toHaveBeenCalled();
   });
 
@@ -422,6 +433,7 @@ describe('a waiting request, reviewed by PC02', () => {
     fireEvent.click(screen.getByTestId('ward-requirements-add'));
     fireEvent.change(screen.getByLabelText(`${L.review.requirements} 1`), { target: { value: ' Báo cáo kết quả ' } });
     fireEvent.click(approve);
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() =>
       expect(api.approve).toHaveBeenCalledWith('w1', expect.objectContaining({ assignedInvestigatorId: 'i1', followUpUserId: 'u-rev', followUpTeamId: 'd1', requirements: ['Báo cáo kết quả'] }), '2026-11-13T03:00:00.000Z'),
     );
@@ -458,6 +470,7 @@ describe('a waiting request, reviewed by PC02', () => {
     await choose('ward-follow-up-user', 'u-two');
     await choose('ward-follow-up-team', 'd2');
     fireEvent.click(approve);
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() =>
       expect(api.approve).toHaveBeenCalledWith('w1', expect.objectContaining({ assignedInvestigatorId: 'i1', followUpUserId: 'u-two', followUpTeamId: 'd2' }), '2026-11-13T03:00:00.000Z'),
     );
@@ -495,6 +508,7 @@ describe('a waiting request, reviewed by PC02', () => {
     fireEvent.click(await screen.findByTestId('ward-return-reason-option-THIEU_TAI_LIEU'));
     expect(screen.getByTestId('ward-return-reason-trigger')).toHaveTextContent('Thiếu tài liệu');
     fireEvent.click(screen.getByTestId('ward-return'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() =>
       expect(api.returnIt).toHaveBeenCalledWith('w1', { reasonCode: 'THIEU_TAI_LIEU', reasonText: null, requirements: [] }, '2026-11-13T03:00:00.000Z'),
     );
@@ -518,6 +532,7 @@ describe('a waiting request, reviewed by PC02', () => {
     await waitFor(() => expect(screen.queryByTestId('ward-new-reason')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('ward-return-reason-trigger')).toHaveTextContent('Chưa có biên bản hiện trường'));
     fireEvent.click(screen.getByTestId('ward-return'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(api.returnIt).toHaveBeenCalledWith('w1', expect.objectContaining({ reasonCode: 'TU_NHAP_1' }), '2026-11-13T03:00:00.000Z'));
   });
 
@@ -553,6 +568,7 @@ describe('a waiting request, reviewed by PC02', () => {
     await waitFor(() => expect(invApi.create).toHaveBeenCalledWith('tw', expect.objectContaining({ fullName: 'Hồ Văn Mới' })));
     await waitFor(() => expect(screen.queryByTestId('ward-inv-quick')).not.toBeInTheDocument());
     fireEvent.click(screen.getByTestId('ward-approve'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(api.approve).toHaveBeenCalledWith('w1', expect.objectContaining({ assignedInvestigatorId: 'i7' }), '2026-11-13T03:00:00.000Z'));
   });
 
@@ -707,6 +723,7 @@ describe('the request slip, printed as the petition form prints its documents', 
     await waitFor(() => expect(screen.getByTestId('ward-follow-up-user-trigger')).toHaveTextContent('Đặng Văn K'));
     expect(screen.queryByTestId('ward-slip-dialog')).not.toBeInTheDocument();
     fireEvent.click(approve);
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(api.approve).toHaveBeenCalled());
     expect(await screen.findByTestId('ward-slip-dialog')).toHaveTextContent('Phiếu của lượt Duyệt');
     expect(screen.getByTestId('ward-slip-print')).toBeInTheDocument();
@@ -782,6 +799,7 @@ describe('the shared desk at PC02 (one account the ward officers enter on)', () 
     api.submit.mockResolvedValue({ code: '2026-7' });
     renderAt('/ho-so-phan-cong/w9/edit');
     fireEvent.click(await screen.findByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(api.submit).toHaveBeenCalledWith('w9', '2026-11-18T02:00:00.000Z'));
     const banner = await screen.findByTestId('ward-banner');
     expect(banner).toHaveTextContent(L.intake.submitted('2026-7'));
@@ -807,6 +825,7 @@ describe('the shared desk at PC02 (one account the ward officers enter on)', () 
     fireEvent.change(screen.getByTestId('ward-entry-officer'), { target: { value: 'Trần Văn H' } });
     fireEvent.change(screen.getByTestId('ward-entry-phone'), { target: { value: '0901 111 222' } });
     fireEvent.click(screen.getByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(api.submit).toHaveBeenCalledWith('w9', '2026-11-18T03:00:00.000Z'));
     expect(api.create.mock.calls[0][0]).toMatchObject({ assignedTeamId: 'tw', entryOfficerName: 'Trần Văn H', entryOfficerPhone: '0901 111 222' });
     expect(await screen.findByTestId('ward-banner')).toHaveTextContent(L.intake.submitted('2026-8'));
@@ -824,6 +843,7 @@ describe('the shared desk at PC02 (one account the ward officers enter on)', () 
     api.submit.mockRejectedValue(axiosError(404, 'WARD_ASSIGNMENT_NOT_FOUND'));
     renderAt('/ho-so-phan-cong/w9/edit');
     fireEvent.click(await screen.findByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     const banner = await screen.findByTestId('ward-banner');
     expect(banner).toHaveTextContent(L.intake.alreadySubmitted);
     expect(banner).toHaveAttribute('role', 'status');
@@ -839,6 +859,7 @@ describe('the shared desk at PC02 (one account the ward officers enter on)', () 
     api.submit.mockRejectedValue(axiosError(400, 'WARD_ASSIGNMENT_INCOMPLETE', [{ field: 'entryOfficerPhone' }]));
     renderAt('/ho-so-phan-cong/w9/edit');
     fireEvent.click(await screen.findByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     const banner = await screen.findByTestId('ward-banner');
     expect(banner).toHaveTextContent(L.errors.WARD_ASSIGNMENT_INCOMPLETE);
     expect(banner).toHaveTextContent(L.form.fields.entryOfficerPhone);
@@ -1014,6 +1035,7 @@ describe('an account that is not the shared desk, with the viewer answering so',
     renderAt('/ho-so-phan-cong/new');
     await fillRequired();
     fireEvent.click(screen.getByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/ho-so-phan-cong'));
   });
 });
@@ -1048,6 +1070,7 @@ describe('screening the subjects before PC02 decides (owner, 26/11/2026)', () =>
     await waitFor(() => expect(screen.getByTestId('ward-assigned-investigator-trigger')).toHaveTextContent('Lê Văn C'));
     await waitFor(() => expect(screen.getByTestId('ward-follow-up-team-trigger')).toHaveTextContent('Đội 1'));
     fireEvent.click(screen.getByTestId('ward-approve'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
     expect(await screen.findByTestId('ward-subject-review')).toBeInTheDocument();
     expect(await screen.findByTestId('ward-banner')).toHaveTextContent(L.errors.WARD_MATCH_REVIEW_REQUIRED);
   });
@@ -1073,5 +1096,174 @@ describe('where it happened is required to submit (owner, 26/11/2026)', () => {
     expect(await screen.findByTestId('validation-errors')).toHaveTextContent(L.form.required(L.form.fields.place));
     expect(api.create).not.toHaveBeenCalled();
     expect(api.submit).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the trial of 31/12 found (BH-13, 30, 32, 50, 58)', () => {
+  const DRAFT_CAN = { ...NO, edit: true, submit: true, delete: true };
+  const draft = (over: Partial<WardAssignmentDetail> = {}) => detail({ status: 'DRAFT', code: null, rounds: [], submissionCount: 0, submittedAt: null, can: DRAFT_CAN, ...over });
+
+  beforeEach(() => sessionStorage.clear());
+
+  it('BH-13: with something typed, a reload is stopped and a menu link asks; with nothing typed neither is', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderAt('/ho-so-phan-cong/new');
+    const summary = await screen.findByTestId('ward-summary');
+    const reload = () => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(reload()).toBe(false);
+    fireEvent.change(summary, { target: { value: 'đang gõ dở' } });
+    expect(reload()).toBe(true);
+    const link = document.body.appendChild(Object.assign(document.createElement('a'), { href: '/petitions', textContent: 'menu' }));
+    expect(fireEvent.click(link)).toBe(false);
+    expect(ask).toHaveBeenCalledWith(L.form.leaveConfirm);
+    expect(screen.getByTestId('ward-summary')).toHaveValue('đang gõ dở');
+    link.remove();
+    ask.mockRestore();
+  });
+
+  it('BH-32: a submission is confirmed, saying what goes to whom; refused, nothing is sent; done, the list says so', async () => {
+    api.get.mockResolvedValue(draft());
+    api.update.mockResolvedValue(draft({ updatedAt: '2026-11-18T02:00:00.000Z' }));
+    api.submit.mockResolvedValue({ code: '2026-9' });
+    sessionStorage.setItem('ward-assignments:list-search:u-ward', '?hspc_the=DRAFT&hspc_page=2');
+    renderAt('/ho-so-phan-cong/w1/edit');
+    fireEvent.click(await screen.findByTestId('ward-submit'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(L.form.confirm.submit('Mất xe máy', 'CAP Vườn Lài'));
+    fireEvent.click(within(dialog).getByText(L.form.confirm.cancel));
+    expect(api.update).not.toHaveBeenCalled();
+    expect(api.submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('ward-submit'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/ho-so-phan-cong'));
+    expect(screen.getByTestId('where-notice')).toHaveTextContent(L.intake.submitted('2026-9'));
+    // Back to the list as it was left: its card and its page.
+    expect(screen.getByTestId('where-search').textContent).toBe('?hspc_the=DRAFT&hspc_page=2');
+  });
+
+  it('BH-32: a draft saved is said on the list; "Hủy" keeps the filters too', async () => {
+    api.get.mockResolvedValue(draft());
+    api.update.mockResolvedValue(draft());
+    sessionStorage.setItem('ward-assignments:list-search:u-ward', '?hspc_loai_ho_so=CASE');
+    const first = renderAt('/ho-so-phan-cong/w1/edit');
+    fireEvent.click(await screen.findByTestId('ward-save-draft'));
+    await waitFor(() => expect(screen.getByTestId('where-notice')).toHaveTextContent(L.form.savedNotSubmitted));
+    first.unmount();
+    renderAt('/ho-so-phan-cong/w1/edit');
+    fireEvent.click(await screen.findByTestId('form-action-cancel'));
+    await waitFor(() => expect(screen.getByTestId('where-search').textContent).toBe('?hspc_loai_ho_so=CASE'));
+  });
+
+  it('BH-32: what is missing is said beside each field, the first one focused; corrected, its message goes', async () => {
+    renderAt('/ho-so-phan-cong/new');
+    fireEvent.click(await screen.findByTestId('ward-submit'));
+    const beside = (testId: string) => screen.getByTestId(testId).closest('label')!;
+    expect(beside('ward-summary')).toHaveTextContent(L.form.required(L.form.fields.summary));
+    expect(beside('ward-content')).toHaveTextContent(L.form.required(L.form.fields.content));
+    expect(screen.getByTestId('ward-crime-trigger')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('ward-crime-trigger')).toHaveFocus());
+    fireEvent.change(screen.getByTestId('ward-summary'), { target: { value: 'Mất xe máy' } });
+    expect(beside('ward-summary')).not.toHaveTextContent(L.form.required(L.form.fields.summary));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('BH-32: a day of discovery that has not come is refused beside the field, for a draft too', async () => {
+    renderAt('/ho-so-phan-cong/new');
+    fireEvent.change(await screen.findByTestId('ward-discovered-on'), { target: { value: '2099-01-01' } });
+    fireEvent.click(screen.getByTestId('ward-save-draft'));
+    expect(screen.getByTestId('ward-discovered-on').closest('label')).toHaveTextContent(L.errors.WARD_DISCOVERED_IN_FUTURE);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it('BH-32: approve and return are confirmed, naming the request, the unit and the investigator; a conflict is said in the review block', async () => {
+    who.user = PC02_USER;
+    api.get.mockResolvedValue(detail({ viewerId: 'u-rev', can: { ...NO, review: true, returnIt: true, approve: true } }));
+    api.approve.mockRejectedValue(axiosError(409, 'WARD_ASSIGNMENT_CHANGED'));
+    renderAt('/ho-so-phan-cong/w1');
+    const approve = await screen.findByTestId('ward-approve');
+    await waitFor(() => expect(screen.getByTestId('ward-follow-up-user-trigger')).toHaveTextContent('Đặng Văn K'));
+    fireEvent.click(approve);
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(L.review.confirmApprove.text('2026-00185', 'CAP Vườn Lài', 'Thượng tá – Trưởng CAP – Lê Văn C'));
+    expect(api.approve).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByTestId('modal-confirm-btn'));
+    const banner = await within(screen.getByTestId('ward-block-review')).findByTestId('ward-banner');
+    expect(banner).toHaveTextContent(L.form.changed.text);
+    expect(screen.getAllByTestId('ward-banner')).toHaveLength(1);
+    // The return: refused without a reason beside the field, then asked.
+    fireEvent.click(screen.getByTestId('ward-return'));
+    expect(screen.getByTestId('ward-return-reason')).toHaveTextContent(L.errors.WARD_RETURN_REASON_REQUIRED);
+    fireEvent.change(screen.getByTestId('ward-return-reason-text'), { target: { value: 'Thiếu biên bản' } });
+    fireEvent.click(screen.getByTestId('ward-return'));
+    dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(L.review.confirmReturn.text('2026-00185', 'CAP Vườn Lài', 0));
+    expect(api.returnIt).not.toHaveBeenCalled();
+  });
+
+  it('BH-32: an action of the bottom bar is answered at the bottom bar', async () => {
+    api.get.mockResolvedValue(detail({ can: { ...NO, withdraw: true } }));
+    api.withdraw.mockResolvedValue({});
+    renderAt('/ho-so-phan-cong/w1');
+    fireEvent.click(await screen.findByTestId('ward-withdraw-bottom'));
+    fireEvent.click(await screen.findByTestId('modal-confirm-btn'));
+    const banner = await screen.findByTestId('ward-banner');
+    expect(banner).toHaveTextContent(L.form.done.withdraw);
+    expect(banner.nextElementSibling).toBe(screen.getByTestId('form-action-bar-bottom'));
+  });
+
+  it('BH-32: the days of the follow-up cannot be ones that have not come', async () => {
+    who.user = PC02_USER;
+    api.get.mockResolvedValue(detail({ status: 'APPROVED', resultText: 'Đã xong', receivedOn: '2026-11-16T00:00:00.000Z', can: { ...NO, review: true, followUp: true, complete: true } }));
+    renderAt('/ho-so-phan-cong/w1');
+    fireEvent.change(await screen.findByTestId('ward-completed-on-input'), { target: { value: '2099-01-01' } });
+    expect(screen.getByTestId('ward-completed-on-error')).toHaveTextContent(L.errors.WARD_COMPLETED_IN_FUTURE);
+    expect(screen.getByTestId('ward-complete')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('ward-received-on'), { target: { value: '2099-01-01' } });
+    expect(screen.getByTestId('ward-received-on-error')).toHaveTextContent(L.errors.WARD_RECEIVED_IN_FUTURE);
+    expect(screen.getByTestId('ward-follow-up-save')).toBeDisabled();
+  });
+
+  it('BH-32: a refusal of a dialog is said in the dialog, over the page', async () => {
+    who.user = PC02_USER;
+    api.get.mockResolvedValue(detail({ status: 'APPROVED', can: { ...NO, review: true, cancelApproval: true } }));
+    api.cancelApproval.mockRejectedValue(axiosError(409, 'WARD_APPROVAL_HAS_RESULT'));
+    renderAt('/ho-so-phan-cong/w1');
+    fireEvent.click(await screen.findByTestId('ward-cancel-approval'));
+    fireEvent.change(await screen.findByTestId('ward-dialog-cancel-approval-reason'), { target: { value: 'Duyệt nhầm' } });
+    fireEvent.click(screen.getByTestId('ward-dialog-cancel-approval-confirm'));
+    await waitFor(() => expect(screen.getByTestId('ward-dialog-cancel-approval')).toHaveTextContent(L.errors.WARD_APPROVAL_HAS_RESULT));
+  });
+
+  it('BH-50: no "Hủy" on a request only read; the three investigators each say who they are', async () => {
+    api.get.mockResolvedValue(detail());
+    const first = renderAt('/ho-so-phan-cong/w1');
+    await screen.findByTestId('ward-summary');
+    expect(screen.queryByTestId('form-action-cancel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('form-action-cancel-bottom')).not.toBeInTheDocument();
+    expect(screen.getByTestId('btn-back')).toBeInTheDocument();
+    expect(screen.getByTestId('ward-block-content')).toHaveTextContent(L.form.fields.proposedInvestigatorHint);
+    expect(screen.getByTestId('ward-contacts')).toHaveTextContent(L.contacts.officerHint);
+    first.unmount();
+    who.user = PC02_USER;
+    api.get.mockResolvedValue(detail({ viewerId: 'u-rev', can: { ...NO, review: true, approve: true } }));
+    renderAt('/ho-so-phan-cong/w1');
+    expect(await screen.findByTestId('ward-block-review')).toHaveTextContent(L.review.assignedInvestigatorHint);
+    expect(screen.getByTestId('form-action-cancel')).toBeInTheDocument();
+  });
+
+  it('BH-58: a request not found or not allowed says both, and leads back to the list as it was', async () => {
+    sessionStorage.setItem('ward-assignments:list-search:u-ward', '?hspc_the=APPROVED');
+    api.get.mockRejectedValue(axiosError(404, 'WARD_ASSIGNMENT_NOT_FOUND'));
+    renderAt('/ho-so-phan-cong/w1');
+    const box = await screen.findByTestId('ward-form-error');
+    expect(box).toHaveTextContent(L.form.notFound);
+    expect(box).toHaveTextContent(L.form.notFoundHint);
+    fireEvent.click(screen.getByTestId('ward-back-to-list'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/ho-so-phan-cong'));
+    expect(screen.getByTestId('where-search').textContent).toBe('?hspc_the=APPROVED');
   });
 });

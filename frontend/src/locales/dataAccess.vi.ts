@@ -2,6 +2,8 @@
 export const dataAccess = {
   button: 'Quyền dữ liệu',
   buttonFor: (name: string) => `Quyền dữ liệu của ${name}`,
+  /** Beside the name in the list of people. */
+  held: (view: number, update: number) => `Có quyền dữ liệu: xem ${view}, cập nhật ${update} đơn vị`,
   title: (name: string) => `Quyền quản lý dữ liệu của ${name}`,
   loading: 'Đang tải quyền dữ liệu...',
   loadFailed: 'Không tải được quyền dữ liệu.',

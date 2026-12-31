@@ -15,6 +15,7 @@
  * - Pagination qua ListPageShell.Pagination
  * - Vietnamese error messages
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useListShortcuts } from '@/hooks/useListShortcuts';
@@ -700,7 +701,7 @@ export default function UyThacDieuTraListPage() {
         timKiem: ['stt', 'sttCu'],
         render: (r) => (
           <span className="font-mono text-xs text-blue-700">
-            {r.caseCode ?? '—'}
+            {formatHoSoCode(r.caseCode) || '—'}
           </span>
         ),
       },
@@ -798,7 +799,7 @@ export default function UyThacDieuTraListPage() {
           <OSuaNhanh
             giaTri={r.ketQuaUyThac}
             nhanThem={utdtMessages.quickResult.add}
-            moTa={`kết quả ủy thác ${r.caseCode ?? r.id}`}
+            moTa={`kết quả ủy thác ${(formatHoSoCode(r.caseCode) || r.id)}`}
             chiXem={!canEditCase || r.quyenGhi === false}
             onSua={() => setQuickResultTarget(r)}
             testId={`o-ket-qua-${r.id}`}
@@ -1148,7 +1149,7 @@ export default function UyThacDieuTraListPage() {
           rowHref={bamDong.rowHref}
           bulkSelection={selection}
           bulkRowsLabel="ủy thác"
-          bulkRowLabel={(r) => `ủy thác ${r.caseCode ?? r.id}`}
+          bulkRowLabel={(r) => `ủy thác ${(formatHoSoCode(r.caseCode) || r.id)}`}
         />
         <ListPageShell.Pagination
           page={page}
@@ -1182,7 +1183,7 @@ export default function UyThacDieuTraListPage() {
       {quickResultTarget && (
         <KetQuaUyThacModal
           caseId={quickResultTarget.id}
-          caseCode={quickResultTarget.caseCode ?? quickResultTarget.id}
+          caseCode={formatHoSoCode(quickResultTarget.caseCode) || quickResultTarget.id}
           result={quickResultTarget.ketQuaUyThac}
           replyDate={quickResultTarget.ngayTraKetQua}
           updatedAt={quickResultTarget.updatedAt}
@@ -1237,7 +1238,7 @@ export default function UyThacDieuTraListPage() {
             <p className="text-sm text-slate-700">
               Bạn sắp xóa ủy thác{' '}
               <span className="font-mono text-blue-700">
-                {deleteTarget.caseCode ?? deleteTarget.id}
+                {formatHoSoCode(deleteTarget.caseCode) || deleteTarget.id}
               </span>
               . Hồ sơ vụ án gốc vẫn được giữ nguyên.
             </p>

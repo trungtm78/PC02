@@ -125,6 +125,26 @@ describe('CalendarService', () => {
       expect(petitionEv.petitionId).toBe('p1');
     });
 
+    it('BH-18: puts a deadline on its day in Vietnam however it is stored, and asks for the month as it is in Vietnam', async () => {
+      mockPrisma.petition.findMany.mockResolvedValue([
+        makePetition('utc', new Date('2026-12-03T00:00:00.000Z')),
+        makePetition('vn', new Date('2026-12-02T17:00:00.000Z')),
+        makePetition('before', new Date('2026-12-02T16:59:59.000Z')),
+      ]);
+      const { data } = await service.getEvents(null, 2026, 12);
+      expect(data.map((e) => [e.petitionId, e.date])).toEqual([
+        ['before', '2026-12-02'],
+        ['utc', '2026-12-03'],
+        ['vn', '2026-12-03'],
+      ]);
+      expect(
+        mockPrisma.petition.findMany.mock.calls[0][0].where.deadline,
+      ).toEqual({
+        gte: new Date('2026-11-30T17:00:00.000Z'),
+        lte: new Date('2026-12-31T16:59:59.999Z'),
+      });
+    });
+
     it('skips cases with null deadline (no event emitted)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([
         {

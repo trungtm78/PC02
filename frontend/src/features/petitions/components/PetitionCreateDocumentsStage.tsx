@@ -11,6 +11,9 @@ import { extractApiError } from "@/lib/api-errors";
 import { Card, CardHeader } from "@/components/shared";
 import { useCatalog } from "@/hooks/useCatalog";
 import { documentStage } from "@/locales/vi";
+import { petitionResults } from "@/locales/petitionResults.vi";
+import { useDocumentRights } from "@/components/documents/documentRights";
+import { LOAI_TEP_KET_QUA } from "@/features/petitions/loai-tep.def";
 import type { EntityKind } from "@/components/documents/EntityDocumentsTab";
 
 export interface PetitionStageHandle {
@@ -53,11 +56,15 @@ export const PetitionCreateDocumentsStage = forwardRef<
 ) {
   const idKey = { petition: 'petitionId', incident: 'incidentId', case: 'caseId' }[entityKind];
   const { options: moiLoai } = useCatalog("DOCUMENT_TYPE");
+  const rights = useDocumentRights(entityKind === "petition", chiLoai);
+  const offered = rights.resultFilesOnly ? [LOAI_TEP_KET_QUA] : chiLoai;
   const docTypeOptions =
-    chiLoai && chiLoai.length ? moiLoai.filter((o) => chiLoai.includes(o.code)) : moiLoai;
-  const loaiBanDau = loaiMacDinh ?? chiLoai?.[0] ?? "VAN_BAN";
+    offered && offered.length ? moiLoai.filter((o) => offered.includes(o.code)) : moiLoai;
+  const loaiBanDau = rights.resultFilesOnly ? LOAI_TEP_KET_QUA : (loaiMacDinh ?? chiLoai?.[0] ?? "VAN_BAN");
   const [title, setTitle] = useState("");
   const [docType, setDocType] = useState(loaiBanDau);
+  // The permissions may arrive after the first draw: a type chosen before that and not offered any more is not sent.
+  const sentType = offered?.length && !offered.includes(docType) ? offered[0] : docType;
   const [description, setDescription] = useState("");
   const [queued, setQueued] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -101,7 +108,7 @@ export const PetitionCreateDocumentsStage = forwardRef<
         const fd = new FormData();
         fd.append("file", file);
         fd.append("title", fileTitle);
-        fd.append("documentType", docType);
+        fd.append("documentType", sentType);
         fd.append(idKey, petitionId);
         if (description) fd.append("description", description);
         await api.post("/documents", fd, { headers: { "Content-Type": "multipart/form-data" } });
@@ -129,12 +136,21 @@ export const PetitionCreateDocumentsStage = forwardRef<
       uploadAll: (petitionId: string) => doUpload(petitionId, queued),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [queued, title, docType, description],
+    [queued, title, sentType, description],
   );
 
   const retry = () => {
     if (lastIdRef.current) void doUpload(lastIdRef.current, queued);
   };
+
+  // Chosen here, sent after the save: a file the server is going to refuse is not taken in the first place.
+  if (!rights.mayUpload)
+    return (
+      <Card data-testid={`${entityKind}-create-documents-stage`}>
+        <CardHeader title={tieuDe ?? "Tài liệu đính kèm"} />
+        <p className="text-sm text-slate-600">{petitionResults.documents.uploadRefused}</p>
+      </Card>
+    );
 
   return (
     <Card data-testid={`${entityKind}-create-documents-stage`}>
@@ -159,7 +175,7 @@ export const PetitionCreateDocumentsStage = forwardRef<
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Loại tài liệu</label>
             <select
-              value={docType}
+              value={sentType}
               onChange={(e) => setDocType(e.target.value)}
               data-testid={`${tienToTestId}-doctype`}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"

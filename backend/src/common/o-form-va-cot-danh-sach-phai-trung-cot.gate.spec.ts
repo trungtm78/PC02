@@ -193,7 +193,7 @@ describe('GATE "Đơn vị giải quyết" — ô form, cột danh sách và b�
    * ghi đè. Mất dữ liệu mà không một thông báo nào.
    */
   it.each([
-    ['Đơn thư', 'frontend/src/pages/petitions/PetitionFormPage/index.tsx'],
+    ['Đơn thư', 'frontend/src/pages/petitions/PetitionFormPage/readPetition.ts'],
     ['Vụ việc', 'frontend/src/pages/incidents/mergeIncidentApiToFormData.ts'],
     ['Vụ án', 'frontend/src/pages/cases/CaseFormPage/mergeCaseApiToFormData.ts'],
   ])('%s: đường ĐỌC nạp ô từ `donViGiaiQuyet`', (_ten, duong) => {

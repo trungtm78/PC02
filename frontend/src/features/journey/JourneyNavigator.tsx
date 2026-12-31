@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -142,7 +143,7 @@ function GroupSection({
               >
                 <span className={`flex-shrink-0 ${ENTITY_ICON_CLASS[group.type]}`}>{group.icon}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs text-gray-500 font-mono truncate">{stt}</div>
+                  <div className="text-xs text-gray-500 font-mono truncate">{formatHoSoCode(stt)}</div>
                   {name && <div className="text-sm truncate">{name}</div>}
                 </div>
               </div>
@@ -203,7 +204,7 @@ function SearchResultItem({
     >
       <span className="flex-shrink-0">{icon}</span>
       <div className="min-w-0 flex-1">
-        <div className="text-xs text-gray-500 font-mono truncate">{result.stt}</div>
+        <div className="text-xs text-gray-500 font-mono truncate">{formatHoSoCode(result.stt)}</div>
         {result.name && <div className="text-sm truncate">{result.name}</div>}
       </div>
     </div>

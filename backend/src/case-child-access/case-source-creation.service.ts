@@ -36,8 +36,10 @@ interface CaseParent {
 export interface SourceCreationContext {
   enabled: boolean;
   scope: DataScope | null;
+  /** `carried`: what the source already knows. A field this actor may not write is left empty, not refused. */
   prepare(
     data: Prisma.CaseUncheckedCreateInput,
+    carried?: Partial<Prisma.CaseUncheckedCreateInput>,
   ): Promise<Prisma.CaseUncheckedCreateInput>;
 }
 @Injectable()
@@ -251,7 +253,12 @@ export class CaseSourceCreationService {
           const caseRecord = await handler(tx, source, {
             enabled,
             scope,
-            prepare: async (data) => {
+            prepare: async (given, carried) => {
+              const data: Prisma.CaseUncheckedCreateInput = {
+                ...(carried &&
+                  (await this.fields.writableOnCreate(tx, carried, actor))),
+                ...given,
+              };
               const metadata =
                 data.metadata &&
                 typeof data.metadata === 'object' &&

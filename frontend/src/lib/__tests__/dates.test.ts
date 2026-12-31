@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { today, toDateInput, formatVNDateTime, formatVNDate, formatVNTime } from '../dates';
+import { today, toDateInput, formatVNDateTime, formatVNDate, formatVNTime, isPastDay } from '../dates';
 
 describe('today()', () => {
   beforeEach(() => {
@@ -208,5 +208,21 @@ describe('formatVNTime()', () => {
     const result = formatVNTime('2026-05-09T17:00:00Z');
     expect(result).toContain('00:00');
     expect(result).not.toContain('24:00');
+  });
+});
+
+describe('isPastDay: late from the midnight after the deadline, in Vietnam (BH-18)', () => {
+  afterEach(() => vi.useRealTimers());
+  it.each([
+    // 23:59 of the day itself, then 00:00 and 06:59 of the next one.
+    ['2026-12-30T00:00:00.000Z', '2026-12-30T16:59:59Z', false],
+    ['2026-12-30T00:00:00.000Z', '2026-12-30T17:00:00Z', true],
+    ['2026-12-30T00:00:00.000Z', '2026-12-30T23:59:00Z', true],
+    // The same day stored as midnight in Vietnam.
+    ['2026-12-29T17:00:00.000Z', '2026-12-30T16:59:59Z', false],
+    [null, '2026-12-30T17:00:00Z', false],
+  ])('%s at %s: %s', (deadline, now, late) => {
+    vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+    expect(isPastDay(deadline)).toBe(late);
   });
 });

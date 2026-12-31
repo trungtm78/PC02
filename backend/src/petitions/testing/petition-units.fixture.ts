@@ -29,7 +29,10 @@ import {
 } from '../../common/testing/scratch-database';
 import { DeadlineRulesService } from '../../deadline-rules/deadline-rules.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { starterTemplates } from '../../authz/admin/starter-templates';
+import {
+  WARD_INTAKE_PERMISSIONS,
+  starterTemplates,
+} from '../../authz/admin/starter-templates';
 import { SettingsService } from '../../settings/settings.service';
 import { TeamsService } from '../../teams/teams.service';
 import { PetitionsService } from '../petitions.service';
@@ -114,7 +117,12 @@ export class PetitionUnitsFixture {
       THOI_HAN_KIEN_NGHI: 15,
       THOI_HAN_PHAN_ANH: 15,
     });
-    const keys = [...EVERYTHING, ...FOLLOW_UP, ...DOCUMENTS];
+    const keys = [
+      ...EVERYTHING,
+      ...FOLLOW_UP,
+      ...DOCUMENTS,
+      ...WARD_INTAKE_PERMISSIONS,
+    ];
     this.permissions = await ensurePermissions(this.scratch, keys);
     const ids = this.permissions.ids;
     this.role.officer = (
@@ -209,10 +217,13 @@ export class PetitionUnitsFixture {
             code: `${this.tag}-${name}`,
             name: `${this.tag} ${name}`,
             entries: {
-              create: Object.entries(reachOf).map(([key, reach]) => ({
-                permissionId: ids[key],
-                reach: reach as never,
-              })),
+              // A starter template may hold permissions of other modules: the suite has only its own.
+              create: Object.entries(reachOf)
+                .filter(([key]) => ids[key])
+                .map(([key, reach]) => ({
+                  permissionId: ids[key],
+                  reach: reach as never,
+                })),
             },
           },
         })
@@ -289,6 +300,11 @@ export class PetitionUnitsFixture {
         });
       },
     });
+  }
+
+  /** Reads the permission configuration again, after a suite changed it. */
+  async refresh(): Promise<void> {
+    await this.authz!.refresh();
   }
 
   scopeOf(who: Who) {

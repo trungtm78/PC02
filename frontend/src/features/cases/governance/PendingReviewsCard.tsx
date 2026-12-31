@@ -2,6 +2,7 @@
  * The legal actions that wait for this person's opinion, on the first screen with their number (QR-16). The server says
  * which they are. Nothing is drawn when none waits or the person may not read them; a load that failed says so.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '@/lib/api';
@@ -62,7 +63,7 @@ export function PendingReviewsCard() {
               className="text-sm font-medium text-blue-700 underline"
               to={`/cases/${item.caseId}/governance?tab=legal&action=${item.requestId}`}
             >
-              {[item.actionLabel ?? T.someAction, item.caseCode].filter(Boolean).join(' · ')}
+              {[item.actionLabel ?? T.someAction, formatHoSoCode(item.caseCode)].filter(Boolean).join(' · ')}
             </Link>
           </li>
         ))}

@@ -128,6 +128,13 @@ export type RecordScope =
       /** Petitions entered for exactly these teams (TEAM_CREATED). */
       createdTeamIds: string[];
       /**
+       * Petitions only, reach ALL of somebody who is not an administrator: every petition a unit holds. One no unit
+       * holds is not among them (SPEC BR-04), so this is not `all`.
+       */
+      everyUnit?: true;
+      /** Petitions only: the root teams, which are no unit (SPEC BR-04). A petition given to one is held by nobody. */
+      rootTeamIds?: string[];
+      /**
        * Records of these people that some unit holds: the people of a unit lent "as today" through a data access grant,
        * without its unassigned records. Absent when there are none.
        */

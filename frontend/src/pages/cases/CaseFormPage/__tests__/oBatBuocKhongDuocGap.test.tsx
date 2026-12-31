@@ -10,7 +10,7 @@ vi.mock("@/components/CrimeSelect", () => ({
   CrimeSelect: ({ label }: { label: string }) => <div>{label}</div>,
 }));
 vi.mock("@/components/FKSelect", () => ({
-  FKSelect: ({ label }: { label: string }) => <div>{label}</div>,
+  FKSelect: ({ label, testId }: { label: string; testId?: string }) => <div data-testid={testId}>{label}</div>,
 }));
 vi.mock("@/lib/api", () => ({
   api: { get: vi.fn().mockResolvedValue({ data: { data: [] } }), post: vi.fn(), delete: vi.fn() },
@@ -55,5 +55,12 @@ describe("Ô bắt buộc trên tab Thông tin", () => {
   it('chỉ có MỘT ô "Tiêu đề hồ sơ" — gỡ bản trùng trong khối Bổ sung hệ mới', () => {
     render(<Host />);
     expect(screen.getAllByTestId("input-case-title")).toHaveLength(1);
+  });
+
+  // BH-17: "choose the reception date" while the one on screen was filled: the real one was inside the closed block.
+  it.each(["input-receive-date", "fk-handler"])("the required cell %s stands once, outside the closed block", (testId) => {
+    render(<Host />);
+    expect(screen.getAllByTestId(testId)).toHaveLength(1);
+    expect(screen.getByTestId(testId).closest("details")).toBeNull();
   });
 });

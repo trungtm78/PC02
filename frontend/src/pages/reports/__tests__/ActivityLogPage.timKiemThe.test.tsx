@@ -31,7 +31,7 @@ const BAN_GHI = {
   userId: 'u1',
   ipAddress: '127.0.0.1',
   createdAt: '2026-09-01T02:00:00.000Z',
-  user: { id: 'u1', firstName: 'Nguyễn Văn', lastName: 'An', username: 'an.nguyen' },
+  user: { id: 'u1', firstName: 'An', lastName: 'Nguyễn Văn', username: 'an.nguyen' },
   metadata: null,
   changedFields: [],
 };

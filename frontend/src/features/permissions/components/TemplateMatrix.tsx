@@ -6,7 +6,9 @@ import {
   canTick,
   columnState,
   groupState,
+  reachesWithinView,
   setPermission,
+  setReach,
   setView,
   tickColumn,
   tickGroup,
@@ -27,8 +29,10 @@ import {
 interface Props {
   resources: readonly CatalogueResource[];
   entries: Entries;
+  /** The entries as saved: a permission ticked again comes back at the reach it had. */
+  saved: Entries;
   onChange: (entries: Entries) => void;
-  /** Shows the advanced reaches, "exactly this team" and "exactly this team + one's own". */
+  /** Shows the advanced reaches, and lets each action have a reach of its own. */
   advanced: boolean;
   readOnly: boolean;
 }
@@ -53,7 +57,7 @@ function SensitiveMark() {
 }
 
 /** The matrix of a template: one row per resource, how far it is seen, what may be done, and its other permissions. */
-export function TemplateMatrix({ resources, entries, onChange, advanced, readOnly }: Props) {
+export function TemplateMatrix({ resources, entries, saved, onChange, advanced, readOnly }: Props) {
   const renderView = (resource: CatalogueResource) => {
     const view = viewKeyOf(resource);
     if (!view) return <span className="text-slate-400">—</span>;
@@ -96,12 +100,15 @@ export function TemplateMatrix({ resources, entries, onChange, advanced, readOnl
     );
   };
 
-  /** A tick for one permission key; shows the reach beside it when it is narrower than "view". */
+  /** A tick for one permission key; its reach beside it when narrower than "view", or in the advanced view: a choice. */
   const renderTick = (resource: CatalogueResource, key: string, testId: string, label?: string, aria?: string) => {
     const reach = entries[key];
     const viewReach = viewReachOf(resource, entries);
     const tickable = canTick(resource, entries);
-    return (
+    const narrower = !!reach && !!viewReach && reach !== viewReach;
+    const choices = reach && resource.recordScoped && !resource.sensitive.includes(key) ? reachesWithinView(resource, entries) : [];
+    const chooses = !readOnly && (advanced || narrower) && choices.length > 1;
+    const tick = (
       <label className="inline-flex items-center gap-1" title={tickable ? undefined : M.needsView}>
         <input
           type="checkbox"
@@ -109,12 +116,31 @@ export function TemplateMatrix({ resources, entries, onChange, advanced, readOnl
           aria-label={aria}
           checked={!!reach}
           disabled={readOnly || !tickable}
-          onChange={(e) => onChange(setPermission(resource, entries, key, e.target.checked))}
+          onChange={(e) => onChange(setPermission(resource, entries, key, e.target.checked, saved))}
         />
         {label}
-        {reach && viewReach && reach !== viewReach && <span className="text-xs text-slate-500">{M.narrower(reachLabel(reach))}</span>}
+        {narrower && !chooses && <span className="text-xs text-slate-500">{M.narrower(reachLabel(reach))}</span>}
         {resource.sensitive.includes(key) && <SensitiveMark />}
       </label>
+    );
+    if (!chooses) return tick;
+    return (
+      <span className="inline-flex flex-wrap items-center justify-center gap-1">
+        {tick}
+        <select
+          data-testid={`${testId}-reach`}
+          aria-label={M.reachOf(aria ?? `${resourceLabel(resource.key)} · ${label ?? key}`)}
+          value={reach}
+          onChange={(e) => onChange(setReach(resource, entries, key, e.target.value as Reach))}
+          className="max-w-[11rem] rounded border border-slate-300 bg-white px-1 py-0.5 text-xs text-slate-700"
+        >
+          {choices.map((choice) => (
+            <option key={choice} value={choice}>
+              {reachLabel(choice)}
+            </option>
+          ))}
+        </select>
+      </span>
     );
   };
 
@@ -149,7 +175,7 @@ export function TemplateMatrix({ resources, entries, onChange, advanced, readOnl
                     aria-label={M.columnTick(capabilityLabel(capability))}
                     state={columnState(resources, entries, capability)}
                     disabled={readOnly}
-                    onChange={(e) => onChange(tickColumn(resources, entries, capability, e.target.checked))}
+                    onChange={(e) => onChange(tickColumn(resources, entries, capability, e.target.checked, saved))}
                   />
                   {capabilityLabel(capability)}
                 </label>
@@ -172,7 +198,7 @@ export function TemplateMatrix({ resources, entries, onChange, advanced, readOnl
                         aria-label={M.groupTick(groupLabel(group))}
                         state={groupState(resources, entries, group)}
                         disabled={readOnly}
-                        onChange={(e) => onChange(tickGroup(resources, entries, group, e.target.checked))}
+                        onChange={(e) => onChange(tickGroup(resources, entries, group, e.target.checked, saved))}
                       />
                       {groupLabel(group)}
                     </label>

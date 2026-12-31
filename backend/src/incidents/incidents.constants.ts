@@ -1,4 +1,4 @@
-import { IncidentStatus } from '@prisma/client';
+import { IncidentStatus, type Prisma } from '@prisma/client';
 import { TRANG_THAI_KET_THUC } from '../common/trang-thai/trang-thai-ket-thuc';
 
 // Cạnh nghiệp vụ vẫn hợp lệ, nhưng phải qua handler tạo/kiểm entity đích.
@@ -7,6 +7,12 @@ export const BUSINESS_RESULT_STATUSES: ReadonlySet<IncidentStatus> = new Set([
   IncidentStatus.DA_NHAP_VU_KHAC,
   IncidentStatus.DA_CHUYEN_DON_VI,
 ]);
+
+/** The default list of incidents (the menu entry with the badge): what the unit works on, without the intake queue. */
+export const MANAGEMENT_VIEW = {
+  handledIncidentId: null,
+  OR: [{ intakeStage: null }, { intakeStage: 'DA_NHAN' }],
+} satisfies Prisma.IncidentWhereInput;
 
 // 4 BCA workflow phases (TT28/2020/TT-BCA)
 export const PHASE_STATUSES: Record<string, IncidentStatus[]> = {

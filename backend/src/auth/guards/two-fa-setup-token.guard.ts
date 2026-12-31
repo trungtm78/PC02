@@ -1,3 +1,4 @@
+import { AUTH_MESSAGE } from '../auth-messages';
 import {
   CanActivate,
   ExecutionContext,
@@ -64,14 +65,14 @@ export class TwoFaSetupTokenGuard implements CanActivate {
         publicKey: this.publicKey,
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired twoFaSetupToken');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     if (payload.type !== TOKEN_TYPE.TWO_FA_SETUP_PENDING) {
-      throw new UnauthorizedException('Invalid token type');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
     if (!payload.jti) {
-      throw new UnauthorizedException('Missing jti claim');
+      throw new UnauthorizedException(AUTH_MESSAGE.STEP_EXPIRED);
     }
 
     const user = await this.prisma.user.findUnique({
@@ -79,12 +80,12 @@ export class TwoFaSetupTokenGuard implements CanActivate {
       select: { id: true, isActive: true, tokenVersion: true },
     });
     if (!user || !user.isActive) {
-      throw new UnauthorizedException('User not found or inactive');
+      throw new UnauthorizedException(AUTH_MESSAGE.ACCOUNT_OFF);
     }
     // Admin reset password (bump tokenVersion) phải invalidate in-flight setup token.
     if ((payload.tokenVersion ?? 0) !== user.tokenVersion) {
       throw new UnauthorizedException(
-        'twoFaSetupToken invalidated by admin reset — please log in again',
+        AUTH_MESSAGE.STEP_EXPIRED,
       );
     }
 

@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
 import type { RowAction, ActionContext, DeleteModalOpenArgs } from './registry';
 
@@ -33,7 +34,7 @@ function nhanBanGhi(row: { id: string }): string | undefined {
   const r = row as Record<string, unknown>;
   for (const k of ['caseCode', 'code', 'stt', 'name', 'fullName', 'title'] as const) {
     const v = r[k];
-    if (typeof v === 'string' && v.trim() !== '') return v.trim();
+    if (typeof v === 'string' && v.trim() !== '') return formatHoSoCode(v.trim());
   }
   return undefined;
 }

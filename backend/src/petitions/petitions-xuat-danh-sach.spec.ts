@@ -316,13 +316,13 @@ describe('Xuất Đơn thư — ngày viết đơn THIẾU thành phần', () =>
     expect(doc('nhanThay')).toBe('Bị can do Tổ công tác Số 8 thụ lý');
     expect(doc('huongXuLy')).toBe('Chuyển đơn');
     expect(doc('laCongNgheCao')).toBe('Có');
-    expect(doc('ngayQDPhanCongNguonTin')).toBe('2/8/2026');
+    expect(doc('ngayQDPhanCongNguonTin')).toBe('02/08/2026');
     expect(doc('thoiHanUTDT')).toBe('31/12/2026');
     expect(doc('crimeChinh')).toBe('Tội lừa đảo chiếm đoạt tài sản');
     expect(doc('soTienBiThietHai')).toBe('1.500,5');
     expect(doc('soLuongBiHai')).toBe('3');
     expect(doc('soQuyetDinhKhoiTo')).toBe('KT-9');
-    expect(doc('ngayKhoiTo')).toBe('12/9/2026');
+    expect(doc('ngayKhoiTo')).toBe('12/09/2026');
     expect(doc('toiDanhChinhKhoiTo')).toBe('Tội giết người');
   });
 

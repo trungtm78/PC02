@@ -160,15 +160,7 @@ export function CardNguonVuAn({ formData, errors, update }: {
   );
 }
 
-function TabInfoBoSung({ formData, setFormData, errors, setErrors, dsCanBo = [], handlerLoading = false, isDraftCodeLoading = false, onCaseCodeOverride, isManualCaseCode = false, isCreateMode = false, statusMove }: TabProps) {
-  /**
-   * GHIM người hồ sơ đang trỏ tới.
-   *
-   * `useOfficerOptions` lọc `status: active`, mà lời gọi cũ thì không — nên một điều tra viên
-   * ĐÃ BỊ KHOÁ trước đây vẫn hiện tên, giờ thì biến mất khỏi danh sách. Ô hiện chữ gợi ý,
-   * trông như chưa chọn ai, và cán bộ chọn người khác: đổi điều tra viên NGẦM.
-   */
-  const handlerGroups = gomCanBoTheoTo(dsCanBo, formData.handler);
+function TabInfoBoSung({ formData, setFormData, errors, setErrors, isDraftCodeLoading = false, onCaseCodeOverride, isManualCaseCode = false, isCreateMode = false, statusMove }: TabProps) {
   const update = useFieldUpdater(formData, setFormData, errors, setErrors);
 
   // ── Administrative reform: 2-tier address (Province → Ward) ──
@@ -229,16 +221,6 @@ function TabInfoBoSung({ formData, setFormData, errors, setErrors, dsCanBo = [],
             )}
           </div>
           <FormInput
-            label="Ngày tiếp nhận"
-            required
-            type="date"
-            icon={<Calendar className="w-4 h-4" />}
-            value={formData.receiveDate}
-            onChange={(v) => update("receiveDate", v)}
-            error={errors.receiveDate}
-            data-testid="input-receive-date"
-          />
-          <FormInput
             label="Giờ tiếp nhận"
             type="time"
             icon={<Clock className="w-4 h-4" />}
@@ -272,19 +254,6 @@ function TabInfoBoSung({ formData, setFormData, errors, setErrors, dsCanBo = [],
             directoryType="PRIORITY"
             placeholder="-- Chọn mức độ --"
             canCreate={false}
-          />
-          <FKSelect
-            label="Điều tra viên chính"
-            required
-            value={formData.handler}
-            onChange={(v) => update("handler", v)}
-            groups={handlerGroups}
-            loading={handlerLoading}
-            searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
-            error={errors.handler}
-            placeholder="Tìm kiếm ĐTV..."
-            canCreate={false}
-            testId="fk-handler"
           />
           {formData.caseProvenance !== 'UY_THAC_DIEU_TRA' && (
             <FKSelect
@@ -1775,6 +1744,14 @@ export function TabInfo(props: TabProps) {
     props.setFormData((prev) => ({ ...prev, [field]: value }) as TabProps["formData"]);
     if (props.errors[field]) props.setErrors((prev) => ({ ...prev, [field]: "" }));
   };
+  /**
+   * GHIM người hồ sơ đang trỏ tới.
+   *
+   * `useOfficerOptions` lọc `status: active`, mà lời gọi cũ thì không — nên một điều tra viên
+   * ĐÃ BỊ KHOÁ trước đây vẫn hiện tên, giờ thì biến mất khỏi danh sách. Ô hiện chữ gợi ý,
+   * trông như chưa chọn ai, và cán bộ chọn người khác: đổi điều tra viên NGẦM.
+   */
+  const handlerGroups = gomCanBoTheoTo(props.dsCanBo ?? [], props.formData.handler);
   const taoNhanh = useQuickCreateDirectoryModalSafe();
   const { canCreate, canEdit } = usePermission();
   const canQuickCreateDirectory = Boolean(
@@ -1895,6 +1872,32 @@ export function TabInfo(props: TabProps) {
               testId="input-case-title"
             />
             {props.errors.caseTitle && <p className="mt-1 text-xs text-red-600">{props.errors.caseTitle}</p>}
+            {/* Two more cells without which nothing is saved (BH-17): they too were inside the closed block. */}
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <FormInput
+                label="Ngày tiếp nhận hồ sơ"
+                required
+                type="date"
+                icon={<Calendar className="w-4 h-4" />}
+                value={props.formData.receiveDate}
+                onChange={(v) => update("receiveDate", v)}
+                error={props.errors.receiveDate}
+                data-testid="input-receive-date"
+              />
+              <FKSelect
+                label="Điều tra viên chính"
+                required
+                value={props.formData.handler}
+                onChange={(v) => update("handler", v)}
+                groups={handlerGroups}
+                loading={props.handlerLoading ?? false}
+                searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
+                error={props.errors.handler}
+                placeholder="Tìm kiếm ĐTV..."
+                canCreate={false}
+                testId="fk-handler"
+              />
+            </div>
           </Card>
         </>
       }

@@ -79,6 +79,16 @@ export function trungTenMuc(entry: FeatureMenuEntry): boolean {
   return entry.label === NHAN_MUC.get(entry.section) && (entry.children?.length ?? 0) > 0;
 }
 
+/** Whether the person may use the screen of a menu entry: one of its permissions, and its role when it names one. */
+export function duocMo(
+  entry: Pick<FeatureMenuEntry, 'quyen' | 'vaiTro'>,
+  coQuyen: (khoa: string) => boolean,
+  coVaiTro: (vaiTro: string) => boolean,
+): boolean {
+  if (entry.vaiTro?.length && !entry.vaiTro.some(coVaiTro)) return false;
+  return !entry.quyen?.length || entry.quyen.some(coQuyen);
+}
+
 /**
  * Bỏ mục mà tài khoản không có quyền nào trong `quyen` (có MỘT là đủ), lọc cả mục con. Nhóm KHÔNG có đường dẫn riêng
  * mà hết con thì bỏ luôn (nhóm rỗng không dẫn tới đâu); nhóm có đường dẫn riêng vẫn giữ vì bản thân nó là một trang.
@@ -86,15 +96,16 @@ export function trungTenMuc(entry: FeatureMenuEntry): boolean {
 export function locMucTheoQuyen(
   entries: readonly FeatureMenuEntry[],
   coQuyen: (khoa: string) => boolean,
+  coVaiTro: (vaiTro: string) => boolean = () => true,
 ): FeatureMenuEntry[] {
   const kq: FeatureMenuEntry[] = [];
   for (const e of entries) {
-    if (e.quyen?.length && !e.quyen.some(coQuyen)) continue;
+    if (!duocMo(e, coQuyen, coVaiTro)) continue;
     if (!e.children) {
       kq.push(e);
       continue;
     }
-    const con = locMucTheoQuyen(e.children, coQuyen);
+    const con = locMucTheoQuyen(e.children, coQuyen, coVaiTro);
     if (con.length === 0 && !e.path) continue;
     kq.push({ ...e, children: con });
   }
@@ -128,7 +139,7 @@ function resolve(entry: FeatureMenuEntry): ResolvedMenuItem {
 export function useMenuSections(): ResolvedMenuSection[] {
   const { flags, isLoading } = useFeatureFlagsContext();
   // Quyền thật từ /auth/me. Chưa biết (hồ sơ chưa nạp) → không lọc: máy chủ vẫn chặn, ẩn rồi hiện lại làm menu chớp.
-  const { permissions } = usePermission();
+  const { permissions, userRole } = usePermission();
   // Khoá theo GIÁ TRỊ: getUser() dựng đối tượng mới mỗi lần vẽ.
   const khoaQuyen = permissions ? permissions.join('\n') : null;
 
@@ -137,12 +148,13 @@ export function useMenuSections(): ResolvedMenuSection[] {
     const tapQuyen = khoaQuyen === null ? null : new Set(khoaQuyen.split('\n'));
     const coQuyen = (k: string) => tapQuyen === null || tapQuyen.has(k);
 
+    const coVaiTro = (v: string) => tapQuyen === null || v === userRole?.toUpperCase();
     for (const feature of FEATURE_MODULES) {
       if (!isLoading) {
         const flag = flags.get(feature.manifest.key);
         if (!flag || !flag.enabled) continue;
       }
-      for (const entry of locMucTheoQuyen(feature.menu ?? [], coQuyen)) {
+      for (const entry of locMucTheoQuyen(feature.menu ?? [], coQuyen, coVaiTro)) {
         const list = bySection.get(entry.section) ?? [];
         // Nhóm trùng tên mục cha là một TẦNG THỪA — gỡ nó, đẩy con lên thẳng mục.
         if (trungTenMuc(entry)) list.push(...entry.children!.map(resolve));
@@ -161,5 +173,5 @@ export function useMenuSections(): ResolvedMenuSection[] {
           .sort((a, b) => a.order - b.order),
       }))
       .filter((s) => s.items.length > 0);
-  }, [flags, isLoading, khoaQuyen]);
+  }, [flags, isLoading, khoaQuyen, userRole]);
 }

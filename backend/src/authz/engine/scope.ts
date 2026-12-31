@@ -1,4 +1,5 @@
-import { isLent } from './compile';
+import { isExtendedByGrant } from './compile';
+import { resourceOfPermission } from '../../../prisma/permission-resources';
 import { TEAM_TREE_MAX_DEPTH } from '../../teams/team-tree.constants';
 import type { EffectivePermissions, OrgSnapshot, RecordScope } from './types';
 
@@ -22,6 +23,15 @@ export function activeDescendants(org: OrgSnapshot, teamId: string): string[] {
   return out;
 }
 
+const isAboutPetitions = (permission: string): boolean =>
+  resourceOfPermission(permission)?.key === 'petitions';
+
+/** The teams that are no unit: under no other team and not a ward's ("PC02" itself, SPEC BR-01). */
+const rootTeams = (org: OrgSnapshot): string[] =>
+  [...org.teams.values()]
+    .filter((t) => t.parentId === null && t.wardId === null)
+    .map((t) => t.id);
+
 const membersOf = (
   org: OrgSnapshot,
   teamIds: Iterable<string>,
@@ -40,10 +50,14 @@ const membersOf = (
  * it visible to all of A, and unassigned records would leak to people limited to their own. TEAM_OWN is exactly OWN
  * and TEAM together: the person's own records and the granting team's, never its members' records elsewhere.
  *
+ * ALL is everything, except over petitions: one that no unit holds stays with administrators, its author and the unit it
+ * was entered for (SPEC BR-04), so ALL there is every petition a unit holds, the person's own and those of their units.
+ *
  * What a data access grant lends (`DATA_GRANT`, petitions, incidents and cases) is the reach of a plain member of the
  * granted unit without what is that member's own: the unit, or the unit and those under it, never a record no unit
- * holds. For every other subject a grant extends whatever the person may already do, exactly as before: `write` counts
- * the grants that allow changing (WRITE), reading takes READ and WRITE grants.
+ * holds. What hangs off those records (documents, suspects) is extended by a grant when the person may already do it:
+ * `write` counts the grants that allow changing (WRITE), reading takes READ and WRITE grants. The two stay registers and
+ * the ward requests have rights of their own: a grant says nothing about them (SPEC G-07).
  */
 export function recordScope(
   org: OrgSnapshot,
@@ -53,13 +67,15 @@ export function recordScope(
 ): RecordScope {
   if (effective.admin) return { all: true };
   const grants = effective.grants.get(permission) ?? [];
-  if (grants.some((g) => g.reach === 'ALL')) return { all: true };
+  const petitions = isAboutPetitions(permission);
+  const everyUnit = grants.some((g) => g.reach === 'ALL');
+  if (everyUnit && !petitions) return { all: true };
 
   const exact = new Set<string>();
-  const created = new Set<string>();
+  const created = new Set<string>(everyUnit ? effective.activeTeamIds : []);
   const treeTeams = new Set<string>();
   const held = new Set<string>();
-  let own = false;
+  let own = everyUnit;
   let tree = false;
   for (const g of grants) {
     // A grant with no team of its own (a personal grant) is measured from every team of the person.
@@ -93,12 +109,17 @@ export function recordScope(
       }
     }
   }
+  const roots = petitions ? rootTeams(org) : [];
+  const petitionParts = {
+    ...(everyUnit && { everyUnit: true as const }),
+    ...(roots.length > 0 && { rootTeamIds: roots }),
+  };
   const heldUserIds = held.size > 0 ? { heldUserIds: [...held] } : {};
-  // Data access grants extend whatever the person may do with records at all: the granted team's records and its
+  // A data access grant extends what the person may do with what hangs off a record: the granted team's and its
   // members' records. They give nothing to someone with no grant for the permission, and they never bring the
   // unassigned records with them: those come only with a TEAM_TREE grant.
   const granted = new Set<string>();
-  if (grants.length > 0 && !isLent(permission)) {
+  if (grants.length > 0 && isExtendedByGrant(permission)) {
     for (const g of effective.dataGrants)
       if (operation === 'read' || g.level === 'WRITE') granted.add(g.teamId);
   }
@@ -108,6 +129,7 @@ export function recordScope(
       own,
       exactTeamIds: [...exact],
       createdTeamIds: [...created],
+      ...petitionParts,
       ...heldUserIds,
       tree: null,
     };
@@ -120,6 +142,7 @@ export function recordScope(
     own,
     exactTeamIds: [...exact].filter((t) => !teams.has(t)),
     createdTeamIds: [...created],
+    ...petitionParts,
     ...heldUserIds,
     tree: {
       teamIds: [...teams],
@@ -173,6 +196,8 @@ export function toLegacyScope(
     write.exactTeamIds.length ||
     read.createdTeamIds.length ||
     write.createdTeamIds.length ||
+    read.everyUnit ||
+    write.everyUnit ||
     read.heldUserIds ||
     write.heldUserIds
   )

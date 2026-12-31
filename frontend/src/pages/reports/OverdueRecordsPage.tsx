@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState, useEffect, useCallback } from "react";
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
 import { useNavigate } from "react-router-dom";
@@ -17,8 +18,9 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { formatVNDate } from "../../lib/dates";
+import { today, formatVNDate } from "../../lib/dates";
 import { OTimKiemThe, DanhSachThe, useTheTimKiem } from "@/components/shared/ListPageShell";
+import { usePermission } from "@/hooks/usePermission";
 import { useFeatureBatMacDinh } from "@/lib/features/useFeature";
 import { TIM_KIEM_DON_THU, TIM_KIEM_VU_VIEC, TIM_KIEM_VU_AN } from "@/shared/tim-kiem/generated";
 import { khoaChung } from "@/shared/tim-kiem/khoa-chung";
@@ -45,6 +47,14 @@ interface OverdueRecord {
   priority: "critical" | "high" | "medium";
 }
 
+/** The screen of a record, by its kind: the list mixes three kinds and an id says nothing about which. */
+const DETAIL_PATH: Record<OverdueRecord["recordType"], string> = {
+  case: "/cases",
+  incident: "/incidents",
+  petition: "/petitions",
+};
+const detailPath = (record: OverdueRecord) => `${DETAIL_PATH[record.recordType]}/${record.id}`;
+
 interface FilterData {
   quickSearch: string;
   recordType: string;
@@ -55,6 +65,7 @@ interface FilterData {
 
 export default function OverdueRecordsPage() {
   const navigate = useNavigate();
+  const { canView } = usePermission();
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [records, setRecords] = useState<OverdueRecord[]>([]);
@@ -133,11 +144,11 @@ export default function OverdueRecordsPage() {
       : filteredRecords;
     if (toExport.length === 0) return;
     const typeMap: Record<string, string> = { case: 'Vụ án', incident: 'Vụ việc', petition: 'Đơn thư' };
-    const priorityMap: Record<string, string> = { critical: 'Khẩn cấp', high: 'Cao', medium: 'Trung bình' };
+    const priorityMap: Record<string, string> = { critical: 'Nghiêm trọng', high: 'Cao', medium: 'Trung bình' };
     const headers = ['STT', 'Mã hồ sơ', 'Loại', 'Tiêu đề', 'Điều tra viên', 'Đơn vị',
                      'Ngày hết hạn', 'Ngày nhận', 'Số ngày trễ', 'Trạng thái', 'Mức độ ưu tiên'];
     const rows = toExport.map((r, i) => [
-      i + 1, r.recordNumber, typeMap[r.recordType] ?? r.recordType,
+      i + 1, formatHoSoCode(r.recordNumber), typeMap[r.recordType] ?? r.recordType,
       r.title, r.assignedTo, r.unit,
       formatVNDate(r.dueDate),
       formatVNDate(r.receivedDate),
@@ -150,17 +161,16 @@ export default function OverdueRecordsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `HoSoTreHan_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `HoSoTreHan_${today()}.csv`;
     document.body.appendChild(a); a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const filteredRecords = records.filter((r) => {
-    if (filters.priority && r.priority !== filters.priority) return false;
-    if (filters.unit && !r.unit.includes(filters.unit)) return false;
-    return true;
-  });
+  // The cards count these; choosing a card narrows the rows by its level and leaves the numbers of the others alone.
+  const countedRecords = records.filter((r) => !filters.unit || r.unit === filters.unit);
+  const filteredRecords = countedRecords.filter((r) => !filters.priority || r.priority === filters.priority);
+  const units = [...new Set(records.map((r) => r.unit).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
 
   const handleSelectAll = () => {
     if (selectedIds.length === filteredRecords.length) {
@@ -254,23 +264,12 @@ export default function OverdueRecordsPage() {
 
   // `error` bật nghĩa là danh sách rỗng KHÔNG phải câu trả lời — mọi con số dẫn xuất từ nó đều
   // vô nghĩa, nên để dấu gạch thay vì số 0.
+  const ofLevel = (level: OverdueRecord["priority"]) => countedRecords.filter((r) => r.priority === level).length;
   const stats = [
-    { label: "Tổng hồ sơ trễ hạn", value: filteredRecords.length, color: "red" },
-    {
-      label: "Nghiêm trọng (≥7 ngày)",
-      value: filteredRecords.filter((r) => r.daysOverdue >= 7).length,
-      color: "red",
-    },
-    {
-      label: "Cao (3-6 ngày)",
-      value: filteredRecords.filter((r) => r.daysOverdue >= 3 && r.daysOverdue < 7).length,
-      color: "orange",
-    },
-    {
-      label: "Trung bình (<3 ngày)",
-      value: filteredRecords.filter((r) => r.daysOverdue < 3).length,
-      color: "amber",
-    },
+    { label: "Tổng hồ sơ trễ hạn", priority: "", value: countedRecords.length, color: "red" },
+    { label: "Nghiêm trọng (≥7 ngày)", priority: "critical", value: ofLevel("critical"), color: "red" },
+    { label: "Cao (3-6 ngày)", priority: "high", value: ofLevel("high"), color: "orange" },
+    { label: "Trung bình (<3 ngày)", priority: "medium", value: ofLevel("medium"), color: "amber" },
   ];
 
   return (
@@ -285,20 +284,31 @@ export default function OverdueRecordsPage() {
             </h1>
             <p className="text-slate-600">Danh sách các hồ sơ đã quá hạn xử lý</p>
           </div>
-          <button
-            onClick={() => navigate("/settings/deadline")}
-            className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
-          >
-            <Clock className="w-4 h-4" />
-            Cấu hình cảnh báo
-          </button>
+          {/* The number of warning days is a system setting (CANH_BAO_SAP_HAN), kept on this screen. */}
+          {canView("settings") && (
+            <button
+              onClick={() => navigate("/admin/settings")}
+              className="flex items-center gap-2 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"
+            >
+              <Clock className="w-4 h-4" />
+              Cấu hình cảnh báo
+            </button>
+          )}
         </div>
       </div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {stats.map((stat, index) => (
-          <div key={index} className="bg-white border border-slate-200 rounded-lg p-6">
+          <button
+            key={index}
+            type="button"
+            aria-pressed={filters.priority === stat.priority}
+            onClick={() => handleFilterChange("priority", stat.priority)}
+            className={`text-left bg-white border rounded-lg p-6 hover:bg-slate-50 transition-colors ${
+              filters.priority === stat.priority ? "border-[#003973] ring-1 ring-[#003973]" : "border-slate-200"
+            }`}
+          >
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-slate-600 mb-1">{stat.label}</p>
@@ -306,7 +316,7 @@ export default function OverdueRecordsPage() {
               </div>
               <AlertTriangle className={`w-8 h-8 text-${stat.color}-600`} />
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -395,9 +405,9 @@ export default function OverdueRecordsPage() {
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#003973]"
               >
                 <option value="">Tất cả</option>
-                <option value="unit1">Đội Điều tra 1</option>
-                <option value="unit2">Đội Điều tra 2</option>
-                <option value="office">Văn phòng Cơ quan</option>
+                {units.map((unit) => (
+                  <option key={unit} value={unit}>{unit}</option>
+                ))}
               </select>
             </div>
 
@@ -501,8 +511,8 @@ export default function OverdueRecordsPage() {
                   filteredRecords.map((record) => (
                     <tr
                       key={record.id}
-                      onClick={() => navigate(`/cases/${record.id}`)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(`/cases/${record.id}`); } }}
+                      onClick={() => navigate(detailPath(record))}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(detailPath(record)); } }}
                       tabIndex={0}
                       className="border-b border-slate-200 cursor-pointer hover:bg-blue-50 transition-colors"
                     >
@@ -519,7 +529,7 @@ export default function OverdueRecordsPage() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
-                          onClick={() => navigate(`/cases/${record.id}`)}
+                          onClick={() => navigate(detailPath(record))}
                           className="inline-flex items-center gap-1 px-2 py-1 text-sm text-[#003973] hover:bg-blue-50 rounded transition-colors"
                         >
                           <ExternalLink className="w-4 h-4" />
@@ -527,7 +537,7 @@ export default function OverdueRecordsPage() {
                         </button>
                       </td>
                       <td className="py-4 px-4">
-                        <span className="font-semibold text-[#003973]">{record.recordNumber}</span>
+                        <span className="font-semibold text-[#003973]">{formatHoSoCode(record.recordNumber)}</span>
                       </td>
                       <td className="py-4 px-4">
                         <p className="font-medium text-slate-800 max-w-md">{record.title}</p>

@@ -93,6 +93,34 @@ export class CaseFieldSchemaService {
           (d.fieldPolicies ?? []).some((f) => f.sensitivity === 'RESTRICTED')),
     };
   }
+  /** Those of `values` this person may write on a new case: the rest is left out rather than refused. */
+  async writableOnCreate<T extends object>(
+    tx: Prisma.TransactionClient,
+    values: T,
+    actor: ActorContext,
+  ): Promise<Partial<T>> {
+    const schema = await tx.caseFieldDefinitionVersion.findFirst({
+      where: { code: 'default', status: 'PUBLISHED' },
+      orderBy: { revision: 'desc' },
+    });
+    const policies =
+      (schema?.definition as unknown as FieldDefinition | undefined)
+        ?.fieldPolicies ?? [];
+    if (policies.length === 0) return values;
+    const sensitive = await this.sensitive(tx, actor);
+    const allowed = ([key, value]: [string, unknown]) => {
+      try {
+        assertNativeFieldWrites({ [key]: value }, null, policies, sensitive);
+        return true;
+      } catch (error) {
+        if (error instanceof ForbiddenException) return false;
+        throw error;
+      }
+    };
+    return Object.fromEntries(
+      Object.entries(values).filter(allowed),
+    ) as Partial<T>;
+  }
   async validateForWrite(
     tx: Prisma.TransactionClient,
     input: { metadata?: unknown; fieldDefinitionVersionId?: unknown },

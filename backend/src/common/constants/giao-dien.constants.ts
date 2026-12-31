@@ -60,6 +60,9 @@ export const KHOA_GIAO_DIEN: readonly string[] = Object.keys(BAM_DONG_MAC_DINH);
 /** Giá trị hợp lệ theo khoá; khoá không có trong bảng này không bị ràng buộc bởi danh mục. */
 export const GIA_TRI_HOP_LE_THEO_KHOA: Readonly<
   Record<string, readonly string[]>
-> = Object.fromEntries(
-  KHOA_GIAO_DIEN.map((k) => [k, DANH_SACH_BAM_DONG_GIA_TRI]),
-);
+> = {
+  ...Object.fromEntries(
+    KHOA_GIAO_DIEN.map((k) => [k, DANH_SACH_BAM_DONG_GIA_TRI]),
+  ),
+  THONG_BAO_DON_VI_XU_LY: ['true', 'false'],
+};

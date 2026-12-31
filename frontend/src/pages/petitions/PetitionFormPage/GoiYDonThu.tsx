@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useState } from 'react';
 import { formatVNDate } from '@/lib/dates';
 import { PETITION_STATUS_SHORT_LABEL } from '@/shared/enums/status-labels';
@@ -48,7 +49,7 @@ export function GoiYDonThu({ don, dangTo }: { don: GoiYDon; dangTo: boolean }) {
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="font-medium">{don.ten}</span>
         <span className="text-xs text-slate-500">
-          {don.stt} · {formatVNDate(don.ngayTiepNhan)}
+          {formatHoSoCode(don.stt)} · {formatVNDate(don.ngayTiepNhan)}
         </span>
         <span className="rounded bg-slate-100 px-1.5 py-px text-[11px] text-slate-700">{nhanTrangThai}</span>
         {don.soDonCungTen > 1 && (

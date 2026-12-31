@@ -90,7 +90,7 @@ describe('AddFromRecordDialog', () => {
 
   it('asks the server for the kind of record of the tab, and again with what was typed', async () => {
     open('INCIDENT', [INCIDENT]);
-    expect(await screen.findByTestId('add-from-record-list')).toHaveTextContent('2026-00042');
+    expect(await screen.findByTestId('add-from-record-list')).toHaveTextContent('26-00042');
     expect(api.get).toHaveBeenCalledWith('/stay-register/eligible-records', {
       params: { register: 'SUSPENSION', recordKind: 'INCIDENT', q: '' },
     });

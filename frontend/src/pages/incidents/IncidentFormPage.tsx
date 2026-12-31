@@ -101,7 +101,10 @@ import {
   TINH_TRANG_OPTIONS,
   optionsGiuGiaTriLa,
 } from "@/shared/legacy/tinhTrangOptions";
-import { incidentForm as incidentFormLabels } from "@/locales/vi";
+import { formActions, incidentForm as incidentFormLabels } from "@/locales/vi";
+import { flashSuccess } from "@/hooks/useFlashMessage";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
+import { SourcePetitionLine } from "@/features/petitions/components/SourcePetitionLine";
 import { incidentOffence } from "@/locales/incidentOffence.vi";
 import { incidentStatus } from "@/locales/incidentStatus.vi";
 import {
@@ -419,6 +422,9 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     held: heldRecord,
     latest: latestForm,
   } = useUnsavedChanges({ formData, metaState, parityState });
+  useLeaveGuard(dirty, incidentFormLabels.leave);
+  /** The petition this incident was made from (BH-36). */
+  const [sourcePetitionId, setSourcePetitionId] = useState<string | null>(null);
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
   // Thiếu trường (máy chủ cũ) → như trước.
   const [quyenGhi, setQuyenGhi] = useState<boolean | undefined>(undefined);
@@ -569,6 +575,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           setRecordCode(typeof d.code === "string" ? d.code : "");
           setQuyenGhi(d.quyenGhi as boolean | undefined);
           setLegacyRaw((d.legacyRaw as Record<string, unknown>) ?? null);
+          setSourcePetitionId((d.sourcePetitionId as string | null | undefined) ?? null);
           // Tach doi metadata: khoa nao bo cuc he cu da co o trong tab thi thuoc `legacyExtra`,
           // con lai de panel dong. Cung giu mot khoa o hai vung thi luc gop lai vung ghi sau de
           // vung kia - can bo sua o panel dong, bam Luu, khong doi gi.
@@ -790,7 +797,9 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       ]);
       return;
     }
-    if (r.ok) navigate("/vu-viec");
+    if (!r.ok) return;
+    flashSuccess(isEditMode ? incidentFormLabels.saved.updated(formatHoSoCode(recordCode)) : incidentFormLabels.saved.created);
+    navigate("/vu-viec");
   };
 
   // "Lưu và xuất file" → lưu xong mở popup xuất chứng từ động (không điều hướng tới khi đóng popup).
@@ -829,7 +838,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   };
 
   const handleCancel = () => {
-    if (confirm("Bạn có chắc muốn hủy? Dữ liệu chưa lưu sẽ mất."))
+    if (chiXem || confirm("Bạn có chắc muốn hủy? Dữ liệu chưa lưu sẽ mất."))
       navigate("/vu-viec");
   };
 
@@ -858,6 +867,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
         deleteModal.open({
           resourceType: "incidents",
           recordId: id,
+          recordLabel: formatHoSoCode(recordCode) || undefined,
           onSuccess: () => navigate("/vu-viec"),
         });
       }
@@ -968,7 +978,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
               : "Nhập thông tin vụ việc mới"
         }
         onBack={handleCancel}
-        onCancel={handleCancel}
+        onCancel={chiXem ? undefined : handleCancel}
         cancelTestId="btn-cancel-top"
         editAction={
           readOnly &&
@@ -1144,6 +1154,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
         onKeyDown={handleFormKeyDown}
         className="space-y-6"
       >
+        {isEditMode && sourcePetitionId && <SourcePetitionLine petitionId={sourcePetitionId} />}
         {/* Truy nguyên hệ cũ — STT + STT cũ (vụ việc di trú) */}
         {isEditMode &&
           legacyRaw &&
@@ -1766,6 +1777,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
           actionsOnly
           testId="form-action-bar-bottom"
           onCancel={handleCancel}
+          cancelLabel={chiXem ? formActions.back : undefined}
           cancelTestId="btn-cancel"
           cloneAction={
             isEditMode && canCreate(PERMISSION_RESOURCE.INCIDENTS)

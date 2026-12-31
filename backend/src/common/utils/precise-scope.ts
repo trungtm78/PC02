@@ -17,6 +17,13 @@ export interface PreciseScope {
   /** Petitions entered for exactly these teams (reach TEAM_CREATED); empty for every other subject. */
   createdTeamIds: string[];
   /**
+   * Every petition a unit holds: the reach ALL over petitions of somebody who is not an administrator. Never one that
+   * no unit holds (SPEC BR-04), so a petition scope of theirs is never `all`. Absent for every other subject.
+   */
+  everyUnit?: true;
+  /** The root teams, which are no unit (SPEC BR-04): a petition given to one is held by nobody. Petitions only. */
+  rootTeamIds?: string[];
+  /**
    * Records of these people that some unit holds, never their unassigned ones: the people of a unit whose data was
    * lent to the person (data access grant on a unit that reaches its whole tree). Says nothing about petitions, which
    * are reached by their units. Absent when there are none.
@@ -211,26 +218,31 @@ export const PETITION_SCOPE_SELECT = {
   enteredById: true,
 } as const;
 
-/** A petition somebody has: assigned to a unit or processed by one (SPEC BR-04). */
-const HELD_PETITION = [
-  { assignedTeamId: { not: null } },
-  { processingTeamId: { not: null } },
-];
+/** A petition somebody has: assigned to a unit or processed by one; the root team is no unit (SPEC BR-04). */
+function heldPetition(roots: readonly string[]): Record<string, unknown>[] {
+  const aUnit = {
+    not: null,
+    ...(roots.length > 0 && { notIn: [...roots] }),
+  };
+  return [{ assignedTeamId: aUnit }, { processingTeamId: aUnit }];
+}
 
 /**
  * The teams through which a precise scope reaches petitions. A petition is "of a team" when any of its three units is
  * that team; TEAM_CREATED looks at the unit it was entered for alone. Who of a team entered it brings nothing (SPEC
  * BR-03 names the units and the person themselves), and neither do the "unassigned records" of a TEAM_TREE reach (BR-04):
- * of the people of a tree only the person counts.
+ * of the people of a tree only the person counts. The root team is no unit: nobody reaches a petition through it.
  */
 function petitionReach(scope: PreciseScope, userId: string) {
-  const teams = [
-    ...new Set([...scope.exactTeamIds, ...(scope.tree?.teamIds ?? [])]),
-  ];
+  const roots = scope.rootTeamIds ?? [];
+  const units = (ids: readonly string[]) =>
+    [...new Set(ids)].filter((id) => !roots.includes(id));
+  const teams = units([...scope.exactTeamIds, ...(scope.tree?.teamIds ?? [])]);
   return {
     own: scope.own || !!scope.tree?.userIds.includes(userId),
     teams,
-    creators: [...new Set([...teams, ...scope.createdTeamIds])],
+    creators: units([...teams, ...scope.createdTeamIds]),
+    roots,
   };
 }
 
@@ -241,10 +253,10 @@ export function petitionConditions(
   dispatcher = false,
 ): Record<string, unknown>[] | null {
   if (scope.all) return null;
-  const { own, teams, creators } = petitionReach(scope, userId);
+  const { own, teams, creators, roots } = petitionReach(scope, userId);
   const conditions: Record<string, unknown>[] = [];
   if (own) conditions.push({ enteredById: userId });
-  if (dispatcher) conditions.push(...HELD_PETITION);
+  if (dispatcher || scope.everyUnit) conditions.push(...heldPetition(roots));
   else if (teams.length > 0)
     conditions.push(
       { assignedTeamId: { in: teams } },
@@ -262,11 +274,14 @@ export function petitionAllows(
   dispatcher = false,
 ): boolean {
   if (scope.all) return true;
-  const { own, teams, creators } = petitionReach(scope, userId);
+  const { own, teams, creators, roots } = petitionReach(scope, userId);
   const { assignedTeamId, processingTeamId, createdTeamId, ownerId } = petition;
   if (own && ownerId === userId) return true;
   if (createdTeamId && creators.includes(createdTeamId)) return true;
-  if (dispatcher) return !!assignedTeamId || !!processingTeamId;
+  if (dispatcher || scope.everyUnit)
+    return [assignedTeamId, processingTeamId].some(
+      (id) => !!id && !roots.includes(id),
+    );
   return (
     (!!assignedTeamId && teams.includes(assignedTeamId)) ||
     (!!processingTeamId && teams.includes(processingTeamId))

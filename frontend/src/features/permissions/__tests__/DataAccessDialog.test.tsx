@@ -68,6 +68,32 @@ describe('DataAccessDialog', () => {
     expect(box('Xem Tổ công tác Số 1')).toBeChecked();
   });
 
+  it('unticking "update" takes back the "view" it brought, and only that (BH-27)', async () => {
+    open();
+    await screen.findByTestId('data-access-own-units');
+    fireEvent.click(all('Cập nhật'));
+    expect(counts()).toBe('Đang chọn: xem 3, cập nhật 3 đơn vị');
+    fireEvent.click(all('Cập nhật'));
+    expect(counts()).toBe('Đang chọn: xem 2, cập nhật 0 đơn vị');
+    expect(box('Xem Đội 1 (TT)')).not.toBeChecked();
+    expect(box('Xem Đội 4')).toBeChecked();
+  });
+
+  it('reloading the page asks first when something was changed, and only then (BH-56)', async () => {
+    open();
+    await screen.findByTestId('data-access-own-units');
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(reload()).toBe(false);
+    fireEvent.click(box('Xem Đội 1 (TT)'));
+    expect(reload()).toBe(true);
+    fireEvent.click(box('Xem Đội 1 (TT)'));
+    expect(reload()).toBe(false);
+  });
+
   it('searches without accents, and what the search hides stays ticked and is saved', async () => {
     const { onSaved, onClose } = open();
     await screen.findByTestId('data-access-own-units');

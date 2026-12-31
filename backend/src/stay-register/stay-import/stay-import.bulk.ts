@@ -414,7 +414,7 @@ export async function writeBulkCreates(
   await tx.$executeRaw`
     INSERT INTO "audit_logs" (id, "userId", action, subject, "subjectId", metadata, "ipAddress", "userAgent", "createdAt")
     SELECT gen_random_uuid()::text, ${actor.id}::text, ${STAY_AUDIT.ENTRY_CREATED}::text, ${registerSubjectOf(register)}::text,
-           e.entry_id, e.metadata::jsonb, ${actor.ipAddress ?? null}::text, ${actor.userAgent ?? null}::text, NOW()
+           e.entry_id, e.metadata::jsonb, ${actor.ipAddress ?? null}::text, ${actor.userAgent ?? null}::text, NOW() AT TIME ZONE 'UTC'
     FROM unnest(${ids}::text[], ${metadata}::text[]) AS e(entry_id, metadata)`;
 
   return group.map((g, i) => ({

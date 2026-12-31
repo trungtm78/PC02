@@ -2,6 +2,7 @@
  * "Liên hệ của phường/xã" on the request: typed in the form while the ward unit writes it (draft, returned), shown with
  * phones that can be called otherwise. After approval "Cập nhật liên hệ" opens `ContactsDialog`.
  */
+import type { ReactNode } from 'react';
 import { BTN_SECONDARY, FIELD_ERROR_TEXT, INPUT_BASE, LABEL_BASE } from '@/constants/styles';
 import { formatVNDateTime } from '@/lib/dates';
 import { hoTen } from '@/lib/hoTen';
@@ -21,9 +22,11 @@ interface ContactsBlockProps {
   onUpdate: () => void;
   /** Something else on the page is typed and not saved: an update would start the form again over it. */
   unsaved: boolean;
+  /** What became of the last update, said where the person pressed. */
+  notice?: ReactNode;
 }
 
-export function ContactsBlock({ detail, editing, values, errors, onChange, onUpdate, unsaved }: ContactsBlockProps) {
+export function ContactsBlock({ detail, editing, values, errors, onChange, onUpdate, unsaved, notice }: ContactsBlockProps) {
   const cell = (field: ContactField, label: string, isPhone: boolean) => {
     const value = values[field];
     const bad = errors.includes(field);
@@ -80,12 +83,14 @@ export function ContactsBlock({ detail, editing, values, errors, onChange, onUpd
           </button>
         )}
       </div>
+      {notice}
       {detail?.can.contactsBlocked && <p className="text-sm text-slate-600">{C.blocked}</p>}
       {detail?.can.editContacts && unsaved && <p className="text-sm text-slate-600">{C.saveFirst}</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {CONTACT_PEOPLE.map((p) => (
           <fieldset key={p.who} className="min-w-0">
             <legend className="mb-1 text-sm font-medium text-slate-700">{C[p.who]}</legend>
+            {p.who === 'officer' && <p className="mb-1 text-xs text-slate-500">{C.officerHint}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {cell(p.name, C.name, false)}
               {cell(p.phone, C.phone, true)}

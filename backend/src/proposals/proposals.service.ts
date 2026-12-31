@@ -1,3 +1,4 @@
+import { homNayVN } from '../common/utils/thoi-gian-vn.util';
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import {
   BadRequestException,
@@ -124,7 +125,12 @@ export class ProposalsService {
     const tk = (
       Array.isArray(query.tk) ? query.tk : query.tk ? [query.tk] : []
     ).filter((t) => !t.startsWith(`${KHOA_TRANG_THAI}~`));
-    const where = await this.dungWhere({ ...query, tk }, dataScope);
+    const where = await this.dungWhere(
+      { ...query, tk },
+      dataScope,
+      actorId,
+      db,
+    );
     const nhom = await db.proposal.groupBy({
       by: ['status'],
       where,
@@ -617,7 +623,7 @@ export class ProposalsService {
     BcaExcelHelper.addFooter(sheet, lastDataRow + 2, COL_COUNT);
     BcaExcelHelper.setPrintSetup(sheet);
 
-    const filename = `KienNghiVKS_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = `KienNghiVKS_${homNayVN()}.xlsx`;
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

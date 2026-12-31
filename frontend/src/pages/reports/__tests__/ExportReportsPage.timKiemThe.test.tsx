@@ -129,7 +129,7 @@ describe('ExportReportsPage — ô tìm kiếm dạng thẻ', () => {
       return Promise.resolve({ data: {} });
     });
     dung('/?exportReports_tk=nguoiGui~nguyen');
-    await screen.findByText('2026-15');
+    await screen.findByText('26-15');
 
     fireEvent.click(screen.getByRole('button', { name: /Xuất Excel/ }));
 

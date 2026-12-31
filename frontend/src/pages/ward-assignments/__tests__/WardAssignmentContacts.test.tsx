@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AxiosError, AxiosHeaders } from 'axios';
@@ -187,6 +187,7 @@ describe('"Cập nhật liên hệ"', () => {
   it('opens prefilled and sends the changed fields only, blank clearing one, with the stamp read', async () => {
     api.get.mockResolvedValue(approved());
     api.updateContacts.mockResolvedValue({});
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await open();
     expect(screen.getByTestId('ward-contacts-wardChiefName')).toHaveValue('Trần Văn T');
     type('ward-contacts-wardChiefPhone', '');
@@ -194,7 +195,31 @@ describe('"Cập nhật liên hệ"', () => {
     fireEvent.click(screen.getByTestId('ward-contacts-save'));
     await waitFor(() => expect(api.updateContacts).toHaveBeenCalledWith('w1', { wardChiefPhone: null, wardOfficerName: 'Lê Thị M' }, STAMP));
     await waitFor(() => expect(screen.queryByTestId('ward-contacts-dialog')).not.toBeInTheDocument());
-    expect(screen.getByTestId('ward-banner')).toHaveTextContent(C.saved);
+    // Said where the person pressed: in the block of the contacts.
+    expect(within(screen.getByTestId('ward-contacts')).getByTestId('ward-banner')).toHaveTextContent(C.saved);
+    ask.mockRestore();
+  });
+
+  it('BH-30: clearing stored values asks first, naming them; answered no, nothing is sent and the dialog stays', async () => {
+    api.get.mockResolvedValue(approved());
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open();
+    type('ward-contacts-wardChiefName', '');
+    type('ward-contacts-wardChiefPhone', ' ');
+    fireEvent.click(screen.getByTestId('ward-contacts-save'));
+    expect(ask).toHaveBeenCalledWith(C.clearConfirm(`${C.fields.wardChiefName}, ${C.fields.wardChiefPhone}`));
+    expect(api.updateContacts).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ward-contacts-dialog')).toBeInTheDocument();
+    // A value replaced, or a blank field left blank, is not a clearing.
+    ask.mockClear();
+    api.updateContacts.mockResolvedValue({});
+    type('ward-contacts-wardChiefName', 'Trần Văn T');
+    type('ward-contacts-wardChiefPhone', '0900 000 123');
+    type('ward-contacts-wardOfficerName', ' ');
+    fireEvent.click(screen.getByTestId('ward-contacts-save'));
+    await waitFor(() => expect(api.updateContacts).toHaveBeenCalledWith('w1', { wardChiefPhone: '0900 000 123' }, STAMP));
+    expect(ask).not.toHaveBeenCalled();
+    ask.mockRestore();
   });
 
   it('a bad phone is said next to its field, nothing sent', async () => {

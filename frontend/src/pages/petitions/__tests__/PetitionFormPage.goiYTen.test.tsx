@@ -110,13 +110,13 @@ describe('PetitionFormPage — gợi ý từng đơn theo tên người gửi', 
     await gonTen();
     const hang = screen.getByTestId('goi-y-don-p1');
     expect(hang).toHaveTextContent('Trần Thị A');
-    expect(hang).toHaveTextContent('2026-01234');
+    expect(hang).toHaveTextContent(/(^|\D)26-01234/);
     expect(hang).toHaveTextContent('12/03/2026');
     expect(hang).toHaveTextContent('Đang xử lý');
     expect(hang).toHaveTextContent('29 đơn cùng tên');
     expect(hang).toHaveTextContent('769.325.000 đồng');
     // Hai đơn cùng một tên → hai hàng, khoá theo mã đơn (không gộp, không đè nhau).
-    expect(screen.getByTestId('goi-y-don-p2')).toHaveTextContent('2025-08812');
+    expect(screen.getByTestId('goi-y-don-p2')).toHaveTextContent(/(^|\D)25-08812/);
     expect(within(screen.getByTestId('field-senderName-goi-y')).getAllByRole('option')).toHaveLength(2);
   });
 

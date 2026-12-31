@@ -17,6 +17,8 @@ function Entry({ entry, latest }: { entry: ResultEntry; latest: boolean }) {
   return (
     <li className="py-3" data-testid={`result-entry-${entry.seq}`}>
       <p className="text-xs text-slate-500">
+        {L.turn(entry.seq)}
+        {' · '}
         {legacy ? (
           L.legacy
         ) : (

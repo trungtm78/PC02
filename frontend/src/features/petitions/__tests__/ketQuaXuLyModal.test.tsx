@@ -123,8 +123,8 @@ describe('result popup: reporting', () => {
     expect(input().value).toBe('');
     const lines = within(screen.getByTestId('result-history')).getAllByRole('listitem');
     expect(lines.map((l) => l.textContent)).toEqual([
-      '31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Mới nhấtĐã mời làm việc',
-      '31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Báo cáo đợt 1',
+      'Lần 2 · 31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Mới nhấtĐã mời làm việc',
+      'Lần 1 · 31/12/2026 08:05 · Tổng hợp Đội 4 (1), Đội 4 (TT)Báo cáo đợt 1',
     ]);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1', ketQuaXuLyKhac: 'Đã mời làm việc' }));
     expect(onClose).not.toHaveBeenCalled();

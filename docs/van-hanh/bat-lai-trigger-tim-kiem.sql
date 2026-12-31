@@ -353,7 +353,9 @@ BEGIN
   NEW."crime_other_bd" := ' ' || f_bo_dau(NEW."crimeOther");
   NEW."place_bd" := ' ' || f_bo_dau(NEW."place");
   NEW."entry_officer_name_bd" := ' ' || f_bo_dau(NEW."entryOfficerName");
-  NEW."tim_kiem_bd" := ' ' || f_bo_dau(concat_ws(' ', NEW."code", NEW."summary", NEW."crimeOther", NEW."place", NEW."entryOfficerName"));
+  NEW."ward_chief_name_bd" := ' ' || f_bo_dau(NEW."wardChiefName");
+  NEW."ward_officer_name_bd" := ' ' || f_bo_dau(NEW."wardOfficerName");
+  NEW."tim_kiem_bd" := ' ' || f_bo_dau(concat_ws(' ', NEW."code", NEW."summary", NEW."crimeOther", NEW."place", NEW."entryOfficerName", NEW."wardChiefName", NEW."wardChiefPhone", NEW."wardOfficerName", NEW."wardOfficerPhone"));
   RETURN NEW;
 EXCEPTION WHEN OTHERS THEN
   RAISE WARNING 'pc02_dat_tim_kiem_ward_assignments: %', SQLERRM;
@@ -361,6 +363,8 @@ EXCEPTION WHEN OTHERS THEN
   NEW."crime_other_bd" := NULL;
   NEW."place_bd" := NULL;
   NEW."entry_officer_name_bd" := NULL;
+  NEW."ward_chief_name_bd" := NULL;
+  NEW."ward_officer_name_bd" := NULL;
   NEW."tim_kiem_bd" := NULL;
   RETURN NEW;
 END $$;

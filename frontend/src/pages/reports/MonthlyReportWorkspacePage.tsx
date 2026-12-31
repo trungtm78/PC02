@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -1264,7 +1265,7 @@ function DetailTable({
                 <td className="sticky left-0 bg-white px-3 py-3 font-semibold text-[#003973]">
                   {(safePage - 1) * pageSize + index + 1}
                   <span className="ml-2 text-xs font-normal text-[#657680]">
-                    {row.recordCode}
+                    {formatHoSoCode(row.recordCode)}
                   </span>
                 </td>
                 {columns.map((column) => (
@@ -1289,7 +1290,7 @@ function DetailTable({
             className="border-l-4 border-[#003973] bg-[#F8FAFB] p-3"
           >
             <summary className="cursor-pointer font-bold text-[#003973]">
-              {(safePage - 1) * pageSize + index + 1}. {row.recordCode}
+              {(safePage - 1) * pageSize + index + 1}. {formatHoSoCode(row.recordCode)}
             </summary>
             {columns.map((column) => (
               <button

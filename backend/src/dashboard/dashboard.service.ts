@@ -1,8 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { TRUONG_NGAY_THONG_KE, type KyDaGiai } from '../common/utils/thong-ke-ky.util';
-import { CaseStatus, CaseType, IncidentStatus, PetitionStatus, SubjectType } from '@prisma/client';
+import { apDungKyVaoWhere, type KyDaGiai } from '../common/utils/thong-ke-ky.util';
+import { overdueWhere } from '../common/utils/qua-han.util';
+import { MANAGEMENT_VIEW } from '../incidents/incidents.constants';
+import { CaseGraphAccessService } from '../reports/graph-access/case-graph-access.service';
+import { ReportsService } from '../reports/reports.service';
+import { CaseStatus, CaseType, SubjectType } from '@prisma/client';
 import {
   buildScopeFilter,
   buildPetitionScopeFilter,
@@ -14,18 +18,23 @@ export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly reports: ReportsService,
+    private readonly graph: CaseGraphAccessService,
   ) {}
 
+  /** The rows of the overdue screen for this person: the same count, reach and actor as `GET /reports/overdue`. */
+  private overdueRecords(scope: DataScope | null, actorId: string): Promise<number> {
+    return this.graph.run(actorId, () => this.reports.countOverdue(scope));
+  }
+
   /**
-   * Điều kiện ngày của kỳ thống kê, cho một cột cụ thể.
-   *
-   * Trả `{}` khi kỳ là TAT_CA — KHÔNG dựng `{ gte: new Date(null) }`, vì `Invalid Date` đi
-   * vào Prisma cho ra truy vấn rỗng và mọi badge về 0 mà không lỗi nào được ném ra.
+   * Điều kiện ngày của kỳ thống kê — CÙNG hàm và CÙNG cột (`ngayDeXuat`) với ba danh sách. Bản riêng cũ lọc đơn thư theo
+   * `receivedDate` và cắt mất ngày cuối kỳ, nên số trên menu lệch số của danh sách.
    */
-  private dieuKienKy(ky: KyDaGiai, cotTiepNhan: string): Record<string, unknown> {
-    if (!ky.tuNgay || !ky.denNgay) return {};
-    const cot = ky.truong === TRUONG_NGAY_THONG_KE.NGAY_TAO ? 'createdAt' : cotTiepNhan;
-    return { [cot]: { gte: new Date(ky.tuNgay), lte: new Date(ky.denNgay) } };
+  private dieuKienKy(ky: KyDaGiai): Record<string, unknown> {
+    const where: Record<string, unknown> = {};
+    apDungKyVaoWhere(where, ky, undefined, undefined, 'ngayDeXuat');
+    return where;
   }
 
   /**
@@ -45,7 +54,7 @@ export class DashboardService {
   }
 
   // GET /api/v1/dashboard/stats
-  async getStats(scope: DataScope | null = null) {
+  async getStats(scope: DataScope | null, actorId: string) {
     const now = new Date();
     const within = this.withinEnforcedReach(scope);
 
@@ -56,6 +65,7 @@ export class DashboardService {
       processedCases,
       totalIncidents,
       totalPetitions,
+      overdueRecords,
     ] = await Promise.all([
       // Tổng vụ án active (REGULAR only — v0.44: exclude UTDT)
       this.prisma.case.count({ where: { deletedAt: null, ...within.cases, caseType: CaseType.REGULAR } }),
@@ -69,22 +79,8 @@ export class DashboardService {
           },
         },
       }),
-      // Vụ án quá hạn (deadline < now và chưa kết thúc)
-      this.prisma.case.count({
-        where: {
-          deletedAt: null, ...within.cases,
-          caseType: CaseType.REGULAR,
-          deadline: { lt: now },
-          status: {
-            notIn: [
-              CaseStatus.DA_KET_LUAN,
-              CaseStatus.DA_LUU_TRU,
-              CaseStatus.DINH_CHI,
-              CaseStatus.TAM_DINH_CHI,
-            ],
-          },
-        },
-      }),
+      // Vụ án quá hạn
+      this.prisma.case.count({ where: { ...overdueWhere('case', now), ...within.cases } }),
       // Vụ án đã xử lý (kết luận, lưu trữ, hoặc đình chỉ)
       this.prisma.case.count({
         where: {
@@ -99,6 +95,7 @@ export class DashboardService {
       this.prisma.incident.count({ where: { deletedAt: null, ...within.incidents } }),
       // Tổng đơn thư
       this.prisma.petition.count({ where: { deletedAt: null, ...within.petitions } }),
+      this.overdueRecords(scope, actorId),
     ]);
 
     return {
@@ -106,7 +103,9 @@ export class DashboardService {
       data: {
         totalCases,
         newCases: newCasesThisMonth,
+        // Cases only (the mobile application shows it); `overdueRecords` is the three kinds, as the overdue screen lists.
         overdueCases,
+        overdueRecords,
         processedCases,
         totalIncidents,
         totalPetitions,
@@ -207,14 +206,16 @@ export class DashboardService {
   }
 
   // GET /api/v1/dashboard/badge-counts
-  async getBadgeCounts(scope: DataScope | null = null) {
-    const now = new Date();
+  /**
+   * A number beside a menu entry is the total of the list the entry opens, for this person. The petitions and the
+   * incidents used to leave out one or two of their finished statuses, so the menu and the list disagreed for everybody
+   * and the number led to no list.
+   */
+  async getBadgeCounts(scope: DataScope | null, actorId: string) {
     // Kỳ thống kê áp cho CẢ badge menu, đúng như thẻ số và danh sách — nếu không thì menu
     // nói 46.660 trong khi trang danh sách nói vài trăm, hai con số cho cùng một thứ.
     const ky = await this.settings.getKyThongKe();
-    const kyCase = this.dieuKienKy(ky, 'ngayDeXuat');
-    const kyIncident = this.dieuKienKy(ky, 'ngayDeXuat');
-    const kyPetition = this.dieuKienKy(ky, 'receivedDate');
+    const kyTiepNhan = this.dieuKienKy(ky);
 
     // Phạm vi dữ liệu: vụ án/vụ việc theo điều tra viên, đơn thư theo người nhập.
     const locVuAn = buildScopeFilter(scope, 'read', 'Case');
@@ -226,12 +227,12 @@ export class DashboardService {
       suspectCount,
       petitionCount,
       incidentCount,
-      overdueCasesCount,
+      overdueRecords,
     ] = await Promise.all([
       // Danh sách vụ án: tổng vụ án đang active (REGULAR only — v0.44: exclude UTDT)
       this.prisma.case.count({
         where: this.gopPhamVi(
-          { deletedAt: null, caseType: CaseType.REGULAR, ...kyCase },
+          { deletedAt: null, caseType: CaseType.REGULAR, ...kyTiepNhan },
           locVuAn,
         ),
       }),
@@ -244,50 +245,19 @@ export class DashboardService {
           locVuAn ? { case: locVuAn } : null,
         ),
       }),
-      // Quản lý đơn thư: chưa giải quyết
+      // Danh sách đơn thư
       this.prisma.petition.count({
-        where: this.gopPhamVi(
-          {
-            deletedAt: null,
-            status: {
-              notIn: [PetitionStatus.DA_GIAI_QUYET, PetitionStatus.DA_LUU_DON],
-            },
-            ...kyPetition,
-          },
-          locDonThu,
-        ),
+        where: this.gopPhamVi({ deletedAt: null, ...kyTiepNhan }, locDonThu),
       }),
-      // Quản lý vụ việc: chưa giải quyết
+      // Danh sách vụ việc (mặt danh sách mặc định: không gồm hàng chờ tiếp nhận)
       this.prisma.incident.count({
         where: this.gopPhamVi(
-          {
-            deletedAt: null,
-            status: {
-              notIn: [IncidentStatus.DA_GIAI_QUYET],
-            },
-            ...kyIncident,
-          },
+          { deletedAt: null, ...MANAGEMENT_VIEW, ...kyTiepNhan },
           locVuViec,
         ),
       }),
-      // Hồ sơ trễ hạn (REGULAR only — v0.44: exclude UTDT)
-      this.prisma.case.count({
-        where: this.gopPhamVi(
-          {
-            deletedAt: null,
-            caseType: CaseType.REGULAR,
-            deadline: { lt: now },
-            status: {
-              notIn: [
-                CaseStatus.DA_KET_LUAN,
-                CaseStatus.DA_LUU_TRU,
-                CaseStatus.DINH_CHI,
-              ],
-            },
-          },
-          locVuAn,
-        ),
-      }),
+      // Hồ sơ quá hạn
+      this.overdueRecords(scope, actorId),
     ]);
 
     return {
@@ -297,7 +267,7 @@ export class DashboardService {
         suspects: suspectCount,
         petitions: petitionCount,
         incidents: incidentCount,
-        overdueRecords: overdueCasesCount,
+        overdueRecords,
       },
     };
   }

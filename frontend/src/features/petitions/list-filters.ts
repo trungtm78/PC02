@@ -1,5 +1,6 @@
 import { createListFilterRegistry } from '@/features/_shared/list-filters/registry';
 import { alertBandFilterField } from '@/features/processing-flow/alerts/listAlert';
+import { petitionResults } from '@/locales/petitionResults.vi';
 
 /**
  * v0.65 PR3 — Petitions advanced filter fields registration.
@@ -19,6 +20,8 @@ export interface PetitionFilterValue {
   toDate?: string;
   status?: string;
   enteredById?: string;
+  /** `NO` = no processing result yet, `YES` = there is one. */
+  reported?: string;
   /** Tạm đổi kỳ thống kê tính theo ngày nào; rỗng = theo cấu hình hệ thống. */
   thongKeTruongNgay?: string;
   /** The alert band of the processing flow; the box is offered only while the server answers alerts. */
@@ -64,6 +67,19 @@ petitions.registerMany([
       { value: '', label: 'Theo cấu hình hệ thống' },
       { value: 'NGAY_TIEP_NHAN', label: 'Ngày tiếp nhận' },
       { value: 'NGAY_TAO', label: 'Ngày tạo' },
+      // WIRE FORMAT: `PERIOD_OF_REPORT` of the server. With the two dates and the quick periods above: reported when.
+      { value: 'THOI_DIEM_BAO_CAO', label: petitionResults.list.periodOfReport },
+    ],
+  },
+  {
+    key: 'reported',
+    label: petitionResults.list.reportFilter,
+    type: 'enumSelect',
+    urlKey: 'reported',
+    testid: 'filter-reported',
+    options: [
+      { value: 'NO', label: petitionResults.list.notReported },
+      { value: 'YES', label: petitionResults.list.reported },
     ],
   },
 ]);

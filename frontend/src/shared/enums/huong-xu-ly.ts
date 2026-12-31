@@ -1,4 +1,6 @@
-import { HuongXuLyDon } from './generated';
+import { petitionForm } from '@/locales/petitionForm.vi';
+import { HuongXuLyDon, PetitionStatus } from './generated';
+import { PETITION_STATUS_LABEL } from './status-labels';
 
 /**
  * Ba hướng xử lý đơn thư — nhãn và mô tả cho form.
@@ -29,12 +31,30 @@ export function laHuongNoiBo(huong: HuongXuLyDon | '' | undefined): boolean {
 export function moTaHuong(huong: HuongXuLyDon | '' | undefined): string {
   switch (huong) {
     case HuongXuLyDon.GIAO_DON:
-      return 'Giao Tổ/Nhóm nội bộ tiếp nhận, kiểm tra, xác minh. Hồ sơ chuyển sang "Đang xử lý".';
+      return 'Giao Tổ/Nhóm nội bộ tiếp nhận, kiểm tra, xác minh.';
     case HuongXuLyDon.CHUYEN_DON:
-      return 'Chuyển đơn vị ngoài giải quyết theo thẩm quyền. Hồ sơ chuyển sang "Đã chuyển đơn vị".';
+      return 'Chuyển đơn vị ngoài giải quyết theo thẩm quyền.';
     case HuongXuLyDon.TRA_LUU_DON:
-      return 'Trả đơn cho người gửi hoặc lưu đơn. Hồ sơ chuyển sang "Đã trả đơn".';
+      return 'Trả đơn cho người gửi hoặc lưu đơn.';
     default:
       return 'Chưa chọn hướng: bản in ghép câu "Đề xuất" theo mẫu Giao đơn như trước đây.';
   }
+}
+
+/** The status the server gives a petition whose direction CHANGES (`trangThaiTheoHuong`, backend huong-xu-ly.rule.ts). */
+const STATUS_OF_DIRECTION: Record<HuongXuLyDon, PetitionStatus> = {
+  [HuongXuLyDon.GIAO_DON]: PetitionStatus.DANG_XU_LY,
+  [HuongXuLyDon.CHUYEN_DON]: PetitionStatus.DA_CHUYEN_DON_VI,
+  [HuongXuLyDon.TRA_LUU_DON]: PetitionStatus.DA_TRA_DON,
+};
+
+/**
+ * What the status will be once saved (BH-34). `stored`: the direction the saved petition carries, `null` for a petition
+ * not saved yet: creating one always leaves it "Mới tiếp nhận", and an edit moves the status only when the direction
+ * is another than the stored one.
+ */
+export function statusAfterSaving(huong: HuongXuLyDon | '' | undefined, stored: HuongXuLyDon | '' | null): string {
+  if (stored === null) return petitionForm.direction.newStays;
+  if (!huong || huong === stored) return petitionForm.direction.unchanged;
+  return petitionForm.direction.willBecome(PETITION_STATUS_LABEL[STATUS_OF_DIRECTION[huong]]);
 }

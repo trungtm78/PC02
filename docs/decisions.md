@@ -34,6 +34,15 @@
 | AC-BS-05 | Không đọc được công tắc tính năng của sổ thì màn sổ hiện thông báo riêng có nút "Thử lại", không hiện "Không tìm thấy trang". Lý do: lỗi tải không đồng nghĩa sổ đã bị tắt. | Chưa có ca UAT; ca kiểm tự động `frontend/src/features/stay-register/__tests__/routes.test.tsx` |
 | AC-BS-06 | Hành động "Đình chỉ vụ án tạm đình chỉ (căn cứ khác thời hiệu)" bắt chọn "Căn cứ đình chỉ" trong danh mục lý do không khởi tố (`LyDoKhongKhoiTo`, BLTTHS Đ.157); thiếu hoặc mã lạ bị từ chối khi gửi thẩm định; chọn "Hết thời hiệu" bị từ chối và chỉ sang "Vụ án tạm đình chỉ hết thời hiệu". Máy chủ KHÔNG đọc chữ ở ô căn cứ pháp lý để đoán căn cứ; ô ấy vẫn bắt buộc và người duyệt đọc. Hành động này vẫn dùng được sau khi vụ án đã thực hiện đánh giá hết thời hiệu (`REVIEW_EXPIRY`) nếu căn cứ được chọn là căn cứ khác. Lý do: đoán từ chữ tự do cho lọt căn cứ hết thời hiệu viết kiểu khác và chặn nhầm câu phủ định hoặc thời hiệu dân sự; `REVIEW_EXPIRY` không đổi trạng thái vụ án nên vụ án vẫn đang tạm đình chỉ. | Chưa chạy ca UAT (SDC-03-27 giả định đúng cách chọn này); ca kiểm tự động `backend/src/cases/governance/legal-action.validation.spec.ts`, `legal-stay-baseline.database.spec.ts`, `frontend/src/features/cases/governance/__tests__/legal-workflows.test.tsx` |
 | AC-BS-07 | Phục hồi Vụ án chưa vào quy trình thẩm định bằng màn sửa hồ sơ (`PUT /cases/:id`, đổi trạng thái ra khỏi Tạm đình chỉ / Đình chỉ kèm số, ngày, căn cứ phục hồi) chỉ cần quyền `edit:Case`, không cần quyền phục hồi của sổ — giống `PATCH /incidents/:id/status` với Vụ việc. Bản ghi sổ đóng "Đã phục hồi" trong cùng giao dịch. Lý do: trạng thái hồ sơ và sổ phải đi cùng nhau (BR-03); đòi thêm quyền sổ thì người đang sửa được hồ sơ sẽ không đổi được trạng thái như trước khi có sổ. | Chưa có ca UAT; ca kiểm tự động `backend/src/cases/case-suspension-baseline.database.spec.ts` |
+- 31/12/2026 — Lượt "đơn vị xử lý", bổ sung khi thực thi (review độc lập nêu là chưa ghi):
+  - Đầu trang hiện họ tên người đăng nhập, thiếu thì tên đăng nhập, thay cho e-mail: tài khoản đơn vị không có e-mail nên trước đó hiện "—".
+  - Xoá Vụ việc và Vụ án đo theo chính quyền xoá, không theo quyền sửa, như Đơn thư (BR-15: đơn vị được cấp quyền không được nhiều hơn thành viên). Mẫu quyền có hai quyền cùng phạm vi thì không đổi gì.
+  - Vụ việc chuyển từ đơn tự tạo thuộc đơn vị của người chuyển khi cách cũ làm họ không mở được chính vụ việc đó (AC-08).
+  - Lần báo cáo nhập từ hệ thống cũ mang giờ chạy công cụ và ghi nguồn "Cập nhật từ hệ thống cũ": hệ cũ không lưu giờ báo cáo. Nội dung nhập từ hệ cũ không bị giới hạn 5.000 ký tự, để không cắt dữ liệu.
+  - Hộp Quyền dữ liệu: "Chọn tất cả" gồm cả đơn vị đang bị ô tìm ẩn, có câu nói rõ; lưu thì gỡ quyền trên đơn vị không còn được liệt kê.
+  - Liên hệ của hồ sơ phân công: hồ sơ đã lưu trữ trả 409; màn hình hiện lần sửa gần nhất.
+  - Chữ đang gõ dở của kết quả được khôi phục sau khi tải lại trang, trong cùng thẻ trình duyệt và cùng người.
+  - Công cụ tài khoản: tài khoản mới không bị buộc cài 2FA; chạy lại sau khi hoàn tác thì mở lại các tài khoản đã khoá ở lần hoàn tác.
 
 ## Sổ tạm đình chỉ — quyết định kỹ thuật
 

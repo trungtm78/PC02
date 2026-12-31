@@ -5,8 +5,6 @@ import {
   Plus,
   Calendar as CalendarIcon,
   Clock,
-  Save,
-  Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/shared/Modal';
@@ -14,7 +12,9 @@ import { usePermission } from '@/hooks/usePermission';
 import { api } from '@/lib/api';
 import { extractApiError } from '@/lib/api-errors';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
-import { formatVNDate } from '../../lib/dates';
+import { useNavigate } from 'react-router-dom';
+import { formatVNDate, today } from '../../lib/dates';
+import { dayKey } from './utils/dayKey';
 import { CreateEventModal } from './components/CreateEventModal';
 import { RecurringDeleteDialog } from './components/RecurringDeleteDialog';
 import { filterEvents } from './utils/filterEvents';
@@ -112,22 +112,25 @@ interface DayCellProps {
   isCurrentMonth: boolean;
   isToday: boolean;
   events: CalendarEvent[];
-  onClick: (date: Date) => void;
+  onClick: (day: string) => void;
+  onEventClick: (event: CalendarEvent) => void;
+  onShowAll: (day: string) => void;
 }
 
-function DayCell({ date, isCurrentMonth, isToday, events, onClick }: DayCellProps) {
+function DayCell({ date, isCurrentMonth, isToday, events, onClick, onEventClick, onShowAll }: DayCellProps) {
   const dayNumber = date.getDate();
+  const day = dayKey(date);
   
   return (
     <div
-      onClick={() => onClick(date)}
+      onClick={() => onClick(day)}
       className={`
         min-h-[100px] p-2 border border-slate-200 cursor-pointer transition-colors
         hover:bg-slate-50
         ${isCurrentMonth ? 'bg-white' : 'bg-slate-50 text-slate-400'}
         ${isToday ? 'ring-2 ring-inset ring-blue-500' : ''}
       `}
-      data-testid={`calendar-day-${date.toISOString().split('T')[0]}`}
+      data-testid={`calendar-day-${day}`}
     >
       <div className="flex justify-between items-start">
         <span 
@@ -146,218 +149,83 @@ function DayCell({ date, isCurrentMonth, isToday, events, onClick }: DayCellProp
       </div>
       <div className="mt-2 space-y-1">
         {events.slice(0, 3).map((event) => (
-          <div
+          <button
+            type="button"
             key={event.id}
-            className={`text-xs px-2 py-1 rounded truncate text-white ${getScopeBorderStyle(event.scope)}`}
+            onClick={(e) => { e.stopPropagation(); onEventClick(event); }}
+            className={`block w-full text-left text-xs px-2 py-1 rounded truncate text-white ${getScopeBorderStyle(event.scope)}`}
             style={{ backgroundColor: getEventColor(event) }}
             title={`${event.title}${event.scope ? ` (${event.scope})` : ''}`}
           >
             {event.title}
-          </div>
+          </button>
         ))}
         {events.length > 3 && (
-          <div className="text-xs text-slate-500 px-2">+{events.length - 3} sự kiện khác</div>
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onShowAll(day); }}
+            className="text-xs text-[#003973] px-2 underline text-left"
+            data-testid={`calendar-more-${day}`}
+          >
+            +{events.length - 3} sự kiện khác
+          </button>
         )}
       </div>
     </div>
   );
 }
 
-// Event Form Component - handles form state internally
-interface EventFormProps {
-  initialData?: {
-    title: string;
-    type: EventType;
-    description: string;
-    date: string;
-  };
-  isEditing: boolean;
-  onSave: (data: { title: string; type: EventType; description: string; date: string }) => void;
-  onCancel: () => void;
-  onDelete?: () => void;
-  canSubmit: boolean;
+/** The record a deadline belongs to; `null` for an event that is not about a record. */
+function recordPath(event: CalendarEvent): string | null {
+  if (event.petitionId) return `/petitions/${event.petitionId}`;
+  if (event.incidentId) return `/incidents/${event.incidentId}`;
+  if (event.caseId) return `/cases/${event.caseId}`;
+  return null;
 }
 
-function EventForm({ initialData, isEditing, onSave, onCancel, onDelete, canSubmit }: EventFormProps) {
-  const [title, setTitle] = useState(initialData?.title || '');
-  const [type, setType] = useState<EventType>(initialData?.type || 'meeting');
-  const [description, setDescription] = useState(initialData?.description || '');
-  const [date, setDate] = useState(initialData?.date || '');
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave({ title, type, description, date });
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Date */}
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
-          Ngày <span className="text-red-500">*</span>
-        </label>
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          required
-          data-testid="event-date-input"
-        />
-      </div>
-
-      {/* Event Name */}
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
-          Tên sự kiện <span className="text-red-500">*</span>
-        </label>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          placeholder="Nhập tên sự kiện..."
-          required
-          minLength={3}
-          maxLength={100}
-          data-testid="event-title-input"
-        />
-      </div>
-
-      {/* Event Type */}
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
-          Loại sự kiện <span className="text-red-500">*</span>
-        </label>
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as EventType)}
-          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          required
-          data-testid="event-type-select"
-        >
-          {Object.entries(eventTypeLabels).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Description */}
-      <div>
-        <label className="block text-sm font-medium text-slate-700 mb-1">
-          Mô tả
-        </label>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          placeholder="Nhập mô tả chi tiết..."
-          rows={3}
-          data-testid="event-description-input"
-        />
-      </div>
-
-      {/* Actions */}
-      <div className="flex justify-between pt-4 border-t border-slate-200">
-        <div>
-          {isEditing && onDelete && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onDelete}
-              className="text-red-600 border-red-300 hover:bg-red-50"
-              data-testid="event-delete-btn"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Xóa
-            </Button>
-          )}
-        </div>
-        <div className="flex gap-3">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Hủy
-          </Button>
-          <Button 
-            type="submit"
-            disabled={!canSubmit}
-            data-testid="event-save-btn"
-          >
-            <Save className="w-4 h-4 mr-2" />
-            {isEditing ? 'Cập nhật' : 'Thêm mới'}
-          </Button>
-        </div>
-      </div>
-    </form>
-  );
-}
-
-// Event Modal Component
-interface EventModalProps {
-  isOpen: boolean;
+/** Every event of one day, each leading where it leads in the grid. */
+function DayEventsModal({ day, events, loadError, onClose, onEventClick }: {
+  day: string | null;
+  events: CalendarEvent[];
+  loadError: string;
   onClose: () => void;
-  selectedDate: Date | null;
-  editingEvent: CalendarEvent | null;
-  onSave: (event: Partial<CalendarEvent>) => void;
-  onDelete?: (eventId: string) => void;
-  canCreate: boolean;
-}
-
-function EventModal({ 
-  isOpen, 
-  onClose, 
-  selectedDate, 
-  editingEvent, 
-  onSave, 
-  onDelete,
-  canCreate 
-}: EventModalProps) {
-  const isEditing = !!editingEvent;
-  
-  const initialData = isEditing && editingEvent 
-    ? {
-        title: editingEvent.title,
-        type: editingEvent.type,
-        description: editingEvent.description || '',
-        date: editingEvent.date,
-      }
-    : {
-        title: '',
-        type: 'meeting' as EventType,
-        description: '',
-        date: selectedDate ? selectedDate.toISOString().split('T')[0] : '',
-      };
-
-  const handleSave = (data: { title: string; type: EventType; description: string; date: string }) => {
-    onSave({
-      id: editingEvent?.id,
-      ...data,
-    });
-    onClose();
-  };
-
-  const handleDelete = () => {
-    if (editingEvent && onDelete) {
-      onDelete(editingEvent.id);
-      onClose();
-    }
-  };
-
+  onEventClick: (event: CalendarEvent) => void;
+}) {
   return (
     <Modal
-      open={isOpen}
+      open={day !== null}
       onClose={onClose}
-      title={isEditing ? 'Chỉnh sửa sự kiện' : 'Thêm sự kiện mới'}
-      data-testid="event-modal"
+      title={`Ngày ${formatVNDate(day)}: ${events.length} sự kiện`}
+      data-testid="day-events-modal"
     >
-      <EventForm
-        key={editingEvent?.id || selectedDate?.toISOString() || 'new'}
-        initialData={initialData}
-        isEditing={isEditing}
-        onSave={handleSave}
-        onCancel={onClose}
-        onDelete={onDelete ? handleDelete : undefined}
-        canSubmit={canCreate}
-      />
+      {events.length === 0 ? (
+        <p className="text-slate-500 text-center py-4">
+          {loadError ? 'Chưa hỏi được máy chủ' : 'Không có sự kiện nào trong ngày này.'}
+        </p>
+      ) : (
+        <ul className="space-y-2 max-h-[60vh] overflow-y-auto">
+          {events.map((event) => (
+            <li key={event.id}>
+              <button
+                type="button"
+                onClick={() => onEventClick(event)}
+                className="w-full text-left p-3 rounded-lg border border-slate-200 hover:bg-slate-50 flex items-start gap-2"
+                data-testid={`day-event-${event.id}`}
+              >
+                <span
+                  className="mt-1.5 w-2 h-2 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: getEventColor(event) }}
+                  aria-hidden="true"
+                />
+                <span>
+                  <span className="block font-medium text-slate-900">{event.title}</span>
+                  {event.description && <span className="block text-sm text-slate-500">{event.description}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Modal>
   );
 }
@@ -373,8 +241,8 @@ interface UpcomingEventsProps {
 function UpcomingEvents({ events, onEventClick, loadError = "" }: UpcomingEventsProps) {
   const sortedEvents = useMemo(() => {
     return [...events]
-      .filter(e => new Date(e.date) >= new Date())
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      .filter(e => e.date >= today()) // days, not instants: what is due today is still coming
+      .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 10);
   }, [events]);
 
@@ -455,14 +323,14 @@ function UpcomingEvents({ events, onEventClick, loadError = "" }: UpcomingEvents
 
 // Main Calendar Page
 export default function CalendarPage() {
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => new Date(`${today()}T00:00:00`)); // today in Vietnam, as a local date like the cells
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loadError, setLoadError] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const navigate = useNavigate();
+  /** The day whose events are listed in full. */
+  const [listedDay, setListedDay] = useState<string | null>(null);
 
-  const { canCreate, canDelete } = usePermission();
+  const { canCreate } = usePermission();
   const [isCreateApiModalOpen, setIsCreateApiModalOpen] = useState(false);
   const [createApiDefaultDate, setCreateApiDefaultDate] = useState<string>('');
 
@@ -536,7 +404,6 @@ export default function CalendarPage() {
     return days;
   }, [currentDate]);
 
-  const today = new Date();
   const weekDays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
   const handlePrevMonth = useCallback(() => {
@@ -547,15 +414,24 @@ export default function CalendarPage() {
     setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
   }, [currentDate]);
 
-  const handleDayClick = useCallback((date: Date) => {
-    setSelectedDate(date);
-    setEditingEvent(null);
-    setIsModalOpen(true);
+  const mayCreate = canCreate('calendar');
+  const openCreate = useCallback((day: string) => {
+    setCreateApiDefaultDate(day);
+    setIsCreateApiModalOpen(true);
   }, []);
+  // Somebody who may not add an event is shown the day instead of a form with a dead button.
+  const handleDayClick = useCallback(
+    (day: string) => (mayCreate ? openCreate(day) : setListedDay(day)),
+    [mayCreate, openCreate],
+  );
 
   const handleEventClick = useCallback((event: CalendarEvent) => {
-    // PR 2c — new event-type events route to RecurringDeleteDialog instead of
-    // the legacy local-state EventModal (which never persisted anything).
+    setListedDay(null);
+    const record = recordPath(event);
+    if (record) {
+      navigate(record);
+      return;
+    }
     if (event.type === 'event') {
       // Inline what handleEventDelete does (no closure dep on `events` yet at this point).
       if (!event.id.startsWith('event-')) return;
@@ -580,35 +456,8 @@ export default function CalendarPage() {
       });
       return;
     }
-    setEditingEvent(event);
-    setSelectedDate(new Date(event.date));
-    setIsModalOpen(true);
-  }, [events]);
-
-  const handleSaveEvent = useCallback((eventData: Partial<CalendarEvent>) => {
-    if (eventData.id) {
-      // Edit existing
-      setEvents(prev => prev.map(e => 
-        e.id === eventData.id 
-          ? { ...e, ...eventData } as CalendarEvent
-          : e
-      ));
-    } else {
-      // Create new
-      const newEvent: CalendarEvent = {
-        id: Date.now().toString(),
-        title: eventData.title || '',
-        date: eventData.date || '',
-        type: eventData.type || 'other',
-        description: eventData.description,
-      };
-      setEvents(prev => [...prev, newEvent]);
-    }
-  }, []);
-
-  const handleDeleteEvent = useCallback((eventId: string) => {
-    setEvents(prev => prev.filter(e => e.id !== eventId));
-  }, []);
+    setListedDay(event.date);
+  }, [events, navigate]);
 
   // v0.21.7.0 — apply 3-level filter (kind + scope + category) via extracted
   // pure function (testable in isolation, see utils/filterEvents.spec.ts).
@@ -617,10 +466,10 @@ export default function CalendarPage() {
     [events, kindFilter, scopeFilter, categoryFilter],
   );
 
-  const getEventsForDate = useCallback((date: Date) => {
-    const dateStr = date.toISOString().split('T')[0];
-    return filteredEvents.filter(e => e.date === dateStr);
-  }, [filteredEvents]);
+  const eventsOf = useCallback(
+    (day: string | null) => filteredEvents.filter((e) => e.date === day),
+    [filteredEvents],
+  );
 
   const toggleScope = (s: EventScopeFE | 'LEGACY') => {
     setScopeFilter((prev) => {
@@ -648,7 +497,6 @@ export default function CalendarPage() {
   const monthYearLabel = currentDate.toLocaleDateString('vi-VN', {
     month: 'long',
     year: 'numeric',
-    timeZone: 'Asia/Ho_Chi_Minh',
   });
 
   return (
@@ -680,13 +528,10 @@ export default function CalendarPage() {
             </div>
           </div>
           
-          {canCreate('calendar') && (
+          {mayCreate && (
             <div className="flex gap-2">
               <Button
-                onClick={() => {
-                  setCreateApiDefaultDate(new Date().toISOString().slice(0, 10));
-                  setIsCreateApiModalOpen(true);
-                }}
+                onClick={() => openCreate(today())}
                 data-testid="create-event-api-btn"
               >
                 <Plus className="w-4 h-4 mr-2" />
@@ -820,13 +665,11 @@ export default function CalendarPage() {
                     key={index}
                     date={date}
                     isCurrentMonth={isCurrentMonth}
-                    isToday={
-                      date.getDate() === today.getDate() &&
-                      date.getMonth() === today.getMonth() &&
-                      date.getFullYear() === today.getFullYear()
-                    }
-                    events={getEventsForDate(date)}
+                    isToday={dayKey(date) === today()}
+                    events={eventsOf(dayKey(date))}
                     onClick={handleDayClick}
+                    onEventClick={handleEventClick}
+                    onShowAll={setListedDay}
                   />
                 ))}
               </div>
@@ -843,15 +686,12 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {/* Event Modal */}
-      <EventModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        selectedDate={selectedDate}
-        editingEvent={editingEvent}
-        onSave={handleSaveEvent}
-        onDelete={canDelete('calendar') ? handleDeleteEvent : undefined}
-        canCreate={canCreate('calendar')}
+      <DayEventsModal
+        day={listedDay}
+        events={eventsOf(listedDay)}
+        loadError={loadError}
+        onClose={() => setListedDay(null)}
+        onEventClick={handleEventClick}
       />
     </div>
   );

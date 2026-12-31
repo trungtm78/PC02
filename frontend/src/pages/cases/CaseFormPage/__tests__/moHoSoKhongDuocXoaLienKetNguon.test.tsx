@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CaseProvenancePicker } from '../CaseProvenancePicker';
 import { CaseProvenance } from '@/shared/enums/generated';
@@ -54,9 +55,9 @@ const doi = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 describe('Mở vụ án có nguồn gốc: liên kết không được xoá', () => {
   it('nguồn từ ĐƠN THƯ: mở ra vẫn giữ đơn thư gốc', async () => {
     const { getByTestId } = render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <Host nguonBanDau={CaseProvenance.FROM_PETITION} />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
     await doi();
     expect(getByTestId('don-thu-goc').textContent).toBe('petition-cu');
@@ -64,9 +65,9 @@ describe('Mở vụ án có nguồn gốc: liên kết không được xoá', ()
 
   it('nguồn từ VỤ VIỆC: mở ra vẫn giữ vụ việc gốc', async () => {
     const { getByTestId } = render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <Host nguonBanDau={CaseProvenance.FROM_INCIDENT} />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
     await doi();
     expect(getByTestId('vu-viec-goc').textContent).toBe('incident-cu');
@@ -107,9 +108,9 @@ describe('Mở vụ án có nguồn gốc: liên kết không được xoá', ()
       );
     }
     const { getByTestId } = render(
-      <MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter>
         <HostDoi />
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     );
     await doi();
     expect(getByTestId('don-thu-goc').textContent).toBe('petition-cu');

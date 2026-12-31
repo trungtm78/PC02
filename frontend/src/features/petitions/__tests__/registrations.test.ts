@@ -23,6 +23,9 @@ describe('petitionsRowActions', () => {
       // 'print' đứng ngay sau nhóm chung: nó là nút INLINE trên cột Thao tác (anh yêu cầu
       // 09/09/2026), không phải mục trong menu ⋮.
       'print',
+      // Reporting from the pinned column (BH-22): a button, or a menu line where Edit is there too.
+      'report',
+      'report-more',
       'assign',
     ]);
   });
@@ -76,6 +79,8 @@ describe('petitionsListFilters', () => {
       // Ô "Tính theo" (25/08/2026): cán bộ đổi TẠM kỳ thống kê tính theo ngày tiếp nhận hay
       // ngày tạo; để trống thì theo cấu hình admin đặt trong Cài đặt hệ thống.
       'thongKeTruongNgay',
+      // Reported or not yet (BH-23).
+      'reported',
       // Mức cảnh báo của quy trình xử lý (PR 11): ô chỉ hiện khi máy chủ trả cảnh báo.
       'alertBand',
     ]);
@@ -116,6 +121,7 @@ describe('petitionsListFilters', () => {
       'filter-to-date',
       'filter-can-bo-nhap',
       'filter-tinh-theo',
+      'filter-reported',
       'filter-alert-band',
     ]);
   });

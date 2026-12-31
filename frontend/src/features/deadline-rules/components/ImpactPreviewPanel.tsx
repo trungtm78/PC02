@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import type { ImpactPreview } from '../types';
 import { AlertTriangle, CheckCircle, ArrowRight } from 'lucide-react';
 import { formatVNDate } from '../../../lib/dates';
@@ -91,13 +92,13 @@ export function ImpactPreviewPanel({ impact, isLoading }: ImpactPreviewPanelProp
           <ul className="mt-2 space-y-1 text-xs text-slate-700 ml-2">
             {impact.soonestIncidents.map((i) => (
               <li key={i.id} className="flex justify-between border-b border-slate-100 py-1">
-                <span className="font-mono">VV {i.code}</span>
+                <span className="font-mono">VV {formatHoSoCode(i.code)}</span>
                 <span>{formatVNDate(i.deadline)}</span>
               </li>
             ))}
             {impact.soonestPetitions.map((p) => (
               <li key={p.id} className="flex justify-between border-b border-slate-100 py-1">
-                <span className="font-mono">ĐT {p.stt}</span>
+                <span className="font-mono">ĐT {formatHoSoCode(p.stt)}</span>
                 <span>{formatVNDate(p.deadline)}</span>
               </li>
             ))}

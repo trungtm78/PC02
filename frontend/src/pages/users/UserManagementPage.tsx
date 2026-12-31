@@ -23,20 +23,23 @@ import {
 import { api } from '@/lib/api';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { extractApiError } from '@/lib/api-errors';
-import { formatVNDateTime } from '../../lib/dates';
+import { today, formatVNDateTime } from '../../lib/dates';
 import { downloadCsv } from '@/lib/csv';
 import { usePermission } from '@/hooks/usePermission';
 import { Link } from 'react-router-dom';
 import { permissions as PL } from '@/locales/permissions.vi';
 import { PAGE_PATH, PAGE_TAB, SCREEN_PERMISSION } from '@/features/permissions/types';
 import { DataAccessDialog } from '@/features/permissions/DataAccessDialog';
+import { dataAccessApi, type DataAccessHolder } from '@/features/permissions/dataAccess';
 import { dataAccess as DA } from '@/locales/dataAccess.vi';
+import { userDetail as UD } from '@/locales/users.vi';
+import { UserDetailDialog, type UserDetail } from './UserDetailDialog';
 import { TempPasswordHandoverModal } from '@/components/TempPasswordHandoverModal';
 import { EnrollmentLinkModal, type EnrollmentHandover } from '@/components/EnrollmentLinkModal';
 import { BulkImportWizard } from '@/components/BulkImportWizard';
-import { getRoleLabel } from '@/shared/enums/role-labels';
+import { getRoleDescription, getRoleLabel } from '@/shared/enums/role-labels';
 import { hoTen, tachHoTen } from '@/lib/hoTen';
-import { thamSoDanhSachNguoiDung } from './thamSoDanhSachNguoiDung';
+import { thamSoDanhSachNguoiDung, USERS_PER_PAGE, USERS_PER_REQUEST } from './thamSoDanhSachNguoiDung';
 import {
   dungMaTran,
   danhSachGui,
@@ -45,7 +48,7 @@ import {
   type MaTranQuyen,
   type QuyenCap,
 } from './maTranQuyen';
-import { OTimKiemThe, DanhSachThe, useTheTimKiem } from '@/components/shared/ListPageShell';
+import { ListPageShell, OTimKiemThe, DanhSachThe, useListPageUrlState, useTheTimKiem } from '@/components/shared/ListPageShell';
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
 import { TIM_KIEM_NGUOI_DUNG } from '@/shared/tim-kiem/generated';
 
@@ -85,6 +88,7 @@ type User = {
   department: { id: string; name: string } | null;
   isActive: boolean;
   canDispatch?: boolean;
+  teams?: UserDetail['teams'];
   lastLoginAt: string | null;
   totpEnabled?: boolean;
   /** Mốc hết khoá. Có và còn ở tương lai = đang bị khoá vì đăng nhập sai nhiều lần. */
@@ -190,6 +194,17 @@ export default function UserManagementPage() {
   // Khoá theo GIÁ TRỊ: `tkGui` đổi tham chiếu mỗi lần URL đổi.
   const tkKey = JSON.stringify(timKiem.tkGui);
 
+  // The page lives in the address (`users_page`): it stays while somebody is edited, and a new search tag drops it.
+  const { getNumberParam, setParam } = useListPageUrlState('users');
+  const page = Math.max(1, getNumberParam('page', 1));
+  const goToPage = useCallback((n: number) => setParam('page', n > 1 ? String(n) : null), [setParam]);
+  /** Another filter is another list: start at its first page. */
+  const refilter = (change: () => void) => {
+    change();
+    goToPage(1);
+  };
+  const [exporting, setExporting] = useState(false);
+
   // --- User modal ---
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -219,6 +234,9 @@ export default function UserManagementPage() {
   // What a person may see and update of other units.
   const [dataAccessUser, setDataAccessUser] = useState<User | null>(null);
   const [dataAccessSaved, setDataAccessSaved] = useState('');
+  // Who holds access to other units: the mark beside a name. Asked again after each save.
+  const [holders, setHolders] = useState<ReadonlyMap<string, DataAccessHolder>>(new Map());
+  const [detailUser, setDetailUser] = useState<User | null>(null);
 
   // v0.25 bulk import wizard
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -241,25 +259,49 @@ export default function UserManagementPage() {
 
   // ─── Data loading ──────────────────────────────────────────────────────────
 
-  const loadUsers = useCallback(async () => {
-    setUsersLoading(true);    setLoadError("");
-    try {
-      const params = thamSoDanhSachNguoiDung({
-        tuKhoa: searchQuery,
-        vaiTro: filterRole,
-        trangThai: filterStatus,
-        theBat,
-        tk: JSON.parse(tkKey) as string[],
-      });
+  /** Some of the people the filters let through, and how many there are in all. */
+  const askUsers = useCallback(
+    async (limit: number, offset: number): Promise<{ people: User[]; total: number }> => {
+      const params = {
+        ...thamSoDanhSachNguoiDung({
+          tuKhoa: searchQuery,
+          vaiTro: filterRole,
+          trangThai: filterStatus,
+          theBat,
+          tk: JSON.parse(tkKey) as string[],
+        }),
+        limit,
+        offset,
+      };
       const res = await api.get('/admin/users', { params });
       // Normalize: merge firstName/lastName into fullName for display
-      const rawUsers: User[] = (res.data.data ?? []).map((u: User) => ({
+      const people: User[] = (res.data.data ?? []).map((u: User) => ({
         ...u,
         fullName: (u.fullName ?? hoTen(u)) || u.username,
       }));
-      setUsers(rawUsers);
-      setUsersTotal(res.data.total ?? 0);
+      return { people, total: res.data.total ?? 0 };
+    },
+    [searchQuery, filterRole, filterStatus, theBat, tkKey],
+  );
+
+  /** The newest request for the list: an older one that answers late is dropped. */
+  const usersRound = useRef(0);
+
+  const loadUsers = useCallback(async () => {
+    const round = ++usersRound.current;
+    setUsersLoading(true);    setLoadError("");
+    try {
+      const { people, total } = await askUsers(USERS_PER_PAGE, (page - 1) * USERS_PER_PAGE);
+      if (round !== usersRound.current) return;
+      // The last person of the last page was removed, or the address asks for a page that is not there.
+      if (people.length === 0 && total > 0 && page > 1) {
+        goToPage(Math.ceil(total / USERS_PER_PAGE));
+        return;
+      }
+      setUsers(people);
+      setUsersTotal(total);
     } catch (e) {
+      if (round !== usersRound.current) return;
       // "show empty table" nghĩa là màn hình bày một bảng rỗng — nhìn hệt cơ quan
       // chưa có tài khoản nào. Nói ra thay vì để người đọc tự suy.
       // Dọn luôn hàng cũ: giữ lại kết quả của truy vấn TRƯỚC trong khi báo lỗi cho truy vấn
@@ -268,9 +310,33 @@ export default function UserManagementPage() {
       setUsersTotal(0);
       setLoadError(extractApiError(e, "Không tải được danh sách người dùng.").messages.join(", "));
     } finally {
-      setUsersLoading(false);
+      if (round === usersRound.current) setUsersLoading(false);
     }
-  }, [searchQuery, filterRole, filterStatus, theBat, tkKey]);
+  }, [askUsers, page, goToPage]);
+
+  /** The file holds everybody the filters let through, not the page on screen. */
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const everybody: User[] = [];
+      for (;;) {
+        const { people, total } = await askUsers(USERS_PER_REQUEST, everybody.length);
+        everybody.push(...people);
+        if (people.length === 0 || everybody.length >= total) break;
+      }
+      const headers = ['STT', 'Username', 'Họ tên', 'Email', 'SĐT', 'Vai trò', 'Phòng ban', 'Trạng thái'];
+      const rows = everybody.map((u, i) => [
+        i + 1, u.username, u.fullName ?? u.username,
+        u.email, u.phone ?? '', getRoleLabel(u.role?.name), u.department?.name ?? '',
+        u.isActive ? 'Hoạt động' : 'Tạm khóa',
+      ]);
+      downloadCsv(rows, headers, `NguoiDung_${today()}.csv`);
+    } catch (e) {
+      alert(extractApiError(e, 'Không xuất được danh sách người dùng. Vui lòng thử lại.').message);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const loadRoles = useCallback(async () => {
     setRolesLoading(true);
@@ -326,6 +392,21 @@ export default function UserManagementPage() {
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    if (!canEditRow) return undefined;
+    let current = true;
+    dataAccessApi
+      .holders()
+      .then((list) => {
+        if (current && Array.isArray(list)) setHolders(new Map(list.map((h) => [h.userId, h])));
+      })
+      // Without the marks the list still says everything it said before; the dialog of a person gives the real answer.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [canEditRow, dataAccessSaved]);
 
   // Load roles on mount (needed for user creation form dropdown)
   useEffect(() => {
@@ -544,19 +625,13 @@ export default function UserManagementPage() {
           </h2>
           <div className="flex gap-2">
             <button
-              onClick={() => {
-                const headers = ['STT', 'Username', 'Họ tên', 'Email', 'SĐT', 'Vai trò', 'Phòng ban', 'Trạng thái'];
-                const rows = users.map((u, i) => [
-                  i + 1, u.username, u.fullName ?? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim(),
-                  u.email, (u as any).phone ?? '', getRoleLabel(u.role?.name), u.department?.name ?? '',
-                  u.isActive ? 'Hoạt động' : 'Tạm khóa',
-                ]);
-                downloadCsv(rows, headers, `NguoiDung_${new Date().toISOString().slice(0, 10)}.csv`);
-              }}
-              className="flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors text-sm"
+              onClick={() => void handleExport()}
+              disabled={exporting}
+              data-testid="btn-export-users"
+              className="flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors text-sm disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
-              Xuất Excel
+              {exporting ? 'Đang xuất...' : 'Xuất Excel'}
             </button>
             <button
               onClick={() => setShowBulkImport(true)}
@@ -627,14 +702,14 @@ export default function UserManagementPage() {
                     type="text"
                     placeholder="Tìm kiếm theo mã cán bộ, họ tên, email..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) => refilter(() => setSearchQuery(e.target.value))}
                     className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#003973] text-sm"
                   />
                 </div>
               )}
               <select
                 value={filterRole}
-                onChange={(e) => setFilterRole(e.target.value)}
+                onChange={(e) => refilter(() => setFilterRole(e.target.value))}
                 className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#003973] text-sm"
               >
                 <option value="all">Tất cả vai trò</option>
@@ -644,7 +719,7 @@ export default function UserManagementPage() {
               </select>
               <select
                 value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
+                onChange={(e) => refilter(() => setFilterStatus(e.target.value))}
                 className="px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#003973] text-sm"
               >
                 <option value="all">Tất cả trạng thái</option>
@@ -653,6 +728,12 @@ export default function UserManagementPage() {
               </select>
             </div>
           </div>
+
+          {!loadError && (
+            <p role="status" data-testid="users-total" className="px-6 pt-3 text-sm text-slate-600">
+              {usersLoading ? 'Đang tải...' : `${usersTotal.toLocaleString('vi-VN')} người dùng`}
+            </p>
+          )}
 
           {/* Table */}
           <div className="overflow-x-auto">
@@ -720,8 +801,13 @@ export default function UserManagementPage() {
                       >
                         <div className="flex items-center gap-2">
                           <button
+                            type="button"
+                            onClick={() => setDetailUser(user)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            data-testid={`btn-user-detail-${user.id}`}
                             className="p-1.5 hover:bg-slate-100 rounded transition-colors"
-                            title="Xem chi tiết"
+                            title={UD.open}
+                            aria-label={UD.open}
                           >
                             <Eye className="w-4 h-4 text-slate-600" />
                           </button>
@@ -804,6 +890,15 @@ export default function UserManagementPage() {
                       <td className="py-4 px-6">
                         <div className="font-medium text-slate-800">{user.fullName}</div>
                         <div className="text-xs text-slate-500">@{user.username}</div>
+                        {holders.has(user.id) && (
+                          <div
+                            data-testid={`data-access-held-${user.id}`}
+                            className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800"
+                          >
+                            <Building2 className="h-3 w-3" aria-hidden="true" />
+                            {DA.held(holders.get(user.id)!.view, holders.get(user.id)!.update)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-4 px-6">
                         <div className="text-sm text-slate-600">{user.email}</div>
@@ -811,7 +906,7 @@ export default function UserManagementPage() {
                       </td>
                       <td className="py-4 px-6">
                         {user.role ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
                             <Shield className="w-3 h-3" />
                             {getRoleLabel(user.role.name)}
                           </span>
@@ -821,12 +916,12 @@ export default function UserManagementPage() {
                       </td>
                       <td className="py-4 px-6">
                         {user.isActive ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
                             <CheckCircle2 className="w-3 h-3" />
                             Hoạt động
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 bg-slate-100 text-slate-700 rounded text-xs font-medium">
                             <XCircle className="w-3 h-3" />
                             Tạm khóa
                           </span>
@@ -851,6 +946,14 @@ export default function UserManagementPage() {
               </tbody>
             </table>
           </div>
+          <ListPageShell className="">
+            <ListPageShell.Pagination
+              page={page}
+              totalPages={Math.max(1, Math.ceil(usersTotal / USERS_PER_PAGE))}
+              totalCount={usersTotal}
+              onPageChange={goToPage}
+            />
+          </ListPageShell>
         </div>
       )}
 
@@ -891,7 +994,7 @@ export default function UserManagementPage() {
                           {role._count?.users ?? 0} người
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600">{role.description}</p>
+                      <p className="text-xs text-slate-600">{getRoleDescription(role)}</p>
                     </button>
                   ))}
                 </div>
@@ -1196,6 +1299,14 @@ export default function UserManagementPage() {
           userName={dataAccessUser.fullName ?? dataAccessUser.username}
           onClose={() => setDataAccessUser(null)}
           onSaved={setDataAccessSaved}
+        />
+      )}
+      {detailUser && (
+        <UserDetailDialog
+          user={detailUser}
+          locked={dangBiKhoa(detailUser)}
+          access={holders.get(detailUser.id)}
+          onClose={() => setDetailUser(null)}
         />
       )}
       {/* Fixed: the row the dialog was opened from may be far down the page. */}

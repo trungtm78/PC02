@@ -13,6 +13,7 @@ import {
   X,
   AlertTriangle,
 } from 'lucide-react';
+import { khopKhongDau } from '@/lib/bo-dau';
 import {
   useMenuSections,
   type ResolvedMenuItem,
@@ -190,7 +191,7 @@ export function AppSidebar({ onClose, isMobileOpen = false }: AppSidebarProps = 
     const searchInItems = (items: MenuItem[], sectionLabel: string, parentPath = '') => {
       items.forEach((item) => {
         const fullLabel = parentPath ? `${parentPath} > ${item.label}` : item.label;
-        if (item.label.toLowerCase().includes(searchQuery.toLowerCase())) {
+        if (khopKhongDau(item.label, searchQuery)) {
           results.push({ item, path: fullLabel, section: sectionLabel });
         }
         if (item.children) {
@@ -446,6 +447,12 @@ export function AppSidebar({ onClose, isMobileOpen = false }: AppSidebarProps = 
             );
           })}
         </div>
+      )}
+
+      {searchResults && searchResults.length === 0 && !isCompact && (
+        <p role="status" className="flex-1 px-4 py-3 text-sm text-white/70">
+          Không có mục nào tên như "{searchQuery.trim()}"
+        </p>
       )}
 
       {/* Favorites */}

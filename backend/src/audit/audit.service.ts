@@ -52,6 +52,31 @@ const LIMIT_DEFAULT = 20;
 /** `search` cũ → thẻ "tất cả các cột". */
 const THAM_SO_CU_NHAT_KY = { search: KHOA_TAT_CA } as const;
 
+const NAMES_PER_QUERY = 5000;
+
+/** What an id looks like: one word of letters, digits, `-` and `_`. Texts, numbers and dates of a row are not looked up. */
+const ID_SHAPE = /^(?=.*[a-z])[A-Za-z0-9_-]{4,64}$/;
+
+/** Every string anywhere in a value that could be an id. */
+function idsIn(value: unknown, found = new Set<string>()): Set<string> {
+  if (typeof value === 'string') {
+    if (ID_SHAPE.test(value)) found.add(value);
+  } else if (Array.isArray(value)) {
+    for (const v of value) idsIn(v, found);
+  } else if (value && typeof value === 'object') {
+    for (const v of Object.values(value)) idsIn(v, found);
+  }
+  return found;
+}
+
+/** A person the way every screen writes one: family name first, the user name when there is no name. */
+export const personName = (p: {
+  firstName: string | null;
+  lastName: string | null;
+  username: string;
+}): string =>
+  [p.lastName, p.firstName].filter(Boolean).join(' ').trim() || p.username;
+
 @Injectable()
 export class AuditService {
   private boTimKiem?: BoTimKiem;
@@ -89,6 +114,7 @@ export class AuditService {
       ? sanitizeMetadataRecursive(input.metadata)
       : null;
     // Use $executeRaw to bypass Prisma's strict relation typing for userId
+    // The column has no time zone and is read as UTC: a bare NOW() would store the server's wall clock.
     await client.$executeRaw`
       INSERT INTO "audit_logs" (id, "userId", action, subject, "subjectId", metadata, "ipAddress", "userAgent", "createdAt")
       VALUES (
@@ -100,7 +126,7 @@ export class AuditService {
         ${safeMetadata ? JSON.stringify(safeMetadata) : null}::jsonb,
         ${input.ipAddress ?? null},
         ${input.userAgent ?? null},
-        NOW()
+        NOW() AT TIME ZONE 'UTC'
       )
     `;
   }
@@ -181,7 +207,7 @@ export class AuditService {
           ${input.action},
           'STARTED'::"BulkOperationStatus",
           ${input.idempotencyKey ?? null},
-          NOW()
+          NOW() AT TIME ZONE 'UTC'
         )
       `;
       return { bulkOperationId: id };
@@ -242,7 +268,7 @@ export class AuditService {
         ${input.ipAddress ?? null},
         ${input.userAgent ?? null},
         ${input.bulkOperationId},
-        NOW()
+        NOW() AT TIME ZONE 'UTC'
       )
     `;
   }
@@ -271,7 +297,7 @@ export class AuditService {
           "succeededCount" = ${counts.succeeded},
           "skippedCount" = ${counts.skipped},
           "failedCount" = ${counts.failed},
-          "completedAt" = NOW()
+          "completedAt" = NOW() AT TIME ZONE 'UTC'
       WHERE id = ${bulkOperationId}
     `;
   }
@@ -326,7 +352,8 @@ export class AuditService {
           },
         },
         // v0.29: bug fix — DESC để newest first (audit log convention)
-        orderBy: { createdAt: 'desc' },
+        // The id settles rows of one instant, so that no row falls between two pages.
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit,
         skip: offset,
       }),
@@ -360,7 +387,55 @@ export class AuditService {
       };
     });
 
-    return { data, total, limit, offset };
+    return { data: await this.withNames(data), total, limit, offset };
+  }
+
+  /**
+   * Puts names beside the ids of people and units: `subjectName` when the row is about one, and `names` for those its
+   * details mention. The log is read by administrators; a machine code tells them nothing.
+   */
+  private async withNames<
+    T extends {
+      subjectId: string | null;
+      metadata: unknown;
+      changedFields: ChangedField[];
+    },
+  >(
+    rows: readonly T[],
+  ): Promise<
+    (T & { subjectName: string | null; names: Record<string, string> })[]
+  > {
+    const mentioned = rows.map((row) =>
+      idsIn([row.subjectId, row.metadata, row.changedFields]),
+    );
+    const ids = [...new Set(mentioned.flatMap((found) => [...found]))];
+    const names = new Map<string, string>();
+    // An export carries 10,000 rows: more ids than one statement takes.
+    for (let at = 0; at < ids.length; at += NAMES_PER_QUERY) {
+      const id = { in: ids.slice(at, at + NAMES_PER_QUERY) };
+      const [people, teams] = await Promise.all([
+        this.prisma.user.findMany({
+          where: { id },
+          select: { id: true, firstName: true, lastName: true, username: true },
+        }),
+        this.prisma.team.findMany({
+          where: { id },
+          select: { id: true, name: true },
+        }),
+      ]);
+      for (const p of people) names.set(p.id, personName(p));
+      for (const t of teams) names.set(t.id, t.name);
+    }
+    return rows.map((row, i) => ({
+      ...row,
+      subjectName: (row.subjectId && names.get(row.subjectId)) || null,
+      names: Object.fromEntries(
+        [...mentioned[i]].flatMap((id) => {
+          const name = names.get(id);
+          return name ? [[id, name] as const] : [];
+        }),
+      ),
+    }));
   }
 
   /**
@@ -385,7 +460,7 @@ export class AuditService {
         (meta.after as Record<string, unknown>) ?? null,
       );
     }
-    return { ...row, changedFields };
+    return (await this.withNames([{ ...row, changedFields }]))[0];
   }
 
   /**

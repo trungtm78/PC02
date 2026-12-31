@@ -182,6 +182,18 @@ run('linking petitions to their processing unit', () => {
 
   describe('once the units carry the template', () => {
     beforeAll(async () => {
+      // The units enter ward requests as well (31/12/2026): that part of the template is no reason to refuse.
+      if (ownTemplate) {
+        const ward = { action: 'edit', subject: 'WardAssignment' };
+        const { id: permissionId } = await scratch.db.permission.upsert({
+          where: { action_subject: ward },
+          create: ward,
+          update: {},
+        });
+        await scratch.db.permissionTemplateEntry.create({
+          data: { templateId, permissionId, reach: 'OWN' },
+        });
+      }
       for (const u of PROCESSING_UNITS) {
         if (
           await scratch.db.teamPermissionConfig.findUnique({
@@ -198,6 +210,85 @@ run('linking petitions to their processing unit', () => {
         });
         madeConfigs.push(u.teamId);
       }
+    });
+
+    describe('and one of them may do more with petitions than report results', () => {
+      const grant = (action: string) =>
+        scratch.db.permission.upsert({
+          where: { action_subject: { action, subject: 'Petition' } },
+          create: { action, subject: 'Petition' },
+          update: {},
+        });
+      const refusal = async () => {
+        const { changed } = await dryRun();
+        const result = await realRun(changed);
+        expect(result.batchId).toBeNull();
+        return result.refused;
+      };
+
+      it('by an exception of the unit for its leader', async () => {
+        const { id: permissionId } = await grant('delete');
+        const row = await scratch.db.teamPermissionOverride.create({
+          data: {
+            teamId: unit('tct5'),
+            permissionId,
+            audience: 'LEADER',
+            effect: 'GRANT',
+            reach: 'TEAM_OWN',
+            reason: tag,
+          },
+        });
+        const refused = await refusal();
+        await scratch.db.teamPermissionOverride.delete({
+          where: { id: row.id },
+        });
+        expect(refused).toMatch(
+          /Tổ công tác Số 5: trưởng đơn vị .*delete:Petition/i,
+        );
+        expect(refused).not.toContain('thành viên');
+      });
+
+      it('by the content of the template a unit carries', async () => {
+        const { id: permissionId } = await grant('edit');
+        const key = { templateId_permissionId: { templateId, permissionId } };
+        const before = await scratch.db.permissionTemplateEntry.findUnique({
+          where: key,
+        });
+        await scratch.db.permissionTemplateEntry.upsert({
+          where: key,
+          create: { templateId, permissionId, reach: 'TEAM_OWN' },
+          update: { reach: 'TEAM_OWN' },
+        });
+        const refused = await refusal();
+        if (before)
+          await scratch.db.permissionTemplateEntry.update({
+            where: key,
+            data: { reach: before.reach },
+          });
+        else await scratch.db.permissionTemplateEntry.delete({ where: key });
+        expect(refused).toMatch(/Đội 4: thành viên .*edit:Petition/);
+      });
+
+      it('by the exception of one person, who is counted and not named', async () => {
+        const { id: permissionId } = await grant('edit');
+        const row = await scratch.db.userPermissionOverride.create({
+          data: {
+            userId: officerId,
+            permissionId,
+            effect: 'GRANT',
+            reach: 'TEAM_OWN',
+            reason: tag,
+          },
+        });
+        const refused = await refusal();
+        await scratch.db.userPermissionOverride.delete({
+          where: { id: row.id },
+        });
+        expect(refused).toMatch(
+          /Đội 4: quyền riêng của 1 người .*edit:Petition/,
+        );
+        expect(refused).not.toContain(tag);
+      });
     });
 
     it('refuses a number that is not the one of the dry run', async () => {

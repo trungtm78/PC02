@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import DashboardPage from '../DashboardPage';
 import { authStore } from '@/stores/auth.store';
 import { api } from '@/lib/api';
@@ -23,7 +24,8 @@ vi.mock('@/lib/api', () => ({
             data: {
               totalCases: 1258,
               newCases: 42,
-              overdueCases: 18,
+              overdueCases: 0,
+              overdueRecords: 433,
               processedCases: 1198,
               totalIncidents: 0,
               totalPetitions: 0,
@@ -71,41 +73,43 @@ describe('DashboardPage', () => {
   });
 
   it('should render dashboard with welcome message', () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     
     expect(screen.getByText('Tổng quan')).toBeInTheDocument();
     expect(screen.getByText('Chào mừng trở lại! Dưới đây là thống kê hồ sơ vụ án.')).toBeInTheDocument();
   });
 
   it('asks for the decisions that wait for the person, for the card of the first screen (QR-16)', async () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/cases/governance/pending-reviews'));
   });
 
   it('should render stat card labels after loading', async () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     
     await waitFor(() => {
-      expect(screen.getByText('Tổng hồ sơ')).toBeInTheDocument();
-      expect(screen.getByText('Hồ sơ mới')).toBeInTheDocument();
-      expect(screen.getByText('Quá hạn')).toBeInTheDocument();
-      expect(screen.getByText('Đã xử lý')).toBeInTheDocument();
+      expect(screen.getByText('Tổng vụ án')).toBeInTheDocument();
+      expect(screen.getByText('Vụ án mới trong tháng')).toBeInTheDocument();
+      expect(screen.getByText('Hồ sơ quá hạn')).toBeInTheDocument();
+      expect(screen.getByText('Vụ án đã xử lý')).toBeInTheDocument();
     });
   });
 
   it('should display stat values from API', async () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     
     await waitFor(() => {
       expect(screen.getByTestId('stat-total-cases-value')).toHaveTextContent('1.258');
       expect(screen.getByTestId('stat-new-cases-value')).toHaveTextContent('42');
-      expect(screen.getByTestId('stat-overdue-cases-value')).toHaveTextContent('18');
+      // BH-41: the three kinds of record, and the card opens the list the number counts.
+      expect(screen.getByTestId('stat-overdue-records-value')).toHaveTextContent('433');
+      expect(screen.getByTestId('stat-overdue-records').closest('a')).toHaveAttribute('href', '/settings/overdue-records');
       expect(screen.getByTestId('stat-processed-cases-value')).toHaveTextContent('1.198');
     });
   });
 
   it('should render chart containers', async () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     
     await waitFor(() => {
       expect(screen.getByTestId('chart-trends')).toBeInTheDocument();
@@ -114,14 +118,14 @@ describe('DashboardPage', () => {
   });
 
   it('should display user info in header', () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     
     expect(screen.getByText('test@pc02.gov.vn')).toBeInTheDocument();
     expect(screen.getByText('investigator')).toBeInTheDocument();
   });
 
   it('should handle refresh button click', async () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     
     const refreshButton = screen.getByTestId('refresh-btn');
     expect(refreshButton).toBeInTheDocument();
@@ -140,7 +144,7 @@ describe('DashboardPage', () => {
   });
 
   it('should render chart section headings', async () => {
-    render(<DashboardPage />);
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText('Xu hướng theo tháng')).toBeInTheDocument();

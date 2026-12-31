@@ -41,3 +41,16 @@ export class UserDataAccessController {
     });
   }
 }
+
+/** Who holds such access, for the list of people. Asks for the same permission as the setting itself. */
+@Controller('admin/data-access-holders')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequirePermissions({ action: 'write', subject: 'User' })
+export class DataAccessHoldersController {
+  constructor(private readonly dataAccess: UserDataAccessService) {}
+
+  @Get()
+  list() {
+    return this.dataAccess.holders();
+  }
+}

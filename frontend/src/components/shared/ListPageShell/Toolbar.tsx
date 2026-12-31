@@ -80,8 +80,8 @@ export function Toolbar({
       className={cardStyle ? TOOLBAR_CARD : TOOLBAR_STRIP}
     >
       {/* Row 1: Action buttons — Filter left, Reset right (matches KN VKS pattern) */}
-      {hasRow1 && <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      {hasRow1 && <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {hasAdvancedFilters && (
             <button
               type="button"

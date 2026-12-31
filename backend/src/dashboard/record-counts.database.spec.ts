@@ -1,0 +1,241 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { CalendarController } from '../calendar/calendar.controller';
+import { CalendarService } from '../calendar/calendar.service';
+import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
+import { CaseGovernanceService } from '../cases/governance/case-governance.service';
+import { ensurePermissions, type EnsuredPermissions } from '../common/testing/scratch-database';
+import { DelegationsController } from '../delegations/delegations.controller';
+import { DelegationsService } from '../delegations/delegations.service';
+import {
+  PetitionUnitsFixture,
+  type Who,
+} from '../petitions/testing/petition-units.fixture';
+import { ProposalsController } from '../proposals/proposals.controller';
+import { ProposalsService } from '../proposals/proposals.service';
+import { CaseGraphAccessInterceptor } from '../reports/graph-access/case-graph-access.interceptor';
+import {
+  CaseGraphAccessService,
+  GRAPH_PRISMA,
+} from '../reports/graph-access/case-graph-access.service';
+import { ReportsExportService } from '../reports/reports-export.service';
+import { ReportsController } from '../reports/reports.controller';
+import { ReportsService } from '../reports/reports.service';
+import { SettingsService } from '../settings/settings.service';
+import { DashboardController } from './dashboard.controller';
+import { DashboardService } from './dashboard.service';
+
+/**
+ * One number for one thing, over HTTP on a REAL PostgreSQL with permissions by team enforced: the badge of the menu and
+ * the total of its list (BH-20), the overdue figure of the dashboard and the rows of the overdue screen (BH-41), the
+ * day of a deadline on that screen and on the calendar (BH-18); and the two screens that answered 403 to everybody
+ * (BH-44).
+ */
+const url = process.env.DYN_REPORTS_DATABASE_URL;
+const run = url ? describe : describe.skip;
+
+if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
+  it('the database gate has a database to run against', () => {
+    expect(url).toBeTruthy();
+  });
+}
+
+const DAY = 86_400_000;
+/** 00:00 UTC of the civil day in Vietnam `offset` days from today: how a deadline is stored. */
+const vietnamDay = (offset: number) =>
+  new Date(
+    (Math.floor((Date.now() + 7 * 3_600_000) / DAY) + offset) * DAY,
+  );
+
+run('the same number and the same day on every screen, on PostgreSQL', () => {
+  jest.setTimeout(120_000);
+  const f = new PetitionUnitsFixture();
+  let app: INestApplication<App>;
+  let extra: EnsuredPermissions;
+  const mine = { late: '', today: '', vietnamMidnight: '' };
+
+  beforeAll(async () => {
+    await f.open(url!);
+    extra = await ensurePermissions(f.scratch, ['read:Calendar']);
+    await f.db.rolePermission.createMany({
+      data: [f.role.admin].map((roleId) => ({
+        roleId,
+        permissionId: extra.ids['read:Calendar'],
+      })),
+      skipDuplicates: true,
+    });
+    const db = f.db as never;
+    const childAccess = new CaseChildAccessService(
+      db,
+      new CaseGovernanceService(db),
+    );
+    app = await f.http(
+      [
+        DashboardController,
+        ReportsController,
+        CalendarController,
+        DelegationsController,
+        ProposalsController,
+      ],
+      [
+        DashboardService,
+        ReportsService,
+        CaseGraphAccessService,
+        CaseGraphAccessInterceptor,
+        {
+          provide: GRAPH_PRISMA,
+          useFactory: (access: CaseGraphAccessService) => access.wrap(),
+          inject: [CaseGraphAccessService],
+        },
+        { provide: ReportsExportService, useValue: {} },
+        { provide: SettingsService, useValue: new SettingsService(db, f.audit) },
+        {
+          provide: CalendarService,
+          useFactory: (graph: never) =>
+            new CalendarService(graph, { expandOccurrences: () => [] } as never),
+          inject: [GRAPH_PRISMA],
+        },
+        {
+          provide: DelegationsService,
+          useValue: new DelegationsService(
+            db,
+            f.audit,
+            childAccess,
+            {} as never,
+            {} as never,
+          ),
+        },
+        {
+          provide: ProposalsService,
+          useValue: new ProposalsService(db, f.audit, childAccess, {} as never),
+        },
+      ],
+    );
+    // Dated today, so that the default period of the lists (whatever it is here) holds them; received long before.
+    const petition = (data: Record<string, unknown>) =>
+      f.petition({ ngayDeXuat: vietnamDay(0), ...data });
+    mine.late = await petition({ deadline: vietnamDay(-1) });
+    mine.today = await petition({ deadline: vietnamDay(0) });
+    mine.vietnamMidnight = await petition({
+      deadline: new Date(vietnamDay(-3).getTime() - 7 * 3_600_000),
+    });
+    // Finished and suspended petitions: in the list and in the badge, never overdue.
+    for (const status of [
+      'DA_GIAI_QUYET',
+      'DA_LUU_DON',
+      'DA_CHUYEN_DON_VI',
+      'TAM_DINH_CHI',
+    ])
+      await petition({ status, deadline: vietnamDay(-10) });
+  });
+  afterAll(async () => {
+    const users = { in: Object.values(f.user) };
+    await f.db.delegation.deleteMany({ where: { createdById: users } });
+    await f.db.proposal.deleteMany({ where: { createdById: users } });
+    await f.close();
+  });
+
+  const get = async (path: string, who: Who) => {
+    const answer = await request(app.getHttpServer())
+      .get(path)
+      .set('x-user', who);
+    expect([path, who, answer.status, answer.status === 200 ? '' : answer.body]).toEqual([path, who, 200, '']);
+    return answer.body as {
+      data: never;
+      total: number;
+    };
+  };
+  interface Overdue {
+    id: string;
+    daysOverdue: number;
+    dueDate: string;
+  }
+
+  it.each<Who>(['desk', 'admin'])(
+    'BH-20: the badge of petitions is the total of the list of %s',
+    async (who) => {
+      const badge = (await get('/dashboard/badge-counts', who)).data as {
+        petitions: number;
+      };
+      const list = await f.petitions.getList({}, await f.scopeOf(who));
+      expect(badge.petitions).toBe(list.total);
+      if (who === 'desk') expect(list.total).toBe(7);
+    },
+  );
+
+  it.each<Who>(['desk', 'admin'])(
+    'BH-41: the overdue figure of the dashboard and of the menu is the rows of the screen, for %s',
+    async (who) => {
+      const screen = await get('/reports/overdue', who);
+      const stats = (await get('/dashboard/stats', who)).data as {
+        overdueRecords: number;
+      };
+      const badge = (await get('/dashboard/badge-counts', who)).data as {
+        overdueRecords: number;
+      };
+      expect([stats.overdueRecords, badge.overdueRecords]).toEqual([
+        screen.total,
+        screen.total,
+      ]);
+      if (who === 'desk') expect(screen.total).toBe(2);
+    },
+  );
+
+  it('BH-18: late from the day after, by whole days, and on the same day in the calendar and in the filter of the list', async () => {
+    const rows = (await get('/reports/overdue', 'desk')).data as Overdue[];
+    expect(
+      Object.fromEntries(rows.map((row) => [row.id, row.daysOverdue])),
+    ).toEqual({ [mine.late]: 1, [mine.vietnamMidnight]: 3 });
+
+    const filtered = await f.petitions.getList(
+      { overdue: true },
+      await f.scopeOf('desk'),
+    );
+    const ids = filtered.data.map((row: { id: string }) => row.id);
+    expect(ids).toEqual(expect.arrayContaining([mine.late, mine.vietnamMidnight]));
+    expect(ids).not.toContain(mine.today);
+
+    const day = vietnamDay(-3).toISOString().slice(0, 10);
+    const [year, month] = day.split('-').map(Number);
+    const events = (
+      await get(`/calendar/events?year=${year}&month=${month}`, 'admin')
+    ).data as { petitionId?: string; date: string }[];
+    expect(
+      events.find((event) => event.petitionId === mine.vietnamMidnight)?.date,
+    ).toBe(day);
+  });
+
+  it('BH-44: the lists and the cards of delegations and proposals answer, each within the reach of the reader', async () => {
+    for (const who of ['desk', 't7'] as const) {
+      await f.db.delegation.create({
+        data: {
+          delegationNumber: `${f.tag}-${who}`,
+          delegationDate: vietnamDay(0),
+          receivingUnit: 'Unit',
+          content: 'Content',
+          createdById: f.user[who],
+        },
+      });
+      await f.db.proposal.create({
+        data: {
+          proposalNumber: `${f.tag}-${who}`,
+          content: 'Content',
+          unit: 'Unit',
+          createdById: f.user[who],
+        } as never,
+      });
+    }
+    for (const path of ['/delegations', '/proposals']) {
+      for (const who of ['admin', 'desk'] as const) {
+        const list = await get(path, who);
+        const stats = await get(`${path}/stats`, who);
+        expect(stats.total).toBe(list.total);
+        expect(stats.total).toBeGreaterThanOrEqual(1);
+      }
+      expect((await get(`${path}/stats`, 'desk')).total).toBeLessThan(
+        (await get(`${path}/stats`, 'admin')).total,
+      );
+    }
+  });
+});

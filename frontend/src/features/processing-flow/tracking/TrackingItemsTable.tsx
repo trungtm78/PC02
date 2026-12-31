@@ -4,6 +4,7 @@
  * A record opens on the assignment tab by the link on its code (`rowHref`): never by a bare row click, which every list
  * screen takes from the hook `useBamDong`.
  */
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { Link } from 'react-router-dom';
 import { ListPageShell, type ColumnDef } from '@/components/shared/ListPageShell';
 import { A11Y_FOCUS_RING } from '@/constants/styles';
@@ -37,7 +38,7 @@ const COLUMNS: ColumnDef<TrackingItemDto>[] = [
     header: T.columns.record,
     width: '15rem',
     render: (item) => {
-      const code = item.recordCode ?? T.noCode;
+      const code = formatHoSoCode(item.recordCode) || T.noCode;
       return (
         <div className="min-w-0">
           <Link

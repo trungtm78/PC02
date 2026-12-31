@@ -20,6 +20,7 @@ import {
   type SubjectInput,
   type SubjectRow,
 } from './ward-assignment.rules';
+import { vnDay } from './ward-review.rules';
 
 /** Who acts. */
 export interface Actor {
@@ -65,6 +66,12 @@ function dayOf(value: string | null | undefined): Date | null {
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== v) {
     throw new BadRequestException(wardBody(WARD_ERROR.DATE_INVALID, { field: 'discoveredOn' }));
   }
+  return notAfterToday(day);
+}
+
+/** The crime was discovered on a day that has come (the Viet Nam calendar). */
+function notAfterToday(day: Date | null): Date | null {
+  if (day && day.getTime() > vnDay(new Date()).getTime()) throw new BadRequestException(wardBody(WARD_ERROR.DISCOVERED_IN_FUTURE, { field: 'discoveredOn' }));
   return day;
 }
 
@@ -185,6 +192,8 @@ export class WardAssignmentCommandService {
       // What the draft names may have changed since it was saved: checked again, the investigator's row locked so that
       // stopping them waits for this submission or this submission sees them stopped.
       await this.checkedReferences(tx, row.assignedTeamId, row, row.id);
+      // A draft saved before the day was checked may still carry one that has not come.
+      notAfterToday(row.discoveredOn);
 
       const code = row.code ?? (await this.numbers.commitWithTx(WARD_ASSIGNMENT_NUMBER_SERIES, { userId: actor.id }, tx, { documentId: row.id })).number;
       const rounds = await tx.wardAssignmentRound.findMany({ where: { assignmentId: row.id }, select: { sequence: true, submissionNo: true, status: true, submittedAt: true } });

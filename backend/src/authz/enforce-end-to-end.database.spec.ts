@@ -190,8 +190,13 @@ run('permissions by team enforced, end to end on PostgreSQL', () => {
       ).id;
     }
     // T (configured) with T1 under it; U has nothing configured anywhere up its line.
+    const root = await db.team.create({
+      data: { code: `${tag}-root`, name: `${tag} root` },
+    });
     id.T = (
-      await db.team.create({ data: { code: `${tag}-T`, name: `${tag} Tổ T` } })
+      await db.team.create({
+        data: { code: `${tag}-T`, name: `${tag} Tổ T`, parentId: root.id },
+      })
     ).id;
     id.T1 = (
       await db.team.create({
@@ -199,7 +204,9 @@ run('permissions by team enforced, end to end on PostgreSQL', () => {
       })
     ).id;
     id.U = (
-      await db.team.create({ data: { code: `${tag}-U`, name: `${tag} Tổ U` } })
+      await db.team.create({
+        data: { code: `${tag}-U`, name: `${tag} Tổ U`, parentId: root.id },
+      })
     ).id;
     await db.userTeam.createMany({
       data: [
@@ -707,7 +714,15 @@ run(
                   'none-by-stranger',
                 ];
         case 'ALL':
-          return gridOf(subject).map((r) => r.label);
+          // A petition no unit holds stays with its author (SPEC BR-04): ALL does not open it.
+          return gridOf(subject)
+            .map((r) => r.label)
+            .filter(
+              (label) =>
+                subject !== 'Petition' ||
+                !label.startsWith('none-') ||
+                label === `none-by-${holder}`,
+            );
       }
     }
 
@@ -716,9 +731,19 @@ run(
       reach: Reach,
       holder: string,
       subject: Subject,
+      roots: readonly string[],
     ): Record<string, unknown>[] | null {
       const owner = OWNER_COLUMN[subject];
-      if (subject === 'Petition' && reach !== 'ALL') {
+      if (subject === 'Petition' && reach === 'ALL') {
+        const aUnit = { not: null, notIn: [...roots] };
+        return [
+          { enteredById: id[holder] },
+          { assignedTeamId: aUnit },
+          { processingTeamId: aUnit },
+          { createdTeamId: { in: [id.T] } },
+        ];
+      }
+      if (subject === 'Petition') {
         const mine = reach === 'TEAM' ? [] : [{ enteredById: id[holder] }];
         if (reach === 'OWN') return mine;
         const teams = reach === 'TEAM_TREE' ? [id.T, id.T1] : [id.T];
@@ -903,8 +928,15 @@ run(
         ).id;
       }
       // T has T1 under it; U is another team.
+      id.root = (
+        await db.team.create({
+          data: { code: `${tag}-root`, name: `${tag} root` },
+        })
+      ).id;
       id.T = (
-        await db.team.create({ data: { code: `${tag}-T`, name: `${tag} T` } })
+        await db.team.create({
+          data: { code: `${tag}-T`, name: `${tag} T`, parentId: id.root },
+        })
       ).id;
       id.T1 = (
         await db.team.create({
@@ -912,7 +944,9 @@ run(
         })
       ).id;
       id.U = (
-        await db.team.create({ data: { code: `${tag}-U`, name: `${tag} U` } })
+        await db.team.create({
+          data: { code: `${tag}-U`, name: `${tag} U`, parentId: id.root },
+        })
       ).id;
       await db.userTeam.createMany({
         data: [...HOLDERS, 'mate']
@@ -1041,7 +1075,11 @@ run(
       async (reach, subject, op) => {
         const holder = HOLDER[reach];
         const scope = await scopeOf(holder);
-        const conditions = expectedConditions(reach, holder, subject);
+        // The database is shared: other suites have root teams of their own.
+        const roots = scope!.precise!.subjects.Petition.read.rootTeamIds ?? [];
+        expect(roots).toContain(id.root);
+        expect(roots).not.toContain(id.T);
+        const conditions = expectedConditions(reach, holder, subject, roots);
 
         expect(canonical(scopeConditions(scope, op, subject))).toEqual(
           canonical(conditions),

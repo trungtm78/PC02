@@ -1,3 +1,4 @@
+import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { Eye, Pencil, Printer, Trash2 } from 'lucide-react';
 import {
   createRowActionRegistry,
@@ -83,7 +84,7 @@ const actions: RowAction<ComprehensiveRowForActions>[] = [
       ctx.deleteModal.open({
         resourceType: RESOURCE_BY_TYPE[row.recordType],
         recordId: row.id,
-        recordLabel: row.caseNumber ?? row.name,
+        recordLabel: formatHoSoCode(row.caseNumber) || row.name,
       }),
     testid: 'btn-delete',
   },

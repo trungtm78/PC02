@@ -10,6 +10,7 @@
  * Permission gating: frontend resource 'lawyers' action 'delete' translates to
  * backend rights check at /lawyers/bulk-delete route.
  */
+import { today } from '@/lib/dates';
 import { api } from '@/lib/api';
 import { resolveFilename } from '@/features/document-templates/export.api';
 import type { BulkAdapter, BulkAction, BulkResult } from '../types';
@@ -45,7 +46,7 @@ const exportAction: BulkAction<LawyerRow> = {
     link.href = url;
     link.download = resolveFilename(
       response.headers as Record<string, unknown>,
-      `LuatSu_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      `LuatSu_${today()}.xlsx`,
     );
     document.body.appendChild(link);
     link.click();

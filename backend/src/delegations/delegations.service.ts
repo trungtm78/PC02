@@ -161,7 +161,12 @@ export class DelegationsService {
     const tk = (
       Array.isArray(query.tk) ? query.tk : query.tk ? [query.tk] : []
     ).filter((t) => !t.startsWith(`${KHOA_TRANG_THAI}~`));
-    const where = await this.dungWhere({ ...query, tk }, dataScope);
+    const where = await this.dungWhere(
+      { ...query, tk },
+      dataScope,
+      actorId,
+      db,
+    );
     const nhom = await db.delegation.groupBy({
       by: ['status'],
       where,

@@ -268,10 +268,8 @@ describe('IncidentsService — màn Vụ việc phường/xã', () => {
           'Nguyễn Văn A',
           'Phường 1',
           'Trần Bình',
-          // Same formatting call as the old ward file (output depends on the runtime ICU data).
-          new Date('2026-09-01T00:00:00Z').toLocaleDateString('vi-VN', {
-            timeZone: 'Asia/Ho_Chi_Minh',
-          }),
+          // Two digits, as the screens print a day (BH-51); the old ward file printed 1/9/2026.
+          '01/09/2026',
           INCIDENT_STATUS_LABEL[IncidentStatus.TIEP_NHAN],
         ]);
       } finally {

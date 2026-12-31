@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Archive, CheckCircle, ClipboardList, Eye, FileEdit, Inbox, Pencil, Plus, Printer, Trash2, Undo2, Layers, X } from 'lucide-react';
 import {
   ListPageShell,
@@ -54,6 +54,7 @@ import { WardStatusBadge } from '@/features/ward-assignments/components/WardStat
 import { explainWardError } from '@/features/ward-assignments/errors';
 import { displayStatus } from '@/features/ward-assignments/formModel';
 import { wardListFilters, type WardFilterValue } from '@/features/ward-assignments/list-filters';
+import { rememberWardList } from '@/features/ward-assignments/listAddress';
 import { WARD_PATHS } from '@/features/ward-assignments/menu';
 import { useWardViewer } from '@/features/ward-assignments/useWardChoices';
 import { WARD_STATUSES, type WardAssignmentRow, type WardListQuery, type WardStatus } from '@/features/ward-assignments/types';
@@ -142,6 +143,7 @@ const NO_MODAL = { open: () => undefined };
 
 export default function WardAssignmentListPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const url = useListPageUrlState('hspc');
@@ -158,7 +160,13 @@ export default function WardAssignmentListPage() {
   const canOpenToEdit = (row: WardAssignmentRow) => (mayEdit && !!row.can?.edit) || (mayReview && !!row.can?.issueSlip);
   const [slipOf, setSlipOf] = useState<WardAssignmentRow | null>(null);
   const [deleting, setDeleting] = useState<WardAssignmentRow | null>(null);
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(() => (location.state as { notice?: { kind: 'ok' | 'error'; text: string } } | null)?.notice ?? null);
+  // What the form just did (saved, submitted, deleted) is said once: a reload or a step back must not say it again.
+  useEffect(() => {
+    if ((location.state as { notice?: unknown } | null)?.notice) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
+  // The form goes back to the list as it is now: the card, the tags, the filters and the page.
+  useEffect(() => rememberWardList(location.search), [location.search]);
 
   // A number of the statistics page opens the list with its status: that is the card shown, unless one is chosen.
   const cardParam = url.getParam('the') ?? params.get('status') ?? '';
@@ -436,6 +444,7 @@ export default function WardAssignmentListPage() {
     },
     {
       key: 'wardChiefName',
+      timKiem: 'truongPhoPhuong',
       header: L.contacts.fields.wardChiefName,
       width: '12rem',
       optional: 'hide',
@@ -444,6 +453,7 @@ export default function WardAssignmentListPage() {
     },
     {
       key: 'wardChiefPhone',
+      timKiem: 'sdtTruongPhoPhuong',
       header: L.contacts.fields.wardChiefPhone,
       width: '10rem',
       optional: 'hide',
@@ -452,6 +462,7 @@ export default function WardAssignmentListPage() {
     },
     {
       key: 'wardOfficerName',
+      timKiem: 'dtvPhuong',
       header: L.contacts.fields.wardOfficerName,
       width: '12rem',
       optional: 'hide',
@@ -460,6 +471,7 @@ export default function WardAssignmentListPage() {
     },
     {
       key: 'wardOfficerPhone',
+      timKiem: 'sdtDtvPhuong',
       header: L.contacts.fields.wardOfficerPhone,
       width: '10rem',
       optional: 'hide',

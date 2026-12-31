@@ -77,6 +77,9 @@ function toRelationConnect(
   return out;
 }
 
+/** Marks the audit lines this import writes, so that a later run does not take them for a person's choice. WIRE FORMAT. */
+const IMPORT_SOURCE = 'IMPORT';
+
 export interface CommitResult {
   created: {
     petitions: number;
@@ -601,7 +604,16 @@ export class LegacyMigrationService {
       }
       const text = (value: unknown) =>
         typeof value === 'string' ? value.trim() : '';
-      if (
+      const movesUnit =
+        (data.donViGiaiQuyet !== undefined &&
+          text(data.donViGiaiQuyet) !== text(existing.donViGiaiQuyet)) ||
+        (data.assignedTeamId !== undefined &&
+          data.assignedTeamId !== existing.assignedTeamId);
+      if (movesUnit && (await this.unitChosenHere(tx, existing.id))) {
+        // A unit somebody gave the petition in this system wins; what the old system says stays in `legacyRaw`.
+        delete data.donViGiaiQuyet;
+        delete data.assignedTeamId;
+      } else if (
         data.donViGiaiQuyet !== undefined &&
         text(data.donViGiaiQuyet) !== text(existing.donViGiaiQuyet)
       )
@@ -620,6 +632,26 @@ export class LegacyMigrationService {
           data,
         ) as Prisma.PetitionUncheckedUpdateInput,
       });
+      if (
+        data.processingTeamId !== undefined &&
+        data.processingTeamId !== existing.processingTeamId
+      )
+        await this.audit.log(
+          {
+            userId: actorId ?? undefined,
+            action: 'PETITION_PROCESSING_UNIT_CHANGED',
+            subject: 'Petition',
+            subjectId: existing.id,
+            metadata: {
+              source: IMPORT_SOURCE,
+              fromTeamId: existing.processingTeamId,
+              toTeamId: data.processingTeamId,
+              fromAssignedTeamId: existing.assignedTeamId,
+              toAssignedTeamId: data.assignedTeamId ?? null,
+            },
+          },
+          tx,
+        );
       await this.importResult(tx, existing.id, result, actorId);
       return { id: existing.id, taoMoi: false };
     }
@@ -641,6 +673,26 @@ export class LegacyMigrationService {
     });
     await this.importResult(tx, row.id, result, actorId);
     return { id: row.id, taoMoi: true };
+  }
+
+  /**
+   * Whether a person moved the petition to a unit in this system: changed "Đơn vị xử lý" on the form (before 31/12/2026
+   * only the change of the text was logged) or assigned it to a team. The log is the only thing that tells a person's
+   * change from the one an earlier run of the import made.
+   */
+  private async unitChosenHere(
+    tx: Prisma.TransactionClient,
+    petitionId: string,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM audit_logs
+      WHERE "subjectId" = ${petitionId} AND subject = 'Petition' AND (
+        action = 'PETITION_ASSIGNED'
+        OR (action = 'PETITION_PROCESSING_UNIT_CHANGED' AND metadata->>'source' IS DISTINCT FROM ${IMPORT_SOURCE})
+        OR (action = 'PETITION_UPDATED'
+            AND btrim(coalesce(metadata->'before'->>'donViGiaiQuyet', '')) <> btrim(coalesce(metadata->'after'->>'donViGiaiQuyet', '')))
+      ) LIMIT 1`;
+    return rows.length > 0;
   }
 
   private async processingTeamOf(

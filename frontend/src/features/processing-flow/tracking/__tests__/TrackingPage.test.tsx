@@ -131,7 +131,7 @@ describe('the cards and the list behind them', () => {
     renderPage();
     const row = await screen.findByTestId('tracking-row-pet-1-s2');
     expect(within(row).getByTestId('tracking-band')).toHaveTextContent('Đỏ · còn 1 ngày');
-    expect(row).toHaveTextContent('2026-11940');
+    expect(row).toHaveTextContent('26-11940');
     expect(row).toHaveTextContent('Phạm Văn Đ');
     expect(row).toHaveTextContent('Đơn thư');
     expect(row).toHaveTextContent('Xác minh');

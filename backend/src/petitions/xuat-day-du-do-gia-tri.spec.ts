@@ -95,7 +95,7 @@ describe('CỔNG: xuất đầy đủ đo GIÁ TRỊ', () => {
       const ra = String(khai.doc(HO_SO) ?? '');
       const mongDoi = t.cot
         ? /^ngay[A-Z]/.test(t.cot) || t.cot.endsWith('Date') || t.cot === 'deadline' || t.cot === 'thoiHanUTDT'
-          ? '4/3/2026'
+          ? '04/03/2026'
           : `GIA-TRI-${t.cot}`
         : `META-${t.khoaLuu}`;
       // "Ngày viết đơn" dùng bộ đọc ghép — có mệnh đề riêng ở dưới.
@@ -155,8 +155,8 @@ describe('CỔNG: xuất đầy đủ đo GIÁ TRỊ', () => {
   it('cột ngày in theo định dạng Việt Nam, không in ISO', () => {
     const khai = KHAI_COT_XUAT_DON_THU_DAY_DU.find((c) => c.key === 'ngayDeXuat');
     expect(khai).toBeDefined();
-    // `ngayVN` của kho mã in không đệm số 0 — giữ đúng hành vi đang có, không đổi theo ý mình.
-    expect(khai!.doc(HO_SO)).toBe('4/3/2026');
+    // Two digits, as the screens print a day (BH-51).
+    expect(khai!.doc(HO_SO)).toBe('04/03/2026');
   });
 
   it('`select` chứa ĐỦ mọi cột mà bộ đọc cần — thiếu một cột là ô trống vĩnh viễn', () => {

@@ -191,6 +191,34 @@ describe('TemplatesTab', () => {
     expect(screen.getByTestId('perm-view-petitions-TEAM_OWN').closest('label')).toHaveTextContent('Đúng tổ + của mình');
   });
 
+  it('an action has a reach of its own: shown, chosen, and kept when it is ticked again', async () => {
+    api.updateTemplate.mockResolvedValue(OK);
+    renderTab();
+    fireEvent.click(await screen.findByTestId('template-edit-tpl-entry'));
+    expect(screen.queryByTestId('perm-cap-petitions-create-reach')).toBeNull();
+    fireEvent.click(screen.getByTestId('template-advanced'));
+    fireEvent.click(box('perm-view-petitions-TEAM_OWN'));
+    fireEvent.click(box('perm-cap-petitions-edit'));
+    const reach = screen.getByTestId<HTMLSelectElement>('perm-cap-petitions-edit-reach');
+    expect([...reach.options].map((o) => o.textContent)).toEqual([
+      'Chỉ của mình',
+      'Đơn do đơn vị tạo + của mình',
+      'Chỉ đúng tổ',
+      'Đúng tổ + của mình',
+    ]);
+    fireEvent.change(reach, { target: { value: REACH.TEAM_CREATED } });
+    // What was saved "own only" is not widened by unticking and ticking.
+    fireEvent.click(box('perm-cap-petitions-create'));
+    fireEvent.click(box('perm-cap-petitions-create'));
+    fireEvent.click(screen.getByTestId('template-save'));
+    await waitFor(() => expect(api.updateTemplate).toHaveBeenCalledTimes(1));
+    expect((api.updateTemplate.mock.calls[0][1] as { entries: unknown }).entries).toEqual({
+      'read:Petition': REACH.TEAM_OWN,
+      'write:Petition': REACH.OWN,
+      'edit:Petition': REACH.TEAM_CREATED,
+    });
+  });
+
   it('editing sends the whole document with the revision it was read at', async () => {
     api.updateTemplate.mockResolvedValue(OK);
     renderTab();

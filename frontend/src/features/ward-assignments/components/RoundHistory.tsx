@@ -1,7 +1,9 @@
 /**
  * "Lịch sử trình và thẩm định": each round (Lần N) with who submitted it and when, whether it was withdrawn, and the
  * decisions of PC02 on it (kind, reason, requirements, who, when, slip number; a revoked one stays, marked). Each round
- * after the first can show what changed against the round PC02 last saw (`baselineRoundOf` + `diffSnapshots`).
+ * after the first can show what changed against the round PC02 last saw (`baselineRoundOf` + `diffSnapshots`). A withdrawn
+ * round carries no number: the next submission takes it ("Lần N" counts the submissions that stand). The last round that
+ * stands also shows the contacts it was submitted with, when they were changed since.
  */
 import { useState } from 'react';
 import { RequestSlipButton } from './RequestSlipButton';
@@ -9,6 +11,7 @@ import { formatVNDateTime } from '@/lib/dates';
 import { hoTen } from '@/lib/hoTen';
 import { wardAssignments as L } from '@/locales/wardAssignments.vi';
 import { formatDay } from '../formModel';
+import { CONTACT_FIELDS, type ContactValues } from '../contacts';
 import { baselineRoundOf, diffSnapshots, type SnapshotField } from '../roundDiff';
 import type { PersonRef, WardDecision, WardRound, WardSubject } from '../types';
 
@@ -104,21 +107,27 @@ function DecisionItem({ decision, slip }: { decision: WardDecision; slip?: SlipC
   );
 }
 
-function RoundItem({ round, rounds, describe, slip }: { round: WardRound; rounds: readonly WardRound[]; describe?: DescribeValue; slip?: SlipContext }) {
+function RoundItem({ round, rounds, describe, slip, contactsNow }: { round: WardRound; rounds: readonly WardRound[]; describe?: DescribeValue; slip?: SlipContext; contactsNow?: ContactValues }) {
   const [open, setOpen] = useState(false);
   const baseline = baselineRoundOf(rounds, round);
   const changes = baseline ? diffSnapshots(baseline.snapshot, round.snapshot) : [];
+  const withdrawn = round.status === 'WITHDRAWN';
+  // Only what the round holds and the request no longer does: a contact added since is on the request itself.
+  const oldContacts = contactsNow
+    ? diffSnapshots(round.snapshot, { ...round.snapshot, ...contactsNow }).filter((c) => (CONTACT_FIELDS as readonly string[]).includes(c.field) && c.before !== null)
+    : [];
   const word = (field: SnapshotField, v: unknown) => (v === null || v === undefined ? R.empty : describe?.(field, v) ?? defaultWording(field, v));
   const resubmission = round.submissionNo > 1;
   return (
     <li data-testid={`ward-round-${round.id}`} className="border-l-2 border-slate-200 pl-4">
       <div className="flex flex-wrap items-center gap-x-2 text-sm">
-        <span className="font-semibold text-slate-800">{R.round(round.submissionNo)}</span>
+        <span className="font-semibold text-slate-800">{withdrawn ? R.withdrawnRound : R.round(round.submissionNo)}</span>
         <span>· {resubmission ? R.resubmitted : R.submitted}</span>
         <span className="tabular-nums">{formatVNDateTime(round.submittedAt)}</span>
         {who(round.submittedBy) && <span>· {who(round.submittedBy)}</span>}
         {round.status === 'PENDING' && <span className="rounded bg-blue-50 px-1.5 text-xs font-semibold text-blue-700">{R.pending}</span>}
-        {round.status === 'WITHDRAWN' && <span className="rounded bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">{R.withdrawn}</span>}
+        {withdrawn && round.withdrawnAt && <span className="tabular-nums">· {R.withdrawnAt(formatVNDateTime(round.withdrawnAt))}</span>}
+        {withdrawn && <span className="rounded bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">{R.withdrawn}</span>}
         {baseline && (
           <button
             type="button"
@@ -160,6 +169,19 @@ function RoundItem({ round, rounds, describe, slip }: { round: WardRound; rounds
           )}
         </div>
       )}
+      {oldContacts.length > 0 && (
+        <details data-testid={`ward-round-contacts-${round.id}`} className="mt-1 text-sm">
+          <summary className="cursor-pointer text-xs text-blue-700 hover:underline">{R.contactsThen}</summary>
+          <ul className="mt-1 space-y-1">
+            {oldContacts.map((c) => (
+              <li key={c.field}>
+                <span className="font-medium text-slate-700">{FIELD_LABEL[c.field]}: </span>
+                {R.contactsSubmitted} {word(c.field, c.before)} · {R.contactsNow} {word(c.field, c.after)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {round.decisions.map((d) => (
         <DecisionItem key={d.id} decision={d} slip={slip} />
       ))}
@@ -167,8 +189,20 @@ function RoundItem({ round, rounds, describe, slip }: { round: WardRound; rounds
   );
 }
 
-export function RoundHistory({ rounds, describe, slip }: { rounds: readonly WardRound[]; describe?: DescribeValue; slip?: SlipContext }) {
+export function RoundHistory({
+  rounds,
+  describe,
+  slip,
+  contactsNow,
+}: {
+  rounds: readonly WardRound[];
+  describe?: DescribeValue;
+  slip?: SlipContext;
+  /** The contacts as they stand after approval, to compare with those submitted. */
+  contactsNow?: ContactValues;
+}) {
   const ordered = [...rounds].sort((a, b) => b.sequence - a.sequence);
+  const standing = ordered.find((r) => r.status !== 'WITHDRAWN');
   return (
     <section data-testid="ward-round-history" aria-labelledby="ward-round-history-title" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <h2 id="ward-round-history-title" className="mb-3 text-base font-semibold text-slate-800">
@@ -179,7 +213,7 @@ export function RoundHistory({ rounds, describe, slip }: { rounds: readonly Ward
       ) : (
         <ol className="space-y-4">
           {ordered.map((r) => (
-            <RoundItem key={r.id} round={r} rounds={rounds} describe={describe} slip={slip} />
+            <RoundItem key={r.id} round={r} rounds={rounds} describe={describe} slip={slip} contactsNow={r === standing ? contactsNow : undefined} />
           ))}
         </ol>
       )}

@@ -36,7 +36,7 @@ import { api } from '@/lib/api';
 import { soLieuHienThi } from '@/lib/soLieuHienThi';
 import { LoadErrorBanner } from '@/components/shared/LoadErrorBanner';
 import { WardFilterDropdown } from '@/components/WardFilterDropdown';
-import { formatVNDate } from '../../lib/dates';
+import { today, formatVNDate } from '../../lib/dates';
 import { OTimKiemThe, DanhSachThe, useTheTimKiem, formatHoSoCode } from '@/components/shared/ListPageShell';
 import { useFeatureBatMacDinh } from '@/lib/features/useFeature';
 import { TIM_KIEM_VU_AN } from '@/shared/tim-kiem/generated';
@@ -241,7 +241,7 @@ export default function WardCasesPage() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `VuAnPhuongXa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `VuAnPhuongXa_${today()}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

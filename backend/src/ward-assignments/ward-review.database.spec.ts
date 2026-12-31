@@ -785,6 +785,21 @@ run('ward assignment requests: PC02 review, on PostgreSQL', () => {
         { expectedUpdatedAt: stamp(done), receivedOn: '2026-11-20' },
       );
       expect(moved.resultDueOn?.toISOString().slice(0, 10)).toBe('2027-01-20');
+      // The file cannot have come back on a day that has not come (judged on the Viet Nam calendar).
+      expect(
+        await fails(
+          review.followUp(
+            { id: id.reviewer },
+            scope.reviewer,
+            done.id,
+            { expectedUpdatedAt: stamp(moved), receivedOn: '2026-11-26' },
+            new Date('2026-11-25T03:00:00Z'),
+          ),
+        ),
+      ).toMatchObject({
+        status: 400,
+        body: { code: WARD_ERROR.RECEIVED_IN_FUTURE },
+      });
       expect(
         await fails(
           review.extend({ id: id.reviewer }, scope.reviewer, done.id, {

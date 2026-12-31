@@ -1545,7 +1545,7 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     renderAt('/so-tam-dinh-chi/e1');
     fireEvent.click(await screen.findByTestId('stay-restore'));
     expect(await screen.findByTestId('restore-target-sentence')).toHaveTextContent(
-      'Hồ sơ 2026-00042 sẽ trở về trạng thái Đang xác minh.',
+      'Hồ sơ 26-00042 sẽ trở về trạng thái Đang xác minh.',
     );
   });
 
@@ -1579,7 +1579,7 @@ describe('restoring an entry linked to an incident (S-06, AC-32, AC-40)', () => 
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-restore-confirm'));
     });
-    expect(await screen.findByTestId('restore-done')).toHaveTextContent('Đã phục hồi, hồ sơ 2026-00042');
+    expect(await screen.findByTestId('restore-done')).toHaveTextContent('Đã phục hồi, hồ sơ 26-00042');
     expect(stay.get).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('btn-restore-close'));
     await waitFor(() => expect(stay.get).toHaveBeenCalledTimes(2));
@@ -2857,7 +2857,7 @@ describe('an entry that has no record (BR-17, L8, AC-18, AC-39)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-restore-confirm'));
     });
-    expect(await screen.findByTestId('restore-done-new')).toHaveTextContent('2026-00100');
+    expect(await screen.findByTestId('restore-done-new')).toHaveTextContent('26-00100');
     expect(stay.restoreNewRecord).toHaveBeenCalledWith(
       'e1',
       expect.objectContaining({ restoreDecisionNumber: '23/QĐ-PH', expectedUpdatedAt: '2026-03-03T01:00:00.000Z' }),

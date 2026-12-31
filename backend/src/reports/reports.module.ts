@@ -18,6 +18,6 @@ import { MonthlyReportPackageModule } from './monthly-package/monthly-report-pac
   ],
   controllers: [ReportsController],
   providers: [ReportsService, ReportsExportService],
-  exports: [ReportsExportService],
+  exports: [ReportsExportService, ReportsService],
 })
 export class ReportsModule {}

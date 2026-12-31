@@ -18,6 +18,8 @@ interface FormActionBarProps {
   onBack?: () => void;
   /** Left out by a read-only screen: there is nothing to cancel, so there is no button. */
   onCancel?: () => void;
+  /** What the button says when leaving cancels nothing: "Quay lại" at the foot of a read-only form. */
+  cancelLabel?: string;
   backTestId?: string;
   cancelTestId?: string;
   cloneAction?: FormAction;
@@ -34,6 +36,7 @@ export function FormActionBar({
   subtitle,
   onBack,
   onCancel,
+  cancelLabel = formActions.cancel,
   backTestId = 'btn-back',
   cancelTestId = 'form-action-cancel',
   cloneAction,
@@ -56,7 +59,7 @@ export function FormActionBar({
           className="rounded-lg border border-slate-300 px-4 py-2.5 text-slate-700 transition-colors hover:bg-slate-50"
           data-testid={cancelTestId}
         >
-          {formActions.cancel}
+          {cancelLabel}
         </button>
       ) : null}
       {editAction ? (

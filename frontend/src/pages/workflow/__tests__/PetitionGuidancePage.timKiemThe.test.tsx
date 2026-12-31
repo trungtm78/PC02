@@ -9,6 +9,9 @@ vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
+const saved = vi.hoisted(() => ({ csv: vi.fn() }));
+vi.mock('@/lib/csv', () => ({ downloadCsv: saved.csv }));
+
 import { api } from '@/lib/api';
 const m = vi.mocked(api) as unknown as { get: ReturnType<typeof vi.fn> };
 
@@ -142,7 +145,7 @@ describe('PetitionGuidancePage — tìm kiếm và thống kê phía máy chủ'
   it('cột STT hiện mã năm-stt thật; không còn mã bịa HD-00N', async () => {
     dung();
     const dong = (await screen.findByTestId('view-guidance-g1')).closest('tr') as HTMLElement;
-    expect(within(dong).getByText('2024-482')).toBeInTheDocument();
+    expect(within(dong).getByText('24-482')).toBeInTheDocument();
     expect(screen.queryByText(/HD-\d{3}\//)).not.toBeInTheDocument();
   });
 
@@ -203,5 +206,25 @@ describe('PetitionGuidancePage — tìm kiếm và thống kê phía máy chủ'
     tongDanhSach = 25; // người khác xoá bớt: còn 2 trang
     fireEvent.click(screen.getByTestId('refresh-btn'));
     await waitFor(() => expect(thamSoDanhSach().get('offset')).toBe('20'));
+  });
+
+  it('BH-45: "Xuất Excel" saves every row that matches the filters, batch after batch', async () => {
+    tongDanhSach = 201;
+    dung('/?guidance_tk=donVi~doi 4');
+    await screen.findByTestId('view-guidance-g1');
+    m.get.mockImplementation((url: string) => {
+      const offset = Number(new URLSearchParams(url.split('?')[1]).get('offset'));
+      const data = Array.from({ length: offset === 0 ? 200 : 1 }, (_, i) => ({ ...HUONG_DAN, id: `x${offset + i}` }));
+      return Promise.resolve({ data: { success: true, data, total: 201 } });
+    });
+    fireEvent.click(screen.getByTestId('export-excel-btn'));
+    await waitFor(() => expect(saved.csv).toHaveBeenCalledTimes(1));
+    const [rows, headers, name] = saved.csv.mock.calls[0] as [unknown[][], string[], string];
+    expect(rows).toHaveLength(201);
+    expect(rows[0]).toHaveLength(headers.length);
+    expect(rows[0]).toContain('Lê Thị Tuyết Hồng');
+    expect(name).toMatch(/^HuongDanDon_\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(thamSoDanhSach().getAll('tk')).toEqual(['donVi~doi 4']);
+    expect(thamSoDanhSach().get('offset')).toBe('200');
   });
 });

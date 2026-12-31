@@ -142,22 +142,49 @@ describe('ReportsService', () => {
       expect(rec).toHaveProperty('priority');
     });
 
-    it('assigns priority: critical when daysOverdue > 30', async () => {
-      mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(35)]);
+    it('assigns priority: critical from 7 days late, the limit the card of the screen names', async () => {
+      mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(7)]);
       const result = await service.getOverdue(null);
       expect(result.data[0].priority).toBe('critical');
     });
 
-    it('assigns priority: high when daysOverdue 15-30', async () => {
-      mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(20)]);
+    it('assigns priority: high from 3 to 6 days late', async () => {
+      mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(6)]);
       const result = await service.getOverdue(null);
       expect(result.data[0].priority).toBe('high');
     });
 
-    it('assigns priority: medium when daysOverdue <= 14', async () => {
-      mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(7)]);
+    it('assigns priority: medium under 3 days late', async () => {
+      mockPrisma.case.findMany.mockResolvedValue([makeOverdueCase(2)]);
       const result = await service.getOverdue(null);
       expect(result.data[0].priority).toBe('medium');
+    });
+
+    describe('BH-18: a deadline is a day in Vietnam, late from the next midnight', () => {
+      const day = (iso: string) => new Date(iso);
+      const lateAt = async (deadline: string, now: string) => {
+        mockPrisma.petition.findMany.mockResolvedValue([
+          { ...makeOverduePetition(1), deadline: day(deadline), priority: 'Cao' },
+        ]);
+        const answer = await service.getOverdue(null, undefined, 'petition', undefined, undefined, undefined, day(now));
+        const { where } = mockPrisma.petition.findMany.mock.calls.at(-1)[0];
+        return { days: answer.data[0].daysOverdue, before: where.deadline.lt.toISOString(), priority: answer.data[0].priority };
+      };
+
+      it.each([
+        // 23:59 Vietnam on 30/12, then 00:00 and 06:59 on 31/12: the deadline was 29/09.
+        ['2026-09-29T00:00:00Z', '2026-12-30T16:59:59Z', 92, '2026-12-29T17:00:00.000Z'],
+        ['2026-09-29T00:00:00Z', '2026-12-30T17:00:00Z', 93, '2026-12-30T17:00:00.000Z'],
+        ['2026-09-29T00:00:00Z', '2026-12-30T23:59:00Z', 93, '2026-12-30T17:00:00.000Z'],
+        // The same day stored as midnight in Vietnam.
+        ['2026-09-28T17:00:00Z', '2026-12-30T17:00:00Z', 93, '2026-12-30T17:00:00.000Z'],
+      ])('deadline %s seen at %s is %i days late', async (deadline, now, days, before) => {
+        expect(await lateAt(deadline, now)).toMatchObject({ days, before });
+      });
+
+      it('the level comes from the lateness, not from the priority typed on the petition', async () => {
+        expect((await lateAt('2026-12-29T00:00:00Z', '2026-12-30T17:00:00Z')).priority).toBe('medium');
+      });
     });
 
     it('sorts result by daysOverdue descending (most overdue first)', async () => {
@@ -200,9 +227,9 @@ describe('ReportsService', () => {
      */
     it('lọc theo priority ở MÁY CHỦ (critical bỏ medium/high)', async () => {
       mockPrisma.case.findMany.mockResolvedValue([
-        makeOverdueCase(40), // critical (>30 ngày)
-        makeOverdueCase(20), // high
-        makeOverdueCase(3), // medium
+        makeOverdueCase(40), // critical (≥7 ngày)
+        makeOverdueCase(3), // high
+        makeOverdueCase(2), // medium
       ]);
       const ra = await service.getOverdue(null, undefined, undefined, 'critical');
       const muc = (ra.data as Array<{ priority: string }>).map(
