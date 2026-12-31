@@ -68,6 +68,8 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
       })),
       skipDuplicates: true,
     });
+    // The permissions were read when the fixture opened, before this one was given.
+    await f.refresh();
     const db = f.db as never;
     const childAccess = new CaseChildAccessService(
       db,
@@ -120,9 +122,10 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
         },
       ],
     );
-    // Dated today, so that the default period of the lists (whatever it is here) holds them; received long before.
+    // Dated now, so that the default period of the lists (this month, by the clock of the machine) holds them. Not
+    // `vietnamDay(0)`: on a CI machine in UTC that is next month from 00:00 to 07:00 on the 1st in Vietnam.
     const petition = (data: Record<string, unknown>) =>
-      f.petition({ ngayDeXuat: vietnamDay(0), ...data });
+      f.petition({ ngayDeXuat: new Date(), ...data });
     mine.late = await petition({ deadline: vietnamDay(-1) });
     mine.today = await petition({ deadline: vietnamDay(0) });
     mine.vietnamMidnight = await petition({
