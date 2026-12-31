@@ -55,7 +55,31 @@ export class CaseAuditPolicyService {
   `)) ?? []
     );
   }
-  async predicate(actorId?: string): Promise<Prisma.AuditLogWhereInput> {
+  /** What is being worked out right now, by actor; an entry goes as soon as its answer is there. */
+  private readonly pending = new Map<
+    string,
+    Promise<Prisma.AuditLogWhereInput>
+  >();
+
+  /**
+   * The rows `actorId` may read. The log screen asks four questions at once, each needing this same answer; those
+   * share one reading. Nothing is kept once it is answered, so a right taken away counts from the next request.
+   */
+  predicate(actorId?: string): Promise<Prisma.AuditLogWhereInput> {
+    const key = actorId ?? '';
+    let answer = this.pending.get(key);
+    if (!answer) {
+      answer = this.readPredicate(actorId).finally(() =>
+        this.pending.delete(key),
+      );
+      this.pending.set(key, answer);
+    }
+    return answer;
+  }
+
+  private async readPredicate(
+    actorId?: string,
+  ): Promise<Prisma.AuditLogWhereInput> {
     let allowed: string[] = [];
     if (actorId) {
       try {

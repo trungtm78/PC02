@@ -104,6 +104,25 @@ describe('CG-AU01 Case audit privacy', () => {
       .at(-1);
     expect(last.values).toContainEqual(rows.map((row) => row.id));
   });
+  it('questions asked together by one person share one reading; the next one reads again; another person never shares', async () => {
+    const f = fixture();
+    const links = () =>
+      f.db.$queryRaw.mock.calls.filter(([query]: [{ sql?: string }]) =>
+        query.sql?.includes('case_audit_links'),
+      ).length;
+    await Promise.all([
+      f.service.distinctActions('actor-1'),
+      f.service.distinctSubjects('actor-1'),
+    ]);
+    expect(links()).toBe(1);
+    await f.service.distinctActions('actor-1');
+    expect(links()).toBe(2);
+    await Promise.allSettled([
+      f.service.distinctActions('actor-1'),
+      f.service.distinctActions('actor-2'),
+    ]);
+    expect(links()).toBe(4);
+  });
   it('Case audit without an actor cannot use scope-null administrator fallback', async () => {
     const f = fixture();
     await expect(f.service.findById('audit1')).rejects.toMatchObject({

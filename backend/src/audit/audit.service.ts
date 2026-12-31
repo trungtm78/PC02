@@ -93,14 +93,18 @@ export class AuditService {
     private readonly prisma: PrismaService,
     @Optional() private readonly injectedCasePolicy?: CaseAuditPolicyService,
   ) {}
+  private ownCasePolicy?: CaseAuditPolicyService;
   private get casePolicy(): CaseAuditPolicyService {
     if (this.injectedCasePolicy) return this.injectedCasePolicy;
-    const core = new CaseGovernanceService(this.prisma);
-    return new CaseAuditPolicyService(
-      this.prisma,
-      core,
-      new CaseFieldSchemaService(this.prisma, core),
-    );
+    if (!this.ownCasePolicy) {
+      const core = new CaseGovernanceService(this.prisma);
+      this.ownCasePolicy = new CaseAuditPolicyService(
+        this.prisma,
+        core,
+        new CaseFieldSchemaService(this.prisma, core),
+      );
+    }
+    return this.ownCasePolicy;
   }
 
   async log(
