@@ -5,7 +5,10 @@ import { CalendarController } from '../calendar/calendar.controller';
 import { CalendarService } from '../calendar/calendar.service';
 import { CaseChildAccessService } from '../case-child-access/case-child-access.service';
 import { CaseGovernanceService } from '../cases/governance/case-governance.service';
-import { ensurePermissions, type EnsuredPermissions } from '../common/testing/scratch-database';
+import {
+  ensurePermissions,
+  type EnsuredPermissions,
+} from '../common/testing/scratch-database';
 import { DelegationsController } from '../delegations/delegations.controller';
 import { DelegationsService } from '../delegations/delegations.service';
 import {
@@ -46,9 +49,7 @@ const DAY = 86_400_000;
 const REPORTER: Who = 't7';
 /** 00:00 UTC of the civil day in Vietnam `offset` days from today: how a deadline is stored. */
 const vietnamDay = (offset: number) =>
-  new Date(
-    (Math.floor((Date.now() + 7 * 3_600_000) / DAY) + offset) * DAY,
-  );
+  new Date((Math.floor((Date.now() + 7 * 3_600_000) / DAY) + offset) * DAY);
 
 run('the same number and the same day on every screen, on PostgreSQL', () => {
   jest.setTimeout(120_000);
@@ -91,11 +92,16 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
           inject: [CaseGraphAccessService],
         },
         { provide: ReportsExportService, useValue: {} },
-        { provide: SettingsService, useValue: new SettingsService(db, f.audit) },
+        {
+          provide: SettingsService,
+          useValue: new SettingsService(db, f.audit),
+        },
         {
           provide: CalendarService,
           useFactory: (graph: never) =>
-            new CalendarService(graph, { expandOccurrences: () => [] } as never),
+            new CalendarService(graph, {
+              expandOccurrences: () => [],
+            } as never),
           inject: [GRAPH_PRISMA],
         },
         {
@@ -142,7 +148,12 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
     const answer = await request(app.getHttpServer())
       .get(path)
       .set('x-user', who);
-    expect([path, who, answer.status, answer.status === 200 ? '' : answer.body]).toEqual([path, who, 200, '']);
+    expect([
+      path,
+      who,
+      answer.status,
+      answer.status === 200 ? '' : answer.body,
+    ]).toEqual([path, who, 200, '']);
     return answer.body as {
       data: never;
       total: number;
@@ -186,14 +197,28 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
 
   it('BH-25: what waits for a report of my unit: given to it, not finished, nothing reported; the same rows in the list', async () => {
     const at = { processingTeamId: f.team.t7, ngayDeXuat: vietnamDay(-400) };
-    const waiting = [await f.petition(at), await f.petition({ ...at, ketQuaXuLyKhac: '' })];
+    const waiting = [
+      await f.petition(at),
+      await f.petition({ ...at, ketQuaXuLyKhac: '' }),
+    ];
     await f.petition({ ...at, ketQuaXuLyKhac: 'done' });
     await f.petition({ ...at, status: 'DA_GIAI_QUYET' });
     // Entered for the unit but given to another: that one owes the report.
-    await f.petition({ ...at, processingTeamId: f.team.t8, createdTeamId: f.team.t7 });
+    await f.petition({
+      ...at,
+      processingTeamId: f.team.t8,
+      createdTeamId: f.team.t7,
+    });
     const figure = async (who: Who) =>
-      ((await get('/dashboard/stats', who)).data as { awaitingReport: number | null }).awaitingReport;
-    const list = await f.petitions.getList({ reported: 'WAITING' }, await f.scopeOf(REPORTER));
+      (
+        (await get('/dashboard/stats', who)).data as {
+          awaitingReport: number | null;
+        }
+      ).awaitingReport;
+    const list = await f.petitions.getList(
+      { reported: 'WAITING' },
+      await f.scopeOf(REPORTER),
+    );
     expect(list.data.map((p) => p.id).sort()).toEqual([...waiting].sort());
     expect(await figure(REPORTER)).toBe(2);
     // An administrator belongs to no unit in this sense: no figure, not a zero.
@@ -201,11 +226,28 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
   });
 
   it('BH-61: a petition moved from one unit to another waits for the new one, whatever the earlier one reported', async () => {
-    const before = await f.petitions.getList({ reported: 'WAITING' }, await f.scopeOf(REPORTER));
-    const at = { processingTeamId: f.team.t7, ngayDeXuat: vietnamDay(-400), ketQuaXuLyKhac: 'text' };
-    const entry = (petitionId: string, seq: number, enteredTeamId: string | null) =>
+    const before = await f.petitions.getList(
+      { reported: 'WAITING' },
+      await f.scopeOf(REPORTER),
+    );
+    const at = {
+      processingTeamId: f.team.t7,
+      ngayDeXuat: vietnamDay(-400),
+      ketQuaXuLyKhac: 'text',
+    };
+    const entry = (
+      petitionId: string,
+      seq: number,
+      enteredTeamId: string | null,
+    ) =>
       f.db.petitionResultEntry.create({
-        data: { petitionId, seq, content: 'text', source: enteredTeamId ? 'POPUP' : 'LEGACY', enteredTeamId },
+        data: {
+          petitionId,
+          seq,
+          content: 'text',
+          source: enteredTeamId ? 'POPUP' : 'LEGACY',
+          enteredTeamId,
+        },
       });
     const moved = await f.petition(at);
     await entry(moved, 1, f.team.t8);
@@ -218,10 +260,17 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
     const finished = await f.petition({ ...at, status: 'DA_GIAI_QUYET' });
     await entry(finished, 1, f.team.t8);
 
-    const list = await f.petitions.getList({ reported: 'WAITING' }, await f.scopeOf(REPORTER));
-    const added = list.data.map((p) => p.id).filter((id) => !before.data.some((p) => p.id === id));
+    const list = await f.petitions.getList(
+      { reported: 'WAITING' },
+      await f.scopeOf(REPORTER),
+    );
+    const added = list.data
+      .map((p) => p.id)
+      .filter((id) => !before.data.some((p) => p.id === id));
     expect(added).toEqual([moved]);
-    const stats = (await get('/dashboard/stats', REPORTER)).data as { awaitingReport: number };
+    const stats = (await get('/dashboard/stats', REPORTER)).data as {
+      awaitingReport: number;
+    };
     expect(stats.awaitingReport).toBe(list.total);
   });
 
@@ -236,7 +285,9 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
       await f.scopeOf('desk'),
     );
     const ids = filtered.data.map((row: { id: string }) => row.id);
-    expect(ids).toEqual(expect.arrayContaining([mine.late, mine.vietnamMidnight]));
+    expect(ids).toEqual(
+      expect.arrayContaining([mine.late, mine.vietnamMidnight]),
+    );
     expect(ids).not.toContain(mine.today);
 
     const day = vietnamDay(-3).toISOString().slice(0, 10);

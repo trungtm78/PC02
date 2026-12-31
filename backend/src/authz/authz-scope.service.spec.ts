@@ -306,7 +306,11 @@ describe('AuthzScopeService', () => {
           rolePermissions: ['intake:WardAssignment', 'read:WardAssignment'],
         }),
       ],
-      configs: [explicit('A', 'desk'), explicit('W', 'ward'), explicit('A1', 'unit')],
+      configs: [
+        explicit('A', 'desk'),
+        explicit('W', 'ward'),
+        explicit('A1', 'unit'),
+      ],
       templates: {
         // A unit that also enters ward requests: its accounts belong to one person each.
         unit: {

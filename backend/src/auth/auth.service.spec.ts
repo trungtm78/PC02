@@ -474,7 +474,14 @@ describe('AuthService.changePassword', () => {
   it('refuses a shared desk account, not a unit account that also enters ward requests (BH-62): an administrator resets its password', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: 'desk', isActive: true, passwordHash: HASHED });
     const before = enforcement();
-    setEnforcement({ scopeOf: (userId: string) => (userId === 'desk' ? { precise: { wardIntake: true, sharedAccount: true } } : { precise: { wardIntake: true } }) } as never);
+    setEnforcement({
+      scopeOf: (userId: string) => ({
+        precise: {
+          wardIntake: true,
+          ...(userId === 'desk' && { sharedAccount: true }),
+        },
+      }),
+    } as never);
     try {
       await expect(service.changePassword('desk', { currentPassword: 'Old@1234', newPassword: 'New@5678A' }, META)).rejects.toMatchObject({
         status: 403,
