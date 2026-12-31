@@ -36,8 +36,8 @@ describe('CG-AU01 Case audit privacy', () => {
       team: { findMany: jest.fn(async () => []) },
     };
     db.user = { ...db.user, findMany: jest.fn(async () => []) };
-    db.$queryRaw = jest.fn(async (strings: TemplateStringsArray) =>
-      strings.join('').includes('case_audit_links')
+    db.$queryRaw = jest.fn(async (query: { sql?: string }) =>
+      query.sql?.includes('case_audit_links')
         ? [{ auditId: 'audit1', caseId: 'c1' }]
         : [],
     );
@@ -85,8 +85,8 @@ describe('CG-AU01 Case audit privacy', () => {
     f.db.auditLog.findMany = jest.fn(async () => rows);
     f.db.auditLog.count = jest.fn(async () => rows.length);
     const linkQueries = () =>
-      f.db.$queryRaw.mock.calls.filter(([strings]: [TemplateStringsArray]) =>
-        strings.join('').includes('case_audit_links'),
+      f.db.$queryRaw.mock.calls.filter(([query]: [{ sql?: string }]) =>
+        query.sql?.includes('case_audit_links'),
       ).length;
     const list = await (f.service.findAll as any)(
       { forExport: true, limit: 10000 },
@@ -95,6 +95,14 @@ describe('CG-AU01 Case audit privacy', () => {
     expect(list.data).toHaveLength(rows.length);
     // One read for the predicate and one for the rows' sanitising; never one per row.
     expect(linkQueries()).toBeLessThanOrEqual(2);
+    // Sanitising asks for the rows of the page, never for the whole log again.
+    const last = f.db.$queryRaw.mock.calls
+      .map(([query]: [{ sql?: string }]) => query)
+      .filter((query: { sql?: string }) =>
+        query.sql?.includes('case_audit_links'),
+      )
+      .at(-1);
+    expect(last.values).toContainEqual(rows.map((row) => row.id));
   });
   it('Case audit without an actor cannot use scope-null administrator fallback', async () => {
     const f = fixture();

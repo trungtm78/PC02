@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { apDungKyVaoWhere, type KyDaGiai } from '../common/utils/thong-ke-ky.util';
 import { overdueWhere } from '../common/utils/qua-han.util';
+import { awaitingReport } from '../petitions/awaiting-report';
 import { MANAGEMENT_VIEW } from '../incidents/incidents.constants';
 import { CaseGraphAccessService } from '../reports/graph-access/case-graph-access.service';
 import { ReportsService } from '../reports/reports.service';
@@ -53,6 +54,13 @@ export class DashboardService {
     };
   }
 
+  /** What waits for a report of the person's units (QR-16), the rows of the list's filter; `null` = the question does not apply. */
+  private async awaitingReportCount(scope: DataScope | null): Promise<number | null> {
+    if (!scope?.precise) return null;
+    const waiting = await awaitingReport(this.prisma, scope);
+    return this.prisma.petition.count({ where: { deletedAt: null, ...waiting, ...this.withinEnforcedReach(scope).petitions } });
+  }
+
   // GET /api/v1/dashboard/stats
   async getStats(scope: DataScope | null, actorId: string) {
     const now = new Date();
@@ -66,6 +74,7 @@ export class DashboardService {
       totalIncidents,
       totalPetitions,
       overdueRecords,
+      awaitingReportCount,
     ] = await Promise.all([
       // Tổng vụ án active (REGULAR only — v0.44: exclude UTDT)
       this.prisma.case.count({ where: { deletedAt: null, ...within.cases, caseType: CaseType.REGULAR } }),
@@ -96,6 +105,7 @@ export class DashboardService {
       // Tổng đơn thư
       this.prisma.petition.count({ where: { deletedAt: null, ...within.petitions } }),
       this.overdueRecords(scope, actorId),
+      this.awaitingReportCount(scope),
     ]);
 
     return {
@@ -109,6 +119,7 @@ export class DashboardService {
         processedCases,
         totalIncidents,
         totalPetitions,
+        awaitingReport: awaitingReportCount,
       },
     };
   }

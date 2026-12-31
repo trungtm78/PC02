@@ -31,6 +31,8 @@ function build() {
     case: { count: jest.fn().mockResolvedValue(0), groupBy: jest.fn().mockResolvedValue([]) },
     incident: { count: jest.fn().mockResolvedValue(0) },
     petition: { count: jest.fn().mockResolvedValue(0) },
+    // Whose unit a petition waits on (see record-counts.database.spec).
+    userTeam: { findMany: jest.fn().mockResolvedValue([{ teamId: 'T' }]) },
   };
   // The overdue records are counted by the reports service, always within the reach (see record-counts.database.spec).
   const reports = { countOverdue: jest.fn().mockResolvedValue(433) };

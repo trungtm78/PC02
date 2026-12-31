@@ -59,4 +59,13 @@ describe('PhoneInput', () => {
     const lastCall = onChange.mock.calls.at(-1)?.[0];
     expect(lastCall).toBe('0901');
   });
+
+  it('does not report back a value it was given: a late report would undo a change made meanwhile', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<PhoneInput value="" onValueChange={onChange} data-testid="pi" />);
+    rerender(<PhoneInput value="0901234567" onValueChange={onChange} data-testid="pi" />);
+    rerender(<PhoneInput value="" onValueChange={onChange} data-testid="pi" />);
+    expect((screen.getByTestId('pi') as HTMLInputElement).value).toBe('');
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

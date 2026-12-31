@@ -182,6 +182,7 @@ export default function PetitionGuidancePage() {
   });
 
   const [formErrors, setFormErrors] = useState<FormErrors>({});
+  const [saveError, setSaveError] = useState('');
 
   // ── Tìm kiếm, lọc, phân trang, thống kê: ĐỀU ở máy chủ ─────────────────────
   // Trước 17/09/2026 màn tải `limit=100` rồi lọc tại chỗ: prod có 541 bản ghi nên 441 bản không bao
@@ -322,6 +323,7 @@ export default function PetitionGuidancePage() {
       unit: defaults.primaryTeamName ?? '',
     });
     setFormErrors({});
+    setSaveError('');
     setShowGuidanceModal(true);
   };
 
@@ -337,6 +339,7 @@ export default function PetitionGuidancePage() {
       unit: guidance.unit,
     });
     setFormErrors({});
+    setSaveError('');
     setShowGuidanceModal(true);
   };
 
@@ -352,6 +355,7 @@ export default function PetitionGuidancePage() {
       unit: guidance.unit,
     });
     setFormErrors({});
+    setSaveError('');
     setShowGuidanceModal(true);
   };
 
@@ -365,6 +369,7 @@ export default function PetitionGuidancePage() {
       setFormErrors(errors);
       return;
     }
+    setSaveError('');
     try {
       if (editingMode === 'add') {
         await api.post('/guidance', {
@@ -385,12 +390,14 @@ export default function PetitionGuidancePage() {
           unit: formData.unit,
         });
       }
-      await fetchGuidances();
-    } catch {
-      // silently fail — form stays open so user sees no crash
+    } catch (e) {
+      // The window stays, with everything typed: closing it here told nobody that nothing was saved.
+      setSaveError(extractApiError(e, 'Chưa lưu được hướng dẫn. Nội dung đã nhập vẫn còn, hãy thử lại.').message);
+      return;
     }
     setShowGuidanceModal(false);
     setSelectedGuidance(null);
+    await fetchGuidances();
   };
 
 
@@ -898,6 +905,11 @@ export default function PetitionGuidancePage() {
 
             {/* Footer */}
             <div className="p-6 border-t border-slate-200 flex items-center justify-end gap-3 flex-shrink-0">
+              {saveError && editingMode !== 'view' && (
+                <p role="alert" data-testid="guidance-save-error" className="mr-auto text-sm text-red-700">
+                  {saveError}
+                </p>
+              )}
               <button
                 onClick={() => { setShowGuidanceModal(false); setSelectedGuidance(null); }}
                 className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors"

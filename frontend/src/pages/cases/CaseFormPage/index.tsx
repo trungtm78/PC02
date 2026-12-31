@@ -39,6 +39,8 @@ import { useOfficerOptions } from "@/hooks/useOfficerOptions";
 import { usePermission } from "@/hooks/usePermission";
 import { PERMISSION_RESOURCE } from "@/shared/enums/permissions";
 import { caseForm as caseFormLabels } from "@/locales/vi";
+import { useLeaveGuard } from "@/lib/useLeaveGuard";
+import { useTyped } from "@/hooks/useTyped";
 import { cloneCaseState, hasUnchangedClonedDecisionNumber, mapPersistedCaseChildren } from "./clone-case";
 import type { CaseCloneState, PersistedEvidence, PersistedSubject } from "./clone-case";
 import {
@@ -215,6 +217,9 @@ function CaseFormPage() {
   const savingRef = useRef(false);
 
   const [formData, setFormData] = useState<CaseFormData>(INITIAL_FORM_DATA);
+  // Reload, back and menu clicks ask before typed cells are lost (BH-13). A person who may only read types nothing.
+  const typing = useTyped();
+  useLeaveGuard(typing.typed && !chiXem, caseFormLabels.leave);
   const manualCaseCodeInput = manualCaseCode || (isEditMode && !!formData.caseCode && !/^\d{4}-\d+$/.test(formData.caseCode));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
@@ -574,6 +579,7 @@ function CaseFormPage() {
       // Refresh optimistic-lock baseline từ response → lưu lần 2 (sau "Lưu và xuất file" ở lại form)
       // không gửi recordUpdatedAt cũ gây 409 "đã được chỉnh sửa bởi người dùng khác".
       if (savedUpdatedAt) setRecordUpdatedAt(savedUpdatedAt);
+      typing.forget();
       const documentUploadFailed = savedId && documentStageRef.current?.hasStaged()
         ? (await documentStageRef.current.uploadAll(savedId)).failed.length
         : 0;
@@ -857,7 +863,7 @@ function CaseFormPage() {
   }
 
   return (
-    <CaseFieldPolicyProvider policies={nativePolicies}><div className="h-full flex flex-col bg-slate-50" data-testid="case-form-page" onKeyDown={handleFormKeyDown}>
+    <CaseFieldPolicyProvider policies={nativePolicies}><div className="h-full flex flex-col bg-slate-50" data-testid="case-form-page" onKeyDown={handleFormKeyDown} {...typing.watch}>
       {cloneInput && !isEditMode && (
         <div role="status" className="bg-amber-50 border-b border-amber-200 px-6 py-3 text-sm text-amber-800" data-testid="case-clone-review">
           {caseFormLabels.clone.reviewNotice}

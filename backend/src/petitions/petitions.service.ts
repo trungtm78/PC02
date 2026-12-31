@@ -45,6 +45,7 @@ import {
   mayReportResult,
   type PetitionInHand,
 } from './petition-rights';
+import { awaitingReport, NOT_REPORTED } from './awaiting-report';
 import { caseFromPetition, incidentFromPetition } from './petition-carry-over';
 import { assertSenderIdentity } from './sender-identity.rule';
 import {
@@ -525,7 +526,7 @@ export class PetitionsService {
           },
         },
       ]);
-    } else
+    } else if (q.reported !== 'WAITING' || q.fromDate || q.toDate)
       apDungKyVaoWhere(
         where as Record<string, unknown>,
         ky,
@@ -534,13 +535,14 @@ export class PetitionsService {
         'ngayDeXuat',
       );
 
-    // Reported or not yet (BH-23): the text of the result decides, so a result from before the history counts.
+    // Reported or not yet (BH-23), or what the reader's own units still owe (BH-25).
     if (q.reported) {
-      const notReported: Prisma.PetitionWhereInput = {
-        OR: [{ ketQuaXuLyKhac: null }, { ketQuaXuLyKhac: '' }],
-      };
       noiVaoWhere(where as Record<string, unknown>, [
-        q.reported === 'NO' ? notReported : { NOT: notReported },
+        q.reported === 'WAITING'
+          ? await awaitingReport(this.prisma, dataScope)
+          : q.reported === 'NO'
+            ? NOT_REPORTED
+            : { NOT: NOT_REPORTED },
       ]);
     }
 

@@ -48,6 +48,7 @@ export const petitionResults = {
     openHistory: 'Xem lịch sử báo cáo',
     draft: 'Có nội dung gõ dở chưa lưu',
     reportFilter: 'Báo cáo kết quả',
+    waiting: 'Giao đơn vị tôi, chưa báo cáo',
     notReported: 'Chưa báo cáo',
     reported: 'Đã báo cáo',
     periodOfReport: 'Thời điểm báo cáo',

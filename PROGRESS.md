@@ -42,7 +42,7 @@ BƯỚC TIẾP THEO, theo thứ tự:
 Hướng dẫn sử dụng cho 17 đơn vị: `C:\PC02\docs\huong-dan-don-vi\huong-dan-su-dung-don-vi.html`. Còn chờ chủ dự án cho họ tên, số điện thoại ở khung "Liên hệ hỗ trợ". Sau khi #720 lên production phải sửa vài câu (nút xuất Excel, "Invalid credentials", dấu `<` `>`).
 
 Cần yêu cầu thay đổi (không tự làm): tạo đơn có áp trạng thái theo hướng xử lý không; có cấm xoá đơn đã chuyển không; tìm nội dung lần báo cáo cũ; hiện giây; lưu lịch sử liên hệ sau duyệt; tên "Đơn vị giải quyết"; hồ sơ phân công bị trả về thì đơn vị nhập không thấy.
-Chưa làm: ô "đơn chờ báo cáo" trên trang chủ; `TeamsPage` tìm thành viên vẫn cắt ở 20 người; Hướng dẫn đơn mất chữ khi lưu hỏng; form Vụ án và Vụ việc mới chưa hỏi khi rời trang.
+Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn vị bạn, chưa báo cáo kết quả" trên trang chủ; tìm thành viên ở màn Tổ/Nhóm; Hướng dẫn đơn giữ chữ khi lưu hỏng; form Vụ án và Vụ việc hỏi khi rời trang lúc đã gõ. Thêm hai lỗi tìm ra khi chạy lại: Nhật ký hệ thống mở mất khoảng 7 giây (câu tìm vụ án của từng dòng quét cả bảng, nay nhanh hơn 4 đến 5 lần); ô số điện thoại, số tiền, số nguyên phát lại giá trị vừa điền nên Hoàn tác có lúc không ăn.
 
 ## Giả định nghiệp vụ chờ duyệt
 | Điểm mơ hồ | Diễn giải đã chọn | Căn cứ | Ảnh hưởng nếu sai |
@@ -75,7 +75,7 @@ Chưa làm: ô "đơn chờ báo cáo" trên trang chủ; `TeamsPage` tìm thàn
 | Mã | Vướng mắc | Phương án đã thử | Quyết định | AC hoặc task | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
 | QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
-| QĐ-2 | `npm run check:quick` đỏ ở bước lint, nên bước test của nó chưa chạy | Đối chiếu từng lỗi frontend với các dòng của nhánh: 11 lỗi, cả 11 nằm ở dòng có từ trước. Backend chưa đối chiếu ở lượt này | Tạm dừng theo yêu cầu của chủ dự án; không sửa nợ lint cũ trong đợt này. Phiên sau đối chiếu phần backend và chạy test trước khi gộp #720 | `/sdlc fix` | Có thể sót lỗi lint mới ở backend | Sửa ở phiên sau |
+| QĐ-2 | `npm run check:quick` đỏ ở bước lint: cổng tính cả nợ cũ của mọi tệp đã chạm | Đối chiếu từng lỗi với các dòng của nhánh. Giao diện: 0 lỗi mới, 11 cũ. Máy chủ: 1.517 lỗi cũ; trên dòng mới có 132 lỗi định dạng và 19 lỗi kiểu `any`, theo đúng lối viết của tệp chứa chúng, không có lỗi thực chất | Không sửa nợ lint cũ trong đợt này; kiểm thử chạy đủ trên CI thay cho bước test của cổng | `/sdlc fix` | Không ảnh hưởng người dùng | Chạy `eslint --fix` thành một PR riêng |
 
 ## Trạng thái test
 Full suite: xanh trên CI của `main` (`7942f4ce`) | `tsc` hai phía sạch

@@ -85,6 +85,7 @@ export const petitionForm = {
 } as const;
 
 export const caseForm = {
+  leave: 'Vụ án đang nhập chưa được lưu. Rời trang này thì mất phần vừa nhập. Vẫn rời?',
   clone: {
     action: 'Tạo mới từ hồ sơ này',
     loading: 'Đang sao chép...',

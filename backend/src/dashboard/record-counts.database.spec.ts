@@ -42,6 +42,8 @@ if (process.env.DYN_REPORTS_DATABASE_REQUIRED === '1') {
 }
 
 const DAY = 86_400_000;
+/** Somebody of the unit t7. */
+const REPORTER: Who = 't7';
 /** 00:00 UTC of the civil day in Vietnam `offset` days from today: how a deadline is stored. */
 const vietnamDay = (offset: number) =>
   new Date(
@@ -181,6 +183,22 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
       if (who === 'desk') expect(screen.total).toBe(2);
     },
   );
+
+  it('BH-25: what waits for a report of my unit: given to it, not finished, nothing reported; the same rows in the list', async () => {
+    const at = { processingTeamId: f.team.t7, ngayDeXuat: vietnamDay(-400) };
+    const waiting = [await f.petition(at), await f.petition({ ...at, ketQuaXuLyKhac: '' })];
+    await f.petition({ ...at, ketQuaXuLyKhac: 'done' });
+    await f.petition({ ...at, status: 'DA_GIAI_QUYET' });
+    // Entered for the unit but given to another: that one owes the report.
+    await f.petition({ ...at, processingTeamId: f.team.t8, createdTeamId: f.team.t7 });
+    const figure = async (who: Who) =>
+      ((await get('/dashboard/stats', who)).data as { awaitingReport: number | null }).awaitingReport;
+    const list = await f.petitions.getList({ reported: 'WAITING' }, await f.scopeOf(REPORTER));
+    expect(list.data.map((p) => p.id).sort()).toEqual([...waiting].sort());
+    expect(await figure(REPORTER)).toBe(2);
+    // An administrator belongs to no unit in this sense: no figure, not a zero.
+    expect(await figure('admin')).toBeNull();
+  });
 
   it('BH-18: late from the day after, by whole days, and on the same day in the calendar and in the filter of the list', async () => {
     const rows = (await get('/reports/overdue', 'desk')).data as Overdue[];

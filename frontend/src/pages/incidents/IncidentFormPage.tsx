@@ -104,6 +104,7 @@ import {
 import { formActions, incidentForm as incidentFormLabels } from "@/locales/vi";
 import { flashSuccess } from "@/hooks/useFlashMessage";
 import { useLeaveGuard } from "@/lib/useLeaveGuard";
+import { useTyped } from "@/hooks/useTyped";
 import { SourcePetitionLine } from "@/features/petitions/components/SourcePetitionLine";
 import { incidentOffence } from "@/locales/incidentOffence.vi";
 import { incidentStatus } from "@/locales/incidentStatus.vi";
@@ -422,7 +423,9 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
     held: heldRecord,
     latest: latestForm,
   } = useUnsavedChanges({ formData, metaState, parityState });
-  useLeaveGuard(dirty, incidentFormLabels.leave);
+  // A new incident is compared with nothing: what counts is whether the person typed (the form fills cells by itself).
+  const typing = useTyped();
+  useLeaveGuard(dirty || (!isEditMode && typing.typed), incidentFormLabels.leave);
   /** The petition this incident was made from (BH-36). */
   const [sourcePetitionId, setSourcePetitionId] = useState<string | null>(null);
   // Máy chủ: người mở có GHI được hồ sơ không (luật checkWriteScope, 20/09/2026). false → chỉ xem: ẩn nút ghi, chặn lưu.
@@ -735,6 +738,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
       // Refresh optimistic-lock baseline từ response → lưu lần 2 không gửi recordUpdatedAt cũ gây 409.
       if (savedUpdatedAt) setRecordUpdatedAt(savedUpdatedAt);
       recordHolds(sent);
+      typing.forget();
       setRereadNotice(null);
       const uploadFailed =
         savedId && documentStageRef.current?.hasStaged()
@@ -919,7 +923,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
   }
 
   return (
-    <div className="p-6 space-y-6" data-testid="incident-form-page">
+    <div className="p-6 space-y-6" data-testid="incident-form-page" {...typing.watch}>
       {cloneInput && !isEditMode ? (
         <div
           role="status"

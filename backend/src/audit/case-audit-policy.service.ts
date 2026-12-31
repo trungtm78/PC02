@@ -11,36 +11,48 @@ export class CaseAuditPolicyService {
     private readonly core: CaseGovernanceService,
     private readonly fields: CaseFieldSchemaService,
   ) {}
-  async links(): Promise<Link[]> {
-    if (!this.prisma.$queryRaw) return [];
+  /**
+   * The Case every audit row hangs on, for the whole log or for the given rows only. Each source is read by itself:
+   * one lateral over the whole log made the planner expect millions of rows and took a second per call. `[^n]` leaves
+   * out the rows whose only Case key is null, which is most of them.
+   */
+  async links(auditIds?: readonly string[]): Promise<Link[]> {
+    if (!this.prisma.$queryRaw || auditIds?.length === 0) return [];
+    const only = auditIds
+      ? Prisma.sql`AND audit.id = ANY(${[...auditIds]}::text[])`
+      : Prisma.empty;
     return (
-      (await this.prisma.$queryRaw<Link[]>`
+      (await this.prisma.$queryRaw<Link[]>(Prisma.sql`
     /* case_audit_links: every current or recorded Case parent is a visibility prerequisite. */
-    SELECT DISTINCT audit.id AS "auditId", links."caseId"
+    SELECT audit.id AS "auditId", audit."subjectId" AS "caseId"
     FROM audit_logs audit
-    LEFT JOIN documents doc ON audit.subject='Document' AND doc.id=audit."subjectId"
-    LEFT JOIN evidences ev ON audit.subject='Evidence' AND ev.id=audit."subjectId"
-    LEFT JOIN subjects subj ON audit.subject='Subject' AND subj.id=audit."subjectId"
-    LEFT JOIN lawyers lawyer ON audit.subject='Lawyer' AND lawyer.id=audit."subjectId"
-    LEFT JOIN conclusions conclusion ON audit.subject='Conclusion' AND conclusion.id=audit."subjectId"
-    LEFT JOIN delegations delegation ON audit.subject='Delegation' AND delegation.id=audit."subjectId"
-    LEFT JOIN case_statistics statistic ON audit.subject='CaseStatistic' AND statistic.id=audit."subjectId"
+    WHERE audit.subject='Case' AND audit."subjectId" IS NOT NULL ${only}
+    UNION
+    SELECT audit.id, child."caseId"
+    FROM audit_logs audit
+    JOIN (
+      SELECT 'Document' AS subject, id, "caseId" FROM documents
+      UNION ALL SELECT 'Evidence', id, "caseId" FROM evidences
+      UNION ALL SELECT 'Subject', id, "caseId" FROM subjects
+      UNION ALL SELECT 'Lawyer', id, "caseId" FROM lawyers
+      UNION ALL SELECT 'Conclusion', id, "caseId" FROM conclusions
+      UNION ALL SELECT 'Delegation', id, "relatedCaseId" FROM delegations
+      UNION ALL SELECT 'CaseStatistic', id, "caseId" FROM case_statistics
+    ) child ON child.subject=audit.subject AND child.id=audit."subjectId"
+    WHERE child."caseId" IS NOT NULL ${only}
+    UNION
+    SELECT audit.id, found.value #>> '{}'
+    FROM audit_logs audit
     CROSS JOIN LATERAL (
-      SELECT unnest(ARRAY[
-        CASE WHEN audit.subject='Case' THEN audit."subjectId" END,
-        doc."caseId", ev."caseId", subj."caseId", lawyer."caseId", conclusion."caseId", delegation."relatedCaseId", statistic."caseId"
-      ]) AS "caseId"
-      UNION ALL SELECT jsonb_array_elements_text(
-        COALESCE(jsonb_path_query_array(audit.metadata,'$.**.caseId'),'[]'::jsonb) ||
-        COALESCE(jsonb_path_query_array(audit.metadata,'$.**.sourceCaseId'),'[]'::jsonb) ||
-        COALESCE(jsonb_path_query_array(audit.metadata,'$.**.targetCaseId'),'[]'::jsonb) ||
-        COALESCE(jsonb_path_query_array(audit.metadata,'$.**.linkedCaseId'),'[]'::jsonb) ||
-        COALESCE(jsonb_path_query_array(audit.metadata,'$.**.relatedCaseId'),'[]'::jsonb) ||
-        COALESCE(jsonb_path_query_array(audit.metadata,'$.**.caseIds[*]'),'[]'::jsonb)
-      )
-    ) links
-    WHERE links."caseId" IS NOT NULL
-  `) ?? []
+      SELECT jsonb_path_query(audit.metadata,'$.**.caseId') AS value
+      UNION ALL SELECT jsonb_path_query(audit.metadata,'$.**.sourceCaseId')
+      UNION ALL SELECT jsonb_path_query(audit.metadata,'$.**.targetCaseId')
+      UNION ALL SELECT jsonb_path_query(audit.metadata,'$.**.linkedCaseId')
+      UNION ALL SELECT jsonb_path_query(audit.metadata,'$.**.relatedCaseId')
+      UNION ALL SELECT jsonb_path_query(audit.metadata,'$.**.caseIds[*]')
+    ) found
+    WHERE audit.metadata::text ~ 'aseIds?": [^n]' AND found.value #>> '{}' IS NOT NULL ${only}
+  `)) ?? []
     );
   }
   async predicate(actorId?: string): Promise<Prisma.AuditLogWhereInput> {
@@ -114,7 +126,7 @@ export class CaseAuditPolicyService {
   }
 
   /**
-   * Sanitises a page of rows reading the table of Case links once for the page, not once per row: an export of 10,000
+   * Sanitises a page of rows reading the Case links of that page once, not once per row: an export of 10,000
    * rows ran 10,000 scans of the whole audit table before this.
    */
   async sanitizeAll<
@@ -130,7 +142,7 @@ export class CaseAuditPolicyService {
     purpose: 'read' | 'export' = 'read',
   ): Promise<T[]> {
     const linked = new Map<string, string[]>();
-    for (const link of await this.links()) {
+    for (const link of await this.links(rows.map((row) => row.id))) {
       const known = linked.get(link.auditId);
       if (known) known.push(link.caseId);
       else linked.set(link.auditId, [link.caseId]);

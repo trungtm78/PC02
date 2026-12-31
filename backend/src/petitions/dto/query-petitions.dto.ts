@@ -136,10 +136,13 @@ export class QueryPetitionsDto {
   @IsString()
   sttCu?: string;
 
-  /** `NO`: the petitions with no processing result yet; `YES`: those with one, whenever it was written. */
+  /**
+   * `NO`: the petitions with no processing result yet; `YES`: those with one, whenever it was written; `WAITING`: given to
+   * a unit of the reader, not finished and not reported, whatever their date unless one is asked for.
+   */
   @IsOptional()
-  @IsIn(['YES', 'NO'])
-  reported?: 'YES' | 'NO';
+  @IsIn(['YES', 'NO', 'WAITING'])
+  reported?: 'YES' | 'NO' | 'WAITING';
 
   /** Cán bộ nhập hồ sơ. */
   @IsOptional()

@@ -227,4 +227,16 @@ describe('PetitionGuidancePage — tìm kiếm và thống kê phía máy chủ'
     expect(thamSoDanhSach().getAll('tk')).toEqual(['donVi~doi 4']);
     expect(thamSoDanhSach().get('offset')).toBe('200');
   });
+
+  it('a refused save says so and keeps the window open with what was typed', async () => {
+    render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <FeatureFlagsProvider initialFlags={CO_TAT_THE}><PetitionGuidancePage /></FeatureFlagsProvider> }])} />);
+    fireEvent.click(await screen.findByTestId('add-guidance-btn'));
+    fireEvent.change(screen.getByTestId('guided-person-input'), { target: { value: 'Synthetic person' } });
+    const modal = within(screen.getByTestId('guidance-modal'));
+    for (const box of modal.getAllByRole('textbox')) if (!(box as HTMLInputElement).value) fireEvent.change(box, { target: { value: 'typed' } });
+    vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    fireEvent.click(screen.getByTestId('save-guidance-btn'));
+    expect(await screen.findByTestId('guidance-save-error')).toBeInTheDocument();
+    expect(screen.getByTestId('guided-person-input')).toHaveValue('Synthetic person');
+  });
 });

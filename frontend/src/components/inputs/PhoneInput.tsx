@@ -1,5 +1,6 @@
 import { PatternFormat } from 'react-number-format';
 import { useCheDoXem } from '../form/CheDoXem';
+import { isPropEcho } from './propEcho';
 import { hydrateLegacyPhone } from '../../shared/utils/formatters';
 
 export interface PhoneInputProps {
@@ -29,7 +30,9 @@ export function PhoneInput({
     <PatternFormat
       format="#### ### ###"
       value={normalized}
-      onValueChange={(v) => onValueChange(v.value)}
+      onValueChange={(v, info) => {
+        if (!isPropEcho(v.value, value, info)) onValueChange(v.value);
+      }}
       id={id}
       className={className}
       placeholder={placeholder}

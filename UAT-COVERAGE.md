@@ -583,3 +583,8 @@ Nguồn: `docs/spec/SPEC.md`; kịch bản: `uat/approved/`. Tài liệu của l
 | DVX-09-03 | AC-28, AC-29, AC-32, AC-33, AC-52, J-03 | J-03 Quản trị cấp rồi hạ quyền dữ liệu | có | KHÔNG ĐẠT, tái hiện (màn Nhật ký) | 09-hanh-trinh |
 | DVX-09-04 | AC-46, AC-48, AC-50, J-04 | J-04 Phường trình hồ sơ, PC02 duyệt, phường bổ sung người giải quyết | có | đạt | 09-hanh-trinh |
 | DVX-09-05 | AC-04, AC-07, AC-08, AC-12, J-05 | J-05 Trưởng Đội 4 quản đơn của đội | có | không đạt lần đầu; chạy lại đạt | 09-hanh-trinh |
+| DVX-BS-01 | BH-25 | Đơn vị được báo chuông khi nhận đơn | có | đạt ở máy chủ; bấm chuông mở đơn chưa chạy tự động | uat/added, chạy trên bản sao tại máy 31/12/2026 |
+| DVX-BS-02 | BH-25 | Bên gửi được báo khi có kết quả; quản trị tắt được | có | đạt | uat/added, chạy trên bản sao tại máy 31/12/2026 |
+| DVX-BS-03 | BH-23, BH-25 | Lọc đơn chưa và đã báo cáo; ô trên trang chủ bằng danh sách của nó | có | đạt ở máy chủ | uat/added, chạy trên bản sao tại máy 31/12/2026 |
+| DVX-BS-04 | Yêu cầu 31/12 | 17 đơn vị nhập Hồ sơ phân công phường/xã | có | đạt ở máy chủ | uat/added, chạy trên bản sao tại máy 31/12/2026 |
+| DVX-BS-05 | Yêu cầu 31/12 | Chỉ Tổ 2 – Đội 1 xem và cập nhật mọi đơn vị | có | đạt ở máy chủ | uat/added, chạy trên bản sao tại máy 31/12/2026 |

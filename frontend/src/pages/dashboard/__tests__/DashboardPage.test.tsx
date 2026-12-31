@@ -26,6 +26,7 @@ vi.mock('@/lib/api', () => ({
               newCases: 42,
               overdueCases: 0,
               overdueRecords: 433,
+          awaitingReport: 12,
               processedCases: 1198,
               totalIncidents: 0,
               totalPetitions: 0,
@@ -150,5 +151,13 @@ describe('DashboardPage', () => {
       expect(screen.getByText('Xu hướng theo tháng')).toBeInTheDocument();
       expect(screen.getByText('Cơ cấu trạng thái vụ án')).toBeInTheDocument();
     });
+  });
+
+  // BH-25, QR-16: work that waits for the person's unit, at the first screen, leading to exactly those rows.
+  it('says how many petitions given to my unit wait for a report, and opens them', async () => {
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+    const card = await screen.findByTestId('stat-awaiting-report');
+    expect(card).toHaveTextContent('12');
+    expect(card.closest('a')).toHaveAttribute('href', '/petitions?petitions_reported=WAITING');
   });
 });

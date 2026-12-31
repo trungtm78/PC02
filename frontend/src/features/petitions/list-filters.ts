@@ -78,6 +78,7 @@ petitions.registerMany([
     urlKey: 'reported',
     testid: 'filter-reported',
     options: [
+      { value: 'WAITING', label: petitionResults.list.waiting },
       { value: 'NO', label: petitionResults.list.notReported },
       { value: 'YES', label: petitionResults.list.reported },
     ],

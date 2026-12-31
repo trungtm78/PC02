@@ -42,6 +42,8 @@ interface DashboardStats {
   /** Cases, incidents and petitions past their deadline: the rows of the overdue screen. */
   overdueRecords: number;
   processedCases: number;
+  /** Petitions given to the person's units and not reported yet; absent or `null` = the question does not apply. */
+  awaitingReport?: number | null;
   totalIncidents: number;
   totalPetitions: number;
 }
@@ -239,6 +241,18 @@ export default function DashboardPage() {
         <div className="mb-6 empty:hidden">
           <PendingReviewsCard />
         </div>
+        {!!stats?.awaitingReport && (
+          <div className="mb-6 max-w-md">
+            <StatCard
+              title="Đơn giao đơn vị bạn, chưa báo cáo kết quả"
+              value={stats.awaitingReport}
+              icon={<AlertCircle className="w-6 h-6" />}
+              color="#F59E0B"
+              testId="stat-awaiting-report"
+              to="/petitions?petitions_reported=WAITING"
+            />
+          </div>
+        )}
 
         {/* Statistics Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">

@@ -22,7 +22,7 @@ Năm người thử, mỗi người một hành trình (J-01 đến J-05), khôn
 | BH-22 | Danh sách ở 1366 px và điện thoại | Cột kết quả và nút "Nhập kết quả" nằm ngoài màn hình, phải cuộn ngang | QR-31 | vừa | J-01 14, m04 | Đã sửa trên nhánh, chưa deploy (một phần: cột thời điểm vẫn bị cắt ở 1366 px; điện thoại dùng menu ⋮); đợt này một phần |
 | BH-23 | Tìm đơn đã hoặc chưa báo cáo | Không lọc được đơn chưa báo cáo; nút "Hôm nay" lọc theo ngày tiếp nhận | phải đi vòng | vừa | J-01 54, 51 | Đã sửa trên nhánh, chưa deploy (xong); đợt này |
 | BH-24 | Cột Thời điểm báo cáo | Không nói ai báo; Đội 1 tự ghi thì cột cũng đổi | phải đi vòng | vừa | J-02 103 | Đã sửa trên nhánh, chưa deploy (xong); đợt này |
-| BH-25 | Trang chủ, chuông | Không có số đơn chờ báo cáo, không báo khi được giao | QR-16 | vừa | J-01 78, 74; J-04 62 | Đã sửa trên nhánh, chưa deploy (chuông: đã sửa; ô đếm trên trang chủ: CHƯA làm); ngoài phạm vi đã chốt |
+| BH-25 | Trang chủ, chuông | Không có số đơn chờ báo cáo, không báo khi được giao | QR-16 | vừa | J-01 78, 74; J-04 62 | Đã sửa trên nhánh, chưa deploy (xong: chuông và ô đơn chưa báo cáo trên trang chủ); ngoài phạm vi đã chốt |
 | BH-26 | Hết phiên khi đang lưu kết quả | Về trang đăng nhập, không lời báo; chữ nháp còn nhưng không có dấu hiệu | QR-28 | vừa | J-01 38, 40 | Đã sửa trên nhánh, chưa deploy (phần lớn không phải lỗi; đã thêm dấu "có nháp" ở dòng); đợt này một phần |
 | BH-27 | Hộp Quyền dữ liệu | Tích rồi bỏ "chọn tất cả Cập nhật": cột Xem ở lại đủ 26 đơn vị | QR-21 | vừa | J-03 148 | Đã sửa trên nhánh, chưa deploy (xong); đợt này |
 | BH-28 | Danh sách Người dùng | Không có dấu ai đang được cấp quyền dữ liệu | QR-08 | vừa | J-03 021 | Đã sửa trên nhánh, chưa deploy (xong); đợt này |
