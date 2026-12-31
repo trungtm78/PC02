@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { today, formatVNDate } from "../../lib/dates";
-import { OTimKiemThe, DanhSachThe, useTheTimKiem } from "@/components/shared/ListPageShell";
+import { ListPageShell, OTimKiemThe, DanhSachThe, useTheTimKiem } from "@/components/shared/ListPageShell";
 import { usePermission } from "@/hooks/usePermission";
 import { useFeatureBatMacDinh } from "@/lib/features/useFeature";
 import { TIM_KIEM_DON_THU, TIM_KIEM_VU_VIEC, TIM_KIEM_VU_AN } from "@/shared/tim-kiem/generated";
@@ -32,6 +32,9 @@ import { khoaChung } from "@/shared/tim-kiem/khoa-chung";
 const TRUONG_TRE_HAN = khoaChung([TIM_KIEM_DON_THU, TIM_KIEM_VU_VIEC, TIM_KIEM_VU_AN]);
 /** Khoá chung không có kiểu chọn — hằng số ngoài component để không đổi tham chiếu mỗi lượt vẽ. */
 const GIA_TRI_CHON_TRE_HAN = {};
+
+/** Rows drawn at once: a manager's list runs to thousands, and drawing them all froze the browser for seconds. */
+const PAGE_SIZE = 50;
 
 interface OverdueRecord {
   id: string;
@@ -111,7 +114,7 @@ export default function OverdueRecordsPage() {
       if (result.success) {
         setRecords(result.data);
       }
-    } catch (err) {
+    } catch {
       setError("Không thể tải dữ liệu hồ sơ trễ hạn. Vui lòng thử lại.");
     } finally {
       setLoading(false);
@@ -170,6 +173,12 @@ export default function OverdueRecordsPage() {
   // The cards count these; choosing a card narrows the rows by its level and leaves the numbers of the others alone.
   const countedRecords = records.filter((r) => !filters.unit || r.unit === filters.unit);
   const filteredRecords = countedRecords.filter((r) => !filters.priority || r.priority === filters.priority);
+  // The page belongs to the question it was turned in: another filter or card starts at the first page again.
+  const question = JSON.stringify([filters, tkKey]);
+  const [turned, setTurned] = useState({ question: "", page: 1 });
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const page = turned.question === question ? Math.min(turned.page, totalPages) : 1;
+  const shownRecords = filteredRecords.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const units = [...new Set(records.map((r) => r.unit).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
 
   const handleSelectAll = () => {
@@ -508,7 +517,7 @@ export default function OverdueRecordsPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((record) => (
+                  shownRecords.map((record) => (
                     <tr
                       key={record.id}
                       onClick={() => navigate(detailPath(record))}
@@ -578,6 +587,14 @@ export default function OverdueRecordsPage() {
               </tbody>
             </table>
           </div>
+          <ListPageShell className="">
+            <ListPageShell.Pagination
+              page={page}
+              totalPages={totalPages}
+              totalCount={filteredRecords.length}
+              onPageChange={(next) => setTurned({ question, page: next })}
+            />
+          </ListPageShell>
         </div>
       )}
     </div>

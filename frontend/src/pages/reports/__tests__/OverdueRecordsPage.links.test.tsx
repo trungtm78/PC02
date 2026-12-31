@@ -81,4 +81,20 @@ describe('OverdueRecordsPage: where its links and cards lead', () => {
     fireEvent.change(screen.getByRole('option', { name: 'Tổ 2' }).closest('select')!, { target: { value: 'Tổ 2' } });
     expect(screen.getAllByRole('button', { name: 'Xem' })).toHaveLength(1);
   });
+
+  it('draws one page of a long list, counts all of it, and goes back to the first page when a card is chosen', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => record(`m${i}`, 'case', 9, i < 60 ? 'critical' : 'high'));
+    vi.mocked(api.get).mockResolvedValue({ data: { success: true, data: many, total: 120 } });
+    open();
+    await rowOf('m0');
+    expect(screen.getAllByRole('button', { name: 'Xem' })).toHaveLength(50);
+    expect(screen.getByRole('button', { name: /^Tổng hồ sơ/ })).toHaveTextContent(/120$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
+    expect(screen.getAllByRole('button', { name: 'Xem' })).toHaveLength(20);
+    expect(screen.getByText('Title m119')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Nghiêm trọng/ }));
+    expect(screen.getByText('Title m0')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Xem' })).toHaveLength(50);
+  });
 });
