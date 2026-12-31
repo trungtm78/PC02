@@ -3,7 +3,7 @@
  *
  *   node tools/uat-don-vi/seed.cjs                once
  *   node tools/uat-don-vi/browser.cjs serve       optional: keeps backend and web server up for the parts
- *   node tools/uat-don-vi/browser.cjs 01|02|03|04|05|06|09      UAT_ONLY=DVX-02-01,... narrows a part
+ *   node tools/uat-don-vi/browser.cjs 01|02|03|04|05|06|09|BS   UAT_ONLY=DVX-02-01,... narrows a part
  */
 const kit = require('./browser-kit.cjs');
 
@@ -18,7 +18,7 @@ const part = process.argv[2];
     setInterval(() => {}, 60000);
     return;
   }
-  if (!['01', '02', '03', '04', '05', '06', '09'].includes(part)) throw new Error('usage: browser.cjs serve|01|02|03|04|05|06|09');
+  if (!['01', '02', '03', '04', '05', '06', '09', 'BS'].includes(part)) throw new Error('usage: browser.cjs serve|01|02|03|04|05|06|09|BS');
   const k = await kit.open();
   try {
     await require(`./browser-${part}.cjs`)(k);

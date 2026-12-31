@@ -101,4 +101,44 @@ module.exports = async ({ L, api, pg, s }) => {
       t.ok('rights put back', await L.overrides(api, 'd1b'));
     }
   });
+
+  await scenario('DVX-BS-07', async (t) => {
+    const p = await s.given('BS7', 'Tổ công tác Số 7');
+    const owed = async (who) => (await s.list(who, p.senderName, '&reported=WAITING')).some((r) => r.id === p.id);
+    const tile = async (who) => d(await api.call(who, 'GET', '/dashboard/stats'))?.awaitingReport;
+    t.ok('waits for Tổ 7', await owed('t7a'));
+    t.ok('Tổ 7 reports', (await s.report(p, 't7a', 'Tổ 7 báo cáo')).status === 201);
+    t.ok('no longer waits for Tổ 7', !(await owed('t7a')));
+    const before = await tile('t8a');
+    const moved = await s.edit(p, 'd1b', { donViGiaiQuyet: 'Tổ công tác Số 8', huongXuLy: 'GIAO_DON' });
+    t.ok('moved to Tổ 8', moved.status === 200, brief(moved));
+    t.ok('waits for Tổ 8', await owed('t8a'));
+    t.ok('home tile of Tổ 8 is one more', (await tile('t8a')) === before + 1, `${before} -> ${await tile('t8a')}`);
+    t.ok('Tổ 8 reports', (await s.report(p, 't8a', 'Tổ 8 báo cáo')).status === 201);
+    t.ok('no longer waits for Tổ 8', !(await owed('t8a')) && (await tile('t8a')) === before, await tile('t8a'));
+  });
+
+  await scenario('DVX-BS-08', async (t) => {
+    const ask = (who) => api.call(who, 'POST', '/auth/change-password', { currentPassword: `Sai-${Date.now()}aA!`, newPassword: `Moi-${Date.now()}aA!` });
+    for (const who of ['t7a', 'd4t']) {
+      const res = await ask(who);
+      t.ok(`${who} may change it (only the wrong current one is refused)`, res.status === 401, brief(res));
+    }
+    // cp sits at the shared desk for a moment, then goes back to its own unit.
+    const desk = (await pg.query(`SELECT "id" FROM "teams" WHERE "name" = 'Bàn nhập hồ sơ phường/xã' AND "isActive"`)).rows[0]?.id;
+    if (!desk) return t.notRun('this copy has no shared desk');
+    const home = (await pg.query(`SELECT "teamId" FROM "user_teams" WHERE "userId" = 'uatdv-u-cp'`)).rows[0];
+    const sit = async (teamId) => {
+      await pg.query(`UPDATE "user_teams" SET "teamId" = $1 WHERE "userId" = 'uatdv-u-cp'`, [teamId]);
+      await L.sleep(6500);
+    };
+    try {
+      await sit(desk);
+      const res = await ask('cp');
+      t.ok('the shared desk may not', res.status === 403 && JSON.stringify(res.body).includes('SHARED_ACCOUNT_PASSWORD_BY_ADMIN'), brief(res));
+    } finally {
+      await sit(home.teamId);
+      t.ok('cp is back in its unit', (await ask('cp')).status === 401);
+    }
+  });
 };

@@ -6,9 +6,9 @@ Năm người thử mới, mỗi người một hành trình, không đọc mã 
 
 | Mã | Màn hình hoặc hành trình | Điều người dùng gặp | Quy tắc bị trái, hoặc lý do | Mức | Ảnh hoặc phép đo | Trạng thái |
 | --- | --- | --- | --- | --- | --- | --- |
-| BH-60 | Tạo Vụ việc, Vụ án | Ký tự đầu tiên gõ vào form bị nuốt: gõ "Dung" còn "ung". Hồ sơ lưu thiếu chữ mà không báo | QR-11; lưu sai lặng lẽ | cao | J-01 76, 77; đo lại 4/4 | **Đang ở production**; do #720 |
-| BH-61 | Đơn thư, ô và bộ lọc "Giao đơn vị tôi, chưa báo cáo" | Đơn vừa chuyển từ Tổ 7 sang Tổ 8 không hiện với Tổ 8, vì Tổ 7 đã từng báo cáo | QR-08, QR-16 | cao | J-02 058 | **Đang ở production**; do #720 |
-| BH-62 | Đổi mật khẩu, 17 đơn vị | Sau lần đăng nhập đầu, không tự đổi được mật khẩu; báo sai là "tài khoản dùng chung" | QR-05, QR-27 | cao | Review R7; gọi máy chủ: 403 | **Đang ở production**; do quyền thêm sáng 31/12 |
+| BH-60 | Tạo Vụ việc, Vụ án | Ký tự đầu tiên gõ vào form bị nuốt: gõ "Dung" còn "ung". Hồ sơ lưu thiếu chữ mà không báo | QR-11; lưu sai lặng lẽ | cao | J-01 76, 77; đo lại 4/4 | Đã sửa trên nhánh `fix/bh-60-61-62`, chưa deploy: DVX-BS-06; do #720 |
+| BH-61 | Đơn thư, ô và bộ lọc "Giao đơn vị tôi, chưa báo cáo" | Đơn vừa chuyển từ Tổ 7 sang Tổ 8 không hiện với Tổ 8, vì Tổ 7 đã từng báo cáo | QR-08, QR-16 | cao | J-02 058 | Đã sửa trên nhánh, chưa deploy: DVX-BS-07; do #720 |
+| BH-62 | Đổi mật khẩu, 17 đơn vị | Sau lần đăng nhập đầu, không tự đổi được mật khẩu; báo sai là "tài khoản dùng chung" | QR-05, QR-27 | cao | Review R7; gọi máy chủ: 403 | Đã sửa trên nhánh, chưa deploy: DVX-BS-08; do quyền thêm sáng 31/12 |
 | BH-63 | Chuyển đơn thành Vụ việc, Vụ án | Không báo trước là không hoàn tác được; hồ sơ sinh ra đơn vị không xoá được: chuyển nhầm là kẹt | QR-04 | cao | J-05 39a, 64 | Mở; có từ trước |
 | BH-64 | Danh sách Đơn thư | Bấm vào dòng sửa được thì không mở gì, dòng chỉ xem thì mở | QR-14 | vừa | J-02 042; J-03 19, 57a | Mở; theo cài đặt BAM_DONG_DON_THU |
 | BH-65 | Tạo đơn khi đang lọc | Về danh sách còn lọc cũ nên đơn vừa tạo không hiện | QR-02 | vừa | J-02 070; J-05 37b | Mở |

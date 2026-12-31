@@ -169,6 +169,12 @@ export class AuthzScopeService
         ...(effective.grants.has(WARD_INTAKE)
           ? { wardIntake: true as const }
           : {}),
+        ...(effective.grants.has(WARD_INTAKE) &&
+        [...effective.grants.keys()].every((permission) =>
+          permission.endsWith(':WardAssignment'),
+        )
+          ? { sharedAccount: true as const }
+          : {}),
       },
     };
   }

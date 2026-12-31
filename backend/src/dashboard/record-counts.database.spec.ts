@@ -200,6 +200,31 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
     expect(await figure('admin')).toBeNull();
   });
 
+  it('BH-61: a petition moved from one unit to another waits for the new one, whatever the earlier one reported', async () => {
+    const before = await f.petitions.getList({ reported: 'WAITING' }, await f.scopeOf(REPORTER));
+    const at = { processingTeamId: f.team.t7, ngayDeXuat: vietnamDay(-400), ketQuaXuLyKhac: 'text' };
+    const entry = (petitionId: string, seq: number, enteredTeamId: string | null) =>
+      f.db.petitionResultEntry.create({
+        data: { petitionId, seq, content: 'text', source: enteredTeamId ? 'POPUP' : 'LEGACY', enteredTeamId },
+      });
+    const moved = await f.petition(at);
+    await entry(moved, 1, f.team.t8);
+    const answered = await f.petition(at);
+    await entry(answered, 1, f.team.t8);
+    await entry(answered, 2, f.team.t7);
+    // From before the history: nobody knows who reported, so nobody is asked again.
+    const old = await f.petition(at);
+    await entry(old, 1, null);
+    const finished = await f.petition({ ...at, status: 'DA_GIAI_QUYET' });
+    await entry(finished, 1, f.team.t8);
+
+    const list = await f.petitions.getList({ reported: 'WAITING' }, await f.scopeOf(REPORTER));
+    const added = list.data.map((p) => p.id).filter((id) => !before.data.some((p) => p.id === id));
+    expect(added).toEqual([moved]);
+    const stats = (await get('/dashboard/stats', REPORTER)).data as { awaitingReport: number };
+    expect(stats.awaitingReport).toBe(list.total);
+  });
+
   it('BH-18: late from the day after, by whole days, and on the same day in the calendar and in the filter of the list', async () => {
     const rows = (await get('/reports/overdue', 'desk')).data as Overdue[];
     expect(

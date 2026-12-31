@@ -568,7 +568,7 @@ export class AuthService {
     // A shared account (the desk at PC02 where ward officers enter their unit's requests) is not its users' to re-key:
     // whoever changed the password would lock everybody else out. An administrator resets it (never an administrator's
     // own account: an administrator has no scope, so never carries the marker).
-    if (enforcement()?.scopeOf(userId)?.precise?.wardIntake === true) {
+    if (enforcement()?.scopeOf(userId)?.precise?.sharedAccount === true) {
       throw new ForbiddenException({ code: 'SHARED_ACCOUNT_PASSWORD_BY_ADMIN', message: 'Đây là tài khoản dùng chung nên không tự đổi mật khẩu được. Quản trị viên đặt lại mật khẩu khi cần.' });
     }
 

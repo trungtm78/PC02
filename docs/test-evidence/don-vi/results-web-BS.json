@@ -1,0 +1,92 @@
+{
+ "at": "2026-12-31T08:17:06.900Z",
+ "count": {
+  "PASS": 1
+ },
+ "results": [
+  {
+   "id": "DVX-BS-06",
+   "status": "PASS",
+   "seen": "chromium Vụ việc: a free text cell | chromium Vụ việc: typed \"Dung\"=Dung | chromium Vụ việc: asks before leaving=asked by the browser | chromium Vụ việc: the first choice stays | chromium Vụ án: a free text cell | chromium Vụ án: typed \"Dung\"=Dung | chromium Vụ án: asks before leaving=asked by the browser | chromium Vụ án: the first choice stays | webkit Vụ việc: a free text cell | webkit Vụ việc: typed \"Dung\"=Dung | webkit Vụ việc: asks before leaving=asked by the browser | webkit Vụ việc: the first choice stays | webkit Vụ án: a free text cell | webkit Vụ án: typed \"Dung\"=Dung | webkit Vụ án: asks before leaving=asked by the browser | webkit Vụ án: the first choice stays | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "chromium Vụ việc: a free text cell",
+     "ok": true
+    },
+    {
+     "what": "chromium Vụ việc: typed \"Dung\"",
+     "ok": true,
+     "seen": "Dung"
+    },
+    {
+     "what": "chromium Vụ việc: asks before leaving",
+     "ok": true,
+     "seen": "asked by the browser"
+    },
+    {
+     "what": "chromium Vụ việc: the first choice stays",
+     "ok": true
+    },
+    {
+     "what": "chromium Vụ án: a free text cell",
+     "ok": true
+    },
+    {
+     "what": "chromium Vụ án: typed \"Dung\"",
+     "ok": true,
+     "seen": "Dung"
+    },
+    {
+     "what": "chromium Vụ án: asks before leaving",
+     "ok": true,
+     "seen": "asked by the browser"
+    },
+    {
+     "what": "chromium Vụ án: the first choice stays",
+     "ok": true
+    },
+    {
+     "what": "webkit Vụ việc: a free text cell",
+     "ok": true
+    },
+    {
+     "what": "webkit Vụ việc: typed \"Dung\"",
+     "ok": true,
+     "seen": "Dung"
+    },
+    {
+     "what": "webkit Vụ việc: asks before leaving",
+     "ok": true,
+     "seen": "asked by the browser"
+    },
+    {
+     "what": "webkit Vụ việc: the first choice stays",
+     "ok": true
+    },
+    {
+     "what": "webkit Vụ án: a free text cell",
+     "ok": true
+    },
+    {
+     "what": "webkit Vụ án: typed \"Dung\"",
+     "ok": true,
+     "seen": "Dung"
+    },
+    {
+     "what": "webkit Vụ án: asks before leaving",
+     "ok": true,
+     "seen": "asked by the browser"
+    },
+    {
+     "what": "webkit Vụ án: the first choice stays",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  }
+ ]
+}

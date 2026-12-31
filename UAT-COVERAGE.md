@@ -588,3 +588,6 @@ Nguồn: `docs/spec/SPEC.md`; kịch bản: `uat/approved/`. Tài liệu của l
 | DVX-BS-03 | BH-23, BH-25 | Lọc đơn chưa và đã báo cáo; ô trên trang chủ bằng danh sách của nó | có | đạt (31/12 chiều) | uat/added, chạy trên bản sao tại máy 31/12/2026 |
 | DVX-BS-04 | Yêu cầu 31/12 | 17 đơn vị nhập Hồ sơ phân công phường/xã | có | đạt (31/12 chiều) | uat/added, chạy trên bản sao tại máy 31/12/2026 |
 | DVX-BS-05 | Yêu cầu 31/12 | Chỉ Tổ 2 – Đội 1 xem và cập nhật mọi đơn vị | có | đạt (31/12 chiều) | uat/added, chạy trên bản sao tại máy 31/12/2026 |
+| DVX-BS-06 | BH-60 | Chữ đầu tiên gõ vào form Vụ việc, Vụ án mới không mất | có | đạt trên Chromium và WebKit; bản cũ không đạt | uat/added |
+| DVX-BS-07 | BH-61 | Đơn chuyển sang đơn vị khác chờ đơn vị mới báo cáo | có | đạt | uat/added |
+| DVX-BS-08 | BH-62 | 17 đơn vị tự đổi được mật khẩu; bàn nhập dùng chung thì không | có | đạt | uat/added |

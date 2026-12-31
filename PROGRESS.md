@@ -1,7 +1,7 @@
 STATUS: DONE
 
 # PROGRESS
-Cập nhật: 2026-12-31T15:15+07:00 | `/sdlc test` xong: 82/84 kịch bản đạt, công cụ kết luận NO-GO | Chờ chủ dự án quyết `/sdlc fix`
+Cập nhật: 2026-12-31T16:30+07:00 | `/sdlc fix BH-60, BH-61, BH-62`: xong trên nhánh `fix/bh-60-61-62` | Chờ chủ dự án cho phép đưa lên production
 Quyết định thay blocker chờ duyệt: 2 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
@@ -32,7 +32,7 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
 - 62.724 dòng nhật ký cũ đã về giờ UTC. Còn 21 dòng ngày 31/12 hiện nhanh 7 tiếng (19 dòng do lệnh vận hành buổi sáng, 2 dòng lúc chuyển bản); để nguyên vì nhật ký chỉ ghi thêm.
 - Chủ dự án: không cần khung "Liên hệ hỗ trợ" trong hướng dẫn 17 đơn vị; đã bỏ và cập nhật câu chữ theo bản mới.
 
-`/sdlc test` đã chạy trên bản này (`docs/evidence-report.md`, `docs/user-trial-report.md`). **Sửa trước, đang ở production:** BH-60 (form Vụ việc, Vụ án mất ký tự đầu), BH-61 (ô "chưa báo cáo" bỏ sót đơn vừa chuyển đơn vị), BH-62 (17 đơn vị không đổi được mật khẩu).
+`/sdlc test` đã chạy trên bản này (`docs/evidence-report.md`, `docs/user-trial-report.md`). **Đã sửa trên nhánh `fix/bh-60-61-62`, production còn lỗi cho tới khi deploy:** BH-60 (form Vụ việc, Vụ án mất ký tự đầu), BH-61 (ô "chưa báo cáo" bỏ sót đơn vừa chuyển đơn vị), BH-62 (17 đơn vị không đổi được mật khẩu).
 
 Đã làm trên production ngoài hai công cụ (hoàn tác được ở Phân quyền → Lịch sử hoặc Quyền dữ liệu):
 - 17 đơn vị được nhập Hồ sơ phân công: thay đổi `cmyaskw3w00008wn8nuzzj4rn`. Bản mã đang chạy có công cụ tài khoản sẽ báo "nội dung mẫu khác": đúng dự kiến, #720 đã sửa.

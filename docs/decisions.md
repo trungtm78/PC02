@@ -160,3 +160,5 @@
 - 31/12/2026 — Trang chủ có ô "Đơn giao đơn vị bạn, chưa báo cáo kết quả"; quản trị viên không có ô này vì không thuộc đơn vị nào.
 - 31/12/2026 — Ô số điện thoại, số tiền, số nguyên chỉ báo lại giá trị khi chính ô đó đổi nó (chuẩn hoá số cũ), không phát lại giá trị vừa nhận.
 - 31/12/2026 — Chủ dự án xác nhận: Tổ 2 – Đội 1 xem và cập nhật dữ liệu của mọi đơn vị (không phải chỉ xem).
+- 31/12/2026 — BH-61: đơn "chưa báo cáo" tính theo chính đơn vị đang giữ đơn. Đơn chuyển từ đơn vị khác sang thì đơn vị mới còn nợ báo cáo cho tới khi người của đơn vị đó báo cáo, kể cả khi đơn đã có kết quả của đơn vị cũ hoặc do Đội 1 gõ. Kết quả không rõ đơn vị (có trước lịch sử, hoặc từ công cụ cập nhật) tính là đã báo cáo. Đơn chuyển đi rồi chuyển về, đơn vị đã từng báo cáo thì không bị nhắc lại.
+- 31/12/2026 — BH-62: "tài khoản dùng chung" là tài khoản có quyền nhập thay phường/xã và không có quyền nào ngoài Hồ sơ phân công. Tài khoản của 17 đơn vị là của từng người nên tự đổi được mật khẩu.

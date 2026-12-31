@@ -297,13 +297,24 @@ describe('AuthzScopeService', () => {
           memberships: [{ teamId: 'W', isLeader: false }],
         }),
         person({
+          id: 'unity',
+          memberships: [{ teamId: 'A1', isLeader: false }],
+        }),
+        person({
           id: 'boss',
           roleName: 'ADMIN',
           rolePermissions: ['intake:WardAssignment', 'read:WardAssignment'],
         }),
       ],
-      configs: [explicit('A', 'desk'), explicit('W', 'ward')],
+      configs: [explicit('A', 'desk'), explicit('W', 'ward'), explicit('A1', 'unit')],
       templates: {
+        // A unit that also enters ward requests: its accounts belong to one person each.
+        unit: {
+          'read:Petition': 'TEAM_OWN',
+          'read:WardAssignment': 'OWN',
+          'write:WardAssignment': 'OWN',
+          'intake:WardAssignment': 'OWN',
+        },
         desk: {
           'read:WardAssignment': 'OWN',
           'write:WardAssignment': 'OWN',
@@ -320,6 +331,10 @@ describe('AuthzScopeService', () => {
     const s = service(snap);
     const desk = s.scopeOf('me')!.precise!;
     expect(desk.wardIntake).toBe(true);
+    expect(desk.sharedAccount).toBe(true);
+    const unit = s.scopeOf('unity')!.precise!;
+    expect(unit.wardIntake).toBe(true);
+    expect('sharedAccount' in unit).toBe(false);
     // Its own records, nothing wider: what it may do for any ward unit comes from the marker alone.
     expect(desk.subjects.WardAssignment.read).toEqual({
       all: false,
