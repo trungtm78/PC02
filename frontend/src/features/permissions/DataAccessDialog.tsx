@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/shared/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY } from '@/constants/styles';
 import { extractApiError } from '@/lib/api-errors';
@@ -43,7 +43,8 @@ function SelectAll({
   onChange: (on: boolean) => void;
 }) {
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => {
+  // Before the paint: the box never shows "none" for a moment while some units are ticked.
+  useLayoutEffect(() => {
     if (box.current) box.current.indeterminate = count > 0 && count < total;
   }, [count, total]);
   return (

@@ -178,9 +178,13 @@ describe('CalendarService', () => {
       await service.getEvents(null, 2026);
 
       const caseCall = mockPrisma.case.findMany.mock.calls[0][0];
-      // From 2026-01-01 to 2026-12-31
-      expect(caseCall.where.deadline.gte.getFullYear()).toBe(2026);
-      expect(caseCall.where.deadline.gte.getMonth()).toBe(0); // January
+      // From the first to the last instant of 2026 in Vietnam, whatever the time zone of the machine.
+      expect(caseCall.where.deadline.gte.toISOString()).toBe(
+        '2025-12-31T17:00:00.000Z',
+      );
+      expect(caseCall.where.deadline.lte.toISOString()).toBe(
+        '2026-12-31T16:59:59.999Z',
+      );
     });
 
     // ── PR 3: Holiday table dropped. CalendarEvent is the only source. ──
