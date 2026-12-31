@@ -156,3 +156,6 @@
 - 31/12/2026 — BH-25 (chủ dự án yêu cầu sửa mọi điểm, sau SPEC mục 1 và 8): chuông báo đơn vị khi được giao xử lý đơn; báo người nhập và đơn vị tạo khi đơn vị xử lý báo cáo kết quả. Chỉ báo người mở được đơn, nội dung chỉ có mã đơn. Tắt/bật ở Cấu hình hệ thống (`THONG_BAO_DON_VI_XU_LY`). Không nhắc đơn vị chưa báo cáo.
 - 31/12/2026 — Huy hiệu menu Đơn thư và Vụ việc đếm đúng số dòng của danh sách mặc định (mọi trạng thái), thay cho "chưa giải quyết". Màn Hồ sơ quá hạn không còn hồ sơ đã xong, tạm đình chỉ, uỷ thác; mức là từ 7 ngày và 3–6 ngày.
 - 31/12/2026 — Hồ sơ phân công: Trình, Duyệt, Trả về có thêm một bước xác nhận. Đơn chuyển thành Vụ việc, Vụ án mang theo dữ liệu của đơn.
+- 31/12/2026 — Nhật ký hệ thống: các câu hỏi chạy cùng lúc của một người dùng chung một lần tính phạm vi được xem; không giữ lại sau khi trả lời, nên quyền vừa thu hồi có hiệu lực từ lần gọi kế tiếp.
+- 31/12/2026 — Trang chủ có ô "Đơn giao đơn vị bạn, chưa báo cáo kết quả"; quản trị viên không có ô này vì không thuộc đơn vị nào.
+- 31/12/2026 — Ô số điện thoại, số tiền, số nguyên chỉ báo lại giá trị khi chính ô đó đổi nó (chuẩn hoá số cũ), không phát lại giá trị vừa nhận.

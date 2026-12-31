@@ -25,15 +25,16 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
   - nối đơn: 33.467 (bằng đúng diễn tập), lô `cmyamy2ku0000lln8eyf6h2zm`; còn 10.488 đơn không có đơn vị nào
   - PR gộp bằng `--admin` vì `main` đòi một người duyệt mà kho chỉ có một chủ; CI đã xanh trước khi gộp
 
-## Đang làm dở: `/sdlc fix`, tạm dừng 31/12/2026 08:10
-Nhánh `fix/trial-findings` (PR nháp #720) có phần sửa 51 điểm dùng thử và 6 điểm review. Trạng thái từng điểm: `docs/user-trial-report.md`. Kịch bản vận hành: `C:\PC02\Refs\ban-giao-phien-3112`.
+## Đang làm dở: `/sdlc fix`, cập nhật 31/12/2026 11:15
+Nhánh `fix/trial-findings` (PR nháp #720) sửa 51 điểm dùng thử và 6 điểm review. Trạng thái từng điểm: `docs/user-trial-report.md`. Kịch bản vận hành: `C:\PC02\Refs\ban-giao-phien-3112`.
+
+Đã chạy trên bản sao tại máy (`pc02_uat_dvx_run`, 51.571 đơn): kịch bản máy chủ, màn hình 01 đến 06 và 09, tốc độ, năm kịch bản bổ sung DVX-BS. Kết quả từng ca: `UAT-COVERAGE.md`.
 
 BƯỚC TIẾP THEO, theo thứ tự:
-1. **PR #719 (bản vá gấp, commit `c77fe44e`):** chờ Database Gate (lần trước đỏ do ca `stay-history` chập chờn, đã cho chạy lại) → gộp → deploy. Lệnh gộp `--squash --admin` cần chủ dự án cho phép. Gồm: phân trang màn Người dùng, giữ chữ giữa `<` và `>`, mức quyền cho Tổ 2 – Đội 1. Không có migration.
-2. **Sau khi #719 lên production:** chạy `doi1.js … --that --keep-grants` (chạy thử trước) để Tổ 2 – Đội 1 sửa được mọi đơn. Hiện 5 tài khoản Tổ 2 đã có quyền Xem và Cập nhật 26 đơn vị, nhưng đơn cũ không rõ đơn vị tạo thì mới chỉ nhập được kết quả.
-3. **PR #720:** gộp `main` sau #719; sửa 3 ca đỏ trên CI: xuất Excel vụ án phường (mong ngày `2/8/2026`, nay ra `02/08/2026`), `CalendarService … year-only range`, `ImportDialog … asks before closing a preview`; xem lại Database Gate và Maestro.
-4. **Môi trường thử:** `pc02_uat_dvx_run` đã dựng bằng mã mới, nối đủ 33.467 đơn. Bật lại bằng `api.cjs` (cổng 3978) và `prev.mjs` (cổng 5180). Chạy lại `tools/uat-don-vi` (`workflow.cjs`, `browser.cjs 01…09`): lượt đang chạy đã bị dừng, chưa có kết quả. `browser-06`, `browser-09` cần thêm bước bấm xác nhận.
-5. Viết `uat/added` cho DVX-BS-01, DVX-BS-02 (thông báo chuông), điền lại thân PR #720, báo cáo, rồi `/sdlc test`.
+1. **PR #719 (bản vá gấp, commit `c77fe44e`):** CI xanh hết. Lệnh gộp `--squash --admin` cần chủ dự án cho phép (`main` đòi một người duyệt). Gồm: phân trang màn Người dùng, giữ chữ giữa `<` và `>`, mức quyền cho Tổ 2 – Đội 1. Không có migration.
+2. **Sau khi #719 lên production:** chạy `doi1.js` (chạy thử trước), rồi `--that --keep-grants`, để Tổ 2 – Đội 1 sửa được mọi đơn. Hiện 5 tài khoản Tổ 2 đã có quyền Xem và Cập nhật 26 đơn vị, nhưng đơn cũ không rõ đơn vị tạo thì mới chỉ nhập được kết quả.
+3. **PR #720:** gộp `main` sau #719, chờ CI, gộp khi được phép. Có ba migration.
+4. Sửa vài câu trong hướng dẫn 17 đơn vị sau khi #720 lên production; báo cáo; `/sdlc test`.
 
 Đã làm trên production ngoài hai công cụ (hoàn tác được ở Phân quyền → Lịch sử hoặc Quyền dữ liệu):
 - 17 đơn vị được nhập Hồ sơ phân công: thay đổi `cmyaskw3w00008wn8nuzzj4rn`. Bản mã đang chạy có công cụ tài khoản sẽ báo "nội dung mẫu khác": đúng dự kiến, #720 đã sửa.
