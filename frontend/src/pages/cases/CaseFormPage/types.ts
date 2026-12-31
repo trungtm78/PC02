@@ -377,6 +377,7 @@ export interface TabProps {
    */
   dsCanBo?: OfficerOption[];
   handlerLoading?: boolean;
+  handlerFailed?: boolean;
   /** v0.42: loading state cho draft caseCode (DocNumberPreviewField) */
   isDraftCodeLoading?: boolean;
   onCaseCodeOverride?: () => void;

@@ -844,6 +844,77 @@ run('ward assignment requests: PC02 review, on PostgreSQL', () => {
       expect(after.resultDueOn?.toISOString().slice(0, 10)).toBe('2027-02-20');
     });
 
+    it('BH-128: an extension years away is refused; one taken back returns the day before it, and both stay in the history', async () => {
+      const done = await approved(new Date('2026-11-16T03:00:00Z'));
+      const first = done.resultDueOn!.toISOString().slice(0, 10);
+      const day = (row: { resultDueOn: Date | null }) =>
+        row.resultDueOn?.toISOString().slice(0, 10);
+      const extend = (row: typeof done, newDueOn: string) =>
+        review.extend({ id: id.reviewer }, scope.reviewer, done.id, {
+          expectedUpdatedAt: stamp(row),
+          newDueOn,
+          reason: 'x',
+        });
+      const withdraw = (row: typeof done) =>
+        review.withdrawExtension({ id: id.reviewer }, scope.reviewer, done.id, {
+          expectedUpdatedAt: stamp(row),
+          reason: 'Gõ nhầm',
+        });
+      expect(await fails(extend(done, '2099-12-31'))).toMatchObject({
+        status: 400,
+        body: { code: WARD_ERROR.EXTEND_TOO_FAR },
+      });
+      expect(await fails(withdraw(done))).toMatchObject({
+        status: 409,
+        body: { code: WARD_ERROR.NO_EXTENSION },
+      });
+      const once = await extend(done, '2027-03-01');
+      const twice = await extend(once, '2028-01-01');
+      const back = await withdraw(twice);
+      expect(day(back)).toBe('2027-03-01');
+      const start = await withdraw(back);
+      expect(day(start)).toBe(first);
+      expect(await fails(withdraw(start))).toMatchObject({
+        body: { code: WARD_ERROR.NO_EXTENSION },
+      });
+      expect(
+        await scratch.db.wardAssignmentDeadlineChange.count({
+          where: { assignmentId: done.id },
+        }),
+      ).toBe(4);
+      // Nothing stands any more: the received day moves the deadline again.
+      const moved = await review.followUp(
+        { id: id.reviewer },
+        scope.reviewer,
+        done.id,
+        { expectedUpdatedAt: stamp(start), receivedOn: '2026-11-20' },
+        new Date('2026-11-25T03:00:00Z'),
+      );
+      expect(day(moved)).toBe('2027-01-20');
+    });
+
+    it('BH-128: taken back after the received day was corrected, the deadline follows the corrected day', async () => {
+      const done = await approved(new Date('2026-11-16T03:00:00Z'));
+      const by = { id: id.reviewer };
+      const extended = await review.extend(by, scope.reviewer, done.id, {
+        expectedUpdatedAt: stamp(done),
+        newDueOn: '2027-03-01',
+        reason: 'x',
+      });
+      const corrected = await review.followUp(
+        by,
+        scope.reviewer,
+        done.id,
+        { expectedUpdatedAt: stamp(extended), receivedOn: '2026-11-20' },
+        new Date('2026-11-25T03:00:00Z'),
+      );
+      const back = await review.withdrawExtension(by, scope.reviewer, done.id, {
+        expectedUpdatedAt: stamp(corrected),
+        reason: 'x',
+      });
+      expect(back.resultDueOn?.toISOString().slice(0, 10)).toBe('2027-01-20');
+    });
+
     it('completed once a result is written, not in the future; reopened with a reason; nothing extends a completed request', async () => {
       const done = await approved(new Date('2026-11-16T03:00:00Z'));
       const now = new Date('2026-11-20T03:00:00Z');
@@ -990,7 +1061,7 @@ run('ward assignment requests: PC02 review, on PostgreSQL', () => {
       const done = await approved();
       await review.extend({ id: id.reviewer }, scope.reviewer, done.id, {
         expectedUpdatedAt: stamp(done),
-        newDueOn: '2030-01-01',
+        newDueOn: '2028-01-01',
         reason: 'x',
       });
       const current = await scratch.db.wardAssignment.findUniqueOrThrow({

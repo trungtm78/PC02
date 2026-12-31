@@ -49,7 +49,7 @@ const CHO = { timeout: 5000 };
 function dungMayChu() {
   get.mockImplementation((duong: string) => {
     if (duong === '/teams/options') return Promise.resolve({ data: DS_TO });
-    if (duong === '/admin/users') return Promise.resolve({ data: { data: DS_CAN_BO, total: 2 } });
+    if (duong === '/admin/users/options') return Promise.resolve({ data: { data: DS_CAN_BO, total: 2 } });
     return Promise.reject(new Error(`đường lạ: ${duong}`));
   });
 }
@@ -77,7 +77,7 @@ describe('AssignModal — hộp phân công', () => {
     expect(get).toHaveBeenCalledWith('/teams/options');
   });
 
-  it('KHÔNG gửi khoá `teamId` lên /admin/users — máy chủ không khai khoá ấy, gửi là 400', async () => {
+  it('lấy cán bộ từ danh sách mà đơn vị cũng đọc được, trọn vẹn, không gửi khoá `teamId`', async () => {
     const nguoiDung = userEvent.setup();
     render(<AssignModal {...props} />, { wrapper: boc });
     await waitFor(() => expect(screen.getByRole('option', { name: 'Tổ 1' })).toBeInTheDocument(), CHO);
@@ -85,14 +85,11 @@ describe('AssignModal — hộp phân công', () => {
     // xanh mà chẳng chứng minh gì.
     await nguoiDung.selectOptions(screen.getAllByRole('combobox')[0], 't1');
 
-    const loiGoiUsers = get.mock.calls.filter((c) => c[0] === '/admin/users');
+    const loiGoiUsers = get.mock.calls.filter((c) => c[0] === '/admin/users/options');
     expect(loiGoiUsers.length).toBeGreaterThan(0);
-    loiGoiUsers.forEach((c) => {
-      const params = (c[1] as { params?: Record<string, unknown> } | undefined)?.params ?? {};
-      expect(params).not.toHaveProperty('teamId');
-      // Lời gọi cũ còn dựa vào `limit` mặc định 20 của DTO → tổ đông hơn 20 người bị cắt.
-      expect(params.limit).toBe(500);
-    });
+    // Không tham số nào: không khoá lạ để bị 400, không `limit` để cắt mất người.
+    loiGoiUsers.forEach((c) => expect(c[1]).toBeUndefined());
+    expect(get.mock.calls.filter((c) => c[0] === '/admin/users')).toEqual([]);
   });
 
   it('chọn Tổ 1 thì chỉ hiện cán bộ của Tổ 1', async () => {

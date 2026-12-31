@@ -379,7 +379,7 @@ function CaseFormPage() {
    * khoản đã khoá vào vì lời gọi riêng không lọc `status`. Hỏng im lặng.
    * Cổng `motNguonCanBoVuViec` chặn lời gọi thẳng mọc lại.
    */
-  const { data: dsCanBo = [], isLoading: handlerLoading } = useOfficerOptions();
+  const { data: dsCanBo = [], isLoading: handlerLoading, isError: handlerFailed } = useOfficerOptions();
 
   // ─── Fetch data in edit mode ────────────────────────────────────────────
 
@@ -850,7 +850,7 @@ function CaseFormPage() {
     if (!stayStampStale.current) setRecordUpdatedAt((saved.updatedAt as string | undefined) ?? null);
     setChosenStayStatus(null);
   };
-  const tabProps = { statusMove, formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, isDraftCodeLoading, isCreateMode: !(id || createdId), caseId: id ?? createdId ?? undefined, ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
+  const tabProps = { statusMove, formData: readableFormData, setFormData, errors, setErrors, dsCanBo, handlerLoading, handlerFailed, isDraftCodeLoading, isCreateMode: !(id || createdId), caseId: id ?? createdId ?? undefined, ocrNotes: ocr.notes, isManualCaseCode: manualCaseCodeInput, onCaseCodeOverride: () => setManualCaseCodeState({ routeKey: location.key, manual: true }) };
 
   // ─── Render ────────────────────────────────────────────────────────────
 

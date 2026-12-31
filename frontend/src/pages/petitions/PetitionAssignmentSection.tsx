@@ -35,9 +35,10 @@ interface Props {
   userOptions: OfficerOption[];
   /** Danh sách cán bộ đang tải — để ô chọn nói "đang tải" thay vì "không tìm thấy". */
   dangTaiCanBo?: boolean;
+  officersFailed?: boolean;
 }
 
-export function PetitionAssignmentSection({ petitionId, userOptions, dangTaiCanBo }: Props) {
+export function PetitionAssignmentSection({ petitionId, userOptions, dangTaiCanBo, officersFailed }: Props) {
   // Chế độ xem: chỉ ĐỌC danh sách phân công. Phân công là thao tác ghi riêng (gọi API ngay, không qua nút Lưu của
   // form) nên phải chặn ở đây — khoá ô nhập của form không chạm tới nút xoá/thêm này.
   const chiXem = useCheDoXem();
@@ -166,6 +167,7 @@ export function PetitionAssignmentSection({ petitionId, userOptions, dangTaiCanB
               onChange={setAddUserId}
               groups={nhomCanBo}
               loading={dangTaiCanBo}
+              loadFailed={officersFailed}
               placeholder="-- Chọn cán bộ --"
               searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
               testId="assignment-user-select"

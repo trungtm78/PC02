@@ -136,6 +136,61 @@ run('units and results of a petition, on PostgreSQL', () => {
     });
   });
 
+  describe('assigning (BH-148)', () => {
+    const assign = async (id: string, assignedTeamId: string) =>
+      f.petitions.assignPetition(id, { assignedTeamId }, f.user.admin);
+
+    it('gives the petition to the new unit to process: the old one no longer sees it, the new one owes the report', async () => {
+      const id = await f.petition({
+        assignedTeamId: f.team.t7,
+        processingTeamId: f.team.t7,
+        donViGiaiQuyet: f.unitName.t7,
+      });
+      await assign(id, f.team.t8);
+      expect(await units(id)).toEqual([f.team.t8, f.team.t8, f.team.d1]);
+      expect((await f.row(id)).donViGiaiQuyet).toBe(f.unitName.t8);
+      expect([await sees('t7', id), await sees('t8', id)]).toEqual([
+        false,
+        true,
+      ]);
+      const owed = await list('t8', { reported: 'WAITING' });
+      expect(owed.some((row) => row.id === id)).toBe(true);
+    });
+
+    it('naming an officer of the unit that entered it leaves the processing unit alone', async () => {
+      const id = await f.petition({
+        assignedTeamId: f.team.d1,
+        processingTeamId: f.team.t7,
+        donViGiaiQuyet: f.unitName.t7,
+      });
+      await assign(id, f.team.d1);
+      expect(await units(id)).toEqual([f.team.d1, f.team.t7, f.team.d1]);
+    });
+
+    it('naming an officer of the unit it is assigned to leaves another processing unit alone', async () => {
+      const id = await f.petition({
+        createdTeamId: null,
+        assignedTeamId: f.team.t8,
+        processingTeamId: f.team.t7,
+        donViGiaiQuyet: f.unitName.t7,
+      });
+      await assign(id, f.team.t8);
+      expect(await units(id)).toEqual([f.team.t8, f.team.t7, null]);
+      expect((await f.row(id)).donViGiaiQuyet).toBe(f.unitName.t7);
+    });
+
+    it('a petition that went to somebody outside PC02 keeps saying so', async () => {
+      const id = await f.petition({
+        assignedTeamId: null,
+        processingTeamId: null,
+        donViGiaiQuyet: 'PC01 Công an TP',
+      });
+      await assign(id, f.team.t8);
+      expect(await units(id)).toEqual([f.team.t8, null, f.team.d1]);
+      expect((await f.row(id)).donViGiaiQuyet).toBe('PC01 Công an TP');
+    });
+  });
+
   describe('saving the form', () => {
     it('AC-06: another unit sees the petition instead of the old one; an outside unit leaves neither', async () => {
       const id = await f.petition({

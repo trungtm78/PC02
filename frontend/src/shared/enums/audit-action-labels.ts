@@ -241,6 +241,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   WARD_ASSIGNMENT_APPROVAL_CANCELLED: 'Hủy duyệt hồ sơ phân công',
   WARD_ASSIGNMENT_FOLLOW_UP_UPDATED: 'Cập nhật theo dõi hồ sơ phân công',
   WARD_ASSIGNMENT_DEADLINE_EXTENDED: 'Gia hạn hồ sơ phân công',
+  WARD_ASSIGNMENT_EXTENSION_WITHDRAWN: 'Rút gia hạn hồ sơ phân công',
   WARD_ASSIGNMENT_COMPLETED: 'Hoàn thành hồ sơ phân công',
   WARD_ASSIGNMENT_REOPENED: 'Mở lại hồ sơ phân công',
   WARD_ASSIGNMENT_MATCH_CONCLUDED: 'Kết luận đối tượng trùng của hồ sơ phân công',

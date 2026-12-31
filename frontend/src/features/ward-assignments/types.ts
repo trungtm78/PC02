@@ -131,6 +131,8 @@ export interface WardCan {
   cancelApproval?: boolean;
   followUp?: boolean;
   extend?: boolean;
+  /** The last extension since the approval can be taken back. */
+  withdrawExtension?: boolean;
   complete?: boolean;
   reopen?: boolean;
   deleteWithData?: boolean;
@@ -204,6 +206,8 @@ export interface WardAssignmentDetail extends WardAssignmentRow {
   subjects: WardSubject[];
   rounds: WardRound[];
   deadlineChanges?: WardDeadlineChange[];
+  /** The day the deadline goes back to when its last extension is taken back. */
+  beforeExtension?: string | null;
   timeliness?: { onTime: boolean; lateDays: number } | null;
   viewerId: string;
   can: WardCan;

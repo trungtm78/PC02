@@ -56,6 +56,28 @@ export function unitsAfterProcessingChange(
   };
 }
 
+/**
+ * Whether assigning a petition to `team` also gives it that team to process (BH-148): the unit that processed it would
+ * otherwise keep seeing it and reporting on it, and the new one would never be asked for a report. Not when the petition
+ * is assigned to that team already (an officer is being named), nor when the team is the one the petition was entered for (its own officer is being named), nor a ward's or the root (they process none),
+ * nor when "Đơn vị xử lý" names somebody outside PC02: that text says where the petition went.
+ */
+export function assignmentMovesProcessing(
+  petition: {
+    assignedTeamId: string | null;
+    createdTeamId: string | null;
+    processingTeamId: string | null;
+    donViGiaiQuyet: string | null;
+  },
+  team: { id: string; wardId: string | null; parentId: string | null },
+): boolean {
+  if (team.wardId !== null || team.parentId === null) return false;
+  if (team.id === petition.assignedTeamId) return false;
+  if (team.id === petition.createdTeamId) return false;
+  if (team.id === petition.processingTeamId) return false;
+  return petition.processingTeamId !== null || !petition.donViGiaiQuyet?.trim();
+}
+
 /** The unit a text names, or null. Two units under one key name nobody: a guess would show a petition to the wrong one. */
 export function resolveProcessingTeam(
   name: string | null | undefined,

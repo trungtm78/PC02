@@ -738,7 +738,7 @@ describe('PetitionListPageShell — một mặt lọc duy nhất', () => {
     (api.get as unknown as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url === '/petitions') return Promise.resolve({ data: { data: [sampleRow], total: 1 } });
       if (url === '/petitions/stats') return Promise.resolve({ data: sampleStats });
-      if (url === '/admin/users') return Promise.resolve({ data: { data: [{ id: 'u9', lastName: 'Trần', firstName: 'B' }], total: 1 } });
+      if (url === '/admin/users/options') return Promise.resolve({ data: { data: [{ id: 'u9', lastName: 'Trần', firstName: 'B' }], total: 1 } });
       return Promise.resolve({ data: { data: [], total: 0 } });
     });
     renderWithRouter();

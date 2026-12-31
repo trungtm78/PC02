@@ -274,6 +274,71 @@ run('the same number and the same day on every screen, on PostgreSQL', () => {
     expect(stats.awaitingReport).toBe(list.total);
   });
 
+  it('BH-149: what a merged-away unit reported is not asked of the unit that took it over; an undone merge does not count', async () => {
+    const at = {
+      processingTeamId: f.team.t7,
+      ngayDeXuat: vietnamDay(-400),
+      ketQuaXuLyKhac: 'text',
+    };
+    const id = await f.petition(at);
+    await f.db.petitionResultEntry.create({
+      data: {
+        petitionId: id,
+        seq: 1,
+        content: 'text',
+        source: 'POPUP',
+        enteredTeamId: f.team.d1,
+      },
+    });
+    const waits = async () =>
+      (
+        await f.petitions.getList(
+          { reported: 'WAITING' },
+          await f.scopeOf(REPORTER),
+        )
+      ).data.some((p) => p.id === id);
+    expect(await waits()).toBe(true);
+    // d1 went into t8, and t8 into t7.
+    const merge = (sourceTeamId: string, targetTeamId: string) =>
+      f.db.teamMergeOperation.create({
+        data: {
+          sourceTeamId,
+          sourceName: f.tag,
+          targetTeamId,
+          targetName: f.tag,
+          sourcePreviousStatus: 'ACTIVE',
+          mergedById: f.user.admin,
+          summary: {},
+        },
+      });
+    const made = [
+      await merge(f.team.d1, f.team.t8),
+      await merge(f.team.t8, f.team.t7),
+    ];
+    try {
+      expect(await waits()).toBe(false);
+      await f.db.teamMergeOperation.update({
+        where: { id: made[1].id },
+        data: { status: 'UNDONE' },
+      });
+      expect(await waits()).toBe(true);
+    } finally {
+      await f.db.teamMergeOperation.deleteMany({
+        where: { id: { in: made.map((m) => m.id) } },
+      });
+    }
+  });
+
+  it('somebody of no unit owes nothing, in the list as in the figure', async () => {
+    const scope = await f.scopeOf(REPORTER);
+    const nobody = {
+      ...scope!,
+      precise: { ...scope!.precise!, userId: `${f.tag}-nobody` },
+    };
+    const list = await f.petitions.getList({ reported: 'WAITING' }, nobody);
+    expect(list.total).toBe(0);
+  });
+
   it('BH-18: late from the day after, by whole days, and on the same day in the calendar and in the filter of the list', async () => {
     const rows = (await get('/reports/overdue', 'desk')).data as Overdue[];
     expect(

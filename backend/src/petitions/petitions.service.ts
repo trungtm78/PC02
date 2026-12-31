@@ -49,6 +49,7 @@ import { awaitingReport, NOT_REPORTED } from './awaiting-report';
 import { caseFromPetition, incidentFromPetition } from './petition-carry-over';
 import { assertSenderIdentity } from './sender-identity.rule';
 import {
+  assignmentMovesProcessing,
   PROCESSING_UNIT_WHERE,
   resolveProcessingTeam,
   unitsAfterProcessingChange,
@@ -2293,9 +2294,11 @@ export class PetitionsService {
         dto.deadline ? new Date(dto.deadline) : undefined,
       )) === 'WRITE' && !!dto.deadline;
 
+    let newUnitId: string | null = null;
     try {
       await this.prisma.$transaction(async (tx) => {
-        await this.lockAssignable(tx, id, actorId, dataScope);
+        const locked = await this.lockAssignable(tx, id, actorId, dataScope);
+        const moves = assignmentMovesProcessing(locked, team);
         await tx.petition.update({
           where: {
             id,
@@ -2306,9 +2309,33 @@ export class PetitionsService {
           data: {
             assignedTeamId: dto.assignedTeamId,
             assignedToId: resolvedAssignedToId,
+            ...(moves && {
+              processingTeamId: team.id,
+              donViGiaiQuyet: team.name,
+            }),
             ...(writeDeadline ? { deadline: new Date(dto.deadline!) } : {}),
           },
         });
+        if (moves) {
+          newUnitId = team.id;
+          await this.audit.log(
+            {
+              userId: actorId,
+              action: 'PETITION_PROCESSING_UNIT_CHANGED',
+              subject: 'Petition',
+              subjectId: id,
+              metadata: {
+                fromTeamId: locked.processingTeamId,
+                toTeamId: team.id,
+                fromAssignedTeamId: locked.assignedTeamId,
+                toAssignedTeamId: team.id,
+              },
+              ipAddress: meta?.ipAddress,
+              userAgent: meta?.userAgent,
+            },
+            tx,
+          );
+        }
       });
     } catch (e) {
       if (
@@ -2319,6 +2346,8 @@ export class PetitionsService {
       }
       throw e;
     }
+
+    this.announceUnit(id, newUnitId, actorId);
 
     await this.audit.log({
       userId: actorId,

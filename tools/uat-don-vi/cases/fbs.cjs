@@ -141,4 +141,79 @@ module.exports = async ({ L, api, pg, s }) => {
       t.ok('cp is back in its unit', (await ask('cp')).status === 401);
     }
   });
+
+  await scenario('DVX-BS-09', async (t) => {
+    t.note('server side (the boxes themselves are a screen check)');
+    for (const who of ['t7t', 't7a']) {
+      const res = await api.call(who, 'GET', '/admin/users/options');
+      const people = rowsOf(res.body);
+      t.ok(`${who} reads whom to choose, colleagues included`, res.status === 200 && people.some((u) => u.username === L.username('t7b')), `${res.status}, ${people.length} people`);
+      t.ok('nothing in it to reach or manage an account', people.every((u) => !('email' in u) && !('phone' in u) && !('role' in u)), Object.keys(people[0] ?? {}).join(','));
+    }
+    const managed = await api.call('t7a', 'GET', '/admin/users');
+    t.ok('the management list stays closed', managed.status === 403, brief(managed));
+  });
+
+  await scenario('DVX-BS-11', async (t) => {
+    const kit = await wardKit(api, pg, s.run);
+    const w = await kit.make('BS11', 'APPROVED');
+    const now = async () => kit.read(w.id);
+    const first = (await now()).resultDueOn.slice(0, 10);
+    const later = new Date(Date.parse(first) + 30 * 86400000).toISOString().slice(0, 10);
+    const far = await kit.stamped('td', 'POST', w.id, '/deadline/extend', { newDueOn: '2099-12-31', reason: 'UATDV' });
+    t.ok('2099 refused, naming the limit', far.status === 400 && JSON.stringify(far.body).includes('WARD_EXTEND_TOO_FAR'), brief(far));
+    t.ok('nothing to take back yet', !(await now()).can.withdrawExtension);
+    const ext = await kit.stamped('td', 'POST', w.id, '/deadline/extend', { newDueOn: later, reason: 'UATDV' });
+    t.ok('a month later accepted', ext.status < 300 && (await now()).resultDueOn.startsWith(later), brief(ext));
+    const bare = await kit.stamped('td', 'POST', w.id, '/deadline/withdraw', { reason: ' ' });
+    t.ok('taking it back needs a reason', bare.status === 400, brief(bare));
+    const ward = await kit.stamped('ph', 'POST', w.id, '/deadline/withdraw', { reason: 'UATDV' });
+    t.ok('the ward unit may not', ward.status === 403, brief(ward));
+    const back = await kit.stamped('td', 'POST', w.id, '/deadline/withdraw', { reason: 'UATDV gõ nhầm' });
+    const after = await now();
+    t.ok('the first deadline again', back.status < 300 && after.resultDueOn.startsWith(first), `${brief(back)} ${after.resultDueOn}`);
+    t.ok('both changes stay in the history', after.deadlineChanges.length === 2 && !after.can.withdrawExtension, after.deadlineChanges.length);
+  });
+
+  await scenario('DVX-BS-12', async (t) => {
+    const p = await s.given('BS12', 'Tổ công tác Số 7');
+    t.ok('Tổ 7 reports', (await s.report(p, 't7a', 'Tổ 7 báo cáo')).status === 201);
+    const res = await api.call('ql', 'PATCH', `/petitions/${p.id}/assign`, { assignedTeamId: UNIT.t8, expectedUpdatedAt: (await s.detail(p)).updatedAt });
+    t.ok('assigned to Tổ 8', res.status === 200, brief(res));
+    t.ok('Tổ 8 is the processing unit', (await s.detail(p)).donViGiaiQuyet === 'Tổ công tác Số 8', (await s.detail(p)).donViGiaiQuyet);
+    t.ok('waits for Tổ 8', (await s.list('t8a', p.senderName, '&reported=WAITING')).some((r) => r.id === p.id));
+    t.ok('Tổ 8 is told', (await bell('t8a', p, 1)).length === 1);
+    const opened = await api.call('t7a', 'GET', `/petitions/${p.id}`);
+    t.ok('Tổ 7 no longer opens it', [403, 404].includes(opened.status), brief(opened));
+    const late = await s.report(p, 't7a', 'Tổ 7 báo cáo nữa');
+    t.ok('nor reports on it', [403, 404].includes(late.status), brief(late));
+    t.ok('Tổ 8 reports', (await s.report(p, 't8a', 'Tổ 8 báo cáo')).status === 201);
+  });
+
+  await scenario('DVX-BS-13', async (t) => {
+    // Scratch teams under Đội 7, archived again below, as in DVX-01-11.
+    const teams = ['A', 'B'].map((letter) => ({ id: `uatdv-team-${s.run}-bs13${letter}`, name: `Tổ gộp ${letter} ${s.run}` }));
+    const [a, b] = teams;
+    for (const one of teams) await pg.query(`INSERT INTO "teams" ("id","name","code","parentId","level","updatedAt") VALUES ($1,$2,$1,$3,2,now())`, [one.id, one.name, UNIT.d7]);
+    const sit = (who, team) => pg.query(`UPDATE "user_teams" SET "teamId" = $2 WHERE "userId" = $1`, [`uatdv-u-${who}`, team]);
+    try {
+      await sit('t1a', a.id);
+      await sit('t3a', b.id);
+      await L.sleep(5500);
+      const done = await s.given('BS13X', a.name, 'ql');
+      const open = await s.given('BS13Y', a.name, 'ql');
+      t.ok('A reports on one', (await s.report(done, 't1a', 'Tổ A báo cáo')).status === 201);
+      const merge = await api.call('ql', 'POST', `/teams/${a.id}/merge`, { targetTeamId: b.id });
+      if (!t.ok('A merged into B', merge.status < 300, brief(merge))) return;
+      await L.sleep(2500);
+      const waiting = (await s.list('t3a', s.run, '&reported=WAITING')).map((r) => r.id);
+      t.ok('the one A reported on does not wait for B', !waiting.includes(done.id), waiting.length);
+      t.ok('the other does', waiting.includes(open.id), waiting.length);
+    } finally {
+      await sit('t1a', UNIT.to1);
+      await sit('t3a', UNIT.to3);
+      await pg.query(`UPDATE "teams" SET "isActive" = false, "status" = 'ARCHIVED' WHERE "id" = ANY($1)`, [teams.map((one) => one.id)]);
+      await L.sleep(5500);
+    }
+  });
 };

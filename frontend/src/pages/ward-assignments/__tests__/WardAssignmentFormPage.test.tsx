@@ -16,7 +16,7 @@ vi.mock('@/features/ward-assignments/api', async (orig) => {
     ...real,
     wardAssignmentsApi: {
       list: fn(), get: fn(), create: fn(), update: fn(), submit: fn(), withdraw: fn(), remove: fn(), archive: fn(), restore: fn(),
-      returnIt: fn(), revokeReturn: fn(), approve: fn(), cancelApproval: fn(), followUp: fn(), extendDeadline: fn(), complete: fn(),
+      returnIt: fn(), revokeReturn: fn(), approve: fn(), cancelApproval: fn(), followUp: fn(), extendDeadline: fn(), withdrawExtension: fn(), complete: fn(),
       reopen: fn(), returnReasons: fn(), followUpChoices: fn(), deletionImpact: fn(), removeWithData: fn(), unitChoices: fn(), addReturnReason: fn(), viewer: fn(), previousByCode: fn(),
     },
     wardInvestigatorsApi: { list: fn(), create: fn(), update: fn(), deactivate: fn(), reactivate: fn() },
@@ -620,6 +620,28 @@ describe('a waiting request, reviewed by PC02', () => {
     fireEvent.change(screen.getByTestId('ward-dialog-extend-reason'), { target: { value: 'Chờ giám định' } });
     fireEvent.click(screen.getByTestId('ward-dialog-extend-confirm'));
     await waitFor(() => expect(api.extendDeadline).toHaveBeenCalledWith('w1', '2027-02-16', 'Chờ giám định', '2026-11-13T03:00:00.000Z'));
+  });
+
+  it('BH-128: says what an extension does before it is confirmed, and refuses a day that is not later', async () => {
+    api.get.mockResolvedValue(detail({ status: 'APPROVED', resultDueOn: '2027-01-16T00:00:00.000Z', viewerId: 'u-rev', can: { ...NO, review: true, extend: true } }));
+    renderAt('/ho-so-phan-cong/w1');
+    fireEvent.click(await screen.findByTestId('ward-extend'));
+    fireEvent.change(await screen.findByTestId('ward-dialog-extend-date'), { target: { value: '2099-12-31' } });
+    expect(screen.getByTestId('ward-dialog-extend-effect')).toHaveTextContent('Hạn đổi từ 16/01/2027 sang 31/12/2099: thêm 26.647 ngày.');
+    fireEvent.change(screen.getByTestId('ward-dialog-extend-date'), { target: { value: '2027-01-16' } });
+    expect(screen.getByTestId('ward-dialog-extend-effect')).toHaveTextContent('phải sau hạn hiện tại (16/01/2027)');
+    expect(screen.getByTestId('ward-dialog-extend-confirm')).toBeDisabled();
+  });
+
+  it('BH-128: takes the last extension back with a reason, naming the day the deadline returns to', async () => {
+    api.get.mockResolvedValue(detail({ status: 'APPROVED', resultDueOn: '2028-01-16T00:00:00.000Z', beforeExtension: '2027-01-16T00:00:00.000Z', viewerId: 'u-rev', can: { ...NO, review: true, extend: true, withdrawExtension: true } }));
+    api.withdrawExtension.mockResolvedValue({});
+    renderAt('/ho-so-phan-cong/w1');
+    fireEvent.click(await screen.findByTestId('ward-withdraw-extension'));
+    expect(await screen.findByTestId('ward-dialog-withdraw-extension')).toHaveTextContent('đổi từ 16/01/2028 về 16/01/2027');
+    fireEvent.change(screen.getByTestId('ward-dialog-withdraw-extension-reason'), { target: { value: 'Gõ nhầm năm' } });
+    fireEvent.click(screen.getByTestId('ward-dialog-withdraw-extension-confirm'));
+    await waitFor(() => expect(api.withdrawExtension).toHaveBeenCalledWith('w1', 'Gõ nhầm năm', '2026-11-13T03:00:00.000Z'));
   });
 
   it('holds the other result actions while the result is typed but not saved (they would throw it away)', async () => {

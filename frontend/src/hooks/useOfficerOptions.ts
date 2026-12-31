@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { hoTen } from '@/lib/hoTen';
 
-/** Tổ của một cán bộ — ĐÚNG hình `/auth/me` và `GET /admin/users` trả, kể cả `isLeader`. */
+/** Tổ của một cán bộ — ĐÚNG hình `/auth/me` và `GET /admin/users/options` trả, kể cả `isLeader`. */
 export interface ToCuaCanBo {
   teamId: string;
   teamName: string;
@@ -25,10 +25,7 @@ export interface OfficerOption {
   teams: ToCuaCanBo[];
 }
 
-/** Số cán bộ mỗi lần tải — trần `@Max(500)` của `QueryUsersDto`. */
-const MOI_TRANG = 500;
-
-/** One account as `GET /admin/users` returns it (`GET /stay-register/choices` returns the same shape). */
+/** One account as `GET /admin/users/options` returns it (`GET /stay-register/choices` returns the same shape). */
 export interface OfficerAccount {
   caseAccessMode?: 'INTERNAL' | 'REPRESENTATION_ONLY';
   id: string;
@@ -73,44 +70,21 @@ export function toOfficerOptions(users: OfficerAccount[]): OfficerOption[] {
 }
 
 /**
- * Danh sách cán bộ cho ô lọc "Cán bộ nhập" — bảng lọc theo kiểu hệ cũ.
+ * Every active account as an option, for the boxes that name an officer (forms, filters, assignment).
  *
- * Dùng `GET /admin/users`: tên endpoint nghe như chỉ dành cho quản trị, nhưng quyền thật
- * là `read:User` và **OFFICER cũng có** (kiểm trên cơ sở dữ liệu đang chạy 25/08/2026).
- * Nếu dùng nhầm một endpoint chỉ ADMIN mới gọi được thì ô lọc sẽ rỗng với đúng những
- * người cần nó nhất.
+ * `GET /admin/users/options`, never `GET /admin/users`: that one is the management list and needs `read:User`, which the
+ * units do not hold. For 92 people on production it was refused and the boxes were silently empty (BH-126). The list is
+ * whole: a page cut short would hide people. The forms show `isError`: an empty box must not pass for "nobody to choose".
  *
- * `enabled` để trang chưa mở bảng lọc thì không tải — danh sách này không đổi theo phút.
+ * `enabled`: a screen whose filters are closed does not ask.
  */
 export function useOfficerOptions(enabled = true) {
   return useQuery({
     queryKey: ['officers', 'options'],
     queryFn: async () => {
-      // Khoá lọc là `status: 'active'`, KHÔNG phải `isActive`.
-      //
-      // Máy chủ khai `QueryUsersDto` với `status` (rồi tự đổi thành `isActive` khi truy vấn) và
-      // bật `forbidNonWhitelisted`, nên gửi `isActive` bị trả 400 "property isActive should not
-      // exist" — ô lọc cán bộ RỖNG trên cả ba trang danh sách, im lặng. Monkey test bắt được
-      // ngày 09/09/2026.
-      // Tải THEO TRANG tới khi đủ `total` (UAT prod 19/09/2026: 245 tài khoản đang hoạt động mà bản cũ cắt ở 200 →
-      // ~45 cán bộ không lọc được). Máy chủ cho tối đa 500 dòng mỗi trang.
-      const tatCa: OfficerAccount[] = [];
-      const daCo = new Set<string>();
-      for (let offset = 0; ; offset += MOI_TRANG) {
-        const res = await api.get('/admin/users', { params: { limit: MOI_TRANG, offset, status: 'active' } });
-        const than = res.data as OfficerAccount[] | { data?: OfficerAccount[]; total?: number } | undefined;
-        const trang = Array.isArray(than) ? than : (than?.data ?? []);
-        // Máy chủ sắp theo `createdAt` không khoá phụ → một người có thể lặp giữa hai trang: loại trùng theo id.
-        for (const u of trang) {
-          if (daCo.has(u.id)) continue;
-          daCo.add(u.id);
-          tatCa.push(u);
-        }
-        const tong = Array.isArray(than) ? tatCa.length : Number(than?.total ?? tatCa.length);
-        if (trang.length < MOI_TRANG || tatCa.length >= tong) break;
-      }
-
-      return toOfficerOptions(tatCa);
+      const res = await api.get('/admin/users/options');
+      const body = res.data as OfficerAccount[] | { data?: OfficerAccount[] } | undefined;
+      return toOfficerOptions(Array.isArray(body) ? body : (body?.data ?? []));
     },
     enabled,
     staleTime: 10 * 60 * 1000,

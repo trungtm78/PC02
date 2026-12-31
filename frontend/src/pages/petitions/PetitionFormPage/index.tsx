@@ -291,7 +291,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
    * lọc `status`. Hook dùng chung phân trang 500 và lọc `status: active`. Cổng
    * `motNguonCanBo.gate` chặn lời gọi thẳng mọc lại.
    */
-  const { data: dsCanBo = [], isLoading: dangTaiCanBo, isSuccess: officersLoaded } = useOfficerOptions();
+  const { data: dsCanBo = [], isLoading: dangTaiCanBo, isSuccess: officersLoaded, isError: officersFailed } = useOfficerOptions();
   /**
    * Cán bộ mà hồ sơ ĐANG trỏ tới, lấy từ chính chi tiết đơn (`assignedTo`, `canBoDeXuat`).
    * Cần giữ riêng vì danh sách chọn chỉ nạp người đang hoạt động — xem `giuCanBoDaChon`.
@@ -1167,6 +1167,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
                     onChange={(v) => update("canBoDeXuatId", v)}
                     groups={nhomCanBoDeXuat}
                     loading={dangTaiCanBo}
+                    loadFailed={officersFailed}
                     placeholder="-- Chọn cán bộ --"
                     searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                     testId="field-canBoDeXuatId"
@@ -1579,6 +1580,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
                   onChange={(v) => update("assignedToId", v)}
                   groups={nhomNguoiDuocGiao}
                   loading={dangTaiCanBo}
+                  loadFailed={officersFailed}
                   placeholder="Chưa phân công"
                   searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                   testId="field-assignedToId"
@@ -1600,7 +1602,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
           // Provider LỒNG: khối này chỉ chuyển sang đọc khi người dùng CHỌN xem trước (`laTrangXem`), không phải khi
           // chỉ thiếu quyền ghi hồ sơ — điều phối viên vẫn phân công được ngoài phạm vi ghi (quyết định 19/09/2026).
           <CheDoXemProvider xem={laTrangXem}>
-            <PetitionAssignmentSection petitionId={id} userOptions={dsCanBo} dangTaiCanBo={dangTaiCanBo} />
+            <PetitionAssignmentSection petitionId={id} userOptions={dsCanBo} dangTaiCanBo={dangTaiCanBo} officersFailed={officersFailed} />
           </CheDoXemProvider>
         )}
 

@@ -441,7 +441,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
    * có 245 tài khoản đang hoạt động nên ô chọn THIẾU ~45 người, lại kéo cả tài khoản đã khoá
    * vào vì lời gọi riêng không lọc `status`. Cổng `motNguonCanBoVuViec` chặn nó mọc lại.
    */
-  const { data: dsCanBo = [], isLoading: dangTaiCanBo } = useOfficerOptions();
+  const { data: dsCanBo = [], isLoading: dangTaiCanBo, isError: officersFailed } = useOfficerOptions();
   /**
    * GHIM người hồ sơ đang trỏ tới.
    *
@@ -1494,6 +1494,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                       onChange={(v) => update("investigatorId", v)}
                       groups={nhomDieuTraVien}
                       loading={dangTaiCanBo}
+                      loadFailed={officersFailed}
                       placeholder="Chọn điều tra viên"
                       searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                       testId="field-investigatorId"
@@ -1522,6 +1523,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                     onChange={(v) => update("canBoNhapId", v)}
                     groups={nhomCanBoNhap}
                     loading={dangTaiCanBo}
+                    loadFailed={officersFailed}
                     placeholder="Chọn cán bộ nhập"
                     searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                     testId="field-canBoNhapId"

@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (url) => ({
     data: {
       data:
-        url === "/admin/users"
+        url === "/admin/users/options"
           ? [
               {
                 id: "staff",
@@ -56,11 +56,8 @@ it("shares one cached authorized active officer source across business pickers",
       .querySelector("option[value=staff]"),
   ).not.toBeNull();
   expect(
-    vi.mocked(api.get).mock.calls.filter(([url]) => url === "/admin/users"),
+    vi.mocked(api.get).mock.calls.filter(([url]) => url === "/admin/users/options"),
   ).toHaveLength(1);
-  expect(api.get).toHaveBeenCalledWith("/admin/users", {
-    params: { limit: 500, offset: 0, status: "active" },
-  });
 });
 it("reports source lookup failure and disables business selection", async () => {
   vi.mocked(api.get).mockRejectedValue(new Error("Unavailable"));
