@@ -209,10 +209,13 @@ export class PetitionUnitsFixture {
             code: `${this.tag}-${name}`,
             name: `${this.tag} ${name}`,
             entries: {
-              create: Object.entries(reachOf).map(([key, reach]) => ({
-                permissionId: ids[key],
-                reach: reach as never,
-              })),
+              // A starter template may hold permissions of other modules: the suite has only its own.
+              create: Object.entries(reachOf)
+                .filter(([key]) => ids[key])
+                .map(([key, reach]) => ({
+                  permissionId: ids[key],
+                  reach: reach as never,
+                })),
             },
           },
         })
@@ -289,6 +292,11 @@ export class PetitionUnitsFixture {
         });
       },
     });
+  }
+
+  /** Reads the permission configuration again, after a suite changed it. */
+  async refresh(): Promise<void> {
+    await this.authz!.refresh();
   }
 
   scopeOf(who: Who) {
