@@ -1,4 +1,85 @@
-# Dùng thử như người dùng thật, 31/12/2026
+# Dùng thử như người dùng thật, lượt 2, chiều 31/12/2026
+
+Năm người thử mới, mỗi người một hành trình, không đọc mã nguồn, tiêu chí, kịch bản hay báo cáo cũ. Mã `f6118445`, đúng bản production. **Cả năm hành trình làm được trọn vẹn.**
+
+**66 điểm: 4 cao, 36 vừa, 26 thấp.** Ba điểm cao đầu là lỗi mới do đợt sửa vừa rồi và đang ở production. Ảnh: `%TEMP%\dvx2\trial2\<hành trình>\shots` trên máy này; không đưa vào kho mã vì có dữ liệu thật.
+
+| Mã | Màn hình hoặc hành trình | Điều người dùng gặp | Quy tắc bị trái, hoặc lý do | Mức | Ảnh hoặc phép đo | Trạng thái |
+| --- | --- | --- | --- | --- | --- | --- |
+| BH-60 | Tạo Vụ việc, Vụ án | Ký tự đầu tiên gõ vào form bị nuốt: gõ "Dung" còn "ung". Hồ sơ lưu thiếu chữ mà không báo | QR-11; lưu sai lặng lẽ | cao | J-01 76, 77; đo lại 4/4 | **Đang ở production**; do #720 |
+| BH-61 | Đơn thư, ô và bộ lọc "Giao đơn vị tôi, chưa báo cáo" | Đơn vừa chuyển từ Tổ 7 sang Tổ 8 không hiện với Tổ 8, vì Tổ 7 đã từng báo cáo | QR-08, QR-16 | cao | J-02 058 | **Đang ở production**; do #720 |
+| BH-62 | Đổi mật khẩu, 17 đơn vị | Sau lần đăng nhập đầu, không tự đổi được mật khẩu; báo sai là "tài khoản dùng chung" | QR-05, QR-27 | cao | Review R7; gọi máy chủ: 403 | **Đang ở production**; do quyền thêm sáng 31/12 |
+| BH-63 | Chuyển đơn thành Vụ việc, Vụ án | Không báo trước là không hoàn tác được; hồ sơ sinh ra đơn vị không xoá được: chuyển nhầm là kẹt | QR-04 | cao | J-05 39a, 64 | Mở; có từ trước |
+| BH-64 | Danh sách Đơn thư | Bấm vào dòng sửa được thì không mở gì, dòng chỉ xem thì mở | QR-14 | vừa | J-02 042; J-03 19, 57a | Mở; theo cài đặt BAM_DONG_DON_THU |
+| BH-65 | Tạo đơn khi đang lọc | Về danh sách còn lọc cũ nên đơn vừa tạo không hiện | QR-02 | vừa | J-02 070; J-05 37b | Mở |
+| BH-66 | Bộ lọc | "N dòng khớp bộ lọc" cạnh nút Áp dụng không đổi khi đã chọn điều kiện mới | QR-07, QR-21 | vừa | J-01 15b; J-02 037 | Mở |
+| BH-67 | Form đơn, ô kết quả | Xoá trắng bị từ chối nhưng chữ cũ không quay lại; muốn lưu phải gõ thêm một lần báo cáo hoặc tải lại | QR-11 | vừa | J-02 047 | Mở |
+| BH-68 | Lịch sử báo cáo | Không ghi việc chuyển đơn từ tổ này sang tổ khác | mất dấu vết bàn giao | vừa | J-02 059 | Mở |
+| BH-69 | Danh sách, cột kết quả | Muốn xem lịch sử phải bấm bút "Báo cáo thêm kết quả" | QR-29 | vừa | J-02 029, 030 | Mở |
+| BH-70 | Excel đơn thư | Thời điểm báo cáo thiếu tên đơn vị; không có cột Cảnh báo; đầu tệp không ghi từ khoá và bộ lọc | QR-06 | vừa | J-02 tệp A, C | Mở |
+| BH-71 | Thẻ và nhãn trạng thái | Thẻ "Đã giải quyết 213", nhãn "Giải quyết 1": thẻ gộp bốn trạng thái mà không nói | QR-06, QR-29 | vừa | J-05 56a; đo: 213 và 1 | Mở |
+| BH-72 | Số trên menu | Đứng yên sau khi tạo, xoá, chuyển; lệch trang chủ (4.895 và 4.900) | QR-06, QR-08 | vừa | J-05 52b; J-03 40a | Mở |
+| BH-73 | Cấu hình, mẫu số, danh mục | Cán bộ tổ thấy nút Lưu, Thêm, Sửa, Xoá mà máy chủ từ chối | QR-27 | vừa | J-01 66; J-05 c12; đo: 403 | Mở; máy chủ chặn đúng |
+| BH-74 | Popup kết quả và form | Tải tệp trong popup xong, khung tệp trên form vẫn "Chưa có tài liệu nào" | QR-02, QR-08 | vừa | J-01 29 | Mở |
+| BH-75 | Đăng nhập | Tên đăng nhập viết hoa bị từ chối | QR-05, QR-23 | vừa | J-01 43; J-05 c09 | Mở |
+| BH-76 | Danh sách Vụ việc | Đơn vị không xoá được vụ việc mình vừa tạo | tạo xong là kẹt | vừa | J-01 78 | Cần chủ dự án quyết |
+| BH-77 | Chi tiết đơn được giao | Ô khoá trông như nhập được; nút Nhập kết quả chỉ ở đầu trang dài; "Cán bộ đã chọn" thay tên | QR-13, QR-32 | vừa | J-01 18-3, 18-4 | Mở |
+| BH-78 | Danh sách đơn, điện thoại 390 px | Tên người gửi và cột kết quả nằm ngoài màn hình; khung thông báo cắt mép trái | QR-31 | vừa | J-01 m02, m09 | Mở |
+| BH-79 | Hành trình hồ sơ | Tiêu đề là mã máy; đếm Vụ việc, Vụ án ngược với Danh sách tổng hợp | QR-32, QR-06 | vừa | J-01 65 | Mở; chưa đo lại |
+| BH-80 | Chuyển thành Vụ án | Ô Thẩm quyền gõ tự do, nhận "xyz" | QR-20 | vừa | J-05 49a, 51a | Mở |
+| BH-81 | Chuyển thành Vụ việc | Phải gõ lại Tên, Loại; đơn vị xử lý và kết quả không sang theo | QR-09 | vừa | J-05 40a | Mở |
+| BH-82 | Vụ việc vừa chuyển | Trưởng đơn vị không có quyền xem tài liệu dù hộp thoại hứa tệp chuyển theo | lời hứa sai | vừa | J-05, không ảnh | Mở |
+| BH-83 | Tìm kiếm | Số điện thoại gõ có dấu cách như form hiện thì không ra | QR-23 | vừa | J-05 67b | Mở |
+| BH-84 | Danh sách, 1366 px | Bảng đơn rộng 2.072 px, bảng hồ sơ phân công cũng tràn; cuộn xuống mất tiêu đề cột | QR-25, QR-31 | vừa | J-02 022; J-04 07; J-05 70a | Mở |
+| BH-85 | Phân trang | 375 trang chỉ có Trước, Sau; trang 9999 ra bảng trắng | QR-25, QR-26 | vừa | J-05 05b, 30b | Mở |
+| BH-86 | Người dùng, hai tab | Sau khi bị báo xung đột, nhãn quyền trên dòng vẫn là số cũ | QR-08 | vừa | J-03 25a | Mở |
+| BH-87 | Phân quyền → Lịch sử | Không có lần đổi quyền dữ liệu; dòng không nói đổi gì | QR-08 | vừa | J-03 32a | Mở |
+| BH-88 | Nhật ký | Đối tượng tác động còn hiện mã hoặc trống; các dòng cùng loại giống hệt nhau | QR-32 | vừa | J-03 30b | Mở |
+| BH-89 | Hồ sơ trễ hạn | Mở một dòng ở trang 2 rồi quay lại thì về trang 1; ở 1366 px một dòng cao hơn màn hình | QR-24, QR-31 | vừa | J-03 36b, 35a | Mở; phần trang do #720 |
+| BH-90 | Người dùng | Dòng rất cao ở 1366 px; không có cột hay bộ lọc đơn vị | QR-31, QR-20 | vừa | J-03 05a | Mở |
+| BH-91 | Xuất người dùng | Nút ghi Excel nhưng ra tệp .csv; cột Phòng ban rỗng; thiếu đơn vị và quyền dữ liệu | QR-17, QR-06 | vừa | J-03 39c | Mở |
+| BH-92 | Quyền dữ liệu | Cấp Xem đơn vị thì mở cả Vụ án, Vụ việc của đơn vị đó | SPEC mục 1 | vừa | J-03 15 | Cần chủ dự án xác nhận |
+| BH-93 | Hồ sơ phân công, trả về | Lý do hiện mã THONG_TIN_CHUA_DU | QR-32 | vừa | J-04 55, 49 | Mở |
+| BH-94 | Chuông | Bấm thông báo của chính hồ sơ đang mở thì trang không cập nhật | QR-14, QR-08 | vừa | J-04 59, 60 | Mở |
+| BH-95 | Hồ sơ phân công, tạo mới | Form trống vẫn lưu được nháp không tên | QR-19 | vừa | J-04 09 | Mở |
+| BH-96 | Bảng điều khiển, phường và PC02 | Không có số hồ sơ chờ duyệt hay bị trả về | QR-16 | vừa | J-04 21, 53 | Mở |
+| BH-97 | Huỷ duyệt | Hộp xác nhận không nói hệ quả | QR-04 | vừa | J-04 83 | Mở |
+| BH-98 | Phường bổ sung liên hệ | PC02 không được báo | QR-08 | vừa | J-04 75 | Mở; SPEC để ngoài phạm vi |
+| BH-99 | Phím Esc | Đang mở chuông, Esc thoát về danh sách thay vì đóng chuông | QR-17 | vừa | J-04 43a | Mở |
+| BH-100 | Popup kết quả | Gõ thẻ `<b>` bị bỏ không báo; chọn .exe báo "Chưa chọn tệp nào"; nhãn "Tệp nhận từ đơn vị xử lý" ngược vai | QR-05, QR-29 | thấp | J-01 20, 23 | Mở |
+| BH-101 | Form đơn, vụ việc | Lỗi ghi tên khác nhãn ô; Tóm tắt vụ việc bắt buộc mà không có dấu * | QR-18, QR-29 | thấp | J-01 54, 69 | Mở |
+| BH-102 | Hồ sơ phân công | Hỏi xác nhận trình rồi mới báo thiếu ô; nút xoá ghi "Đồng ý" | QR-19, QR-29 | thấp | J-01 87, 89 | Mở |
+| BH-103 | Đổi mật khẩu | Không có ô nhập lại | dễ gõ nhầm tự khoá | thấp | J-01 err | Mở |
+| BH-104 | Đăng nhập lại | Bị đưa tới chi tiết một đơn xem trước đó | QR-13 | thấp | J-01 95 | Mở |
+| BH-105 | Form đơn | "Ngày giao đơn vị giải quyết" trống sau khi giao | QR-09 | thấp | J-02 047 | Mở |
+| BH-106 | Tên gọi | Đơn vị xử lý và Đơn vị giải quyết; Hồ sơ quá hạn và trễ hạn; Xoá và Xóa; Nhật ký hoạt động và nghiệp vụ | QR-29 | thấp | J-02 009; J-03 26a | Mở |
+| BH-107 | Số | 3742 và 3.742; 91.7% và 1.286 | QR-30 | thấp | J-02 007; J-04 88 | Mở |
+| BH-108 | Trạng thái đơn | Vẫn "Mới tiếp nhận" sau khi giao và 6 lần báo cáo | không phản ánh tiến độ | thấp | J-02 080 | Mở |
+| BH-109 | Ô đơn vị | Ba tên khác nhau cho PC01 TP.HCM; "Đội 4", "Đội 4 (TT)", "BCH Đội 4" | QR-20, QR-29 | thấp | J-02 068; J-05 18b | Mở |
+| BH-110 | Trang đầu của Đội 1 | Chỉ có thống kê vụ án, không có đơn thư hay báo cáo mới | QR-16 | thấp | J-02 003 | Mở |
+| BH-111 | Danh sách Đơn thư | Mỗi lần mở gọi danh sách người dùng và bị 403 | không có triệu chứng | thấp | J-02, J-03 | Mở |
+| BH-112 | Popup kết quả của người được cấp quyền | Ghi đơn vị của người đó trên đơn của đơn vị khác | dễ hiểu nhầm | thấp | J-03 46b | Mở |
+| BH-113 | Bộ lọc Người dùng, Nhật ký | Mất khi tải lại trang | QR-15 | thấp | J-03 30b | Mở |
+| BH-114 | Chi tiết nhật ký | Tên đối tượng trông như liên kết nhưng bấm không ra gì | QR-17 | thấp | J-03 30a | Mở |
+| BH-115 | Hồ sơ trễ hạn | Lúc tải chậm bốn thẻ hiện 0 | số sai khi đang tải | thấp | J-03 55a | Mở |
+| BH-116 | Tra cứu quyền | Gõ "uatdv.cp" không ra | QR-23 | thấp | J-03 34a | Mở |
+| BH-117 | Biểu đồ | Chú giải hiện DA_CHUYEN_DON_VI | QR-32 | thấp | J-03; J-04 21 | Mở |
+| BH-118 | Phường rút lại hồ sơ | PC02 không được báo; chuông còn hai dòng giống nhau | QR-08 | thấp | J-04 42 | Mở |
+| BH-119 | Thẻ Nháp của PC02 | PC02 thấy nháp phường chưa trình | trái lời báo cho phường | thấp | J-04 89 | Mở |
+| BH-120 | Trả về và Trình lại | Nhãn "Bắt buộc" sai; không sửa gì vẫn trình lại được | QR-18 | thấp | J-04 47, 56 | Mở |
+| BH-121 | Chi tiết hồ sơ phân công | Câu hướng dẫn của phường hiện cả cho PC02; nút Hủy thực ra là quay về; chỉ giữ lần sửa liên hệ cuối | QR-29 | thấp | J-04 50, 76, 73 | Mở |
+| BH-122 | Mở hồ sơ không có hoặc không có quyền | Chung một câu | QR-26 | thấp | J-04 78, 80 | Mở |
+| BH-123 | Form đơn | "Ngày viết đơn" nhận 32/13/2026; ngày phiếu chuyển năm 2031 không hỏi | QR-19 | thấp | J-05 16a | Mở |
+| BH-124 | Form đơn, in chứng từ | Nhãn có dấu * mà không có ô; chữ "di trú hệ cũ"; mã PHIEU_DE_XUAT | QR-17, QR-32 | thấp | J-05 18b, 74a | Mở |
+| BH-125 | Thông báo | Trưởng không được báo khi cán bộ xoá đơn của mình; lại nhận thông báo do chính mình | vô lý | thấp | J-05 63a | Mở |
+
+Không kết luận được: ô ngày hiện `mm/dd/yyyy` (do trình duyệt thử); trang lỗi thoáng hiện một lần ở J-03 và J-05, thử lại không lặp.
+
+Chưa thử được: hết phiên và mất mạng ở vai quản trị, phường, trưởng đơn vị; in phiếu; bấm gọi thật trên điện thoại.
+
+---
+
+# Lượt 1, sáng 31/12/2026
 
 Năm người thử, mỗi người một hành trình (J-01 đến J-05), không đọc mã nguồn, tiêu chí hay kịch bản. **Cả năm hành trình làm được trọn vẹn.** Bảng gộp thêm phép đo 88 màn hình (`ui-runtime-audit`) và soát nút không hoạt động (`stub-check`).
 

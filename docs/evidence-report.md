@@ -1,6 +1,6 @@
 # Báo cáo bằng chứng: đơn vị xử lý, tài khoản, quyền dữ liệu, liên hệ hồ sơ phân công
 
-Chạy ngày 31/12/2026, 05:15–06:10. Mã sản phẩm: `7942f4ce`, đúng bản đang chạy ở production. Lượt này chỉ báo cáo, không sửa mã.
+Chạy ngày 31/12/2026, 13:40–15:10. Mã sản phẩm: `f6118445`, đúng bản đang chạy ở production. Lượt này chỉ báo cáo, không sửa mã. Báo cáo của lượt sáng: `git show f6118445:docs/evidence-report.md`.
 
 ## 1. Môi trường thử nghiệm
 
@@ -8,29 +8,30 @@ Dự án không có máy chủ thử riêng nên dựng tại máy.
 
 | Việc | Lệnh | Kết quả |
 | --- | --- | --- |
-| Dữ liệu | `pg_restore -j 8` bản `pre-deploy-7942f4ce…-20261231_041104.sql.gz` vào `pc02_uat_dvx_prod`, nhân ra `pc02_uat_dvx_run` | 51.571 đơn, chế độ quyền `ENFORCE` |
-| Migration | `prisma migrate deploy` | "All migrations have been successfully applied" |
-| Build | `cd backend && npm run build`; `vite build` giao diện | cả hai thành công |
+| Dữ liệu | nhân `pc02_uat_dvx_prod` (bản sao production trước đợt này) ra `pc02_uat_dvx_run`; `prisma migrate deploy` | 51.571 đơn, quyền `ENFORCE`, 62.528 dòng nhật ký được đổi giờ |
+| Build | `cd backend && npm run build`; `vite build` | thành công |
 | Dữ liệu mẫu | `node tools/uat-don-vi/seed.cjs --link` | tạo 34, cập nhật 36 tài khoản; nối 33.467 đơn |
-| Địa chỉ | giao diện http://127.0.0.1:5180, máy chủ `127.0.0.1:3978` | cả hai trả 200 |
+| Chạy | thư mục phát hành riêng ngoài kho mã (dist, uploads riêng), như trên production | `/health` trả `buildId f6118445…` |
+| Địa chỉ | http://127.0.0.1:5180 (máy chủ `127.0.0.1:3978`) | 200 |
 
 Bản sao có dữ liệu cá nhân thật, chỉ nằm trên máy này.
 
 ## 2. Nghiệm thu: kịch bản truy được về AC
 
-Lệnh: `tools/uat-don-vi/workflow.cjs`, `cli.cjs migration|tools|lists`, `browser.cjs 01…09`, `perf.cjs`. Thư mục kết quả: `uat/run/don-vi-3112/` (`report.md`, `verdict.txt`, `results.json`); kết quả thô: `docs/test-evidence/don-vi/`.
+Lệnh: `tools/uat-don-vi/workflow.cjs`, `browser.cjs 01…09`, `perf.cjs`, `cli.cjs migration|tools|lists`. Thư mục kết quả: `uat/run/don-vi-3112-2/` (`report.md`, `verdict.txt`, `results.json`).
 
-**79 kịch bản: 74 đạt ngay, 5 không đạt ở lần chạy đầu.** Chạy lại riêng: 4 đạt, 1 vẫn không đạt.
+**84 kịch bản (79 đã duyệt, 5 bổ sung): 82 đạt, 2 không đạt ở lần chạy đầu.**
 
-| Kịch bản | Lần đầu | Chạy lại | Nguyên nhân |
-| --- | --- | --- | --- |
-| DVX-01-01, DVX-01-06 | Tạo đơn trả 500 | đạt | Giao dịch quá 5 giây vì máy đang nhân ba CSDL cùng lúc |
-| DVX-09-02, DVX-09-05 | Kết quả hoặc nút chưa hiện kịp | đạt | Nhiều việc chạy cùng lúc |
-| DVX-09-03 | Màn Nhật ký trống | **không đạt** | Màn hiện "Không tìm thấy bản ghi nào" trong lúc đang tải; ngoài ra giờ nhanh 7 tiếng (có từ trước) |
+| Kịch bản | Lần đầu | Chạy lại |
+| --- | --- | --- |
+| DVX-04-06 Bỏ hết quyền dữ liệu | Bấm lưu "xem 0" nhưng quyền vẫn là xem 28, cập nhật 1 | đạt 2/2; chưa rõ do sản phẩm hay do kịch bản |
+| DVX-07-02 Tốc độ, 10 người cùng lúc | p95 danh sách 2.190 ms (ngưỡng 1.500), lưu kết quả 780 ms (ngưỡng 500) | lần 1: lưu 587 ms, không đạt; lần 2: 971 và 469 ms, đạt |
 
-Ba kịch bản DVX-01-11, DVX-05-06, DVX-05-09 đạt ở máy chủ và dòng lệnh, nhưng phần màn hình chưa đi hết.
+Ba kịch bản DVX-01-11, DVX-05-06, DVX-05-09 đạt ở máy chủ và dòng lệnh, phần màn hình chưa đi hết.
 
-**Kết luận do script tính: BÁO CÁO VÔ HIỆU (`VERDICT: FAIL`).** Rào không-sửa thấy 19 tệp mới, đều là tệp thử ứng dụng lưu vào `backend/uploads/documents`; không có mã nguồn, đặc tả hay kịch bản nào đổi. Kể cả bỏ qua rào này, kết luận vẫn là NO-GO vì có kịch bản P0 không đạt ở lần đầu. Chưa đo được theo chuẩn của skill: gắn oracle từng phép so (G10), chứng âm (G11), trace đủ từng ca (G12), khả năng tiếp cận (G16).
+**Kết luận do công cụ tính: NO-GO.** Ngoài hai ca trên, công cụ hạ 39 ca đạt thành "không chạy" vì bộ kịch bản của dự án không lưu tệp `trace` cho từng ca như danh mục khai. Rào không-sửa: sạch. Chứng âm: cả ba đều đỏ, tức bộ đo bắt được lỗi. Chưa đo được: G10 (neo mong đợi), G14, G15.
+
+Hai phép kiểm Playwright viết thêm trong lượt này hỏng do kịch bản (phiên đăng nhập nằm ở `sessionStorage`), không tính vào kết quả; hai kịch bản tương ứng đạt ở bộ chính.
 
 ### Theo từng AC
 
@@ -41,7 +42,7 @@ Ba kịch bản DVX-01-11, DVX-05-06, DVX-05-09 đạt ở máy chủ và dòng 
 | AC-03 | DVX-01-03 | đạt |
 | AC-04 | DVX-01-04, DVX-09-05 | đạt |
 | AC-05 | DVX-01-05 | đạt |
-| AC-06 | DVX-01-06, DVX-09-02 | đạt khi chạy lại |
+| AC-06 | DVX-01-06, DVX-09-02 | đạt |
 | AC-07 | DVX-01-07, DVX-09-05 | đạt |
 | AC-08 | DVX-01-08, DVX-09-05 | đạt |
 | AC-09 | DVX-01-09, DVX-09-01 | đạt |
@@ -68,7 +69,7 @@ Ba kịch bản DVX-01-11, DVX-05-06, DVX-05-09 đạt ở máy chủ và dòng 
 | AC-30 | DVX-04-03 | đạt |
 | AC-31 | DVX-04-04 | đạt |
 | AC-32 | DVX-04-05, DVX-09-03 | đạt |
-| AC-33 | DVX-04-06, DVX-09-03 | đạt |
+| AC-33 | DVX-04-06, DVX-09-03 | không đạt (DVX-04-06) |
 | AC-34 | DVX-04-07 | đạt |
 | AC-35 | DVX-04-08 | đạt |
 | AC-36 | DVX-05-01 | đạt |
@@ -88,7 +89,7 @@ Ba kịch bản DVX-01-11, DVX-05-06, DVX-05-09 đạt ở máy chủ và dòng 
 | AC-50 | DVX-06-05, DVX-09-04 | đạt |
 | AC-51 | DVX-06-06 | đạt |
 | AC-52 | DVX-07-01, DVX-09-03 | đạt |
-| AC-53 | DVX-07-02 | đạt |
+| AC-53 | DVX-07-02 | không đạt (DVX-07-02) |
 | AC-54 | DVX-07-03 | đạt |
 | AC-55 | DVX-01-12 | đạt |
 | AC-56 | DVX-01-13 | đạt |
@@ -112,55 +113,31 @@ Ba kịch bản DVX-01-11, DVX-05-06, DVX-05-09 đạt ở máy chủ và dòng 
 | AC-R09 | DVX-08-09 | đạt |
 | AC-R10 | DVX-08-10 | đạt |
 
-## 3. Ngoài SPEC: để chủ dự án quyết
+## 3. Ngoài SPEC.md: chủ dự án quyết có xử lý hay không
 
-- **Tốc độ (AC-53), máy yên:** danh sách p95 483 và 535 ms, ngưỡng 1.500 ms. Khi năm người đang dùng thử cùng lúc: 1.518 ms.
-- **Monkey test của dự án:** 750 thao tác, 0 màn hình trắng, 0 lỗi 5xx. Chưa kiểm: chi tiết và form sửa hồ sơ phân công (tài khoản dùng không có hồ sơ). Một lần gọi cấp số nháp khi đang ở màn xem đơn.
-- **Monkey test của skill:** không dùng được. 354/400 bước không bấm được gì, nên "0 bất thường" của nó không chứng minh điều gì.
-- **Đo 88 màn hình** ở 768, 640 và 360 px chiều cao: không nội dung nào bị che khuất, không tràn ngang.
-- **Không chạy:** quét khả năng tiếp cận, `expert-test-runner` (lượt này không thêm phép tính; số liệu lệch giữa các màn ghi ở báo cáo dùng thử).
-
-## 4. Review độc lập (đọc mã, không dựa vào báo cáo của phiên này)
-
-Không thấy lỗ rò mức cao trên các đường của Đơn thư. Phiên chính đã tự kiểm lại ba điểm đầu.
-
-| # | Mức | Phát hiện | Kiểm lại |
-| --- | --- | --- | --- |
-| 1 | vừa | Quyền dữ liệu mở luôn Sổ tạm đình chỉ, đình chỉ của đơn vị được cấp, trái G-07 (`authz/engine/scope.ts:101`) | Đúng. Production chưa cấp quyền này cho ai |
-| 2 | vừa | Màn Phân quyền: bỏ rồi tích lại "Sửa" Đơn thư trên mẫu của 17 đơn vị thì họ sửa được mọi đơn được giao (`matrix.ts:111`) | Đúng |
-| 3 | vừa | Đơn gán tổ gốc "PC02" vẫn tính là có đơn vị (`precise-scope.ts:215`) | Đúng về mã; hiện có 0 đơn như vậy |
-| 4 | vừa | Cập nhật từ hệ cũ có thể đưa đơn về đơn vị cũ, và không ghi nhật ký (`legacy-migration.service.ts:603`, `cap-nhat-tu-he-cu.ts:209`) | chưa kiểm lại |
-| 5 | vừa | Công cụ nối đơn chỉ kiểm mã mẫu quyền, không kiểm nội dung mẫu | chưa kiểm lại |
-| 6 | thấp | Xoá hàng loạt có đơn bị cấm: máy chủ trả danh sách, màn hình chỉ báo "không có quyền" (AC-07) | chưa kiểm lại |
-
-**Hành vi chưa ghi trong SPEC hay `docs/decisions.md`:** đầu trang hiện họ tên thay e-mail; xoá Vụ việc, Vụ án đo theo quyền xoá riêng; vụ việc chuyển từ đơn tự tạo thuộc về đơn vị; lần báo cáo nhập từ hệ cũ mang giờ và tên người chạy công cụ; chạy lại công cụ tài khoản sẽ mở khoá tài khoản do lần hoàn tác khoá. Mục "Bổ sung khi thực thi" không có dòng nào của lượt này.
-
-**Chấm 10 tiêu chí:** đạt 4 (6, 7, 9, 10), không đạt 6 (1, 2, 3, 4, 5, 8), theo các điểm trên.
-
-## Chạy lại trên bản đã sửa (nhánh `fix/trial-findings`, 31/12/2026, 09:30–12:40)
-
-Mã chạy: máy chủ như `7dc00bd4`; giao diện thêm phân trang màn Hồ sơ trễ hạn (`fc19a57e`). Cùng bản sao dữ liệu 51.571 đơn.
-
-| Phần | Đạt | Không đạt | Chưa đi hết |
-| --- | --- | --- | --- |
-| Máy chủ (`workflow.cjs`, gồm DVX-BS-01..05) | 62 | 0 | 0 |
-| Dòng lệnh (`cli.cjs`) | 19 | 0 | 0 |
-| Màn hình 01–06, 09 (`browser.cjs`) | 37 | 0 | 3: DVX-01-11, DVX-05-06, DVX-05-09, đạt ở máy chủ và dòng lệnh |
-| Tốc độ (`perf.cjs`) | 3 | 0 | 0 |
-
-Kịch bản đã đổi cách đọc, không đổi điều phải đúng: DVX-09-03 (tên hiện họ trước, tên sau); DVX-05-12 (17 đơn vị có thêm quyền Hồ sơ phân công theo yêu cầu 31/12); DVX-07-03 (đủ bước lùi); DVX-08-04 (ngày `02/08/2026` coi bằng `2/8/2026`).
-
-**Lỗi tìm ra trong lượt này và đã sửa:** Nhật ký mở 7 giây, nay 1,4 giây; Hoàn tác bị ô số điện thoại phát lại giá trị cũ; màn Hồ sơ trễ hạn vẽ 3.290 dòng một lúc làm trình duyệt đứng, nay 50 dòng một trang; hướng dẫn lùi bản thiếu ba bước.
-
-**Thử ngẫu nhiên (monkey), 11 hồ sơ, Chromium và WebKit, tài khoản quản trị.** Ngoài màn Hồ sơ trễ hạn, các phát hiện còn lại:
-
-| Phát hiện | Kết luận |
+| Phép đo | Kết quả |
 | --- | --- |
-| Màn trắng sau phím Backspace, chỉ trên WebKit | Bộ thử quay về `about:blank`; không phải sản phẩm |
-| 503 khi đọc lại ảnh | Bản sao chưa cấu hình nhà cung cấp; màn hình có câu báo |
-| 400 khi xuất đầy đủ | Quá giới hạn 5.000 dòng; có câu báo |
-| 24 dòng gợi ý tên | Bộ thử đếm mỗi dòng hai lần |
-| Màn chỉ xem gọi `document-numbers/draft` | Lời gọi xem trước số, không ghi dữ liệu |
-| Điện thoại: một lần thấy 5 nút trong ô, một lần ⋮ không mở | Không tái hiện: mở lại 24/24 dòng đều đúng. Chưa rõ nguyên nhân |
+| Monkey của skill, hai vai (hạt 41207, 41208), 183 thao tác | 0 bất thường mức chặn; 4 lần báo 403 trong console |
+| Khả năng tiếp cận (axe, WCAG 2.2 AA), 3 màn | 5 vi phạm chặn: ô tìm có thuộc tính ARIA không hợp lệ (2 màn); nút sao "Bỏ yêu thích" và nút hiện mật khẩu nhỏ hơn 24 px (3 màn) |
+| Bố cục, 88 màn ở ba chiều cao, hai vai | 0 nội dung không cuộn tới, 0 tràn ngang trang, 0 lỗi 5xx |
+| Nút không hoạt động (`stub-check`) | 0; 19 trong 179 service chưa có tệp kiểm riêng |
+| Số liệu giữa trang chủ, danh sách và CSDL | khớp (51.270 đơn, 4.903 vụ việc, 1.705 vụ án); số trên menu chậm cập nhật (BH-72) |
 
-Chưa thử ngẫu nhiên được: màn chi tiết Hồ sơ phân công, Sổ tạm đình chỉ, Báo cáo động, vì bộ thử không tìm được bản ghi mẫu trong bản sao.
+## 4. Review độc lập
+
+Một người review chỉ đọc mã, không đọc báo cáo nào. Không thấy đường rò dữ liệu đơn thư mức cao. **Chấm 4/10 tiêu chí** (đạt: 3, 4, 6, 10).
+
+| Mã | Mức | Phát hiện | Đã xác minh |
+| --- | --- | --- | --- |
+| R7 | cao | Tài khoản của 17 đơn vị không tự đổi được mật khẩu: quyền `intake:WardAssignment` thêm sáng 31/12 làm máy chủ coi là "tài khoản dùng chung" (`backend/src/auth/auth.service.ts:571`) | Có: 403 trên bản thử; production có 85 tài khoản mang dấu này. Đổi mật khẩu lần đăng nhập đầu vẫn được |
+| R8 | vừa | Công cụ nối đơn đọc hết đơn một lần rồi mới ghi; ô Đơn vị xử lý bị người dùng đổi giữa chừng vẫn được nối theo tên cũ (`petitions/cli/nap-don-vi-xu-ly-don-thu.ts:237-246, 352-355`) | Đọc mã |
+| R9 | vừa | `scripts/deploy/rollback.sh` không chặn lùi mã khi chưa chạy các bước lùi dữ liệu; thứ tự chỉ có trong tài liệu | Đọc mã |
+| R10 | thấp–vừa | Người có quyền xuất đầy đủ ở đơn vị mình, được cấp Xem đơn vị khác thì xuất đầy đủ được cả đơn vị đó (`petitions.service.ts:2885`), trái BR-15 | Đọc mã |
+| R11 | thấp | AC-60 chỉ ép khi máy khách gửi mốc phiên bản; form có gửi | Đọc mã |
+| R12 | thấp | Bộ làm sạch chữ giữ lại `<a href=…>` có ký tự tiếng Việt trong thẻ; chưa thấy nơi nào hiển thị dạng HTML | Đọc mã |
+| R13 | thấp | Chi tiết đơn trả tên, trạng thái vụ án và vụ việc liên kết ngoài phạm vi người xem (có từ trước, QĐ-1) | Đọc mã |
+| R14 | thấp | Đổi Đơn vị xử lý của đơn cũ sang tên ngoài thì đơn chỉ còn quản trị viên và người nhập thấy; Tổ 2 – Đội 1 vừa sửa cũng mất (đúng SPEC) | Đọc mã |
+
+Hành vi chưa có trong SPEC.md hay `docs/decisions.md`: cách giữ chữ giữa `<` và `>` ở mọi form; lời báo đăng nhập mới; danh sách người dùng phân trang; 17 đơn vị thêm được điều tra viên của mọi phường; xoá dòng "Liên hệ cập nhật bởi…" khi lưu form; quyền cấp ở mức "Toàn hệ thống" chỉ áp cho đơn vị được cấp. Yêu cầu ngày 31/12 chưa có mã AC.
+
+Sơ đồ quyền trong mã vẫn để ba tổ của Đội 1 giống nhau: chạy lại công cụ sơ đồ có thể xoá quyền riêng của Tổ 2 – Đội 1.
