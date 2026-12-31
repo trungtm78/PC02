@@ -12,6 +12,12 @@ Căn cứ: yêu cầu của chủ dự án sáng 31/12/2026, ghi ở `docs/decis
 | DVX-BS-06 | BH-60 | Chữ đầu tiên gõ vào form Vụ việc, Vụ án mới không mất | P0 |
 | DVX-BS-07 | BH-61 | Đơn chuyển sang đơn vị khác chờ đơn vị mới báo cáo | P0 |
 | DVX-BS-08 | BH-62 | Người của 17 đơn vị tự đổi được mật khẩu; bàn nhập dùng chung thì không | P0 |
+| DVX-BS-09 | BH-126 | Người của đơn vị chọn được cán bộ ở Đơn thư, Vụ việc, Vụ án; tải hỏng thì báo | P0 |
+| DVX-BS-10 | BH-127 | Gõ đúng tên mục rồi Enter hoặc Tab là chọn; gõ dở thì được chỉ cách chọn | P0 |
+| DVX-BS-11 | BH-128 | Gia hạn nhầm năm bị chặn, thấy trước số ngày thêm; rút được lần gia hạn | P0 |
+| DVX-BS-12 | BH-148 | Phân công lại đơn thì tổ mới xử lý và nợ báo cáo, tổ cũ thôi thấy | P1 |
+| DVX-BS-13 | BH-149 | Gộp đơn vị: đơn tổ cũ đã báo cáo không thành "chưa báo cáo" | P1 |
+| DVX-BS-14 | BH-150 | Chỉ đổi ô chọn tự dựng rồi rời form Vụ việc, Vụ án thì được hỏi | P1 |
 
 ### DVX-BS-01 — Đơn vị được báo khi nhận đơn
 Vai: d1b.
@@ -77,3 +83,51 @@ Vai: t7a; một tài khoản chỉ có quyền Hồ sơ phân công của bàn n
 1. Mỗi người gửi yêu cầu đổi mật khẩu với mật khẩu hiện tại sai.
 
 Mong đợi: t7a nhận "Mật khẩu hiện tại không đúng" (được phép đổi); tài khoản bàn nhập bị từ chối vì là tài khoản dùng chung.
+
+### DVX-BS-09 — Đơn vị chọn được cán bộ
+Vai: t7t, t7a.
+1. t7t mở form tạo Đơn thư, Vụ việc, Vụ án và mở ô chọn cán bộ của mỗi form.
+2. Gõ tên một người của Tổ công tác Số 7, chọn người đó.
+3. Làm cho danh sách cán bộ không tải được, mở lại ô.
+4. t7a mở danh sách quản lý người dùng.
+
+Mong đợi: bước 1 có danh sách; bước 2 chọn được; bước 3 báo "Không tải được danh sách", không nói là chưa có dữ liệu; bước 4 vẫn bị từ chối.
+
+### DVX-BS-10 — Gõ tên rồi Enter hoặc Tab
+Vai: t7a. Chỉ dùng bàn phím trong ô.
+1. Ở form Vụ việc, ô "Loại thông tin" gõ "Tố giác", bấm Enter.
+2. Mở lại form, làm lại với Tab.
+3. Mở lại form, gõ "Tố", bấm Enter.
+
+Mong đợi: bước 1 và 2 ô hiện "Tố giác"; bước 3 không tự chọn, ô chỉ cách chọn bằng phím mũi tên.
+
+### DVX-BS-11 — Gia hạn nhầm và rút gia hạn
+Vai: td, trên một hồ sơ phân công đã duyệt.
+1. Bấm "Gia hạn", nhập 31/12/2099.
+2. Ghi lý do, xác nhận.
+3. Đổi hạn mới thành một ngày sau hạn cũ một tháng, xác nhận.
+4. Bấm "Rút gia hạn", ghi lý do, xác nhận.
+
+Mong đợi: bước 1 thấy hạn cũ, hạn mới và số ngày thêm; bước 2 bị từ chối, nói rõ giới hạn 2 năm; bước 4 hạn trở về ngày ban đầu, nút "Rút gia hạn" mất, lịch sử còn đủ hai lần đổi.
+
+### DVX-BS-12 — Phân công lại đơn sang tổ khác
+Vai: d1b, ql, t7a, t8a.
+1. d1b giao đơn cho Tổ công tác Số 7; t7a báo cáo.
+2. ql dùng "Phân công lại" chuyển đơn sang Tổ công tác Số 8.
+
+Mong đợi: đơn vị xử lý là Tổ công tác Số 8; đơn nằm trong "chưa báo cáo" của t8a và t8a báo cáo được; t7a không còn mở hay báo cáo được.
+
+### DVX-BS-13 — Gộp đơn vị giữ kết quả đã báo cáo
+Vai: ql, một người ở tổ A, một người ở tổ B.
+1. Giao hai đơn cho tổ A; tổ A báo cáo một đơn.
+2. ql gộp tổ A vào tổ B.
+
+Mong đợi: ở tổ B, chỉ đơn chưa có báo cáo nằm trong "chưa báo cáo".
+
+### DVX-BS-14 — Rời form khi chỉ mới đổi ô chọn tự dựng
+Vai: t7a.
+1. Mở form tạo Vụ việc, chỉ chọn "Loại thông tin", bấm mục khác trên menu.
+2. Làm lại ở form tạo Vụ án.
+3. Mở lại form, chỉ gõ vào ô tìm trong hộp chọn rồi đóng hộp, bấm mục khác trên menu.
+
+Mong đợi: bước 1 và 2 được hỏi trước khi rời; bước 3 rời ngay.

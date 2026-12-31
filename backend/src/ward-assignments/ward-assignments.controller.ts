@@ -246,7 +246,12 @@ export class WardAssignmentsController {
   @Post(':id/deadline/withdraw')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions({ action: 'review', subject: 'WardAssignment' })
-  withdrawExtension(@Param('id') id: string, @Body() body: ReasonDto, @CurrentUser() user: { id: string }, @Req() req: ScopedRequest) {
+  withdrawExtension(
+    @Param('id') id: string,
+    @Body() body: ReasonDto,
+    @CurrentUser() user: { id: string },
+    @Req() req: ScopedRequest,
+  ) {
     return this.review.withdrawExtension(user, scopeOf(req), id, body);
   }
 

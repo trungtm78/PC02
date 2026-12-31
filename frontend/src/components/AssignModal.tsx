@@ -57,7 +57,10 @@ export function AssignModal({
     api
       .get<Team[] | { data?: Team[] }>('/teams/options')
       .then((r) => setTeams(Array.isArray(r.data) ? r.data : (r.data?.data ?? [])))
-      .catch(() => setTeams([]));
+      .catch(() => {
+        setTeams([]);
+        setError(fkSelect.loadFailed);
+      });
   }, [open]);
 
   /** Cán bộ của tổ đang chọn. Lọc tại máy vì máy chủ không nhận khoá `teamId` (xem trên). */

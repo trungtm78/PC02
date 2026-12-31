@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { FKSelect } from '@/components/FKSelect';
+import { CaseNullableBooleanField } from '@/features/cases/CaseNullableBooleanField';
 import { useTyped } from '../useTyped';
 
 function Form() {
@@ -102,6 +103,24 @@ describe('useTyped: whether the person changed a cell of a form since it was ope
       open();
       fireEvent.click(screen.getByTestId('k-create-new'));
       says('made|true');
+    });
+
+    it('so are the plain buttons of a yes / no / not verified cell, when they change it', () => {
+      function YesNoForm() {
+        const { typed, watch } = useTyped();
+        const [value, setValue] = useState<boolean | null>(null);
+        return (
+          <div {...watch}>
+            <CaseNullableBooleanField label="Verified" value={value} onChange={setValue} />
+            <output>{`${value}|${typed}`}</output>
+          </div>
+        );
+      }
+      render(<YesNoForm />);
+      fireEvent.click(screen.getByRole('button', { name: 'Chưa xác minh' }));
+      says('null|false');
+      fireEvent.click(screen.getByRole('button', { name: 'Không' }));
+      says('false|true');
     });
 
     it('looking for something in it, choosing what it already holds, or the form filling it is none', () => {

@@ -20,7 +20,7 @@ import { alertOf, alertWhere, firstSubmittedWhere, type AlertLevel } from './war
 import { periodDay } from './ward-stats.service';
 import { editableByUnit, submittable } from './ward-assignment.rules';
 import { withPhones } from './ward-phone-search';
-import { standingExtensions } from './ward-extensions';
+import { dayBeforeExtension } from './ward-extensions';
 import { decisionInForce, returnRevocable, timeliness, vnDay } from './ward-review.rules';
 import { wardBody } from './ward-errors';
 
@@ -331,7 +331,12 @@ export class WardAssignmentQueryService {
     const resultFiles = approved ? await this.prisma.document.count({ where: { wardAssignmentId: row.id, deletedAt: null, wardSlipOf: null } }) : 0;
     // The day the deadline goes back to when its last extension since the approval is taken back; none to take: null.
     const beforeExtension = inForce
-      ? (standingExtensions(row.deadlineChanges.filter((change) => change.changedAt >= inForce.decidedAt)).at(-1)?.oldDueOn ?? null)
+      ? dayBeforeExtension(
+          row,
+          row.deadlineChanges.filter(
+            (change) => change.changedAt >= inForce.decidedAt,
+          ),
+        )
       : null;
     return {
       ...row,
@@ -347,7 +352,8 @@ export class WardAssignmentQueryService {
         cancelApproval: decides && approved && !row.resultText?.trim() && !row.completedOn && resultFiles === 0,
         followUp: decides && approved && !row.completedOn,
         extend: decides && approved && !row.completedOn,
-        withdrawExtension: decides && approved && !row.completedOn && !!beforeExtension,
+        withdrawExtension:
+          decides && approved && !row.completedOn && !!beforeExtension,
         complete: decides && approved && !row.completedOn && !!row.resultText,
         reopen: decides && approved && !!row.completedOn,
         // The request slip of a decision: PC02 deciding this request (the slip service checks the same).

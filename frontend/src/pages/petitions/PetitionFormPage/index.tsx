@@ -1580,7 +1580,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
                   onChange={(v) => update("assignedToId", v)}
                   groups={nhomNguoiDuocGiao}
                   loading={dangTaiCanBo}
-                    loadFailed={officersFailed}
+                  loadFailed={officersFailed}
                   placeholder="Chưa phân công"
                   searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                   testId="field-assignedToId"

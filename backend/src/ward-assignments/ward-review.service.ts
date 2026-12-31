@@ -10,7 +10,12 @@ import { WARD_AUDIT, WARD_ERROR } from './ward-assignment.codes';
 import { WardRuleError } from './ward-assignment.rules';
 import type { Actor } from './ward-assignment-command.service';
 import { wardBody } from './ward-errors';
-import { extensionTooFar, MAX_EXTENSION_YEARS, standingExtensions } from './ward-extensions';
+import {
+  dayBeforeExtension,
+  extensionTooFar,
+  MAX_EXTENSION_YEARS,
+  standingExtensions,
+} from './ward-extensions';
 import { lockedForDecision, lockedRequest } from './ward-locks';
 import { deleteWardAlertRows, WardNotifier } from './ward-notifier';
 import { WARD_ALERT_ERROR } from './ward-alerts.codes';
@@ -291,7 +296,8 @@ export class WardReviewService {
         if (!receivedOn) throw new BadRequestException(wardBody(WARD_ERROR.DATE_INVALID, { field: 'receivedOn' }));
         if (receivedOn.getTime() > vnDay(now).getTime()) throw new BadRequestException(wardBody(WARD_ERROR.RECEIVED_IN_FUTURE, { field: 'receivedOn' }));
         data.receivedOn = receivedOn;
-        const extended = (await this.extensionsSinceApproval(tx, row.id)).length > 0;
+        const extended =
+          (await this.extensionsSinceApproval(tx, row.id)).length > 0;
         if (!extended) data.resultDueOn = resultDueFrom(receivedOn);
       }
       if (input.resultText !== undefined) data.resultText = blank(input.resultText);
@@ -312,7 +318,13 @@ export class WardReviewService {
       if (row.status !== 'APPROVED') throw new ConflictException(wardBody(WARD_ERROR.NOT_APPROVED));
       if (row.completedOn) throw new ConflictException(wardBody(WARD_ERROR.ALREADY_COMPLETED));
       if (row.resultDueOn && newDueOn.getTime() <= row.resultDueOn.getTime()) throw new BadRequestException(wardBody(WARD_ERROR.EXTEND_NOT_LATER));
-      if (extensionTooFar(row.resultDueOn ?? vnDay(new Date()), newDueOn)) throw new BadRequestException(wardBody(WARD_ERROR.EXTEND_TOO_FAR, { field: 'newDueOn', years: MAX_EXTENSION_YEARS }));
+      if (extensionTooFar(row.resultDueOn ?? vnDay(new Date()), newDueOn))
+        throw new BadRequestException(
+          wardBody(WARD_ERROR.EXTEND_TOO_FAR, {
+            field: 'newDueOn',
+            years: MAX_EXTENSION_YEARS,
+          }),
+        );
       await tx.wardAssignmentDeadlineChange.create({ data: { assignmentId: row.id, oldDueOn: row.resultDueOn, newDueOn, reason, changedById: actor.id } });
       const updated = await tx.wardAssignment.update({ where: { id: row.id }, data: { resultDueOn: newDueOn } });
       await this.audit.log(
@@ -324,18 +336,55 @@ export class WardReviewService {
   }
 
   /** "Rút gia hạn": the way back from "Gia hạn", one extension at a time; the history keeps both. */
-  async withdrawExtension(actor: Actor, scope: Scope, id: string, input: { expectedUpdatedAt: string; reason: string }): Promise<WardAssignment> {
+  async withdrawExtension(
+    actor: Actor,
+    scope: Scope,
+    id: string,
+    input: { expectedUpdatedAt: string; reason: string },
+  ): Promise<WardAssignment> {
     const reason = reasonOf(input.reason);
     return this.prisma.$transaction(async (tx) => {
-      const row = await lockedForDecision(tx, scope, actor.id, id, input.expectedUpdatedAt);
-      if (row.status !== 'APPROVED') throw new ConflictException(wardBody(WARD_ERROR.NOT_APPROVED));
-      if (row.completedOn) throw new ConflictException(wardBody(WARD_ERROR.ALREADY_COMPLETED));
-      const last = (await this.extensionsSinceApproval(tx, row.id)).at(-1);
-      if (!last?.oldDueOn || !row.resultDueOn) throw new ConflictException(wardBody(WARD_ERROR.NO_EXTENSION));
-      await tx.wardAssignmentDeadlineChange.create({ data: { assignmentId: row.id, oldDueOn: row.resultDueOn, newDueOn: last.oldDueOn, reason, changedById: actor.id } });
-      const updated = await tx.wardAssignment.update({ where: { id: row.id }, data: { resultDueOn: last.oldDueOn } });
+      const row = await lockedForDecision(
+        tx,
+        scope,
+        actor.id,
+        id,
+        input.expectedUpdatedAt,
+      );
+      if (row.status !== 'APPROVED')
+        throw new ConflictException(wardBody(WARD_ERROR.NOT_APPROVED));
+      if (row.completedOn)
+        throw new ConflictException(wardBody(WARD_ERROR.ALREADY_COMPLETED));
+      const before = dayBeforeExtension(
+        row,
+        await this.extensionsSinceApproval(tx, row.id),
+      );
+      if (!before || !row.resultDueOn)
+        throw new ConflictException(wardBody(WARD_ERROR.NO_EXTENSION));
+      await tx.wardAssignmentDeadlineChange.create({
+        data: {
+          assignmentId: row.id,
+          oldDueOn: row.resultDueOn,
+          newDueOn: before,
+          reason,
+          changedById: actor.id,
+        },
+      });
+      const updated = await tx.wardAssignment.update({
+        where: { id: row.id },
+        data: { resultDueOn: before },
+      });
       await this.audit.log(
-        { userId: actor.id, action: WARD_AUDIT.EXTENSION_WITHDRAWN, subject: 'WardAssignment', subjectId: row.id, metadata: { oldDueOn: row.resultDueOn.toISOString().slice(0, 10), newDueOn: last.oldDueOn.toISOString().slice(0, 10) } },
+        {
+          userId: actor.id,
+          action: WARD_AUDIT.EXTENSION_WITHDRAWN,
+          subject: 'WardAssignment',
+          subjectId: row.id,
+          metadata: {
+            oldDueOn: row.resultDueOn.toISOString().slice(0, 10),
+            newDueOn: before.toISOString().slice(0, 10),
+          },
+        },
         tx,
       );
       return updated;
@@ -469,7 +518,12 @@ export class WardReviewService {
   private async extensionsSinceApproval(tx: Tx, assignmentId: string) {
     const { decision } = await this.lastDecision(tx, assignmentId);
     if (!decision) return [];
-    return standingExtensions(await tx.wardAssignmentDeadlineChange.findMany({ where: { assignmentId, changedAt: { gte: decision.decidedAt } }, orderBy: [{ changedAt: 'asc' }, { id: 'asc' }] }));
+    return standingExtensions(
+      await tx.wardAssignmentDeadlineChange.findMany({
+        where: { assignmentId, changedAt: { gte: decision.decidedAt } },
+        orderBy: [{ changedAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
   }
 
   private async counts(db: Tx | PrismaService, id: string) {

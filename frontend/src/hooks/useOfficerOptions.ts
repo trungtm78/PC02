@@ -74,7 +74,7 @@ export function toOfficerOptions(users: OfficerAccount[]): OfficerOption[] {
  *
  * `GET /admin/users/options`, never `GET /admin/users`: that one is the management list and needs `read:User`, which the
  * units do not hold. For 92 people on production it was refused and the boxes were silently empty (BH-126). The list is
- * whole: a page cut short would hide people. Callers show `isError`: an empty box must not pass for "nobody to choose".
+ * whole: a page cut short would hide people. The forms show `isError`: an empty box must not pass for "nobody to choose".
  *
  * `enabled`: a screen whose filters are closed does not ask.
  */

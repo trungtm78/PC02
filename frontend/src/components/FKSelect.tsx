@@ -79,7 +79,7 @@ export function FKSelect({
   canCreate = false,
   onCreateNew,
   loading: loadingProp = false,
-  loadFailed = false,
+  loadFailed: loadFailedProp = false,
   testId,
   "data-testid": dataTestId,
   searchPlaceholder,
@@ -123,11 +123,11 @@ export function FKSelect({
   }, [searchQuery, directoryType]);
 
   // Auto-fetch from Directory API if directoryType is set
-  const { data: directoryOptions, isLoading: directoryLoading } =
+  const { data: directoryOptions, isLoading: directoryLoading, isError: directoryFailed, isPlaceholderData: directoryStale } =
     useDirectoryOptions(directoryType, { search: tuKhoaMayChu });
 
   // Auto-fetch from MasterClass API if masterClassType is set
-  const { data: masterClassOpts, isLoading: masterClassLoading } =
+  const { data: masterClassOpts, isLoading: masterClassLoading, isError: masterClassFailed } =
     useMasterClassOptions(masterClassType);
 
   const options = masterClassType
@@ -139,6 +139,13 @@ export function FKSelect({
     loadingProp ||
     (directoryType ? directoryLoading : false) ||
     (masterClassType ? masterClassLoading : false);
+  const loadFailed =
+    loadFailedProp ||
+    (directoryType ? directoryFailed : false) ||
+    (masterClassType ? masterClassFailed : false);
+  /** The list on screen still answers an earlier search: the server has not been asked, or has not answered. */
+  const listBehind =
+    Boolean(directoryType) && !directoryFailed && (tuKhoaMayChu !== searchQuery || directoryLoading || directoryStale);
 
   /**
    * Mọi mục có thể chọn, KHÔNG lọc.
@@ -282,8 +289,27 @@ export function FKSelect({
     [onChange],
   );
 
+  /** The one option whose whole name is typed, if any. */
+  const namedValues = new Set(
+    loading ? [] : dsPhang.filter((o) => sameName(o.label, searchQuery)).map((o) => o.value),
+  );
+  const named = namedValues.size === 1 ? [...namedValues][0] : null;
+
+  /** The search for which Enter or Tab was pressed before its list came. */
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (listBehind || asked.current === null) return;
+    const wanted = asked.current === searchQuery;
+    asked.current = null;
+    if (!wanted || !isOpen) return;
+    if (named !== null) handleSelect(named);
+    else setEnterMissed(searchQuery);
+  }, [listBehind, searchQuery, isOpen, named, handleSelect]);
+
   const toggleDropdown = useCallback(() => {
     setEnterMissed(null);
+    creating.current = false;
+    asked.current = null;
     setIsOpen((prev) => !prev);
     if (isOpen) {
       setSearchQuery("");
@@ -295,6 +321,8 @@ export function FKSelect({
     if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
       e.preventDefault();
       setEnterMissed(null);
+      creating.current = false;
+      asked.current = null;
       setIsOpen(true);
     } else if (e.key === "Escape") {
       setIsOpen(false);
@@ -340,13 +368,16 @@ export function FKSelect({
 
       // Typing the whole name of one option names it as surely as pointing at it (BH-127). Anything less is never
       // guessed: Enter then says how to choose instead of doing nothing in silence.
-      if ((e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) && nav.activeIndex < 0 && !loading) {
-        const named = new Set(
-          dsPhang.filter((o) => sameName(o.label, searchQuery)).map((o) => o.value),
-        );
-        if (named.size === 1) {
+      if ((e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) && nav.activeIndex < 0) {
+        if (named !== null) {
           if (e.key === "Enter") e.preventDefault();
-          handleSelect([...named][0]);
+          handleSelect(named);
+          return;
+        }
+        // Faster than the server: answered when its list comes, not judged by the list of an earlier search.
+        if (listBehind && searchQuery.trim()) {
+          e.preventDefault();
+          asked.current = searchQuery;
           return;
         }
         if (e.key === "Enter" && dsPhang.length > 0) setEnterMissed(searchQuery);
@@ -354,7 +385,7 @@ export function FKSelect({
 
       nav.onKeyDown(e);
     },
-    [khongCoKetQua, canCreate, onCreateNew, searchQuery, nav, loading, dsPhang, handleSelect],
+    [khongCoKetQua, canCreate, onCreateNew, searchQuery, nav, named, listBehind, dsPhang.length, handleSelect],
   );
 
   /** Mã DOM của một mục theo chỉ số phẳng — `aria-activedescendant` trỏ vào đây. */

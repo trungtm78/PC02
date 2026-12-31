@@ -1494,7 +1494,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                       onChange={(v) => update("investigatorId", v)}
                       groups={nhomDieuTraVien}
                       loading={dangTaiCanBo}
-                  loadFailed={officersFailed}
+                      loadFailed={officersFailed}
                       placeholder="Chọn điều tra viên"
                       searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                       testId="field-investigatorId"
@@ -1523,7 +1523,7 @@ export function IncidentFormPage({ readOnly = false }: { readOnly?: boolean }) {
                     onChange={(v) => update("canBoNhapId", v)}
                     groups={nhomCanBoNhap}
                     loading={dangTaiCanBo}
-                  loadFailed={officersFailed}
+                    loadFailed={officersFailed}
                     placeholder="Chọn cán bộ nhập"
                     searchPlaceholder="Gõ tên cán bộ hoặc tên tổ"
                     testId="field-canBoNhapId"

@@ -856,12 +856,10 @@ run('ward assignment requests: PC02 review, on PostgreSQL', () => {
           reason: 'x',
         });
       const withdraw = (row: typeof done) =>
-        review.withdrawExtension(
-          { id: id.reviewer },
-          scope.reviewer,
-          done.id,
-          { expectedUpdatedAt: stamp(row), reason: 'Gõ nhầm' },
-        );
+        review.withdrawExtension({ id: id.reviewer }, scope.reviewer, done.id, {
+          expectedUpdatedAt: stamp(row),
+          reason: 'Gõ nhầm',
+        });
       expect(await fails(extend(done, '2099-12-31'))).toMatchObject({
         status: 400,
         body: { code: WARD_ERROR.EXTEND_TOO_FAR },
@@ -893,6 +891,28 @@ run('ward assignment requests: PC02 review, on PostgreSQL', () => {
         new Date('2026-11-25T03:00:00Z'),
       );
       expect(day(moved)).toBe('2027-01-20');
+    });
+
+    it('BH-128: taken back after the received day was corrected, the deadline follows the corrected day', async () => {
+      const done = await approved(new Date('2026-11-16T03:00:00Z'));
+      const by = { id: id.reviewer };
+      const extended = await review.extend(by, scope.reviewer, done.id, {
+        expectedUpdatedAt: stamp(done),
+        newDueOn: '2027-03-01',
+        reason: 'x',
+      });
+      const corrected = await review.followUp(
+        by,
+        scope.reviewer,
+        done.id,
+        { expectedUpdatedAt: stamp(extended), receivedOn: '2026-11-20' },
+        new Date('2026-11-25T03:00:00Z'),
+      );
+      const back = await review.withdrawExtension(by, scope.reviewer, done.id, {
+        expectedUpdatedAt: stamp(corrected),
+        reason: 'x',
+      });
+      expect(back.resultDueOn?.toISOString().slice(0, 10)).toBe('2027-01-20');
     });
 
     it('completed once a result is written, not in the future; reopened with a reason; nothing extends a completed request', async () => {

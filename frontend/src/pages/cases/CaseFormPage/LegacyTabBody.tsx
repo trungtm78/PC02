@@ -8,6 +8,7 @@
  * Giữ nguyên tên và chữ ký để mọi nơi đang gọi — và mọi ca kiểm Vụ án — không phải sửa.
  */
 
+import { announceChoice } from '@/hooks/useTyped';
 import { type ReactNode } from "react";
 import { LegacyTabBody as LegacyTabBodyChung } from "@/components/legacy-form/LegacyTabBody";
 import type { NhomOKhai } from "@/components/legacy-form/NhomOGap";
@@ -93,7 +94,7 @@ export function LegacyTabBody({
     return [item.field, <div className="space-y-1" data-testid={`legacy-source-${item.field}`}>
       <p className="text-sm text-amber-700" title={fallback.source}>Dữ liệu hệ cũ chưa xác minh</p>
       {dateSources[item.field]}
-      {canConfirm && nativeFieldAllowed(policies, item.field, 'writable') && <button type="button" className="text-sm text-blue-700 underline" onClick={() => setFormData(previous => confirmCaseFallback(previous, item.field))}>Xác nhận giá trị này</button>}
+      {canConfirm && nativeFieldAllowed(policies, item.field, 'writable') && <button type="button" className="text-sm text-blue-700 underline" onClick={(event) => { setFormData(previous => confirmCaseFallback(previous, item.field)); announceChoice(event.currentTarget); }}>Xác nhận giá trị này</button>}
     </div>];
   }));
   return (

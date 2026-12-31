@@ -167,6 +167,18 @@ run('units and results of a petition, on PostgreSQL', () => {
       expect(await units(id)).toEqual([f.team.d1, f.team.t7, f.team.d1]);
     });
 
+    it('naming an officer of the unit it is assigned to leaves another processing unit alone', async () => {
+      const id = await f.petition({
+        createdTeamId: null,
+        assignedTeamId: f.team.t8,
+        processingTeamId: f.team.t7,
+        donViGiaiQuyet: f.unitName.t7,
+      });
+      await assign(id, f.team.t8);
+      expect(await units(id)).toEqual([f.team.t8, f.team.t7, null]);
+      expect((await f.row(id)).donViGiaiQuyet).toBe(f.unitName.t7);
+    });
+
     it('a petition that went to somebody outside PC02 keeps saying so', async () => {
       const id = await f.petition({
         assignedTeamId: null,

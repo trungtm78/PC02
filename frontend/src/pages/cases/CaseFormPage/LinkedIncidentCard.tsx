@@ -12,6 +12,8 @@
  * trực tiếp ở module /vu-viec/:id.
  */
 
+import type { MouseEvent } from 'react';
+import { announceChoice } from '@/hooks/useTyped';
 import { formatHoSoCode } from '@/components/shared/ListPageShell/hoSoCode';
 import { useEffect, useState } from 'react';
 import { ExternalLink, RotateCw, AlertCircle, Loader2 } from 'lucide-react';
@@ -43,6 +45,11 @@ interface IncidentDetail {
 }
 
 export function LinkedIncidentCard({ incidentId, onUnlink, canUnlink = true }: LinkedIncidentCardProps) {
+  const unlink = (event: MouseEvent) => {
+    const button = event.currentTarget;
+    onUnlink();
+    announceChoice(button);
+  };
   const [state, setState] = useState<
     | { kind: 'loading' }
     | { kind: 'loaded'; incident: IncidentDetail }
@@ -98,7 +105,7 @@ export function LinkedIncidentCard({ incidentId, onUnlink, canUnlink = true }: L
             {canUnlink && (
               <button
                 type="button"
-                onClick={onUnlink}
+                onClick={unlink}
                 className="mt-3 text-sm text-red-700 underline hover:text-red-800"
                 data-testid="linked-incident-card-unlink-btn"
               >
@@ -210,7 +217,7 @@ export function LinkedIncidentCard({ incidentId, onUnlink, canUnlink = true }: L
         {canUnlink && (
           <button
             type="button"
-            onClick={onUnlink}
+            onClick={unlink}
             className="inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-md text-sm font-medium"
             data-testid="linked-incident-unlink"
           >
