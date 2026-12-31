@@ -2,7 +2,7 @@ STATUS: READY
 
 # PROGRESS
 Cập nhật: 2026-12-31T08:10+07:00 | `/sdlc fix`: mã xong, chưa kiểm xong | Tạm dừng để chủ dự án đổi tài khoản Claude
-Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 6
+Quyết định thay blocker chờ duyệt: 2 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
 
@@ -75,6 +75,7 @@ Chưa làm: ô "đơn chờ báo cáo" trên trang chủ; `TeamsPage` tìm thàn
 | Mã | Vướng mắc | Phương án đã thử | Quyết định | AC hoặc task | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
 | QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
+| QĐ-2 | `npm run check:quick` đỏ ở bước lint, nên bước test của nó chưa chạy | Đối chiếu từng lỗi frontend với các dòng của nhánh: 11 lỗi, cả 11 nằm ở dòng có từ trước. Backend chưa đối chiếu ở lượt này | Tạm dừng theo yêu cầu của chủ dự án; không sửa nợ lint cũ trong đợt này. Phiên sau đối chiếu phần backend và chạy test trước khi gộp #720 | `/sdlc fix` | Có thể sót lỗi lint mới ở backend | Sửa ở phiên sau |
 
 ## Trạng thái test
 Full suite: xanh trên CI của `main` (`7942f4ce`) | `tsc` hai phía sạch
