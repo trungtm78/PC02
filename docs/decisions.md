@@ -159,3 +159,4 @@
 - 31/12/2026 — Nhật ký hệ thống: các câu hỏi chạy cùng lúc của một người dùng chung một lần tính phạm vi được xem; không giữ lại sau khi trả lời, nên quyền vừa thu hồi có hiệu lực từ lần gọi kế tiếp.
 - 31/12/2026 — Trang chủ có ô "Đơn giao đơn vị bạn, chưa báo cáo kết quả"; quản trị viên không có ô này vì không thuộc đơn vị nào.
 - 31/12/2026 — Ô số điện thoại, số tiền, số nguyên chỉ báo lại giá trị khi chính ô đó đổi nó (chuẩn hoá số cũ), không phát lại giá trị vừa nhận.
+- 31/12/2026 — Chủ dự án xác nhận: Tổ 2 – Đội 1 xem và cập nhật dữ liệu của mọi đơn vị (không phải chỉ xem).
