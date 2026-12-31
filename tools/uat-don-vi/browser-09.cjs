@@ -217,7 +217,7 @@ module.exports = async (k) => {
     const audit = (await k.pg.query(`SELECT count(*)::int AS n FROM audit_logs WHERE "subjectId" = 'uatdv-u-cp' AND action = 'USER_DATA_ACCESS_SAVED' AND "createdAt" > $1::timestamp`, [started])).rows[0].n;
     t.ok('two audit rows stored', audit === 2, audit);
     const row = await textOf(ql.locator('tbody tr').filter({ hasText: /data access|quyền dữ liệu/i }));
-    t.ok('log screen shows the row with who did it and the person granted', row.includes('ql UATDV') && /cp/.test(row), row);
+    t.ok('log screen shows the row with who did it and the person granted', row.includes('UATDV ql') && row.includes('UATDV cp'), row);
     t.ok('QR-32 the action is named in Vietnamese', /quyền dữ liệu/i.test(row), row);
     const shownAt = /(\d{2}):(\d{2}):\d{2}/.exec(row);
     const vn = new Date(Date.now() + 7 * 3600000);

@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T22:37:45.032Z",
+ "at": "2026-12-31T02:43:08.732Z",
  "count": {
   "PASS": 7
  },
@@ -106,12 +106,12 @@
   {
    "id": "DVX-04-04",
    "status": "PASS",
-   "seen": "units listed: 28; lists Đội 1 and Tổ 7, 8, 9=28 units | no Đội 3, ward or root unit | Đội 3 shown as the unit the person belongs to=Đơn vị đang thuộc về (đã có quyền, không cần chọn): Đội 3 (TT) | no inactive unit | new API refuses Đội 3 with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses ward with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses root with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses inactive with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | rights unchanged | per-row API refuses a forbidden code with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | no console error or 5xx=none",
+   "seen": "units listed: 26; lists Đội 1 and Tổ 7, 8, 9=26 units | no Đội 3, ward or root unit | Đội 3 shown as the unit the person belongs to=Đơn vị đang thuộc về (đã có quyền, không cần chọn): Đội 3 (TT) | no inactive unit | new API refuses Đội 3 with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses ward with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses root with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | new API refuses inactive with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | rights unchanged | per-row API refuses a forbidden code with 400=400 DATA_ACCESS_UNIT_NOT_ALLOWED | no console error or 5xx=none",
    "checks": [
     {
      "what": "lists Đội 1 and Tổ 7, 8, 9",
      "ok": true,
-     "seen": "28 units"
+     "seen": "26 units"
     },
     {
      "what": "no Đội 3, ward or root unit",
@@ -165,17 +165,17 @@
   {
    "id": "DVX-04-05",
    "status": "PASS",
-   "seen": "Tab past the last button leaves the dialog (shared Modal has no focus trap); select all update ticks both columns=Đang chọn: xem 27, cập nhật 27 đơn vị | unticking view drops update, counts down by 1=Đang chọn: xem 26, cập nhật 26 đơn vị | accent-less search keeps Số 1 and Số 10=Tổ công tác Số 1, Tổ công tác Số 10 | hidden rows keep their ticks | QR-31 layout dialog all ticked and searched=ok | keyboard reaches every box and button=59 stops; boxes 54/54; save true; close true; outside true; others Chọn tất cả 27 đơn vị, cột Xem/Chọn tất cả 27 đơn vị, cột Cập nhật/Đóng/Lưu quyền dữ liệu/OUTSIDE | no console error or 5xx=none",
+   "seen": "Tab past the last button leaves the dialog (shared Modal has no focus trap); select all update ticks both columns=Đang chọn: xem 26, cập nhật 26 đơn vị | unticking view drops update, counts down by 1=Đang chọn: xem 25, cập nhật 25 đơn vị | accent-less search keeps Số 1 and Số 10=Tổ công tác Số 1, Tổ công tác Số 10 | hidden rows keep their ticks | QR-31 layout dialog all ticked and searched=ok | keyboard reaches every box and button=57 stops; boxes 52/52; save true; close true; outside true; others Chọn tất cả 26 đơn vị, cột Xem/Chọn tất cả 26 đơn vị, cột Cập nhật/Đóng/Lưu quyền dữ liệu/OUTSIDE | no console error or 5xx=none",
    "checks": [
     {
      "what": "select all update ticks both columns",
      "ok": true,
-     "seen": "Đang chọn: xem 27, cập nhật 27 đơn vị"
+     "seen": "Đang chọn: xem 26, cập nhật 26 đơn vị"
     },
     {
      "what": "unticking view drops update, counts down by 1",
      "ok": true,
-     "seen": "Đang chọn: xem 26, cập nhật 26 đơn vị"
+     "seen": "Đang chọn: xem 25, cập nhật 25 đơn vị"
     },
     {
      "what": "accent-less search keeps Số 1 and Số 10",
@@ -194,7 +194,7 @@
     {
      "what": "keyboard reaches every box and button",
      "ok": true,
-     "seen": "59 stops; boxes 54/54; save true; close true; outside true; others Chọn tất cả 27 đơn vị, cột Xem/Chọn tất cả 27 đơn vị, cột Cập nhật/Đóng/Lưu quyền dữ liệu/OUTSIDE"
+     "seen": "57 stops; boxes 52/52; save true; close true; outside true; others Chọn tất cả 26 đơn vị, cột Xem/Chọn tất cả 26 đơn vị, cột Cập nhật/Đóng/Lưu quyền dữ liệu/OUTSIDE"
     },
     {
      "what": "no console error or 5xx",
@@ -206,12 +206,12 @@
   {
    "id": "DVX-04-06",
    "status": "PASS",
-   "seen": "set-up: view all, update Đội 4=848 then 34217 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
+   "seen": "set-up: view all, update Đội 4=848 then 34295 | saved | toast says view 0, update 0=Đã lưu quyền dữ liệu của UATDV cp: xem 0, cập nhật 0 đơn vị | after 5 s the count is the first one=848 / 848 | no console error or 5xx=none",
    "checks": [
     {
      "what": "set-up: view all, update Đội 4",
      "ok": true,
-     "seen": "848 then 34217"
+     "seen": "848 then 34295"
     },
     {
      "what": "saved",

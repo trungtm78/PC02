@@ -580,7 +580,7 @@ Nguồn: `docs/spec/SPEC.md`; kịch bản: `uat/approved/`. Tài liệu của l
 | DVX-08-10 | AC-R10 | Tệp đơn thư với người sửa được đơn | có | đạt | regression: true — POST/GET/DELETE /documents; 08-hoi-quy |
 | DVX-09-01 | AC-01, AC-09, AC-12, AC-20, AC-21, AC-26, AC-41, J-01 | J-01 Một ngày của cán bộ Tổ công tác Số 7 | có | đạt | 09-hanh-trinh |
 | DVX-09-02 | AC-06, AC-13, AC-24, AC-27, J-02 | J-02 Đội 1 giao đơn, theo dõi và chuyển đơn vị | có | không đạt lần đầu; chạy lại đạt | 09-hanh-trinh |
-| DVX-09-03 | AC-28, AC-29, AC-32, AC-33, AC-52, J-03 | J-03 Quản trị cấp rồi hạ quyền dữ liệu | có | KHÔNG ĐẠT, tái hiện (màn Nhật ký) | 09-hanh-trinh |
+| DVX-09-03 | AC-28, AC-29, AC-32, AC-33, AC-52, J-03 | J-03 Quản trị cấp rồi hạ quyền dữ liệu | có | đạt sau khi sửa (Nhật ký mở 1,4 giây thay vì 7) | 09-hanh-trinh |
 | DVX-09-04 | AC-46, AC-48, AC-50, J-04 | J-04 Phường trình hồ sơ, PC02 duyệt, phường bổ sung người giải quyết | có | đạt | 09-hanh-trinh |
 | DVX-09-05 | AC-04, AC-07, AC-08, AC-12, J-05 | J-05 Trưởng Đội 4 quản đơn của đội | có | không đạt lần đầu; chạy lại đạt | 09-hanh-trinh |
 | DVX-BS-01 | BH-25 | Đơn vị được báo chuông khi nhận đơn | có | đạt ở máy chủ; bấm chuông mở đơn chưa chạy tự động | uat/added, chạy trên bản sao tại máy 31/12/2026 |

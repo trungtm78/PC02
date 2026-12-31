@@ -1,5 +1,5 @@
 {
- "at": "2026-12-30T22:38:33.538Z",
+ "at": "2026-12-31T02:40:53.199Z",
  "count": {
   "NOT RUN": 2
  },
@@ -76,7 +76,7 @@
   {
    "id": "DVX-05-09",
    "status": "NOT RUN",
-   "seen": "/petitions/new by address shows: the form; step 1 (old accounts doi4/doi5 count only Đội 4) needs their passwords, which this UAT does not hold; t10a enters a result | t10a: no create button | direct create 403=403 FORBIDDEN | no console error or 5xx=none",
+   "seen": "/petitions/new by address shows: no form; step 1 (old accounts doi4/doi5 count only Đội 4) needs their passwords, which this UAT does not hold; t10a enters a result | t10a: no create button | direct create 403=403 FORBIDDEN | no console error or 5xx=none",
    "checks": [
     {
      "what": "t10a enters a result",
