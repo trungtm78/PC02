@@ -1,7 +1,7 @@
-STATUS: READY
+STATUS: DONE
 
 # PROGRESS
-Cập nhật: 2026-12-31T08:10+07:00 | `/sdlc fix`: mã xong, chưa kiểm xong | Tạm dừng để chủ dự án đổi tài khoản Claude
+Cập nhật: 2026-12-31T13:40+07:00 | `/sdlc fix` xong, đã lên production | Đang chạy `/sdlc test`
 Quyết định thay blocker chờ duyệt: 2 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
