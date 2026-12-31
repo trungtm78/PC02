@@ -471,17 +471,24 @@ describe('AuthService.changePassword', () => {
     bcryptHash.mockResolvedValue(HASHED);
   });
 
-  it('refuses a shared desk account (it carries the ward intake marker): an administrator resets its password', async () => {
+  it('refuses a shared desk account, not a unit account that also enters ward requests (BH-62): an administrator resets its password', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: 'desk', isActive: true, passwordHash: HASHED });
     const before = enforcement();
-    setEnforcement({ scopeOf: (userId: string) => (userId === 'desk' ? { precise: { wardIntake: true } } : null) } as never);
+    setEnforcement({
+      scopeOf: (userId: string) => ({
+        precise: {
+          wardIntake: true,
+          ...(userId === 'desk' && { sharedAccount: true }),
+        },
+      }),
+    } as never);
     try {
       await expect(service.changePassword('desk', { currentPassword: 'Old@1234', newPassword: 'New@5678A' }, META)).rejects.toMatchObject({
         status: 403,
         response: { code: 'SHARED_ACCOUNT_PASSWORD_BY_ADMIN' },
       });
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
-      // Somebody else (an administrator: no scope) changes their own password as before.
+      // Somebody of a unit, with the intake right, changes their own.
       mockPrisma.user.findUnique.mockResolvedValue({ id: 'u1', isActive: true, passwordHash: HASHED });
       bcryptCompare.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
       mockTx.user.update.mockResolvedValue({});

@@ -133,6 +133,12 @@ export interface PreciseScopes {
    * absent for everybody else, so no other scope changes shape.
    */
   wardIntake?: true;
+  /**
+   * The account is a desk several people sign in to: it holds the intake right and rights on ward requests ALONE. A
+   * unit that also enters ward requests holds others, and its accounts belong to one person each (BH-62). Absent
+   * otherwise.
+   */
+  sharedAccount?: true;
 }
 
 export const NOTHING: PreciseScope = {

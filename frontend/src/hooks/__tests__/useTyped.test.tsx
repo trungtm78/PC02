@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { describe, expect, it } from 'vitest';
 import { useTyped } from '../useTyped';
 
@@ -14,6 +16,28 @@ function Form() {
   );
 }
 
+/** The forms hold every cell in state: the cell shows what the state says, also while the event is under way. */
+function HeldForm() {
+  const { typed, watch } = useTyped();
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState('a');
+  return (
+    <div {...watch}>
+      <input aria-label="name" value={name} onChange={(e) => setName(e.target.value)} />
+      <select aria-label="kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>a</option><option>b</option></select>
+      <output>{`${name}|${kind}|${typed}`}</output>
+    </div>
+  );
+}
+
+/**
+ * A browser lets React draw between the capture and the bubble half of an event; jsdom runs both without a pause, so a
+ * form that redraws in the first half looks right here and loses the character on the screen. This puts the pause back.
+ */
+function drawBetweenTheHalves(cell: HTMLElement) {
+  for (const type of ['input', 'change']) cell.addEventListener(type, () => flushSync(() => {}));
+}
+
 describe('useTyped: whether the person changed a cell of a form since it was opened or saved', () => {
   it.each(['name', 'kind'])('false on what the form fills in, true once %s is changed, false again once saved', (label) => {
     render(<Form />);
@@ -22,5 +46,22 @@ describe('useTyped: whether the person changed a cell of a form since it was ope
     expect(screen.getByRole('status')).toHaveTextContent('true');
     act(() => screen.getByText('saved').click());
     expect(screen.getByRole('status')).toHaveTextContent('false');
+  });
+
+  it('BH-60: the very first character of a cell held in state is not lost', () => {
+    render(<HeldForm />);
+    // What a keyboard sends; `fireEvent.change` sends another event, which the capture half never sees.
+    drawBetweenTheHalves(screen.getByLabelText('name'));
+    fireEvent.input(screen.getByLabelText('name'), { target: { value: 'D' } });
+    expect(screen.getByRole('status')).toHaveTextContent('D|a|true');
+  });
+
+  it('BH-60: nor is a first choice', () => {
+    render(<HeldForm />);
+    drawBetweenTheHalves(screen.getByLabelText('kind'));
+    // The browser sends both, in this order; the choice is made before the first.
+    fireEvent.input(screen.getByLabelText('kind'), { target: { value: 'b' } });
+    fireEvent.change(screen.getByLabelText('kind'));
+    expect(screen.getByRole('status')).toHaveTextContent('|b|true');
   });
 });

@@ -1,0 +1,49 @@
+## Kết quả UAT
+VERDICT: FAIL
+KẾT LUẬN: NO-GO
+TỔNG: 84 | PASS: 43 | FAIL: 2 | KHÔNG CHẠY: 39
+BUILD: 04cf29f774 · URL: http://127.0.0.1:5180 · Playwright 1.62.1 · spec-hash 19ca50b86c86 · rào: git · monkey: web×2
+FILE: uat/run/don-vi-3112-2/report.md
+KHUYẾT PHÉP ĐO: G10 (Oracle-binding), G14 (Ma trận quyền · IDOR), G15 (Dữ liệu · Audit · Idempotency · Trạng thái) — không đo được nên KHÔNG được coi là đạt; cần người xác nhận.
+FINDINGS:
+  - DVX-04-06 [P0][S1] Bỏ hết quyền thì về phạm vi ban đầu: mong đợi «- Có số để so. - Thông báo xem 0, cập nhật 0. - Số đơn bằng đúng số ban đầu. Quy tắc hợp lý phải đúng trên mọi màn đi qua (docs/quality-rule» (nguồn: AC-33) — thực tế: toast says view 0, update 0: Đã lưu quyền dữ liệu của UATDV cp: xem 28, cập nhật 1 đơn vị; after 5 s the count is the first one: 848 / 34228; chạy lại: đạt 2/2, không tái hiện
+  - DVX-01-01 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-01-06 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-01-12 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-01 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-10 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-04-01 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-04-02 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-04-08 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-05-06 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-05-09 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-06-03 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-09-01 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-09-02 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-09-03 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-09-04 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-09-05 [P0] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-07-02 [P1][S2] Tốc độ trên 51.000 đơn: mong đợi «- p95 danh sách ≤ 1,5 giây; thẻ ≤ 2 giây; lưu ≤ 500 ms; không lỗi.» (nguồn: AC-53) — thực tế: list p95 <= 1500 ms, no error: p95 2190 ms, median 1047, errors 0; save result p95 <= 500 ms, no error: p95 780 ms, median 319, errors 0; chạy lại khi máy yên: 1 lần không đạt (lưu kết quả p95 587 ms), 1 lần đạt; chập ch
+  - DVX-01-04 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-01-08 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-01-09 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-01-11 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-01-14 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-02 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-05 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-06 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-08 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-11 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-02-13 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-03-01 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-03-02 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-03-03 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-03-04 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-04-04 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-04-05 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-04-07 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-06-01 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-06-02 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-06-04 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - DVX-06-05 [P1] KHÔNG CHẠY (thieu-bang-chung): ca báo ĐẠT nhưng thiếu hiện vật đã khai `trace` — không truy ngược được
+  - … và 5 phát hiện khác trong report.md

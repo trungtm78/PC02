@@ -1,7 +1,7 @@
-STATUS: READY
+STATUS: DONE
 
 # PROGRESS
-Cập nhật: 2026-12-31T08:10+07:00 | `/sdlc fix`: mã xong, chưa kiểm xong | Tạm dừng để chủ dự án đổi tài khoản Claude
+Cập nhật: 2026-12-31T16:30+07:00 | `/sdlc fix BH-60, BH-61, BH-62`: xong trên nhánh `fix/bh-60-61-62` | Chờ chủ dự án cho phép đưa lên production
 Quyết định thay blocker chờ duyệt: 2 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
@@ -25,22 +25,20 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
   - nối đơn: 33.467 (bằng đúng diễn tập), lô `cmyamy2ku0000lln8eyf6h2zm`; còn 10.488 đơn không có đơn vị nào
   - PR gộp bằng `--admin` vì `main` đòi một người duyệt mà kho chỉ có một chủ; CI đã xanh trước khi gộp
 
-## Đang làm dở: `/sdlc fix`, cập nhật 31/12/2026 11:15
-Nhánh `fix/trial-findings` (PR nháp #720) sửa 51 điểm dùng thử và 6 điểm review. Trạng thái từng điểm: `docs/user-trial-report.md`. Kịch bản vận hành: `C:\PC02\Refs\ban-giao-phien-3112`.
+## `/sdlc fix` đã xong và lên production 31/12/2026 13:17
+- PR #719 (`9579d87d`, 12:59) và PR #720 (`f6118445`, 13:17); chủ dự án cho phép gộp cả hai. Ba migration chạy sạch; sao lưu `pre-deploy-f6118445…-20261231_131020.sql.gz`.
+- Tổ 2 – Đội 1 (5 tài khoản) xem VÀ cập nhật mọi đơn vị: lô `cmyb5n9nj00003nn87kn4ph83`, hoàn tác ở Phân quyền → Lịch sử. Đếm trên production: xem và sửa 40.851 / 51.165 đơn; 10.314 đơn chưa có đơn vị nào chỉ quản trị thấy.
+- Chạy thử công cụ nối đơn: `SẼ NỐI: 0`.
+- 62.724 dòng nhật ký cũ đã về giờ UTC. Còn 21 dòng ngày 31/12 hiện nhanh 7 tiếng (19 dòng do lệnh vận hành buổi sáng, 2 dòng lúc chuyển bản); để nguyên vì nhật ký chỉ ghi thêm.
+- Chủ dự án: không cần khung "Liên hệ hỗ trợ" trong hướng dẫn 17 đơn vị; đã bỏ và cập nhật câu chữ theo bản mới.
 
-Đã chạy trên bản sao tại máy (`pc02_uat_dvx_run`, 51.571 đơn): kịch bản máy chủ, màn hình 01 đến 06 và 09, tốc độ, năm kịch bản bổ sung DVX-BS. Kết quả từng ca: `UAT-COVERAGE.md`.
-
-BƯỚC TIẾP THEO, theo thứ tự:
-1. **PR #719 (bản vá gấp, commit `c77fe44e`):** CI xanh hết. Lệnh gộp `--squash --admin` cần chủ dự án cho phép (`main` đòi một người duyệt). Gồm: phân trang màn Người dùng, giữ chữ giữa `<` và `>`, mức quyền cho Tổ 2 – Đội 1. Không có migration.
-2. **Sau khi #719 lên production:** chạy `doi1.js` (chạy thử trước), rồi `--that --keep-grants`, để Tổ 2 – Đội 1 sửa được mọi đơn. Hiện 5 tài khoản Tổ 2 đã có quyền Xem và Cập nhật 26 đơn vị, nhưng đơn cũ không rõ đơn vị tạo thì mới chỉ nhập được kết quả.
-3. **PR #720:** gộp `main` sau #719, chờ CI, gộp khi được phép. Có ba migration.
-4. Sửa vài câu trong hướng dẫn 17 đơn vị sau khi #720 lên production; báo cáo; `/sdlc test`.
+`/sdlc test` đã chạy trên bản này (`docs/evidence-report.md`, `docs/user-trial-report.md`). **Đã sửa trên nhánh `fix/bh-60-61-62`, production còn lỗi cho tới khi deploy:** BH-60 (form Vụ việc, Vụ án mất ký tự đầu), BH-61 (ô "chưa báo cáo" bỏ sót đơn vừa chuyển đơn vị), BH-62 (17 đơn vị không đổi được mật khẩu).
 
 Đã làm trên production ngoài hai công cụ (hoàn tác được ở Phân quyền → Lịch sử hoặc Quyền dữ liệu):
 - 17 đơn vị được nhập Hồ sơ phân công: thay đổi `cmyaskw3w00008wn8nuzzj4rn`. Bản mã đang chạy có công cụ tài khoản sẽ báo "nội dung mẫu khác": đúng dự kiến, #720 đã sửa.
 - Quyền dữ liệu mọi đơn vị cho 5 tài khoản Tổ 2 – Đội 1; 6 tài khoản Đội 1, Tổ 1, Tổ 3 đã gỡ.
 
-Hướng dẫn sử dụng cho 17 đơn vị: `C:\PC02\docs\huong-dan-don-vi\huong-dan-su-dung-don-vi.html`. Còn chờ chủ dự án cho họ tên, số điện thoại ở khung "Liên hệ hỗ trợ". Sau khi #720 lên production phải sửa vài câu (nút xuất Excel, "Invalid credentials", dấu `<` `>`).
+Hướng dẫn sử dụng cho 17 đơn vị: `C:\PC02\docs\huong-dan-don-vi\huong-dan-su-dung-don-vi.html`.
 
 Cần yêu cầu thay đổi (không tự làm): tạo đơn có áp trạng thái theo hướng xử lý không; có cấm xoá đơn đã chuyển không; tìm nội dung lần báo cáo cũ; hiện giây; lưu lịch sử liên hệ sau duyệt; tên "Đơn vị giải quyết"; hồ sơ phân công bị trả về thì đơn vị nhập không thấy.
 Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn vị bạn, chưa báo cáo kết quả" trên trang chủ; tìm thành viên ở màn Tổ/Nhóm; Hướng dẫn đơn giữ chữ khi lưu hỏng; form Vụ án và Vụ việc hỏi khi rời trang lúc đã gõ. Thêm hai lỗi tìm ra khi chạy lại: Nhật ký hệ thống mở mất khoảng 7 giây (câu tìm vụ án của từng dòng quét cả bảng, nay nhanh hơn 4 đến 5 lần); ô số điện thoại, số tiền, số nguyên phát lại giá trị vừa điền nên Hoàn tác có lúc không ăn.
@@ -76,7 +74,7 @@ Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn v�
 | Mã | Vướng mắc | Phương án đã thử | Quyết định | AC hoặc task | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
 | QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
-| QĐ-2 | `npm run check:quick` đỏ ở bước lint: cổng tính cả nợ cũ của mọi tệp đã chạm | Đối chiếu từng lỗi với các dòng của nhánh. Giao diện: 0 lỗi mới, 11 cũ. Máy chủ: 1.517 lỗi cũ; trên dòng mới có 132 lỗi định dạng và 19 lỗi kiểu `any`, theo đúng lối viết của tệp chứa chúng, không có lỗi thực chất | Không sửa nợ lint cũ trong đợt này; kiểm thử chạy đủ trên CI thay cho bước test của cổng | `/sdlc fix` | Không ảnh hưởng người dùng | Chạy `eslint --fix` thành một PR riêng |
+| QĐ-2 | `npm run check:quick` đỏ ở bước lint: cổng tính cả nợ cũ của mọi tệp đã chạm | Đối chiếu từng lỗi với các dòng của nhánh. Giao diện: 0 lỗi mới, 11 cũ. Máy chủ: 1.517 lỗi cũ; trên dòng mới có 132 lỗi định dạng và 19 lỗi kiểu `any`, theo đúng lối viết của tệp chứa chúng, không có lỗi thực chất | Lượt sửa BH-60..62: 0 lỗi lint trên dòng mới, cổng vẫn đỏ vì nợ cũ (`auth.service.ts` 46, `auth.service.spec.ts` 155). Không sửa nợ lint cũ trong đợt này; kiểm thử chạy đủ trên CI thay cho bước test của cổng | `/sdlc fix` | Không ảnh hưởng người dùng | Chạy `eslint --fix` thành một PR riêng |
 
 ## Trạng thái test
 Full suite: xanh trên CI của `main` (`7942f4ce`) | `tsc` hai phía sạch
