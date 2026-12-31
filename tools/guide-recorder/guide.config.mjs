@@ -30,9 +30,14 @@ function resolveFfmpeg() {
 export const REPO_ROOT = path.resolve(__dirname, '..', '..');
 /** Nơi xuất sản phẩm HDSD (NGOÀI repo, theo yêu cầu). */
 export const DOCS_ROOT = process.env.GUIDE_DOCS_ROOT || 'C:/PC02/docs';
-export const VIDEO_OUT = path.join(DOCS_ROOT, 'assets', 'video');
-export const VTT_OUT = path.join(DOCS_ROOT, 'assets', 'vtt');
-export const IMG_OUT = path.join(DOCS_ROOT, 'assets', 'img');
+/**
+ * Each output folder can be set on its own (GUIDE_VIDEO_OUT / GUIDE_VTT_OUT / GUIDE_IMG_OUT), or all three at once
+ * with GUIDE_OUT_DIR (CLI: --out=<dir>), e.g. a folder inside the repository. Unset: the layout under DOCS_ROOT.
+ */
+const OUT_DIR = process.env.GUIDE_OUT_DIR || '';
+export const VIDEO_OUT = process.env.GUIDE_VIDEO_OUT || OUT_DIR || path.join(DOCS_ROOT, 'assets', 'video');
+export const VTT_OUT = process.env.GUIDE_VTT_OUT || OUT_DIR || path.join(DOCS_ROOT, 'assets', 'vtt');
+export const IMG_OUT = process.env.GUIDE_IMG_OUT || OUT_DIR || path.join(DOCS_ROOT, 'assets', 'img');
 /** Thư mục làm việc tạm (webm thô, mp3 segment, srt). */
 export const WORK_DIR = path.join(REPO_ROOT, 'tools', 'guide-recorder', '.work');
 
@@ -44,9 +49,17 @@ export const TTS = {
 };
 
 // ── Video / recording ──────────────────────────────────────────────────────
+/** GUIDE_VIEWPORT=1366x768 (CLI: --viewport=1366x768) changes the recorded size; unset: 1280x720. */
+const [VIEW_W, VIEW_H] = (process.env.GUIDE_VIEWPORT || '').split('x').map(Number);
 export const VIDEO = {
-  width: 1280,
-  height: 720,
+  width: VIEW_W || 1280,
+  height: VIEW_H || 720,
+  /**
+   * Height (px) of a band added UNDER the recorded screen for the subtitles, so they never cover the application
+   * (GUIDE_SUB_BAND, CLI: --sub-band=84). 0 = subtitles drawn over the bottom of the screen, as before.
+   * Only the scene recorder (lib/scenes.mjs) uses it.
+   */
+  subBand: Number(process.env.GUIDE_SUB_BAND || 0),
   /** Khoảng đệm (giây) sau mỗi câu để khung hình không đổi quá gấp. */
   padSec: 0.6,
   /** Đệm mở đầu (giây) trước câu đầu tiên. */

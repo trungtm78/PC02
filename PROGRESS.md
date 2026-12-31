@@ -1,7 +1,7 @@
-STATUS: RUNNING
+STATUS: READY
 
 # PROGRESS
-Cập nhật: 2026-12-31T04:20+07:00 | Milestone: xong M1–M5 | Task: 23/23
+Cập nhật: 2026-12-31T08:10+07:00 | `/sdlc fix`: mã xong, chưa kiểm xong | Tạm dừng để chủ dự án đổi tài khoản Claude
 Quyết định thay blocker chờ duyệt: 1 | Giả định nghiệp vụ chờ duyệt: 6
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
@@ -25,8 +25,24 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
   - nối đơn: 33.467 (bằng đúng diễn tập), lô `cmyamy2ku0000lln8eyf6h2zm`; còn 10.488 đơn không có đơn vị nào
   - PR gộp bằng `--admin` vì `main` đòi một người duyệt mà kho chỉ có một chủ; CI đã xanh trước khi gộp
 
-## Đang làm dở
-Không còn. BƯỚC TIẾP THEO: chủ dự án gõ `/sdlc test`.
+## Đang làm dở: `/sdlc fix`, tạm dừng 31/12/2026 08:10
+Nhánh `fix/trial-findings` (PR nháp #720) có phần sửa 51 điểm dùng thử và 6 điểm review. Trạng thái từng điểm: `docs/user-trial-report.md`. Kịch bản vận hành: `C:\PC02\Refs\ban-giao-phien-3112`.
+
+BƯỚC TIẾP THEO, theo thứ tự:
+1. **PR #719 (bản vá gấp, commit `c77fe44e`):** chờ Database Gate (lần trước đỏ do ca `stay-history` chập chờn, đã cho chạy lại) → gộp → deploy. Lệnh gộp `--squash --admin` cần chủ dự án cho phép. Gồm: phân trang màn Người dùng, giữ chữ giữa `<` và `>`, mức quyền cho Tổ 2 – Đội 1. Không có migration.
+2. **Sau khi #719 lên production:** chạy `doi1.js … --that --keep-grants` (chạy thử trước) để Tổ 2 – Đội 1 sửa được mọi đơn. Hiện 5 tài khoản Tổ 2 đã có quyền Xem và Cập nhật 26 đơn vị, nhưng đơn cũ không rõ đơn vị tạo thì mới chỉ nhập được kết quả.
+3. **PR #720:** gộp `main` sau #719; sửa 3 ca đỏ trên CI: xuất Excel vụ án phường (mong ngày `2/8/2026`, nay ra `02/08/2026`), `CalendarService … year-only range`, `ImportDialog … asks before closing a preview`; xem lại Database Gate và Maestro.
+4. **Môi trường thử:** `pc02_uat_dvx_run` đã dựng bằng mã mới, nối đủ 33.467 đơn. Bật lại bằng `api.cjs` (cổng 3978) và `prev.mjs` (cổng 5180). Chạy lại `tools/uat-don-vi` (`workflow.cjs`, `browser.cjs 01…09`): lượt đang chạy đã bị dừng, chưa có kết quả. `browser-06`, `browser-09` cần thêm bước bấm xác nhận.
+5. Viết `uat/added` cho DVX-BS-01, DVX-BS-02 (thông báo chuông), điền lại thân PR #720, báo cáo, rồi `/sdlc test`.
+
+Đã làm trên production ngoài hai công cụ (hoàn tác được ở Phân quyền → Lịch sử hoặc Quyền dữ liệu):
+- 17 đơn vị được nhập Hồ sơ phân công: thay đổi `cmyaskw3w00008wn8nuzzj4rn`. Bản mã đang chạy có công cụ tài khoản sẽ báo "nội dung mẫu khác": đúng dự kiến, #720 đã sửa.
+- Quyền dữ liệu mọi đơn vị cho 5 tài khoản Tổ 2 – Đội 1; 6 tài khoản Đội 1, Tổ 1, Tổ 3 đã gỡ.
+
+Hướng dẫn sử dụng cho 17 đơn vị: `C:\PC02\docs\huong-dan-don-vi\huong-dan-su-dung-don-vi.html`. Còn chờ chủ dự án cho họ tên, số điện thoại ở khung "Liên hệ hỗ trợ". Sau khi #720 lên production phải sửa vài câu (nút xuất Excel, "Invalid credentials", dấu `<` `>`).
+
+Cần yêu cầu thay đổi (không tự làm): tạo đơn có áp trạng thái theo hướng xử lý không; có cấm xoá đơn đã chuyển không; tìm nội dung lần báo cáo cũ; hiện giây; lưu lịch sử liên hệ sau duyệt; tên "Đơn vị giải quyết"; hồ sơ phân công bị trả về thì đơn vị nhập không thấy.
+Chưa làm: ô "đơn chờ báo cáo" trên trang chủ; `TeamsPage` tìm thành viên vẫn cắt ở 20 người; Hướng dẫn đơn mất chữ khi lưu hỏng; form Vụ án và Vụ việc mới chưa hỏi khi rời trang.
 
 ## Giả định nghiệp vụ chờ duyệt
 | Điểm mơ hồ | Diễn giải đã chọn | Căn cứ | Ảnh hưởng nếu sai |

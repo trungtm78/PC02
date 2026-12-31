@@ -1,0 +1,23 @@
+/** The still picture of the topic "đã báo cáo trong một ngày". node shots.mjs <folder> (GUIDE_BASE_URL, GUIDE_API_URL, GUIDE_DEMO_PASS) */
+import { chromium } from 'playwright';
+const [out] = process.argv.slice(2);
+const r = await fetch(`${process.env.GUIDE_API_URL}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'tct1.canbo2', password: process.env.GUIDE_DEMO_PASS }) });
+const t = await r.json();
+const browser = await chromium.launch({ headless: true, args: ['--lang=vi-VN'] });
+const context = await browser.newContext({ viewport: { width: 1366, height: 860 }, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh', baseURL: process.env.GUIDE_BASE_URL });
+await context.addInitScript((x) => { sessionStorage.setItem('accessToken', x.accessToken); localStorage.setItem('refreshToken', x.refreshToken); }, t);
+const page = await context.newPage();
+await page.goto('/petitions');
+await page.waitForTimeout(2500);
+const now = new Date(Date.now() + 7 * 3600000).toISOString();
+const box = page.locator('input[placeholder*="Tìm trong mọi cột"]').first();
+await box.click();
+await box.pressSequentially(`${now.slice(8, 10)}/${now.slice(5, 7)}/${now.slice(0, 4)}`, { delay: 30 });
+await page.waitForTimeout(900);
+const line = page.getByText(/Tìm Thời điểm báo cáo/).first();
+await line.scrollIntoViewIfNeeded();
+await page.waitForTimeout(300);
+const b = await line.boundingBox();
+await page.evaluate((x) => { const f = document.createElement('div'); f.style.cssText = `position:fixed;left:${x.x - 6}px;top:${x.y - 4}px;width:${Math.min(x.width, 420) + 12}px;height:${x.height + 8}px;border:3px solid #dc2626;border-radius:8px;z-index:2147483647`; document.documentElement.appendChild(f); }, b);
+await page.screenshot({ path: `${out}/loc-ngay.jpg`, quality: 80, type: 'jpeg' });
+await browser.close();

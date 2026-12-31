@@ -737,8 +737,10 @@ run('The history of a register entry on PostgreSQL', () => {
       });
       expect(rows.length).toBeGreaterThanOrEqual(4);
       const everything = JSON.stringify(rows);
-      for (const secret of [text, secretName, 'SECRET-DECISION', '1981'])
+      for (const secret of [text, secretName, 'SECRET-DECISION'])
         expect(everything).not.toContain(secret);
+      // As a value of its own: the same four digits turn up by chance inside a random id.
+      expect(everything).not.toMatch(/(?<![0-9a-z-])1981(?![0-9a-z-])/i);
       // What it does hold: who, what kind of operation, and the code of the record.
       expect(rows.every((r) => r.userId === id.writer && r.action)).toBe(true);
       expect(everything).toContain(created.entry.code);

@@ -3,8 +3,9 @@
 ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'PETITION_RESULT_REPORTED' AFTER 'PETITION_ASSIGNED';
 
 -- The one switch of both notices, ON. An administrator turns it off under "Cấu hình hệ thống"; a missing row reads as ON.
-INSERT INTO "system_settings" ("key", "value", "label", "updatedAt")
+INSERT INTO "system_settings" ("id", "key", "value", "label", "updatedAt")
 VALUES (
+  gen_random_uuid()::text,
   'THONG_BAO_DON_VI_XU_LY',
   'true',
   'Thông báo chuông cho đơn vị xử lý khi được giao đơn, và cho người nhập, đơn vị tạo khi có báo cáo kết quả',

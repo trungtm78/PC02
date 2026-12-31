@@ -1,0 +1,128 @@
+{
+  "people": {
+    "admin": {
+      "username": "admin",
+      "lastName": "Lê Thu",
+      "firstName": "Hà (demo)",
+      "role": "ADMIN",
+      "workId": "DMO-001",
+      "email": "ha.demo@pc02.local"
+    },
+    "cuong": {
+      "username": "cuong_demo",
+      "lastName": "Trần Quốc",
+      "firstName": "Cường (demo)",
+      "role": "ADMIN",
+      "workId": "DMO-002",
+      "email": "cuong.demo@pc02.local"
+    },
+    "an": {
+      "username": "an_demo",
+      "lastName": "Nguyễn Văn",
+      "firstName": "An (demo)",
+      "role": "OFFICER",
+      "workId": "DMO-011",
+      "email": "an.demo@pc02.local"
+    },
+    "bich": {
+      "username": "bich_demo",
+      "lastName": "Trần Thị",
+      "firstName": "Bích (demo)",
+      "role": "OFFICER",
+      "workId": "DMO-012",
+      "email": "bich.demo@pc02.local"
+    },
+    "dung": {
+      "username": "dung_demo",
+      "lastName": "Phạm Văn",
+      "firstName": "Dũng (demo)",
+      "role": "OFFICER",
+      "workId": "DMO-021",
+      "email": "dung.demo@pc02.local"
+    },
+    "giang": {
+      "username": "giang_demo",
+      "lastName": "Đỗ Thị",
+      "firstName": "Giang (demo)",
+      "role": "OFFICER",
+      "workId": "DMO-022",
+      "email": "giang.demo@pc02.local"
+    },
+    "hai": {
+      "username": "hai_demo",
+      "lastName": "Vũ Minh",
+      "firstName": "Hải (demo)",
+      "role": "OFFICER",
+      "workId": "DMO-031",
+      "email": "hai.demo@pc02.local"
+    },
+    "khanh": {
+      "username": "khanh_demo",
+      "lastName": "Hoàng Gia",
+      "firstName": "Khánh (demo)",
+      "role": "OFFICER",
+      "workId": "DMO-032",
+      "email": "khanh.demo@pc02.local"
+    }
+  },
+  "teams": {
+    "bch": {
+      "name": "Ban Chỉ huy",
+      "code": "BCH",
+      "level": 0,
+      "leader": "cuong",
+      "members": []
+    },
+    "doi": {
+      "name": "Đội Điều tra tổng hợp",
+      "code": "DDT",
+      "level": 0,
+      "members": []
+    },
+    "dt1": {
+      "name": "Tổ Điều tra số 1",
+      "code": "DT1",
+      "level": 1,
+      "parent": "doi",
+      "leader": "dung",
+      "members": [
+        "giang"
+      ]
+    },
+    "dt2": {
+      "name": "Tổ Điều tra số 2",
+      "code": "DT2",
+      "level": 1,
+      "parent": "doi",
+      "leader": "hai",
+      "members": [
+        "khanh"
+      ]
+    }
+  },
+  "reportingTeam": {
+    "name": "Tổ Tổng hợp báo cáo",
+    "code": "THBC",
+    "members": [
+      "an",
+      "bich"
+    ]
+  },
+  "informationTypes": [
+    {
+      "code": "LTT001",
+      "name": "Đơn tố cáo",
+      "nhomHan": "TO_CAO"
+    },
+    {
+      "code": "LTT002",
+      "name": "Đơn khiếu nại",
+      "nhomHan": "KHIEU_NAI"
+    },
+    {
+      "code": "LTT003",
+      "name": "Đơn kiến nghị, phản ánh",
+      "nhomHan": "KIEN_NGHI"
+    }
+  ]
+}
