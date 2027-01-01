@@ -2011,6 +2011,9 @@ export class PetitionsService {
             incidentId: created.id,
             incidentCode: created.code,
             incidentName: created.name,
+            // What taking the conversion back returns the petition to.
+            previousStatus: petition.status,
+            previousNgayGiaiQuyet: petition.ngayGiaiQuyet,
           },
           ipAddress: meta?.ipAddress,
           userAgent: meta?.userAgent,
@@ -2177,6 +2180,8 @@ export class PetitionsService {
                 caseName: newCase.name,
                 crime: dto.crime,
                 jurisdiction: dto.jurisdiction,
+                previousStatus: petition.status,
+                previousNgayGiaiQuyet: petition.ngayGiaiQuyet,
               },
               ipAddress: meta?.ipAddress,
               userAgent: meta?.userAgent,

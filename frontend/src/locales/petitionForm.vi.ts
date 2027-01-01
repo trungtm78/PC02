@@ -73,5 +73,28 @@ export const petitionForm = {
   },
   convert: {
     carried: 'Người gửi, địa chỉ, số điện thoại, tội danh, ngày tháng, nội dung và tệp của đơn được chuyển sang theo.',
+    beforeYouDo:
+      'Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyển nhầm, chính bạn mở lại đơn này và bấm "Hoàn tác chuyển đổi" được trong thời hạn cho phép (mặc định 72 giờ), khi hồ sơ mới còn ở trạng thái Tiếp nhận và chưa có dữ liệu thêm. Sau đó phải nhờ quản trị viên.',
+  },
+  undo: {
+    action: 'Hoàn tác chuyển đổi',
+    kind: { INCIDENT: 'Vụ việc', CASE: 'Vụ án' },
+    loading: 'Đang kiểm tra hồ sơ đã chuyển...',
+    failed: 'Chưa kiểm tra được hồ sơ đã chuyển.',
+    retry: 'Thử lại',
+    target: (kind: string, name: string) => `${kind}: ${name}`,
+    willDelete: (kind: string) => `${kind} này bị xoá khỏi danh sách, cùng những gì đã sửa trên đó. Quản trị viên khôi phục được.`,
+    alreadyDeleted: (kind: string) => `${kind} này đã bị xoá trước đó. Hoàn tác chỉ gỡ liên kết để đơn chuyển lại được.`,
+    petitionBack: (files: number) =>
+      `Đơn trở lại trạng thái trước khi chuyển và chuyển lại được.${files > 0 ? ` ${files.toLocaleString('vi-VN')} tệp của đơn vẫn nằm ở đơn.` : ''}`,
+    blocked: 'Chưa hoàn tác được:',
+    reason: 'Lý do hoàn tác',
+    reasonRequired: 'Nhập lý do hoàn tác.',
+    cancel: 'Đóng',
+    confirm: 'Hoàn tác',
+    busy: 'Đang hoàn tác...',
+    error: 'Chưa hoàn tác được. Hãy thử lại.',
+    saveFirst: 'Đơn đang có nội dung chưa lưu. Bấm Cập nhật để lưu rồi mới hoàn tác chuyển đổi.',
+    done: (code: string) => `Đã hoàn tác chuyển đổi của đơn ${code}.`,
   },
 };

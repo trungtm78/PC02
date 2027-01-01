@@ -67,6 +67,7 @@ import { PetitionCreateDocumentsStage, type PetitionStageHandle } from "@/featur
 import { PetitionAssignmentSection } from "../PetitionAssignmentSection";
 import { usePermission } from "@/hooks/usePermission";
 import { PERMISSION_RESOURCE } from "@/shared/enums/permissions";
+import { UndoConversionDialog } from "@/features/petitions/components/UndoConversionDialog";
 import { ConvertPetitionModal, type ConvertToIncidentPayload, type ConvertToCasePayload } from "../ConvertPetitionModal";
 
 import { computeFormErrors, loiGioTiepNhan, requiredFields } from "./validate";
@@ -324,6 +325,7 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
   const [linkedIncidentId, setLinkedIncidentId] = useState<string | null>(null);
   const [linkedCaseId, setLinkedCaseId] = useState<string | null>(null);
   const [showConvertModal, setShowConvertModal] = useState(false);
+  const [showUndoConversion, setShowUndoConversion] = useState(false);
   const canConvert = isEditMode && !linkedIncidentId && !linkedCaseId;
 
   /*
@@ -742,15 +744,17 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
     rebaseRecord((values) => ({ ...values, formData: reported(values.formData) }));
   };
 
-  const openConversion = () => {
-    // The server converts the petition as it is saved: what is only on the screen would be left behind.
+  /** The server works on the petition as it is saved: what is only on the screen would be left behind. */
+  const whenSaved = (open: () => void, saveFirst: string) => () => {
     if (dirty) {
-      setErrors([petitionForm.saveBeforeConverting]);
+      setErrors([saveFirst]);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    setShowConvertModal(true);
+    open();
   };
+  const openConversion = whenSaved(() => setShowConvertModal(true), petitionForm.saveBeforeConverting);
+  const openUndoConversion = whenSaved(() => setShowUndoConversion(true), petitionForm.undo.saveFirst);
 
   if (isLoadingData) {
     return (
@@ -1662,6 +1666,16 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
               {linkedCaseId ? "Mở vụ án đã chuyển" : "Mở vụ việc đã chuyển"}
             </Link>
           )}
+          {(linkedCaseId || linkedIncidentId) && !chiXem && (
+            <button
+              type="button"
+              data-testid="btn-undo-conversion"
+              onClick={openUndoConversion}
+              className="flex items-center gap-2 px-4 sm:px-6 py-2.5 min-h-[44px] border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium"
+            >
+              {petitionForm.undo.action}
+            </button>
+          )}
           {canConvert && !chiXem && (
             <button
               type="button"
@@ -1687,6 +1701,18 @@ export function PetitionFormPage({ cheDo }: { cheDo?: CheDoDonThu } = {}) {
             onSaved={applyResult}
           />
         </CheDoXemProvider>
+      )}
+
+      {showUndoConversion && id && (
+        <UndoConversionDialog
+          petitionId={id}
+          onClose={() => setShowUndoConversion(false)}
+          onUndone={() => {
+            setShowUndoConversion(false);
+            flashSuccess(petitionForm.undo.done(formatHoSoCode(formData.stt)));
+            setLoadRound((round) => round + 1);
+          }}
+        />
       )}
 
       {/* Nhóm II: ConvertPetitionModal */}

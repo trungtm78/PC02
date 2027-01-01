@@ -2823,6 +2823,8 @@ export class CasesService {
                   status: newCase.status,
                   caseProvenance: effectiveProvenance,
                   linkedPetitionId: petition.id,
+                  previousStatus: petition.status,
+                  previousNgayGiaiQuyet: petition.ngayGiaiQuyet,
                 },
                 ipAddress: meta?.ipAddress,
                 userAgent: meta?.userAgent,
