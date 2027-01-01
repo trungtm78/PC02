@@ -1,7 +1,7 @@
 {
- "at": "2026-12-31T15:02:20.853Z",
+ "at": "2027-01-01T00:56:13.222Z",
  "count": {
-  "PASS": 5
+  "PASS": 7
  },
  "results": [
   {
@@ -195,12 +195,12 @@
   {
    "id": "DVX-BS-11",
    "status": "PASS",
-   "seen": "old day, new day and days added before confirming=Hạn đổi từ 28/02/2027 sang 31/12/2099: thêm 26.604 ngày. | refused, naming the limit | QR-31 layout extend dialog=ok | extended by a month | names the day it returns to | the first deadline again | nothing left to take back | both changes in the history | no console error or 5xx=none",
+   "seen": "old day, new day and days added before confirming=Hạn đổi từ 01/03/2027 sang 31/12/2099: thêm 26.603 ngày. | refused, naming the limit | QR-31 layout extend dialog=ok | extended by a month | names the day it returns to | the first deadline again | nothing left to take back | both changes in the history | no console error or 5xx=none",
    "checks": [
     {
      "what": "old day, new day and days added before confirming",
      "ok": true,
-     "seen": "Hạn đổi từ 28/02/2027 sang 31/12/2099: thêm 26.604 ngày."
+     "seen": "Hạn đổi từ 01/03/2027 sang 31/12/2099: thêm 26.603 ngày."
     },
     {
      "what": "refused, naming the limit",
@@ -262,6 +262,228 @@
      "what": "Vụ án: only searched in it, leaves at once",
      "ok": true,
      "seen": "/dashboard"
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-15",
+   "status": "PASS",
+   "seen": "set-up: a file on the second petition=201 | incident: says before converting how it is taken back=Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể | QR-31 layout incident convert dialog=ok | incident: converted=opened | incident: names what is deleted=Vụ việc: VV-2027-05083, Chuyển nhầm UATDV 44ff2176 incident Vụ việc này bị xoá k | QR-31 layout incident undo dialog=ok | incident: asks for a reason | incident: and nothing is done yet | incident: says it is done | incident: \"Chuyển đổi\" is offered again | incident: the petition is as before=MOI_TIEP_NHAN -> MOI_TIEP_NHAN | incident: the record is gone=404 | incident: says before converting how it is taken back=Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể | QR-31 layout incident convert dialog=ok | incident: converted=opened | incident: converted again, with the same name | case: says before converting how it is taken back=Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể | QR-31 layout case convert dialog=ok | case: converted=opened | case: names what is deleted=Vụ án: 27-34, Chuyển nhầm UATDV 44ff2176 case Vụ án này bị xoá khỏi danh sách, c | QR-31 layout case undo dialog=ok | case: asks for a reason | case: and nothing is done yet | case: says it is done | case: \"Chuyển đổi\" is offered again | case: the petition is as before=MOI_TIEP_NHAN -> MOI_TIEP_NHAN | case: the record is gone=404 | the file is still on the petition | case: says before converting how it is taken back=Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể | QR-31 layout case convert dialog=ok | case: converted=opened | case: converted again, with the same name | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "set-up: a file on the second petition",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "incident: says before converting how it is taken back",
+     "ok": true,
+     "seen": "Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể"
+    },
+    {
+     "what": "QR-31 layout incident convert dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "incident: converted",
+     "ok": true,
+     "seen": "opened"
+    },
+    {
+     "what": "incident: names what is deleted",
+     "ok": true,
+     "seen": "Vụ việc: VV-2027-05083, Chuyển nhầm UATDV 44ff2176 incident Vụ việc này bị xoá k"
+    },
+    {
+     "what": "QR-31 layout incident undo dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "incident: asks for a reason",
+     "ok": true
+    },
+    {
+     "what": "incident: and nothing is done yet",
+     "ok": true
+    },
+    {
+     "what": "incident: says it is done",
+     "ok": true
+    },
+    {
+     "what": "incident: \"Chuyển đổi\" is offered again",
+     "ok": true
+    },
+    {
+     "what": "incident: the petition is as before",
+     "ok": true,
+     "seen": "MOI_TIEP_NHAN -> MOI_TIEP_NHAN"
+    },
+    {
+     "what": "incident: the record is gone",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "incident: says before converting how it is taken back",
+     "ok": true,
+     "seen": "Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể"
+    },
+    {
+     "what": "QR-31 layout incident convert dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "incident: converted",
+     "ok": true,
+     "seen": "opened"
+    },
+    {
+     "what": "incident: converted again, with the same name",
+     "ok": true
+    },
+    {
+     "what": "case: says before converting how it is taken back",
+     "ok": true,
+     "seen": "Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể"
+    },
+    {
+     "what": "QR-31 layout case convert dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "case: converted",
+     "ok": true,
+     "seen": "opened"
+    },
+    {
+     "what": "case: names what is deleted",
+     "ok": true,
+     "seen": "Vụ án: 27-34, Chuyển nhầm UATDV 44ff2176 case Vụ án này bị xoá khỏi danh sách, c"
+    },
+    {
+     "what": "QR-31 layout case undo dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "case: asks for a reason",
+     "ok": true
+    },
+    {
+     "what": "case: and nothing is done yet",
+     "ok": true
+    },
+    {
+     "what": "case: says it is done",
+     "ok": true
+    },
+    {
+     "what": "case: \"Chuyển đổi\" is offered again",
+     "ok": true
+    },
+    {
+     "what": "case: the petition is as before",
+     "ok": true,
+     "seen": "MOI_TIEP_NHAN -> MOI_TIEP_NHAN"
+    },
+    {
+     "what": "case: the record is gone",
+     "ok": true,
+     "seen": "404"
+    },
+    {
+     "what": "the file is still on the petition",
+     "ok": true
+    },
+    {
+     "what": "case: says before converting how it is taken back",
+     "ok": true,
+     "seen": "Chuyển xong, đơn chuyển sang trạng thái đã chuyển. Nếu chuyể"
+    },
+    {
+     "what": "QR-31 layout case convert dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "case: converted",
+     "ok": true,
+     "seen": "opened"
+    },
+    {
+     "what": "case: converted again, with the same name",
+     "ok": true
+    },
+    {
+     "what": "no console error or 5xx",
+     "ok": true,
+     "seen": "none"
+    }
+   ]
+  },
+  {
+   "id": "DVX-BS-16",
+   "status": "PASS",
+   "seen": "QR-31 layout t7b blocked dialog=ok | a colleague is told who may=Chưa hoàn tác được: Chỉ người đã chuyển đơn hoặc quản trị viên mới được hoàn tác. | the server refuses both=403,403 | set-up: a file on the incident=201 | QR-31 layout t7a blocked dialog=ok | work on the incident is named=Chưa hoàn tác được: Vụ việc đã có 1 tệp đính kèm thêm. Gỡ các mục này trước rồi mới hoàn tác được. | nothing changed | QR-31 layout t7a blocked dialog=ok | too late: sent to an administrator=Chưa hoàn tác được: Đã quá 72 giờ kể từ khi chuyển. Hãy nhờ quản trị viên hoàn tác. | an administrator takes it back=200 | no console error or 5xx=none",
+   "checks": [
+    {
+     "what": "QR-31 layout t7b blocked dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "a colleague is told who may",
+     "ok": true,
+     "seen": "Chưa hoàn tác được: Chỉ người đã chuyển đơn hoặc quản trị viên mới được hoàn tác."
+    },
+    {
+     "what": "the server refuses both",
+     "ok": true,
+     "seen": "403,403"
+    },
+    {
+     "what": "set-up: a file on the incident",
+     "ok": true,
+     "seen": "201"
+    },
+    {
+     "what": "QR-31 layout t7a blocked dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "work on the incident is named",
+     "ok": true,
+     "seen": "Chưa hoàn tác được: Vụ việc đã có 1 tệp đính kèm thêm. Gỡ các mục này trước rồi mới hoàn tác được."
+    },
+    {
+     "what": "nothing changed",
+     "ok": true
+    },
+    {
+     "what": "QR-31 layout t7a blocked dialog",
+     "ok": true,
+     "seen": "ok"
+    },
+    {
+     "what": "too late: sent to an administrator",
+     "ok": true,
+     "seen": "Chưa hoàn tác được: Đã quá 72 giờ kể từ khi chuyển. Hãy nhờ quản trị viên hoàn tác."
+    },
+    {
+     "what": "an administrator takes it back",
+     "ok": true,
+     "seen": "200"
     },
     {
      "what": "no console error or 5xx",

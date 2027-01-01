@@ -1995,7 +1995,7 @@ export class IncidentsService {
     // 3. Linked records check (petitions + documents remain blockers; linkedCaseId → SetNull v0.43)
     if (existing.petitions.length > 0) {
       throw new BadRequestException(
-        `Không thể xóa: vụ việc đang liên kết ${existing.petitions.length} đơn thư`,
+        `Không thể xóa: vụ việc đang liên kết ${existing.petitions.length} đơn thư. Nếu chuyển nhầm, mở đơn thư gốc rồi bấm Hoàn tác chuyển đổi.`,
       );
     }
     if (existing.documents.length > 0) {
@@ -2127,7 +2127,7 @@ export class IncidentsService {
     }
     if (existing.petitions.length > 0) {
       reasonsIfBlocked.push(
-        `${existing.petitions.length} đơn thư đang liên kết.`,
+        `${existing.petitions.length} đơn thư đang liên kết. Nếu chuyển nhầm, mở đơn thư gốc rồi bấm Hoàn tác chuyển đổi.`,
       );
     }
     if (existing.documents.length > 0) {

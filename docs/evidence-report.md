@@ -2,6 +2,26 @@
 
 Chạy ngày 31/12/2026, 16:05–17:10. Mã sản phẩm: `6bb500c4` (PR #721), đúng bản lên production lúc 16:25. Lượt này chỉ báo cáo, không sửa mã. Hai lượt trước trong ngày: `git log -- docs/evidence-report.md`.
 
+## Lên production (01/01/2027, 00:43)
+
+Bản `b11c21a6` (#722 và #723). CI trên `main` 5/5 xanh. Kiểm chỉ đọc: `/health` trả `ok` và đúng mã bản; dịch vụ chạy, 0 lần khởi động lại, 0 dòng lỗi; đường dẫn danh sách cán bộ và thu hồi gia hạn đòi đăng nhập (401); trang web tải được. Chưa đăng nhập bằng tài khoản đơn vị thật trên production.
+
+## Lượt sửa BH-63 (01/01/2027, 07:00–08:00)
+
+PR #725, chưa lên production. Nguyên nhân gốc: không có thao tác ngược của "Chuyển đổi".
+
+| Phép kiểm | Kết quả |
+| --- | --- |
+| Ca PostgreSQL mới `conversion-undo.database.spec.ts` (phiên CSDL ở giờ Việt Nam) | 28/28 |
+| Toàn bộ test máy chủ, trước ba chỗ sửa theo review | 13.060 đạt, 1 hỏng (cổng tên vai trò, đã khai và chạy lại đạt); 4.187 ca cần CSDL bỏ qua ở lượt này, chạy trên CI |
+| Toàn bộ test giao diện | 9.284/9.284 |
+| UAT qua HTTP trên bản sao | 68/68 |
+| UAT trình duyệt: phần 01, 03 (trước khi sửa theo review), BS (mã cuối) | 4/4, 4/4, 7/7 |
+| Review độc lập (Codex) | 3 điểm, cả ba tái hiện được, đã sửa |
+| Lint | 0 lỗi trên dòng mới; cổng nhanh đỏ vì 186 lỗi cũ (QĐ-2) |
+
+Hai lỗi có từ trước, sửa kèm: đơn có tệp không chuyển thành Vụ án được khi CSDL đặt giờ Việt Nam; chuyển lại cùng nội dung sau hoàn tác bị coi là gửi lại.
+
 ## Lượt sửa BH-126, 127, 128, 148, 149, 150 (31/12/2026, 21:22–22:50)
 
 Nhánh `fix/bh-126-150`, PR #722, mã `e96bccf3` (commit sau đó chỉ sửa một tệp kiểm thử). Chưa lên production.

@@ -33,6 +33,10 @@ describe('PetitionFormPage — Nhóm II: btn-convert-petition visibility', () =>
   async function renderEditFormWrapped(petitionId: string, linkedIncidentId: string | null, linkedCaseId: string | null) {
     const { api } = await import('@/lib/api');
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (String(url).endsWith('/undo-conversion'))
+        return Promise.resolve({ data: { success: true, data: {
+          kind: linkedCaseId ? 'CASE' : 'INCIDENT', code: null, name: 'X', alreadyDeleted: false, files: 0, allowed: true, reasons: [],
+        } } });
       if (String(url).includes(`/petitions/${petitionId}`)) {
         return Promise.resolve({ data: { success: true, data: {
           id: petitionId, stt: 'DT-2026-00001', receivedDate: '2026-01-01',
@@ -120,5 +124,15 @@ describe('PetitionFormPage — Nhóm II: btn-convert-petition visibility', () =>
     await renderEditFormWrapped('pet-edit-05', null, null);
     await screen.findByTestId('btn-convert-petition', {}, { timeout: 5000 });
     expect(screen.queryByTestId('link-ho-so-da-chuyen')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('btn-undo-conversion')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['incident', 'inc-77', null],
+    ['case', null, 'case-99'],
+  ])('BH-63: a petition turned into a %s offers to take it back', async (_kind, incident, caseId) => {
+    await renderEditFormWrapped('pet-edit-06', incident, caseId);
+    act(() => (screen.getByTestId('btn-undo-conversion') as HTMLButtonElement).click());
+    expect(await screen.findByTestId('undo-conversion')).toBeInTheDocument();
   });
 });

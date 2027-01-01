@@ -1895,129 +1895,132 @@ export class PetitionsService {
     const incident = await orConflict(CHANGED_BY_ANOTHER, () =>
       this.prisma.$transaction(async (tx) => {
         await takeWriteLocks(tx, { actorId, petitionIds: [petitionId] });
-      const petition = await tx.petition.findFirst({
-        where: { id: petitionId, deletedAt: null },
-      });
-      if (!petition) {
-        throw new NotFoundException(
-          `Đơn thư không tồn tại (id: ${petitionId})`,
-        );
-      }
-      this.checkWriteScope(petition, dataScope);
+        const petition = await tx.petition.findFirst({
+          where: { id: petitionId, deletedAt: null },
+        });
+        if (!petition) {
+          throw new NotFoundException(
+            `Đơn thư không tồn tại (id: ${petitionId})`,
+          );
+        }
+        this.checkWriteScope(petition, dataScope);
 
-      // Prevent re-conversion if already converted
-      if (petition.linkedIncidentId) {
-        throw new BadRequestException(
-          'Đơn thư này đã được chuyển thành Vụ việc trước đó',
-        );
-      }
-      if (petition.linkedCaseId) {
-        throw new BadRequestException(
-          'Đơn thư này đã được chuyển thành Vụ án, không thể chuyển thành Vụ việc',
-        );
-      }
-      if (
-        dto.expectedUpdatedAt &&
-        petition.updatedAt.getTime() !==
-          new Date(dto.expectedUpdatedAt).getTime()
-      )
-        throw new ConflictException(CHANGED_BY_ANOTHER);
+        // Prevent re-conversion if already converted
+        if (petition.linkedIncidentId) {
+          throw new BadRequestException(
+            'Đơn thư này đã được chuyển thành Vụ việc trước đó',
+          );
+        }
+        if (petition.linkedCaseId) {
+          throw new BadRequestException(
+            'Đơn thư này đã được chuyển thành Vụ án, không thể chuyển thành Vụ việc',
+          );
+        }
+        if (
+          dto.expectedUpdatedAt &&
+          petition.updatedAt.getTime() !==
+            new Date(dto.expectedUpdatedAt).getTime()
+        )
+          throw new ConflictException(CHANGED_BY_ANOTHER);
 
-      // Generate incident code: VV-{YEAR}-{SEQ}
-      const year = new Date().getFullYear();
-      const count = await tx.incident.count();
-      // Column by column: the gate over the writers of a status reads every column of a write and refuses a spread.
-      const carried = incidentFromPetition(petition);
-      const created = await tx.incident.create({
-        data: {
-          crimeChinhId: carried.crimeChinhId,
-          toiDanhBanDau: carried.toiDanhBanDau,
-          loaiThongTin: carried.loaiThongTin,
-          ngayXayRa: carried.ngayXayRa,
-          phanLoaiToiPhamLinhVuc: carried.phanLoaiToiPhamLinhVuc,
-          soPhieuChuyen: carried.soPhieuChuyen,
-          ngayPhieuChuyen: carried.ngayPhieuChuyen,
-          doVatTaiLieuKemTheo: carried.doVatTaiLieuKemTheo,
-          ngayVietDon: carried.ngayVietDon,
-          ngayVietDonEdtf: carried.ngayVietDonEdtf,
-          ngayVietDonChu: carried.ngayVietDonChu,
-          phanLoaiNguonTinBanDau: carried.phanLoaiNguonTinBanDau,
-          ngayCapCccd: carried.ngayCapCccd,
-          noiCapCccd: carried.noiCapCccd,
-          nhanXet: carried.nhanXet,
-          ngayDeXuat: carried.ngayDeXuat,
-          benVu: carried.benVu,
-          sdtNguoiToGiac: carried.sdtNguoiToGiac,
-          diaChiNguoiToGiac: carried.diaChiNguoiToGiac,
-          cmndNguoiToGiac: carried.cmndNguoiToGiac,
-          sinhNamNguoiToGiac: carried.sinhNamNguoiToGiac,
-          doiTuongCaNhan: carried.doiTuongCaNhan,
-          diaChiXayRa: carried.diaChiXayRa,
-          chuyenTuDonVi: carried.chuyenTuDonVi,
-          ngayTiepNhanNguonTin: carried.ngayTiepNhanNguonTin,
-          laCongNgheCaoVV: carried.laCongNgheCaoVV,
-          code: `VV-${year}-${String(count + 1).padStart(5, '0')}`,
-          name: dto.incidentName,
-          incidentType: dto.incidentType,
-          description: dto.description?.trim()
-            ? dto.description
-            : carried.description,
-          investigatorId: dto.assignedToId,
-          assignedTeamId: this.unitOfNewIncident(
-            petition,
-            dto.assignedToId,
-            dataScope,
-          ),
-          sourcePetitionId: petitionId,
-          status: 'TIEP_NHAN',
-          // Người chuyển là người tạo + Cán bộ nhập — thiếu thì cột "Người nhập" trắng, lọt bộ lọc.
-          createdById: actorId,
-          canBoNhapId: actorId,
-        },
-      });
-      await this.processingOutbox?.enqueue(
-        tx,
-        'INCIDENT',
-        created.id,
-        'CONVERTED',
-      );
-      await tx.petition.update({
-        where: { id: petitionId },
-        data: {
-          linkedIncidentId: created.id,
-          status: PetitionStatus.DA_CHUYEN_VU_VIEC,
-          // Chuyển đơn thư lên vụ việc/vụ án LÀ một kết quả xử lý — đóng mốc, nếu không
-          // thì đơn đã chuyển mãi mãi nằm ở ô "đã xong nhưng chưa rõ ngày".
-          ...machMocGiaiQuyet(
-            'petition',
-            petition.status,
-            PetitionStatus.DA_CHUYEN_VU_VIEC,
-            petition.ngayGiaiQuyet,
-          ),
-        },
-      });
-      // Document handoff: the files of the petition now also belong to the incident.
-      await tx.document.updateMany({
-        where: { petitionId, deletedAt: null },
-        data: { incidentId: created.id },
-      });
-      await this.audit.log(
-        {
-          userId: actorId,
-          action: 'PETITION_CONVERTED_TO_INCIDENT',
-          subject: 'Petition',
-          subjectId: petitionId,
-          metadata: {
-            incidentId: created.id,
-            incidentCode: created.code,
-            incidentName: created.name,
+        // Generate incident code: VV-{YEAR}-{SEQ}
+        const year = new Date().getFullYear();
+        const count = await tx.incident.count();
+        // Column by column: the gate over the writers of a status reads every column of a write and refuses a spread.
+        const carried = incidentFromPetition(petition);
+        const created = await tx.incident.create({
+          data: {
+            crimeChinhId: carried.crimeChinhId,
+            toiDanhBanDau: carried.toiDanhBanDau,
+            loaiThongTin: carried.loaiThongTin,
+            ngayXayRa: carried.ngayXayRa,
+            phanLoaiToiPhamLinhVuc: carried.phanLoaiToiPhamLinhVuc,
+            soPhieuChuyen: carried.soPhieuChuyen,
+            ngayPhieuChuyen: carried.ngayPhieuChuyen,
+            doVatTaiLieuKemTheo: carried.doVatTaiLieuKemTheo,
+            ngayVietDon: carried.ngayVietDon,
+            ngayVietDonEdtf: carried.ngayVietDonEdtf,
+            ngayVietDonChu: carried.ngayVietDonChu,
+            phanLoaiNguonTinBanDau: carried.phanLoaiNguonTinBanDau,
+            ngayCapCccd: carried.ngayCapCccd,
+            noiCapCccd: carried.noiCapCccd,
+            nhanXet: carried.nhanXet,
+            ngayDeXuat: carried.ngayDeXuat,
+            benVu: carried.benVu,
+            sdtNguoiToGiac: carried.sdtNguoiToGiac,
+            diaChiNguoiToGiac: carried.diaChiNguoiToGiac,
+            cmndNguoiToGiac: carried.cmndNguoiToGiac,
+            sinhNamNguoiToGiac: carried.sinhNamNguoiToGiac,
+            doiTuongCaNhan: carried.doiTuongCaNhan,
+            diaChiXayRa: carried.diaChiXayRa,
+            chuyenTuDonVi: carried.chuyenTuDonVi,
+            ngayTiepNhanNguonTin: carried.ngayTiepNhanNguonTin,
+            laCongNgheCaoVV: carried.laCongNgheCaoVV,
+            code: `VV-${year}-${String(count + 1).padStart(5, '0')}`,
+            name: dto.incidentName,
+            incidentType: dto.incidentType,
+            description: dto.description?.trim()
+              ? dto.description
+              : carried.description,
+            investigatorId: dto.assignedToId,
+            assignedTeamId: this.unitOfNewIncident(
+              petition,
+              dto.assignedToId,
+              dataScope,
+            ),
+            sourcePetitionId: petitionId,
+            status: 'TIEP_NHAN',
+            // Người chuyển là người tạo + Cán bộ nhập — thiếu thì cột "Người nhập" trắng, lọt bộ lọc.
+            createdById: actorId,
+            canBoNhapId: actorId,
           },
-          ipAddress: meta?.ipAddress,
-          userAgent: meta?.userAgent,
-        },
-        tx,
-      );
-      return created;
+        });
+        await this.processingOutbox?.enqueue(
+          tx,
+          'INCIDENT',
+          created.id,
+          'CONVERTED',
+        );
+        await tx.petition.update({
+          where: { id: petitionId },
+          data: {
+            linkedIncidentId: created.id,
+            status: PetitionStatus.DA_CHUYEN_VU_VIEC,
+            // Chuyển đơn thư lên vụ việc/vụ án LÀ một kết quả xử lý — đóng mốc, nếu không
+            // thì đơn đã chuyển mãi mãi nằm ở ô "đã xong nhưng chưa rõ ngày".
+            ...machMocGiaiQuyet(
+              'petition',
+              petition.status,
+              PetitionStatus.DA_CHUYEN_VU_VIEC,
+              petition.ngayGiaiQuyet,
+            ),
+          },
+        });
+        // Document handoff: the files of the petition now also belong to the incident.
+        await tx.document.updateMany({
+          where: { petitionId, deletedAt: null },
+          data: { incidentId: created.id },
+        });
+        await this.audit.log(
+          {
+            userId: actorId,
+            action: 'PETITION_CONVERTED_TO_INCIDENT',
+            subject: 'Petition',
+            subjectId: petitionId,
+            metadata: {
+              incidentId: created.id,
+              incidentCode: created.code,
+              incidentName: created.name,
+              // What taking the conversion back returns the petition to.
+              previousStatus: petition.status,
+              previousNgayGiaiQuyet: petition.ngayGiaiQuyet,
+            },
+            ipAddress: meta?.ipAddress,
+            userAgent: meta?.userAgent,
+          },
+          tx,
+        );
+        return created;
       }),
     );
 
@@ -2177,6 +2180,8 @@ export class PetitionsService {
                 caseName: newCase.name,
                 crime: dto.crime,
                 jurisdiction: dto.jurisdiction,
+                previousStatus: petition.status,
+                previousNgayGiaiQuyet: petition.ngayGiaiQuyet,
               },
               ipAddress: meta?.ipAddress,
               userAgent: meta?.userAgent,

@@ -174,6 +174,11 @@ export function ConvertPetitionModal({
         )}
 
         {target && <p className="mb-3 text-sm text-slate-600">{petitionForm.convert.carried}</p>}
+        {target && (
+          <p data-testid="convert-undo-note" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {petitionForm.convert.beforeYouDo}
+          </p>
+        )}
 
         {/* Step 2a: Form Vụ việc */}
         {target === 'incident' && (

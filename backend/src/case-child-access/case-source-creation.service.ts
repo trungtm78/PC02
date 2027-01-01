@@ -207,7 +207,10 @@ export class CaseSourceCreationService {
             },
             actorId,
           );
-          const requestKey = input.requestKey ?? 'derived-' + contentHash;
+          // The content alone is the same when a conversion taken back is made again; the version of the source is not.
+          const requestKey =
+            input.requestKey ??
+            `derived-${contentHash}-${expected.toISOString()}`;
           const operationId =
             'case-source-' +
             createHash('sha256')

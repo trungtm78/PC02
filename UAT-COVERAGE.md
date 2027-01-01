@@ -597,3 +597,5 @@ Nguồn: `docs/spec/SPEC.md`; kịch bản: `uat/approved/`. Tài liệu của l
 | DVX-BS-12 | BH-148 | Phân công lại thì tổ mới xử lý và nợ báo cáo | có | đạt (31/12, 21:55–22:12) | uat/added |
 | DVX-BS-13 | BH-149 | Gộp đơn vị giữ kết quả đã báo cáo | có | đạt (31/12, 21:55–22:12) | uat/added |
 | DVX-BS-14 | BH-150 | Chỉ đổi ô chọn tự dựng rồi rời form thì được hỏi | có | đạt (31/12, 21:55–22:12) | uat/added |
+| DVX-BS-15 | BH-63 | Chuyển nhầm đơn thành Vụ việc, Vụ án rồi hoàn tác, chuyển lại | có | đạt (01/01, 07:50–07:56) | uat/added |
+| DVX-BS-16 | BH-63 | Khi nào không hoàn tác được: người khác, đã có dữ liệu, quá hạn | có | đạt (01/01, 07:50–07:56) | uat/added |

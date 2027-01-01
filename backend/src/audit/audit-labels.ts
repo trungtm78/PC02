@@ -31,6 +31,7 @@ export const AUDIT_ACTION_LABEL: Readonly<Record<string, string>> = {
   PETITION_EXPORTED: 'Xuất đơn thư',
   PETITION_CONVERTED_TO_CASE: 'Chuyển đơn thư thành vụ án',
   PETITION_CONVERTED_TO_INCIDENT: 'Chuyển đơn thư thành vụ việc',
+  PETITION_CONVERSION_UNDONE: 'Hoàn tác chuyển đổi đơn thư',
 
   // Conclusions / Proposals / Investigations
   CONCLUSION_CREATED: 'Tạo kết luận',

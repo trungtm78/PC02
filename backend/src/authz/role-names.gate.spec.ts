@@ -62,6 +62,8 @@ const A_FACT_ABOUT_THE_ROLE: string[] = [
   'cases/bulk/cases.bulk.service.ts::const isAdmin = input.actorRole === ROLE_NAMES.ADMIN;',
   'cases/cases.service.ts::const isAdmin = actorRole === ROLE_NAMES.ADMIN;',
   'incidents/incidents.service.ts::const isAdmin = actorRole === ROLE_NAMES.ADMIN;',
+  // Taking a conversion back follows the same rule as those deletions: the person who did it for a time, or an administrator.
+  'petitions/conversion-undo/conversion-undo.service.ts::if (actor?.role.name !== ROLE_NAMES.ADMIN) {',
   "calendar-events/calendar-events.controller.ts::if (roleName === 'ADMIN') {",
   "calendar-events/calendar-events.service.ts::if (currentUser.role !== 'ADMIN') {",
   "calendar-events/calendar-events.service.ts::if (currentUser.role !== 'ADMIN') {",

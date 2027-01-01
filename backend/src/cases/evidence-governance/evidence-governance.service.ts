@@ -2826,8 +2826,9 @@ export class CaseEvidenceGovernanceService {
           investigatorId: true,
         },
       });
+      // `createdAt` has no zone and holds UTC; a bare timestamp would be read in the zone of the session.
       const proof = await tx.$queryRaw<Array<{ createdHere: boolean }>>(
-        Prisma.sql`SELECT (xmin::text::bigint = mod(txid_current(),4294967296) AND "createdAt" >= date_trunc('milliseconds',transaction_timestamp())) AS "createdHere" FROM cases WHERE id=${targetCaseId}`,
+        Prisma.sql`SELECT (xmin::text::bigint = mod(txid_current(),4294967296) AND "createdAt" >= date_trunc('milliseconds',transaction_timestamp() AT TIME ZONE 'UTC')) AS "createdHere" FROM cases WHERE id=${targetCaseId}`,
       );
       if (
         !target ||

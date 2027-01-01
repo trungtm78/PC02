@@ -1,5 +1,5 @@
 {
- "at": "2026-12-31T15:04:07.413Z",
+ "at": "2027-01-01T00:47:29.619Z",
  "count": {
   "PASS": 7,
   "NOT RUN": 1
@@ -122,7 +122,7 @@
   {
    "id": "DVX-01-08",
    "status": "PASS",
-   "seen": "saved | \"Chuyển đổi\" offered | QR-31 layout convert dialog=ok | incident created=opened | asks first, naming the petition (QR-04)=Xác nhận xóa Bạn có chắc muốn xóa 27-1060? Đang kiểm tra đơn có báo cáo, tệp hoặc hồ sơ liên kết... Xoá rồi đơn không cò | left the list without reload | t10a: no \"Tạo mới\" | t10a create 403=403 FORBIDDEN | no console error or 5xx=none",
+   "seen": "saved | \"Chuyển đổi\" offered | QR-31 layout convert dialog=ok | incident created=opened | asks first, naming the petition (QR-04)=Xác nhận xóa Bạn có chắc muốn xóa 27-1870? Đang kiểm tra đơn có báo cáo, tệp hoặc hồ sơ liên kết... Xoá rồi đơn không cò | left the list without reload | t10a: no \"Tạo mới\" | t10a create 403=403 FORBIDDEN | no console error or 5xx=none",
    "checks": [
     {
      "what": "saved",
@@ -145,7 +145,7 @@
     {
      "what": "asks first, naming the petition (QR-04)",
      "ok": true,
-     "seen": "Xác nhận xóa Bạn có chắc muốn xóa 27-1060? Đang kiểm tra đơn có báo cáo, tệp hoặc hồ sơ liên kết... Xoá rồi đơn không cò"
+     "seen": "Xác nhận xóa Bạn có chắc muốn xóa 27-1870? Đang kiểm tra đơn có báo cáo, tệp hoặc hồ sơ liên kết... Xoá rồi đơn không cò"
     },
     {
      "what": "left the list without reload",

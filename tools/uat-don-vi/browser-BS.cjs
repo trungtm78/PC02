@@ -196,4 +196,100 @@ module.exports = async (k) => {
       t.ok(`${form}: only searched in it, leaves at once`, gone !== url, gone);
     }
   });
+
+  // ── BH-63: a wrong conversion is taken back ─────────────────────────────────────────────────────────────────────
+  const { data, pg, api, id } = k;
+  const linked = async (p) => (await pg.query('SELECT status::text, "linkedIncidentId", "linkedCaseId" FROM petitions WHERE id = $1', [p.id])).rows[0];
+  const converting = (p, name) => api.call('t7a', 'GET', `/petitions/${p.id}`).then((r) => api.call('t7a', 'POST', `/petitions/${p.id}/convert-incident`, { incidentName: name, incidentType: 'Khác', expectedUpdatedAt: r.body.data.updatedAt }));
+  const openPetition = async (page, p, button) => {
+    await k.go(page, `/petitions/${p.id}/edit`);
+    await id(page, button).waitFor({ timeout: 20000 });
+  };
+
+  await k.scenario('DVX-BS-15', async (t) => {
+    const page = await k.as('t7a');
+    const plain = await data.make('BS15a', 't7a', { senderAddress: '1 Đường UATDV' });
+    const filed = await data.make('BS15b', 't7a', { senderAddress: '1 Đường UATDV' });
+    const up = await api.upload('ql', '/documents', { title: `UATDV ${data.run}`, petitionId: filed.id }, 'uatdv.pdf', 'application/pdf', L.PDF);
+    t.ok('set-up: a file on the second petition', up.status === 201, up.status);
+    for (const [kind, p, column] of [['incident', plain, 'linkedIncidentId'], ['case', filed, 'linkedCaseId']]) {
+      const before = await linked(p);
+      const name = `Chuyển nhầm UATDV ${data.run} ${kind}`;
+      const convert = async () => {
+        await openPetition(page, p, 'btn-convert-petition');
+        await id(page, 'btn-convert-petition').click();
+        await id(page, `convert-option-${kind}`).click();
+        const note = await k.textOf(id(page, 'convert-undo-note'));
+        t.ok(`${kind}: says before converting how it is taken back`, note.includes('Hoàn tác chuyển đổi') && note.includes('72 giờ'), note.slice(0, 60));
+        await k.layout(t, page, `${kind} convert dialog`);
+        await id(page, `convert-${kind}-name`).fill(name);
+        if (kind === 'incident') await id(page, 'convert-incident-type').fill('Tin báo UATDV');
+        else {
+          await id(page, 'convert-case-crime').fill('Trộm cắp');
+          await id(page, 'convert-case-jurisdiction').fill('PC02');
+        }
+        await L.sleep(400);
+        await id(page, 'convert-submit').click();
+        const made = await page.waitForURL(/\/(incidents|vu-viec|cases)\//, { timeout: 15000 }).then(() => true, () => false);
+        t.ok(`${kind}: converted`, made, made ? 'opened' : await k.textOf(id(page, 'convert-modal')));
+        return (await linked(p))[column];
+      };
+      const record = await convert();
+      await openPetition(page, p, 'btn-undo-conversion');
+      await id(page, 'btn-undo-conversion').click();
+      await id(page, 'undo-conversion-reason').waitFor();
+      const said = await k.textOf(id(page, 'undo-conversion'));
+      t.ok(`${kind}: names what is deleted`, said.includes(name) && said.includes('bị xoá khỏi danh sách'), said.slice(0, 80));
+      await k.layout(t, page, `${kind} undo dialog`);
+      await id(page, 'undo-conversion-confirm').click();
+      t.ok(`${kind}: asks for a reason`, await k.appears(page.getByText('Nhập lý do hoàn tác.')));
+      t.ok(`${kind}: and nothing is done yet`, (await linked(p))[column] === record);
+      await id(page, 'undo-conversion-reason').fill('UATDV chuyển nhầm');
+      await id(page, 'undo-conversion-confirm').click();
+      t.ok(`${kind}: says it is done`, await k.appears(page.getByText('Đã hoàn tác chuyển đổi của đơn')));
+      t.ok(`${kind}: "Chuyển đổi" is offered again`, await k.appears(id(page, 'btn-convert-petition'), 15000));
+      const after = await linked(p);
+      t.ok(`${kind}: the petition is as before`, after[column] === null && after.status === before.status, `${before.status} -> ${after.status}`);
+      const gone = await api.call('t7a', 'GET', `/${kind}s/${record}`);
+      t.ok(`${kind}: the record is gone`, gone.status === 404, gone.status);
+      if (kind === 'case') {
+        const file = (await pg.query('SELECT "petitionId", "caseId", "deletedAt" FROM documents WHERE id = $1', [up.body.data.id])).rows[0];
+        t.ok('the file is still on the petition', file.petitionId === p.id && !file.caseId && !file.deletedAt);
+      }
+      const again = await convert();
+      t.ok(`${kind}: converted again, with the same name`, !!again && again !== record);
+    }
+  });
+
+  await k.scenario('DVX-BS-16', async (t) => {
+    const p = await data.make('BS16a', 't7a', { senderAddress: '1 Đường UATDV' });
+    const made = await converting(p, `Không hoàn tác UATDV ${data.run}`);
+    const incident = made.body.data.incident.id;
+    const blocked = async (who, petition) => {
+      const page = await k.as(who);
+      await openPetition(page, petition, 'btn-undo-conversion');
+      await id(page, 'btn-undo-conversion').click();
+      await id(page, 'undo-conversion-blocked').waitFor();
+      await k.layout(t, page, `${who} blocked dialog`);
+      return [await k.textOf(id(page, 'undo-conversion-blocked')), await k.has(page, 'undo-conversion-confirm')];
+    };
+    const mate = await blocked('t7b', p);
+    t.ok('a colleague is told who may', mate[0].includes('người đã chuyển đơn') && !mate[1], mate[0]);
+    const undo = (who, petition) => api.call(who, 'POST', `/petitions/${petition.id}/undo-conversion`, { reason: 'UATDV' });
+    const refused = [(await undo('t7b', p)).status, (await undo('t8a', p)).status];
+    t.ok('the server refuses both', refused.every((s) => s === 403), refused.join(','));
+    const up = await api.upload('ql', '/documents', { title: `UATDV ${data.run}`, incidentId: incident }, 'uatdv.pdf', 'application/pdf', L.PDF);
+    t.ok('set-up: a file on the incident', up.status === 201, up.status);
+    const worked = await blocked('t7a', p);
+    t.ok('work on the incident is named', worked[0].includes('1 tệp') && !worked[1], worked[0]);
+    t.ok('nothing changed', (await linked(p)).linkedIncidentId === incident);
+
+    const late = await data.make('BS16b', 't7a', { senderAddress: '1 Đường UATDV' });
+    const old = (await converting(late, `Chuyển đã lâu UATDV ${data.run}`)).body.data.incident.id;
+    await pg.query(`UPDATE incidents SET "createdAt" = "createdAt" - interval '80 hours' WHERE id = $1`, [old]);
+    const tooLate = await blocked('t7a', late);
+    t.ok('too late: sent to an administrator', tooLate[0].includes('72 giờ') && tooLate[0].includes('quản trị viên') && !tooLate[1], tooLate[0]);
+    const admin = await undo('ql', late);
+    t.ok('an administrator takes it back', admin.status === 200 && (await linked(late)).linkedIncidentId === null, admin.status);
+  });
 };

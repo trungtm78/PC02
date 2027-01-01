@@ -1,8 +1,8 @@
 STATUS: DONE
 
 # PROGRESS
-Cập nhật: 2026-12-31T22:50+07:00 | `/sdlc fix` BH-126, 127, 128, 148, 149, 150: PR #722, CI xanh, UAT không ca nào hỏng | Chờ chủ dự án cho gộp vào `main`
-Quyết định thay blocker chờ duyệt: 2 | Giả định nghiệp vụ chờ duyệt: 6
+Cập nhật: 2027-01-01T08:00+07:00 | BH-63 đã sửa ở PR #725, chưa gộp, chưa lên production | Production đang chạy `b11c21a6` | Chờ chủ dự án
+Quyết định thay blocker chờ duyệt: 3 | Giả định nghiệp vụ chờ duyệt: 7
 
 Lượt: đơn vị xử lý, lịch sử kết quả, quyền dữ liệu, liên hệ hồ sơ phân công. Nhánh `feat/unit-accounts-result-history`. Đặc tả `docs/spec/SPEC.md` (nhãn `plan-approved`), kế hoạch `PLAN.md`, kịch bản `uat/approved/`. Hạn của chủ dự án: 09:00 31/12/2026. Tài liệu lượt trước: `docs/archive/so-tdc/`.
 
@@ -32,7 +32,7 @@ Chủ dự án đã cho phép trước (intake câu 26): deploy production, ch�
 - 62.724 dòng nhật ký cũ đã về giờ UTC. Còn 21 dòng ngày 31/12 hiện nhanh 7 tiếng (19 dòng do lệnh vận hành buổi sáng, 2 dòng lúc chuyển bản); để nguyên vì nhật ký chỉ ghi thêm.
 - Chủ dự án: không cần khung "Liên hệ hỗ trợ" trong hướng dẫn 17 đơn vị; đã bỏ và cập nhật câu chữ theo bản mới.
 
-`/sdlc test` đã chạy trên bản này (`docs/evidence-report.md`, `docs/user-trial-report.md`). BH-60, BH-61, BH-62 đã sửa và lên production lúc 16:25 (#721, `6bb500c4`); chưa có Vụ việc, Vụ án nào kịp lưu thiếu chữ. BH-126, 127, 128, 148, 149, 150 đã sửa trên nhánh `fix/bh-126-150`, chưa lên production: tới khi gộp, 92 người trên production vẫn chưa chọn được cán bộ.
+`/sdlc test` đã chạy trên bản này (`docs/evidence-report.md`, `docs/user-trial-report.md`). BH-60, BH-61, BH-62 đã sửa và lên production lúc 16:25 (#721, `6bb500c4`); chưa có Vụ việc, Vụ án nào kịp lưu thiếu chữ. BH-126, 127, 128, 148, 149, 150 đã lên production lúc 00:43 ngày 01/01/2027 (#722, #723, bản `b11c21a6`).
 
 Đã làm trên production ngoài hai công cụ (hoàn tác được ở Phân quyền → Lịch sử hoặc Quyền dữ liệu):
 - 17 đơn vị được nhập Hồ sơ phân công: thay đổi `cmyaskw3w00008wn8nuzzj4rn`. Bản mã đang chạy có công cụ tài khoản sẽ báo "nội dung mẫu khác": đúng dự kiến, #720 đã sửa.
@@ -52,6 +52,7 @@ Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn v�
 | Đổi loại đơn từ màn Vụ án khi người sửa không có quyền sửa đơn | Vụ án lưu bình thường, đơn giữ nguyên | BR-06 | thấp |
 | Phường khác mở liên hệ của hồ sơ không thuộc mình | Trả 404 như mọi thao tác khác trên hồ sơ, không phải 403 như chữ của AC-48; quyền vẫn bị chặn | Không để lộ hồ sơ có tồn tại | thấp |
 | Vụ việc, Vụ án chuyển từ đơn tự tạo thuộc đơn vị nào | Đơn vị tạo đơn, chỉ khi cách cũ làm người chuyển bị từ chối hoặc không mở được hồ sơ vừa tạo | AC-08 | thấp |
+| Ai hoàn tác được việc chuyển đơn, trong bao lâu | Người đã chuyển trong 72 giờ, hoặc quản trị viên; không cần quyền xoá Vụ việc, Vụ án; chỉ khi hồ sơ mới chưa có dữ liệu riêng | BH-63, QR-04; cùng giới hạn với tự xoá Vụ án | thấp |
 
 ## Backlog đề xuất
 | Nội dung tăng scope | Lý do | Số task ước lượng |
@@ -65,6 +66,7 @@ Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn v�
 | Tên tệp Excel theo ngày Việt Nam | Dùng thử | 1 |
 | Lịch sử trình hồ sơ phân công mở được nội dung từng lần | Dùng thử | 1 |
 | Xoá một đơn khoá Vụ án sau đơn, ghi tệp khoá Vụ án trước: hai người có thể nhận 409 | Làn K nêu; không mất dữ liệu | 1 |
+| Cài đặt `THOI_HAN_XOA_VU_VIEC` ghi "180 ngày giữ vụ việc đã xoá" nhưng mã dùng làm số giờ người tạo được tự xoá (180 giờ) | Có từ trước; nhãn và cách dùng khác nhau | 1 |
 
 ## Nghi sai trong tài liệu đã duyệt
 | Tệp, mục | Vấn đề | Đề xuất |
@@ -74,10 +76,11 @@ Bốn việc còn thiếu của lượt sửa đã xong: ô "Đơn giao đơn v�
 | Mã | Vướng mắc | Phương án đã thử | Quyết định | AC hoặc task | Ảnh hưởng nếu sai | Cách đảo lại |
 | --- | --- | --- | --- | --- | --- | --- |
 | QĐ-1 | Chi tiết Vụ việc và Vụ án hiện số đơn và người gửi của đơn liên kết, dù người xem không được xem đơn đó (có từ trước) | Lọc theo phạm vi: form Vụ án gửi lại mã đơn liên kết nên ẩn đi có thể làm mất liên kết | Giữ nguyên: đặc tả để Vụ việc, Vụ án ngoài phạm vi (AC-R03); đơn vị chỉ thấy đơn gốc của hồ sơ họ đang giữ | AC-03 | Đơn vị thấy tên người gửi của đơn gốc | Thêm bộ lọc vào hai câu truy vấn chi tiết và sửa form |
-| QĐ-2 | `npm run check:quick` đỏ ở bước lint: cổng tính cả nợ cũ của mọi tệp đã chạm | Đối chiếu từng lỗi với các dòng của nhánh. Giao diện: 0 lỗi mới, 11 cũ. Máy chủ: 1.517 lỗi cũ; trên dòng mới có 132 lỗi định dạng và 19 lỗi kiểu `any`, theo đúng lối viết của tệp chứa chúng, không có lỗi thực chất | Lượt sửa BH-60..62: 0 lỗi lint trên dòng mới, cổng vẫn đỏ vì nợ cũ (`auth.service.ts` 46, `auth.service.spec.ts` 155). Lượt sửa BH-126..128, 148..150: cũng 0 lỗi trên dòng mới; cổng đỏ vì 533 lỗi cũ ở máy chủ và 7 ở giao diện. Không sửa nợ lint cũ trong đợt này; kiểm thử chạy đủ trên CI thay cho bước test của cổng | `/sdlc fix` | Không ảnh hưởng người dùng | Chạy `eslint --fix` thành một PR riêng |
+| QĐ-2 | `npm run check:quick` đỏ ở bước lint: cổng tính cả nợ cũ của mọi tệp đã chạm | Đối chiếu từng lỗi với các dòng của nhánh. Giao diện: 0 lỗi mới, 11 cũ. Máy chủ: 1.517 lỗi cũ; trên dòng mới có 132 lỗi định dạng và 19 lỗi kiểu `any`, theo đúng lối viết của tệp chứa chúng, không có lỗi thực chất | Lượt sửa BH-60..62: 0 lỗi lint trên dòng mới, cổng vẫn đỏ vì nợ cũ (`auth.service.ts` 46, `auth.service.spec.ts` 155). Lượt sửa BH-126..128, 148..150: cũng 0 lỗi trên dòng mới; cổng đỏ vì 533 lỗi cũ ở máy chủ và 7 ở giao diện. Lượt sửa BH-63: 0 lỗi trên dòng mới ở cả hai phía; cổng đỏ vì 186 lỗi cũ ở 15 tệp máy chủ đã chạm. Không sửa nợ lint cũ trong đợt này; kiểm thử chạy đủ trên CI thay cho bước test của cổng | `/sdlc fix` | Không ảnh hưởng người dùng | Chạy `eslint --fix` thành một PR riêng |
+| QĐ-3 | Deploy của #722 dừng ở bước test: 12 ca kiểm hỏng từ 00:00 đến 07:00 ngày 01/01 vì lấy năm, tháng theo giờ UTC của máy CI | Đọc mã cấp số và kỳ mặc định: production đặt giờ Việt Nam, kết quả đúng; lỗi chỉ ở ca kiểm | Sửa ba tệp ca kiểm ở PR riêng #723 và gộp, theo lời dặn của chủ dự án làm theo đề xuất | BH-126..150 | Không ảnh hưởng mã sản phẩm | Hoàn tác #723 |
 
 ## Trạng thái test
-Full suite: xanh trên CI của `main` (`7942f4ce`) | `tsc` hai phía sạch
+Full suite: xanh trên CI của `main` (`b11c21a6`) | `tsc` hai phía sạch
 
 ## Nợ kỹ thuật / rủi ro
 - CSDL UAT mới phải dựng bằng migration thật (`tools/uat-so-tdc/seed.cjs` thiếu cột sinh `sortReceivedDate`).

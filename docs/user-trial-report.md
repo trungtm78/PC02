@@ -8,9 +8,9 @@ Năm người thử mới, mỗi người một hành trình, không đọc mã 
 
 | Mã | Màn hình hoặc hành trình | Điều người dùng gặp | Quy tắc bị trái, hoặc lý do | Mức | Ảnh hoặc phép đo | Trạng thái |
 | --- | --- | --- | --- | --- | --- | --- |
-| BH-126 | Đơn thư, Vụ việc, Vụ án: ô chọn cán bộ | "Chưa có dữ liệu để chọn": trưởng đơn vị không phân công được ai. Máy chủ từ chối danh sách người dùng (403) mà màn hình không báo | QR-17, QR-20, QR-26; SPEC mục 2 | cao | J-05 051, 028, 076; đo production: 92 người mắc (83 của 17 đơn vị, 9 của Đội 1) | Đã sửa 31/12 (DVX-BS-09); chưa lên production |
-| BH-127 | Form Vụ việc, ô Loại thông tin | Gõ đúng "Tố giác" rồi Enter hoặc Tab: không chọn gì, không báo; lưu xong ô rỗng. Phải bấm mũi tên xuống | QR-01, QR-17 | cao | J-01 32a, 32b; đo lại 2/2 | Đã sửa 31/12 (DVX-BS-10); chưa lên production |
-| BH-128 | Hồ sơ phân công, Gia hạn | Gõ nhầm 31/12/2099 vẫn lưu ngay, không hỏi; không có đường rút, chỉ gia hạn về sau | QR-19, QR-04 | cao | J-04 td-36 | Đã sửa 31/12 (DVX-BS-11); chưa lên production |
+| BH-126 | Đơn thư, Vụ việc, Vụ án: ô chọn cán bộ | "Chưa có dữ liệu để chọn": trưởng đơn vị không phân công được ai. Máy chủ từ chối danh sách người dùng (403) mà màn hình không báo | QR-17, QR-20, QR-26; SPEC mục 2 | cao | J-05 051, 028, 076; đo production: 92 người mắc (83 của 17 đơn vị, 9 của Đội 1) | Đã sửa 31/12 (DVX-BS-09); lên production 01/01/2027 (#722) |
+| BH-127 | Form Vụ việc, ô Loại thông tin | Gõ đúng "Tố giác" rồi Enter hoặc Tab: không chọn gì, không báo; lưu xong ô rỗng. Phải bấm mũi tên xuống | QR-01, QR-17 | cao | J-01 32a, 32b; đo lại 2/2 | Đã sửa 31/12 (DVX-BS-10); lên production 01/01/2027 (#722) |
+| BH-128 | Hồ sơ phân công, Gia hạn | Gõ nhầm 31/12/2099 vẫn lưu ngay, không hỏi; không có đường rút, chỉ gia hạn về sau | QR-19, QR-04 | cao | J-04 td-36 | Đã sửa 31/12 (DVX-BS-11); lên production 01/01/2027 (#722) |
 | BH-129 | Đổi mật khẩu ở góc phải | Đổi xong bị đưa về đăng nhập với câu "Phiên đăng nhập đã hết hạn", không nói đã đổi thành công | QR-01 | vừa | J-01 25a, 25b | Mở |
 | BH-130 | Form Vụ án | Số điện thoại nhận `abc12`, năm sinh 1790; "Điều tra viên chính *" để trống vẫn lưu | QR-18, QR-19 | vừa | J-01 39a, 44a; J-05 076 | Mở |
 | BH-131 | Hồ sơ phân công | SĐT cán bộ nhập `abc`, CCCD `12ab` vẫn lưu và trình được | QR-19 | vừa | J-01 51b; J-04 td-22 | Mở |
@@ -30,9 +30,9 @@ Năm người thử mới, mỗi người một hành trình, không đọc mã 
 | BH-145 | Sau khi chuyển | Tên và Loại vụ việc bắt nhập nhưng không hiện ở đâu; Thẩm quyền thành cột "Đơn vị giải quyết" | QR-09, QR-29 | vừa | J-05 055, 063, 075 | Mở |
 | BH-146 | Đơn đã chuyển | Không có đường từ đơn tới vụ việc, vụ án mới | QR-14 | vừa | J-05 066 | Mở |
 | BH-147 | Sửa Vụ án | "Chọn Đơn thư gốc" treo ở "Đang tải…" | QR-09 | vừa | J-05 071 | Mở |
-| BH-148 | Phân công lại đơn (F2) | Tổ cũ vẫn xem và báo cáo được; đơn không vào "chưa báo cáo" của tổ mới | AC-06, QR-16 | vừa | Review; chạy thật | Đã sửa 31/12 (DVX-BS-12); chưa lên production |
-| BH-149 | Gộp đơn vị (F1) | Đơn tổ cũ đã báo cáo thành "chưa báo cáo" của tổ mới | QR-06 | vừa | Review; đọc mã; do #721 | Đã sửa 31/12 (DVX-BS-13); chưa lên production |
-| BH-150 | Rời form Vụ việc, Vụ án (F3) | Chỉ đổi ô chọn tự dựng rồi bấm menu thì mất lựa chọn, không được hỏi | QR-15 | vừa | Review; chạy thật 2/2; do #720 | Đã sửa 31/12 (DVX-BS-14); chưa lên production |
+| BH-148 | Phân công lại đơn (F2) | Tổ cũ vẫn xem và báo cáo được; đơn không vào "chưa báo cáo" của tổ mới | AC-06, QR-16 | vừa | Review; chạy thật | Đã sửa 31/12 (DVX-BS-12); lên production 01/01/2027 (#722) |
+| BH-149 | Gộp đơn vị (F1) | Đơn tổ cũ đã báo cáo thành "chưa báo cáo" của tổ mới | QR-06 | vừa | Review; đọc mã; do #721 | Đã sửa 31/12 (DVX-BS-13); lên production 01/01/2027 (#722) |
+| BH-150 | Rời form Vụ việc, Vụ án (F3) | Chỉ đổi ô chọn tự dựng rồi bấm menu thì mất lựa chọn, không được hỏi | QR-15 | vừa | Review; chạy thật 2/2; do #720 | Đã sửa 31/12 (DVX-BS-14); lên production 01/01/2027 (#722) |
 | BH-151 | Đơn thư của người vừa bị thu quyền | Màn đang mở giữ số cũ tới khi tải lại | QR-08 | thấp | J-03 58 | Mở |
 | BH-152 | Hộp Quyền dữ liệu | Không cho biết sẽ thấy thêm bao nhiêu đơn; đang lọc mà Chọn tất cả thì chọn cả 26 | QR-21 | thấp | J-03 17 | Mở |
 | BH-153 | Tìm người dùng | "Chưa có người dùng nào" đi cùng "Không tìm thấy với" | QR-26 | thấp | J-03 12 | Mở |
@@ -64,7 +64,7 @@ Năm người thử mới, mỗi người một hành trình, không đọc mã 
 | BH-60 | Tạo Vụ việc, Vụ án | Ký tự đầu tiên gõ vào form bị nuốt: gõ "Dung" còn "ung". Hồ sơ lưu thiếu chữ mà không báo | QR-11; lưu sai lặng lẽ | cao | J-01 76, 77; đo lại 4/4 | Đã sửa, lên production 31/12 16:25 (#721); lượt 3 xác nhận |
 | BH-61 | Đơn thư, ô và bộ lọc "Giao đơn vị tôi, chưa báo cáo" | Đơn vừa chuyển từ Tổ 7 sang Tổ 8 không hiện với Tổ 8, vì Tổ 7 đã từng báo cáo | QR-08, QR-16 | cao | J-02 058 | Đã sửa, lên production 31/12 16:25 (#721); lượt 3 xác nhận |
 | BH-62 | Đổi mật khẩu, 17 đơn vị | Sau lần đăng nhập đầu, không tự đổi được mật khẩu; báo sai là "tài khoản dùng chung" | QR-05, QR-27 | cao | Review R7; gọi máy chủ: 403 | Đã sửa, lên production 31/12 16:25 (#721); lượt 3 xác nhận |
-| BH-63 | Chuyển đơn thành Vụ việc, Vụ án | Không báo trước là không hoàn tác được; hồ sơ sinh ra đơn vị không xoá được: chuyển nhầm là kẹt | QR-04 | cao | J-05 39a, 64 | Mở; có từ trước |
+| BH-63 | Chuyển đơn thành Vụ việc, Vụ án | Không báo trước là không hoàn tác được; hồ sơ sinh ra đơn vị không xoá được: chuyển nhầm là kẹt | QR-04 | cao | J-05 39a, 64 | Đã sửa 01/01/2027 (DVX-BS-15, DVX-BS-16); chưa lên production |
 | BH-64 | Danh sách Đơn thư | Bấm vào dòng sửa được thì không mở gì, dòng chỉ xem thì mở | QR-14 | vừa | J-02 042; J-03 19, 57a | Mở; theo cài đặt BAM_DONG_DON_THU |
 | BH-65 | Tạo đơn khi đang lọc | Về danh sách còn lọc cũ nên đơn vừa tạo không hiện | QR-02 | vừa | J-02 070; J-05 37b | Mở |
 | BH-66 | Bộ lọc | "N dòng khớp bộ lọc" cạnh nút Áp dụng không đổi khi đã chọn điều kiện mới | QR-07, QR-21 | vừa | J-01 15b; J-02 037 | Mở |

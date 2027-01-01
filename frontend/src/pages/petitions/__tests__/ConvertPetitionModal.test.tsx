@@ -27,6 +27,12 @@ describe('ConvertPetitionModal', () => {
     expect(screen.getByTestId('convert-option-case')).toBeInTheDocument();
   });
 
+  it.each(['incident', 'case'])('BH-63: before converting into a %s, says how a mistake is taken back', (kind) => {
+    render(<ConvertPetitionModal {...defaultProps} />);
+    fireEvent.click(screen.getByTestId(`convert-option-${kind}`));
+    expect(screen.getByTestId('convert-undo-note')).toHaveTextContent('Hoàn tác chuyển đổi');
+  });
+
   it('II-MOD2: click close button gọi onClose', () => {
     render(<ConvertPetitionModal {...defaultProps} />);
     fireEvent.click(screen.getByTestId('convert-modal-close'));

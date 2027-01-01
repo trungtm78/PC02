@@ -131,3 +131,21 @@ Vai: t7a.
 3. Mở lại form, chỉ gõ vào ô tìm trong hộp chọn rồi đóng hộp, bấm mục khác trên menu.
 
 Mong đợi: bước 1 và 2 được hỏi trước khi rời; bước 3 rời ngay.
+
+### DVX-BS-15 — Chuyển nhầm đơn rồi hoàn tác
+Vai: t7a, trên hai đơn do t7a tạo; đơn thứ hai có một tệp do ql đính kèm.
+1. Mở đơn thứ nhất, bấm "Chuyển đổi", chọn Vụ việc.
+2. Điền và chuyển; mở lại đơn gốc.
+3. Bấm "Hoàn tác chuyển đổi"; bấm Hoàn tác khi chưa ghi lý do; ghi lý do rồi bấm lại.
+4. Chuyển lại chính đơn đó thành Vụ việc với đúng tên cũ.
+5. Làm bước 1 đến 3 với đơn thứ hai, chọn Vụ án.
+
+Mong đợi: bước 1 hộp thoại nói trước cách hoàn tác và thời hạn; bước 3 hộp thoại nêu tên vụ việc sẽ bị xoá và đòi lý do, xong thì báo đã hoàn tác, nút "Chuyển đổi" có lại, vụ việc không còn trong danh sách; bước 4 chuyển được; bước 5 cũng vậy và tệp vẫn nằm ở đơn.
+
+### DVX-BS-16 — Khi nào không hoàn tác được
+Vai: t7a, t7b (cùng tổ), t8a (tổ khác), ql.
+1. t7a chuyển đơn của mình thành Vụ việc; t7b mở đơn và bấm "Hoàn tác chuyển đổi"; t8a gọi thẳng máy chủ.
+2. ql đính thêm một tệp vào vụ việc; t7a mở hộp hoàn tác.
+3. Ở một đơn khác đã chuyển quá 72 giờ: t7a mở hộp hoàn tác, sau đó ql hoàn tác.
+
+Mong đợi: bước 1 t7b thấy lý do "chỉ người đã chuyển đơn hoặc quản trị viên" và không có nút Hoàn tác, t8a bị từ chối; bước 2 nói vụ việc đã có 1 tệp; bước 3 t7a được bảo nhờ quản trị viên, ql hoàn tác được. Những lần bị từ chối không đổi gì.
