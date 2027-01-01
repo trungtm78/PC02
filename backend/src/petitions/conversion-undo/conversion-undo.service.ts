@@ -328,10 +328,9 @@ export class ConversionUndoService {
     scope?: DataScope | null,
   ): Promise<Verdict> {
     const label = CONVERTED_KIND_LABEL[record.kind];
+    // One limit for both kinds. The setting of incidents is labelled as days a deleted incident is kept: not this one.
     const hours = await this.settings.getNumericValue(
-      record.kind === 'CASE'
-        ? SETTINGS_KEY.THOI_HAN_XOA_VU_AN
-        : SETTINGS_KEY.THOI_HAN_XOA_VU_VIEC,
+      SETTINGS_KEY.THOI_HAN_XOA_VU_AN,
       DEFAULT_UNDO_HOURS,
     );
     const verdict: Verdict = { forbidden: null, reasons: [], hours };
