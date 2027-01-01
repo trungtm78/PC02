@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "./render-governance";
+import { render, screen, fireEvent, waitFor, within } from "./render-governance";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "@/lib/api";
@@ -98,6 +98,12 @@ beforeEach(() => {
   }));
   vi.mocked(api.post).mockResolvedValue({ data: { data: { id: "draft1" } } });
 });
+/** The select is drawn before the list of people arrives: a choice made by then is dropped. */
+async function choosePerson(label: string) {
+  const select = await screen.findByLabelText(label);
+  await within(select).findByRole("option", { name: /Người nhận/ });
+  fireEvent.change(select, { target: { value: "u2" } });
+}
 function mount() {
   return render(
     <MemoryRouter>
@@ -319,9 +325,7 @@ it("creates an exact-version disclosure packet with an explicit recipient and ex
   fireEvent.click(
     await screen.findByRole("tab", { name: "Gói cung cấp và kiểm chứng" }),
   );
-  fireEvent.change(await screen.findByLabelText("Người nhận gói cung cấp"), {
-    target: { value: "u2" },
-  });
+  await choosePerson("Người nhận gói cung cấp");
   fireEvent.change(screen.getByLabelText("Mục đích cung cấp"), {
     target: { value: "Cung cấp theo yêu cầu được duyệt" },
   });
@@ -373,9 +377,7 @@ it("creates a time-bound representation grant with selected capabilities only", 
   fireEvent.change(await screen.findByLabelText("Luật sư đại diện"), {
     target: { value: "lawyer1" },
   });
-  fireEvent.change(await screen.findByLabelText("Tài khoản được cấp quyền"), {
-    target: { value: "u2" },
-  });
+  await choosePerson("Tài khoản được cấp quyền");
   fireEvent.change(screen.getByLabelText("Quyền đại diện bắt đầu"), {
     target: { value: "2026-10-01T09:00" },
   });
@@ -413,9 +415,7 @@ it("assigns a dated governance task with a version and internal payload", async 
   fireEvent.change(screen.getByLabelText("Nội dung công việc"), {
     target: { value: "Xác minh ngày nhận hồ sơ" },
   });
-  fireEvent.change(await screen.findByLabelText("Người được giao công việc"), {
-    target: { value: "u2" },
-  });
+  await choosePerson("Người được giao công việc");
   fireEvent.click(screen.getByRole("button", { name: "Giao công việc" }));
   await waitFor(() =>
     expect(api.post).toHaveBeenCalledWith(
