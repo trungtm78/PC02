@@ -328,6 +328,118 @@ run('taking a conversion back, on PostgreSQL', () => {
       expect((await recordOf(kind, second)).deletedAt).toBeNull();
     });
 
+    it('a report on a step of its flow is work; the steps alone are not', async () => {
+      const id = await own();
+      const recordId = await convert('t7', id, kind);
+      const recordKind = kind === 'case' ? 'CASE' : 'INCIDENT';
+      const by = { createdById: f.user.desk };
+      const flow = await f.db.procFlow.create({
+        data: {
+          recordKind,
+          name: `${f.tag} flow ${kind}`,
+          updatedById: f.user.desk,
+          ...by,
+        },
+      });
+      const version = await f.db.procFlowVersion.create({
+        data: { flowId: flow.id, versionNo: 1, status: 'PUBLISHED', ...by },
+      });
+      const step = await f.db.procFlowStep.create({
+        data: {
+          versionId: version.id,
+          stepKey: 'a',
+          order: 1,
+          name: 'A',
+          durationValue: 3,
+          durationUnit: 'DAY',
+          anchor: 'RECEIVED',
+          redDays: 1,
+          yellowDays: 1,
+          greenDays: 1,
+        },
+      });
+      const applied = await f.db.procRecordFlow.create({
+        data: {
+          recordKind,
+          recordId,
+          flowId: flow.id,
+          versionId: version.id,
+          match: 'DEFAULT',
+          steps: {
+            create: {
+              recordKind,
+              recordId,
+              stepId: step.id,
+              stepKey: 'a',
+              order: 1,
+              status: 'OPEN',
+            },
+          },
+        },
+        include: { steps: true },
+      });
+      try {
+        const allowed = async () =>
+          (
+            (await send('t7', 'get', undoPath(id))).body as {
+              data: { allowed: boolean };
+            }
+          ).data.allowed;
+        expect(await allowed()).toBe(true);
+        await f.db.procStepReport.create({
+          data: {
+            recordStepId: applied.steps[0].id,
+            recordKind,
+            recordId,
+            kind: 'PROGRESS',
+            doneWork: 'x',
+            authorId: f.user.t7,
+          },
+        });
+        expect(await allowed()).toBe(false);
+        const refused = await undo('t7', id);
+        expect(refused.status).toBe(400);
+        expect(messageOf(refused.body)).toContain('1 bước xử lý');
+      } finally {
+        await f.db.procStepReport.deleteMany({ where: { recordId } });
+        await f.db.procRecordStep.deleteMany({ where: { recordId } });
+        await f.db.procRecordFlow.deleteMany({ where: { recordId } });
+        await f.db.procFlowStep.deleteMany({
+          where: { versionId: version.id },
+        });
+        await f.db.procFlowVersion.deleteMany({ where: { flowId: flow.id } });
+        await f.db.procFlow.deleteMany({ where: { id: flow.id } });
+      }
+    });
+
+    it('a petition converted while the undo waits for it is not undone on rows it never locked', async () => {
+      const id = await own();
+      const made = await own();
+      const recordId = await convert('t7', made, kind);
+      await f.db.petition.update({
+        where: { id: made },
+        data: { [link]: null },
+      });
+      const source =
+        kind === 'case' ? { linkedPetitionId: id } : { sourcePetitionId: id };
+      if (kind === 'case')
+        await f.db.case.update({ where: { id: recordId }, data: source });
+      else
+        await f.db.incident.update({ where: { id: recordId }, data: source });
+      let waiting!: Promise<{ status: number }>;
+      await f.db.$transaction(async (tx) => {
+        await tx.petition.update({
+          where: { id },
+          data: { [link]: recordId, status: 'DA_CHUYEN_VU_VIEC' },
+        });
+        waiting = undo('t7', id).then((answer) => answer);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      expect((await waiting).status).toBe(409);
+      expect((await recordOf(kind, recordId)).deletedAt).toBeNull();
+      expect((await f.row(id))[link]).toBe(recordId);
+    });
+
     it('a petition whose record was deleted is set free by whoever edits it', async () => {
       const id = await own();
       const recordId = await convert('t7', id, kind);
@@ -335,11 +447,25 @@ run('taking a conversion back, on PostgreSQL', () => {
       if (kind === 'case')
         await f.db.case.update({ where: { id: recordId }, data });
       else await f.db.incident.update({ where: { id: recordId }, data });
+      const document = await file({ petitionId: id, [parent]: recordId });
       expect((await undo('t7b', id)).status).toBe(200);
       expect(await f.row(id)).toMatchObject({
         [link]: null,
         status: 'DANG_XU_LY',
       });
+      // Restored later, it must not claim the petition or its files.
+      const record = await recordOf(kind, recordId);
+      expect(
+        'caseProvenance' in record
+          ? record.linkedPetitionId
+          : record.sourcePetitionId,
+      ).toBeNull();
+      expect(record.deletedAt).toEqual(data.deletedAt);
+      expect(
+        (await f.db.document.findUniqueOrThrow({ where: { id: document.id } }))[
+          parent
+        ],
+      ).toBeNull();
     });
 
     it('a status given to the petition since is kept', async () => {

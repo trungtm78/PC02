@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -20,6 +21,7 @@ import { ROLE_NAMES } from '../../common/constants/role.constants';
 import { SETTINGS_KEY } from '../../common/constants/settings-keys.constants';
 import { maHoSoNgan } from '../../common/utils/ho-so-code.util';
 import { recordInScope } from '../../common/utils/scope-filter.util';
+import { RECORD_FLOW_LOCK } from '../../processing-flow/records/flow-application.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { assertNoActiveStayEntry } from '../../stay-register/stay-record-delete-guard';
@@ -113,14 +115,25 @@ export class ConversionUndoService {
       this.prisma.$transaction(async (tx) => {
         const seen = await tx.petition.findUnique({
           where: { id: petitionId },
-          select: { linkedCaseId: true },
+          select: { linkedCaseId: true, linkedIncidentId: true },
         });
+        // First, as the steps of a record are written: this lock, then the rows.
+        if (seen?.linkedCaseId)
+          await this.lockFlow(tx, 'CASE', seen.linkedCaseId);
+        if (seen?.linkedIncidentId)
+          await this.lockFlow(tx, 'INCIDENT', seen.linkedIncidentId);
         await takeWriteLocks(tx, {
           actorId,
           caseIds: [seen?.linkedCaseId],
           petitionIds: [petitionId],
         });
         const petition = await this.petitionOf(tx, petitionId, scope);
+        // Converted or set free while this waited: the record it names now was never locked.
+        if (
+          petition.linkedCaseId !== seen?.linkedCaseId ||
+          petition.linkedIncidentId !== seen?.linkedIncidentId
+        )
+          throw new ConflictException(CHANGED_BY_ANOTHER);
         if (petition.linkedIncidentId)
           await tx.$queryRaw`SELECT id FROM incidents WHERE id = ${petition.linkedIncidentId} FOR UPDATE`;
         const record = await this.convertedOf(tx, petition);
@@ -131,7 +144,8 @@ export class ConversionUndoService {
 
         const before = await this.statusBefore(tx, petition, record);
         if (!record.deleted)
-          await this.takeBack(tx, petition, record, actorId, reason, meta);
+          await this.deleteRecord(tx, petition, record, actorId, reason, meta);
+        await this.releaseSource(tx, petition, record);
         await tx.petition.update({
           where: { id: petitionId },
           data: { linkedCaseId: null, linkedIncidentId: null, ...before },
@@ -159,6 +173,10 @@ export class ConversionUndoService {
     return { success: true, message: TEXT.DONE };
   }
 
+  private lockFlow(tx: Tx, kind: Kind, id: string) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(${RECORD_FLOW_LOCK}::int, hashtext(${`${kind}:${id}`})::int)`;
+  }
+
   private async petitionOf(
     tx: Tx,
     id: string,
@@ -179,6 +197,22 @@ export class ConversionUndoService {
     if (petition.linkedIncidentId)
       return this.incidentOf(tx, petition.linkedIncidentId, petition.id);
     throw new BadRequestException(TEXT.NOT_CONVERTED);
+  }
+
+  /** Steps of the processing flow somebody worked on; the steps themselves come with the record. */
+  private workedSteps(tx: Tx, recordKind: Kind, recordId: string) {
+    return tx.procRecordStep.count({
+      where: {
+        recordKind,
+        recordId,
+        OR: [
+          { status: { in: ['REPORTED', 'DONE', 'SKIPPED'] } },
+          { extensionsUsed: { gt: 0 } },
+          { reports: { some: {} } },
+          { opinions: { some: {} } },
+        ],
+      },
+    });
   }
 
   /** Files that are not the petition's own: the ones of the petition only go back. */
@@ -259,6 +293,7 @@ export class ConversionUndoService {
         [n.vksMeetings, 'lần họp với Viện kiểm sát'],
         [n.actionPlans, 'kế hoạch xử lý'],
         [n.caseHandoff_case, 'lần bàn giao'],
+        [await this.workedSteps(tx, 'CASE', id), 'bước xử lý đã có người làm'],
         [
           n.caseRelation_sourceCase + n.caseRelation_targetCase,
           'vụ án liên quan',
@@ -315,6 +350,10 @@ export class ConversionUndoService {
         [n.vksMeetings, 'lần họp với Viện kiểm sát'],
         [n.actionPlans, 'kế hoạch xử lý'],
         [n.handoffs, 'lần bàn giao'],
+        [
+          await this.workedSteps(tx, 'INCIDENT', id),
+          'bước xử lý đã có người làm',
+        ],
         [n.mergedFrom, 'vụ việc đã nhập vào'],
         [Math.max(n.sourceForCases, row.linkedCaseId ? 1 : 0), 'vụ án'],
       ]),
@@ -417,11 +456,8 @@ export class ConversionUndoService {
     };
   }
 
-  /**
-   * Soft-deletes the record. It also drops its source, so that an administrator who restores it later gets a record of
-   * its own and not a second claim on a petition that may have been converted again.
-   */
-  private async takeBack(
+  /** Soft-deletes the record, as its own deletion would. */
+  private async deleteRecord(
     tx: Tx,
     petition: Petition,
     record: Converted,
@@ -438,30 +474,11 @@ export class ConversionUndoService {
       actorId,
       tx,
     );
-    if (isCase) await this.governance.assertCaseWritable(tx, id, { actorId });
-    await tx.document.updateMany({
-      where: {
-        petitionId: petition.id,
-        ...(isCase ? { caseId: id } : { incidentId: id }),
-      },
-      data: isCase ? { caseId: null } : { incidentId: null },
-    });
-    const deletedAt = new Date();
-    if (isCase)
-      await tx.case.update({
-        where: { id },
-        data: {
-          deletedAt,
-          caseProvenance: CaseProvenance.OTHER_LEGAL_SOURCE,
-          linkedPetitionId: null,
-          sourceDocumentNote: TEXT.SOURCE_NOTE(maHoSoNgan(petition.stt)),
-        },
-      });
-    else
-      await tx.incident.update({
-        where: { id },
-        data: { deletedAt, sourcePetitionId: null },
-      });
+    const data = { deletedAt: new Date() };
+    if (isCase) {
+      await this.governance.assertCaseWritable(tx, id, { actorId });
+      await tx.case.update({ where: { id }, data });
+    } else await tx.incident.update({ where: { id }, data });
     await this.audit.log(
       {
         userId: actorId,
@@ -480,5 +497,39 @@ export class ConversionUndoService {
       },
       tx,
     );
+  }
+
+  /**
+   * Parts the deleted record from the petition and its files, so that an administrator who restores it later gets a
+   * record of its own and not a second claim on a petition that may have been converted again.
+   */
+  private async releaseSource(
+    tx: Tx,
+    petition: Petition,
+    { kind, id, madeFromPetition }: Converted,
+  ): Promise<void> {
+    const isCase = kind === 'CASE';
+    await tx.document.updateMany({
+      where: {
+        petitionId: petition.id,
+        ...(isCase ? { caseId: id } : { incidentId: id }),
+      },
+      data: isCase ? { caseId: null } : { incidentId: null },
+    });
+    if (!madeFromPetition) return;
+    if (isCase)
+      await tx.case.update({
+        where: { id },
+        data: {
+          caseProvenance: CaseProvenance.OTHER_LEGAL_SOURCE,
+          linkedPetitionId: null,
+          sourceDocumentNote: TEXT.SOURCE_NOTE(maHoSoNgan(petition.stt)),
+        },
+      });
+    else
+      await tx.incident.update({
+        where: { id },
+        data: { sourcePetitionId: null },
+      });
   }
 }
